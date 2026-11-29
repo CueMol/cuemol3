@@ -14,17 +14,18 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { ops, framed, rendSel, cameras } = vi.hoisted(() => ({
+const { ops, framed, rendSel, cameras, measurements } = vi.hoisted(() => ({
   ops: [] as { name: string; args: Record<string, unknown> }[],
   framed: [] as unknown[],
   rendSel: { value: '' },
   cameras: [] as string[],
+  measurements: [] as { rendId: number; rendName: string; objId: number; objName: string }[],
 }))
 
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
   resolveObjects: () => [],
-  resolveRenderers: () => [],
+  resolveRenderers: () => measurements,
   molecules: () => [{ uid: 10, name: 'mol' }],
   renderersOf: () => [{ id: 20, name: 'pym:cartoon' }],
   moleculeSelections: () => ({
@@ -39,7 +40,10 @@ vi.mock('./helpers', async (importOriginal) => ({
   },
 }))
 vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
-  getSceneOrNull: () => ({ getCameraInfoJSON: () => JSON.stringify(cameras.map((name) => ({ name }))) }),
+  getSceneOrNull: () => ({
+    getCameraInfoJSON: () => JSON.stringify(cameras.map((name) => ({ name }))),
+    getRenderer: () => ({ getDefsJSON: () => JSON.stringify([{ id: 0, mode: 1, a0: 'A ASP 121 OD1', a1: 'F F6P 338 O3' }]) }),
+  }),
 }))
 vi.mock('@renderer/worker/server/services/props/read', () => ({
   getGenericProps: () => ({ ok: true, entries: [{ key: 'sel', value: rendSel.value }] }),
@@ -115,6 +119,14 @@ describe('view commands', () => {
     expect(ops).toEqual([
       { name: 'set_view', args: expect.objectContaining({ center: [1, 2, 3], zoom: 24, slab: 16, rotation: null }) },
     ])
+  })
+
+  it('zoom on a measurement frames the atoms it measures, not its whole molecule', async () => {
+    framed.length = 0
+    measurements.push({ rendId: 30, rendName: 'pol_cont', objId: 10, objName: 'mol' })
+    await command('zoom').run({} as WorkerContext, { selection: 'pol_cont', buffer: '0', state: '0', complete: '0', animate: '0' }, cc)
+    measurements.length = 0
+    expect(framed).toEqual([[{ objId: 10, sel: 'A.121.OD1 or F.338.O3' }]])
   })
 
   it('turn rotates the scene the other way from rotate_view (PyMOL turns the camera)', async () => {
