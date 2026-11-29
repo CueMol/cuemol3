@@ -17,7 +17,7 @@ import { matchNamedSelections, showNamedSelection } from './namedSelections'
 
 /** Build `enable` and `disable` from the one thing that differs. */
 function visibilityCommand(name: string, visible: boolean): PymCommand {
-  return {
+  const cmd: PymCommand = {
     name,
     params: [
       { name: 'name', default: 'all' },
@@ -32,6 +32,18 @@ function visibilityCommand(name: string, visible: boolean): PymCommand {
     async run(ctx, args, cc) {
       if (visible && !isDefaulted(args.parents, '0')) {
         cc.warn(`${name}: parents is ignored (not supported)`)
+      }
+      // PyMOL takes several names separated by spaces (`disable 1oky 1t46`).
+      const words = args.name.trim().split(/\s+/)
+      if (words.length > 1) {
+        const missing: string[] = []
+        for (const w of words) {
+          const res = await cmd.run(ctx, { ...args, name: w }, cc)
+          if (!res.ok) missing.push(w)
+        }
+        if (missing.length === words.length) return { ok: false, error: `Error: nothing named ${missing.map((m) => `"${m}"`).join(', ')} in the scene` }
+        if (missing.length > 0) cc.warn(`${name}: nothing named ${missing.map((m) => `"${m}"`).join(', ')}`)
+        return { ok: true }
       }
       const hits = resolveObjects(ctx, cc.sceneId, args.name)
       if (hits.length === 0) {
@@ -53,6 +65,7 @@ function visibilityCommand(name: string, visible: boolean): PymCommand {
       return { ok: true }
     },
   }
+  return cmd
 }
 
 /** The uids of the objects the scene tree shows as hidden. */

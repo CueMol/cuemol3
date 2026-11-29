@@ -32,7 +32,7 @@ import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, moleculeSelections, resolveMolSelection, runOp, toNumber } from './helpers'
+import { isDefaulted, moleculeSelections, runOp, toNumber } from './helpers'
 import type { MoleculeSelection } from './helpers'
 import { applyDashLook } from './sceneSettings'
 
@@ -118,26 +118,81 @@ async function distanceContacts(
   if (args.selection1.trim() === '' || args.selection2.trim() === '') {
     return { ok: false, error: 'Error: distance needs 2 selections' }
   }
-  const one = resolveMolSelection(ctx, cc.sceneId, args.selection1, cc.warn)
-  if (!one.ok) return one
-  const two = resolveMolSelection(ctx, cc.sceneId, args.selection2, cc.warn)
-  if (!two.ok) return two
-  const across = one.target.obj.uid !== two.target.obj.uid
-  const res = await runOp(ctx, cc, 'analyze_interactions', {
-    objId: one.target.obj.uid,
-    selection: one.target.selStr,
-    maxDist: mode.maxDist,
-    // C++ `hbond` (polar only) is the op's includeCarbon off.
-    includeCarbon: !mode.hbondOnly,
-    minDist: 0,
-    maxLabels: MAX_CONTACT_LABELS,
-    labelSet: args.name.trim() !== '' ? args.name.trim() : 'measure',
-    obj2Id: across ? two.target.obj.uid : null,
-    selection2: two.target.selStr,
-  })
-  if (!res.ok) return { ok: false, error: `Error: distance: ${res.error.replace(/^Error: /, '')}` }
+  // PyMOL measures between the two selections over the whole scene: every
+  // pair of molecules they match in, inside one molecule or across two.
+  const hitsOf = (raw: string): MoleculeSelection[] | CmdOutcome => {
+    const sels = moleculeSelections(ctx, cc.sceneId, raw)
+    if (!sels.ok) return sels
+    return sels.items.filter((it) => (getSelHitCount(ctx, { sceneId: cc.sceneId, molId: it.obj.uid, selStr: it.selStr }).count ?? 0) > 0)
+  }
+  const ones = hitsOf(args.selection1)
+  if (!Array.isArray(ones)) return ones
+  const twos = hitsOf(args.selection2)
+  if (!Array.isArray(twos)) return twos
+  if (ones.length === 0 || twos.length === 0) return { ok: false, error: 'Error: distance: a selection matches no atom' }
+  const same = args.selection1.trim() === args.selection2.trim()
+  const label = args.name.trim() !== '' ? args.name.trim() : 'measure'
+
+  // PyMOL's mode 0 / 3 is every pair of atoms within the cutoff, whatever
+  // they are; CueMol's interaction search looks at polar atoms and carbons
+  // only, so it found nothing between an O and an H. For selections of a
+  // size where every pair can be checked, the pairs are found here and drawn
+  // one by one.
+  if (!mode.hbondOnly) {
+    const a = ones.flatMap((it) => atomsOf(ctx, cc.sceneId, it))
+    const b = twos.flatMap((it) => atomsOf(ctx, cc.sceneId, it))
+    if (a.length * b.length <= MAX_PAIRS_CHECKED) {
+      const d2 = mode.maxDist * mode.maxDist
+      let count = 0
+      for (const [i, p] of a.entries()) {
+        for (const [j, q] of b.entries()) {
+          if (same ? j <= i : p.objUid === q.objUid && p.key === q.key) continue
+          const dx = p.pos.x - q.pos.x
+          const dy = p.pos.y - q.pos.y
+          const dz = p.pos.z - q.pos.z
+          if (dx * dx + dy * dy + dz * dz > d2 || count >= MAX_CONTACT_LABELS) continue
+          const res = await runOp(ctx, cc, 'measure_geometry', {
+            objId: p.objUid,
+            atoms: [p.spec, q.spec],
+            draw: true,
+            label,
+            atomObjects: p.objUid === q.objUid ? null : `#${q.objUid}`,
+          })
+          if (res.ok) count += 1
+        }
+      }
+      await applyDashLook(ctx, cc)
+      cc.print(` distance: ${count} contacts within ${mode.maxDist} angstroms`)
+      return { ok: true }
+    }
+  }
+  let count = 0
+  for (const one of ones) {
+    for (const two of twos) {
+      // `all, all` would measure each pair of molecules twice.
+      if (same && two.obj.uid < one.obj.uid) continue
+      const across = one.obj.uid !== two.obj.uid
+      const res = await runOp(ctx, cc, 'analyze_interactions', {
+        objId: one.obj.uid,
+        selection: one.selStr,
+        maxDist: mode.maxDist,
+        // C++ `hbond` (polar only) is the op's includeCarbon off.
+        includeCarbon: !mode.hbondOnly,
+        minDist: 0,
+        maxLabels: MAX_CONTACT_LABELS,
+        labelSet: label,
+        obj2Id: across ? two.obj.uid : null,
+        selection2: two.selStr,
+      })
+      // A pair of molecules with nothing between them is no error.
+      if (!res.ok) {
+        if (/no interaction/i.test(res.error)) continue
+        return { ok: false, error: `Error: distance: ${res.error.replace(/^Error: /, '')}` }
+      }
+      count += (res.data as { count?: number } | undefined)?.count ?? 0
+    }
+  }
   await applyDashLook(ctx, cc)
-  const count = (res.data as { count?: number } | undefined)?.count ?? 0
   cc.print(` distance: ${count} contacts within ${mode.maxDist} angstroms${mode.hbondOnly ? ' (polar)' : ''}`)
   return { ok: true }
 }
@@ -156,7 +211,35 @@ interface AtomIter {
   first(): void
   next(): void
   hasMore(): boolean
-  get(): { chainName: string; residIndex: number; name: string }
+  get(): { chainName: string; residIndex: number; name: string; pos: { x: number; y: number; z: number } }
+}
+
+/** Pairs checked one by one at most, for distance mode 0 / 3 (`distanceContacts`). */
+const MAX_PAIRS_CHECKED = 250000
+
+/** An atom of a selection, with what measure_geometry names it by and where it is. */
+interface FoundAtom {
+  objUid: number
+  key: string
+  spec: AtomSpec
+  pos: { x: number; y: number; z: number }
+}
+
+/** The atoms a selection matches in one molecule. */
+function atomsOf(ctx: WorkerContext, sceneId: number, it: MoleculeSelection): FoundAtom[] {
+  const mol = getSceneOrNull(ctx, sceneId)?.getObject(it.obj.uid)
+  const sel = makeSel(ctx, it.selStr, sceneId)
+  const iter = ctx.svc.createObj('AtomIterator') as unknown as AtomIter | null
+  if (!mol || !sel || !iter) return []
+  iter.setTarget(mol)
+  iter.sel = sel
+  const out: FoundAtom[] = []
+  for (iter.first(); iter.hasMore(); iter.next()) {
+    const a = iter.get()
+    const spec = { chain: a.chainName, resid: a.residIndex, atomName: a.name }
+    out.push({ objUid: it.obj.uid, key: `${spec.chain}/${spec.resid}/${spec.atomName}`, spec, pos: { x: a.pos.x, y: a.pos.y, z: a.pos.z } })
+  }
+  return out
 }
 
 /** The one atom a selection matches in a molecule, or null when it is not exactly one. */

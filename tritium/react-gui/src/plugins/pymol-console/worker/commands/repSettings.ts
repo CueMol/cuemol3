@@ -241,6 +241,10 @@ export async function setRepSetting(
   raw: string,
   objectName: string,
 ): Promise<CmdOutcome> {
+  // A negative PyMOL label size is in angstroms; CueMol's is in points only.
+  if (name === 'label_size' && (toNumber(raw) ?? 0) < 0) {
+    return { ok: false, error: 'Error: label_size: a size in angstroms (negative) is not supported; give points', unsupported: true }
+  }
   const writes = writesOf(setting, raw)
   if (writes === null) return { ok: false, error: `Error: "${raw}" is not a valid value for ${name}` }
   const found = consoleRenderers(ctx, cc, setting.rep, objectName)

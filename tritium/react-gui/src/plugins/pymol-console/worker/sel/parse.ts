@@ -30,8 +30,10 @@ export type SelNode =
   | { kind: 'sub'; left: SelNode; right: SelNode }
   | { kind: 'not'; operand: SelNode }
   | { kind: 'byres'; operand: SelNode }
-  /** `around` / `expand`, which take a distance. */
-  | { kind: 'prox'; op: 'around' | 'expand'; operand: SelNode; distance: string }
+  /** `neighbor X` (bonded to X, X left out) and `bound_to X` (X included). */
+  | { kind: 'bond'; op: 'neighbor' | 'bound_to'; operand: SelNode }
+  /** `around` / `expand`, which take a distance, and `extend`, which takes a bond count. */
+  | { kind: 'prox'; op: 'around' | 'expand' | 'extend'; operand: SelNode; distance: string }
   /** `within` / `near_to` / `beyond`: `left <op> D of right`. */
   | {
       kind: 'twoset'
@@ -126,6 +128,42 @@ export const MACRO_KEYWORDS = new Set([
 
 const COMPARE_OPS = new Set(['<', '>', '=', '==', '<=', '>=', '!='])
 
+/** A comparison operator with its value attached (`<0.50`). */
+const ATTACHED_COMPARE = /^(<=|>=|!=|==|<|>|=)(.+)$/
+
+/** PyMOL's dotted short forms of the stand-alone keywords. */
+const MACRO_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  'pol.': 'polymer',
+  'org.': 'organic',
+  'sol.': 'solvent',
+  'ino.': 'inorganic',
+  'bb.': 'backbone',
+  'sc.': 'sidechain',
+  'h.': 'hydro',
+}
+
+/** Whether a parsed term is a bare name (or names joined by `or`). */
+function endsWithName(node: SelNode): boolean {
+  return node.kind === 'name' || (node.kind === 'or' && endsWithName(node.right))
+}
+
+/**
+ * The keyword a word stands for. PyMOL takes any unambiguous prefix of a
+ * keyword (`poly`, `org`, `solv`, `het`), as it does of command names; a
+ * dotted short form is its own spelling. Three letters at least, so a short
+ * object name is never read as a keyword by accident.
+ */
+function canonicalKeyword(key: string): string {
+  if (PROP_KEYWORDS[key] !== undefined || COMPARE_KEYWORDS[key] !== undefined || MACRO_KEYWORDS.has(key)) return key
+  const abbreviated = MACRO_ABBREVIATIONS[key]
+  if (abbreviated !== undefined) return abbreviated
+  if (key.length < 3 || !/^[a-z_]+$/.test(key)) return key
+  const full = [...Object.keys(PROP_KEYWORDS), ...Object.keys(COMPARE_KEYWORDS), ...MACRO_KEYWORDS].filter(
+    (k) => /^[a-z_]+$/.test(k) && k.startsWith(key),
+  )
+  return full.length === 1 ? full[0] : key
+}
+
 function isAnd(t: string): boolean {
   return t === 'and' || t === '&'
 }
@@ -139,9 +177,17 @@ function isNot(t: string): boolean {
 }
 
 /** `around` and its abbreviation, and the same for `expand`. */
-function proxOp(t: string): 'around' | 'expand' | null {
+function proxOp(t: string): 'around' | 'expand' | 'extend' | null {
   if (t === 'around' || t === 'a.') return 'around'
   if (t === 'expand' || t === 'x.') return 'expand'
+  if (t === 'extend' || t === 'xt.') return 'extend'
+  return null
+}
+
+/** The bond operators PyMOL writes before their operand. */
+function bondOp(t: string): 'neighbor' | 'bound_to' | null {
+  if (t === 'neighbor' || t === 'nbr.') return 'neighbor'
+  if (t === 'bound_to' || t === 'bto.') return 'bound_to'
   return null
 }
 
@@ -171,12 +217,8 @@ function twoSetOp(t: string): 'within' | 'near_to' | 'beyond' | null {
 const UNSUPPORTED_OPS: Readonly<Record<string, string>> = {
   in: 'in: CueMol has no "in" operator',
   like: 'like: CueMol has no "like" operator',
-  neighbor: 'neighbor: parsed by CueMol but never implemented, so it would select nothing',
-  'nbr.': 'neighbor: parsed by CueMol but never implemented, so it would select nothing',
-  extend: 'extend: parsed by CueMol but never implemented, so it would select nothing',
   first: 'first: CueMol has no "first" operator',
   last: 'last: CueMol has no "last" operator',
-  bound_to: 'bound_to: CueMol has no "bound_to" operator',
   byobject: 'byobject: CueMol has no "byobject" operator',
   bysegi: 'bysegi: CueMol has no segment identifiers',
   bychain: 'bychain: CueMol has no "bychain" operator',
@@ -224,7 +266,10 @@ export function slashNode(raw: string, pos: number): SelNode {
 
   const terms: SelNode[] = []
   if (field('object') !== '') terms.push({ kind: 'name', name: field('object'), pos })
-  if (field('segi') !== '') throw new SelParseError(UNSUPPORTED_PROPS.segi, pos)
+  // CueMol has no segment identifiers. Where the chain is given too (an
+  // mmCIF's label_asym_id next to its auth chain, `/obj/C/A/SIA`), the chain
+  // already places the atoms and the segi is left out; alone it is refused.
+  if (field('segi') !== '' && field('chain') === '') throw new SelParseError(UNSUPPORTED_PROPS.segi, pos)
   if (field('chain') !== '') terms.push({ kind: 'prop', keyword: 'chain', value: field('chain'), pos })
   const residue = field('residue')
   if (residue !== '') {
@@ -319,14 +364,35 @@ class Parser {
       }
 
       const op = proxOp(w)
-      if (op === null) break
-      const opToken = this.take()
-      node = {
-        kind: 'prox',
-        op,
-        operand: node,
-        distance: this.distanceAfter(op, opToken.pos),
+      if (op !== null) {
+        const opToken = this.take()
+        node = {
+          kind: 'prox',
+          op,
+          operand: node,
+          distance: this.distanceAfter(op, opToken.pos),
+        }
+        continue
       }
+
+      // After a distance operator PyMOL goes on with what it made as the
+      // left side: `active around 3.5 and resn FMT` is
+      // `(active around 3.5) and resn FMT`.
+      if (node.kind === 'prox' || node.kind === 'twoset') {
+        if (isAnd(w) || isOr(w) || w === '-' || w === '&!') {
+          this.take()
+          const right = this.parseOr()
+          node = isAnd(w)
+            ? { kind: 'and', left: node, right }
+            : isOr(w)
+              ? { kind: 'or', left: node, right }
+              : w === '-'
+                ? { kind: 'sub', left: node, right }
+                : { kind: 'and', left: node, right: { kind: 'not', operand: right } }
+          continue
+        }
+      }
+      break
     }
     return node
   }
@@ -345,11 +411,33 @@ class Parser {
     let node = this.parseAnd()
     for (;;) {
       const w = this.word()
-      if (w === null || !isOr(w)) break
-      this.take()
-      node = { kind: 'or', left: node, right: this.parseAnd() }
+      if (w !== null && isOr(w)) {
+        this.take()
+        node = { kind: 'or', left: node, right: this.parseAnd() }
+        continue
+      }
+      // Two names side by side are both (`show sticks, nucleotide sidechains`):
+      // PyMOL reads a list of names as their union.
+      if (w !== null && endsWithName(node) && this.nextIsBareName()) {
+        node = { kind: 'or', left: node, right: this.parseAnd() }
+        continue
+      }
+      break
     }
     return node
+  }
+
+  /** Whether the next word would be read as a name: no keyword, operator or slash. */
+  private nextIsBareName(): boolean {
+    const t = this.peek()
+    if (!t || t.kind !== 'word') return false
+    const k = t.text.toLowerCase()
+    if (!/^[a-z_][\w.+-]*$/i.test(t.text) || k.includes('/')) return false
+    if (isAnd(k) || isOr(k) || isNot(k) || isByres(k) || bondOp(k) !== null || proxOp(k) !== null || twoSetOp(k) !== null) return false
+    if (k === 'of' || k === '-' || k === '&!' || k === 'bycalpha' || k === 'model' || k === 'm.') return false
+    const canon = canonicalKeyword(k)
+    return !(MACRO_KEYWORDS.has(canon) || PROP_KEYWORDS[canon] !== undefined || COMPARE_KEYWORDS[canon] !== undefined
+      || UNSUPPORTED_OPS[k] !== undefined || UNSUPPORTED_PROPS[k] !== undefined)
   }
 
   private parseAnd(): SelNode {
@@ -385,6 +473,17 @@ class Parser {
     if (w !== null && isNot(w)) {
       this.take()
       return { kind: 'not', operand: this.parseNot() }
+    }
+    const bond = w === null ? null : bondOp(w)
+    if (bond !== null) {
+      this.take()
+      return { kind: 'bond', op: bond, operand: this.parseNot() }
+    }
+    // `byres` after an operator (`chain A and byres (...)`) takes the term
+    // that follows, as `not` does; at the start it takes the whole rest.
+    if (w !== null && isByres(w)) {
+      this.take()
+      return { kind: 'byres', operand: this.parseNot() }
     }
     // `!` written against the next word (`remove !resi 63+56`): the rest of
     // the word is the operand.
@@ -431,15 +530,35 @@ class Parser {
     const propReason = UNSUPPORTED_PROPS[key]
     if (propReason !== undefined) throw new SelParseError(propReason, t.pos)
 
-    if (MACRO_KEYWORDS.has(key)) {
+    // `b<20`: keyword, operator and value in one word.
+    const oneWord = /^([a-z_]+)(<=|>=|!=|==|<|>|=)(.+)$/.exec(key)
+    if (oneWord && COMPARE_KEYWORDS[oneWord[1]] !== undefined) {
       this.take()
-      return { kind: 'macro', keyword: key, pos: t.pos }
+      return {
+        kind: 'compare',
+        keyword: COMPARE_KEYWORDS[oneWord[1]],
+        op: oneWord[2],
+        value: raw.slice(oneWord[1].length + oneWord[2].length),
+        pos: t.pos,
+      }
     }
 
-    const compare = COMPARE_KEYWORDS[key]
+    const canon = canonicalKeyword(key)
+    if (MACRO_KEYWORDS.has(canon)) {
+      this.take()
+      return { kind: 'macro', keyword: canon, pos: t.pos }
+    }
+
+    const compare = COMPARE_KEYWORDS[canon]
     if (compare !== undefined) {
       this.take()
       const opTok = this.peek()
+      // `q <0.50`: the value attached to the operator.
+      const attached = opTok && opTok.kind === 'word' && !COMPARE_OPS.has(opTok.text) ? ATTACHED_COMPARE.exec(opTok.text) : null
+      if (attached) {
+        this.take()
+        return { kind: 'compare', keyword: compare, op: attached[1], value: attached[2], pos: t.pos }
+      }
       if (!opTok || opTok.kind !== 'word' || !COMPARE_OPS.has(opTok.text)) {
         throw new SelParseError(`${key} needs a comparison, e.g. "${key} < 30"`, t.pos)
       }
@@ -470,7 +589,7 @@ class Parser {
         .reduce((left, right) => ({ kind: 'or', left, right }))
     }
 
-    const prop = PROP_KEYWORDS[key]
+    const prop = PROP_KEYWORDS[canon]
     if (prop !== undefined) {
       this.take()
       const valTok = this.peek()

@@ -24,6 +24,7 @@
 
 import { getNewRendererOptions } from '@renderer/worker/server/services/rend/getNewRendererOptions'
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
+import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import { simplifySel } from '@renderer/worker/server/services/helpers/simplifySel'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
@@ -461,6 +462,27 @@ function repCommand(name: 'show' | 'hide' | 'as', alias?: string): PymCommand {
       if (!parsed.ok) return parsed
       const { req } = parsed
 
+      // A measurement (or an isomesh) named instead of atoms: PyMOL's
+      // `hide labels, dist` hides its value, `hide everything, dist` all of it.
+      if (selArg !== '' && !isAllSelection(selArg) && resolveObjects(ctx, cc.sceneId, selArg).length === 0) {
+        const rends = resolveRenderers(ctx, cc.sceneId, selArg)
+        if (rends.length > 0) {
+          const on = name !== 'hide'
+          for (const r of rends) {
+            if (req.labels) {
+              const has = getGenericProps(ctx, { sceneId: cc.sceneId, nodeId: r.rendId, nodeType: 'renderer' })
+              if (has.ok && has.entries.some((e) => e.key === 'showlabel')) {
+                await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: r.rendId, prop: 'showlabel', value: String(on) })
+              }
+            }
+            if (req.reps.length > 0) await setVisible(ctx, cc, r.rendId, 'renderer', on)
+          }
+          return { ok: true }
+        }
+      }
+
+      // Nothing loaded yet (`as cartoon` at the top of a script): nothing to do, as in PyMOL.
+      if (molecules(ctx, cc.sceneId).length === 0) return { ok: true }
       const whole = isAllSelection(selArg)
       const sels = moleculeSelections(ctx, cc.sceneId, selArg)
       if (!sels.ok) return sels
@@ -530,7 +552,8 @@ const color: PymCommand = {
     // PyMOL (`color yellow, hbond_a`, `color grey, mesh1`): its own colour.
     const sel = args.selection.trim()
     if (resolveObjects(ctx, cc.sceneId, sel).length === 0) {
-      const rends = resolveRenderers(ctx, cc.sceneId, sel)
+      // `dist\*` (a star escaped for a document) names the distances too.
+      const rends = resolveRenderers(ctx, cc.sceneId, sel.replace(/\\\*/g, '*'))
       if (rends.length > 0) return colourRenderers(ctx, cc, args.color, rends.map((r) => r.rendId))
     }
     return paintSelection(ctx, cc, args.color, args.selection)
@@ -579,6 +602,10 @@ export async function paintSelection(
   let tried = 0
   let painted = 0
   for (const { obj, selStr } of sels.items) {
+    // Nothing matched here: nothing to colour, which is no error in PyMOL.
+    const hits = getSelHitCount(ctx, { sceneId: cc.sceneId, molId: obj.uid, selStr }).count
+    if (hits === null) return { ok: false, error: `Error: "${selection.trim()}" did not compile` }
+    if (hits === 0) continue
     const entries = paints.map((p) => ({ selection: p.sel(selStr), colour: p.colour }))
     // Kept for the representations shown later: in PyMOL the colour is the
     // atoms', so a line that colours before it shows is not an error.

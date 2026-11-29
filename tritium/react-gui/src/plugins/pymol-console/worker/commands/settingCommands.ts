@@ -17,6 +17,7 @@
  */
 
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
+import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import type { GenericPropEntry, PropTargetType } from '@renderer/worker/shared/genericProps'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
@@ -24,7 +25,7 @@ import { isAllSelection, isDefaulted, moleculeSelections, resolveObjects, resolv
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
 import { REP_SETTINGS, getRepSetting, resetProp, setRepSetting, unsetRepSetting } from './repSettings'
-import { isPymolSetting } from '../pymolNames'
+import { isPymolSetting, pymolSettingName } from '../pymolNames'
 import { SCENE_SETTINGS } from './sceneSettings'
 
 /** A PyMOL setting name that has an exact CueMol counterpart. */
@@ -166,6 +167,31 @@ const set: PymCommand = {
   ],
   async run(ctx, args, cc) {
     if (!isDefaulted(args.state, '0')) cc.warn('set: state is ignored (not supported)')
+    // PyMOL's own reading of the name: an old alias or a unique prefix.
+    const typed = args.name.trim()
+    const known = REP_SETTINGS[typed] ?? SCENE_SETTINGS[typed] ?? SETTING_ALIASES[typed]
+    args = { ...args, name: known !== undefined ? typed : (pymolSettingName(typed) ?? typed) }
+
+    // A selection rather than an object (`set transparency, 0.5, i. 1-100`):
+    // CueMol keeps these per renderer, so each object it covers gets the value.
+    const where = args.selection.trim()
+    if (where !== '' && isAllSelection(where)) {
+      args = { ...args, selection: '' }
+    } else if (where !== '' && where !== 'view' && resolveObjects(ctx, cc.sceneId, where).length === 0 && resolveRenderers(ctx, cc.sceneId, where).length === 0) {
+      const sels = moleculeSelections(ctx, cc.sceneId, where)
+      const objs = sels.ok
+        ? sels.items.filter((it) => (getSelHitCount(ctx, { sceneId: cc.sceneId, molId: it.obj.uid, selStr: it.selStr }).count ?? 0) > 0)
+        : []
+      if (objs.length > 0) {
+        cc.warn(`set: ${args.name} is set for the whole of each object "${where}" covers (CueMol keeps it per representation)`)
+        let last: CmdOutcome = { ok: true }
+        for (const { obj } of objs) {
+          last = await set.run(ctx, { ...args, selection: obj.name }, cc)
+          if (!last.ok) return last
+        }
+        return last
+      }
+    }
     const sceneSetting = SCENE_SETTINGS[args.name.trim()]
     if (sceneSetting) {
       if (args.selection.trim() !== '') cc.warn(`set: ${args.name.trim()} applies to the whole scene; the object is ignored`)
@@ -251,6 +277,11 @@ const unset: PymCommand = {
     { source: 'names', description: 'name', suffix: ', ' },
   ],
   async run(ctx, args, cc) {
+    // PyMOL's own reading of the name, as set does (`unset ray_shadows`).
+    const typedName = args.name.trim()
+    if (REP_SETTINGS[typedName] === undefined && SCENE_SETTINGS[typedName] === undefined && SETTING_ALIASES[typedName] === undefined) {
+      args = { ...args, name: pymolSettingName(typedName) ?? typedName }
+    }
     if (!isDefaulted(args.state, '0')) cc.warn('unset: state is ignored (not supported)')
     const repSetting = REP_SETTINGS[args.name.trim()]
     if (repSetting) return unsetRepSetting(ctx, cc, args.name.trim(), repSetting, args.selection)

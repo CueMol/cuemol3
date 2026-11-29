@@ -87,10 +87,6 @@ describe('what cannot be carried across', () => {
     expect(tr('segi A')).toContain('CueMol has no segment identifiers')
   })
 
-  it('refuses the operators CueMol parses but never implemented', () => {
-    expect(tr('chain A extend 2')).toContain('never implemented')
-  })
-
   it('writes the comparisons CueMol lacks as negations, and atom numbers as aid', () => {
     expect(tr('b <= 30')).toBe('not (bfac > 30)')
     expect(tr('q != 1')).toBe('not (occ = 1)')
@@ -98,6 +94,17 @@ describe('what cannot be carried across', () => {
     expect(tr('index 1-10')).toBe('aid 0:9')
     expect(tr('id 10-20+25')).toBe('aid 10:20,25')
     expect(tr('bycalpha resi 5')).toBe('(byres (resi 5)) and (name CA)')
+    // Bonds: neighbor leaves the operand out, bound_to keeps it.
+    expect(tr('elem H and neighbor name N')).toBe('(elem H) and ((name N) neighbor 1)')
+    expect(tr('bound_to name N')).toBe('(name N) or ((name N) neighbor 1)')
+    // PyMOL's keyword prefixes, comparisons in one word, and going on after a distance operator.
+    expect(tr('poly and not org')).toBe('((protein) or (nucleic)) and (not ((ligand) and byres (elem C)))')
+    expect(tr('b<20 and q <0.5')).toBe('(bfac < 20) and (occ < 0.5)')
+    expect(tr('resn LPR around 4 and resn ARG')).toBe('((resn LPR) around 4) and (resn ARG)')
+    // Names side by side are their union; `\*` is a literal star.
+    expect(tr('nucleotide sidechains')).toBe('(nucleotide) or (sidechains)')
+    expect(tr('chain A and byres (resn LPR around 4)')).toBe('(chain A) and (byres ((resn LPR) around 4))')
+    expect(tr('name C\\*')).toBe('name C*')
   })
 
   it('points at the word that failed', () => {

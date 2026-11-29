@@ -21,7 +21,7 @@ import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHi
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { SuperposeAlgo } from '@renderer/worker/shared/superposeTypes'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, resolveMolSelection, runOp } from './helpers'
+import { isDefaulted, resolveMolSelection, runOp, toNumber } from './helpers'
 import type { MolSelection } from './helpers'
 
 /** The molecule and native selection an RMSD call takes. */
@@ -35,6 +35,115 @@ function nativeOf(ctx: WorkerContext, sceneId: number, t: MolSelection): { mol: 
 function atomCount(ctx: WorkerContext, sceneId: number, t: MolSelection): number | null {
   return getSelHitCount(ctx, { sceneId, molId: t.obj.uid, selStr: t.selStr }).count
 }
+
+interface NamedAtomIter {
+  // A method, not `target =`: the property setter would rename the molecule.
+  setTarget: (mol: unknown) => void
+  sel: unknown
+  first(): void
+  next(): void
+  hasMore(): boolean
+  get(): { id: number; name: string }
+}
+
+/** The atoms of a selection, in order: their ids and names. */
+function namedAtoms(ctx: WorkerContext, sceneId: number, t: MolSelection): { id: number; name: string }[] {
+  const n = nativeOf(ctx, sceneId, t)
+  const iter = ctx.svc.createObj('AtomIterator') as unknown as NamedAtomIter | null
+  if (!n || !iter) return []
+  iter.setTarget(n.mol)
+  iter.sel = n.sel
+  const out: { id: number; name: string }[] = []
+  for (iter.first(); iter.hasMore(); iter.next()) {
+    const a = iter.get()
+    out.push({ id: a.id, name: a.name })
+  }
+  return out
+}
+
+/**
+ * The two selections cut down to the atoms whose names both have, once each
+ * and in the same order -- what a least-squares fit pairs. Null when that is
+ * not the case (or fewer than 3 atoms, or a selection too big to be one
+ * ligand).
+ */
+function pairedByName(ctx: WorkerContext, sceneId: number, mob: MolSelection, ref: MolSelection): { mobIds: number[]; refIds: number[] } | null {
+  const a = namedAtoms(ctx, sceneId, mob)
+  const b = namedAtoms(ctx, sceneId, ref)
+  if (a.length > 500 || b.length > 500) return null
+  const once = (list: { name: string }[]) => new Set(list.map((x) => x.name).filter((nm, i, all) => all.indexOf(nm) === i && all.lastIndexOf(nm) === i))
+  const inA = once(a)
+  const inB = once(b)
+  const keptA = a.filter((x) => inA.has(x.name) && inB.has(x.name))
+  const keptB = b.filter((x) => inA.has(x.name) && inB.has(x.name))
+  if (keptA.length < 3 || keptA.map((x) => x.name).join() !== keptB.map((x) => x.name).join()) return null
+  // By atom id: ligand atom names carry primes and stars the selection syntax would have to quote.
+  return { mobIds: keptA.map((x) => x.id), refIds: keptB.map((x) => x.id) }
+}
+
+/** Positions of atoms by id, in one molecule. */
+function positions(ctx: WorkerContext, sceneId: number, t: MolSelection): Map<number, [number, number, number]> {
+  const n = nativeOf(ctx, sceneId, t)
+  const iter = ctx.svc.createObj('AtomIterator') as unknown as PosAtomIter | null
+  const out = new Map<number, [number, number, number]>()
+  if (!n || !iter) return out
+  iter.setTarget(n.mol)
+  iter.sel = n.sel
+  for (iter.first(); iter.hasMore(); iter.next()) {
+    const a = iter.get()
+    out.set(a.id, [a.pos.x, a.pos.y, a.pos.z])
+  }
+  return out
+}
+
+interface PosAtomIter extends Omit<NamedAtomIter, 'get'> {
+  get(): { id: number; pos: { x: number; y: number; z: number } }
+}
+
+/**
+ * The name-paired least-squares fit with PyMOL's outlier rejection
+ * (fitting.py align: up to `cycles` rounds, dropping pairs further apart
+ * than `cutoff` times the RMSD and fitting again), so the RMSD and atom
+ * count printed are the ones PyMOL prints.
+ */
+async function refinedFit(
+  ctx: WorkerContext,
+  cc: CmdContext,
+  pair: { mob: MolSelection; ref: MolSelection },
+  byName: { mobIds: number[]; refIds: number[] },
+  cutoff: number,
+  cycles: number,
+): Promise<CmdOutcome> {
+  const sel = (t: MolSelection, ids: number[]): MolSelection => ({ obj: t.obj, selStr: `aid ${ids.join(',')}` })
+  let mobIds = byName.mobIds
+  let refIds = byName.refIds
+  let first: { rmsd: number; n: number } | null = null
+  let rmsd = 0
+  for (let cycle = 0; ; cycle++) {
+    const fitted = await superpose(ctx, cc, 'LSQ', sel(pair.mob, mobIds), sel(pair.ref, refIds))
+    if (!fitted.ok) return fitted
+    const pm = positions(ctx, cc.sceneId, sel(pair.mob, mobIds))
+    const pr = positions(ctx, cc.sceneId, sel(pair.ref, refIds))
+    const d = mobIds.map((id, i) => {
+      const a = pm.get(id)
+      const b = pr.get(refIds[i])
+      return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0
+    })
+    rmsd = Math.sqrt(d.reduce((sum, x) => sum + x * x, 0) / Math.max(1, d.length))
+    first ??= { rmsd, n: mobIds.length }
+    if (cycle >= cycles) break
+    const keep = d.map((x, i) => (x <= cutoff * rmsd ? i : -1)).filter((i) => i >= 0)
+    if (keep.length === mobIds.length || keep.length < 3) break
+    mobIds = keep.map((i) => mobIds[i])
+    refIds = keep.map((i) => refIds[i])
+  }
+  cc.print(
+    ` Executive: RMSD = ${rmsd.toFixed(3).padStart(8)} (${mobIds.length} atoms paired by name; before refinement ` +
+      `${(first as { rmsd: number }).rmsd.toFixed(3)}, ${(first as { n: number }).n} atoms; "${pair.mob.obj.name}" onto "${pair.ref.obj.name}")`,
+  )
+  return { ok: true }
+}
+
 
 /** Read the mobile and target arguments into one molecule each. */
 function resolvePair(
@@ -142,7 +251,14 @@ function structCommand(name: 'align' | 'super'): PymCommand {
       // transform=0: report the RMSD without moving anything.
       if (args.transform.trim() !== '0') {
         const fitted = await superpose(ctx, cc, 'USalign', pair.mob, pair.ref)
-        if (!fitted.ok) return fitted
+        if (!fitted.ok) {
+          // US-align needs residues to align; a ligand alone (`align
+          // /1cf3///FAD, /1fcd///FAD`) has none. Its atoms carry the same
+          // names on both sides, so they are paired by name and fitted.
+          const byName = pairedByName(ctx, cc.sceneId, pair.mob, pair.ref)
+          if (!byName) return fitted
+          return refinedFit(ctx, cc, pair, byName, toNumber(args.cutoff) ?? 2.0, Math.trunc(toNumber(args.cycles) ?? 5))
+        }
       }
 
       // Reported after the move, from the same US-align correspondence.

@@ -20,6 +20,7 @@ const { ops, framed } = vi.hoisted(() => ({
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
   resolveObjects: () => [],
+  resolveRenderers: () => [],
   moleculeSelections: () => ({
     ok: true,
     items: [{ obj: { uid: 10, name: 'mol' }, selStr: 'resi 10:20' }, { obj: { uid: 11, name: 'lig' }, selStr: 'resi 10:20' }],

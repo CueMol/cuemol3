@@ -21,5 +21,6 @@ describe('the call form of a dotted command', () => {
     expect(fromCallForm('util.cbc()', names)).toBe('util.cbc')
     expect(fromCallForm("util.ss('x')", names)).toBeNull()
     expect(fromCallForm("color('red')", names)).toBeNull()
+    expect(fromCallForm("cmd.space('cmyk')", names)).toBe('space cmyk')
   })
 })

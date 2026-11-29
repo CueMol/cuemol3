@@ -120,6 +120,11 @@ namespace molstr {
     
     bool chkByresNode(MolAtomPtr patom);
     bool chkMainSideChainNode(MolAtomPtr patom, bool);
+
+    /// OP_NEIGHBOR / OP_EXTEND: whether an atom of the child selection is
+    /// within getValue() bonds of patom. A child atom itself counts only
+    /// when bIncludeChild (extend does, neighbor does not).
+    bool chkBondNode(MolAtomPtr patom, bool bIncludeChild);
   };
 
   /// Binary operator node

@@ -127,6 +127,8 @@ function valueList(value: string): string {
  * `C*` -> `/(?i)^C.*$/`.
  */
 function wildcard(v: string): string {
+  // `C\*` is a literal star in PyMOL, as CueMol reads one anyway (`O5*`).
+  if (v.includes('\\*') && !/(^|[^\\])\*/.test(v)) return v.replace(/\\\*/g, '*')
   if (!v.includes('*') || v === '*') return v
   const body = v
     .split('*')
@@ -236,8 +238,10 @@ function quoteMol(name: string): string {
  * `(X) around D ["mol"]` evaluates X inside molecule mol, and since none of
  * those atoms is in this molecule, `around` and `expand` agree there.
  */
-function ball(ref: SelNode, op: 'around' | 'expand', distance: string, names?: NameResolver, others?: readonly OtherMolecule[]): string {
+function ball(ref: SelNode, op: 'around' | 'expand' | 'extend', distance: string, names?: NameResolver, others?: readonly OtherMolecule[]): string {
   const own = `(${emitSelection(ref, names)}) ${op} ${distance}`
+  // Bonds stay inside a molecule.
+  if (op === 'extend') return own
   const parts = [own]
   for (const m of others ?? []) {
     const x = emitSelection(ref, m.names)
@@ -259,6 +263,11 @@ export function emitSelection(node: SelNode, names?: NameResolver, others?: read
       return `(${emit(node.left)}) and not (${emit(node.right)})`
     case 'not':
       return `not (${emit(node.operand)})`
+    case 'bond': {
+      // CueMol's `neighbor` follows the bonds (SelOpNode::chkBondNode).
+      const x = emit(node.operand)
+      return node.op === 'neighbor' ? `(${x}) neighbor 1` : `(${x}) or ((${x}) neighbor 1)`
+    }
     case 'byres':
       return `byres (${emit(node.operand)})`
     case 'prox':

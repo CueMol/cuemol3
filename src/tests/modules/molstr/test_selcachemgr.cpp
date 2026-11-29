@@ -116,3 +116,25 @@ TEST(SelCacheMgr, KeepsMoreThanTenEntries)
     }
     EXPECT_NE(pMgr->getCacheEntry(firstId), nullptr);
 }
+
+/**
+ * neighbor and extend follow the bonds.
+ *
+ * Both were parsed by CueMol and then selected nothing (the evaluation was
+ * a TODO), so PyMOL's `elem H and neighbor name N` -- the usual way to pick
+ * the backbone amide hydrogens -- came out empty without an error.
+ * neighbor is the atoms bonded to the selection, not the selection itself;
+ * extend n is everything within n bonds, the selection included.
+ */
+TEST(SelBondOps, NeighborAndExtendFollowTheBonds)
+{
+    MolCoordPtr pMol(MB_NEW MolCoord());
+    int a[4];
+    for (int i = 0; i < 4; ++i) a[i] = addAtom(pMol, i + 1, double(i));
+    for (int i = 0; i < 3; ++i) pMol->makeBond(a[i], a[i + 1]);
+
+    SelectionPtr pNbr(new SelCommand(LString("(resi 1) neighbor 1")));
+    EXPECT_EQ(pMol->getAtomSize(pNbr), 1);
+    SelectionPtr pExt(new SelCommand(LString("(resi 1) extend 2")));
+    EXPECT_EQ(pMol->getAtomSize(pExt), 3);
+}
