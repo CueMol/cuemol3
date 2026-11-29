@@ -36,6 +36,7 @@ import {
   isDefaulted,
   molecules,
   OWNED,
+  renderersOf,
   resolveObjects,
   resolvePath,
   resolveRenderers,
@@ -464,6 +465,13 @@ const fetch: PymCommand = {
             return { ok: false, error: `Error: RCSB has no ${kind.mapType} map for ${pdbId} (no structure factors were deposited)` }
           }
           return res
+        }
+        // PyMOL's map object draws nothing until an isomesh is made from
+        // it; the contour the Get PDB path adds would bury the carved one.
+        for (const obj of resolveObjects(ctx, cc.sceneId, objectName).slice(-1)) {
+          for (const rend of renderersOf(ctx, cc.sceneId, obj.uid)) {
+            await runOp(ctx, cc, 'delete_node', { nodeId: rend.id, nodeType: 'renderer' })
+          }
         }
         cc.print(` fetch: "${objectName}" fetched.`)
         continue

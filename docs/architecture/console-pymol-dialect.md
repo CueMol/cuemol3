@@ -198,7 +198,7 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   `zoom=0` なら中心を動かさない。
 - `fetch code [, name, ..., type, async, ...]`: RCSB から。`type` は `cif` (既定) / `pdb` / `pdb1..`
   (生物学的集合体) / `2fofc` / `fofc` (Get PDB と同じ `streamLoadDensityMap`。構造因子の無い entry の 404 は
-  理由付き)。複数 code 可。`1abcA` / `1abc_A` は読込後に他の chain を消し、object 名は `1abcA`、chain が
+  理由付き。PyMOL の map object と同じく、取得した map には contour を付けない。描くのは `isomesh`)。複数 code 可。`1abcA` / `1abc_A` は読込後に他の chain を消し、object 名は `1abcA`、chain が
   無ければ `no such chain` (PyMOL と同じ)。ダウンロードは Stop で中断できる。
   `EMD-3489` / `emd_3489` は `type` に関係なく EMDB の cryo-EM map (PyMOL と同じ)。object 名は入力したコードの
   まま、数字だけは `type=emd` のときに限り `emd_3489`。取得元は wwPDB、level は EMDB の推奨値
@@ -243,7 +243,13 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   - `show rep, sel`: 既存の sel との和 (`(old) or (new)`)。無ければ作る
   - `hide rep, sel`: 差 (`(old) and not (new)`)。`hide rep` (selection 無し / `all`) は sel を `none` に
     空けて非表示 (後の `show rep, sel` で隠した原子が戻らない)
-  - `as rep, sel` / `show_as`: sel を置き換え、その object の他の `pym:` renderer を隠す
+  - `as rep, sel` / `show_as`: sel が object 全体なら置き換え、その object の他の `pym:` renderer を隠す。一部なら
+    PyMOL と同じく「その原子で全部を hide してから show」: 他の `pym:` renderer から sel を引き、rep に足す
+  - `lines` と `nonbonded` は同じ `pym:lines` (`simple`) を共有する。`simple` は結合の無い原子を点で描くので、
+    `lines` は結合のある原子、`nonbonded` は結合の無い原子 (水とイオン) に式を絞ってから和・差を取り、どちらも
+    renderer 全体を隠さない (`hide nonbonded` で水だけ消え、`as lines` で水が戻らない)。`nb_spheres` も結合の
+    無い原子に絞る。CueMol の `(X) neighbor 1` は X 自身を含まないので、「何かに結合している」は C / O / H /
+    それ以外の 4 群の neighbor の和で表し、水と hetero 基だけを見る (C は結合ありとみなす。`NONBONDED`)
   - 引数無しは PyMOL の `_showhide` と同じ: `hide` = everything、`show` = `wire`。第 1 引数が `all` か
     `(` / `/` を含めば selection と読む。表現名は一意な前方一致 (`stick` `cart`)・空白区切りの複数指定・
     `everything` / `wire` / `licorice` を受け付ける
@@ -351,13 +357,18 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 - `zoom [selection, buffer]` / `center [selection]`: object 名ならその object (map は描いている範囲)、
   それ以外は selection として、一致する全分子の原子をまとめて fit する (`services/view/framing.ts` の
   `framingOf`。ChX `view` と共有。C++ `fitView` と同じ計算: 箱を各辺 20% 広げ、軸は最低 4 A)。`all` は全
-  object。`buffer` は各辺に足す。`center` は中心だけ動かす。分子の選択は書き換えない。
+  object。`buffer` は各辺に足す。`center` は中心だけ動かす。分子の選択は書き換えない。slab は PyMOL と同じく
+  対象を包む球の直径 (広げる前の箱の対角線、`Framing.diameter`) にする。奥行きの箱に合わせると、`orient` で
+  正面を向いた平たいリガンドの周りが切り落とされる。
 - `orient [selection]`: 対象の全分子の原子の 2 次モーメントの固有ベクトルを画面軸に合わせ (C++
   `MolCoord::orientView` と同じ計算を TS で: `principalAxes`)、`set_view rotation` の後に fit する。
-- `reset` (回転を戻して fit)、`turn` / `move axis, value`、`refresh`、`rebuild` (CueMol は自分で作り直すので再描画だけ)。
+- `reset` (回転を戻して fit)、`turn` / `move axis, value` (`turn` は PyMOL が camera を回すので `rotate_view` に
+  逆向きの角度を渡す)、`refresh`、`rebuild` (CueMol は自分で作り直すので再描画だけ)。
 - `view key [, action]`: store / recall / clear (前方一致の略記可) を名前付き camera で。
 - `scene key, action [, message]`: store / update / recall / next / previous / clear / rename を、表示中の object と
-  renderer も覚える camera (`save_camera` / `apply_camera` の `withVisibility: true`) で。PyMOL の scene が持つ色と
+  renderer も覚える camera (`save_camera` / `apply_camera` の `withVisibility: true`) で。各 `pym:` renderer の
+  selection も worker の session 内に覚え、recall で書き戻す (`hide` は renderer の selection を空けるので、表示状態
+  だけ戻すと何も描かれない)。覚えた後に作った `pym:` renderer は recall で隠す。PyMOL の scene が持つ色と
   表現の設定は覚えないので store で warn する。key の `new` は `001` からの連番、`auto` は今の scene。並び順と
   message は worker の session 内に持ち、recall で message を表示する。
 - `zoom` / `center` に計測や isomesh の renderer 名を渡すと、それが描くものに fit する (`focus_nodes`)。
@@ -374,7 +385,9 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   CueMol の書式としてそのまま渡す。それ以外は理由付きで断る。空の式は label を外す。1 回 2000 原子まで。
 - label は `set_atom_labels` op を通し、分子ごとに 1 つの `set_atom_labels` として記録する。label の追加・削除・書式の変更は C++ が undo に載せる
   (renderer の作成も)。label の書式は `.qsc` に保存される。
-- `show labels` / `hide labels` は label renderer の表示を切り替え、`hide labels, sel` はその原子の label を外す。
+- `show labels` は label renderer を表示し、`hide labels [, sel]` はその原子の label を外す (隠すだけだと、後の
+  `label` が renderer を表示したときに古い label も戻る)。selection 無し / `all` の `show` / `hide labels` は
+  計測 (`atomintr`) の値の表示 (`showlabel`) も切り替える。
 
 ### 設定 (`settingCommands.ts` / `repSettings.ts`)
 

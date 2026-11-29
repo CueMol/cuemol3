@@ -73,6 +73,8 @@ export interface Framing {
   center: [number, number, number]
   zoom: number
   slab: number
+  /** The diagonal of the targets' box (no margin): a slab that keeps them whole however the view turns. */
+  diameter: number
 }
 
 /** Call `visit` with the position of every atom the shown targets cover. */
@@ -137,6 +139,8 @@ export function framingOf(
     }
   }
   if (!Number.isFinite(lo[0])) return null
+  // Before the margin: what the targets themselves span.
+  const diameter = Math.max(MIN_EXTENT, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]))
   for (let i = 0; i < 3; i++) {
     const grow = (hi[i] - lo[i]) * 0.2
     lo[i] -= grow
@@ -158,7 +162,7 @@ export function framingOf(
   const my = hi[1] - lo[1]
   const fasp = view.width / Math.max(1, view.height)
   const zoom = mx / my > fasp ? mx / fasp : my
-  return { center, zoom, slab: hi[2] - lo[2] }
+  return { center, zoom, slab: hi[2] - lo[2], diameter }
 }
 
 /**
