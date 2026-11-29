@@ -18,6 +18,10 @@
 #include "qsys/style/StyleMgr.hpp"
 #include "SelCommand.hpp"
 #include "MolCoord.hpp"
+#include "MolBond.hpp"
+#include "SelCacheMgr.hpp"
+#include <algorithm>
+#include <set>
 
 // case sensitivity flags (rex: case sensitive, str: case insensitive)
 // #define REXMATCH_ICASE
@@ -115,11 +119,9 @@ bool SelOpNode::isSelected(MolAtomPtr pAtom)
     return chkAroundNode2(pAtom, true);
 
   case OP_NEIGHBOR:
-    // TO DO: implementation !!
-    return false;
+    return chkBondNode(pAtom, false);
   case OP_EXTEND:
-    // TO DO: implementation !!
-    return false;
+    return chkBondNode(pAtom, true);
 
   case OP_BYRES:
     return chkByresNode(pAtom);
@@ -134,6 +136,44 @@ bool SelOpNode::isSelected(MolAtomPtr pAtom)
     MB_THROW(qlib::RuntimeException, "unknown sel_uop node");
   }
 
+  return false;
+}
+
+bool SelOpNode::chkBondNode(MolAtomPtr pAtom, bool bIncludeChild)
+{
+  MolCoordPtr pMol = pAtom->getParent();
+  SelectionPtr pChSel(MB_NEW SelCommand(getNode()));
+  const SelCacheData *pDat = SelCacheMgr::getInstance()->findOrMakeCacheData(pMol, pChSel);
+  if (pDat == NULL)
+    MB_THROW(qlib::RuntimeException, "cannot create/get sel cache data");
+  const std::set<int> &child = pDat->getAtomIdSet();
+
+  const int self = pAtom->getID();
+  if (child.find(self) != child.end())
+    return bIncludeChild;
+
+  // Breadth first over the bonds, up to the given count (at least one).
+  const int nmax = std::max(1, int(getValue() + 0.5));
+  std::set<int> seen;
+  seen.insert(self);
+  std::vector<int> front(1, self);
+  for (int depth = 0; depth < nmax && !front.empty(); ++depth) {
+    std::vector<int> next;
+    for (int aid : front) {
+      MolAtomPtr pA = pMol->getAtom(aid);
+      if (pA.isnull())
+        continue;
+      for (MolAtom::BondIter ib = pA->bondBegin(); ib != pA->bondEnd(); ++ib) {
+        const int other = (*ib)->getAtom1() == aid ? (*ib)->getAtom2() : (*ib)->getAtom1();
+        if (!seen.insert(other).second)
+          continue;
+        if (child.find(other) != child.end())
+          return true;
+        next.push_back(other);
+      }
+    }
+    front.swap(next);
+  }
   return false;
 }
 
