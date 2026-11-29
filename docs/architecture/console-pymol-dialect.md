@@ -117,10 +117,10 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 
 | 種類 | 語 | CueMol 側 |
 |---|---|---|
-| 値を取る | `name` `elem` `resn` `resi` `chain` `alt` `id` `ss` (と略記 `n.` `e.` `r.` `i.` `c.` など) | `id` -> `aid`、`ss H/S/L` -> `helix` / `sheet` / `coil`、`ss ''` (引用符は外す) -> `(coil) or not ((protein) or (nucleic))` (二次構造の無い原子: loop と polymer 以外) |
+| 値を取る | `name` `elem` `resn` `resi` `chain` `alt` `id` `index` `ss` `model` (と略記 `n.` `e.` `r.` `i.` `c.` `m.` など) | `id` -> `aid` (CueMol は PDB の通し番号を持たないので読み込み順。1 から振られたファイルなら同じ)、`index` -> `aid` から 1 引いた値、範囲は `a:b`。`model x+y` は object 名の項の `or`、`ss H/S/L` -> `helix` / `sheet` / `coil`、`ss ''` (引用符は外す) -> `(coil) or not ((protein) or (nucleic))` (二次構造の無い原子: loop と polymer 以外) |
 | 値の `*` | `name C*`、`resn TY*` | CueMol は名前の `*` を文字として扱う (`O5*`) ので、値全体に一致する大文字小文字を区別しない正規表現にする: `C*` -> `/(?i)^C.*$/` |
 | slash 記法 | `/obj/segi/chain/resn`resi/name`、先頭の `/` が無ければ右から (`A/25/CA` は chain / 残基 / name、`25/CA` は残基 / name) | 欄ごとの項の `and`。空の欄は条件なし、残基の欄は `resn`resi`、数字 (と `-`) で始まれば `resi`、他は `resn`。object の欄は名前の項 (下の「名前の扱い」)。segi の欄に値があれば断る |
-| 比較 | `b` / `q` と `<` `>` `=` `==` | `bfac` / `occ`。`<=` `>=` `!=` は断る |
+| 比較 | `b` / `q` と `<` `>` `=` `==` `<=` `>=` `!=` | `bfac` / `occ`。`<=` `>=` `!=` は `not (bfac > v)` / `not (bfac < v)` / `not (bfac = v)` |
 | マクロ | `all` `*` `none` `protein` `nucleic` `polymer(.protein/.nucleic)` `water` `solvent` `hydro(gens)` `hetatm` `organic` `inorganic` `metals` `backbone` `sidechain` `guide` | 既存の global alias (`protein` `water` `ligand` `hydrogen` ...) か、その場で式に展開 (`polymer`、`backbone` など)。`hetatm` は `ligand`、`organic` / `inorganic` は `ligand` のうち炭素を含む / 含まない残基 (`byres (elem C)`)、`metals` は PyMOL の金属元素の `elem` リスト |
 | 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.`、1 語の `&!` | そのまま。`&!` は `and not`、語に付いた `!` (`!resi 63`) は `not` |
 | 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)`。距離の基準 (s2、`around` / `expand` の左辺) は他の分子の原子も含む: 分子ごとに `(s2) around D ["分子名"]` を `or` で足す (`polymer within 5 of lig` で lig が別 object でも効く) |
@@ -151,8 +151,9 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 **断る語** (caret 行で位置を示すエラー。黙って違う原子を選ぶより断る):
 
 - 演算子: `in` `like` `neighbor` / `nbr.` `extend` (CueMol の parser は通すが実装が無く何も選ばない)
-  `first` `last` `bound_to` `byobject` `bysegi` `bychain` `bycalpha` `bymolecule` `gap`
-- 性質: `segi` / `s.` `index` (`id` を使う) `model` / `m.` (object 名を直接書く) `x` `y` `z` `flag` / `f`
+  `first` `last` `bound_to` `byobject` `bysegi` `bychain` `bymolecule` `gap` (`bycalpha X` は
+  `(byres (X)) and (name CA)` に書く)
+- 性質: `segi` / `s.` `x` `y` `z` `flag` / `f`
   `rep` `color` `rank` `partial_charge` `formal_charge`
 - マクロ: `donors` `acceptors` `visible` `enabled` `bonded` `masked` `protected`
   `center` `origin`

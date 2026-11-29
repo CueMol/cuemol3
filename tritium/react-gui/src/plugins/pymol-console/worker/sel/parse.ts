@@ -79,6 +79,7 @@ export const PROP_KEYWORDS: Readonly<Record<string, string>> = {
   alt: 'alt',
   altloc: 'alt',
   id: 'id',
+  index: 'index',
   rank: 'rank',
   ss: 'ss',
 }
@@ -179,7 +180,6 @@ const UNSUPPORTED_OPS: Readonly<Record<string, string>> = {
   byobject: 'byobject: CueMol has no "byobject" operator',
   bysegi: 'bysegi: CueMol has no segment identifiers',
   bychain: 'bychain: CueMol has no "bychain" operator',
-  bycalpha: 'bycalpha: CueMol has no "bycalpha" operator',
   bymolecule: 'bymolecule: CueMol has no "bymolecule" operator',
   gap: 'gap: CueMol has no "gap" operator',
 }
@@ -188,9 +188,6 @@ const UNSUPPORTED_OPS: Readonly<Record<string, string>> = {
 const UNSUPPORTED_PROPS: Readonly<Record<string, string>> = {
   segi: 'segi: CueMol has no segment identifiers',
   's.': 'segi: CueMol has no segment identifiers',
-  index: 'index: use "id" (CueMol "aid") instead',
-  model: 'model: name the object directly instead',
-  'm.': 'model: name the object directly instead',
   x: 'x: CueMol cannot select on coordinates',
   y: 'y: CueMol cannot select on coordinates',
   z: 'z: CueMol cannot select on coordinates',
@@ -292,6 +289,12 @@ class Parser {
     if (w !== null && isByres(w)) {
       this.take()
       return { kind: 'byres', operand: this.parseByres() }
+    }
+    // `bycalpha X`: the CA atoms of the residues X touches.
+    if (w === 'bycalpha' || w === 'bca.') {
+      const t = this.take()
+      const ca: SelNode = { kind: 'prop', keyword: 'name', value: 'CA', pos: t.pos }
+      return { kind: 'and', left: { kind: 'byres', operand: this.parseByres() }, right: ca }
     }
     return this.parseProx()
   }
@@ -453,6 +456,18 @@ class Parser {
         value: valTok.text,
         pos: t.pos,
       }
+    }
+
+    // `model 1abc` / `m. 1abc+2xyz`: objects by name, as a bare object name reads.
+    if (key === 'model' || key === 'm.') {
+      this.take()
+      const valTok = this.peek()
+      if (!valTok || valTok.kind !== 'word') throw new SelParseError(`${key} needs an object name`, t.pos)
+      this.take()
+      const names = valTok.text.split('+').filter((n) => n !== '')
+      return names
+        .map((name): SelNode => ({ kind: 'name', name, pos: valTok.pos }))
+        .reduce((left, right) => ({ kind: 'or', left, right }))
     }
 
     const prop = PROP_KEYWORDS[key]

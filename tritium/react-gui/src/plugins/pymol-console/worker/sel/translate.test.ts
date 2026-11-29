@@ -91,8 +91,13 @@ describe('what cannot be carried across', () => {
     expect(tr('chain A extend 2')).toContain('never implemented')
   })
 
-  it('refuses a comparison CueMol does not have', () => {
-    expect(tr('b <= 30')).toContain('only <, > and =')
+  it('writes the comparisons CueMol lacks as negations, and atom numbers as aid', () => {
+    expect(tr('b <= 30')).toBe('not (bfac > 30)')
+    expect(tr('q != 1')).toBe('not (occ = 1)')
+    // PyMOL's index counts from 1, CueMol's aid from 0; a range is CueMol's a:b.
+    expect(tr('index 1-10')).toBe('aid 0:9')
+    expect(tr('id 10-20+25')).toBe('aid 10:20,25')
+    expect(tr('bycalpha resi 5')).toBe('(byres (resi 5)) and (name CA)')
   })
 
   it('points at the word that failed', () => {
@@ -122,7 +127,7 @@ describe('the keywords offered for completion', () => {
     // drifted apart.
     const sample: Readonly<Record<string, string>> = {
       'resi ': '1', 'name ': 'CA', 'elem ': 'C', 'resn ': 'ALA', 'chain ': 'A',
-      'alt ': 'A', 'id ': '1', 'ss ': 'H', 'b ': '< 30', 'q ': '< 1',
+      'alt ': 'A', 'id ': '1', 'index ': '1', 'ss ': 'H', 'b ': '< 30', 'q ': '< 1',
       'byres ': 'chain A', 'around ': '5', 'expand ': '5', 'not ': 'chain A',
       'within ': '5 of resi 10', 'near_to ': '5 of resi 10', 'beyond ': '5 of resi 10',
     }
