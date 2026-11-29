@@ -56,9 +56,15 @@ function viewTargets(ctx: WorkerContext, sceneId: number, pattern: string): View
     }
   }
   if (wantsAll) return { ok: false, error: 'Error: the scene is empty' }
-  // A measurement or isomesh by name: what it draws (focus_nodes).
+  // A measurement or isomesh by name: what it draws. A measurement frames
+  // the atoms it measures, as PyMOL frames a distance object; anything else
+  // goes to focus_nodes (which would frame a measurement's whole molecule).
   const rends = resolveRenderers(ctx, sceneId, wanted)
-  if (rends.length > 0) return { ok: true, atoms: [], maps: [], renderers: rends.map((r) => r.rendId) }
+  if (rends.length > 0) {
+    const measured = rends.map((r) => measuredAtoms(ctx, sceneId, r.rendId, r.objId))
+    if (measured.every((m) => m !== null)) return { ok: true, atoms: measured as AtomTarget[], maps: [] }
+    return { ok: true, atoms: [], maps: [], renderers: rends.map((r) => r.rendId) }
+  }
   const sels = moleculeSelections(ctx, sceneId, wanted)
   if (!sels.ok) return sels
   const atoms: AtomTarget[] = []
@@ -69,6 +75,30 @@ function viewTargets(ctx: WorkerContext, sceneId: number, pattern: string): View
   }
   if (atoms.length === 0) return { ok: false, error: `Error: "${wanted}" matched nothing` }
   return { ok: true, atoms, maps: [] }
+}
+
+/**
+ * The atoms a measurement renderer measures, as a selection on its molecule
+ * (`getDefsJSON` names each as `chain resn resi name`); null for any other
+ * renderer, or one that measures nothing.
+ */
+function measuredAtoms(ctx: WorkerContext, sceneId: number, rendId: number, objId: number): AtomTarget | null {
+  const rend = getSceneOrNull(ctx, sceneId)?.getRenderer(rendId) as unknown as { getDefsJSON?: () => string } | null
+  if (typeof rend?.getDefsJSON !== 'function') return null
+  let defs: Record<string, unknown>[] = []
+  try {
+    defs = JSON.parse(rend.getDefsJSON() || '[]') as Record<string, unknown>[]
+  } catch {
+    return null
+  }
+  const terms = new Set<string>()
+  for (const d of defs) {
+    for (const key of ['a0', 'a1', 'a2', 'a3']) {
+      const parts = typeof d[key] === 'string' ? (d[key] as string).trim().split(/\s+/) : []
+      if (parts.length === 4) terms.add(`${parts[0]}.${parts[2]}.${parts[3]}`)
+    }
+  }
+  return terms.size === 0 ? null : { objId, sel: [...terms].join(' or ') }
 }
 
 /** Every object counts, shown or not: PyMOL frames a selection whatever is enabled. */

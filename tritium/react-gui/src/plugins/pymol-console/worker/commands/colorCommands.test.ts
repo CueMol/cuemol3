@@ -5,11 +5,27 @@
  * `spectrum` has to refuse what CueMol's gradients cannot draw rather than
  * produce a different picture, spread a multi-colour palette the way PyMOL's
  * `spectrumany` does, and `set_color` has to read PyMOL's two number ranges
- * the way PyMOL does.
+ * the way PyMOL does. The rainbow is the molecule's own colouring, which its
+ * renderers show through `$molcol`, so a later `color` over part of it keeps
+ * the rest.
  */
 
-import { describe, it, expect } from 'vitest'
-import { parseRgb, planSpectrum, spectrumNodes } from './colorCommands'
+import { describe, it, expect, vi } from 'vitest'
+
+const { ops } = vi.hoisted(() => ({ ops: [] as { name: string; args: Record<string, unknown> }[] }))
+vi.mock('./helpers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./helpers')>()),
+  molecules: () => [{ uid: 10, name: 'mol' }],
+  renderersOf: () => [{ id: 20, name: 'pym:cartoon' }],
+  runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
+    ops.push({ name, args })
+    return { ok: true }
+  },
+}))
+
+import { parseRgb, planSpectrum, rainbowColour, spectrumNodes } from './colorCommands'
+import type { CmdContext } from './types'
+import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 describe('spectrum', () => {
   it.each([
@@ -31,6 +47,14 @@ describe('spectrum', () => {
     ['pc', 'rainbow'],
   ])('refuses %s with %s', (expr, palette) => {
     expect(planSpectrum(expr, palette)).toHaveProperty('error')
+  })
+
+  it('puts the rainbow on the molecule, and has its renderers show it through $molcol', async () => {
+    const cc = { sceneId: 1, viewId: 2, print: vi.fn(), warn: vi.fn() } as unknown as CmdContext
+    const res = await rainbowColour({} as WorkerContext, cc, 'mol', false)
+    expect(res.ok).toBe(true)
+    expect(ops[0]).toEqual({ name: 'set_renderer_coloring', args: { nodeId: 10, nodeType: 'object', mode: 'paint-type-rainbow', styleName: null } })
+    expect(ops.at(-1)).toEqual({ name: 'add_paint', args: { nodeId: 20, nodeType: 'renderer', selection: '*', color: '$molcol' } })
   })
 
   it('spreads the colours evenly from the minimum to the maximum', () => {

@@ -37,7 +37,7 @@ runtime (1 submit = 1 txn、Stop、script、log)、引数パーサ、補完、he
   同じ node を指すよう、名前で書いた path (`catalog/refs.ts` の `recordedPropPath`) を渡す。
 - 対応: `show` / `hide` / `as` -> `create_renderer` + `set_renderer_styles`、`set_renderer_selection`、
   `set_visible`。`color` -> renderer ごとの `add_paint` と、元の selection に戻す `set_mol_selection`。
-  `spectrum` -> `set_renderer_coloring` + `set_coloring_prop`。`set_color` -> `define_color`
+  `spectrum` -> 分子 (object) への `set_renderer_coloring` + `set_coloring_prop`、renderer への `clear_paint` + `add_paint` (`$molcol`)。`set_color` -> `define_color`
   (style set `pym`)。`set` / `bg_color` -> `set_node_prop`、`unset` -> `reset_prop`。`select` ->
   `set_mol_selection` + `define_selection` (scene の最初の書き込める style set、無ければ `default`)。
   `label` -> `set_atom_labels`。`enable` / `disable` -> `set_visible`。`delete` / `set_name` ->
@@ -272,7 +272,7 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   paint の記録 (`paintHistory.ts`、worker の session 内) にも足し、後で console が作る `pym:` renderer に
   同じ順で `add_paint` する (`color red, lig` の後の `show sticks, lig` が赤い)。`pym:` renderer がまだ無くても
   成功する。分子全体 (`*`) の paint はそれまでの記録を置き換える。`create` / `extract` の複製は元の記録を
-  引き継ぎ、`spectrum` は塗った分子の記録を消す。一致する原子が無い分子は塗らない (PyMOL と同じくエラーに
+  引き継ぎ、`spectrum` は塗った分子の記録を `* -> $molcol` の 1 つに置き換える。一致する原子が無い分子は塗らない (PyMOL と同じくエラーに
   しない)。renderer があって paint が 1 つも通らなければエラー。
   selection が object 名でなく renderer の名前 (計測の `hbond_a`、isomesh の `mesh1`、glob 可) なら、その
   renderer の `color` を設定する (PyMOL では計測や mesh も object で、色はその object のもの)。
@@ -320,21 +320,26 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 - `set_color name, [r, g, b]` (PyMOL と同じ `legacy` mode なので `set_color dblue= [0, 0, 1]` も読む): scene local の style set `pym` (無ければ作る) に色を定義する。0..1 か
   0..255 (どれかが 1 を超えたら)、`#rrggbb` / `0xrrggbb`。以後 `color name, sel` で使える。
-- `spectrum expr [, palette, selection, minimum, maximum]`: renderer 全体の coloring を置き換える。
+- `spectrum expr [, palette, selection, minimum, maximum]`: 分子自身の coloring (MolCoord の `coloring`) を置き換え、
+  その分子の `pym:` renderer を `* -> $molcol` だけの paint coloring にする (`$molcol` は `gfx::MolColorRef`、各原子の色を
+  分子の coloring から読む)。後の `color` は paint の先頭に入り (`add_paint`)、塗った原子だけが変わって残りは
+  spectrum のまま (PyMOL と同じ。renderer の coloring を RainbowColoring にすると、後の `color` が paint coloring に
+  切り替えて丸ごと消えていた: `util.rainbow` の後の `color skyblue, ligands`、`preset.publication`)。分子の coloring は
+  1 つなので、同じ分子に 2 度 spectrum をかけると後のものになる。
   `b` / `q` は `BfacColoring`。2 色の palette (`blue_red` や `blue red`) は 2 色の ramp (`minimum` / `maximum` で範囲を
   固定、無ければ分子ごとの auto)。3 色以上 (`blue_white_red`、PyMOL の名前付き palette `rainbow` などは `viewing.py` の
   `palette_colors_dict` の色) は多色のグラデーション: PyMOL の `spectrumany` と同じく色を `minimum`〜`maximum`
   (無ければ塗る分子全部の原子の値の min〜max、float32 の精度に丸める) に等間隔に並べ、`set_multigrad_nodes ...
   gradient=coloring` で書く ([bfac-multigradient](bfac-multigradient.md))。値が 1 つしか無ければ最初の色で塗る。
   `count` / `resi` は `rainbow` / `rainbow_rev` で `RainbowColoring` (残基番号単位)。`pc` は断る。
-  selection は object 名か `all` だけ (部分着色はできないので式は断る)。`color` (paint) とは上書きし合い、
-  その分子の `color` の記録を消す。
+  selection は object 名か `all` だけ (分子の coloring は分子全体のものなので式は断る)。それまでの `color` は
+  消え、その分子の `color` の記録を消す。
 - `color atomic, sel`: 元素ごとに PyMOL の元素の色で塗る (`ATOMIC_COLORS`、C・N・O・S・H・P と主な金属・
   ハロゲン。元素ごとに 1 つの paint)。`color` の本体は `paintSelection` で、下の `util.*` も使う。
 - `util.cbag` / `cbac` / `cbam` / `cbay` / `cbas` / `cbaw` / `cbab` / `cbao` / `cbap` / `cbak`、`util.cnc`、`util.cbc`
   (`utilCommands.ts`): PyMOL の `util.py` と同じ `color` の組み合わせ。`cba*` は炭素以外を `atomic`、炭素をそれぞれの
   色、`cnc` は炭素以外だけ `atomic`、`cbc` は chain ごとに PyMOL の色の周期 (`_color_cycle`) で塗る。
-- `util.rainbow` / `util.chainbow`: `spectrum count, rainbow` と同じ RainbowColoring (`chainbow` は `mode=chain` で
+- `util.rainbow` / `util.chainbow`: `spectrum count, rainbow` と同じく分子の RainbowColoring (`chainbow` は `mode=chain` で
   chain ごとに青から赤)。`util.color_objs`: object ごとに `_color_cycle` の色。`util.performance` は受け付けて
   何もしない (warn)。
 - `bg_color color`。
@@ -371,7 +376,9 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   だけ戻すと何も描かれない)。覚えた後に作った `pym:` renderer は recall で隠す。PyMOL の scene が持つ色と
   表現の設定は覚えないので store で warn する。key の `new` は `001` からの連番、`auto` は今の scene。並び順と
   message は worker の session 内に持ち、recall で message を表示する。
-- `zoom` / `center` に計測や isomesh の renderer 名を渡すと、それが描くものに fit する (`focus_nodes`)。
+- `zoom` / `center` / `orient` に計測の renderer 名を渡すと、測っている原子 (`getDefsJSON` の `chain resn resi name`
+  を `A.121.OD1` の式にする) に fit する (PyMOL の distance object の zoom と同じ。`focus_nodes` は計測の分子全体に
+  fit する)。isomesh の renderer 名は、それが描くものに fit する (`focus_nodes`)。
 - `get_view` / `set_view`: PyMOL の 18 要素と CueMol の quaternion + center + distance + slab + zoom の
   相互変換 (`viewMatrix.ts`、純関数)。PyMOL の origin の画面軸からのずれは center に畳む (見た目は同じで、
   回転の中心が変わる)。front / back clip は中心対称の slab に広げる。perspective は

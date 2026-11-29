@@ -21,7 +21,7 @@ import { isAllSelection, isDefaulted, molecules, runOp, toNumber } from './helpe
 import { OWNED, renderersOf } from './helpers'
 import { PYMOL_COLORS, toCueMolColor } from './pymolColors'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { forgetPaints } from './paintHistory'
+import { forgetPaints, recordPaint } from './paintHistory'
 
 /** The scene-local style set `set_color` writes into. */
 const PYM_STYLE_SET = 'pym'
@@ -191,16 +191,20 @@ export function spectrumNodes(colors: readonly string[], min: number, max: numbe
   return colors.map((c, i) => `${min + ((max - min) * i) / (n - 1)} ${c}`).join('; ')
 }
 
-/** Put `plan` on one renderer (`set_renderer_coloring`, then `set_coloring_prop` per property). */
+/**
+ * Put `plan` on one molecule's own colouring (`set_renderer_coloring` on the
+ * object, then `set_coloring_prop` per property), which its renderers read
+ * through `$molcol` (`colourOwnedRenderers`).
+ */
 async function applySpectrum(
   ctx: WorkerContext,
   cc: CmdContext,
-  rendId: number,
+  molId: number,
   plan: SpectrumPlan,
   range: { min: number | null; max: number | null },
 ): Promise<boolean> {
   const mode = plan.kind === 'rainbow' ? 'paint-type-rainbow' : 'paint-type-bfac'
-  const target = { nodeId: rendId, nodeType: 'renderer' }
+  const target = { nodeId: molId, nodeType: 'object' }
   if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode, styleName: null })).ok) return false
   if (plan.kind === 'bfacGrad') {
     // `run` has filled in the range (the given one, or the atoms' own).
@@ -215,7 +219,7 @@ async function applySpectrum(
       return true
     }
     const nodes = spectrumNodes(plan.colors, lo, hi)
-    return (await runOp(ctx, cc, 'set_multigrad_nodes', { rendId, nodes, nodeType: 'renderer', gradient: 'coloring' })).ok
+    return (await runOp(ctx, cc, 'set_multigrad_nodes', { rendId: molId, nodes, nodeType: 'object', gradient: 'coloring' })).ok
   }
   const props: [string, string | number][] = []
   if (plan.kind === 'rainbow') {
@@ -281,22 +285,29 @@ const spectrum: PymCommand = {
       }
     }
 
-    return colourOwnedRenderers(ctx, cc, args.selection, (rendId) =>
-      applySpectrum(ctx, cc, rendId, plan, range))
+    return colourOwnedRenderers(ctx, cc, args.selection, (molId) =>
+      applySpectrum(ctx, cc, molId, plan, range))
   },
 }
 
+/** The paint colour that takes each atom's colour from its molecule's own colouring (`gfx::MolColorRef`). */
+const MOLCOL = '$molcol'
+
 /**
- * Apply `paint` to the console's renderers of the molecules `selection`
- * names: one object by name, or every molecule. A selection expression
- * cannot narrow a whole-renderer colouring, so it is refused with that
- * reason rather than quietly colouring more than was asked for.
+ * Colour the molecules `selection` names (one object by name, or every
+ * molecule) with `colourMol`, a colouring of the molecule itself, and have
+ * the console's renderers show it: each is a paint colouring of one entry,
+ * `* -> $molcol`. A later `color` paints over part of it (add_paint puts its
+ * entry first) and leaves the rest as it is, as in PyMOL, where a renderer's
+ * own rainbow would have been replaced whole. A selection expression cannot
+ * narrow a whole-molecule colouring, so it is refused with that reason
+ * rather than quietly colouring more than was asked for.
  */
 async function colourOwnedRenderers(
   ctx: WorkerContext,
   cc: CmdContext,
   selection: string,
-  paint: (rendId: number) => Promise<boolean>,
+  colourMol: (molId: number) => Promise<boolean>,
 ): Promise<CmdOutcome> {
   const all = molecules(ctx, cc.sceneId)
   if (all.length === 0) return { ok: false, error: 'Error: no molecule in the scene' }
@@ -312,16 +323,28 @@ async function colourOwnedRenderers(
   }
   let coloured = 0
   for (const obj of targets) {
+    if (!(await colourMol(obj.uid))) return { ok: false, error: `Error: could not colour "${obj.name}"` }
     for (const rend of renderersOf(ctx, cc.sceneId, obj.uid)) {
       if (!rend.name.startsWith(OWNED)) continue
-      if (await paint(rend.id)) coloured += 1
+      if (await showMolColour(ctx, cc, rend.id)) coloured += 1
     }
     // The molecule's colouring was replaced as a whole, so the earlier
-    // `color` calls no longer describe it (paintHistory.ts).
+    // `color` calls no longer describe it (paintHistory.ts); what a
+    // representation shown later starts from is the molecule's colouring.
     forgetPaints(cc.sceneId, obj.uid)
+    recordPaint(cc.sceneId, obj.uid, { selection: '*', colour: MOLCOL })
   }
   if (coloured === 0) return { ok: false, error: 'Error: nothing to colour -- show a representation first' }
   return { ok: true }
+}
+
+/** Make one renderer show its molecule's colouring: a paint colouring of `* -> $molcol` alone. */
+async function showMolColour(ctx: WorkerContext, cc: CmdContext, rendId: number): Promise<boolean> {
+  const target = { nodeId: rendId, nodeType: 'renderer' }
+  // A renderer with no colouring (labels, measurements) fails here and is left as it is.
+  if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint', styleName: null })).ok) return false
+  await runOp(ctx, cc, 'clear_paint', target)
+  return (await runOp(ctx, cc, 'add_paint', { ...target, selection: '*', color: MOLCOL })).ok
 }
 
 /**
@@ -330,8 +353,8 @@ async function colourOwnedRenderers(
  * `util.chainbow` (RainbowColoring `mode=chain`).
  */
 export function rainbowColour(ctx: WorkerContext, cc: CmdContext, selection: string, perChain: boolean): Promise<CmdOutcome> {
-  return colourOwnedRenderers(ctx, cc, selection, (rendId) =>
-    applySpectrum(ctx, cc, rendId, { kind: 'rainbow', startHue: 240, endHue: 0, perChain }, { min: null, max: null }))
+  return colourOwnedRenderers(ctx, cc, selection, (molId) =>
+    applySpectrum(ctx, cc, molId, { kind: 'rainbow', startHue: 240, endHue: 0, perChain }, { min: null, max: null }))
 }
 
 export const COLOR_COMMANDS: PymCommand[] = [setColor, spectrum]
