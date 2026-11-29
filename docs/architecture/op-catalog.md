@@ -442,7 +442,7 @@ dialog・context menu・panel が使う service をそのまま呼ぶ (undo の�
   `set_render_settings settings` (`"key=value; ..."`)
 - 並べ替えの op (`move_node` / `move_paint` / `move_anim` / `move_camera`) の行き先は、`by` (今の位置からの段数。負が上。端で止まる)・`to` (1 始まりの番号)・`end` (`top` / `bottom`) のどれか 1 つで指す (`catalog/moveDest.ts`)
 - `set_elepot_coloring rendId [, map] [, low] [, high]` (molsurf / dsurface を静電ポテンシャルで色付け)
-- `recenter_map rendId` (map を view の中心で描き直す)、`export_scene path [, format] [, width] [, height] [, transparent] [, dpi]`
+- `recenter_map rendId` (map を view の中心で描き直す)、`export_scene path [, format] [, width] [, height] [, transparent] [, dpi] [, selection]` (`selection: false` は png に selection の強調表示を描かない。C++ の `ImgSceneExporter` の `showsel` が、描く間だけ `*selection` renderer を `Renderer::setVisible` で隠して戻すので、scene も undo の履歴も変わらない。既定は画面どおり描く)
   (png / pov / stl / mqo)
 - camera: `rename_camera`、`move_camera name, by|to|end`、`save_camera` / `apply_camera` の `withVisibility`
   (表示・非表示も保存・適用。適用時は txn を commit する)

@@ -35,6 +35,12 @@ runtime_class ImgSceneExporter extends SceneExporter
   property boolean depth => redirect(getUseDepth, setUseDepth);
   default depth = false;
 
+  /// Draw the selection highlight (*selection renderers) into the image.
+  /// False leaves it out, as an image of a selection is rarely wanted with
+  /// the marks that only say what is selected on screen.
+  property boolean showsel => redirect(getShowSel, setShowSel);
+  default showsel = true;
+
   ////////////////////
   // Method definition
 

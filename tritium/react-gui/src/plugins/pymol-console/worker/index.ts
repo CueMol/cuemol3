@@ -10,23 +10,37 @@
  * `@plugins/console/worker/dialect-api`; the console never imports from here.
  */
 
-import type { ConsoleDialect } from '@plugins/console/worker/dialect-api'
+import type { ConsoleDialect, DialectSyntax } from '@plugins/console/worker/dialect-api'
 import { PYMOL_META } from '../shared/meta'
 import { commaSyntax } from '@plugins/console/worker/dialect-api'
 import { commandNames, PYM_COMMANDS } from './commands/registry'
 import { candidatesFor } from './sources'
 import { unsupportedPymolCommand } from './pymolNames'
+import { fromCallForm } from './callForm'
 import type { CompletionSourceId } from './sources'
+
+// The comma grammar with PyMOL's own matching, which its scripts rely on;
+// Tab lists files wherever it has nothing better, as PyMOL does.
+const COMMA_SYNTAX = commaSyntax({
+  rule: 'pymol',
+  fileFallback: true,
+  pythonRefusal: 'Error: Python expressions are not available in this console',
+})
+
+const PYMOL_SYNTAX: DialectSyntax = {
+  ...COMMA_SYNTAX,
+  // `util.cbag('ligand')`, the Python call of a dotted command, reads as the command.
+  split(text) {
+    return COMMA_SYNTAX.split(text).map((line) => {
+      const rewritten = fromCallForm(line.text, commandNames())
+      return rewritten === null ? line : { ...line, text: rewritten }
+    })
+  },
+}
 
 export const PYMOL_DIALECT: ConsoleDialect = {
   meta: PYMOL_META,
-  // The comma grammar with PyMOL's own matching, which its scripts rely on;
-  // Tab lists files wherever it has nothing better, as PyMOL does.
-  syntax: commaSyntax({
-    rule: 'pymol',
-    fileFallback: true,
-    pythonRefusal: 'Error: Python expressions are not available in this console',
-  }),
+  syntax: PYMOL_SYNTAX,
   commands: () => PYM_COMMANDS,
   // PyMOL runs these through `run`, and warns when they are given to `@`.
   refuseScript: (filePath) => {

@@ -31,6 +31,12 @@ export interface ExportSceneArgs {
     resoln?: number;
     /** Capture a depth visualization (grayscale) instead of the color. */
     depth?: boolean;
+    /**
+     * Draw the selection highlight into the image (image exporters only).
+     * Defaults to true, what the view shows. The exporter leaves it out of
+     * the drawing only, without touching the scene or the undo history.
+     */
+    showSel?: boolean;
 }
 
 export interface ExportSceneResult {
@@ -101,6 +107,7 @@ interface SceneExporterLike {
     height: number;
     alpha: boolean;
     depth: boolean;
+    showsel: boolean;
     resoln: number;
     camera: string;
     attach: (scene: unknown) => void;
@@ -140,6 +147,7 @@ export function exportScene(ctx: WorkerContext, args: ExportSceneArgs): ExportSc
     // setter so geometry exporters that lack them are not broken.
     try { exporter.alpha = args.alpha ?? false; } catch { /* non-image exporter */ }
     try { exporter.depth = args.depth ?? false; } catch { /* non-image exporter */ }
+    try { exporter.showsel = args.showSel ?? true; } catch { /* non-image exporter */ }
     if (args.resoln && args.resoln > 0) {
         try { exporter.resoln = args.resoln; } catch { /* PNG-only pHYs metadata */ }
     }

@@ -43,6 +43,9 @@ namespace render {
     /// Export a depth visualization (grayscale) instead of the rendered color
     bool m_bUseDepth;
 
+    /// Draw the selection highlight (*selection renderers) into the image
+    bool m_bShowSel = true;
+
     /// Antialiasing option
     int m_nAAOpt;
 
@@ -86,6 +89,9 @@ namespace render {
 
     bool getUseDepth() const { return m_bUseDepth; }
     void setUseDepth(bool val) { m_bUseDepth = val; }
+
+    bool getShowSel() const { return m_bShowSel; }
+    void setShowSel(bool val) { m_bShowSel = val; }
 
     int getWidth() const { return m_nWidth; }
     int getHeight() const { return m_nHeight; }

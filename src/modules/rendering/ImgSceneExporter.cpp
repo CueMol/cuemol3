@@ -14,6 +14,11 @@
 #include <qsys/View.hpp>
 #include <qsys/Scene.hpp>
 
+#include <qsys/Object.hpp>
+#include <qsys/Renderer.hpp>
+
+#include <vector>
+
 using namespace render;
 using gfx::DisplayContext;
 using qsys::View;
@@ -30,6 +35,46 @@ ImgSceneExporter::ImgSceneExporter()
 ImgSceneExporter::~ImgSceneExporter()
 {
 }
+
+namespace {
+
+/// Hides the visible selection highlights of a scene while it lives.
+///
+/// Renderer::setVisible is the plain setter, not the "visible" property, so
+/// nothing is recorded in the undo history and no change event is fired:
+/// the image is drawn without the highlight and the scene is left exactly as
+/// it was, even when the export runs inside an open transaction.
+class SelHighlightHider
+{
+public:
+  SelHighlightHider(const ScenePtr &pScene, bool bHide)
+  {
+    if (!bHide) return;
+    for (auto oi = pScene->beginObj(); oi != pScene->endObj(); ++oi) {
+      qsys::ObjectPtr pObj = oi->second;
+      if (pObj.isnull()) continue;
+      for (auto ri = pObj->beginRend(); ri != pObj->endRend(); ++ri) {
+        qsys::RendererPtr pRend = ri->second;
+        if (pRend.isnull() || !pRend->isVisible()) continue;
+        if (LString(pRend->getTypeName()).equals("*selection")) {
+          pRend->setVisible(false);
+          m_hidden.push_back(pRend);
+        }
+      }
+    }
+  }
+  ~SelHighlightHider()
+  {
+    for (auto &pRend : m_hidden) pRend->setVisible(true);
+  }
+  SelHighlightHider(const SelHighlightHider &) = delete;
+  SelHighlightHider &operator=(const SelHighlightHider &) = delete;
+
+private:
+  std::vector<qsys::RendererPtr> m_hidden;
+};
+
+}  // namespace
 
 void ImgSceneExporter::write()
 {
@@ -66,8 +111,11 @@ void ImgSceneExporter::write()
   // Capture a depth visualization instead of color when requested.
   pImgView->setDepthMode(m_bUseDepth);
 
-  // Draw the scene
-  pImgView->drawScene();
+  // Draw the scene, without the selection highlight when it is not wanted
+  {
+    SelHighlightHider hider(pScene, !m_bShowSel);
+    pImgView->drawScene();
+  }
 
   // int nBandSize = 4 * ((3 * width + 3) / 4);
 

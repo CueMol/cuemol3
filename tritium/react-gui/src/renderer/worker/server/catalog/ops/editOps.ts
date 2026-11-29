@@ -648,6 +648,7 @@ export const exportSceneOp = defineOp({
     height: optional(integer('Height in pixels. Null uses the view\'s size.')),
     transparent: optional(boolean('png: a transparent background. Null is false.')),
     dpi: optional(integer('png: the resolution written in the file. Null leaves it out.')),
+    selection: optional(boolean('png: draw the selection highlight. Null is true, as the view shows it.')),
   },
   mutates: false,
   expose: EXPOSE,
@@ -668,6 +669,7 @@ export const exportSceneOp = defineOp({
       height: args.height ?? info.height,
       ...(args.transparent !== null ? { alpha: args.transparent } : {}),
       ...(args.dpi !== null ? { resoln: args.dpi } : {}),
+      ...(args.selection !== null ? { showSel: args.selection } : {}),
     })
     return res.ok ? { ok: true, data: { path: target.path } } : { ok: false, error: `The ${format} file could not be written.` }
   },

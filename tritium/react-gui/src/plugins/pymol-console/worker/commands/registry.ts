@@ -24,6 +24,8 @@ import { MOVIE_COMMANDS } from './movieCommands'
 import { TRAJ_COMMANDS } from './trajCommands'
 import { MOTION_COMMANDS } from './motionCommands'
 import { LABEL_COMMANDS } from './labelCommands'
+import { EDIT_COMMANDS } from './editCommands'
+import { UTIL_COMMANDS } from './utilCommands'
 import { usageLine } from '@plugins/console/worker/dialect-api'
 import { lookupCommand } from '@plugins/console/worker/dialect-api'
 import { commandHelp, commandTable } from '@plugins/console/worker/dialect-api'
@@ -93,6 +95,8 @@ export const PYM_COMMANDS: readonly PymCommand[] = [
   ...TRAJ_COMMANDS,
   ...MOTION_COMMANDS,
   ...LABEL_COMMANDS,
+  ...EDIT_COMMANDS,
+  ...UTIL_COMMANDS,
   help,
 ].sort((a, b) => a.name.localeCompare(b.name))
 

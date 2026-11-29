@@ -1,0 +1,74 @@
+/**
+ * @file plugins/pymol-console/worker/commands/editCommands.test.ts
+ * @description What `create` and `extract` do to the scene, op by op.
+ *
+ * Both are built from ops (copy, paste, rename, delete atoms), and the order
+ * and the selections they cut with are the contract: the copy keeps only the
+ * selection, `extract` also takes it out of the source, and `create` leaves
+ * the source alone. A selection over two objects is refused, since CueMol
+ * copies one molecule at a time.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+
+const { state } = vi.hoisted(() => ({
+  state: {
+    ops: [] as { name: string; args: Record<string, unknown> }[],
+    pasted: false,
+    items: [] as { obj: { uid: number; name: string }; selStr: string }[],
+  },
+}))
+
+vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({ getSelHitCount: () => ({ count: 3 }) }))
+vi.mock('./helpers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./helpers')>()),
+  moleculeSelections: () => ({ ok: true, items: state.items, named: false }),
+  molecules: () => [{ uid: 10, name: 'src' }, ...(state.pasted ? [{ uid: 20, name: 'src_1' }] : [])],
+  resolveObjects: () => [],
+  runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
+    state.ops.push({ name, args })
+    if (name === 'paste_node') state.pasted = true
+    return name === 'copy_node' ? { ok: true, data: { form: 'single', xml: '<object/>' } } : { ok: true }
+  },
+}))
+
+import { EDIT_COMMANDS } from './editCommands'
+import type { CmdContext } from './types'
+
+const cc = { sceneId: 1, viewId: 2, print: vi.fn(), warn: vi.fn() } as unknown as CmdContext
+const run = (name: string, args: Record<string, string>) =>
+  EDIT_COMMANDS.find((c) => c.name === name)!.run({} as WorkerContext, args, cc)
+const args = (name: string, selection: string) => ({
+  name, selection, source_state: '0', target_state: '0', discrete: '0', zoom: '-1', quiet: '1',
+})
+
+describe('create and extract', () => {
+  beforeEach(() => {
+    state.ops.length = 0
+    state.pasted = false
+    state.items = [{ obj: { uid: 10, name: 'src' }, selStr: 'chain B' }]
+  })
+
+  it('copies the molecule, names the copy and keeps only the selection in it; extract also cuts the source', async () => {
+    expect(await run('create', args('chB', 'chain B'))).toEqual({ ok: true })
+    expect(state.ops.map((o) => [o.name, o.args.nodeId ?? o.args.objId ?? null, o.args.name ?? o.args.selection ?? null])).toEqual([
+      ['copy_node', 10, null],
+      ['paste_node', null, null],
+      ['rename_node', 20, 'chB'],
+      ['delete_atoms', 20, 'not (chain B)'],
+    ])
+
+    state.ops.length = 0
+    state.pasted = false
+    expect(await run('extract', args('chB', 'chain B'))).toEqual({ ok: true })
+    expect(state.ops.at(-1)).toEqual({ name: 'delete_atoms', args: { objId: 10, selection: 'chain B' } })
+  })
+
+  it('refuses a selection over two objects', async () => {
+    state.items.push({ obj: { uid: 11, name: 'other' }, selStr: 'chain B' })
+    const res = await run('create', args('x', 'chain B'))
+    expect(res).toMatchObject({ ok: false })
+    expect(state.ops).toEqual([])
+  })
+})
