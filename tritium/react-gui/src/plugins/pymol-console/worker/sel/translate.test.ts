@@ -164,3 +164,21 @@ describe("PyMOL's two-set operators", () => {
     expect(tr('chain A within 5 resi 10')).toContain('needs "of"')
   })
 })
+
+describe('the shorthand PyMOL scripts write', () => {
+  it('reads slash notation from the object with a leading slash, from the atom name without one', () => {
+    expect(tr('/1abc//A/ASP`25/OD1')).toBe('((((1abc) and (chain A)) and (resn ASP)) and (resi 25)) and (name OD1)')
+    expect(tr('A/25/CA')).toBe('((chain A) and (resi 25)) and (name CA)')
+    // An empty field matches anything; a residue field that is not a number is a residue name.
+    expect(tr('////NAG')).toBe('resn NAG')
+  })
+
+  it('reads * as a whole-value, caseless wildcard', () => {
+    // CueMol takes * in a name literally (O5*), so `name C*` would match nothing.
+    expect(tr('name C*+N')).toBe('name /(?i)^C.*$/,N')
+  })
+
+  it('reads &! as and not, and drops a comment at the end', () => {
+    expect(tr('chain C &! resn SO4 # not the sulfate')).toBe('(chain C) and (not (resn SO4))')
+  })
+})

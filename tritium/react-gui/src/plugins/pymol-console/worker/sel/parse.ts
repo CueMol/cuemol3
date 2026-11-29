@@ -205,6 +205,48 @@ const UNSUPPORTED_PROPS: Readonly<Record<string, string>> = {
   stereo: 'stereo: CueMol has no stereo selection',
 }
 
+/**
+ * PyMOL's slash notation as the selection it abbreviates.
+ *
+ * The fields are object / segi / chain / residue / name. With a leading `/`
+ * they count from the object (`/1abc//A/10`); without one, from the atom
+ * name (`A/10/CA` is chain / residue / name, `10/CA` is residue / name). An
+ * empty field matches anything. The residue field is `resn`resi`, or a
+ * residue number (it starts with a digit or a minus sign), or a residue
+ * name. Each field keeps PyMOL's own value syntax (`+` lists, `-` ranges,
+ * `*` wildcards), which the emitter reads as it reads `resi 1-10`.
+ */
+export function slashNode(raw: string, pos: number): SelNode {
+  const lead = raw.startsWith('/')
+  let parts = (lead ? raw.slice(1) : raw).split('/')
+  if (parts.length > 5) throw new SelParseError(`"${raw}" has more than 5 fields`, pos)
+  const names = ['object', 'segi', 'chain', 'residue', 'name']
+  // Without the leading slash the fields line up from the right.
+  if (!lead) parts = [...Array(5 - parts.length).fill(''), ...parts]
+  const field = (n: string): string => parts[names.indexOf(n)]?.trim() ?? ''
+
+  const terms: SelNode[] = []
+  if (field('object') !== '') terms.push({ kind: 'name', name: field('object'), pos })
+  if (field('segi') !== '') throw new SelParseError(UNSUPPORTED_PROPS.segi, pos)
+  if (field('chain') !== '') terms.push({ kind: 'prop', keyword: 'chain', value: field('chain'), pos })
+  const residue = field('residue')
+  if (residue !== '') {
+    const tick = residue.indexOf('`')
+    if (tick >= 0) {
+      const resn = residue.slice(0, tick)
+      const resi = residue.slice(tick + 1)
+      if (resn !== '') terms.push({ kind: 'prop', keyword: 'resn', value: resn, pos })
+      if (resi !== '') terms.push({ kind: 'prop', keyword: 'resi', value: resi, pos })
+    } else {
+      const keyword = /^-?\d/.test(residue) ? 'resi' : 'resn'
+      terms.push({ kind: 'prop', keyword, value: residue, pos })
+    }
+  }
+  if (field('name') !== '') terms.push({ kind: 'prop', keyword: 'name', value: field('name'), pos })
+  if (terms.length === 0) return { kind: 'macro', keyword: 'all', pos }
+  return terms.reduce((left, right) => ({ kind: 'and', left, right }))
+}
+
 class Parser {
   private at = 0
 
@@ -324,6 +366,12 @@ class Parser {
         node = { kind: 'sub', left: node, right: this.parseNot() }
         continue
       }
+      // `&!` written as one word is "and not" (`chain C &! resn SO4`).
+      if (w === '&!') {
+        this.take()
+        node = { kind: 'and', left: node, right: { kind: 'not', operand: this.parseNot() } }
+        continue
+      }
       break
     }
     return node
@@ -412,10 +460,8 @@ class Parser {
     }
 
     if (raw.includes('/')) {
-      throw new SelParseError(
-        'slash notation is not supported; write "chain A and resi 10 and name CA"',
-        t.pos,
-      )
+      this.take()
+      return slashNode(raw, t.pos)
     }
 
     this.take()
@@ -426,7 +472,10 @@ class Parser {
 
 /** Parse a PyMOL selection expression. Throws `SelParseError`. */
 export function parseSelection(expr: string): SelNode {
-  const tokens = tokenize(expr)
+  // A `#` after a space starts a comment, as PyMOL scripts write one at the
+  // end of a line (`select nz, resn lys and name NZ # the amines`); no
+  // selection word starts with it.
+  const tokens = tokenize(expr.replace(/\s#.*$/s, ''))
   if (tokens.length === 0) throw new SelParseError('the selection is empty', 0)
   return new Parser(tokens).parse()
 }

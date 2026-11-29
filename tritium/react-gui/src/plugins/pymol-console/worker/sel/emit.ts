@@ -70,7 +70,9 @@ const SS_CLASSES: Readonly<Record<string, string>> = {
   h: 'helix',
   s: 'sheet',
   l: 'coil',
-  '': 'coil',
+  // An empty class is every atom with no secondary structure: loops of a
+  // structure read without loop records, and everything outside the polymer.
+  '': '(coil) or not ((protein) or (nucleic))',
 }
 
 /**
@@ -86,7 +88,25 @@ function valueList(value: string): string {
     .split(/[+,]/)
     .map((v) => v.trim())
     .filter((v) => v !== '')
+    .map(wildcard)
     .join(',')
+}
+
+/**
+ * A value with PyMOL's `*` wildcard as a CueMol regular expression.
+ *
+ * CueMol takes `*` in a name literally (old nucleic acid names are `O5*`),
+ * so `name C*` would match no atom. PyMOL's match is case-insensitive and
+ * covers the whole value, so the pattern is anchored and caseless:
+ * `C*` -> `/(?i)^C.*$/`.
+ */
+function wildcard(v: string): string {
+  if (!v.includes('*') || v === '*') return v
+  const body = v
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\/]/g, '\\$&'))
+    .join('.*')
+  return `/(?i)^${body}$/`
 }
 
 /**
@@ -137,7 +157,8 @@ function property(node: Extract<SelNode, { kind: 'prop' }>): string {
     case 'rank':
       throw new SelParseError('rank: CueMol has no atom rank', node.pos)
     case 'ss': {
-      const parts = node.value.split(/[+,]/).map((v) => v.trim().toLowerCase())
+      // `ss ''` (and `ss l+''`) names the empty class; the quotes are PyMOL's.
+      const parts = node.value.split(/[+,]/).map((v) => v.trim().toLowerCase().replace(/^(['"])(.*)\1$/, '$2'))
       const classes = parts.map((p) => {
         const cls = SS_CLASSES[p]
         if (cls === undefined) {

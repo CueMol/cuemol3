@@ -43,6 +43,9 @@ export function resolveObjects(
   if (want === ALL || want === '*' || want === '') return objects
   const exact = objects.filter((o) => o.name === want)
   if (exact.length > 0) return exact
+  // PyMOL matches object names regardless of case (`2ACY` for `2acy`).
+  const caseless = objects.filter((o) => o.name.toLowerCase() === want.toLowerCase())
+  if (caseless.length > 0) return caseless
   const re = globToRegExp(want)
   return objects.filter((o) => re.test(o.name))
 }
@@ -226,13 +229,14 @@ export function moleculeSelections(
   if (mols.length === 0) return { ok: false, error: 'Error: no molecule in the scene' }
   if (isAllSelection(raw)) return { ok: true, items: mols.map((obj) => ({ obj, selStr: '*' })), named: false }
 
-  const molNames = new Set(mols.map((m) => m.name))
-  const mentioned = new Set(selectionNames(raw).filter((n) => molNames.has(n)))
-  const targets = mentioned.size > 0 ? mols.filter((m) => mentioned.has(m.name)) : mols
+  // Object names compare regardless of case, as PyMOL's do (`2ACY` for `2acy`).
+  const molNames = new Set(mols.map((m) => m.name.toLowerCase()))
+  const mentioned = new Set(selectionNames(raw).map((n) => n.toLowerCase()).filter((n) => molNames.has(n)))
+  const targets = mentioned.size > 0 ? mols.filter((m) => mentioned.has(m.name.toLowerCase())) : mols
   const items: MoleculeSelection[] = []
   for (const obj of targets) {
     const translated = translateSelection(raw, (n) =>
-      molNames.has(n) ? (n === obj.name ? 'all' : 'none') : undefined)
+      molNames.has(n.toLowerCase()) ? (n.toLowerCase() === obj.name.toLowerCase() ? 'all' : 'none') : undefined)
     if (!translated.ok) return translated
     items.push({ obj, selStr: translated.expr })
   }
