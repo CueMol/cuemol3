@@ -676,4 +676,27 @@ const run: PymCommand = {
   },
 }
 
-export const FILE_COMMANDS: PymCommand[] = [load, fetch, deleteCmd, setName, cd, pwd, ls, run]
+/**
+ * `reinitialize`: the clean start a script makes before it loads anything.
+ * Everything goes, as `delete all` does (objects and named selections). The
+ * other things PyMOL can reset on their own (`settings`, `store_defaults`,
+ * ...) have no counterpart, and are skipped.
+ */
+const reinitialize: PymCommand = {
+  name: 'reinitialize',
+  params: [
+    { name: 'what', default: 'everything' },
+    { name: 'object', default: '' },
+  ],
+  mode: 'strict',
+  mutates: true,
+  summary: 'Remove everything from the scene, as delete all does.',
+  run(ctx, args, cc) {
+    if (args.what.trim() !== 'everything') {
+      return { ok: false, error: `Error: reinitialize ${args.what.trim()} is not supported`, unsupported: true }
+    }
+    return deleteCmd.run(ctx, { name: 'all' }, cc)
+  },
+}
+
+export const FILE_COMMANDS: PymCommand[] = [load, fetch, deleteCmd, setName, cd, pwd, ls, run, reinitialize]

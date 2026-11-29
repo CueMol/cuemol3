@@ -80,7 +80,7 @@ PyMOL にある名前は `Warning: <理由>; skipped` を出して skip し、�
 
 - 判定の一覧は `worker/pymolNames.ts`: open-source PyMOL 3.1.0 の `cmd.keyword` のコマンド名 (`_` で始まるものを除く)
   と `pymol.setting.get_name_list()` の設定名から生成した静的な一覧。PyMOL の版を上げたときは同じ方法で作り直す。
-- コマンド: console に無いコマンド (`mset`、`cealign`、`util.cbag` など) を skip する。Python の文 (`for`、`import`
+- コマンド: console に無いコマンド (`mset`、`cealign`、`util.chainbow` など) を skip する。Python の文 (`for`、`import`
   など) と、ブロックを開く語 (`python`、`skip`、`embed`、`abort`) は一覧から外して `Error:` のままにする。最初の
   行だけを skip すると、ブロックの中身がコマンドとして流れるため。
 - `set` / `get` / `unset`: 表現ごとの設定 (`repSettings.ts`)、別名、CueMol の property 名の順に探して見つからず、
@@ -191,6 +191,15 @@ object でない名前は named selection の参照のまま渡す。
   `delete` は glob と `all` を取り、`delete all` は named selection も消し、空の scene でも成功する。
 - `cd` / `pwd` / `ls`、`run file.pml` (= `@file.pml`)。
 
+### 原子の編集 (`editCommands.ts`)
+
+- `create name, selection` / `extract name, selection`: selection の原子で新しい object を作る (`extract` は元の
+  object から取り除く)。CueMol に 1 つの op は無いので、`copy_node` / `paste_node` で分子を複製し (原子は XML に
+  入るので独立した分子になる)、`rename_node` で名前を付け、`delete_atoms` で selection 以外を消す。`extract` は
+  元の分子から selection を `delete_atoms` で消す。複製は renderer も引き継ぐ。selection が複数の object に
+  またがる (PyMOL は 1 つにまとめる) か、名前が既にあれば断る。`source_state` / `target_state` / `discrete` は warn。
+- `remove selection`: 一致する原子を、一致した分子ごとに `delete_atoms` で消す。
+
 ### object と表示 (`objectCommands.ts` / `repCommands.ts`)
 
 - `enable` / `disable name`: object の `visible`。object が無ければ renderer、それも無ければ named
@@ -266,6 +275,11 @@ object でない名前は named selection の参照のまま渡す。
   gradient=coloring` で書く ([bfac-multigradient](bfac-multigradient.md))。値が 1 つしか無ければ最初の色で塗る。
   `count` / `resi` は `rainbow` / `rainbow_rev` で `RainbowColoring` (残基番号単位)。`pc` は断る。
   selection は object 名か `all` だけ (部分着色はできないので式は断る)。`color` (paint) とは上書きし合う。
+- `color atomic, sel`: 元素ごとに PyMOL の元素の色で塗る (`ATOMIC_COLORS`、C・N・O・S・H・P と主な金属・
+  ハロゲン。元素ごとに 1 つの paint)。`color` の本体は `paintSelection` で、下の `util.*` も使う。
+- `util.cbag` / `cbac` / `cbam` / `cbay` / `cbas` / `cbaw` / `cbab` / `cbao` / `cbap` / `cbak`、`util.cnc`、`util.cbc`
+  (`utilCommands.ts`): PyMOL の `util.py` と同じ `color` の組み合わせ。`cba*` は炭素以外を `atomic`、炭素をそれぞれの
+  色、`cnc` は炭素以外だけ `atomic`、`cbc` は chain ごとに PyMOL の色の周期 (`_color_cycle`) で塗る。
 - `bg_color color`。
 
 ### 重ね合わせ (`fitCommands.ts`)
@@ -337,12 +351,18 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 ### 画像、script、その他 (`miscCommands.ts` / `rayCommands.ts`)
 
 - `png filename [, width, height, dpi, ray]`: 幅か高さの片方だけなら view の縦横比を保つ。`in` / `cm` は
-  dpi が要る。`ray=1` はその場で ray tracing (`render_image` op の job。Stop で中断)。
+  dpi が要る。`ray=1` はその場で ray tracing (`render_image` op の job。Stop で中断)。selection の強調表示は
+  画像に描かない (`export_scene` の `selection: false`)。PyMOL の selection の点は画面の補助で、png に写らない。
 - `ray [width, height]`: GI の ray tracing して一時ファイルに置き、undo 位置と camera を署名として覚える。直後の
   `png` (サイズ指定なし) は署名が同じならその画像を書き、変わっていれば普通の view を書く。
 - `@file.pml` / `run file.pml`: 同じ submission (= 1 undo txn) の中で実行、ネストは 8 段まで (runtime)。
 - `log_open [file, mode]` / `log_close` / `log text`: 打った**入力行**を `.pml` に記録する (log 系の
   コマンド自身と `_ ` 付きの行、script 内の行は記録しない)。
+- `reinitialize` (`reinit`): `delete all` と同じ (object と named selection を消す)。`what` が `everything` 以外
+  (`settings` など) は skip。
+- dotted なコマンドの Python の呼び出しの形 (`util.cbag('ligand')`、`util.cbc(selection="chain A")`) は、
+  console にあるコマンドなら同じ引数のコマンド行として読む (`callForm.ts`、dialect の `split`)。文字列の引用符は
+  外し、キーワード引数は名前を残す。console に無いものは今まで通り (Python として断る / 未知のコマンド)。
 - `undo` / `redo` (runtime が txn の外で実行)、`quit` / `exit` (両 dialect 共通、op-catalog.md §5)、
   `help [command]` (コマンド表と、named selection が式の別名である注意)。
 
@@ -359,6 +379,9 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 ## 5. テスト
 
 - `parser/parse.test.ts`、`runtime/runCommand.test.ts` (両 dialect 共用のパーサと runtime)
+- `plugins/pymol-console/worker/commands/editCommands.test.ts`: `create` / `extract` の op の順と selection、
+  複数 object の selection を断る
+- `plugins/pymol-console/worker/callForm.test.ts`: dotted なコマンドの呼び出しの形
 - `plugins/pymol-console/worker/commands/selectCommands.test.ts`: 自分の名前を参照する `select` を今の意味に置き換える
 - `plugins/pymol-console/worker/pymolNames.test.ts`: PyMOL にあって無いコマンド・設定は skip、綴りの誤りとブロックの語は止める
 - `plugins/pymol-console/worker/sel/translate.test.ts`: `-` / `+` の 2 つの意味、優先順位、マクロ、2 集合演算子、断る語

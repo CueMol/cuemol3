@@ -419,38 +419,76 @@ const color: PymCommand = {
     { source: 'colors', description: 'color', suffix: ', ' },
     { source: 'selections', description: 'selection', suffix: '' },
   ],
-  async run(ctx, args, cc) {
-    const colour = toCueMolColor(args.color)
-    if (colour === null) return { ok: false, error: `Error: unknown color: "${args.color}"` }
+  run(ctx, args, cc) {
+    return paintSelection(ctx, cc, args.color, args.selection)
+  },
+}
 
-    const sels = moleculeSelections(ctx, cc.sceneId, args.selection)
-    if (!sels.ok) return sels
+/**
+ * PyMOL's element colours, for `color atomic` (and the `util.cba*` family,
+ * which colour everything but carbon this way). The elements PyMOL scripts
+ * meet in proteins, nucleic acids, ligands and ions; carbon is included, as
+ * `atomic` colours it too.
+ */
+const ATOMIC_COLORS: Readonly<Record<string, string>> = {
+  C: 'carbon', N: 'nitrogen', O: 'oxygen', S: 'sulfur', H: 'hydrogen', P: 'phosphorus',
+  FE: 'iron', ZN: 'zinc', MG: 'magnesium', CA: 'calcium', NA: 'sodium', K: 'potassium',
+  CL: 'chlorine', BR: 'bromine', I: 'iodine', F: 'fluorine', SE: 'selenium',
+  MN: 'manganese', CU: 'copper', CO: 'cobalt', NI: 'nickel',
+}
 
-    let painted = 0
-    for (const { obj, selStr } of sels.items) {
-      // add_paint paints the expression itself; the molecule's selection
-      // (what the user had selected) is not touched.
-      for (const rend of renderersOf(ctx, cc.sceneId, obj.uid)) {
-        if (!rend.name.startsWith(OWNED)) continue
+/**
+ * Colour what `selection` matches in the console's renderers: `color`, and
+ * the colouring helpers built on it (`util.cba*`, `util.cbc`).
+ *
+ * `atomic` paints each element its PyMOL colour, one paint entry per element.
+ */
+export async function paintSelection(
+  ctx: WorkerContext,
+  cc: CmdContext,
+  colorName: string,
+  selection: string,
+): Promise<CmdOutcome> {
+  const paints: { sel: (s: string) => string; colour: string }[] = []
+  if (colorName.trim().toLowerCase() === 'atomic') {
+    for (const [elem, name] of Object.entries(ATOMIC_COLORS)) {
+      paints.push({ sel: (s) => `(${s}) and (elem ${elem})`, colour: toCueMolColor(name) ?? name })
+    }
+  } else {
+    const colour = toCueMolColor(colorName)
+    if (colour === null) return { ok: false, error: `Error: unknown color: "${colorName}"` }
+    paints.push({ sel: (s) => s, colour })
+  }
+
+  const sels = moleculeSelections(ctx, cc.sceneId, selection)
+  if (!sels.ok) return sels
+
+  let painted = 0
+  for (const { obj, selStr } of sels.items) {
+    // add_paint paints the expression itself; the molecule's selection
+    // (what the user had selected) is not touched.
+    for (const rend of renderersOf(ctx, cc.sceneId, obj.uid)) {
+      if (!rend.name.startsWith(OWNED)) continue
+      for (const p of paints) {
         // add_paint switches the renderer to paint colouring only when it is
         // not one already, so earlier colours stay.
         const res = await runOp(ctx, cc, 'add_paint', {
           nodeId: rend.id,
           nodeType: 'renderer',
-          selection: selStr,
-          color: colour,
+          selection: p.sel(selStr),
+          color: p.colour,
         })
         if (res.ok) painted += 1
       }
     }
-    if (painted === 0) {
-      return {
-        ok: false,
-        error: 'Error: nothing to colour -- show a representation first',
-      }
+  }
+  if (painted === 0) {
+    return {
+      ok: false,
+      error: 'Error: nothing to colour -- show a representation first',
     }
-    return { ok: true }
-  },
+  }
+  return { ok: true }
 }
 
 /**
