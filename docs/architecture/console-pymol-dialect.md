@@ -212,6 +212,13 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   元の分子から selection を `delete_atoms` で消す。複製は renderer も引き継ぐ。selection が複数の object に
   またがる (PyMOL は 1 つにまとめる) か、名前が既にあれば断る。`source_state` / `target_state` / `discrete` は warn。
 - `remove selection`: 一致する原子を、一致した分子ごとに `delete_atoms` で消す。
+- `alter selection, expression` (PyMOL と同じ LITERAL1 で、selection の後ろ全体が式): 定数の代入のうち
+  `ss='H|S|L'` -> `set_secondary_structure` (helix / strand / coil) と `chain='X'` -> `rename_chain` だけ。
+  ほかの式 (`vdw=`、`b=`、`q=`、`resi` の計算) は CueMol に書き換える op が無いので理由付きで skip。
+- `pseudoatom object [, selection, ..., label, pos]` (`pseudoatomCommands.ts`): 1 原子の PDB を一時ファイルに書いて
+  `load` で新しい object にし、表現は隠す (label の置き場、または重心として計測に使う)。位置は `pos=[x,y,z]`、
+  無ければ selection の原子の重心、それも無ければ view の中心 (PyMOL の順)。`label=` があれば label を付ける。
+  同名の object がある (原子の追加) なら断る。
 
 ### object と表示 (`objectCommands.ts` / `repCommands.ts`)
 
@@ -231,7 +238,13 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   - 引数無しは PyMOL の `_showhide` と同じ: `hide` = everything、`show` = `wire`。第 1 引数が `all` か
     `(` / `/` を含めば selection と読む。表現名は一意な前方一致 (`stick` `cart`)・空白区切りの複数指定・
     `everything` / `wire` / `licorice` を受け付ける
-  - `mesh` `dots` `volume` `slice` `cell` `ellipsoids` は理由付きで断る (map は `isomesh` を使う)
+  - `dots` は `dsurface` を点で描く (`surftype=vdw`、`drawmode=point`。PyMOL の等間隔の点ではなく表面メッシュの
+    頂点)。`mesh` `volume` `slice` `cell` `ellipsoids` は理由付きで断る (map は `isomesh` を使う)
+- `cartoon type [, selection]`: `tube` と `putty` は `pym:cartoon` を tube renderer に描き直す (`set_renderer_type`。
+  putty は `putty_mode=scale1`、`putty_tgt=bfac` で B-factor の太さ)。`automatic` は ribbon に戻す。分子ごとに
+  覚え、後の `show cartoon` もその形で作る。CueMol は形を renderer 単位で持つので分子の cartoon 全体に効き、
+  一部の selection なら warn。領域ごとの形 (`loop` `rectangle` `oval` `arrow` `dumbbell` `skip`) は skip。
+- `group name, members`: CueMol は object をまとめないので、何もせず warn して続ける。
 - `color color, selection`: 色は PyMOL の色名表 (`layer1/Color.cpp` 由来。PyMOL が再定義した CSS 名も
   PyMOL の値を優先、`greyNN` は計算、表に無い名前は `ColCompiler` に渡す)。対象の分子の `pym:` renderer に
   paint を足す (`add_paint`。paint coloring でなければ切り替える)。`add_paint` は分子の選択を書き換えて
@@ -240,6 +253,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   同じ順で `add_paint` する (`color red, lig` の後の `show sticks, lig` が赤い)。`pym:` renderer がまだ無くても
   成功する。分子全体 (`*`) の paint はそれまでの記録を置き換える。`create` / `extract` の複製は元の記録を
   引き継ぎ、`spectrum` は塗った分子の記録を消す。renderer があって paint が 1 つも通らなければエラー。
+  selection が object 名でなく renderer の名前 (計測の `hbond_a`、isomesh の `mesh1`、glob 可) なら、その
+  renderer の `color` を設定する (PyMOL では計測や mesh も object で、色はその object のもの)。
 
 ### selection (`selectCommands.ts`)
 
@@ -308,7 +323,7 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 - `align` / `super mobile, target`: どちらも US-align (`superposeMol`。配列アライメントは無い)。調整の引数は
   受け取って warn、`transform=0` は動かさず RMSD だけ。RMSD・整列残基数・TM-score は `superposeUSalignJSON`。
 - `pair_fit mobile, target`: LSQ。原子数が違えば数を示して断る。RMSD は `calcRMSD`。
-- `cealign` は無い (CE アルゴリズムが無い)。
+- `cealign target, mobile` (CE の引数の順): CE は無いので `super` と同じ US-align で重ねる。CE の引数は warn。
 
 ### view (`viewCommands.ts`)
 
@@ -320,7 +335,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   object。`buffer` は各辺に足す。`center` は中心だけ動かす。分子の選択は書き換えない。
 - `orient [selection]`: 対象の全分子の原子の 2 次モーメントの固有ベクトルを画面軸に合わせ (C++
   `MolCoord::orientView` と同じ計算を TS で: `principalAxes`)、`set_view rotation` の後に fit する。
-- `reset` (回転を戻して fit)、`turn` / `move axis, value`、`refresh`。
+- `reset` (回転を戻して fit)、`turn` / `move axis, value`、`refresh`、`rebuild` (CueMol は自分で作り直すので再描画だけ)。
 - `view key [, action]`: store / recall / clear (前方一致の略記可) を名前付き camera で。
 - `scene key, action [, message]`: store / update / recall / next / previous / clear / rename を、表示中の object と
   renderer も覚える camera (`save_camera` / `apply_camera` の `withVisibility: true`) で。PyMOL の scene が持つ色と
@@ -357,11 +372,25 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   | `line_width` | `pym:lines` の `width` |
   | `solvent_radius` | `pym:surface` の `proberad` |
   | `label_size` / `label_color` | `pym:labels` の `font_size` (正の値だけ) / `color` |
+  | `label_font_id` | `pym:labels` の `font_name` / `font_weight` / `font_style` (5-8 sans、9-10 と 15-16 serif、11-14 mono、bold / oblique) |
+  | `valence` | `pym:sticks` の `valbond_mode` (`type1` / `off`。lines は既定で多重結合を描く) |
+  | `cartoon_highlight_color` | `pym:cartoon` の `helix_backcol` / `sheet_sidecol` と `helix_usebackcol` / `sheet_usesidecol` (-1 で切る) |
+  | `cartoon_discrete_colors` | `pym:cartoon` の `smoothcolor` (反転) |
+  | `cartoon_tube_radius` | `pym:nucl` の `section.width` (核酸の backbone の tube) |
+  | `surface_type` | `pym:surface` の `drawmode` (0 fill / 1 point / 2 line) |
 
 - 表現ごとの設定 (表の下 7 行) は object を指定すればその object の `pym:<rep>` に、指定しなければ全ての
   `pym:<rep>` に書き、さらに scene ごとに覚えて後から作る `pym:<rep>` にも当てる (PyMOL のスクリプトは
   設定を先に書くため)。覚えた値は session の間だけで、ファイルに残るのは renderer の property。
-  `sphere_scale` (CPK に全体の scale が無い) と `ray_trace_mode` (同義の property が無い) は対象外。
+  `sphere_scale` (CPK に全体の scale が無い) は対象外。値の変換が要るものは `RepSetting.write` で書く。
+- 絵全体の設定 (`sceneSettings.ts`。scene ごとに覚え、後から作る renderer と計測にも当てる):
+  `ray_trace_mode` 1-3 / `ray_trace_color` -> 輪郭を描ける全 renderer の `egtype=edges` (幅は今の zoom で 1 pixel)
+  / `egcolor` (ChX の silhouettes と同じ。PyMOL は ray のときだけ描くが、CueMol は常に描く)、`dash_width` /
+  `dash_color` -> 計測 renderer (`atomintr`) の `width` / `color`、`ray_opaque_background 0` -> `png` を透明背景で。
+  CueMol の固定の動作と同じ値 (`depth_cue 1`、`fog 1`、`ray_trace_fog 1`、`ray_shadow 0`) は黙って受け、逆の値は
+  理由付きで skip。
+- `set_bond name, value, sel1, sel2`: stick / line の設定だけ。CueMol は結合ごとに値を持たないので、sel1 の
+  原子を含む object 全体に設定する (`all` なら scene の既定)。狭い selection なら warn。
 
 ### movie (`movieCommands.ts`)
 

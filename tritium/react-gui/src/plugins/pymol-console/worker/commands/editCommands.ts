@@ -131,4 +131,50 @@ const remove: PymCommand = {
   },
 }
 
-export const EDIT_COMMANDS: PymCommand[] = [copyCommand('create'), copyCommand('extract'), remove]
+/** PyMOL's secondary-structure letters, as set_secondary_structure's types. */
+const SS_TYPES: Readonly<Record<string, string>> = { H: 'helix', S: 'strand', L: 'coil', '': 'coil' }
+
+/**
+ * `alter selection, expression`: the assignments CueMol has an edit for --
+ * `ss='H'` (set_secondary_structure) and `chain='B'` (rename_chain), one
+ * constant each. An expression of anything else (`vdw`, `b`, `resi` from a
+ * formula) is Python here, skipped with the reason.
+ */
+const alter: PymCommand = {
+  name: 'alter',
+  params: [{ name: 'selection' }, { name: 'expression' }, { name: 'quiet', default: '1' }, { name: 'space', default: '' }],
+  // PyMOL reads alter as LITERAL1 (parsing.py): everything after the
+  // selection is the expression, `ss='H'` included.
+  mode: 'literal1',
+  mutates: true,
+  summary: "Change atoms' properties: ss='H|S|L' and chain='X' are supported.",
+  completions: [{ source: 'selections', description: 'selection', suffix: ', ' }],
+  async run(ctx, args, cc) {
+    // The quotes are Python's; the argument reader may have taken them off already.
+    const m = /^\s*(ss|chain)\s*=\s*(['"]?)(.*?)\2\s*$/.exec(args.expression)
+    if (!m) {
+      const what = /^\s*(\w+)/.exec(args.expression)?.[1] ?? args.expression.trim()
+      return { ok: false, error: `Error: alter: changing "${what}" is not supported (ss and chain are)`, unsupported: true }
+    }
+    const [, field, , value] = m
+    const hits = hitMolecules(ctx, cc.sceneId, args.selection)
+    if (!Array.isArray(hits)) return hits
+    for (const { obj, selStr } of hits) {
+      if (field === 'ss') {
+        const type = SS_TYPES[value.toUpperCase()]
+        if (type === undefined) return { ok: false, error: `Error: alter: ss must be 'H', 'S' or 'L', not '${value}'` }
+        const res = await runOp(ctx, cc, 'set_secondary_structure', {
+          objId: obj.uid, selection: selStr, type, ignoreBulge: null, helixGapAngle: null,
+        })
+        if (!res.ok) return { ok: false, error: `Error: alter: could not set the secondary structure of "${obj.name}"` }
+      } else {
+        if (value === '') return { ok: false, error: 'Error: alter: a chain needs a name' }
+        const res = await runOp(ctx, cc, 'rename_chain', { objId: obj.uid, selection: selStr, chain: value })
+        if (!res.ok) return { ok: false, error: `Error: alter: could not rename the chain in "${obj.name}"` }
+      }
+    }
+    return { ok: true }
+  },
+}
+
+export const EDIT_COMMANDS: PymCommand[] = [copyCommand('create'), copyCommand('extract'), remove, alter]

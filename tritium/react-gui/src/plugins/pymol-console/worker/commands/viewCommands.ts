@@ -347,6 +347,21 @@ const refresh: PymCommand = {
   },
 }
 
+/**
+ * `rebuild`: PyMOL regenerates its representations after `alter` / `set`;
+ * CueMol rebuilds on every change itself, so this only redraws.
+ */
+const rebuild: PymCommand = {
+  name: 'rebuild',
+  params: [{ name: 'selection', default: 'all' }, { name: 'representation', default: 'everything' }],
+  mode: 'strict',
+  mutates: false,
+  summary: 'Redraw; CueMol rebuilds representations by itself.',
+  run(ctx, _args, cc) {
+    return refresh.run(ctx, {}, cc)
+  },
+}
+
 /** The camera fields `get_view` / `set_view` use, as the view exposes them. */
 interface CamView {
   zoom: number
@@ -553,4 +568,4 @@ const scene: PymCommand = {
   },
 }
 
-export const VIEW_COMMANDS: PymCommand[] = [zoom, center, orient, reset, turn, move, view, scene, refresh, getView, setView]
+export const VIEW_COMMANDS: PymCommand[] = [zoom, center, orient, reset, turn, move, view, scene, refresh, rebuild, getView, setView]
