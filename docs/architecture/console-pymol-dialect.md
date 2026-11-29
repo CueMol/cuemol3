@@ -70,6 +70,27 @@ runtime (1 submit = 1 txn、Stop、script、log)、引数パーサ、補完、he
 | `syntax` | `commaSyntax({ rule: 'pymol', fileFallback: true, ... })` (`parser/commaSyntax.ts`)。`rule: 'pymol'`: 位置引数は名前付きも数えた全体の番号に入る、重複は後勝ち、コマンドごとの `mode: 'legacy'` (`select foo=chain A` を名前と式に読む)。`fileFallback`: 補完候補が無い位置ではファイル名を出す。`/` の行は `pythonRefusal` で断る |
 | `refuseScript` | `.py` / `.pym` を断る (別の dialect の script、`.qax` は runtime が共通の文言で断る) |
 | 履歴 | dialect ごと。PyMOL は旧 pymconsole の key (`cuemol.pymconsole.history`) を引き継ぐ |
+| `unsupportedCommand` | PyMOL にあって console に無いコマンドの行は warn して skip する (下の「PyMOL にあって CueMol に無いもの」) |
+
+### PyMOL にあって CueMol に無いもの (skip して続ける)
+
+既存の `.pml` を `@file.pml` / `run file.pml` で流したとき、CueMol に無いものの 1 行で script 全体が止まらないよう、
+PyMOL にある名前は `Warning: <理由>; skipped` を出して skip し、次の行へ進む (runtime の `unsupported`。ChX と同じ
+仕組み、[op-catalog.md](op-catalog.md) §5)。PyMOL にも無い名前は綴りの誤りとして、今までどおり `Error:` で止める。
+
+- 判定の一覧は `worker/pymolNames.ts`: open-source PyMOL 3.1.0 の `cmd.keyword` のコマンド名 (`_` で始まるものを除く)
+  と `pymol.setting.get_name_list()` の設定名から生成した静的な一覧。PyMOL の版を上げたときは同じ方法で作り直す。
+- コマンド: console に無いコマンド (`mset`、`cealign`、`util.cbag` など) を skip する。Python の文 (`for`、`import`
+  など) と、ブロックを開く語 (`python`、`skip`、`embed`、`abort`) は一覧から外して `Error:` のままにする。最初の
+  行だけを skip すると、ブロックの中身がコマンドとして流れるため。
+- `set` / `get` / `unset`: 表現ごとの設定 (`repSettings.ts`)、別名、CueMol の property 名の順に探して見つからず、
+  PyMOL の設定名であれば skip する (`ray_trace_mode` など)。
+- 理由付きで断っていたもののうち、PyMOL では正しい行で、止める必要の無いものも skip にする: CueMol が描かない
+  表現 (`show mesh` / `dots` / `volume` / `slice` / `cell` / `ellipsoids` など)、`save` の `.pse` / `.cif`、
+  `movie.screw`。引数の誤り (distance の mode、fetch の type、分子をまたぐ計測) は `Error:` のまま。
+- console のコマンド名の一意な前方一致は、完全一致が無いときに効く。PyMOL にあって console に無い名前が console の
+  別のコマンドの前方一致になると skip されずにそのコマンドが動くが、該当は `del` (-> `delete`。PyMOL では Python の
+  文) だけ。
 
 ### 構成
 
@@ -316,11 +337,13 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 - PyMOL の `volume` / `isodot`、`cealign` / `usalign`、picking・編集モードに依存するコマンド、MD trajectory の
   `mplay`、`spectrum` の部分着色、暗黙コンテキスト (直前の selection 名の省略) は無い。
 - Python (`/` で始まる行、`.py` / `.pym`) は動かない。
+- PyMOL にあって CueMol に無いコマンド・設定・表現は、warn して skip する (§1「PyMOL にあって CueMol に無いもの」)。
 - 候補と見込みは [残りの候補](../plans/260928-pymconsole-remaining-plan.md)。
 
 ## 5. テスト
 
 - `parser/parse.test.ts`、`runtime/runCommand.test.ts` (両 dialect 共用のパーサと runtime)
+- `plugins/pymol-console/worker/pymolNames.test.ts`: PyMOL にあって無いコマンド・設定は skip、綴りの誤りとブロックの語は止める
 - `plugins/pymol-console/worker/sel/translate.test.ts`: `-` / `+` の 2 つの意味、優先順位、マクロ、2 集合演算子、断る語
 - `plugins/pymol-console/worker/commands/`: `repCommands.test.ts` (和 / 差、GUI の renderer に触れない、式の中の object 名)、
   `repSettings.test.ts`、`fileCommands.test.ts` (format、load の renderer、delete の探索順)、

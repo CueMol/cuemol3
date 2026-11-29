@@ -15,6 +15,7 @@ import { PYMOL_META } from '../shared/meta'
 import { commaSyntax } from '@plugins/console/worker/dialect-api'
 import { commandNames, PYM_COMMANDS } from './commands/registry'
 import { candidatesFor } from './sources'
+import { unsupportedPymolCommand } from './pymolNames'
 import type { CompletionSourceId } from './sources'
 
 export const PYMOL_DIALECT: ConsoleDialect = {
@@ -33,4 +34,6 @@ export const PYMOL_DIALECT: ConsoleDialect = {
     return null
   },
   candidates: (id, ctx, sc) => candidatesFor(id as CompletionSourceId, ctx, sc, commandNames()),
+  // A PyMOL command the console lacks is skipped, so a .pml script goes on.
+  unsupportedCommand: unsupportedPymolCommand,
 }
