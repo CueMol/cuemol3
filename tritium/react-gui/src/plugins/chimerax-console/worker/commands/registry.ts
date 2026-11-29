@@ -94,6 +94,8 @@ export const CHX_COMMANDS: readonly ChxCommand[] = ([
   REPR_COMMANDS.surface,
   REPR_COMMANDS.surfaceHidePatches,
   REPR_COMMANDS.surfaceClose,
+  REPR_COMMANDS.surfaceDust,
+  REPR_COMMANDS.surfaceUndust,
   REPR_COMMANDS.surfaceZone,
   REPR_COMMANDS.surfaceUnzone,
   REPR_COMMANDS.unsurface,

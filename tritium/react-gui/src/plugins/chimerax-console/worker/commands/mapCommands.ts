@@ -367,6 +367,45 @@ export async function colorMaps(ctx: WorkerContext, cc: CmdContext, maps: readon
   return { ok: true }
 }
 
+/** ChimeraX's `surface dust` metrics, as typed (`dust.py` `metrics`). */
+export const DUST_METRICS = ['size', 'area', 'volume', 'size rank', 'area rank', 'volume rank'] as const
+
+/**
+ * The isosurface renderers of maps, which alone carry `dust_size` /
+ * `dust_metric` (a mesh, `contour` / `gpu_mapmesh`, has no surface pieces).
+ */
+export function isosurfRenderersOf(ctx: WorkerContext, sceneId: number, maps: readonly NumberedObject[]): number[] {
+  return maps.flatMap((m) => mapRenderers(ctx, sceneId, m.uid).filter((r) => r.type === 'isosurf').map((r) => r.id))
+}
+
+/** Whether an object has map renderers but none that draws a surface. */
+export function isMeshOnlyMap(ctx: WorkerContext, sceneId: number, objUid: number): boolean {
+  const rends = mapRenderers(ctx, sceneId, objUid)
+  return rends.length > 0 && rends.every((r) => r.type !== 'isosurf')
+}
+
+/** Hide the dust of isosurface renderers: `metric` as ChimeraX spells it ("size rank" -> `size_rank`). */
+export async function setMapDust(ctx: WorkerContext, cc: CmdContext, rendIds: readonly number[], size: string, metric: string): Promise<CmdOutcome> {
+  for (const id of rendIds) {
+    for (const [prop, value] of [['dust_metric', metric.replace(' ', '_')], ['dust_size', size]] as const) {
+      const res = await setProp(ctx, cc, id, prop, value)
+      if (!res.ok) return res
+    }
+  }
+  return { ok: true }
+}
+
+/** Show the dust again: both props back to their defaults (not stored in the scene). */
+export async function resetMapDust(ctx: WorkerContext, cc: CmdContext, rendIds: readonly number[]): Promise<CmdOutcome> {
+  for (const id of rendIds) {
+    for (const prop of ['dust_size', 'dust_metric']) {
+      const res = await runOp(ctx, cc, 'reset_prop', { path: `#${id}.${prop}` })
+      if (!res.ok) return res
+    }
+  }
+  return { ok: true }
+}
+
 export function mapObjectsOf(ctx: WorkerContext, sceneId: number, spec: string): NumberedObject[] {
   const found = objectsOf(ctx, sceneId, spec)
   return found.ok ? found.objs.filter((o) => mapRenderers(ctx, sceneId, o.uid).length > 0) : []

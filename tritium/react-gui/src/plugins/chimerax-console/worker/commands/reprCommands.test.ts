@@ -12,7 +12,10 @@
  * surface that does not take the cartoon's colours (ChimeraX colours a new
  * surface from the ribbon), or fails on a molecule the console did not style.
  * `label` with no atoms must make no label: it changes the labels there are
- * (their own formats), as ChimeraX does.
+ * (their own formats), as ChimeraX does. `surface dust` must reach only a
+ * map's isosurface (a mesh has no `dust_*` and the write would fail), with
+ * the metric as the C++ enum id, and `maxComponents` on a map is the dust's
+ * size rank.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -50,16 +53,27 @@ vi.mock('../display', async (importOriginal) => ({
   ensureOwned: async () => ({ ok: true, ids: new Map(state.owned) }),
   emitContext: () => ({ chainsHit: () => state.chains, anyHit: () => true }),
   targetsOf: () => ({ ok: true, targets: [{ obj: { uid: 10, model: 1, name: 'm', className: 'MolCoord' }, sel: state.sel }] }),
+  wholeMapsOf: (_ctx: unknown, _s: number, spec: string) => MAPS.filter((m) => `#${m.model}` === spec),
   readPaint: async (_ctx: unknown, _cc: unknown, id: number) => state.paint.get(id) ?? null,
   replacePaint: async (_ctx: unknown, _cc: unknown, id: number, rows: { selStr: string; colorValue: string }[]) => {
     state.replaced.set(id, rows)
     return { ok: true }
   },
 }))
-// `#2` is a map; its zone is the map renderers' boundary (mapCommands.ts).
-const { zoned } = vi.hoisted(() => ({ zoned: [] as unknown[][] }))
-vi.mock('./mapCommands', () => ({
-  mapObjectsOf: (_ctx: unknown, _s: number, spec: string) => (spec === '#2' ? [{ uid: 20, model: 2, name: 'map', className: 'DensityMap' }] : []),
+// `#2` is a map drawn as an isosurface (renderer 21), `#3` one drawn as a
+// mesh only; a map's zone is the map renderers' boundary (mapCommands.ts).
+const { zoned, MAPS } = vi.hoisted(() => ({
+  zoned: [] as unknown[][],
+  MAPS: [
+    { uid: 20, model: 2, name: 'map', className: 'DensityMap' },
+    { uid: 30, model: 3, name: 'mesh', className: 'DensityMap' },
+  ],
+}))
+vi.mock('./mapCommands', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  isosurfRenderersOf: (_ctx: unknown, _s: number, maps: { uid: number }[]) => maps.filter((m) => m.uid === 20).map(() => 21),
+  isMeshOnlyMap: (_ctx: unknown, _s: number, uid: number) => uid === 30,
+  mapObjectsOf: (_ctx: unknown, _s: number, spec: string) => MAPS.filter((m) => `#${m.model}` === spec),
   zoneMaps: async (_ctx: unknown, _cc: unknown, cmd: string, maps: { uid: number }[], near: string, range: string) => {
     zoned.push([cmd, maps.map((m) => m.uid), near, range])
     return { ok: true }
@@ -187,5 +201,25 @@ describe('surface zone', () => {
     const out = await run(REPR_COMMANDS.surfaceZone, { surfaces: '#2', nearAtoms: ':fpp', distance: '1.6' })
     expect(out.ok).toBe(true)
     expect(zoned).toEqual([['surface zone', [20], ':fpp', '1.6']])
+  })
+})
+
+describe('surface dust', () => {
+  const dustWrites = () => opsNamed('set_node_prop').map((a) => [a.nodeId, a.prop, a.value])
+
+  it('writes the isosurface\'s dust, refuses a mesh, and keeps the largest pieces for maxComponents', async () => {
+    expect((await run(REPR_COMMANDS.surfaceDust, { surfaces: '#2', size: '20', metric: 'size rank' })).ok).toBe(true)
+    expect(dustWrites()).toEqual([[21, 'dust_metric', 'size_rank'], [21, 'dust_size', '20']])
+
+    state.ops.length = 0
+    const mesh = await run(REPR_COMMANDS.surfaceDust, { surfaces: '#3' })
+    expect(mesh).toMatchObject({ ok: false, unsupported: true })
+    expect(state.ops).toEqual([])
+
+    state.ops.length = 0
+    vi.mocked(cc.warn).mockClear()
+    await run(REPR_COMMANDS.surfaceZone, { surfaces: '#2', nearAtoms: ':fpp', maxComponents: '1' })
+    expect(dustWrites()).toEqual([[21, 'dust_metric', 'size_rank'], [21, 'dust_size', '1']])
+    expect(cc.warn).not.toHaveBeenCalled()
   })
 })
