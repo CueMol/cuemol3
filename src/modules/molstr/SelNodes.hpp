@@ -210,6 +210,9 @@ namespace molstr {
 
     mutable SelectionPtr m_pCachedSel;
 
+    /// Set once a cycle through this name was found, so it is logged once.
+    mutable bool m_bCycleLogged = false;
+
   public:
     SelRefNode()
       : m_nTargSceID(qlib::invalid_uid)

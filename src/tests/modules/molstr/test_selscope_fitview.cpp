@@ -102,6 +102,42 @@ TEST(SelRefScopeTest, NamedSelectionMayReferToAnother)
     EXPECT_EQ(f.pMol->getAtomSize(pSel), 1);
 }
 
+/**
+ * A name whose definition reaches itself selects nothing instead of crashing.
+ *
+ * Each step compiles fine (the name is defined), and the name is resolved
+ * lazily, so the cycle only shows while evaluating: `water` defined as
+ * `water` (what the PyM console made of `select water, solvent`) recursed
+ * until the stack ran out and the app crashed. The same goes for a cycle
+ * through another name.
+ */
+TEST(SelRefScopeTest, CyclicNameSelectsNothing)
+{
+    Fixture f;
+
+    qsys::StyleMgr *pSM = qsys::StyleMgr::getInstance();
+    const qlib::uid_t nScope = f.pScene->getUID();
+    int nSet = pSM->hasStyleSet("user", nScope);
+    ASSERT_NE(nSet, qlib::invalid_uid);
+    pSM->setStrData("sel", "self", "self", nScope, nSet);
+    pSM->setStrData("sel", "ping", "pong or resi 1", nScope, nSet);
+    pSM->setStrData("sel", "pong", "ping", nScope, nSet);
+
+    for (const char *name : {"self", "ping"}) {
+        SelCommand *pCom = MB_NEW SelCommand();
+        SelectionPtr pSel(pCom);
+        ASSERT_TRUE(pCom->compile(name, nScope)) << name;
+        // ping: the cyclic part selects nothing, the rest still counts.
+        EXPECT_EQ(f.pMol->getAtomSize(pSel), std::string(name) == "ping" ? 1 : 0) << name;
+    }
+
+    // An unrelated name in the same scene is unaffected.
+    SelCommand *pCom = MB_NEW SelCommand();
+    SelectionPtr pSel(pCom);
+    ASSERT_TRUE(pCom->compile("twoatoms", nScope));
+    EXPECT_EQ(f.pMol->getAtomSize(pSel), 2);
+}
+
 /** A copy of a compiled selection keeps resolving the same way. */
 TEST(SelRefScopeTest, CopyKeepsResolving)
 {
