@@ -86,9 +86,33 @@ TEST(SelCacheMgr, CacheLimitStillEvictsFinishedEntries)
     const int firstId = pEnt->getCacheID();
 
     // Fill the cache well past its limit with finished entries.
-    for (int i = 2; i < 30; ++i) {
+    for (int i = 2; i < SelCacheMgr::MAX_CACHE_ENTRIES + 20; ++i) {
         SelectionPtr pSel(new SelCommand(LString::format("resi %d", i)));
         pMgr->makeCache(pMol, pSel);
     }
     EXPECT_EQ(pMgr->getCacheEntry(firstId), nullptr);
+}
+
+/**
+ * The cache keeps more than a handful of entries.
+ *
+ * Every distinct around / expand / byres operand evaluated in a molecule is
+ * one entry, and the oldest is dropped first. With room for only 10, the PyM
+ * console's colouring of "byres X within 5 of Y" across three molecules
+ * needed more, so every atom missed and rebuilt a whole-molecule entry: the
+ * drawing took minutes. An entry made a dozen selections ago must remain.
+ */
+TEST(SelCacheMgr, KeepsMoreThanTenEntries)
+{
+    MolCoordPtr pMol(MB_NEW MolCoord());
+    addAtom(pMol, 1, 0.0);
+
+    SelCacheMgr *pMgr = SelCacheMgr::getInstance();
+    SelectionPtr pFirst(new SelCommand(LString("resi 1:1")));
+    const int firstId = pMgr->makeCache(pMol, pFirst)->getCacheID();
+    for (int i = 2; i <= 12; ++i) {
+        SelectionPtr pSel(new SelCommand(LString::format("resi 1:%d", i)));
+        pMgr->makeCache(pMol, pSel);
+    }
+    EXPECT_NE(pMgr->getCacheEntry(firstId), nullptr);
 }

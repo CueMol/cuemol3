@@ -8,7 +8,7 @@
  * fit of atoms paired in order. PyMOL's `align` (sequence alignment, then
  * fit) and `super` (structure-based) both map to US-align -- there is no
  * sequence aligner here -- and `pair_fit` (atoms given in matching order) is
- * the least-squares fit. `cealign` has no counterpart.
+ * the least-squares fit. `cealign` (CE) is the US-align one as well.
  *
  * The RMSD PyMOL prints comes from `superposeUSalignJSON` (US-align) or
  * `calcRMSD` after the fit (least squares).
@@ -96,6 +96,20 @@ function tuningParams(name: 'align' | 'super'): ReadonlyArray<readonly [string, 
     ['reset', '0'],
   ]
 }
+
+/** CE's arguments after the two selections (fitting.py cealign). */
+const CEALIGN_PARAMS: ReadonlyArray<readonly [string, string]> = [
+  ['target_state', '1'],
+  ['mobile_state', '1'],
+  ['quiet', '1'],
+  ['guide', '1'],
+  ['d0', '3.0'],
+  ['d1', '4.0'],
+  ['window', '8'],
+  ['gap_max', '30'],
+  ['transform', '1'],
+  ['object', ''],
+]
 
 /** Arguments that change nothing when given, and so earn no warning. */
 const SILENT = new Set(['quiet', 'transform'])
@@ -195,4 +209,35 @@ const pairFit: PymCommand = {
   },
 }
 
-export const FIT_COMMANDS: PymCommand[] = [structCommand('align'), structCommand('super'), pairFit]
+const superCommand = structCommand('super')
+
+/**
+ * `cealign target, mobile`: PyMOL's CE structural alignment, done with the
+ * same US-align superposition as `super` (CE itself is not in CueMol). The
+ * argument order is CE's, target first; CE's own parameters are accepted and
+ * ignored with a warning when given.
+ */
+const cealign: PymCommand = {
+  name: 'cealign',
+  params: [
+    { name: 'target' },
+    { name: 'mobile' },
+    ...CEALIGN_PARAMS.map(([n, d]) => ({ name: n, default: d })),
+  ],
+  mode: 'strict',
+  mutates: true,
+  summary: 'Superpose mobile onto target by structure (US-align in place of CE).',
+  completions: [
+    { source: 'objects', description: 'object', suffix: ', ' },
+    { source: 'objects', description: 'object', suffix: '' },
+  ],
+  run(ctx, args, cc) {
+    for (const [n, d] of CEALIGN_PARAMS) {
+      if (!SILENT.has(n) && !isDefaulted(args[n], d)) cc.warn(`cealign: ${n} is ignored (US-align chooses its own)`)
+    }
+    const passed = Object.fromEntries(tuningParams('super'))
+    return superCommand.run(ctx, { ...passed, mobile: args.mobile, target: args.target, transform: args.transform }, cc)
+  },
+}
+
+export const FIT_COMMANDS: PymCommand[] = [structCommand('align'), superCommand, cealign, pairFit]

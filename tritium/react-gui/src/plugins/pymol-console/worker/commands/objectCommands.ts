@@ -111,8 +111,26 @@ const getNames: PymCommand = {
   },
 }
 
+/**
+ * `group name, members`: PyMOL's tidy grouping of objects in its panel.
+ * CueMol groups renderers inside one object, not objects, so the objects
+ * stay as they are; the line is accepted so the script goes on.
+ */
+const group: PymCommand = {
+  name: 'group',
+  params: [{ name: 'name' }, { name: 'members', default: '' }, { name: 'action', default: 'auto' }, { name: 'quiet', default: '1' }],
+  mode: 'strict',
+  mutates: false,
+  summary: 'Accepted for scripts; CueMol does not group objects.',
+  run(_ctx, args, cc) {
+    cc.warn(`group: CueMol does not group objects; "${args.name.trim()}" was not made, the objects are left as they are`)
+    return { ok: true }
+  },
+}
+
 export const OBJECT_COMMANDS: PymCommand[] = [
   visibilityCommand('enable', true),
   visibilityCommand('disable', false),
   getNames,
+  group,
 ]

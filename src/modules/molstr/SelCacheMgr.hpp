@@ -108,7 +108,11 @@ private:
   /// Next cache ID
   int m_nAtomNewID;
   
-  /// Maximum cache entry size
+  /// Maximum cache entry size. Every distinct around/expand/byres operand
+  /// evaluated in a molecule is an entry, and the oldest goes first, so a
+  /// selection whose operands outnumber the limit misses on every atom and
+  /// rebuilds a whole-molecule entry each time (quadratic). A few paints of
+  /// "within D of X" across three molecules already need more than 10.
   int m_nCacheMax;
   
   /// Cache tag to cache ID mapping
@@ -116,7 +120,10 @@ private:
   TagTable m_tagTable;
 
 public:
-  SelCacheMgr() : m_nAtomNewID(0), m_nCacheMax(10) {}
+  /// Default for m_nCacheMax.
+  static constexpr int MAX_CACHE_ENTRIES = 64;
+
+  SelCacheMgr() : m_nAtomNewID(0), m_nCacheMax(MAX_CACHE_ENTRIES) {}
   virtual ~SelCacheMgr();
 
   /// Make selection cache for atoms  by selection obj

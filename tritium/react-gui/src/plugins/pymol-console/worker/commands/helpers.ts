@@ -271,7 +271,12 @@ export function moleculeSelections(
   for (const obj of targets) {
     // The distance operators reach the other molecules (`lig` a separate
     // object in `polymer within 5 of lig`), as PyMOL's whole-scene ones do.
-    const others = mols.filter((m) => m.uid !== obj.uid).map((m) => ({ name: m.name, names: resolverFor(m) }))
+    const others = mols.filter((m) => m.uid !== obj.uid).map((m) => ({
+      name: m.name,
+      names: resolverFor(m),
+      // An expression that does not compile counts as matching: C++ reports it.
+      matches: (expr: string) => (getSelHitCount(ctx, { sceneId, molId: m.uid, selStr: expr }).count ?? 1) > 0,
+    }))
     const translated = translateSelection(raw, resolverFor(obj), others)
     if (!translated.ok) return translated
     items.push({ obj, selStr: translated.expr })

@@ -16,6 +16,7 @@ import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, resolvePath, runOp, toNumber } from './helpers'
 import { rayToFile, writeLastRay } from './rayCommands'
 import { quitCommand } from '@plugins/console/worker/dialect-api'
+import { opaqueBackground } from './sceneSettings'
 
 /** A `png` size argument: pixels, or inches / centimetres needing a dpi. */
 function pixelsOf(raw: string, dpi: number): number | null {
@@ -122,7 +123,8 @@ export async function writePng(ctx: WorkerContext, cc: CmdContext, req: PngReque
     format: 'png',
     width,
     height,
-    transparent: null,
+    // `set ray_opaque_background, 0` asks for a transparent background.
+    transparent: opaqueBackground(cc.sceneId) ? null : true,
     dpi: dpi > 0 ? Math.round(dpi) : null,
     // PyMOL's selection dots are a screen aid and never reach a png.
     selection: false,

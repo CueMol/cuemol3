@@ -94,6 +94,21 @@ const SS_CLASSES: Readonly<Record<string, string>> = {
  * here is always a separator -- the case where it is a union operator never
  * reaches this function, having been a word of its own.
  */
+/** `1+5`, `10-20` as CueMol's `aid` list (`1,5`, `10:20`), each number moved by `shift`. */
+function atomIndexList(value: string, pos: number, shift: number): string {
+  return value
+    .split(/[+,]/)
+    .map((v) => v.trim())
+    .filter((v) => v !== '')
+    .map((v) => {
+      const m = /^(\d+)(?:[-:](\d+))?$/.exec(v)
+      if (!m) throw new SelParseError(`"${v}" is not an atom number or range`, pos)
+      const lo = Number(m[1]) + shift
+      return m[2] === undefined ? String(lo) : `${lo}:${Number(m[2]) + shift}`
+    })
+    .join(',')
+}
+
 function valueList(value: string): string {
   return value
     .split(/[+,]/)
@@ -148,13 +163,12 @@ function comparison(node: Extract<SelNode, { kind: 'compare' }>): string {
   if (prop === null) {
     throw new SelParseError(`${node.keyword}: CueMol cannot select on it`, node.pos)
   }
-  // CueMol has `<`, `>` and `=` only. PyMOL's `<=` / `>=` have no equivalent
-  // and are not worth approximating with the strict form.
+  // CueMol has `<`, `>` and `=`; the others are their negations.
   const op = node.op === '==' ? '=' : node.op
-  if (op !== '<' && op !== '>' && op !== '=') {
-    throw new SelParseError(`${node.op}: CueMol has only <, > and =`, node.pos)
-  }
-  return `${prop} ${op} ${node.value}`
+  if (op === '<' || op === '>' || op === '=') return `${prop} ${op} ${node.value}`
+  const negated = { '<=': '>', '>=': '<', '!=': '=' }[op]
+  if (negated === undefined) throw new SelParseError(`${node.op}: not a comparison`, node.pos)
+  return `not (${prop} ${negated} ${node.value})`
 }
 
 /** One property term. */
@@ -163,8 +177,12 @@ function property(node: Extract<SelNode, { kind: 'prop' }>): string {
     case 'resi':
       return `resi ${residList(node.value, node.pos)}`
     case 'id':
-      // PyMOL's `id` is the file's atom serial; CueMol calls it `aid`.
-      return `aid ${valueList(node.value)}`
+      // PyMOL's `id` is the file's atom serial; CueMol's nearest is `aid`,
+      // the atom's place in load order (the same for a file numbered from 1).
+      return `aid ${atomIndexList(node.value, node.pos, 0)}`
+    case 'index':
+      // PyMOL's `index` counts the object's atoms from 1; CueMol's `aid` from 0.
+      return `aid ${atomIndexList(node.value, node.pos, -1)}`
     case 'rank':
       throw new SelParseError('rank: CueMol has no atom rank', node.pos)
     case 'ss': {
@@ -198,6 +216,12 @@ export type NameResolver = (name: string) => string | undefined
 export interface OtherMolecule {
   name: string
   names: NameResolver
+  /**
+   * Whether a CueMol expression matches atoms in that molecule; when given,
+   * a molecule the reference misses is left out of the ball (each term is
+   * one more selection cache entry for C++ to keep while it draws).
+   */
+  matches?: (expr: string) => boolean
 }
 
 /** A molecule name as CueMol's `around ... ["mol"]` takes it. */
@@ -217,7 +241,7 @@ function ball(ref: SelNode, op: 'around' | 'expand', distance: string, names?: N
   const parts = [own]
   for (const m of others ?? []) {
     const x = emitSelection(ref, m.names)
-    if (x === 'none') continue
+    if (x === 'none' || (m.matches && !m.matches(x))) continue
     parts.push(`(${x}) around ${distance} [${quoteMol(m.name)}]`)
   }
   return parts.length === 1 ? own : parts.map((p) => `(${p})`).join(' or ')

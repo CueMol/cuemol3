@@ -34,6 +34,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, moleculeSelections, resolveMolSelection, runOp, toNumber } from './helpers'
 import type { MoleculeSelection } from './helpers'
+import { applyDashLook } from './sceneSettings'
 
 /**
  * PyMOL's defaults for the arguments that follow the selections.
@@ -135,12 +136,12 @@ async function distanceContacts(
     selection2: two.target.selStr,
   })
   if (!res.ok) return { ok: false, error: `Error: distance: ${res.error.replace(/^Error: /, '')}` }
+  await applyDashLook(ctx, cc)
   const count = (res.data as { count?: number } | undefined)?.count ?? 0
   cc.print(` distance: ${count} contacts within ${mode.maxDist} angstroms${mode.hbondOnly ? ' (polar)' : ''}`)
   return { ok: true }
 }
 
-/** `distance` / `angle` / `dihedral`, which differ only in how many points. */
 /** One atom as measure_geometry names it. */
 interface AtomSpec {
   chain: string
@@ -192,6 +193,7 @@ export function shiftUnnamedDistance(args: Record<string, string>): Record<strin
   }
 }
 
+/** `distance` / `angle` / `dihedral`, which differ only in how many points. */
 function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMode): PymCommand {
   const count = measureAtomCount(mode)
   const selectionParams = Array.from({ length: count }, (_, i) => ({
@@ -274,6 +276,7 @@ function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMo
           atomObjects: perArg.slice(1).map((items) => `#${items[0].obj.uid}`).join(' '),
         })
         if (!res.ok) return res
+        await applyDashLook(ctx, cc)
         const value = (res.data as { exactValue?: number } | undefined)?.exactValue ?? 0
         cc.print(` ${name}: ${value.toFixed(2)} ${unit}`)
         return { ok: true }
@@ -289,6 +292,7 @@ function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMo
         label,
       })
       if (!res.ok) return res
+      await applyDashLook(ctx, cc)
       const value = (res.data as { value?: number } | undefined)?.value ?? 0
 
       // Two decimals, as the coordinates themselves are given to about that.

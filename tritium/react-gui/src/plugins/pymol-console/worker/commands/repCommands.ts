@@ -29,7 +29,7 @@ import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { OWNED, isAllSelection, moleculeSelections, molecules, renderersOf, runOp, setVisible } from './helpers'
+import { OWNED, isAllSelection, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible } from './helpers'
 import type { MoleculeSelection } from './helpers'
 import { removeConsoleLabels, setConsoleLabelsVisible } from './labelCommands'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
@@ -37,15 +37,16 @@ import { toCueMolColor } from './pymolColors'
 import { applyRememberedSettings } from './repSettings'
 import { paintsOf, recordPaint } from './paintHistory'
 import type { PaintEntry } from './paintHistory'
+import { applySceneLook } from './sceneSettings'
 
 
 /**
  * PyMOL representation names as CueMol renderer types.
  *
- * Only the ones that mean the same thing. PyMOL's `mesh`, `dots` and
- * `volume` are density representations in CueMol and belong to a map
- * object, not a molecule, so they are refused by name rather than mapped to
- * something close.
+ * Only the ones that mean the same thing. PyMOL's `mesh` and `volume` are
+ * density representations in CueMol and belong to a map object, not a
+ * molecule, so they are refused by name rather than mapped to something
+ * close. `dots` on a molecule is a surface drawn as points (`REP_PROPS`).
  */
 const REPRESENTATIONS: Readonly<Record<string, string>> = {
   lines: 'simple',
@@ -56,16 +57,16 @@ const REPRESENTATIONS: Readonly<Record<string, string>> = {
   // PyMOL's ribbon is the CA trace, straight segments from atom to atom.
   ribbon: 'tracestick',
   surface: 'dsurface',
+  // PyMOL's dots on a molecule are its van der Waals surface as points.
+  dots: 'dsurface',
   nonbonded: 'simple',
   nb_spheres: 'cpk',
 }
 
 const UNSUPPORTED_REPS: Readonly<Record<string, string>> = {
   mesh: 'mesh: a density representation; use isomesh on a map object',
-  // CueMol has no dot renderer for a map, and `volume` (gpu_mapvol) is not
-  // wired up; naming a command that does not exist would be worse than
-  // saying so.
-  dots: 'dots: CueMol has no dot representation for a density map',
+  // `volume` (gpu_mapvol) is not wired up; naming a command that does not
+  // exist would be worse than saying so.
   volume: 'volume: not available from this console',
   slice: 'slice: CueMol has no slice representation',
   cell: 'cell: use the unit cell renderer from the GUI',
@@ -80,6 +81,11 @@ const UNSUPPORTED_REPS: Readonly<Record<string, string>> = {
  */
 const REP_STYLES: Readonly<Record<string, string>> = {
   sticks: 'StickBallStick,DefaultCPKColoring',
+}
+
+/** Renderer properties a representation is drawn with, beyond its type. */
+const REP_PROPS: Readonly<Record<string, readonly [string, string][]>> = {
+  dots: [['surftype', 'vdw'], ['drawmode', 'point']],
 }
 
 /** A console renderer that draws one class of residues of another representation. */
@@ -177,9 +183,15 @@ async function createOwned(
     const styled = await runOp(ctx, cc, 'set_renderer_styles', { rendId, styles: style })
     if (!styled.ok) return styled
   }
+  for (const [prop, value] of REP_PROPS[rep] ?? []) {
+    const set = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: rendId, prop, value })
+    if (!set.ok) return set
+  }
   await applyRememberedSettings(ctx, cc, rep, rendId)
-  // The colours given to the molecule before this representation was shown.
+  // The colours given to the molecule before this representation was shown,
+  // and the scene's outline settings.
   await addPaints(ctx, cc, rendId, paintsOf(cc.sceneId, obj.uid))
+  await applySceneLook(ctx, cc, rendId, rendererType)
   return { ok: true }
 }
 
@@ -280,9 +292,88 @@ async function applyRep(
   const existing = ownedRenderer(ctx, cc.sceneId, obj.uid, rep)
   if (!existing) {
     if (name === 'hide') return { ok: true }
-    return createOwned(ctx, cc, obj, rep, REPRESENTATIONS[rep], scoped(selStr, scope))
+    const type = rep === 'cartoon' ? cartoonTypeOf(cc.sceneId, obj.uid) : undefined
+    const made = await createOwned(ctx, cc, obj, rep, type ? 'tube' : REPRESENTATIONS[rep], scoped(selStr, scope))
+    if (made.ok && type) {
+      const rend = ownedRenderer(ctx, cc.sceneId, obj.uid, rep)
+      if (rend) return applyCartoonType(ctx, cc, rend.id, type)
+    }
+    return made
   }
   return updateOwned(ctx, cc, name, item, existing, rep, whole, scope)
+}
+
+// --- cartoon <type> ---
+
+/** The cartoon type set per molecule (`cartoon putty`), for cartoons shown later. sceneId -> molecule uid -> type. */
+const cartoonTypes = new Map<number, Map<number, 'tube' | 'putty'>>()
+
+function cartoonTypeOf(sceneId: number, molId: number): 'tube' | 'putty' | undefined {
+  return cartoonTypes.get(sceneId)?.get(molId)
+}
+
+/** A tube renderer drawn plain (`tube`) or with its radius from the B-factors (`putty`). */
+async function applyCartoonType(ctx: WorkerContext, cc: CmdContext, rendId: number, type: 'tube' | 'putty'): Promise<CmdOutcome> {
+  const writes: [string, string][] = type === 'putty' ? [['putty_mode', 'scale1'], ['putty_tgt', 'bfac']] : [['putty_mode', 'none']]
+  for (const [prop, value] of writes) {
+    const res = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: rendId, prop, value })
+    if (!res.ok) return res
+  }
+  return { ok: true }
+}
+
+/** PyMOL's cartoon types, by name and by number (cartoon.py). */
+const CARTOON_TYPES = ['skip', 'automatic', 'loop', 'rectangle', 'oval', 'tube', 'arrow', 'dumbbell', 'putty']
+
+/**
+ * `cartoon type, selection`. CueMol draws a cartoon's shape per renderer,
+ * so the types that are a whole drawing of their own are taken for the
+ * molecule's cartoon: `tube` and `putty` (B-factor radius) redraw it as a
+ * tube renderer, `automatic` back as the ribbon. The per-region shapes
+ * (`loop`, `rectangle`, `oval`, `arrow`, `dumbbell`, `skip`) have no
+ * counterpart and are skipped. The type is kept for the molecule, so a
+ * cartoon shown later is drawn the same way.
+ */
+const cartoon: PymCommand = {
+  name: 'cartoon',
+  params: [{ name: 'type' }, { name: 'selection', default: '(all)' }],
+  mode: 'strict',
+  mutates: true,
+  summary: 'Draw the cartoon as a tube or putty (B-factor radius), or back to automatic.',
+  completions: [null, { source: 'selections', description: 'selection', suffix: '' }],
+  async run(ctx, args, cc) {
+    const raw = args.type.trim().toLowerCase()
+    const byNumber = /^-?\d+$/.test(raw) ? CARTOON_TYPES[Number(raw) + 1] : undefined
+    const found = byNumber ? { kind: 'found' as const, name: byNumber } : interpretShortcut(raw, CARTOON_TYPES)
+    if (found.kind !== 'found') return { ok: false, error: `Error: unknown cartoon type "${args.type.trim()}"` }
+    const type = found.name
+    if (type !== 'tube' && type !== 'putty' && type !== 'automatic') {
+      return { ok: false, error: `Error: cartoon ${type}: CueMol draws one cartoon shape per molecule; a region of its own shape is not supported`, unsupported: true }
+    }
+    const sels = moleculeSelections(ctx, cc.sceneId, args.selection)
+    if (!sels.ok) return sels
+    if (!isAllSelection(args.selection) && !sels.named) cc.warn(`cartoon ${type}: applied to the whole cartoon of each molecule`)
+    for (const { obj } of sels.items) {
+      const types = cartoonTypes.get(cc.sceneId) ?? new Map<number, 'tube' | 'putty'>()
+      cartoonTypes.set(cc.sceneId, types)
+      if (type === 'automatic') types.delete(obj.uid)
+      else types.set(obj.uid, type)
+      const rend = ownedRenderer(ctx, cc.sceneId, obj.uid, 'cartoon')
+      if (!rend) continue
+      const want = type === 'automatic' ? REPRESENTATIONS.cartoon : 'tube'
+      let rendId = rend.id
+      if (rend.className !== want) {
+        const res = await runOp(ctx, cc, 'set_renderer_type', { rendId, rendererType: want })
+        if (!res.ok) return { ok: false, error: `Error: cartoon ${type}: could not redraw the cartoon of "${obj.name}"` }
+        rendId = (res.data as { rendererId: number }).rendererId
+      }
+      if (type !== 'automatic') {
+        const res = await applyCartoonType(ctx, cc, rendId, type)
+        if (!res.ok) return res
+      }
+    }
+    return { ok: true }
+  },
 }
 
 /** `selStr` kept to `scope`, when there is one. */
@@ -408,6 +499,17 @@ function repCommand(name: 'show' | 'hide' | 'as', alias?: string): PymCommand {
   }
 }
 
+/** Give whole renderers one colour (their `color` property), as PyMOL colours a whole object. */
+async function colourRenderers(ctx: WorkerContext, cc: CmdContext, colorName: string, rendIds: readonly number[]): Promise<CmdOutcome> {
+  const colour = toCueMolColor(colorName)
+  if (colour === null) return { ok: false, error: `Error: unknown color: "${colorName}"` }
+  for (const id of rendIds) {
+    const res = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: id, prop: 'color', value: colour })
+    if (!res.ok) return { ok: false, error: `Error: this renderer has no colour of its own to set` }
+  }
+  return { ok: true }
+}
+
 const color: PymCommand = {
   name: 'color',
   params: [
@@ -423,7 +525,14 @@ const color: PymCommand = {
     { source: 'colors', description: 'color', suffix: ', ' },
     { source: 'selections', description: 'selection', suffix: '' },
   ],
-  run(ctx, args, cc) {
+  async run(ctx, args, cc) {
+    // A measurement or a map contour is a renderer here and an object in
+    // PyMOL (`color yellow, hbond_a`, `color grey, mesh1`): its own colour.
+    const sel = args.selection.trim()
+    if (resolveObjects(ctx, cc.sceneId, sel).length === 0) {
+      const rends = resolveRenderers(ctx, cc.sceneId, sel)
+      if (rends.length > 0) return colourRenderers(ctx, cc, args.color, rends.map((r) => r.rendId))
+    }
     return paintSelection(ctx, cc, args.color, args.selection)
   },
 }
@@ -533,6 +642,7 @@ export function representationNames(): string[] {
 }
 
 export const REP_COMMANDS: PymCommand[] = [
+  cartoon,
   repCommand('show'),
   repCommand('hide'),
   repCommand('as'),

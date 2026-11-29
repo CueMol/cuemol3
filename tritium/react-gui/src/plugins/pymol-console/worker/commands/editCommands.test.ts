@@ -72,3 +72,22 @@ describe('create and extract', () => {
     expect(state.ops).toEqual([])
   })
 })
+
+describe('alter', () => {
+  beforeEach(() => {
+    state.ops.length = 0
+    state.items = [{ obj: { uid: 10, name: 'src' }, selStr: 'resi 96:103' }]
+  })
+
+  it('sets the secondary structure or the chain name, and skips what CueMol cannot change', async () => {
+    const alter = EDIT_COMMANDS.find((c) => c.name === 'alter')!
+    const run = (expression: string) => alter.run({} as WorkerContext, { selection: '96-103/', expression, quiet: '1', space: '' }, cc)
+    expect(await run("ss='H'")).toEqual({ ok: true })
+    expect(await run("chain='C'")).toEqual({ ok: true })
+    expect(state.ops.map((o) => [o.name, o.args.type ?? o.args.chain])).toEqual([
+      ['set_secondary_structure', 'helix'],
+      ['rename_chain', 'C'],
+    ])
+    expect(await run('vdw=0.5')).toMatchObject({ ok: false, unsupported: true })
+  })
+})

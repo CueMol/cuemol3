@@ -34,9 +34,9 @@ describe('PyMOL names the console lacks', () => {
     const cc = { sceneId: 1, viewId: 2, print: vi.fn(), warn: vi.fn() } as unknown as CmdContext
     const args = (name: string) => ({ name, value: '1', selection: '', state: '0', updates: '1', log: '0', quiet: '1' })
 
-    const known = await set.run({} as WorkerContext, args('ray_trace_mode'), cc)
+    const known = await set.run({} as WorkerContext, args('two_sided_lighting'), cc)
     expect(known).toMatchObject({ ok: false, unsupported: true })
-    const typo = await set.run({} as WorkerContext, args('ray_trace_modee'), cc)
-    expect(typo).toEqual({ ok: false, error: 'Error: unknown setting: "ray_trace_modee"' })
+    const typo = await set.run({} as WorkerContext, args('two_sided_lightingg'), cc)
+    expect(typo).toEqual({ ok: false, error: 'Error: unknown setting: "two_sided_lightingg"' })
   })
 })
