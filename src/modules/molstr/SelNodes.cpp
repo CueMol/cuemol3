@@ -6,6 +6,9 @@
 
 #include <common.h>
 
+#include <utility>
+#include <vector>
+
 #include <qlib/LRegExpr.hpp>
 #include "SelNodes.hpp"
 #include "SelSimplifier.hpp"
@@ -304,8 +307,56 @@ bool SelRefNode::resolveReference() const
   return true;
 }
 
+namespace {
+
+/// The named selections being evaluated on this thread, innermost last.
+///
+/// A name is resolved lazily, on its first isSelected(), into a new compiled
+/// expression with SelRefNodes of its own, so a name whose definition
+/// reaches itself (`water` defined as `water`, or `a` -> `b` -> `a`) is not
+/// caught by compiling it: each step compiles fine. It shows here instead,
+/// as the same name and scene being evaluated again inside its own
+/// evaluation. Without this check that recursion only ends when the stack
+/// runs out and the process crashes.
+thread_local std::vector<std::pair<qlib::uid_t, LString>> s_evalStack;
+
+/// Keeps one name on s_evalStack for the length of its evaluation.
+class EvalScope
+{
+public:
+  EvalScope(qlib::uid_t nSceneID, const LString &name)
+  {
+    s_evalStack.emplace_back(nSceneID, name);
+  }
+  ~EvalScope() { s_evalStack.pop_back(); }
+  EvalScope(const EvalScope &) = delete;
+  EvalScope &operator=(const EvalScope &) = delete;
+};
+
+bool isBeingEvaluated(qlib::uid_t nSceneID, const LString &name)
+{
+  for (const auto &e : s_evalStack) {
+    if (e.first == nSceneID && e.second.equals(name))
+      return true;
+  }
+  return false;
+}
+
+}  // namespace
+
 bool SelRefNode::isSelected(MolAtomPtr pAtom)
 {
+  // A name that refers to itself, directly or through other names, selects
+  // nothing (and says so once) rather than recursing without end.
+  if (isBeingEvaluated(m_nTargSceID, m_name)) {
+    if (!m_bCycleLogged) {
+      LOG_DPRINTLN("SelRefNode> cyclic reference " + m_name + ": selects nothing");
+      m_bCycleLogged = true;
+    }
+    return false;
+  }
+  EvalScope scope(m_nTargSceID, m_name);
+
   if (m_pCachedSel.isnull()) {
     if (!resolveReference())
       return false; // ERROR!!

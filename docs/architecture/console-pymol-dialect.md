@@ -215,6 +215,14 @@ object でない名前は named selection の参照のまま渡す。
   可能な style set) に保存し、各分子の選択にも当てる。CueMol の named selection は**式の別名**で、使う
   たびに分子ごとに評価し直す (固定の原子集合ではない)。`help` の冒頭でもそう言う。object 名を含む式は
   分子を指せないので、表示だけして保存しない (warn)。`enable` / `merge` / `state` は無視。
+- 保存する式が自分の名前を参照するとき (`select water, solvent` は `solvent` が CueMol の macro `water` に
+  翻訳されるので `water = water` になる、`select sele, sele and chain A` も同じ)、その参照を今の意味
+  (scene の定義か CueMol の macro。無ければ `none`) に置き換えてから保存する (`inlineOwnName`)。PyMOL は
+  selection を作った時点で評価するので、意味も PyMOL と同じになる。翻訳はどの参照も `(name)` と括弧で
+  囲むので、`chain A` の `A` のような値は置き換えない。
+- 他の名前を経由する循環 (`foo` -> `bar` -> `foo`) は残るが、C++ (`SelRefNode::isSelected`) が評価中の
+  名前の stack で検出して、その部分を空として扱う (以前は再帰がスタックを使い切ってアプリが落ちた)。
+  PyMOL ならその時点の原子になるので、意味は違う。
 - `indicate` (名前を付けずに選択)、`deselect`、`count_atoms` (分子ごとに数える)、`get_chains`。
 
 ### 計測 (`measureCommands.ts`)
@@ -343,6 +351,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 ## 5. テスト
 
 - `parser/parse.test.ts`、`runtime/runCommand.test.ts` (両 dialect 共用のパーサと runtime)
+- `plugins/pymol-console/worker/commands/selectCommands.test.ts`: 自分の名前を参照する `select` を今の意味に置き換える
 - `plugins/pymol-console/worker/pymolNames.test.ts`: PyMOL にあって無いコマンド・設定は skip、綴りの誤りとブロックの語は止める
 - `plugins/pymol-console/worker/sel/translate.test.ts`: `-` / `+` の 2 つの意味、優先順位、マクロ、2 集合演算子、断る語
 - `plugins/pymol-console/worker/commands/`: `repCommands.test.ts` (和 / 差、GUI の renderer に触れない、式の中の object 名)、
@@ -350,4 +359,4 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   `saveCommands.test.ts` (部分保存と `convToLink`)、`measureCommands.test.ts`、`mapCommands.test.ts` (carve)、
   `colorCommands.test.ts`、`labelExpr.test.ts`、`viewMatrix.test.ts` (往復)、`pymolArgs.test.ts`
   (PyMOL の位置引数の順)、`pymolModes.test.ts` (fetch type と EMDB コード、distance mode、object 名)
-- C++: `src/tests/modules/molstr/test_namelabel.cpp` (label 書式)、`test_selscope_fitview.cpp` (`orientView`)
+- C++: `src/tests/modules/molstr/test_namelabel.cpp` (label 書式)、`test_selscope_fitview.cpp` (`orientView`、循環する名前付き selection が落ちないこと)
