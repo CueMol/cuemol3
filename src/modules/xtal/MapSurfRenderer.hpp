@@ -8,6 +8,7 @@
 
 #include "xtal.hpp"
 #include "MapRenderer.hpp"
+#include "MapSurfDust.hpp"
 
 #include <qsys/ScalarObject.hpp>
 #include <qsys/ViewEvent.hpp>
@@ -131,6 +132,35 @@ namespace xtal {
 
     /// Get max extent (in angstrom unit; calculated from m_nMaxGrid)
     double getMaxExtent() const;
+
+  public:
+    /// Dust metrics (dust_metric property values)
+    enum {
+      DUST_SIZE = dust::METRIC_SIZE,
+      DUST_AREA = dust::METRIC_AREA,
+      DUST_VOLUME = dust::METRIC_VOLUME,
+      DUST_SIZE_RANK = dust::METRIC_SIZE_RANK,
+      DUST_AREA_RANK = dust::METRIC_AREA_RANK,
+      DUST_VOLUME_RANK = dust::METRIC_VOLUME_RANK,
+    };
+
+  private:
+    /// Hide the connected surface pieces whose metric is at most this value
+    /// (the rank metrics keep this many largest); <=0 disables
+    double m_dDustSize;
+
+    /// Dust metric (DUST_*)
+    int m_nDustMetric;
+
+  public:
+    double getDustSize() const { return m_dDustSize; }
+    void setDustSize(double d);
+
+    int getDustMetric() const { return m_nDustMetric; }
+    void setDustMetric(int n);
+
+    /// Dust filtering is in effect
+    bool isDustActive() const { return m_dDustSize > 0.0; }
 
   private:
     /// Molecule object ID by which painting color is determined
@@ -279,6 +309,10 @@ namespace xtal {
     /// The GPU primitive the fill draw mode uploads (tests read its colours).
     const gfx::TrigGpuPrim &getTrigGpuPrim() const { return m_trigGpuPrim; }
 
+    /// Mesh cache state (tests check that dust_size changes keep the cache)
+    bool isMeshCacheValid() const { return m_bMeshCacheValid; }
+    size_t getDisplayedVertCount() const { return m_nDustVerts; }
+
   public:
 
     // virtual bool isTransp() const { return true; }
@@ -306,14 +340,6 @@ namespace xtal {
     void makerangeFull(ScalarObject *pMap);
 
     void renderImpl(DisplayContext *pdl);
-
-    /// One emission record of the marching-cubes build: a vertex position
-    /// (cell-grid coordinates, pre-xform) and its (possibly flipped) normal.
-    struct MCVert {
-      Vector4D pos;
-      Vector4D norm;
-    };
-    typedef std::vector<MCVert> MCVertBuf;
 
     /// Pure per-cell marching-cubes kernel. Appends the cell's emission
     /// records to out in the exact serial order (gen-surf inside-cell caps
@@ -344,6 +370,31 @@ namespace xtal {
 
     /// Mesh cache validity (geometry level)
     bool m_bMeshCacheValid;
+
+    /// Number of leading m_meshCache records displayed (the rest are the
+    /// hidden dust pieces; equals m_meshCache.size() without dust)
+    size_t m_nDustVerts;
+
+    /// Components of the current mesh cache, in m_meshCache order (sorted
+    /// by the dust metric, largest first)
+    std::vector<dust::Comp> m_dustComps;
+
+    /// m_dustComps holds the components of the current mesh cache (they are
+    /// only labeled while dust is active)
+    bool m_bDustCompValid;
+
+    /// Recompute m_nDustVerts and m_meshBox from m_dustComps (no vertex
+    /// scan); requires m_bDustCompValid
+    void applyDustCut();
+
+    /// Reorder m_meshCache (and m_dustComps) by the current dust metric;
+    /// requires m_bDustCompValid
+    void reorderDustComps();
+
+    /// Build the slab-ordered triangle subset to keep (one flag per
+    /// triangle, over the concatenated slabs); used by the gen-surf path
+    void dustKeepMask(const std::vector<MCVertBuf> &slabs, const Matrix4D &xf,
+                      std::vector<char> &keep) const;
 
     /// Validity of the aid column of the mesh cache (MOLFANC)
     bool m_bAidValid;

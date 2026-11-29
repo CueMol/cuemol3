@@ -60,6 +60,25 @@ runtime_class MapSurfRenderer extends MapRenderer
   property enum cap_mode => redirect(getCapMode, setCapMode);
   default cap_mode = "auto";
 
+  /// Hide the connected surface pieces ("dust") whose dust_metric value is
+  /// at most dust_size; for the rank metrics, keep the dust_size largest
+  /// pieces. 0 (or less) disables.
+  property real dust_size => redirect(getDustSize, setDustSize);
+  default dust_size = 0.0;
+
+  /// Dust metric: size (longest box side, angstrom), area (angstrom^2),
+  /// volume (angstrom^3), or the rank versions of these
+  enumdef dust_metric {
+    size = xtal::MapSurfRenderer::DUST_SIZE;
+    area = xtal::MapSurfRenderer::DUST_AREA;
+    volume = xtal::MapSurfRenderer::DUST_VOLUME;
+    size_rank = xtal::MapSurfRenderer::DUST_SIZE_RANK;
+    area_rank = xtal::MapSurfRenderer::DUST_AREA_RANK;
+    volume_rank = xtal::MapSurfRenderer::DUST_VOLUME_RANK;
+  }
+  property enum dust_metric => redirect(getDustMetric, setDustMetric);
+  default dust_metric = "size";
+
   /// Binning factor (marching stride in box region mode; superseded by the
   /// lod property of MapRenderer)
   property integer binning => redirect(getBinFac, setBinFac);
