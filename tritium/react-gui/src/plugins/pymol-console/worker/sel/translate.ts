@@ -111,6 +111,7 @@ export function selectionNames(expr: string): string[] {
         return
       case 'not':
       case 'byres':
+      case 'bond':
       case 'prox':
         walk(n.operand)
         return
@@ -161,7 +162,11 @@ export function selectionScope<K>(expr: string, scopeOfName: (name: string) => R
         // What is left of `-` or `within`: the right side only narrows it.
         return walk(n.left)
       case 'byres':
+      case 'bond':
+        // Bonds stay inside a molecule.
         return walk(n.operand)
+      case 'prox':
+        return n.op === 'extend' ? walk(n.operand) : null
       default:
         // `not`, the distance balls (which reach across objects) and the
         // plain properties can match in any object.
