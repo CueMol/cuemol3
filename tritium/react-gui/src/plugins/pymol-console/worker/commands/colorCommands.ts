@@ -21,6 +21,7 @@ import { isAllSelection, isDefaulted, molecules, runOp, toNumber } from './helpe
 import { OWNED, renderersOf } from './helpers'
 import { PYMOL_COLORS, toCueMolColor } from './pymolColors'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import { forgetPaints } from './paintHistory'
 
 /** The scene-local style set `set_color` writes into. */
 const PYM_STYLE_SET = 'pym'
@@ -314,6 +315,9 @@ async function colourOwnedRenderers(
       if (!rend.name.startsWith(OWNED)) continue
       if (await paint(rend.id)) coloured += 1
     }
+    // The molecule's colouring was replaced as a whole, so the earlier
+    // `color` calls no longer describe it (paintHistory.ts).
+    forgetPaints(cc.sceneId, obj.uid)
   }
   if (coloured === 0) return { ok: false, error: 'Error: nothing to colour -- show a representation first' }
   return { ok: true }

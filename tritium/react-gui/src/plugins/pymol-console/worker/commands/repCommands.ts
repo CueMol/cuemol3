@@ -35,6 +35,8 @@ import { removeConsoleLabels, setConsoleLabelsVisible } from './labelCommands'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
 import { toCueMolColor } from './pymolColors'
 import { applyRememberedSettings } from './repSettings'
+import { paintsOf, recordPaint } from './paintHistory'
+import type { PaintEntry } from './paintHistory'
 
 
 /**
@@ -176,6 +178,8 @@ async function createOwned(
     if (!styled.ok) return styled
   }
   await applyRememberedSettings(ctx, cc, rep, rendId)
+  // The colours given to the molecule before this representation was shown.
+  await addPaints(ctx, cc, rendId, paintsOf(cc.sceneId, obj.uid))
   return { ok: true }
 }
 
@@ -463,32 +467,36 @@ export async function paintSelection(
   const sels = moleculeSelections(ctx, cc.sceneId, selection)
   if (!sels.ok) return sels
 
+  let tried = 0
   let painted = 0
   for (const { obj, selStr } of sels.items) {
-    // add_paint paints the expression itself; the molecule's selection
-    // (what the user had selected) is not touched.
+    const entries = paints.map((p) => ({ selection: p.sel(selStr), colour: p.colour }))
+    // Kept for the representations shown later: in PyMOL the colour is the
+    // atoms', so a line that colours before it shows is not an error.
+    for (const e of entries) recordPaint(cc.sceneId, obj.uid, e)
     for (const rend of renderersOf(ctx, cc.sceneId, obj.uid)) {
       if (!rend.name.startsWith(OWNED)) continue
-      for (const p of paints) {
-        // add_paint switches the renderer to paint colouring only when it is
-        // not one already, so earlier colours stay.
-        const res = await runOp(ctx, cc, 'add_paint', {
-          nodeId: rend.id,
-          nodeType: 'renderer',
-          selection: p.sel(selStr),
-          color: p.colour,
-        })
-        if (res.ok) painted += 1
-      }
+      tried += entries.length
+      painted += await addPaints(ctx, cc, rend.id, entries)
     }
   }
-  if (painted === 0) {
-    return {
-      ok: false,
-      error: 'Error: nothing to colour -- show a representation first',
-    }
-  }
+  if (tried > 0 && painted === 0) return { ok: false, error: `Error: could not colour "${selection.trim()}"` }
   return { ok: true }
+}
+
+/**
+ * Paint a renderer (`add_paint`); how many paints took. The paint is the expression's own; the
+ * molecule's selection (what the user had selected) is not touched, and
+ * add_paint switches the renderer to paint colouring only when it is not
+ * one already, so earlier colours stay.
+ */
+async function addPaints(ctx: WorkerContext, cc: CmdContext, rendId: number, entries: readonly PaintEntry[]): Promise<number> {
+  let ok = 0
+  for (const e of entries) {
+    const res = await runOp(ctx, cc, 'add_paint', { nodeId: rendId, nodeType: 'renderer', selection: e.selection, color: e.colour })
+    if (res.ok) ok += 1
+  }
+  return ok
 }
 
 /**

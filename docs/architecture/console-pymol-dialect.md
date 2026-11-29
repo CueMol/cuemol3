@@ -230,7 +230,11 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 - `color color, selection`: 色は PyMOL の色名表 (`layer1/Color.cpp` 由来。PyMOL が再定義した CSS 名も
   PyMOL の値を優先、`greyNN` は計算、表に無い名前は `ColCompiler` に渡す)。対象の分子の `pym:` renderer に
   paint を足す (`add_paint`。paint coloring でなければ切り替える)。`add_paint` は分子の選択を書き換えて
-  そこから範囲を読むので、終われば元の選択に戻す。`pym:` renderer が無ければ `show a representation first`。
+  そこから範囲を読むので、終われば元の選択に戻す。PyMOL の色は原子のものなので、`color` は分子ごとの
+  paint の記録 (`paintHistory.ts`、worker の session 内) にも足し、後で console が作る `pym:` renderer に
+  同じ順で `add_paint` する (`color red, lig` の後の `show sticks, lig` が赤い)。`pym:` renderer がまだ無くても
+  成功する。分子全体 (`*`) の paint はそれまでの記録を置き換える。`create` / `extract` の複製は元の記録を
+  引き継ぎ、`spectrum` は塗った分子の記録を消す。renderer があって paint が 1 つも通らなければエラー。
 
 ### selection (`selectCommands.ts`)
 
@@ -282,7 +286,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   (無ければ塗る分子全部の原子の値の min〜max、float32 の精度に丸める) に等間隔に並べ、`set_multigrad_nodes ...
   gradient=coloring` で書く ([bfac-multigradient](bfac-multigradient.md))。値が 1 つしか無ければ最初の色で塗る。
   `count` / `resi` は `rainbow` / `rainbow_rev` で `RainbowColoring` (残基番号単位)。`pc` は断る。
-  selection は object 名か `all` だけ (部分着色はできないので式は断る)。`color` (paint) とは上書きし合う。
+  selection は object 名か `all` だけ (部分着色はできないので式は断る)。`color` (paint) とは上書きし合い、
+  その分子の `color` の記録を消す。
 - `color atomic, sel`: 元素ごとに PyMOL の元素の色で塗る (`ATOMIC_COLORS`、C・N・O・S・H・P と主な金属・
   ハロゲン。元素ごとに 1 つの paint)。`color` の本体は `paintSelection` で、下の `util.*` も使う。
 - `util.cbag` / `cbac` / `cbam` / `cbay` / `cbas` / `cbaw` / `cbab` / `cbao` / `cbap` / `cbak`、`util.cnc`、`util.cbc`
