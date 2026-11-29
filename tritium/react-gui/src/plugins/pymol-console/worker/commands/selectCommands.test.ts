@@ -22,6 +22,8 @@ vi.mock('@renderer/worker/server/services/scene/listSceneObjects', () => ({
     objects: [{ uid: 10, name: 'mol1', className: 'MolCoord' }, { uid: 11, name: 'mol2', className: 'MolCoord' }],
   }),
 }))
+// Every expression matches something, so the distance operators keep their cross-molecule terms.
+vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({ getSelHitCount: () => ({ count: 1 }) }))
 vi.mock('@plugins/console/worker/dialect-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@plugins/console/worker/dialect-api')>()),
   runOp: async () => ({ ok: true }),

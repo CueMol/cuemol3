@@ -216,6 +216,12 @@ export type NameResolver = (name: string) => string | undefined
 export interface OtherMolecule {
   name: string
   names: NameResolver
+  /**
+   * Whether a CueMol expression matches atoms in that molecule; when given,
+   * a molecule the reference misses is left out of the ball (each term is
+   * one more selection cache entry for C++ to keep while it draws).
+   */
+  matches?: (expr: string) => boolean
 }
 
 /** A molecule name as CueMol's `around ... ["mol"]` takes it. */
@@ -235,7 +241,7 @@ function ball(ref: SelNode, op: 'around' | 'expand', distance: string, names?: N
   const parts = [own]
   for (const m of others ?? []) {
     const x = emitSelection(ref, m.names)
-    if (x === 'none') continue
+    if (x === 'none' || (m.matches && !m.matches(x))) continue
     parts.push(`(${x}) around ${distance} [${quoteMol(m.name)}]`)
   }
   return parts.length === 1 ? own : parts.map((p) => `(${p})`).join(' or ')

@@ -123,7 +123,7 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 | 比較 | `b` / `q` と `<` `>` `=` `==` `<=` `>=` `!=` | `bfac` / `occ`。`<=` `>=` `!=` は `not (bfac > v)` / `not (bfac < v)` / `not (bfac = v)` |
 | マクロ | `all` `*` `none` `protein` `nucleic` `polymer(.protein/.nucleic)` `water` `solvent` `hydro(gens)` `hetatm` `organic` `inorganic` `metals` `backbone` `sidechain` `guide` | 既存の global alias (`protein` `water` `ligand` `hydrogen` ...) か、その場で式に展開 (`polymer`、`backbone` など)。`hetatm` は `ligand`、`organic` / `inorganic` は `ligand` のうち炭素を含む / 含まない残基 (`byres (elem C)`)、`metals` は PyMOL の金属元素の `elem` リスト |
 | 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.`、1 語の `&!` | そのまま。`&!` は `and not`、語に付いた `!` (`!resi 63`) は `not` |
-| 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)`。距離の基準 (s2、`around` / `expand` の左辺) は他の分子の原子も含む: 分子ごとに `(s2) around D ["分子名"]` を `or` で足す (`polymer within 5 of lig` で lig が別 object でも効く) |
+| 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)`。距離の基準 (s2、`around` / `expand` の左辺) は他の分子の原子も含む: 分子ごとに `(s2) around D ["分子名"]` を `or` で足す (`polymer within 5 of lig` で lig が別 object でも効く)。基準が原子を持たない分子の項は足さない (項ごとに C++ の selection cache の entry が 1 つ要るため) |
 | 名前 | object 名、named selection 名、`%name` | 下記 |
 
 行末のコメント (空白の後の `#` から行末まで) は読まない (`select nz, resn lys and name NZ # amines`)。
