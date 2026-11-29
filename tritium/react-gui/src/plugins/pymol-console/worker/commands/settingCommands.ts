@@ -19,11 +19,12 @@
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import type { GenericPropEntry, PropTargetType } from '@renderer/worker/shared/genericProps'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import type { CmdContext, PymCommand } from './types'
+import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, resolveObjects, resolveOneObject, resolveRenderers, runOp, toBoolean, toNumber } from './helpers'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
 import { REP_SETTINGS, getRepSetting, resetProp, setRepSetting, unsetRepSetting } from './repSettings'
+import { isPymolSetting } from '../pymolNames'
 
 /** A PyMOL setting name that has an exact CueMol counterpart. */
 export interface SettingAlias {
@@ -45,6 +46,18 @@ export interface SettingAlias {
 export const SETTING_ALIASES: Readonly<Record<string, SettingAlias>> = {
   bg_rgb: { prop: 'bgcolor' },
   orthoscopic: { prop: 'perspective', nodeType: 'view', invert: true },
+}
+
+/**
+ * The failure for a name that is no CueMol property: a PyMOL setting with no
+ * counterpart is skipped (so a `.pml` script goes on past its look-tuning
+ * `set` lines), anything else is a misspelling and stops.
+ */
+function unknownSetting(name: string): CmdOutcome {
+  if (isPymolSetting(name.trim())) {
+    return { ok: false, error: `Error: "${name.trim()}" is a PyMOL setting with no CueMol counterpart`, unsupported: true }
+  }
+  return { ok: false, error: `Error: unknown setting: "${name}"` }
 }
 
 /** Where a `set` / `get` / `unset` reads or writes. */
@@ -160,7 +173,7 @@ const set: PymCommand = {
     if (!target.ok) return target
 
     const entry = findEntry(ctx, cc, target.target, propName)
-    if (!entry) return { ok: false, error: `Error: unknown setting: "${args.name}"` }
+    if (!entry) return unknownSetting(args.name)
     if (entry.readonly) return { ok: false, error: `Error: "${args.name}" is read only` }
 
     const value = coerce(entry, args.value, alias?.invert ?? false)
@@ -207,7 +220,7 @@ const get: PymCommand = {
     if (!target.ok) return target
 
     const entry = findEntry(ctx, cc, target.target, propName)
-    if (!entry) return { ok: false, error: `Error: unknown setting: "${args.name}"` }
+    if (!entry) return unknownSetting(args.name)
     const shown = alias?.invert && typeof entry.value === 'boolean' ? !entry.value : entry.value
     cc.print(` get: ${args.name} = ${String(shown)}`)
     return { ok: true }
@@ -241,7 +254,7 @@ const unset: PymCommand = {
     if (!target.ok) return target
 
     const entry = findEntry(ctx, cc, target.target, propName)
-    if (!entry) return { ok: false, error: `Error: unknown setting: "${args.name}"` }
+    if (!entry) return unknownSetting(args.name)
     if (!entry.hasdefault) return { ok: false, error: `Error: "${args.name}" has no default` }
 
     if (!(await resetProp(ctx, cc, target.target.nodeType, target.target.nodeId, propName))) {
