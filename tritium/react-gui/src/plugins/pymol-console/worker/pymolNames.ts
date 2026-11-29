@@ -223,3 +223,23 @@ export function unsupportedPymolCommand(text: string): string | null {
 export function isPymolSetting(name: string): boolean {
   return PYMOL_SETTINGS.has(name)
 }
+
+/** Old setting names PyMOL still accepts for current ones. */
+const SETTING_ALIASES: Readonly<Record<string, string>> = {
+  ray_shadows: 'ray_shadow',
+}
+
+/**
+ * The PyMOL setting a typed name means: itself, the setting an old alias
+ * stands for, or the one setting it is an unambiguous prefix of
+ * (`cartoon_discrete_color`), as PyMOL's `set` reads it. Null when it is no
+ * PyMOL setting in any of these ways.
+ */
+export function pymolSettingName(name: string): string | null {
+  if (PYMOL_SETTINGS.has(name)) return name
+  const alias = SETTING_ALIASES[name]
+  if (alias !== undefined) return alias
+  if (name.length < 3) return null
+  const found = [...PYMOL_SETTINGS].filter((s) => s.startsWith(name))
+  return found.length === 1 ? found[0] : null
+}

@@ -40,6 +40,7 @@ vi.mock('@renderer/worker/server/catalog', async (importOriginal) => ({
     return { ok: true, data: op.name === 'create_renderer' ? { rendererId: 99 } : undefined }
   },
 }))
+vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({ getSelHitCount: () => ({ count: 1 }) }))
 vi.mock('@renderer/worker/server/services/sceneTree/sceneTree', () => ({
   getSceneTree: (...a: unknown[]) => services.getSceneTree(...a),
 }))

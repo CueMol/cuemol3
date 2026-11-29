@@ -35,7 +35,7 @@ import type { CmdContext } from './types'
 
 const defs: Record<string, string> = { water: 'rprop type=water', sele: 'chain A' }
 const ctx = {
-  styleMgr: { getStrData: (_cat: string, name: string) => defs[name] ?? '' },
+  styleMgr: { getStrData: (_cat: string, name: string) => defs[name] ?? '', getStrDataDefsJSON: () => '[]' },
 } as unknown as WorkerContext
 
 describe('select: a name that refers to itself', () => {

@@ -52,7 +52,9 @@ runtime (1 submit = 1 txn、Stop、script、log)、引数パーサ、補完、he
 - `isomesh` / `isosurface` -> `create_renderer` (`mapCenterPolicy: setMapCenter`)、`recenter_map`、
   `set_map_contour`、carve は `set_node_prop` (`bndry_*`)。`isolevel` -> `set_map_contour`。
 - `distance` / `angle` / `dihedral` -> `measure_selections` (別 object の 1 原子どうしは `measure_geometry` の
-  `atomObjects`)、cutoff / mode 付きの `distance` ->
+  `atomObjects`)、cutoff / mode 付きの `distance` -> mode 0 / 3 (cutoff 以内の全原子の組) は組の数が多すぎなければ
+  組を求めて 1 本ずつ `measure_geometry` (CueMol の相互作用解析は極性原子と炭素しか見ないため、O と H の組を
+  落とす)、mode 2 と大きな組は 2 つの selection が一致する分子の組ごとに (分子内 / 分子間)
   `analyze_interactions`。`align` / `super` / `pair_fit` -> `superpose` (RMSD の表示は読み取り)。
 - 視点: `zoom` / `center` / `orient` / `reset` / `set_view` -> `set_view` (`zoom` 系は複数 object をまとめた
   fit を `services/view/framing.ts` で求める。object の選択は変えない。`set_view` は投影方式を
@@ -119,14 +121,19 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 |---|---|---|
 | 値を取る | `name` `elem` `resn` `resi` `chain` `alt` `id` `index` `ss` `model` (と略記 `n.` `e.` `r.` `i.` `c.` `m.` など) | `id` -> `aid` (CueMol は PDB の通し番号を持たないので読み込み順。1 から振られたファイルなら同じ)、`index` -> `aid` から 1 引いた値、範囲は `a:b`。`model x+y` は object 名の項の `or`、`ss H/S/L` -> `helix` / `sheet` / `coil`、`ss ''` (引用符は外す) -> `(coil) or not ((protein) or (nucleic))` (二次構造の無い原子: loop と polymer 以外) |
 | 値の `*` | `name C*`、`resn TY*` | CueMol は名前の `*` を文字として扱う (`O5*`) ので、値全体に一致する大文字小文字を区別しない正規表現にする: `C*` -> `/(?i)^C.*$/` |
-| slash 記法 | `/obj/segi/chain/resn`resi/name`、先頭の `/` が無ければ右から (`A/25/CA` は chain / 残基 / name、`25/CA` は残基 / name) | 欄ごとの項の `and`。空の欄は条件なし、残基の欄は `resn`resi`、数字 (と `-`) で始まれば `resi`、他は `resn`。object の欄は名前の項 (下の「名前の扱い」)。segi の欄に値があれば断る |
+| slash 記法 | `/obj/segi/chain/resn`resi/name`、先頭の `/` が無ければ右から (`A/25/CA` は chain / 残基 / name、`25/CA` は残基 / name) | 欄ごとの項の `and`。空の欄は条件なし、残基の欄は `resn`resi`、数字 (と `-`) で始まれば `resi`、他は `resn`。object の欄は名前の項 (下の「名前の扱い」)。segi の欄は chain の欄もあれば無視し (mmCIF の label_asym_id と auth chain が並ぶ形)、segi だけなら断る |
 | 比較 | `b` / `q` と `<` `>` `=` `==` `<=` `>=` `!=` | `bfac` / `occ`。`<=` `>=` `!=` は `not (bfac > v)` / `not (bfac < v)` / `not (bfac = v)` |
 | マクロ | `all` `*` `none` `protein` `nucleic` `polymer(.protein/.nucleic)` `water` `solvent` `hydro(gens)` `hetatm` `organic` `inorganic` `metals` `backbone` `sidechain` `guide` | 既存の global alias (`protein` `water` `ligand` `hydrogen` ...) か、その場で式に展開 (`polymer`、`backbone` など)。`hetatm` は `ligand`、`organic` / `inorganic` は `ligand` のうち炭素を含む / 含まない残基 (`byres (elem C)`)、`metals` は PyMOL の金属元素の `elem` リスト |
-| 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.`、1 語の `&!` | そのまま。`&!` は `and not`、語に付いた `!` (`!resi 63`) は `not` |
+| 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.` `extend` `xt.` `neighbor` `nbr.` `bound_to` `bto.`、1 語の `&!` | そのまま。`&!` は `and not`、語に付いた `!` (`!resi 63`) は `not`。`neighbor X` -> `(X) neighbor 1`、`bound_to X` -> `(X) or ((X) neighbor 1)`、`X extend n` -> `(X) extend n` (CueMol の `SelOpNode::chkBondNode`: 結合をたどる。neighbor は X を含まず、extend は含む)。距離の演算子の後の `and` / `or` は、PyMOL と同じくその結果を左辺に続ける (`active around 3.5 and resn FMT`)。並べた名前は和 (`nucleotide sidechains`) |
 | 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)`。距離の基準 (s2、`around` / `expand` の左辺) は他の分子の原子も含む: 分子ごとに `(s2) around D ["分子名"]` を `or` で足す (`polymer within 5 of lig` で lig が別 object でも効く)。基準が原子を持たない分子の項は足さない (項ごとに C++ の selection cache の entry が 1 つ要るため) |
 | 名前 | object 名、named selection 名、`%name` | 下記 |
 
 行末のコメント (空白の後の `#` から行末まで) は読まない (`select nz, resn lys and name NZ # amines`)。
+
+キーワードは PyMOL と同じく一意な前方一致 (3 文字以上: `poly` `org` `solv` `het`) と点付きの略記 (`pol.` `org.`
+`sol.` `ino.` `bb.` `sc.`) でも読む。比較は 1 語 (`b<20`) や値が付いた演算子 (`q <0.50`) でも読む。値の `\*` は文字
+としての `*`。名前も、その名前のものが無ければ一意な前方一致で object / named selection を引く (`pykF_Mut` で
+`pykF_Muts`。`helpers.ts` の `completeName`)。
 
 マクロは翻訳時の展開で、StyleManager に alias を登録しない (worker の状態が scene と `.qsc` に入り、
 ユーザー定義名に shadow されるため)。
@@ -150,8 +157,7 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 **断る語** (caret 行で位置を示すエラー。黙って違う原子を選ぶより断る):
 
-- 演算子: `in` `like` `neighbor` / `nbr.` `extend` (CueMol の parser は通すが実装が無く何も選ばない)
-  `first` `last` `bound_to` `byobject` `bysegi` `bychain` `bymolecule` `gap` (`bycalpha X` は
+- 演算子: `in` `like` `first` `last` `byobject` `bysegi` `bychain` `bymolecule` `gap` (`bycalpha X` は
   `(byres (X)) and (name CA)` に書く)
 - 性質: `segi` / `s.` `x` `y` `z` `flag` / `f`
   `rep` `color` `rank` `partial_charge` `formal_charge`
@@ -223,7 +229,7 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 ### object と表示 (`objectCommands.ts` / `repCommands.ts`)
 
-- `enable` / `disable name`: object の `visible`。object が無ければ renderer、それも無ければ named
+- `enable` / `disable name [name ...]` (空白区切りの複数可): object の `visible`。object が無ければ renderer、それも無ければ named
   selection (その原子を各分子の選択にする / 外す)。
 - `get_names [type, enabled_only, selection]`: `objects` 系 / `selections` 系 / `all`。`enabled_only=1` は
   scene tree で非表示の object を除く (named selection は表示状態を持たないので絞らない)。
@@ -232,6 +238,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   (`ribbon`。PyMOL の cartoon の helix / sheet 形状は CueMol の ribbon にあたる) `ribbon` (`tracestick`。
   PyMOL の ribbon は CA を直線でつなぐ trace) `surface` (`dsurface`) `nonbonded` `nb_spheres` と `labels`。`pym:` の付かない renderer
   (GUI で作ったもの) には触れない。
+  - selection が object 名でなく計測や isomesh の renderer 名なら、`labels` はその `showlabel`、それ以外の表現は
+    renderer の表示 (`hide labels, dist`、`hide everything, dist`)
   - `show rep, sel`: 既存の sel との和 (`(old) or (new)`)。無ければ作る
   - `hide rep, sel`: 差 (`(old) and not (new)`)。`hide rep` (selection 無し / `all`) は sel を `none` に
     空けて非表示 (後の `show rep, sel` で隠した原子が戻らない)
@@ -246,6 +254,11 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   覚え、後の `show cartoon` もその形で作る。CueMol は形を renderer 単位で持つので分子の cartoon 全体に効き、
   一部の selection なら warn。領域ごとの形 (`loop` `rectangle` `oval` `arrow` `dumbbell` `skip`) は skip。
 - `group name, members`: CueMol は object をまとめないので、何もせず warn して続ける。
+- `show` / `hide` / `as` は分子が 1 つも無ければ何もしない (PyMOL と同じくエラーにしない)。
+- `preset.pretty` / `preset.publication` / `preset.ligand_sites` (`presetCommands.ts`): PyMOL の `preset.py` と同じ
+  show / 色 / set の並びを、この console のコマンド行の script として実行する (`cc.runScript`)。rainbow は表現
+  全体に塗るので先に塗り、リガンドの色を上に塗る。rainbow は object か `all` のときだけ。`ligand_sites` は
+  ribbon・リガンドの周りの残基の lines・リガンドの sticks・極性の接触だけの簡略版。
 - `color color, selection`: 色は PyMOL の色名表 (`layer1/Color.cpp` 由来。PyMOL が再定義した CSS 名も
   PyMOL の値を優先、`greyNN` は計算、表に無い名前は `ColCompiler` に渡す)。対象の分子の `pym:` renderer に
   paint を足す (`add_paint`。paint coloring でなければ切り替える)。`add_paint` は分子の選択を書き換えて
@@ -253,7 +266,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   paint の記録 (`paintHistory.ts`、worker の session 内) にも足し、後で console が作る `pym:` renderer に
   同じ順で `add_paint` する (`color red, lig` の後の `show sticks, lig` が赤い)。`pym:` renderer がまだ無くても
   成功する。分子全体 (`*`) の paint はそれまでの記録を置き換える。`create` / `extract` の複製は元の記録を
-  引き継ぎ、`spectrum` は塗った分子の記録を消す。renderer があって paint が 1 つも通らなければエラー。
+  引き継ぎ、`spectrum` は塗った分子の記録を消す。一致する原子が無い分子は塗らない (PyMOL と同じくエラーに
+  しない)。renderer があって paint が 1 つも通らなければエラー。
   selection が object 名でなく renderer の名前 (計測の `hbond_a`、isomesh の `mesh1`、glob 可) なら、その
   renderer の `color` を設定する (PyMOL では計測や mesh も object で、色はその object のもの)。
 
@@ -325,6 +339,10 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   受け取って warn、`transform=0` は動かさず RMSD だけ。RMSD・整列残基数・TM-score は `superposeUSalignJSON`。
 - `pair_fit mobile, target`: LSQ。原子数が違えば数を示して断る。RMSD は `calcRMSD`。
 - `cealign target, mobile` (CE の引数の順): CE は無いので `super` と同じ US-align で重ねる。CE の引数は warn。
+- US-align が重ねられないリガンドだけの selection (`align /1cf3///FAD, /1fcd///FAD`) は、両方に 1 つずつある同じ
+  名前の原子を同じ順で組にして LSQ で重ね、PyMOL の align と同じ外れ値除去 (`cycles` 回まで、RMSD の `cutoff` 倍
+  より離れた組を除いて重ね直す) をする。組は原子 id (`aid`) で渡す (名前の `'` や `*` を引用しないため)。
+  印字する RMSD と原子数は PyMOL と一致する。
 
 ### view (`viewCommands.ts`)
 
@@ -342,6 +360,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   renderer も覚える camera (`save_camera` / `apply_camera` の `withVisibility: true`) で。PyMOL の scene が持つ色と
   表現の設定は覚えないので store で warn する。key の `new` は `001` からの連番、`auto` は今の scene。並び順と
   message は worker の session 内に持ち、recall で message を表示する。
+- `zoom` / `center` に計測や isomesh の renderer 名を渡すと、それが描くものに fit する (`focus_nodes`)。
 - `get_view` / `set_view`: PyMOL の 18 要素と CueMol の quaternion + center + distance + slab + zoom の
   相互変換 (`viewMatrix.ts`、純関数)。PyMOL の origin の画面軸からのずれは center に畳む (見た目は同じで、
   回転の中心が変わる)。front / back clip は中心対称の slab に広げる。perspective は
@@ -359,8 +378,10 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 
 ### 設定 (`settingCommands.ts` / `repSettings.ts`)
 
-- `set name, value [, selection]` / `get` / `unset`: 対象は scene (既定)、object、renderer 名 (`pym:sticks`、
-  isomesh)、`view`。property の C++ 型を `getGenericProps` で引いてから値を読む (真偽値、整数、実数、enum、
+- `set name, value [, selection]` / `get` / `unset`: 設定名は PyMOL と同じく古い別名 (`ray_shadows`) と一意な
+  前方一致 (`cartoon_discrete_color`) でも読む。対象は scene (既定、`(all)` も)、object、renderer 名 (`pym:sticks`、
+  isomesh)、`view`。それ以外の selection (`i. 1-100`、`name OG`) は、一致する原子を含む object ごとに設定して
+  warn (CueMol は表現単位でしか持たない)。負の `label_size` (Å 単位) は skip。`unset` も同じ名前の読み方をする。property の C++ 型を `getGenericProps` で引いてから値を読む (真偽値、整数、実数、enum、
   色は PyMOL の色名と `[r, g, b]`)。`unset` は既定値のある property だけ。表に無い名前は CueMol の property 名
   として試す。PyMOL の設定名の別名は意味が一致するものだけ:
 
@@ -420,6 +441,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 - dotted なコマンドの Python の呼び出しの形 (`util.cbag('ligand')`、`util.cbc(selection="chain A")`) は、
   console にあるコマンドなら同じ引数のコマンド行として読む (`callForm.ts`、dialect の `split`)。文字列の引用符は
   外し、キーワード引数は名前を残す。console に無いものは今まで通り (Python として断る / 未知のコマンド)。
+  `cmd.<name>(...)` は Python API からのそのコマンドの呼び出しなので、`<name>` のコマンド行として読む。
 - `undo` / `redo` (runtime が txn の外で実行)、`quit` / `exit` (両 dialect 共通、op-catalog.md §5)、
   `help [command]` (コマンド表と、named selection が式の別名である注意)。
 

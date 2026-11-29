@@ -18,7 +18,8 @@ import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/li
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
 import { selectionNames, selectionScope, translateSelection } from '../sel/translate'
-import { scopedSelection } from './scopedSelections'
+import { scopedSelection, scopedSelectionNames } from './scopedSelections'
+import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import { runOp as runConsoleOp } from '@plugins/console/worker/dialect-api'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
@@ -207,6 +208,22 @@ export function resolveMolSelection(
   return { ok: true, target: res.items[0] }
 }
 
+/**
+ * The object or selection a name means: itself when something has that
+ * name, else the one name it is an unambiguous prefix of -- PyMOL reads
+ * `pykF_Mut` as the selection `pykF_Muts`, as it does command and keyword
+ * prefixes.
+ */
+function completeName(ctx: WorkerContext, sceneId: number, name: string, mols: readonly SceneObjectEntry[]): string {
+  const lower = name.toLowerCase()
+  if (mols.some((m) => m.name.toLowerCase() === lower) || scopedSelection(sceneId, name)) return name
+  if (ctx.styleMgr.getStrData('sel', name, sceneId)) return name
+  const defs = getSelDefs(ctx, { sceneId })
+  const all = [...mols.map((m) => m.name), ...scopedSelectionNames(sceneId), ...defs.scene]
+  const found = [...new Set(all.filter((c) => c.toLowerCase().startsWith(lower)))]
+  return found.length === 1 ? found[0] : name
+}
+
 /** One molecule and the CueMol expression a PyMOL selection means inside it. */
 export interface MoleculeSelection {
   obj: SceneObjectEntry
@@ -261,11 +278,12 @@ export function moleculeSelections(
     : null
   const targets = scope === null ? mols : mols.filter((m) => scope.has(m.uid))
   // How a name reads inside one molecule.
-  const resolverFor = (obj: SceneObjectEntry) => (n: string): string | undefined => {
+  const resolverFor = (obj: SceneObjectEntry) => (typed: string): string | undefined => {
+    const n = completeName(ctx, sceneId, typed, mols)
     if (molNames.has(n.toLowerCase())) return n.toLowerCase() === obj.name.toLowerCase() ? 'all' : 'none'
-    const s = scoped.get(n)
+    const s = scoped.get(n) ?? scopedSelection(sceneId, n)
     if (s) return s.has(obj.uid) ? `(${s.get(obj.uid)})` : 'none'
-    return undefined
+    return n === typed ? undefined : n
   }
   const items: MoleculeSelection[] = []
   for (const obj of targets) {

@@ -17,7 +17,7 @@ import type { GUIView } from '@cuemol/core/src/wrappers/GUIView'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { ALL, formatNameList, isDefaulted, moleculeSelections, resolveObjects, runOp, toNumber } from './helpers'
+import { ALL, formatNameList, isDefaulted, moleculeSelections, resolveObjects, resolveRenderers, runOp, toNumber } from './helpers'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { camToPymol, formatViewMatrix, matrixToQuat, parseViewMatrix, pymolToCam } from './viewMatrix'
 import { framingOf, principalAxes } from '@renderer/worker/server/services/view/framing'
@@ -35,7 +35,7 @@ function toAxis(raw: string): Axis | null {
 }
 
 /** What a PyMOL argument names, for the view: atoms per molecule, and maps. */
-type ViewTargets = { ok: true; atoms: AtomTarget[]; maps: number[] } | { ok: false; error: string }
+type ViewTargets = { ok: true; atoms: AtomTarget[]; maps: number[]; renderers?: number[] } | { ok: false; error: string }
 
 /**
  * The atoms and maps `pattern` names: objects by name (every one for `all`
@@ -55,6 +55,9 @@ function viewTargets(ctx: WorkerContext, sceneId: number, pattern: string): View
     }
   }
   if (wantsAll) return { ok: false, error: 'Error: the scene is empty' }
+  // A measurement or isomesh by name: what it draws (focus_nodes).
+  const rends = resolveRenderers(ctx, sceneId, wanted)
+  if (rends.length > 0) return { ok: true, atoms: [], maps: [], renderers: rends.map((r) => r.rendId) }
   const sels = moleculeSelections(ctx, sceneId, wanted)
   if (!sels.ok) return sels
   const atoms: AtomTarget[] = []
@@ -84,6 +87,10 @@ async function fitTo(
 ): Promise<CmdOutcome> {
   const t = viewTargets(ctx, cc.sceneId, pattern)
   if (!t.ok) return t
+  if (t.renderers) {
+    const res = await runOp(ctx, cc, 'focus_nodes', { nodeIds: t.renderers })
+    return res.ok ? { ok: true } : res
+  }
   const framing = framingOf(ctx, cc.sceneId, cc.viewId, t.atoms, t.maps, ANY_OBJECT)
   if (!framing) return { ok: false, error: `Error: nothing to fit the view to in "${pattern.trim() || 'all'}"` }
   if (mode === 'center') return moveCamera(ctx, cc, { center: framing.center })

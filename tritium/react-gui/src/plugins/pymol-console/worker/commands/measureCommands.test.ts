@@ -75,7 +75,7 @@ const ctx = {
         first: () => { left = 1 },
         next: () => { left -= 1 },
         hasMore: () => left > 0,
-        get: () => ({ chainName: 'A', residIndex: 7, name: 'NZ' }),
+        get: () => ({ chainName: 'A', residIndex: 7, name: 'NZ', pos: { x: 0, y: 0, z: 0 } }),
       }
     },
   },
@@ -187,5 +187,21 @@ describe('a measurement across objects', () => {
       expect.objectContaining({ objId: 10, atomObjects: '#11', label: 'd', draw: true }),
     ])
     expect(cc.print).toHaveBeenCalledWith(' distance: 2.90 angstroms')
+  })
+})
+
+describe('distance mode 0', () => {
+  it('draws every pair within the cutoff, whatever the atoms are (an O and an H too)', async () => {
+    services.listSceneObjects.mockReturnValue({
+      objects: [{ uid: 10, name: 'mol', className: 'MolCoord' }, { uid: 11, name: 'lig', className: 'MolCoord' }],
+    })
+    hits.fn = (molId, sel) => ((molId === 10) === sel.includes('NZ') ? 1 : 0)
+    ops.answer = { ok: true }
+    const out = await run('distance', { name: 'hb', selection1: 'name NZ', selection2: 'name O1', mode: '0', cutoff: '' })
+    expect(out).toEqual({ ok: true })
+    expect(ops.calls.filter((o) => o.name === 'analyze_interactions')).toEqual([])
+    expect(ops.calls.filter((o) => o.name === 'measure_geometry').map((o) => o.args)).toEqual([
+      expect.objectContaining({ objId: 10, atomObjects: '#11', label: 'hb' }),
+    ])
   })
 })
