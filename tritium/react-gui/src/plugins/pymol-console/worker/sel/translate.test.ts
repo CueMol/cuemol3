@@ -178,7 +178,13 @@ describe('the shorthand PyMOL scripts write', () => {
     expect(tr('name C*+N')).toBe('name /(?i)^C.*$/,N')
   })
 
-  it('reads &! as and not, and drops a comment at the end', () => {
+  it('reads &! as and not, ! against a word as not, and drops a comment at the end', () => {
     expect(tr('chain C &! resn SO4 # not the sulfate')).toBe('(chain C) and (not (resn SO4))')
+    expect(tr('!resi 63+56')).toBe('not (resi 63,56)')
+  })
+
+  it('splits the non-polymer residues by carbon, as organic and inorganic', () => {
+    expect(tr('organic')).toBe('(ligand) and byres (elem C)')
+    expect(tr('inorganic')).toBe('(ligand) and not byres (elem C)')
   })
 })

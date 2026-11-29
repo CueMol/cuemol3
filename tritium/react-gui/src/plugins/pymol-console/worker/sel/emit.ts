@@ -23,6 +23,15 @@ import { SelParseError } from './parse'
  * in `data/default_style.xml` (`protein`, `nucleic`, `water`, `ligand`,
  * `hydrogen`, `helix`, `sheet`, `coil`); the rest are spelled out.
  */
+/** The elements PyMOL's `metals` covers: the alkali, alkaline-earth and transition metals, and the metallic p-block. */
+const METAL_ELEMENTS = [
+  'Li', 'Be', 'Na', 'Mg', 'Al', 'K', 'Ca', 'Sc', 'Ti', 'V', 'Cr', 'Mn', 'Fe', 'Co', 'Ni', 'Cu', 'Zn', 'Ga',
+  'Rb', 'Sr', 'Y', 'Zr', 'Nb', 'Mo', 'Tc', 'Ru', 'Rh', 'Pd', 'Ag', 'Cd', 'In', 'Sn',
+  'Cs', 'Ba', 'La', 'Ce', 'Pr', 'Nd', 'Pm', 'Sm', 'Eu', 'Gd', 'Tb', 'Dy', 'Ho', 'Er', 'Tm', 'Yb', 'Lu',
+  'Hf', 'Ta', 'W', 'Re', 'Os', 'Ir', 'Pt', 'Au', 'Hg', 'Tl', 'Pb', 'Bi', 'Po',
+  'Fr', 'Ra', 'Ac', 'Th', 'Pa', 'U', 'Np', 'Pu', 'Am', 'Cm',
+].join(',')
+
 const MACROS: Readonly<Record<string, string>> = {
   all: '*',
   '*': '*',
@@ -40,7 +49,11 @@ const MACROS: Readonly<Record<string, string>> = {
   // `ligand` alias -- not protein, not nucleic, not water -- is the same set
   // for ordinary structures and differs for modified residues.
   hetatm: 'ligand',
-  organic: 'ligand',
+  // PyMOL splits the non-polymer residues by whether they contain carbon.
+  organic: '(ligand) and byres (elem C)',
+  inorganic: '(ligand) and not byres (elem C)',
+  // PyMOL's metal elements (layer3/Selector.cpp), as an element list.
+  metals: `elem ${METAL_ELEMENTS}`,
   // Backbone atom names, protein and nucleic. PyMOL derives these from its
   // own chemistry tables; naming them is the honest approximation.
   backbone:
@@ -52,8 +65,6 @@ const MACROS: Readonly<Record<string, string>> = {
 
 /** Macros PyMOL has that this console cannot express. */
 export const UNSUPPORTED_MACROS: Readonly<Record<string, string>> = {
-  inorganic: 'inorganic: CueMol has no such class',
-  metals: 'metals: CueMol has no such class',
   donors: 'donors: CueMol has no hydrogen-bond classes',
   acceptors: 'acceptors: CueMol has no hydrogen-bond classes',
   visible: 'visible: CueMol has no per-atom visibility selection',

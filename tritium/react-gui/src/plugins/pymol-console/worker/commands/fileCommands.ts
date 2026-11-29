@@ -21,6 +21,7 @@ import type { CoordServerType } from '@renderer/worker/shared/pdbUrls'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import {
+  forgetScopedSelections,
   matchNamedSelections,
   namedSelections,
   removeNamedSelection,
@@ -504,7 +505,9 @@ async function deleteSelections(ctx: WorkerContext, cc: CmdContext, pattern: str
   for (const sel of sels) {
     if (await removeNamedSelection(ctx, cc, sel)) cc.print(` delete: selection "${sel.name}" deleted.`)
   }
-  return sels.length
+  const scoped = forgetScopedSelections(cc.sceneId, pattern).filter((n) => !sels.some((s) => s.name === n))
+  for (const n of scoped) cc.print(` delete: selection "${n}" deleted.`)
+  return sels.length + scoped.length
 }
 
 const deleteCmd: PymCommand = {

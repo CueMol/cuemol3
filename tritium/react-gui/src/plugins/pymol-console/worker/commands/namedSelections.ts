@@ -12,6 +12,7 @@ import { getStyleSetContents } from '@renderer/worker/server/services/style/styl
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext } from './types'
 import { globToRegExp, isAllSelection, molecules, runOp, setMolSelection } from './helpers'
+import { scopedSelectionNames, setScopedSelection } from './scopedSelections'
 
 /** One named selection and the style set that holds it. */
 export interface NamedSelection {
@@ -73,6 +74,19 @@ export function matchNamedSelections(ctx: WorkerContext, sceneId: number, patter
   if (exact.length > 0) return exact
   const re = globToRegExp(want)
   return all.filter((s) => re.test(s.name))
+}
+
+/**
+ * Forget the per-molecule names (`scopedSelections.ts`) `pattern` names, as
+ * `delete` does; the names forgotten.
+ */
+export function forgetScopedSelections(sceneId: number, pattern: string): string[] {
+  const all = scopedSelectionNames(sceneId)
+  const want = pattern.trim()
+  const re = globToRegExp(want)
+  const hit = isAllSelection(pattern) ? all : all.includes(want) ? [want] : all.filter((n) => re.test(n))
+  for (const n of hit) setScopedSelection(sceneId, n, null)
+  return hit
 }
 
 /** Forget a named selection (`remove_selection`). */

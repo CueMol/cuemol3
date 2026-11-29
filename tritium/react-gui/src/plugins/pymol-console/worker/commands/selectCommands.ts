@@ -21,6 +21,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, moleculeSelections, molecules, resolveOneObject, runOp, setMolSelection } from './helpers'
 import { selectionStyleSet } from './namedSelections'
+import { setScopedSelection } from './scopedSelections'
 import type { MoleculeSelection } from './helpers'
 
 /**
@@ -107,11 +108,13 @@ const select: PymCommand = {
 
     // A CueMol named selection is one expression, evaluated inside whichever
     // molecule uses it, so it cannot say "in 1abc". One that names objects is
-    // shown but not stored.
+    // kept by the console, per molecule, for the lines that use it.
     if (sels.named) {
-      cc.warn(`"${name}" is shown but not saved as a named selection: it names objects`)
+      setScopedSelection(cc.sceneId, name, new Map(sels.items.map((it) => [it.obj.uid, it.selStr])))
+      cc.print(` select: "${name}" defined in ${sels.items.map((it) => it.obj.name).join(', ')}`)
       return { ok: true }
     }
+    setScopedSelection(cc.sceneId, name, null)
     const expr = inlineOwnName(ctx, cc.sceneId, name, sels.items[0]?.selStr ?? '*')
     const saved = await runOp(ctx, cc, 'define_selection', {
       name,

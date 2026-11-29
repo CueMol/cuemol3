@@ -18,6 +18,7 @@ import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/li
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
 import { selectionNames, translateSelection } from '../sel/translate'
+import { scopedSelection } from './scopedSelections'
 import { runOp as runConsoleOp } from '@plugins/console/worker/dialect-api'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
 
@@ -215,10 +216,12 @@ export interface MoleculeSelection {
  * object name would be refused as an undefined reference. Here each object
  * name becomes `all` inside that molecule and `none` inside the others, and
  * when the expression names any objects only those molecules are returned.
- * Names that are not objects stay as they are: named selections.
+ * A name `select` kept per molecule (`scopedSelections.ts`) reads the same
+ * way: its expression inside the molecules it covers, `none` elsewhere.
+ * Other names stay as they are: the scene's named selections.
  *
  * @returns the molecules to act on, in scene order, and whether the
- *   expression named any of them.
+ *   expression named any of them (objects or per-molecule names).
  */
 export function moleculeSelections(
   ctx: WorkerContext,
@@ -231,16 +234,28 @@ export function moleculeSelections(
 
   // Object names compare regardless of case, as PyMOL's do (`2ACY` for `2acy`).
   const molNames = new Set(mols.map((m) => m.name.toLowerCase()))
-  const mentioned = new Set(selectionNames(raw).map((n) => n.toLowerCase()).filter((n) => molNames.has(n)))
-  const targets = mentioned.size > 0 ? mols.filter((m) => mentioned.has(m.name.toLowerCase())) : mols
+  const used = selectionNames(raw)
+  const mentioned = new Set(used.map((n) => n.toLowerCase()).filter((n) => molNames.has(n)))
+  const scoped = new Map(used.flatMap((n) => {
+    const s = molNames.has(n.toLowerCase()) ? undefined : scopedSelection(sceneId, n)
+    return s ? [[n, s] as const] : []
+  }))
+  const covered = (m: SceneObjectEntry): boolean =>
+    mentioned.has(m.name.toLowerCase()) || [...scoped.values()].some((s) => s.has(m.uid))
+  const named = mentioned.size > 0 || scoped.size > 0
+  const targets = named ? mols.filter(covered) : mols
   const items: MoleculeSelection[] = []
   for (const obj of targets) {
-    const translated = translateSelection(raw, (n) =>
-      molNames.has(n.toLowerCase()) ? (n.toLowerCase() === obj.name.toLowerCase() ? 'all' : 'none') : undefined)
+    const translated = translateSelection(raw, (n) => {
+      if (molNames.has(n.toLowerCase())) return n.toLowerCase() === obj.name.toLowerCase() ? 'all' : 'none'
+      const s = scoped.get(n)
+      if (s) return s.has(obj.uid) ? `(${s.get(obj.uid)})` : 'none'
+      return undefined
+    })
     if (!translated.ok) return translated
     items.push({ obj, selStr: translated.expr })
   }
-  return { ok: true, items, named: mentioned.size > 0 }
+  return { ok: true, items, named }
 }
 
 /** Prefix marking a renderer this console owns. */

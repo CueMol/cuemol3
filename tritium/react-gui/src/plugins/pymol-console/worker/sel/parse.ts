@@ -383,6 +383,13 @@ class Parser {
       this.take()
       return { kind: 'not', operand: this.parseNot() }
     }
+    // `!` written against the next word (`remove !resi 63+56`): the rest of
+    // the word is the operand.
+    if (w !== null && w.length > 1 && w.startsWith('!') && w !== '!=') {
+      const t = this.tokens[this.at]
+      this.tokens[this.at] = { kind: 'word', text: t.text.slice(1), pos: t.pos + 1 }
+      return { kind: 'not', operand: this.parseNot() }
+    }
     return this.parsePrimary()
   }
 
