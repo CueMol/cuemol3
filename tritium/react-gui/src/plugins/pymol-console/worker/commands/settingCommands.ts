@@ -20,11 +20,12 @@ import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import type { GenericPropEntry, PropTargetType } from '@renderer/worker/shared/genericProps'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, resolveObjects, resolveOneObject, resolveRenderers, runOp, toBoolean, toNumber } from './helpers'
+import { isAllSelection, isDefaulted, moleculeSelections, resolveObjects, resolveOneObject, resolveRenderers, runOp, toBoolean, toNumber } from './helpers'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
 import { REP_SETTINGS, getRepSetting, resetProp, setRepSetting, unsetRepSetting } from './repSettings'
 import { isPymolSetting } from '../pymolNames'
+import { SCENE_SETTINGS } from './sceneSettings'
 
 /** A PyMOL setting name that has an exact CueMol counterpart. */
 export interface SettingAlias {
@@ -165,6 +166,11 @@ const set: PymCommand = {
   ],
   async run(ctx, args, cc) {
     if (!isDefaulted(args.state, '0')) cc.warn('set: state is ignored (not supported)')
+    const sceneSetting = SCENE_SETTINGS[args.name.trim()]
+    if (sceneSetting) {
+      if (args.selection.trim() !== '') cc.warn(`set: ${args.name.trim()} applies to the whole scene; the object is ignored`)
+      return sceneSetting(ctx, cc, args.name.trim(), args.value)
+    }
     const repSetting = REP_SETTINGS[args.name.trim()]
     if (repSetting) return setRepSetting(ctx, cc, args.name.trim(), repSetting, args.value, args.selection)
     const alias = SETTING_ALIASES[args.name.trim()]
@@ -280,4 +286,51 @@ const bgColor: PymCommand = {
   },
 }
 
-export const SETTING_COMMANDS: PymCommand[] = [set, get, unset, bgColor]
+/**
+ * `set_bond name, value, selection1, selection2`: a bond setting. CueMol
+ * draws a representation's bonds alike, so a stick or line setting is set
+ * for the whole of each object the bonds are in (the scene's default for
+ * `all`), with a warning when the selection was narrower.
+ */
+const setBond: PymCommand = {
+  name: 'set_bond',
+  params: [
+    { name: 'name' },
+    { name: 'value' },
+    { name: 'selection1', default: '(all)' },
+    { name: 'selection2', default: '' },
+    { name: 'state', default: '0' },
+    { name: 'updates', default: '1' },
+    { name: 'log', default: '0' },
+    { name: 'quiet', default: '1' },
+  ],
+  mode: 'strict',
+  mutates: true,
+  summary: 'Set a bond setting (stick or line) for whole objects.',
+  completions: [
+    { source: 'settings', description: 'setting', suffix: ', ' },
+    null,
+    { source: 'selections', description: 'selection', suffix: ', ' },
+  ],
+  async run(ctx, args, cc) {
+    const name = args.name.trim()
+    const setting = REP_SETTINGS[name]
+    if (!setting || !['sticks', 'lines'].includes(setting.rep)) {
+      return { ok: false, error: `Error: set_bond: "${name}" has no CueMol counterpart`, unsupported: true }
+    }
+    const sel = args.selection1.trim()
+    if (isAllSelection(sel) && (args.selection2.trim() === '' || isAllSelection(args.selection2))) {
+      return setRepSetting(ctx, cc, name, setting, args.value, '')
+    }
+    const objs = moleculeSelections(ctx, cc.sceneId, sel)
+    if (!objs.ok) return objs
+    cc.warn(`set_bond: ${name} is set for the whole of each object (CueMol has no per-bond value)`)
+    for (const it of objs.items) {
+      const res = await setRepSetting(ctx, cc, name, setting, args.value, it.obj.name)
+      if (!res.ok) return res
+    }
+    return { ok: true }
+  },
+}
+
+export const SETTING_COMMANDS: PymCommand[] = [set, get, unset, bgColor, setBond]

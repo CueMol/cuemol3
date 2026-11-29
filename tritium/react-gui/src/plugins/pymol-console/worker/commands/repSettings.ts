@@ -38,8 +38,47 @@ export interface RepSetting {
   prop: string
   /** Further properties written with the same value. */
   alsoProps?: readonly string[]
-  /** How the typed value is read. */
-  kind: 'real' | 'transparency' | 'positive' | 'color'
+  /** How the typed value is read; `custom` goes through `write`. */
+  kind: 'real' | 'transparency' | 'positive' | 'color' | 'custom'
+  /**
+   * For `custom`: the property writes a typed value means, or null when it
+   * is not a valid value. `prop` / `alsoProps` are then what `unset` resets
+   * and `get` reads.
+   */
+  write?: (raw: string) => [string, string][] | null
+}
+
+/** A PyMOL on/off value (`1`, `0`, `on`, `off`, `true`, `false`), or null. */
+function onOff(raw: string): boolean | null {
+  const v = raw.trim().toLowerCase()
+  if (['1', 'on', 'true', 'yes'].includes(v)) return true
+  if (['0', 'off', 'false', 'no'].includes(v)) return false
+  return null
+}
+
+/** A colour as a renderer property takes it, or null. */
+function colourValue(raw: string): string | null {
+  return parseRgb(raw) ?? toCueMolColor(raw)
+}
+
+/**
+ * PyMOL's label fonts (`label_font_id`), as CueMol's font family, weight
+ * and style: 5-8 sans, 9-10 and 15-16 serif, 11-14 mono, with the bold and
+ * oblique variants.
+ */
+const LABEL_FONTS: Readonly<Record<string, [string, string, string]>> = {
+  '5': ['sans-serif', 'normal', 'normal'],
+  '6': ['sans-serif', 'normal', 'italic'],
+  '7': ['sans-serif', 'bold', 'normal'],
+  '8': ['sans-serif', 'bold', 'italic'],
+  '9': ['serif', 'normal', 'normal'],
+  '10': ['serif', 'bold', 'normal'],
+  '11': ['monospace', 'normal', 'normal'],
+  '12': ['monospace', 'normal', 'italic'],
+  '13': ['monospace', 'bold', 'normal'],
+  '14': ['monospace', 'bold', 'italic'],
+  '15': ['serif', 'normal', 'italic'],
+  '16': ['serif', 'bold', 'italic'],
 }
 
 /**
@@ -62,6 +101,48 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
   solvent_radius: { rep: 'surface', prop: 'proberad', kind: 'positive' },
   label_size: { rep: 'labels', prop: 'font_size', kind: 'positive' },
   label_color: { rep: 'labels', prop: 'color', kind: 'color' },
+  label_font_id: {
+    rep: 'labels', prop: 'font_name', alsoProps: ['font_weight', 'font_style'], kind: 'custom',
+    write: (raw) => {
+      const f = LABEL_FONTS[raw.trim()]
+      return f ? [['font_name', f[0]], ['font_weight', f[1]], ['font_style', f[2]]] : null
+    },
+  },
+  // Double and triple bonds of sticks (lines draw them already).
+  valence: {
+    rep: 'sticks', prop: 'valbond_mode', kind: 'custom',
+    write: (raw) => {
+      const on = onOff(raw)
+      return on === null ? null : [['valbond_mode', on ? 'type1' : 'off']]
+    },
+  },
+  // The inner face of helices and the edges of sheets, in one colour; -1 is off.
+  cartoon_highlight_color: {
+    rep: 'cartoon', prop: 'helix_usebackcol', alsoProps: ['helix_backcol', 'sheet_usesidecol', 'sheet_sidecol'], kind: 'custom',
+    write: (raw) => {
+      if (raw.trim() === '-1' || raw.trim().toLowerCase() === 'default') return [['helix_usebackcol', 'false'], ['sheet_usesidecol', 'false']]
+      const c = colourValue(raw)
+      return c === null ? null : [['helix_usebackcol', 'true'], ['helix_backcol', c], ['sheet_usesidecol', 'true'], ['sheet_sidecol', c]]
+    },
+  },
+  // Colours change sharply between residues rather than blending.
+  cartoon_discrete_colors: {
+    rep: 'cartoon', prop: 'smoothcolor', kind: 'custom',
+    write: (raw) => {
+      const on = onOff(raw)
+      return on === null ? null : [['smoothcolor', on ? 'false' : 'true']]
+    },
+  },
+  // The nucleic-acid backbone tube, which CueMol draws with `nucl`.
+  cartoon_tube_radius: { rep: 'nucl', prop: 'section.width', kind: 'positive' },
+  // 0 solid, 1 dots, 2 mesh.
+  surface_type: {
+    rep: 'surface', prop: 'drawmode', kind: 'custom',
+    write: (raw) => {
+      const mode = { '0': 'fill', '1': 'point', '2': 'line' }[raw.trim()]
+      return mode === undefined ? null : [['drawmode', mode]]
+    },
+  },
 }
 
 /** Every property a setting writes. */
@@ -72,12 +153,20 @@ function propsOf(setting: RepSetting): string[] {
 /** A value ready for the renderer property. */
 type PropValue = number | string
 
-/** The global values set in each scene, by PyMOL name. */
-const remembered = new Map<number, Map<string, PropValue>>()
+/** The global values set in each scene, by PyMOL name, as typed. */
+const remembered = new Map<number, Map<string, string>>()
+
+/** The property writes a typed value means, or null when it is not valid. */
+function writesOf(setting: RepSetting, raw: string): [string, string][] | null {
+  if (setting.kind === 'custom') return setting.write?.(raw) ?? null
+  const value = toPropValue(setting, raw)
+  return value === null ? null : propsOf(setting).map((p) => [p, String(value)])
+}
 
 /** Read the typed value as the property value, or null when it is not one. */
 export function toPropValue(setting: RepSetting, raw: string): PropValue | null {
-  if (setting.kind === 'color') return parseRgb(raw) ?? toCueMolColor(raw)
+  if (setting.kind === 'custom') return null
+  if (setting.kind === 'color') return colourValue(raw)
   const n = toNumber(raw)
   if (n === null) return null
   switch (setting.kind) {
@@ -147,20 +236,20 @@ export async function setRepSetting(
   raw: string,
   objectName: string,
 ): Promise<CmdOutcome> {
-  const value = toPropValue(setting, raw)
-  if (value === null) return { ok: false, error: `Error: "${raw}" is not a valid value for ${name}` }
+  const writes = writesOf(setting, raw)
+  if (writes === null) return { ok: false, error: `Error: "${raw}" is not a valid value for ${name}` }
   const found = consoleRenderers(ctx, cc, setting.rep, objectName)
   if (!found.ok) return found
   for (const id of found.rendIds) {
-    for (const prop of propsOf(setting)) {
+    for (const [prop, value] of writes) {
       if (!(await writeProp(ctx, cc, id, prop, value))) {
         return { ok: false, error: `Error: could not set "${name}"` }
       }
     }
   }
   if (objectName.trim() === '') {
-    const values = remembered.get(cc.sceneId) ?? new Map<string, PropValue>()
-    values.set(name, value)
+    const values = remembered.get(cc.sceneId) ?? new Map<string, string>()
+    values.set(name, raw.trim())
     remembered.set(cc.sceneId, values)
   }
   return { ok: true }
@@ -179,7 +268,7 @@ export function getRepSetting(
 ): CmdOutcome {
   const global = objectName.trim() === '' ? remembered.get(cc.sceneId)?.get(name) : undefined
   if (global !== undefined) {
-    cc.print(` get: ${name} = ${fromPropValue(setting, global)}`)
+    cc.print(` get: ${name} = ${global}`)
     return { ok: true }
   }
   const found = consoleRenderers(ctx, cc, setting.rep, objectName)
@@ -215,10 +304,10 @@ export async function unsetRepSetting(
 export async function applyRememberedSettings(ctx: WorkerContext, cc: CmdContext, rep: string, rendId: number): Promise<void> {
   const values = remembered.get(cc.sceneId)
   if (!values) return
-  for (const [name, value] of values) {
+  for (const [name, raw] of values) {
     const setting = REP_SETTINGS[name]
     if (setting?.rep !== rep) continue
-    for (const prop of propsOf(setting)) await writeProp(ctx, cc, rendId, prop, value)
+    for (const [prop, value] of writesOf(setting, raw) ?? []) await writeProp(ctx, cc, rendId, prop, value)
   }
 }
 
