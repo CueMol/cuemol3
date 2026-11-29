@@ -6,24 +6,38 @@
  * centre, distance, slab and zoom in one `set_view` (whose write order,
  * distance before slab, viewXformService.test.ts pins), and the projection
  * through `set_projection`.
- * `zoom` on a selection must frame it without changing the molecule's own
- * selection, which `focus_selection` does not touch.
+ * `zoom` on a selection must frame the atoms of every object it covers as
+ * one set, without changing the molecules' own selection.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { ops } = vi.hoisted(() => ({ ops: [] as { name: string; args: Record<string, unknown> }[] }))
+const { ops, framed } = vi.hoisted(() => ({
+  ops: [] as { name: string; args: Record<string, unknown> }[],
+  framed: [] as unknown[],
+}))
 
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
   resolveObjects: () => [],
-  moleculeSelections: () => ({ ok: true, items: [{ obj: { uid: 10, name: 'mol' }, selStr: 'resi 10:20' }], named: false }),
+  moleculeSelections: () => ({
+    ok: true,
+    items: [{ obj: { uid: 10, name: 'mol' }, selStr: 'resi 10:20' }, { obj: { uid: 11, name: 'lig' }, selStr: 'resi 10:20' }],
+    named: false,
+  }),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     ops.push({ name, args })
     return { ok: true }
   },
 }))
 vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({ getSelHitCount: () => ({ count: 30 }) }))
+vi.mock('@renderer/worker/server/services/view/framing', () => ({
+  framingOf: (_ctx: unknown, _scene: number, _view: number, atoms: unknown) => {
+    framed.push(atoms)
+    return { center: [1, 2, 3], zoom: 20, slab: 10 }
+  },
+  principalAxes: () => null,
+}))
 
 import { VIEW_COMMANDS } from './viewCommands'
 import { camToPymol, pymolToCam } from './viewMatrix'
@@ -73,14 +87,19 @@ describe('view commands', () => {
     expect(ops[1].args).toEqual({ perspective: false })
   })
 
-  it('zoom on a selection frames it without setting the selection', async () => {
+  it('zoom frames a selection over every object it covers, as one, without setting the selection', async () => {
+    framed.length = 0
     const res = await command('zoom').run(
       {} as WorkerContext,
-      { selection: 'resi 10-20', buffer: '0.0', state: '0', complete: '0', animate: '0' },
+      { selection: 'resi 10-20', buffer: '2', state: '0', complete: '0', animate: '0' },
       cc,
     )
 
     expect(res.ok).toBe(true)
-    expect(ops).toEqual([{ name: 'focus_selection', args: { objId: 10, selection: 'resi 10:20', zoom: true } }])
+    expect(framed).toEqual([[{ objId: 10, sel: 'resi 10:20' }, { objId: 11, sel: 'resi 10:20' }]])
+    // One camera write; the molecules' own selection is not touched. buffer widens it a side.
+    expect(ops).toEqual([
+      { name: 'set_view', args: expect.objectContaining({ center: [1, 2, 3], zoom: 24, slab: 14, rotation: null }) },
+    ])
   })
 })
