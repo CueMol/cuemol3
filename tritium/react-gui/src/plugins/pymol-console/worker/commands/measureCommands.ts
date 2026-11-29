@@ -139,6 +139,24 @@ async function distanceContacts(
 }
 
 /** `distance` / `angle` / `dihedral`, which differ only in how many points. */
+/**
+ * PyMOL's unnamed `distance sel1, sel2`: a first argument that looks like a
+ * selection (starts with `(`, or has a space or a `/`) is one, and the rest
+ * move up one place (querying.py distance, "we're one argument off").
+ */
+export function shiftUnnamedDistance(args: Record<string, string>): Record<string, string> {
+  const first = args.name.trim()
+  if (first === '' || !(first.startsWith('(') || first.includes(' ') || first.includes('/'))) return args
+  return {
+    ...args,
+    name: '',
+    selection1: args.name,
+    selection2: args.selection1,
+    cutoff: args.selection2,
+    mode: args.cutoff !== '' ? args.cutoff : args.mode,
+  }
+}
+
 function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMode): PymCommand {
   const count = measureAtomCount(mode)
   const selectionParams = Array.from({ length: count }, (_, i) => ({
@@ -164,7 +182,8 @@ function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMo
         suffix: ', ' as const,
       })),
     ],
-    async run(ctx, args, cc) {
+    async run(ctx, given, cc) {
+      const args = name === 'distance' ? shiftUnnamedDistance(given) : given
       // distance with a cutoff or an all-pairs mode draws one label per
       // contact, through the interaction analysis the GUI uses.
       if (name === 'distance') {

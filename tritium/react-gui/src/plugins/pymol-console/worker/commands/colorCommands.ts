@@ -54,7 +54,9 @@ export function parseRgb(raw: string): string | null {
 const setColor: PymCommand = {
   name: 'set_color',
   params: [{ name: 'name' }, { name: 'rgb' }, { name: 'mode', default: '0' }],
-  mode: 'strict',
+  // PyMOL's keyword table has set_color as LEGACY: `set_color dblue= [0, 0, 1]`
+  // is the name and the colour, not a named argument.
+  mode: 'legacy',
   mutates: true,
   summary: 'Define a named colour, e.g. set_color mycol, [1.0, 0.5, 0.0].',
   async run(ctx, args, cc) {

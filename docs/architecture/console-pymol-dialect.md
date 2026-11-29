@@ -116,12 +116,16 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 
 | 種類 | 語 | CueMol 側 |
 |---|---|---|
-| 値を取る | `name` `elem` `resn` `resi` `chain` `alt` `id` `ss` (と略記 `n.` `e.` `r.` `i.` `c.` など) | `id` -> `aid`、`ss H/S/L` -> `helix` / `sheet` / `coil` |
+| 値を取る | `name` `elem` `resn` `resi` `chain` `alt` `id` `ss` (と略記 `n.` `e.` `r.` `i.` `c.` など) | `id` -> `aid`、`ss H/S/L` -> `helix` / `sheet` / `coil`、`ss ''` (引用符は外す) -> `(coil) or not ((protein) or (nucleic))` (二次構造の無い原子: loop と polymer 以外) |
+| 値の `*` | `name C*`、`resn TY*` | CueMol は名前の `*` を文字として扱う (`O5*`) ので、値全体に一致する大文字小文字を区別しない正規表現にする: `C*` -> `/(?i)^C.*$/` |
+| slash 記法 | `/obj/segi/chain/resn`resi/name`、先頭の `/` が無ければ右から (`A/25/CA` は chain / 残基 / name、`25/CA` は残基 / name) | 欄ごとの項の `and`。空の欄は条件なし、残基の欄は `resn`resi`、数字 (と `-`) で始まれば `resi`、他は `resn`。object の欄は名前の項 (下の「名前の扱い」)。segi の欄に値があれば断る |
 | 比較 | `b` / `q` と `<` `>` `=` `==` | `bfac` / `occ`。`<=` `>=` `!=` は断る |
 | マクロ | `all` `*` `none` `protein` `nucleic` `polymer(.protein/.nucleic)` `water` `solvent` `hydro(gens)` `hetatm` `organic` `backbone` `sidechain` `guide` | 既存の global alias (`protein` `water` `ligand` `hydrogen` ...) か、その場で式に展開 (`polymer`、`backbone` など)。`hetatm` / `organic` は `ligand` |
-| 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.` | そのまま |
+| 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.`、1 語の `&!` | そのまま。`&!` は `and not` |
 | 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)` |
 | 名前 | object 名、named selection 名、`%name` | 下記 |
+
+行末のコメント (空白の後の `#` から行末まで) は読まない (`select nz, resn lys and name NZ # amines`)。
 
 マクロは翻訳時の展開で、StyleManager に alias を登録しない (worker の状態が scene と `.qsc` に入り、
 ユーザー定義名に shadow されるため)。
@@ -129,6 +133,8 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 **名前の扱い** (`helpers.ts` の `moleculeSelections`): PyMOL は scene 全体で評価し object 名も項になるが、
 CueMol は分子ごとに評価し裸の語を named selection と読む。そこで分子ごとに翻訳し直し、object 名は
 その分子で `all`、他の分子で `none` にする。式が object を名指ししていればその分子だけが対象。
+object 名は PyMOL と同じく大文字小文字を区別せずに照合する (`2ACY` で `2acy`。`resolveObjects` も、完全一致が
+無いときは大文字小文字を無視した一致を使う)。
 object でない名前は named selection の参照のまま渡す。
 
 **断る語** (caret 行で位置を示すエラー。黙って違う原子を選ぶより断る):
@@ -139,7 +145,7 @@ object でない名前は named selection の参照のまま渡す。
   `rep` `color` `rank` `partial_charge` `formal_charge`
 - マクロ: `inorganic` `metals` `donors` `acceptors` `visible` `enabled` `bonded` `masked` `protected`
   `center` `origin`
-- slash 記法 (`/1abc//A/10/CA`)、左辺の無い `within`、距離の無い `around`、`of` の無い `within`
+- 左辺の無い `within`、距離の無い `around`、`of` の無い `within`
 
 補完の selection キーワードは翻訳器の表から導出する (`selectionKeywords()`)。断る語は候補に出ない。
 
@@ -235,6 +241,8 @@ object でない名前は named selection の参照のまま渡す。
 - `distance` の `cutoff` / `mode`: `mode` 無し・`4` で cutoff 無しは重心。cutoff だけ、`mode=0` / `3`
   (既定 4.0 A)、`mode=2` (極性、既定 3.6 A) は `analyzeInteractions` で原子の組ごとの label
   (最大 100、分子をまたいでも可)。`mode=1` / `5`-`8` は断る。`angle` / `dihedral` の `mode` は warn して無視。
+- 名前の無い `distance sel1, sel2`: PyMOL と同じく、最初の引数が `(` で始まるか空白か `/` を含めば selection と
+  読み、残りを 1 つずつずらす (`shiftUnnamedDistance`、PyMOL の querying.py `distance`)。
 
 ### map (`mapCommands.ts`)
 
@@ -248,7 +256,7 @@ object でない名前は named selection の参照のまま渡す。
 
 ### 色 (`colorCommands.ts`)
 
-- `set_color name, [r, g, b]`: scene local の style set `pym` (無ければ作る) に色を定義する。0..1 か
+- `set_color name, [r, g, b]` (PyMOL と同じ `legacy` mode なので `set_color dblue= [0, 0, 1]` も読む): scene local の style set `pym` (無ければ作る) に色を定義する。0..1 か
   0..255 (どれかが 1 を超えたら)、`#rrggbb` / `0xrrggbb`。以後 `color name, sel` で使える。
 - `spectrum expr [, palette, selection, minimum, maximum]`: renderer 全体の coloring を置き換える。
   `b` / `q` は `BfacColoring`。2 色の palette (`blue_red` や `blue red`) は 2 色の ramp (`minimum` / `maximum` で範囲を
