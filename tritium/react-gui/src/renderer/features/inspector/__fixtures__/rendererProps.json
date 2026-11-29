@@ -7234,6 +7234,36 @@
    "depth": 0
   },
   {
+   "key": "dust_metric",
+   "type": "enum",
+   "value": "size",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "size",
+   "enumdef": [
+    "area",
+    "area_rank",
+    "size",
+    "size_rank",
+    "volume",
+    "volume_rank"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "dust_size",
+   "type": "real",
+   "value": 0.0,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 0.0,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "egcolor",
    "type": "object<AbstractColor>",
    "value": "#000000",
