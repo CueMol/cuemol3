@@ -50,6 +50,8 @@ export function getMapRendererState(
         ui_abslevel_max: number;
         maxExtent: number;
         region_mode_resolved: string;
+        dust_size: number;
+        dust_metric: string;
         getClientObj: () => { den_sigma: number; map_type_resolved?: string } | null;
     };
 
@@ -77,6 +79,14 @@ export function getMapRendererState(
 
     const defaults = readDefaultFlags(rend);
 
+    // Only MapSurfRenderer has the dust props; the others throw on access.
+    const dust = safeRead<MapRendererState['dust']>(() => {
+        const size = r.dust_size as unknown;
+        const metric = r.dust_metric as unknown;
+        if (typeof size !== 'number' || typeof metric !== 'string') return null;
+        return { size, metric };
+    }, null);
+
     return {
         state: {
             alpha: safeRead(() => r.alpha, 1),
@@ -100,6 +110,7 @@ export function getMapRendererState(
             denSigma,
             regionResolved,
             mapType,
+            dust,
             defaults,
         },
     };
@@ -118,7 +129,7 @@ function num(v: unknown, fallback: number): number {
  * which falls the restore back to a plain value write.
  */
 export function readDefaultFlags(rend: Renderer): MapRendererState['defaults'] {
-    const fallback = { alpha: false, siglevel: false, extent: false };
+    const fallback = { alpha: false, siglevel: false, extent: false, dust_size: false };
     return safeRead(() => {
         const entries = parseGenericProps(JSON.parse(rend.getPropsJSON()));
         const isDefaultOf = (name: keyof MapRendererState['defaults']) =>
@@ -127,6 +138,7 @@ export function readDefaultFlags(rend: Renderer): MapRendererState['defaults'] {
             alpha: isDefaultOf('alpha'),
             siglevel: isDefaultOf('siglevel'),
             extent: isDefaultOf('extent'),
+            dust_size: isDefaultOf('dust_size'),
         };
     }, fallback);
 }

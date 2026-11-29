@@ -109,7 +109,8 @@ function makeCm(useAbsLevel: boolean, colormode = 'solid'): MockCm {
                         siglevel: 1.5, useAbsLevel,
                         maxLevel: 5, minLevel: -5, uiLevelRange: [-5, 5], uiAbsLevelRange: [-5, 5], maxExtent: 100, denSigma: 1,
                         regionResolved: 'box', mapType: 'xtal',
-                        defaults: { alpha: false, siglevel: false, extent: false },
+                        dust: null,
+                        defaults: { alpha: false, siglevel: false, extent: false, dust_size: false },
                     },
                 })
             }

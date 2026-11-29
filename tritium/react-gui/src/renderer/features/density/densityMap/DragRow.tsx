@@ -40,6 +40,12 @@ export const DragRow: React.FC<{
     step: number
     unit?: string
     scale?: number
+    /** Display precision (passed to `DragNumericField`). */
+    decimals?: number
+    /** Shift-drag granularity (passed to `DragNumericField`). */
+    fineSnap?: number
+    /** Control right after the label (e.g. a switch that turns the value on). */
+    labelAddon?: React.ReactNode
     /** Caption under the field (e.g. the same value in the other unit). */
     hint?: string
     disabled?: boolean
@@ -55,6 +61,9 @@ export const DragRow: React.FC<{
     step,
     unit,
     scale = 1,
+    decimals,
+    fineSnap,
+    labelAddon,
     hint,
     disabled,
     realtime,
@@ -83,12 +92,14 @@ export const DragRow: React.FC<{
             onWrite(original / scale, { mode: 'abort', originalWasDefault: wasDefault }),
     })
     return (
-        <FieldGridRow label={label}>
+        <FieldGridRow label={label} labelAddon={labelAddon}>
             <DragNumericField
                 {...dragProps}
                 min={min}
                 max={max}
                 step={step}
+                decimals={decimals}
+                fineSnap={fineSnap}
                 unit={unit}
                 disabled={disabled}
             />

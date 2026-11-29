@@ -98,6 +98,12 @@ export interface MapRendererState {
      */
     mapType: string;
     /**
+     * Dust filtering of an isosurface renderer (`dust_size` and the
+     * `dust_metric` enum id, e.g. "size" or "size_rank"); null for the
+     * renderers that have no such props (contour / gpu_mapmesh).
+     */
+    dust: { size: number; metric: string } | null;
+    /**
      * Per-prop default flags (flag-based, from the C++ default state) for the
      * realtime-drag props. The panel freezes these at drag start so the commit /
      * abort restore can revert the default flag, not just the value.
@@ -106,6 +112,7 @@ export interface MapRendererState {
         alpha: boolean;
         siglevel: boolean;
         extent: boolean;
+        dust_size: boolean;
     };
 }
 
@@ -127,7 +134,9 @@ export type MapRendererPropName =
     | 'level'
     | 'use_abslevel'
     | 'colormode'
-    | 'color';
+    | 'color'
+    /** Isosurface renderers only (MapSurfRenderer). */
+    | 'dust_size';
 
 export interface SetMapRendererPropArgs {
     sceneId: number;

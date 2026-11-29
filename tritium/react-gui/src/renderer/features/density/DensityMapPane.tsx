@@ -55,7 +55,8 @@ import { PaneSectionHeader } from '@renderer/shell/PaneSectionHeader'
 import { DragRow, type MapPropWriteOpts } from '@renderer/features/density/densityMap/DragRow'
 import { useDensityMapPanel } from './useDensityMapPanel'
 import { levelControlFor } from './levelControl'
-import { FieldGrid, NumericField, decimalsOf } from '@renderer/h3-kit/form'
+import { FieldGrid, NumericField, SwitchField, decimalsOf } from '@renderer/h3-kit/form'
+import { HIDE_DUST_DEFAULT_SIZE } from '@renderer/features/inspector/rows'
 import { LevelHistogramField } from '@renderer/h3-kit/gradient'
 import { useLevelHistogram } from './useLevelHistogram'
 import type {
@@ -79,6 +80,22 @@ import { useActiveScene } from '@renderer/state/workspace'
  * menu, so checked and unchecked labels align (the check icon is 16px).
  */
 const CHECK_SPACER = <span style={{ display: 'inline-block', width: 16 }} aria-hidden />
+
+/**
+ * Drag settings of the Dust row by `dust_metric`. The field has no upper
+ * bound (`max={Infinity}`): a finite one would also clamp typed values and
+ * cut a larger value set from the console or the inspector on the next touch,
+ * so the drag runs at the fixed `step` rate instead of filling a range. The
+ * rank metrics count pieces, so they step and show whole numbers.
+ */
+const DUST_DRAG: Record<string, { step: number; unit?: string; decimals?: number; fineSnap?: number }> = {
+    size: { step: 0.5, unit: 'Å' },
+    area: { step: 5, unit: 'Å²' },
+    volume: { step: 50, unit: 'Å³' },
+    size_rank: { step: 1, decimals: 0, fineSnap: 1 },
+    area_rank: { step: 1, decimals: 0, fineSnap: 1 },
+    volume_rank: { step: 1, decimals: 0, fineSnap: 1 },
+}
 
 /** Stored-value write options threaded to `setMapRendererProp`. */interface DensityMapPaneProps {
     collapsed?: boolean
@@ -448,6 +465,31 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                             onWidthChange={levelHisto.setWidthPx}
                             onFit={levelHisto.fit}
                         />
+                        {/* Hide dust (isosurf only): tuned together with the
+                          * level, so it sits right under it. One row: a switch
+                          * over dust_size (0 is off; on writes the ChimeraX
+                          * default size), then the size, edited only while on.
+                          * The metric is switched in the renderer's inspector. */}
+                        {state?.dust ? (
+                            <DragRow
+                                label="Dust"
+                                labelAddon={
+                                    <SwitchField
+                                        checked={state.dust.size > 0}
+                                        onChange={(on) => setProp('dust_size', on ? HIDE_DUST_DEFAULT_SIZE : 0)}
+                                        disabled={disabled}
+                                    />
+                                }
+                                value={state.dust.size}
+                                min={0}
+                                max={Infinity}
+                                {...(DUST_DRAG[state.dust.metric] ?? DUST_DRAG.size)}
+                                realtime
+                                committedIsDefault={state.defaults.dust_size}
+                                onWrite={(v, opts) => setProp('dust_size', v, opts)}
+                                disabled={disabled || state.dust.size <= 0}
+                            />
+                        ) : null}
                     </FieldGrid>
                 </div>
             )}

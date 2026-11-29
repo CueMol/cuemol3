@@ -27,6 +27,7 @@ SET(XTAL_SRCS
   MapKindDetect.cpp
   MapMeshRenderer.cpp
   MapSurfRenderer.cpp
+  MapSurfDust.cpp
   MapRenderer.cpp
   QdfDenMapReader.cpp
   QdfDenMapWriter.cpp

@@ -13,8 +13,8 @@ function state(over: Partial<MapRendererState>): MapRendererState {
         maxLevel: 5, minLevel: -5, maxExtent: 100, denSigma: 0.2,
         // unreadable (an older addon): the field falls back to the raw range
         uiLevelRange: [NaN, NaN], uiAbsLevelRange: [NaN, NaN],
-        regionResolved: 'box', mapType: 'xtal',
-        defaults: { alpha: false, siglevel: false, extent: false },
+        regionResolved: 'box', mapType: 'xtal', dust: null,
+        defaults: { alpha: false, siglevel: false, extent: false, dust_size: false },
         ...over,
     }
 }

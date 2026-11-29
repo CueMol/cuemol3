@@ -208,7 +208,9 @@ describe('getMapRendererState', () => {
             // region / map kind here (older addon shape) -> empty strings
             regionResolved: '',
             mapType: '',
-            defaults: { alpha: true, siglevel: false, extent: false },
+            // a renderer without the dust props (contour / gpu_mapmesh)
+            dust: null,
+            defaults: { alpha: true, siglevel: false, extent: false, dust_size: false },
         })
     })
 

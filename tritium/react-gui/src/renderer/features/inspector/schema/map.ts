@@ -19,7 +19,7 @@
  */
 
 import { eq } from './predicates'
-import { CenterUpdateRow, LimitDisplayRows } from '@renderer/features/inspector/rows'
+import { CenterUpdateRow, HideDustRows, LimitDisplayRows } from '@renderer/features/inspector/rows'
 import type { Predicate, PropRowDef, SchemaSectionDef } from './types'
 
 /** Display labels of the read-only `map_type_resolved` string. */
@@ -59,6 +59,7 @@ const CAP_MODE_LABELS: Record<string, string> = {
   off: 'Off',
 }
 const CAP_MODE_ORDER = ['auto', 'on', 'off']
+
 
 /**
  * The renderer generates the whole map rather than a box around the centre.
@@ -186,6 +187,9 @@ export const ISOSURF_SECTIONS: SchemaSectionDef[] = [
         labels: CAP_MODE_LABELS,
         options: CAP_MODE_ORDER,
       },
+      // Hide the small connected pieces of the surface: a switch over
+      // dust_size (0 is off), then the size and the metric (see the block).
+      { kind: 'custom', key: 'hide-dust', Component: HideDustRows },
       { kind: 'bool', key: 'cullface', label: 'Back-face culling' },
       { kind: 'bool', key: 'use_pbc', label: 'Use periodic boundary', visibleWhen: isBoxRegion },
       LIMIT_ROW,

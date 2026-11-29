@@ -65,6 +65,11 @@ MapSurfRenderer::MapSurfRenderer()
   m_bAidValid = false;
   m_bColorDirty = false;
 
+  m_dDustSize = 0.0;
+  m_nDustMetric = DUST_SIZE;
+  m_nDustVerts = 0;
+  m_bDustCompValid = false;
+
   m_bCheckShaderOK = false;
   m_bUseShader = false;
 }
@@ -576,11 +581,27 @@ void MapSurfRenderer::renderImpl(DisplayContext *pdl)
     std::vector<MCVertBuf> slabs;
     runMarchingCubes(true, slabs);
 
+    // dust: drop the triangles of the hidden pieces (the surface object
+    // gets what the display shows)
+    std::vector<char> keep;
+    if (isDustActive())
+      dustKeepMask(slabs, m_xform, keep);
+
     const int nslabs = (int) slabs.size();
+    size_t itri = 0;
     for (int si=0; si<nslabs; ++si) {
       const MCVertBuf &buf = slabs[si];
-      for (MCVertBuf::const_iterator it = buf.begin(); it != buf.end(); ++it)
-        addMSVert(it->pos, it->norm);
+      if (keep.empty()) {
+        for (MCVertBuf::const_iterator it = buf.begin(); it != buf.end(); ++it)
+          addMSVert(it->pos, it->norm);
+        continue;
+      }
+      for (size_t i=0; i+3<=buf.size(); i+=3, ++itri) {
+        if (!keep[itri])
+          continue;
+        for (size_t k=0; k<3; ++k)
+          addMSVert(buf[i+k].pos, buf[i+k].norm);
+      }
     }
     // benchmark timing (uncomment when profiling):
     // const std::chrono::steady_clock::time_point t1 = ...;
@@ -684,23 +705,67 @@ void MapSurfRenderer::buildMeshCache()
   for (size_t si=0; si<slabs.size(); ++si)
     nrec += slabs[si].size();
 
+  auto toCached = [](const MCVert &r) {
+    CachedVert cv;
+    cv.x = (float) r.pos.x();
+    cv.y = (float) r.pos.y();
+    cv.z = (float) r.pos.z();
+    cv.nx = (float) r.norm.x();
+    cv.ny = (float) r.norm.y();
+    cv.nz = (float) r.norm.z();
+    cv.aid = -1;
+    return cv;
+  };
+
   m_meshCache.clear();
-  m_meshCache.reserve(nrec);
+  m_dustComps.clear();
+  m_bDustCompValid = false;
   m_meshBox.setEmpty();
-  for (size_t si=0; si<slabs.size(); ++si) {
-    const MCVertBuf &buf = slabs[si];
-    for (MCVertBuf::const_iterator it = buf.begin(); it != buf.end(); ++it) {
-      CachedVert cv;
-      cv.x = (float) it->pos.x();
-      cv.y = (float) it->pos.y();
-      cv.z = (float) it->pos.z();
-      cv.nx = (float) it->norm.x();
-      cv.ny = (float) it->norm.y();
-      cv.nz = (float) it->norm.z();
-      cv.aid = -1;
-      m_meshCache.push_back(cv);
-      m_meshBox.merge(it->pos);
+
+  if (isDustActive()) {
+    // Dust: label the connected pieces, and lay the cache out piece by
+    // piece, largest (by the dust metric) first. The displayed part is then
+    // a prefix, so a later dust_size change only moves the cut.
+    std::vector<int> triComp;
+    std::vector<dust::Comp> comps;
+    dust::labelComponents(slabs, calcXformMat(m_pCMap), triComp, comps);
+
+    std::vector<int> order;
+    dust::sortComps(comps, m_nDustMetric, order);
+
+    std::vector<size_t> start(comps.size());
+    m_dustComps.resize(comps.size());
+    size_t off = 0;
+    for (size_t r=0; r<order.size(); ++r) {
+      start[order[r]] = off;
+      off += comps[order[r]].nverts;
+      m_dustComps[r] = comps[order[r]];
     }
+
+    m_meshCache.resize(off);
+    size_t itri = 0;
+    for (size_t si=0; si<slabs.size(); ++si) {
+      const MCVertBuf &buf = slabs[si];
+      for (size_t i=0; i+3<=buf.size(); i+=3, ++itri) {
+        size_t &o = start[triComp[itri]];
+        for (size_t k=0; k<3; ++k)
+          m_meshCache[o++] = toCached(buf[i+k]);
+      }
+    }
+
+    m_bDustCompValid = true;
+    applyDustCut();
+  }
+  else {
+    m_meshCache.reserve(nrec);
+    for (size_t si=0; si<slabs.size(); ++si) {
+      const MCVertBuf &buf = slabs[si];
+      for (MCVertBuf::const_iterator it = buf.begin(); it != buf.end(); ++it) {
+        m_meshCache.push_back(toCached(*it));
+        m_meshBox.merge(it->pos);
+      }
+    }
+    m_nDustVerts = m_meshCache.size();
   }
 
   m_bMeshCacheValid = true;
@@ -712,9 +777,128 @@ void MapSurfRenderer::buildMeshCache()
   //              double(nrec * sizeof(CachedVert)) / (1024.0 * 1024.0));
 }
 
+void MapSurfRenderer::applyDustCut()
+{
+  std::vector<int> order(m_dustComps.size());
+  for (size_t i=0; i<order.size(); ++i)
+    order[i] = (int) i;
+  const int k = dust::keepCount(m_dustComps, order, m_nDustMetric, m_dDustSize);
+
+  m_nDustVerts = 0;
+  m_meshBox.setEmpty();
+  for (int i=0; i<k; ++i) {
+    const dust::Comp &c = m_dustComps[i];
+    m_nDustVerts += c.nverts;
+    if (!c.box.isEmpty()) {
+      m_meshBox.merge(c.box.vstart);
+      m_meshBox.merge(c.box.vend);
+    }
+  }
+}
+
+void MapSurfRenderer::reorderDustComps()
+{
+  std::vector<int> order;
+  dust::sortComps(m_dustComps, m_nDustMetric, order);
+
+  bool bIdentity = true;
+  for (size_t i=0; i<order.size(); ++i)
+    if (order[i] != (int) i) {
+      bIdentity = false;
+      break;
+    }
+  if (bIdentity)
+    return;
+
+  // block offsets of the pieces in the current layout
+  std::vector<size_t> start(m_dustComps.size());
+  size_t off = 0;
+  for (size_t i=0; i<m_dustComps.size(); ++i) {
+    start[i] = off;
+    off += m_dustComps[i].nverts;
+  }
+
+  // the aid column moves with the vertices, so the MOLFANC atoms stay valid
+  std::vector<CachedVert> cache;
+  cache.reserve(m_meshCache.size());
+  std::vector<dust::Comp> comps(m_dustComps.size());
+  for (size_t r=0; r<order.size(); ++r) {
+    const dust::Comp &c = m_dustComps[order[r]];
+    const size_t s0 = start[order[r]];
+    cache.insert(cache.end(), m_meshCache.begin() + s0,
+                 m_meshCache.begin() + s0 + c.nverts);
+    comps[r] = c;
+  }
+  m_meshCache.swap(cache);
+  m_dustComps.swap(comps);
+}
+
+void MapSurfRenderer::dustKeepMask(const std::vector<MCVertBuf> &slabs,
+                                   const Matrix4D &xf,
+                                   std::vector<char> &keep) const
+{
+  std::vector<int> triComp;
+  std::vector<dust::Comp> comps;
+  dust::labelComponents(slabs, xf, triComp, comps);
+
+  std::vector<int> order;
+  dust::sortComps(comps, m_nDustMetric, order);
+  const int k = dust::keepCount(comps, order, m_nDustMetric, m_dDustSize);
+
+  std::vector<char> keepComp(comps.size(), 0);
+  for (int r=0; r<k; ++r)
+    keepComp[order[r]] = 1;
+
+  keep.resize(triComp.size());
+  for (size_t t=0; t<triComp.size(); ++t)
+    keep[t] = keepComp[triComp[t]];
+}
+
+void MapSurfRenderer::setDustSize(double d)
+{
+  if (d == m_dDustSize)
+    return;
+  m_dDustSize = d;
+  if (m_bMeshCacheValid && m_bDustCompValid) {
+    // the pieces of the current mesh are known: only move the cut
+    applyDustCut();
+    invalidateGpuMesh();
+    super_t::invalidateDisplayCache();
+  }
+  else if (m_bMeshCacheValid && !isDustActive()) {
+    // built without dust and dust stays off: the whole mesh is shown
+  }
+  else {
+    // the pieces are unknown (dust turned on, or no mesh yet): rebuild
+    invalidateGeomCache();
+  }
+}
+
+void MapSurfRenderer::setDustMetric(int n)
+{
+  if (n == m_nDustMetric)
+    return;
+  m_nDustMetric = n;
+  if (m_bMeshCacheValid && m_bDustCompValid) {
+    reorderDustComps();
+    applyDustCut();
+    invalidateGpuMesh();
+    super_t::invalidateDisplayCache();
+  }
+  else if (m_bMeshCacheValid && !isDustActive()) {
+    // no effect while dust is off
+  }
+  else {
+    invalidateGeomCache();
+  }
+}
+
 void MapSurfRenderer::resolveAidCache()
 {
   MB_ASSERT(m_pAtomPosMap!=NULL);
+
+  // All the vertices, the hidden dust pieces included: a later dust_size or
+  // dust_metric change reveals them without re-resolving.
 
   const size_t nverts = m_meshCache.size();
   std::vector<int> aids;
@@ -751,7 +935,7 @@ void MapSurfRenderer::replayMeshCache(DisplayContext *pdl)
   if (bMolFanc)
     pAtoms.reset(new molstr::AtomColorMemo(m_pColMol, this, SelectionPtr(), getSceneID()));
 
-  const size_t nverts = m_meshCache.size();
+  const size_t nverts = m_nDustVerts;
   for (size_t i=0; i<nverts; ++i) {
     const CachedVert &cv = m_meshCache[i];
     const Vector4D pos(cv.x, cv.y, cv.z);
@@ -782,6 +966,9 @@ void MapSurfRenderer::invalidateMeshCache()
 {
   m_meshCache.clear();
   std::vector<CachedVert>().swap(m_meshCache);
+  m_nDustVerts = 0;
+  std::vector<dust::Comp>().swap(m_dustComps);
+  m_bDustCompValid = false;
   m_bMeshCacheValid = false;
   m_bAidValid = false;
   invalidateCurRegion();
@@ -858,6 +1045,7 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
 
   Vector4D asEdgeVertex[12];
   Vector4D asEdgeNorm[12];
+  quint64 asEdgeKey[12];
   Vector4D norms[8];
   bool edgeBinFlags[12];
 
@@ -916,11 +1104,13 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
 
         for (int j=0; j<6; ++j) {
           int k = (i%2) * 6 + j;
-          dx2 =  border_plane[k][(3+0-i/2)%3];
-          dy2 =  border_plane[k][(3+1-i/2)%3];
-          dz2 =  border_plane[k][(3+2-i/2)%3];
-          out.push_back(MCVert{Vector4D(fx+dx+dx2, fy+dy+dy2, fz+dz+dz2),
-                               Vector4D(nx, ny, nz)});
+          // the face spans one marching stride, like the cell itself
+          dx2 =  border_plane[k][(3+0-i/2)%3] * m_nStep;
+          dy2 =  border_plane[k][(3+1-i/2)%3] * m_nStep;
+          dz2 =  border_plane[k][(3+2-i/2)%3] * m_nStep;
+          const int gx = fx+dx+dx2, gy = fy+dy+dy2, gz = fz+dz+dz2;
+          out.push_back(MCVert{Vector4D(gx, gy, gz), Vector4D(nx, ny, nz),
+                               dust::packKey(gx, gy, gz, dust::KEY_NODE)});
         }
       }
     }
@@ -968,6 +1158,21 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
           (mct::cubeVertexOffset[ec0][2] + fOffset*mct::cubeEdgeDirection[iEdge][2]) * m_nStep;
       asEdgeVertex[iEdge].w() = 0;
 
+      // lattice key: the lower node of the grid edge and the edge axis
+      // (the two cells sharing the edge interpolate it from opposite ends,
+      // so only the key, not the position, is identical in both)
+      {
+        int g[3], axis = 0;
+        for (int d=0; d<3; ++d) {
+          const int lo = qlib::min(mct::cubeVertexOffset[ec0][d],
+                                   mct::cubeVertexOffset[ec1][d]);
+          if (mct::cubeEdgeDirection[iEdge][d]!=0)
+            axis = d;
+          g[d] = lo * m_nStep;
+        }
+        asEdgeKey[iEdge] = dust::packKey(fx+g[0], fy+g[1], fz+g[2], axis);
+      }
+
       Vector4D nv0,nv1;
       if (norms[ ec0 ].w()<0.0) {
         const int ixx = ix + (mct::cubeVertexOffset[ec0][0]) * m_nStep;
@@ -1013,9 +1218,11 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
       // The negative-level normal flip is applied at record time; phase 2
       // replays the records verbatim.
       if (m_dLevel<0)
-        out.push_back(MCVert{asEdgeVertex[iVertex], -asEdgeNorm[iVertex]});
+        out.push_back(MCVert{asEdgeVertex[iVertex], -asEdgeNorm[iVertex],
+                             asEdgeKey[iVertex]});
       else
-        out.push_back(MCVert{asEdgeVertex[iVertex], asEdgeNorm[iVertex]});
+        out.push_back(MCVert{asEdgeVertex[iVertex], asEdgeNorm[iVertex],
+                             asEdgeKey[iVertex]});
 
     } // for(iCorner = 0; iCorner < 3; iCorner++)
 
@@ -1025,14 +1232,18 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
   // Fill the border of the extent
   if(bCap) {
     Vector4D v[8+12];
+    quint64 vkey[8+12];
     for (int i=0; i<8; ++i) {
-      v[i].x() = double(fx) + mct::cubeVertexOffset[i][0] * m_nStep;
-      v[i].y() = double(fy) + mct::cubeVertexOffset[i][1] * m_nStep;
-      v[i].z() = double(fz) + mct::cubeVertexOffset[i][2] * m_nStep;
+      const int gx = fx + mct::cubeVertexOffset[i][0] * m_nStep;
+      const int gy = fy + mct::cubeVertexOffset[i][1] * m_nStep;
+      const int gz = fz + mct::cubeVertexOffset[i][2] * m_nStep;
+      v[i] = Vector4D(gx, gy, gz);
       v[i].w() = 0;
+      vkey[i] = dust::packKey(gx, gy, gz, dust::KEY_NODE);
     }
     for (int i=0; i<12; ++i) {
       v[i+8] = asEdgeVertex[i];
+      vkey[i+8] = asEdgeKey[i];
     }
     
     for (int iBorder=0; iBorder<6; ++iBorder) {
@@ -1055,7 +1266,7 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
         for (int j=0; j<3*3; ++j) {
           int iv = bdr_tris[ivf4][j];
           if (iv<0) break;
-          out.push_back(MCVert{v[iverts[iv]], norm});
+          out.push_back(MCVert{v[iverts[iv]], norm, vkey[iverts[iv]]});
         }
       }
     }
@@ -1158,7 +1369,8 @@ void MapSurfRenderer::unloading()
 
 void MapSurfRenderer::resolveVertexColors(std::vector<quint32> &vcols)
 {
-  const size_t nverts = m_meshCache.size();
+  // the displayed prefix only (the rest are hidden dust pieces)
+  const size_t nverts = m_nDustVerts;
   vcols.resize(nverts);
 
   const int cmode = getColorMode();
@@ -1204,7 +1416,7 @@ void MapSurfRenderer::resolveVertexColors(std::vector<quint32> &vcols)
 
 void MapSurfRenderer::buildGpuMesh(DisplayContext *pdc)
 {
-  const int nverts = (int) m_meshCache.size();
+  const int nverts = (int) m_nDustVerts;
   if (nverts<=0) {
     m_trigGpuPrim.invalidate();
     return;
@@ -1233,7 +1445,7 @@ void MapSurfRenderer::buildGpuMesh(DisplayContext *pdc)
 
 bool MapSurfRenderer::updateGpuColors()
 {
-  const int nverts = (int) m_meshCache.size();
+  const int nverts = (int) m_nDustVerts;
   if (nverts<=0 || m_trigGpuPrim.getVertexSize()!=nverts)
     return false;
 

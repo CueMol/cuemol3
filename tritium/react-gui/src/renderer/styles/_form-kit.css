@@ -98,6 +98,19 @@
   text-overflow: ellipsis;
 }
 
+/* FieldGridRow `labelAddon`: a small control right after the label text (e.g.
+   a switch that turns the row's value on), inside the label column. */
+.h3-form-grid-label-addon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.h3-form-grid-label-addon > .h3-form-grid-label {
+  min-width: 0;
+}
+
 /* Full-width row (FieldGridSpan): both columns, may shrink with the grid. */
 .h3-form-grid-span {
   grid-column: 1 / -1;
