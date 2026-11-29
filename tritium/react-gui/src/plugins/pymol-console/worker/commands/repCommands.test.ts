@@ -159,7 +159,16 @@ describe('show / hide on the console-owned renderer', () => {
       entries: [{ key: 'sel', value: '', type: 'object<MolSelection>' }],
     })
     await command('show').run(ctx, { representation: 'lines', selection: 'chain B' }, cc)
-    expect(writtenSelection()).toBe('(*) or (chain B)')
+    expect(writtenSelection()).toMatch(/^\(\*\) or \(\(chain B\) and not \(\(\(water\) or \(ligand\)\) and not \(elem C\)/)
+  })
+
+  it('takes the unbonded atoms off the lines for hide nonbonded, and keeps the lines shown', async () => {
+    // lines and nonbonded share the line renderer: the waters go, the bonds stay.
+    sceneWith([{ id: 20, name: 'pym:lines' }])
+    services.getGenericProps.mockReturnValue({ ok: true, entries: [{ key: 'sel', value: '*', type: 'object<MolSelection>' }] })
+    await command('hide').run(ctx, { representation: 'nonbonded', selection: '' }, cc)
+    expect(writtenSelection()).toMatch(/^\(\*\) and not \(.*\(water\) or \(ligand\).*neighbor 1/)
+    expect(opArgs('set_visible').filter((a) => a.visible === false)).toEqual([])
   })
 
   it('hides the renderer when no selection narrows it, and empties it for the next show', async () => {

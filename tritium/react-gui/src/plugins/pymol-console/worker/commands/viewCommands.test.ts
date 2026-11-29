@@ -7,20 +7,26 @@
  * distance before slab, viewXformService.test.ts pins), and the projection
  * through `set_projection`.
  * `zoom` on a selection must frame the atoms of every object it covers as
- * one set, without changing the molecules' own selection.
+ * one set, without changing the molecules' own selection. `turn` turns the
+ * camera the way PyMOL does, and a recalled `scene` draws the atoms it drew
+ * when stored, though a `hide` emptied the renderer since.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { ops, framed } = vi.hoisted(() => ({
+const { ops, framed, rendSel, cameras } = vi.hoisted(() => ({
   ops: [] as { name: string; args: Record<string, unknown> }[],
   framed: [] as unknown[],
+  rendSel: { value: '' },
+  cameras: [] as string[],
 }))
 
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
   resolveObjects: () => [],
   resolveRenderers: () => [],
+  molecules: () => [{ uid: 10, name: 'mol' }],
+  renderersOf: () => [{ id: 20, name: 'pym:cartoon' }],
   moleculeSelections: () => ({
     ok: true,
     items: [{ obj: { uid: 10, name: 'mol' }, selStr: 'resi 10:20' }, { obj: { uid: 11, name: 'lig' }, selStr: 'resi 10:20' }],
@@ -28,14 +34,21 @@ vi.mock('./helpers', async (importOriginal) => ({
   }),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     ops.push({ name, args })
+    if (name === 'save_camera') cameras.push(args.name as string)
     return { ok: true }
   },
+}))
+vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
+  getSceneOrNull: () => ({ getCameraInfoJSON: () => JSON.stringify(cameras.map((name) => ({ name }))) }),
+}))
+vi.mock('@renderer/worker/server/services/props/read', () => ({
+  getGenericProps: () => ({ ok: true, entries: [{ key: 'sel', value: rendSel.value }] }),
 }))
 vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({ getSelHitCount: () => ({ count: 30 }) }))
 vi.mock('@renderer/worker/server/services/view/framing', () => ({
   framingOf: (_ctx: unknown, _scene: number, _view: number, atoms: unknown) => {
     framed.push(atoms)
-    return { center: [1, 2, 3], zoom: 20, slab: 10 }
+    return { center: [1, 2, 3], zoom: 20, slab: 10, diameter: 12 }
   },
   principalAxes: () => null,
 }))
@@ -100,7 +113,23 @@ describe('view commands', () => {
     expect(framed).toEqual([[{ objId: 10, sel: 'resi 10:20' }, { objId: 11, sel: 'resi 10:20' }]])
     // One camera write; the molecules' own selection is not touched. buffer widens it a side.
     expect(ops).toEqual([
-      { name: 'set_view', args: expect.objectContaining({ center: [1, 2, 3], zoom: 24, slab: 14, rotation: null }) },
+      { name: 'set_view', args: expect.objectContaining({ center: [1, 2, 3], zoom: 24, slab: 16, rotation: null }) },
     ])
+  })
+
+  it('turn rotates the scene the other way from rotate_view (PyMOL turns the camera)', async () => {
+    await command('turn').run({} as WorkerContext, { axis: 'y', angle: '30' }, cc)
+    expect(ops).toEqual([{ name: 'rotate_view', args: { axis: 'y', angle: -30 } }])
+  })
+
+  it('scene recall puts back what each console renderer drew when stored', async () => {
+    const args = (key: string, action: string) => ({ key, action, message: '', view: '1', color: '1', active: '1', rep: '1', frame: '1', animate: '0', new_key: '', hide_key: '1' })
+    rendSel.value = 'protein'
+    await command('scene').run({} as WorkerContext, args('001', 'store'), cc)
+    // A hide since emptied the renderer (repCommands.ts hideOwned).
+    rendSel.value = 'none'
+    ops.length = 0
+    await command('scene').run({} as WorkerContext, args('001', 'recall'), cc)
+    expect(ops).toContainEqual({ name: 'set_renderer_selection', args: { rendId: 20, selection: 'protein' } })
   })
 })

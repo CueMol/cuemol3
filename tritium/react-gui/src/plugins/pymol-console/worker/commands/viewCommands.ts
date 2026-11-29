@@ -17,7 +17,8 @@ import type { GUIView } from '@cuemol/core/src/wrappers/GUIView'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { ALL, formatNameList, isDefaulted, moleculeSelections, resolveObjects, resolveRenderers, runOp, toNumber } from './helpers'
+import { ALL, OWNED, formatNameList, isDefaulted, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible, toNumber } from './helpers'
+import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { camToPymol, formatViewMatrix, matrixToQuat, parseViewMatrix, pymolToCam } from './viewMatrix'
 import { framingOf, principalAxes } from '@renderer/worker/server/services/view/framing'
@@ -94,7 +95,9 @@ async function fitTo(
   const framing = framingOf(ctx, cc.sceneId, cc.viewId, t.atoms, t.maps, ANY_OBJECT)
   if (!framing) return { ok: false, error: `Error: nothing to fit the view to in "${pattern.trim() || 'all'}"` }
   if (mode === 'center') return moveCamera(ctx, cc, { center: framing.center })
-  return moveCamera(ctx, cc, { center: framing.center, zoom: framing.zoom + 2 * buffer, slab: framing.slab + 2 * buffer })
+  // PyMOL clips at the targets' bounding sphere, not their depth: what is
+  // around a flat ligand (oriented face-on) stays in view.
+  return moveCamera(ctx, cc, { center: framing.center, zoom: framing.zoom + 2 * buffer, slab: framing.diameter + 2 * buffer })
 }
 
 
@@ -205,7 +208,7 @@ const orient: PymCommand = {
     // Framed in the new direction, as orientView fits after turning.
     const framing = framingOf(ctx, cc.sceneId, cc.viewId, t.atoms, t.maps, ANY_OBJECT)
     if (!framing) return { ok: true }
-    return moveCamera(ctx, cc, { center: framing.center, zoom: framing.zoom, slab: framing.slab })
+    return moveCamera(ctx, cc, { center: framing.center, zoom: framing.zoom, slab: framing.diameter })
   },
 }
 
@@ -233,7 +236,8 @@ const turn: PymCommand = {
     if (axis === null) return { ok: false, error: `Error: axis must be x, y or z: "${args.axis}"` }
     const angle = toNumber(args.angle)
     if (angle === null) return { ok: false, error: `Error: angle must be a number: "${args.angle}"` }
-    const res = await runOp(ctx, cc, 'rotate_view', { axis, angle })
+    // PyMOL turns the camera, rotate_view the scene: the same axis, the other way round.
+    const res = await runOp(ctx, cc, 'rotate_view', { axis, angle: -angle })
     return res.ok ? { ok: true } : { ok: false, error: 'Error: no active view' }
   },
 }
@@ -450,16 +454,56 @@ const setView: PymCommand = {
   },
 }
 
-/** The scenes `scene` stored in each CueMol scene, in the order made, with their messages. */
-const scenes = new Map<number, { keys: string[]; messages: Map<string, string>; current: string | null }>()
+/** What each stored scene drew: console renderer id -> its selection. */
+type RepSnapshot = Map<number, string>
 
-function sceneList(sceneId: number): { keys: string[]; messages: Map<string, string>; current: string | null } {
+interface SceneList {
+  keys: string[]
+  messages: Map<string, string>
+  reps: Map<string, RepSnapshot>
+  current: string | null
+}
+
+/** The scenes `scene` stored in each CueMol scene, in the order made, with their messages. */
+const scenes = new Map<number, SceneList>()
+
+function sceneList(sceneId: number): SceneList {
   let s = scenes.get(sceneId)
   if (!s) {
-    s = { keys: [], messages: new Map(), current: null }
+    s = { keys: [], messages: new Map(), reps: new Map(), current: null }
     scenes.set(sceneId, s)
   }
   return s
+}
+
+/** The console renderers of every molecule, with what they draw now. */
+function snapshotReps(ctx: WorkerContext, sceneId: number): RepSnapshot {
+  const snap: RepSnapshot = new Map()
+  for (const mol of molecules(ctx, sceneId)) {
+    for (const r of renderersOf(ctx, sceneId, mol.uid)) {
+      if (!r.name.startsWith(OWNED)) continue
+      const props = getGenericProps(ctx, { sceneId, nodeId: r.id, nodeType: 'renderer' })
+      const sel = props.ok ? props.entries.find((e) => e.key === 'sel') : undefined
+      if (sel !== undefined) snap.set(r.id, String(sel.value))
+    }
+  }
+  return snap
+}
+
+/**
+ * Put back what the console renderers drew when the scene was stored. A hide
+ * empties a renderer's selection (repCommands.ts), so the visibility the
+ * camera restores alone would show nothing; a renderer made since is hidden.
+ */
+async function restoreReps(ctx: WorkerContext, cc: CmdContext, snap: RepSnapshot): Promise<void> {
+  for (const mol of molecules(ctx, cc.sceneId)) {
+    for (const r of renderersOf(ctx, cc.sceneId, mol.uid)) {
+      if (!r.name.startsWith(OWNED)) continue
+      const sel = snap.get(r.id)
+      if (sel === undefined) await setVisible(ctx, cc, r.id, 'renderer', false)
+      else await runOp(ctx, cc, 'set_renderer_selection', { rendId: r.id, selection: sel })
+    }
+  }
 }
 
 /**
@@ -467,10 +511,11 @@ function sceneList(sceneId: number): { keys: string[]; messages: Map<string, str
  * which objects and renderers are shown (`save_camera` / `apply_camera`
  * with `withVisibility`).
  *
- * A PyMOL scene also keeps colours and representation settings; a CueMol
- * camera does not, so `store` says so. Recall brings back the view and what
- * is shown, which is what a figure script stepping through scenes needs
- * most. The order of the scenes (for `next` / `previous`) and their messages
+ * The atoms each console representation draws are kept beside the camera
+ * (`snapshotReps`) and put back on recall. A PyMOL scene also keeps colours
+ * and representation settings; these are not, so `store` says so. Recall
+ * brings back the view and what is shown, which is what a figure script
+ * stepping through scenes needs most. The order of the scenes (for `next` / `previous`) and their messages
  * are kept for the session; the cameras themselves are saved with the scene.
  */
 const scene: PymCommand = {
@@ -508,6 +553,8 @@ const scene: PymCommand = {
     const recall = async (k: string): Promise<CmdOutcome> => {
       const res = await runOp(ctx, cc, 'apply_camera', { name: k, withVisibility: true })
       if (!res.ok) return { ok: false, error: `Error: scene "${k}" is not defined` }
+      const snap = list.reps.get(k)
+      if (snap) await restoreReps(ctx, cc, snap)
       list.current = k
       const msg = list.messages.get(k)
       if (msg) cc.print(` ${msg}`)
@@ -527,9 +574,10 @@ const scene: PymCommand = {
         const res = await runOp(ctx, cc, 'save_camera', { name: key, withVisibility: true })
         if (!res.ok) return { ok: false, error: `Error: could not store scene "${key}"` }
         if (!list.keys.includes(key)) list.keys.push(key)
+        list.reps.set(key, snapshotReps(ctx, cc.sceneId))
         if (args.message.trim() !== '') list.messages.set(key, args.message.trim())
         list.current = key
-        cc.warn(`scene: "${key}" keeps the view and which objects are shown; colours and representations are not stored`)
+        cc.warn(`scene: "${key}" keeps the view and what is shown; colours are not stored`)
         return { ok: true }
       }
       case 'recall': {
@@ -553,6 +601,7 @@ const scene: PymCommand = {
           await runOp(ctx, cc, 'delete_camera', { name: k })
           list.keys = list.keys.filter((x) => x !== k)
           list.messages.delete(k)
+          list.reps.delete(k)
           if (list.current === k) list.current = null
         }
         return { ok: true }
@@ -566,6 +615,9 @@ const scene: PymCommand = {
         const msg = list.messages.get(key)
         if (msg !== undefined) list.messages.set(to, msg)
         list.messages.delete(key)
+        const snap = list.reps.get(key)
+        if (snap !== undefined) list.reps.set(to, snap)
+        list.reps.delete(key)
         if (list.current === key) list.current = to
         return { ok: true }
       }

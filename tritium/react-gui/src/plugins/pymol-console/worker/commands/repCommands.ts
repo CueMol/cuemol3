@@ -64,6 +64,34 @@ const REPRESENTATIONS: Readonly<Record<string, string>> = {
   nb_spheres: 'cpk',
 }
 
+/**
+ * PyMOL's nonbonded atoms (waters, ions): the atoms bonded to nothing. Its
+ * lines draw only bonds, and `nonbonded` / `nb_spheres` only these atoms;
+ * CueMol's line renderer draws both, an unbonded atom as a point.
+ *
+ * CueMol's `(X) neighbor 1` leaves X itself out, so "bonded to anything" is
+ * the union over groups that each bond crosses: carbon, oxygen, hydrogen and
+ * the rest. Only waters and hetero groups are looked at (a polymer atom is
+ * always bonded), and a carbon there is taken as bonded.
+ */
+const NONBONDED =
+  '((water) or (ligand)) and not (elem C)' +
+  ' and not ((elem C) neighbor 1) and not ((elem O) neighbor 1) and not ((elem H) neighbor 1)' +
+  ' and not ((not (elem C or elem O or elem H)) neighbor 1)'
+
+/**
+ * The renderer and selection a representation acts on. `nonbonded` is the
+ * line renderer kept to the unbonded atoms, and `lines` the same renderer
+ * kept to the bonded ones, so `hide nonbonded` takes the waters off the
+ * lines and `as lines` does not bring them back.
+ */
+function repTarget(rep: string, selStr: string): { rep: string; selStr: string } {
+  if (rep === 'nonbonded') return { rep: 'lines', selStr: `(${selStr}) and (${NONBONDED})` }
+  if (rep === 'lines') return { rep, selStr: `(${selStr}) and not (${NONBONDED})` }
+  if (rep === 'nb_spheres') return { rep, selStr: `(${selStr}) and (${NONBONDED})` }
+  return { rep, selStr }
+}
+
 const UNSUPPORTED_REPS: Readonly<Record<string, string>> = {
   mesh: 'mesh: a density representation; use isomesh on a map object',
   // `volume` (gpu_mapvol) is not wired up; naming a command that does not
@@ -211,7 +239,7 @@ const PYMOL_REPS: readonly string[] = [
  * `wire` is lines + nonbonded, which CueMol draws with one renderer.
  */
 const COMPOUND_REPS: Readonly<Record<string, readonly string[]>> = {
-  wire: ['lines'],
+  wire: ['lines', 'nonbonded'],
   licorice: ['sticks'],
 }
 
@@ -273,6 +301,21 @@ async function hideOwned(ctx: WorkerContext, cc: CmdContext, rendId: number): Pr
 
 /** Apply one representation of a show / hide / as to one molecule. */
 async function applyRep(
+  ctx: WorkerContext,
+  cc: CmdContext,
+  name: 'show' | 'hide' | 'as',
+  item: MoleculeSelection,
+  rep: string,
+  whole: boolean,
+): Promise<CmdOutcome> {
+  const target = repTarget(rep, item.selStr)
+  // lines and nonbonded share one renderer, so neither hides it whole.
+  const shared = rep === 'lines' || rep === 'nonbonded'
+  return applyRepTo(ctx, cc, name, { ...item, selStr: target.selStr }, target.rep, whole && !shared)
+}
+
+/** Apply a show / hide / as to the console renderer of `rep`, with the selection as given. */
+async function applyRepTo(
   ctx: WorkerContext,
   cc: CmdContext,
   name: 'show' | 'hide' | 'as',
@@ -484,40 +527,60 @@ function repCommand(name: 'show' | 'hide' | 'as', alias?: string): PymCommand {
       // Nothing loaded yet (`as cartoon` at the top of a script): nothing to do, as in PyMOL.
       if (molecules(ctx, cc.sceneId).length === 0) return { ok: true }
       const whole = isAllSelection(selArg)
+      // `hide labels` over everything hides the measurements' values too.
+      if (req.labels && whole) await setMeasurementLabels(ctx, cc, name !== 'hide')
       const sels = moleculeSelections(ctx, cc.sceneId, selArg)
       if (!sels.ok) return sels
 
       for (const item of sels.items) {
         if (name === 'as') {
-          // Everything else this console put on the object steps aside.
-          const kept = req.reps.flatMap((r) => [r, ...(COMPANIONS[r] ?? []).map((c) => c.rep)])
+          // Everything else this console put on the object steps aside: all
+          // of it for the whole object, else only over the selection (PyMOL's
+          // `as` is hide everything, then show, on the selection).
+          const kept = whole ? req.reps.flatMap((r) => [r, ...(COMPANIONS[r] ?? []).map((c) => c.rep)]) : []
           for (const other of renderersOf(ctx, cc.sceneId, item.obj.uid)) {
             const otherRep = other.name.slice(OWNED.length)
-            if (other.name.startsWith(OWNED) && !kept.includes(otherRep) && otherRep !== 'labels') {
-              await hideOwned(ctx, cc, other.id)
-            }
+            if (!other.name.startsWith(OWNED) || kept.includes(otherRep) || otherRep === 'labels' || otherRep === '') continue
+            if (whole) await hideOwned(ctx, cc, other.id)
+            else await updateOwned(ctx, cc, 'hide', item, other, otherRep, false)
           }
         }
         for (const rep of req.reps) {
-          const res = await applyRep(ctx, cc, name, item, rep, whole)
+          // Over part of the object the reps were just taken off it, so they
+          // are added; `as wire` adds nonbonded to the lines on the same renderer.
+          const adds = name === 'as' && (!whole || (rep === 'nonbonded' && req.reps.includes('lines')))
+          const how = adds ? 'show' : name
+          const res = await applyRep(ctx, cc, how, item, rep, whole)
           if (!res.ok) return res
         }
       }
 
       if (req.labels) {
         // Labels have their text; only showing, hiding, or taking them off
-        // part of the molecule means anything here.
-        if (name === 'hide' && !whole) {
+        // part of the molecule means anything here. A hide takes them off:
+        // hidden but kept, a later `label` (which shows the renderer) would
+        // bring them back with it.
+        if (name === 'hide') {
           if (!(await removeConsoleLabels(ctx, cc, sels.items))) {
             return { ok: false, error: `Error: "${selArg}" did not compile` }
           }
         } else {
-          await setConsoleLabelsVisible(ctx, cc, sels.items, name !== 'hide')
-          if (name !== 'hide' && !whole) cc.warn('labels: shown whole; add labels with label <selection>, <expression>')
+          await setConsoleLabelsVisible(ctx, cc, sels.items, true)
+          if (!whole) cc.warn('labels: shown whole; add labels with label <selection>, <expression>')
         }
       }
       return { ok: true }
     },
+  }
+}
+
+/** Show or hide the value of every measurement (`atomintr` renderers). */
+async function setMeasurementLabels(ctx: WorkerContext, cc: CmdContext, on: boolean): Promise<void> {
+  for (const mol of molecules(ctx, cc.sceneId)) {
+    for (const r of renderersOf(ctx, cc.sceneId, mol.uid)) {
+      if (r.className !== 'atomintr') continue
+      await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: r.id, prop: 'showlabel', value: String(on) })
+    }
   }
 }
 
