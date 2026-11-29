@@ -40,7 +40,6 @@
 | [261017-tube-raycast-memo-plan.md](261017-tube-raycast-memo-plan.md) | tube / cartoon の GPU raycast (impostor) の設計メモ: dev201608 の rctube の経緯、掃引パラメータの 1D 求根 + 断面 SDF 案、文献調査 | **検討メモ**。着手前に CPU で試作して安定性を確かめる |
 | [261111-chx-nucl-base-none-plan.md](261111-chx-nucl-base-none-plan.md) | ChX console の `nucleotides` を、inspector の nucl Base type の None (`basepair` + `base_size = 0`) に合わせる: `baseMode` で None を `atoms` と判定し、slab / ladder にするとき太さを既定値に戻す | **未実装** (None 自体は実装済み。`../architecture/tube-gpu-mesh.md`) |
 | [261108-chx-surface-per-chain-speed-plan.md](261108-chx-surface-per-chain-speed-plan.md) | ChX の `surface` が chain ごとに流す処理を軽くする (色は chain ごとに 1 色、作った直後の `showsel` の空書きをやめる) | **未実装** (plugin で完結) |
-| [261108-map-surface-dust-plan.md](261108-map-surface-dust-plan.md) | 地図の等値面の小さな破片を隠す (`MapSurfRenderer` の `dust_size` / `dust_metric`、ChX の `surface dust`) | **未実装 / 着手の条件あり** (libcuemol2 の変更。GUI での有用性を確かめてから) |
 | [261108-clip-planes-and-caps-plan.md](261108-clip-planes-and-caps-plan.md) | ChimeraX と同等の clipping plane (near / far / front / back、renderer ごとの切り替え) と、切った表面の断面の蓋。シェーダーの `discard`、CPU で作る蓋、外部レンダラー (umbreon の front / back) | **未実装 / 着手の条件あり** (libcuemol2 の変更) |
 
 ## 実装済み (旧ルールで残っているもの)

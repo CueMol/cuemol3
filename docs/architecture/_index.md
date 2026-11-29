@@ -348,6 +348,11 @@ architecture, it belongs here.
   `MapRenderer.region_mode` (box / full) の 2 層モデル、PBC 適格条件の一本化、MRC2014 ORIGIN、
   full モードの budget 由来 stride (ChimeraX `limit_voxels` 流) とノード整列、却下案とロードマップ
   (chunk メモリ、reader streaming、zoom 連動 refine)。
+- [地図の等値面の小さな破片を隠す (surface dust)](map-surface-dust.md) (日本語) --
+  `isosurf` の `dust_size` / `dust_metric`。格子の辺の key で頂点を同一視して連結成分に分け、size / area / volume
+  (開いた破片は中心への扇形で閉じる) で測る。mesh cache を破片の大きい順に並べて表示を先頭に絞り、`dust_size`
+  の変更では marching cubes をしない。inspector の `Hide dust` block、Density map pane の `Dust` の行、ChX の
+  `surface dust` / `undust` と `surface zone maxComponents`。
 - [Density map pane の Level ヒストグラム](density-level-histogram.md) (日本語) --
   Level の入力欄と、密度ヒストグラム上の level の縦線 (ChimeraX Volume Viewer 風)。操作 (ドラッグ / Shift /
   クリックで移す / ズーム・Fit)、`level` を絶対値で書く理由、入力欄と縦線が renderer の state を経路に
