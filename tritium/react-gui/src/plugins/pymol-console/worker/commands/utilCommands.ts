@@ -11,8 +11,9 @@
 
 import { getMolChains } from '@renderer/worker/server/services/select/getMolStructure'
 import type { CmdOutcome, PymCommand } from './types'
-import { moleculeSelections } from './helpers'
+import { isAllSelection, isDefaulted, moleculeSelections, molecules } from './helpers'
 import { paintSelection } from './repCommands'
+import { rainbowColour } from './colorCommands'
 
 /** The carbon colour of each `util.cba*` helper (util.py). */
 const CARBON_COLORS: Readonly<Record<string, string>> = {
@@ -104,8 +105,64 @@ const cbc: PymCommand = {
   },
 }
 
+/** `util.rainbow` / `util.chainbow`: blue-to-red by residue, over the molecule or each chain. */
+function rainbowCommand(name: 'rainbow' | 'chainbow'): PymCommand {
+  return {
+    name: `util.${name}`,
+    params: name === 'rainbow'
+      ? [{ name: 'selection', default: '(all)' }, { name: 'reverse', default: '0' }]
+      : [{ name: 'selection', default: '(all)' }, { name: 'palette', default: 'rainbow' }, { name: 'quiet', default: '1' }],
+    mode: 'strict',
+    mutates: true,
+    summary: name === 'rainbow' ? 'Colour blue to red along the chain.' : 'Colour each chain blue to red.',
+    completions: [{ source: 'objects', description: 'object', suffix: '' }],
+    run(ctx, args, cc) {
+      if (args.reverse !== undefined && !isDefaulted(args.reverse, '0')) cc.warn(`util.${name}: reverse is ignored (not supported)`)
+      if (args.palette !== undefined && !isDefaulted(args.palette, 'rainbow')) cc.warn(`util.${name}: palette is ignored (rainbow only)`)
+      return rainbowColour(ctx, cc, args.selection, name === 'chainbow')
+    },
+  }
+}
+
+/** `util.color_objs selection`: each object its own colour, in PyMOL's colour cycle. */
+const colorObjs: PymCommand = {
+  name: 'util.color_objs',
+  params: [{ name: 'selection', default: 'all' }, { name: 'quiet', default: '1' }],
+  mode: 'strict',
+  mutates: true,
+  summary: 'Colour each object differently, in PyMOL\'s colour cycle.',
+  completions: [{ source: 'selections', description: 'selection', suffix: '' }],
+  async run(ctx, args, cc): Promise<CmdOutcome> {
+    const whole = isAllSelection(args.selection)
+    let last: CmdOutcome = { ok: true }
+    for (const [i, obj] of molecules(ctx, cc.sceneId).entries()) {
+      const sel = whole ? obj.name : `${obj.name} and (${args.selection})`
+      last = await paintSelection(ctx, cc, COLOR_CYCLE[i % COLOR_CYCLE.length], sel)
+      if (!last.ok) return last
+    }
+    return last
+  },
+}
+
+/** `util.performance`: PyMOL's speed-versus-quality presets; CueMol has its own, so nothing changes. */
+const performance: PymCommand = {
+  name: 'util.performance',
+  params: [{ name: 'mode', default: '0' }],
+  mode: 'strict',
+  mutates: false,
+  summary: 'Accepted for scripts; CueMol keeps its own quality settings.',
+  run(_ctx, _args, cc) {
+    cc.warn('util.performance: CueMol keeps its own quality settings; nothing changed')
+    return { ok: true }
+  },
+}
+
 export const UTIL_COMMANDS: PymCommand[] = [
   ...Object.entries(CARBON_COLORS).map(([name, carbon]) => cbaCommand(name, carbon)),
   cnc,
   cbc,
+  rainbowCommand('rainbow'),
+  rainbowCommand('chainbow'),
+  colorObjs,
+  performance,
 ]

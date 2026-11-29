@@ -191,21 +191,54 @@ function property(node: Extract<SelNode, { kind: 'prop' }>): string {
  */
 export type NameResolver = (name: string) => string | undefined
 
-export function emitSelection(node: SelNode, names?: NameResolver): string {
+/**
+ * The other molecules of the scene, for the distance operators: their names
+ * and how a name reads inside each.
+ */
+export interface OtherMolecule {
+  name: string
+  names: NameResolver
+}
+
+/** A molecule name as CueMol's `around ... ["mol"]` takes it. */
+function quoteMol(name: string): string {
+  return `"${name.replace(/"/g, '\\"')}"`
+}
+
+/**
+ * The atoms within `distance` of `ref` (`expand` keeps `ref`'s own atoms,
+ * `around` leaves them out). PyMOL measures across the whole scene, so the
+ * reference atoms in the other molecules count too: CueMol's
+ * `(X) around D ["mol"]` evaluates X inside molecule mol, and since none of
+ * those atoms is in this molecule, `around` and `expand` agree there.
+ */
+function ball(ref: SelNode, op: 'around' | 'expand', distance: string, names?: NameResolver, others?: readonly OtherMolecule[]): string {
+  const own = `(${emitSelection(ref, names)}) ${op} ${distance}`
+  const parts = [own]
+  for (const m of others ?? []) {
+    const x = emitSelection(ref, m.names)
+    if (x === 'none') continue
+    parts.push(`(${x}) around ${distance} [${quoteMol(m.name)}]`)
+  }
+  return parts.length === 1 ? own : parts.map((p) => `(${p})`).join(' or ')
+}
+
+export function emitSelection(node: SelNode, names?: NameResolver, others?: readonly OtherMolecule[]): string {
+  const emit = (n: SelNode): string => emitSelection(n, names, others)
   switch (node.kind) {
     case 'and':
-      return `(${emitSelection(node.left, names)}) and (${emitSelection(node.right, names)})`
+      return `(${emit(node.left)}) and (${emit(node.right)})`
     case 'or':
-      return `(${emitSelection(node.left, names)}) or (${emitSelection(node.right, names)})`
+      return `(${emit(node.left)}) or (${emit(node.right)})`
     case 'sub':
       // PyMOL's `-`: CueMol has no subtraction, so it is spelled out.
-      return `(${emitSelection(node.left, names)}) and not (${emitSelection(node.right, names)})`
+      return `(${emit(node.left)}) and not (${emit(node.right)})`
     case 'not':
-      return `not (${emitSelection(node.operand, names)})`
+      return `not (${emit(node.operand)})`
     case 'byres':
-      return `byres (${emitSelection(node.operand, names)})`
+      return `byres (${emit(node.operand)})`
     case 'prox':
-      return `(${emitSelection(node.operand, names)}) ${node.op} ${node.distance}`
+      return ball(node.operand, node.op, node.distance, names, others)
     case 'twoset': {
       // PyMOL's two-set operators have no CueMol counterpart as operators,
       // but they are exactly an intersection with a proximity selection:
@@ -218,11 +251,11 @@ export function emitSelection(node: SelNode, names?: NameResolver): string {
       //   s1 within  D of s2  ->  (s1) and ((s2) expand D)
       //   s1 near_to D of s2  ->  (s1) and ((s2) around D)
       //   s1 beyond  D of s2  ->  (s1) and not ((s2) expand D)
-      const ball = `(${emitSelection(node.right, names)}) ${
-        node.op === 'near_to' ? 'around' : 'expand'
-      } ${node.distance}`
-      const left = `(${emitSelection(node.left, names)})`
-      return node.op === 'beyond' ? `${left} and not (${ball})` : `${left} and (${ball})`
+      //
+      // The ball reaches into the other molecules as `ball` describes.
+      const near = ball(node.right, node.op === 'near_to' ? 'around' : 'expand', node.distance, names, others)
+      const left = `(${emit(node.left)})`
+      return node.op === 'beyond' ? `${left} and not (${near})` : `${left} and (${near})`
     }
     case 'prop':
       return property(node)

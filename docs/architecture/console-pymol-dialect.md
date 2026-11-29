@@ -51,12 +51,13 @@ runtime (1 submit = 1 txn、Stop、script、log)、引数パーサ、補完、he
   変わらない)、`save_scene`、`export_scene`。`png` -> `export_scene`。
 - `isomesh` / `isosurface` -> `create_renderer` (`mapCenterPolicy: setMapCenter`)、`recenter_map`、
   `set_map_contour`、carve は `set_node_prop` (`bndry_*`)。`isolevel` -> `set_map_contour`。
-- `distance` / `angle` / `dihedral` -> `measure_selections`、cutoff / mode 付きの `distance` ->
+- `distance` / `angle` / `dihedral` -> `measure_selections` (別 object の 1 原子どうしは `measure_geometry` の
+  `atomObjects`)、cutoff / mode 付きの `distance` ->
   `analyze_interactions`。`align` / `super` / `pair_fit` -> `superpose` (RMSD の表示は読み取り)。
-- 視点: `zoom <object>` -> `focus_node`、`zoom <selection>` / `center <selection>` -> `focus_selection`
-  (object の選択を変えない)、`center <object>` / `reset` / `set_view` -> `set_view` (`rotation` を含む。
-  `set_view` は投影方式を `set_projection` でも戻す)、`orient` -> `orient_view`、`turn` -> `rotate_view`、
-  `move` -> `pan_view`、`view` -> `save_camera` / `apply_camera` / `delete_camera`。
+- 視点: `zoom` / `center` / `orient` / `reset` / `set_view` -> `set_view` (`zoom` 系は複数 object をまとめた
+  fit を `services/view/framing.ts` で求める。object の選択は変えない。`set_view` は投影方式を
+  `set_projection` でも戻す)、`turn` -> `rotate_view`、`move` -> `pan_view`、`view` -> `save_camera` /
+  `apply_camera` / `delete_camera`、`scene` -> 同じ op を `withVisibility: true` で。
 - movie: `frame` / `rewind` -> `set_frame` (範囲外は dialect が丸めて warn)、`mplay` / `mstop` / `rewind` ->
   `animate`。
 - この規則は eslint (`eslint.config.mjs`) が検査する。`plugins/pymol-console/worker/` から import できる
@@ -80,7 +81,7 @@ PyMOL にある名前は `Warning: <理由>; skipped` を出して skip し、�
 
 - 判定の一覧は `worker/pymolNames.ts`: open-source PyMOL 3.1.0 の `cmd.keyword` のコマンド名 (`_` で始まるものを除く)
   と `pymol.setting.get_name_list()` の設定名から生成した静的な一覧。PyMOL の版を上げたときは同じ方法で作り直す。
-- コマンド: console に無いコマンド (`mset`、`cealign`、`util.chainbow` など) を skip する。Python の文 (`for`、`import`
+- コマンド: console に無いコマンド (`mset`、`cealign` など) を skip する。Python の文 (`for`、`import`
   など) と、ブロックを開く語 (`python`、`skip`、`embed`、`abort`) は一覧から外して `Error:` のままにする。最初の
   行だけを skip すると、ブロックの中身がコマンドとして流れるため。
 - `set` / `get` / `unset`: 表現ごとの設定 (`repSettings.ts`)、別名、CueMol の property 名の順に探して見つからず、
@@ -122,7 +123,7 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 | 比較 | `b` / `q` と `<` `>` `=` `==` | `bfac` / `occ`。`<=` `>=` `!=` は断る |
 | マクロ | `all` `*` `none` `protein` `nucleic` `polymer(.protein/.nucleic)` `water` `solvent` `hydro(gens)` `hetatm` `organic` `inorganic` `metals` `backbone` `sidechain` `guide` | 既存の global alias (`protein` `water` `ligand` `hydrogen` ...) か、その場で式に展開 (`polymer`、`backbone` など)。`hetatm` は `ligand`、`organic` / `inorganic` は `ligand` のうち炭素を含む / 含まない残基 (`byres (elem C)`)、`metals` は PyMOL の金属元素の `elem` リスト |
 | 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.`、1 語の `&!` | そのまま。`&!` は `and not`、語に付いた `!` (`!resi 63`) は `not` |
-| 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)` |
+| 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)`。距離の基準 (s2、`around` / `expand` の左辺) は他の分子の原子も含む: 分子ごとに `(s2) around D ["分子名"]` を `or` で足す (`polymer within 5 of lig` で lig が別 object でも効く) |
 | 名前 | object 名、named selection 名、`%name` | 下記 |
 
 行末のコメント (空白の後の `#` から行末まで) は読まない (`select nz, resn lys and name NZ # amines`)。
@@ -132,7 +133,9 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 
 **名前の扱い** (`helpers.ts` の `moleculeSelections`): PyMOL は scene 全体で評価し object 名も項になるが、
 CueMol は分子ごとに評価し裸の語を named selection と読む。そこで分子ごとに翻訳し直し、object 名は
-その分子で `all`、他の分子で `none` にする。式が object を名指ししていればその分子だけが対象。
+その分子で `all`、他の分子で `none` にする。対象の分子は、式の構造から「一致しうる分子」を求めて決める
+(`selectionScope`: `and` は積、`or` は和、`within` / `-` は左辺、`not` と距離の演算子はどの分子でも。
+`1abc and chain A` は 1abc だけ、`chain A or lig` と `not lig` は全分子)。
 object 名は PyMOL と同じく大文字小文字を区別せずに照合する (`2ACY` で `2acy`。`resolveObjects` も、完全一致が
 無いときは大文字小文字を無視した一致を使う)。
 object でない名前は named selection の参照のまま渡す。
@@ -161,9 +164,11 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 ### 複数分子の規則
 
-1 分子しか扱えないコマンド (`save` / `align` 系 / 計測 / `zoom` / `center` / `orient` / map の carve) は
-`resolveMolSelection` で対象を決める: 式が名指しした分子。2 つ名指ししたら断る。名指しが無く分子が
-複数なら最初の分子を使い `using "<名前>" only` と warn する (`all` は分子が 1 つのときだけ)。
+1 分子しか扱えないコマンド (`save` / `align` 系 / map の carve) は `resolveMolSelection` で対象を決める:
+式が名指しした分子。2 つ名指ししたら断る。名指しが無ければ式が原子に一致する分子 (1 つならそれ、複数なら
+最初のものを使い `using "<名前>" only` と warn。`all` は分子が 1 つのときだけ)。計測は、全 selection が
+一致する分子があればその中で重心どうし、無ければ各 selection が 1 原子のときに限り object をまたいで測る。
+`zoom` / `center` / `orient` は複数分子をまとめて扱う (view の節)。
 
 ### ファイル (`fileCommands.ts` / `saveCommands.ts`)
 
@@ -293,6 +298,9 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 - `util.cbag` / `cbac` / `cbam` / `cbay` / `cbas` / `cbaw` / `cbab` / `cbao` / `cbap` / `cbak`、`util.cnc`、`util.cbc`
   (`utilCommands.ts`): PyMOL の `util.py` と同じ `color` の組み合わせ。`cba*` は炭素以外を `atomic`、炭素をそれぞれの
   色、`cnc` は炭素以外だけ `atomic`、`cbc` は chain ごとに PyMOL の色の周期 (`_color_cycle`) で塗る。
+- `util.rainbow` / `util.chainbow`: `spectrum count, rainbow` と同じ RainbowColoring (`chainbow` は `mode=chain` で
+  chain ごとに青から赤)。`util.color_objs`: object ごとに `_color_cycle` の色。`util.performance` は受け付けて
+  何もしない (warn)。
 - `bg_color color`。
 
 ### 重ね合わせ (`fitCommands.ts`)
@@ -306,12 +314,18 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-panel.md))。`view` の store / clear だけは camera を作る / 消すので scene の編集。
 
-- `zoom` / `center [selection]`: object 名ならその object、それ以外は selection として分子の中で
-  (`fitView2` / 原子の重心)。分子の選択は書き換えない。全体 (`all`) は「全 object を包む fit」が無いので
-  最初の object にして warn。`center` は中心だけ動かす。
-- `orient [selection]`: C++ `MolCoord::orientView` (主軸を画面軸に合わせて fit)。
+- `zoom [selection, buffer]` / `center [selection]`: object 名ならその object (map は描いている範囲)、
+  それ以外は selection として、一致する全分子の原子をまとめて fit する (`services/view/framing.ts` の
+  `framingOf`。ChX `view` と共有。C++ `fitView` と同じ計算: 箱を各辺 20% 広げ、軸は最低 4 A)。`all` は全
+  object。`buffer` は各辺に足す。`center` は中心だけ動かす。分子の選択は書き換えない。
+- `orient [selection]`: 対象の全分子の原子の 2 次モーメントの固有ベクトルを画面軸に合わせ (C++
+  `MolCoord::orientView` と同じ計算を TS で: `principalAxes`)、`set_view rotation` の後に fit する。
 - `reset` (回転を戻して fit)、`turn` / `move axis, value`、`refresh`。
 - `view key [, action]`: store / recall / clear (前方一致の略記可) を名前付き camera で。
+- `scene key, action [, message]`: store / update / recall / next / previous / clear / rename を、表示中の object と
+  renderer も覚える camera (`save_camera` / `apply_camera` の `withVisibility: true`) で。PyMOL の scene が持つ色と
+  表現の設定は覚えないので store で warn する。key の `new` は `001` からの連番、`auto` は今の scene。並び順と
+  message は worker の session 内に持ち、recall で message を表示する。
 - `get_view` / `set_view`: PyMOL の 18 要素と CueMol の quaternion + center + distance + slab + zoom の
   相互変換 (`viewMatrix.ts`、純関数)。PyMOL の origin の画面軸からのずれは center に畳む (見た目は同じで、
   回転の中心が変わる)。front / back clip は中心対称の slab に広げる。perspective は

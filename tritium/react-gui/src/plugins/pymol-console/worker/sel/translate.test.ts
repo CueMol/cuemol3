@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { selectionKeywords, translateSelection } from './translate'
+import { selectionKeywords, selectionScope, translateSelection } from './translate'
 
 /** The expression, or the error, as one string. */
 function tr(expr: string): string {
@@ -186,5 +186,34 @@ describe('the shorthand PyMOL scripts write', () => {
   it('splits the non-polymer residues by carbon, as organic and inorganic', () => {
     expect(tr('organic')).toBe('(ligand) and byres (elem C)')
     expect(tr('inorganic')).toBe('(ligand) and not byres (elem C)')
+  })
+})
+
+describe('distance operators across objects', () => {
+  it('measure from the reference atoms in the other molecules too', () => {
+    // Inside "prot", with "lig" a separate object: the name is none here and all in lig.
+    const inProt = (n: string) => (n === 'lig' ? 'none' : n === 'prot' ? 'all' : undefined)
+    const inLig = (n: string) => (n === 'lig' ? 'all' : n === 'prot' ? 'none' : undefined)
+    const res = translateSelection('polymer within 5 of lig', inProt, [{ name: 'lig', names: inLig }])
+    expect(res).toEqual({
+      ok: true,
+      expr: '((protein) or (nucleic)) and (((none) expand 5) or ((all) around 5 ["lig"]))',
+    })
+  })
+})
+
+describe('the objects an expression can match in', () => {
+  it('follows the structure rather than which objects are mentioned', () => {
+    const objs = (n: string) => (n === 'prot' || n === 'lig' ? new Set([n]) : null)
+    const scope = (e: string) => {
+      const s = selectionScope(e, objs)
+      return s === null ? null : [...s].sort()
+    }
+    expect(scope('prot and chain A')).toEqual(['prot'])
+    expect(scope('prot or lig')).toEqual(['lig', 'prot'])
+    expect(scope('chain A or lig')).toBeNull()
+    expect(scope('not lig')).toBeNull()
+    expect(scope('polymer within 5 of lig')).toBeNull()
+    expect(scope('byres (prot within 5 of lig)')).toEqual(['prot'])
   })
 })

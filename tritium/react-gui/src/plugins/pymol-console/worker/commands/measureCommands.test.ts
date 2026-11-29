@@ -8,7 +8,9 @@
  * expression and one label comes back, so the two things that must hold are
  * that the translated expressions are what gets passed and that the value
  * printed is the one C++ measured -- not a number recomputed on this side,
- * which could disagree with the label on screen.
+ * which could disagree with the label on screen. Between single atoms of
+ * different objects (a ligand extracted into its own object) the
+ * measurement is taken across them rather than refused.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -49,6 +51,12 @@ vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
 vi.mock('@renderer/worker/server/services/scene/listSceneObjects', () => ({
   listSceneObjects: (...a: unknown[]) => services.listSceneObjects(...a),
 }))
+// Which molecule each expression matches in: everything in uid 10 unless a test says otherwise.
+const { hits } = vi.hoisted(() => ({ hits: { fn: (_molId: number, _sel: string): number => 5 } }))
+vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({
+  getSelHitCount: (_ctx: unknown, a: { molId: number; selStr: string }) => ({ count: hits.fn(a.molId, a.selStr) }),
+}))
+vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({ makeSel: () => ({}) }))
 vi.mock('@renderer/worker/server/services/helpers/atomintr', () => ({
   measureAtomCount: (mode: string) => (mode === 'distance' ? 2 : mode === 'angle' ? 3 : 4),
 }))
@@ -56,7 +64,22 @@ vi.mock('@renderer/worker/server/services/helpers/atomintr', () => ({
 import { MEASURE_COMMANDS } from './measureCommands'
 import type { CmdContext } from './types'
 
-const ctx = {} as WorkerContext
+/** An atom iterator yielding one atom, for single-atom selections. */
+const ctx = {
+  svc: {
+    createObj: () => {
+      let left = 1
+      return {
+        setTarget: () => {},
+        sel: null,
+        first: () => { left = 1 },
+        next: () => { left -= 1 },
+        hasMore: () => left > 0,
+        get: () => ({ chainName: 'A', residIndex: 7, name: 'NZ' }),
+      }
+    },
+  },
+} as unknown as WorkerContext
 const cc = {
   sceneId: 1,
   viewId: 2,
@@ -89,6 +112,7 @@ function passedSelections(): string[] | undefined {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  hits.fn = (molId) => (molId === 10 ? 5 : 0)
   ops.calls.length = 0
   ops.answer = { ok: true, data: { value: 3.14 } }
   services.listSceneObjects.mockReturnValue({
@@ -146,5 +170,22 @@ describe('a measurement between selections', () => {
     })
     expect(out.ok).toBe(false)
     expect(cc.print).not.toHaveBeenCalled()
+  })
+})
+
+describe('a measurement across objects', () => {
+  it('measures single atoms in different objects with measure_geometry', async () => {
+    services.listSceneObjects.mockReturnValue({
+      objects: [{ uid: 10, name: 'mol', className: 'MolCoord' }, { uid: 11, name: 'lig', className: 'MolCoord' }],
+    })
+    // The first selection matches in mol only, the second in lig only.
+    hits.fn = (molId, sel) => ((molId === 10) === sel.includes('NZ') ? 1 : 0)
+    ops.answer = { ok: true, data: { exactValue: 2.9 } }
+    const out = await run('distance', { name: 'd', selection1: 'name NZ', selection2: 'name O1', mode: '', cutoff: '' })
+    expect(out).toEqual({ ok: true })
+    expect(ops.calls.filter((o) => o.name === 'measure_geometry').map((o) => o.args)).toEqual([
+      expect.objectContaining({ objId: 10, atomObjects: '#11', label: 'd', draw: true }),
+    ])
+    expect(cc.print).toHaveBeenCalledWith(' distance: 2.90 angstroms')
   })
 })

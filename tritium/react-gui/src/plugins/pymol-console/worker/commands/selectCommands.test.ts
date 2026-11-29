@@ -56,7 +56,11 @@ describe('select: a name that names objects', () => {
     const used = moleculeSelections(ctx, 7, 'na around 6')
     expect(used).toMatchObject({ ok: true, named: true })
     if (!used.ok) return
-    expect(used.items.map((i) => [i.obj.name, i.selStr])).toEqual([['mol1', '(((all) and (resi 751,752))) around 6']])
+    // Around reaches across objects: mol2 atoms near mol1's na count too.
+    expect(used.items.map((i) => [i.obj.name, i.selStr])).toEqual([
+      ['mol1', '(((all) and (resi 751,752))) around 6'],
+      ['mol2', '((none) around 6) or ((((all) and (resi 751,752))) around 6 ["mol1"])'],
+    ])
     // A name built on it names objects too, so it is kept the same way.
     expect(await run('site', 'mol2 or na')).toEqual({ ok: true })
     const site = moleculeSelections(ctx, 7, 'site')

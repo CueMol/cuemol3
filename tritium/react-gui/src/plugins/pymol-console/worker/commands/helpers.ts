@@ -17,8 +17,9 @@ import { listSceneObjects } from '@renderer/worker/server/services/scene/listSce
 import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
-import { selectionNames, translateSelection } from '../sel/translate'
+import { selectionNames, selectionScope, translateSelection } from '../sel/translate'
 import { scopedSelection } from './scopedSelections'
+import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import { runOp as runConsoleOp } from '@plugins/console/worker/dialect-api'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
 
@@ -169,8 +170,8 @@ export type MolSelection = MoleculeSelection
  * The molecule is the one the expression names (`1abc`, `1abc and chain A`,
  * see `moleculeSelections`); naming two is refused. `all` needs the scene to
  * have exactly one molecule. An expression that names none is evaluated
- * against the first molecule, with a warning when there is more than one --
- * the rule `zoom` and the measurements follow.
+ * against the molecule it matches atoms in; when it matches in more than
+ * one, the first of those, with a warning.
  *
  * @param warn - where the "first molecule only" warning goes.
  */
@@ -195,7 +196,13 @@ export function resolveMolSelection(
     return { ok: false, error: `Error: the selection names more than one molecule (${names}); this works on one at a time` }
   }
   if (!res.named && res.items.length > 1) {
-    warn(`using "${res.items[0].obj.name}" only: name the object in the selection to pick another`)
+    // The molecule the expression matches something in: `lig` extracted into
+    // its own object is found there rather than read in the first molecule.
+    const hit = res.items.filter((i) => (getSelHitCount(ctx, { sceneId, molId: i.obj.uid, selStr: i.selStr }).count ?? 0) > 0)
+    if (hit.length === 1) return { ok: true, target: hit[0] }
+    const pick = hit[0] ?? res.items[0]
+    warn(`using "${pick.obj.name}" only: name the object in the selection to pick another`)
+    return { ok: true, target: pick }
   }
   return { ok: true, target: res.items[0] }
 }
@@ -215,7 +222,9 @@ export interface MoleculeSelection {
  * molecule at a time and reads a bare word as a named selection, so an
  * object name would be refused as an undefined reference. Here each object
  * name becomes `all` inside that molecule and `none` inside the others, and
- * when the expression names any objects only those molecules are returned.
+ * only the molecules the expression can match in are returned
+ * (`selectionScope`: `1abc and chain A` is 1abc, `chain A or lig` is every
+ * molecule).
  * A name `select` kept per molecule (`scopedSelections.ts`) reads the same
  * way: its expression inside the molecules it covers, `none` elsewhere.
  * Other names stay as they are: the scene's named selections.
@@ -240,18 +249,30 @@ export function moleculeSelections(
     const s = molNames.has(n.toLowerCase()) ? undefined : scopedSelection(sceneId, n)
     return s ? [[n, s] as const] : []
   }))
-  const covered = (m: SceneObjectEntry): boolean =>
-    mentioned.has(m.name.toLowerCase()) || [...scoped.values()].some((s) => s.has(m.uid))
   const named = mentioned.size > 0 || scoped.size > 0
-  const targets = named ? mols.filter(covered) : mols
+  // Only the molecules the expression can match in (`selectionScope`).
+  const scope = named
+    ? selectionScope<number>(raw, (n) => {
+        const objs = mols.filter((m) => m.name.toLowerCase() === n.toLowerCase())
+        if (objs.length > 0) return new Set(objs.map((m) => m.uid))
+        const s = scoped.get(n)
+        return s ? new Set(s.keys()) : null
+      })
+    : null
+  const targets = scope === null ? mols : mols.filter((m) => scope.has(m.uid))
+  // How a name reads inside one molecule.
+  const resolverFor = (obj: SceneObjectEntry) => (n: string): string | undefined => {
+    if (molNames.has(n.toLowerCase())) return n.toLowerCase() === obj.name.toLowerCase() ? 'all' : 'none'
+    const s = scoped.get(n)
+    if (s) return s.has(obj.uid) ? `(${s.get(obj.uid)})` : 'none'
+    return undefined
+  }
   const items: MoleculeSelection[] = []
   for (const obj of targets) {
-    const translated = translateSelection(raw, (n) => {
-      if (molNames.has(n.toLowerCase())) return n.toLowerCase() === obj.name.toLowerCase() ? 'all' : 'none'
-      const s = scoped.get(n)
-      if (s) return s.has(obj.uid) ? `(${s.get(obj.uid)})` : 'none'
-      return undefined
-    })
+    // The distance operators reach the other molecules (`lig` a separate
+    // object in `polymer within 5 of lig`), as PyMOL's whole-scene ones do.
+    const others = mols.filter((m) => m.uid !== obj.uid).map((m) => ({ name: m.name, names: resolverFor(m) }))
+    const translated = translateSelection(raw, resolverFor(obj), others)
     if (!translated.ok) return translated
     items.push({ obj, selStr: translated.expr })
   }

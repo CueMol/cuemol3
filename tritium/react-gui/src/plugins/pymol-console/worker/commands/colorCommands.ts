@@ -89,7 +89,8 @@ type SpectrumPlan =
   | { kind: 'bfac'; mode: 'bfac' | 'occ'; low: string; high: string }
   /** Three colours or more, evenly spaced over the range (`BfacColoring.multi_grad`). */
   | { kind: 'bfacGrad'; mode: 'bfac' | 'occ'; colors: string[] }
-  | { kind: 'rainbow'; startHue: number; endHue: number }
+  /** `perChain` restarts the hues in every chain (`util.chainbow`). */
+  | { kind: 'rainbow'; startHue: number; endHue: number; perChain?: boolean }
 
 /** PyMOL's named multi-colour palettes (`viewing.py` `palette_colors_dict`). */
 const PALETTE_COLORS: Readonly<Record<string, string>> = {
@@ -218,7 +219,7 @@ async function applySpectrum(
   }
   const props: [string, string | number][] = []
   if (plan.kind === 'rainbow') {
-    props.push(['incr_mode', 'resid'], ['start_hue', plan.startHue], ['end_hue', plan.endHue])
+    props.push(['incr_mode', 'resid'], ['mode', plan.perChain ? 'chain' : 'mol'], ['start_hue', plan.startHue], ['end_hue', plan.endHue])
   } else {
     props.push(['mode', plan.mode], ['lowcol', plan.low], ['highcol', plan.high])
     if (range.min !== null || range.max !== null) {
@@ -321,6 +322,16 @@ async function colourOwnedRenderers(
   }
   if (coloured === 0) return { ok: false, error: 'Error: nothing to colour -- show a representation first' }
   return { ok: true }
+}
+
+/**
+ * Rainbow colouring by residue, blue to red, over the console's renderers
+ * of the objects `selection` names: `util.rainbow`, and per chain
+ * `util.chainbow` (RainbowColoring `mode=chain`).
+ */
+export function rainbowColour(ctx: WorkerContext, cc: CmdContext, selection: string, perChain: boolean): Promise<CmdOutcome> {
+  return colourOwnedRenderers(ctx, cc, selection, (rendId) =>
+    applySpectrum(ctx, cc, rendId, { kind: 'rainbow', startHue: 240, endHue: 0, perChain }, { min: null, max: null }))
 }
 
 export const COLOR_COMMANDS: PymCommand[] = [setColor, spectrum]
