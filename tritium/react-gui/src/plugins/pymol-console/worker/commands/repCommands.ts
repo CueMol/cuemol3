@@ -213,7 +213,7 @@ interface RepRequest {
  * leaving out the ones CueMol has no molecule renderer for; naming one of
  * those explicitly says why.
  */
-function readReps(raw: string): { ok: true; req: RepRequest } | { ok: false; error: string } {
+function readReps(raw: string): { ok: true; req: RepRequest } | { ok: false; error: string; unsupported?: true } {
   const req: RepRequest = { reps: [], labels: false }
   const add = (rep: string): void => { if (!req.reps.includes(rep)) req.reps.push(rep) }
   const words = raw.trim().toLowerCase().split(/\s+/).filter((w) => w !== '')
@@ -239,7 +239,8 @@ function readReps(raw: string): { ok: true; req: RepRequest } | { ok: false; err
       add(rep)
     } else {
       const reason = UNSUPPORTED_REPS[rep] ?? `${rep}: not available from this console`
-      return { ok: false, error: `Error: ${reason}` }
+      // A PyMOL representation CueMol does not draw: skipped, not a stop.
+      return { ok: false, error: `Error: ${reason}`, unsupported: true }
     }
   }
   return { ok: true, req }

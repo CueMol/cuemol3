@@ -43,6 +43,30 @@ async function applyItems(
   return { ok: true }
 }
 
+/**
+ * `expr` with every reference to `name` replaced by what that name means now.
+ *
+ * PyMOL evaluates a selection when it is made, so `select water, solvent` or
+ * `select sele, sele and chain A` means the atoms the right-hand side covers
+ * at that moment. A CueMol named selection is an expression resolved later,
+ * so storing such a line as it is would make the name refer to itself: the
+ * console translates `solvent` to CueMol's own `water`, which this very line
+ * then redefines. The current meaning (the scene's own definition, or
+ * CueMol's macro) is spelled out instead, or `none` when the name means
+ * nothing yet.
+ *
+ * The translator puts every name reference in parentheses of its own
+ * (`(water) and (chain A)`), so `(name)` is a reference and never a keyword's
+ * value such as the `A` of `chain A`.
+ */
+export function inlineOwnName(ctx: WorkerContext, sceneId: number, name: string, expr: string): string {
+  const ref = `(${name})`
+  if (expr !== name && !expr.includes(ref)) return expr
+  const current = ctx.styleMgr.getStrData('sel', name, sceneId)
+  const meaning = current ? `(${current})` : 'none'
+  return expr === name ? meaning : expr.split(ref).join(`(${meaning})`)
+}
+
 const select: PymCommand = {
   name: 'select',
   params: [
@@ -88,7 +112,7 @@ const select: PymCommand = {
       cc.warn(`"${name}" is shown but not saved as a named selection: it names objects`)
       return { ok: true }
     }
-    const expr = sels.items[0]?.selStr ?? '*'
+    const expr = inlineOwnName(ctx, cc.sceneId, name, sels.items[0]?.selStr ?? '*')
     const saved = await runOp(ctx, cc, 'define_selection', {
       name,
       selection: expr,

@@ -249,7 +249,11 @@ const screw: PymCommand = {
   mode: 'literal1',
   mutates: false,
   summary: 'Not available: the console has no camera motion that also moves along z.',
-  run: () => ({ ok: false, error: 'Error: movie.screw is not supported (no motion that rocks and moves along z); use movie.rock' }),
+  run: () => ({
+    ok: false,
+    error: 'Error: movie.screw is not supported (no motion that rocks and moves along z); use movie.rock',
+    unsupported: true,
+  }),
 }
 
 /** Start rocking: resume a paused console rock, or append one cycle and loop it. */

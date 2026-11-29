@@ -102,7 +102,7 @@ const save: PymCommand = {
     }
 
     const unsupported = UNSUPPORTED_FORMATS[format]
-    if (unsupported !== undefined) return { ok: false, error: `Error: ${format}: ${unsupported}` }
+    if (unsupported !== undefined) return { ok: false, error: `Error: ${format}: ${unsupported}`, unsupported: true }
     const writerName = MOL_WRITERS[format]
     if (writerName === undefined) {
       // PyMOL raises on an extension it does not know (exporting.py save).

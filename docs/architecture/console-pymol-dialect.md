@@ -70,6 +70,27 @@ runtime (1 submit = 1 txn、Stop、script、log)、引数パーサ、補完、he
 | `syntax` | `commaSyntax({ rule: 'pymol', fileFallback: true, ... })` (`parser/commaSyntax.ts`)。`rule: 'pymol'`: 位置引数は名前付きも数えた全体の番号に入る、重複は後勝ち、コマンドごとの `mode: 'legacy'` (`select foo=chain A` を名前と式に読む)。`fileFallback`: 補完候補が無い位置ではファイル名を出す。`/` の行は `pythonRefusal` で断る |
 | `refuseScript` | `.py` / `.pym` を断る (別の dialect の script、`.qax` は runtime が共通の文言で断る) |
 | 履歴 | dialect ごと。PyMOL は旧 pymconsole の key (`cuemol.pymconsole.history`) を引き継ぐ |
+| `unsupportedCommand` | PyMOL にあって console に無いコマンドの行は warn して skip する (下の「PyMOL にあって CueMol に無いもの」) |
+
+### PyMOL にあって CueMol に無いもの (skip して続ける)
+
+既存の `.pml` を `@file.pml` / `run file.pml` で流したとき、CueMol に無いものの 1 行で script 全体が止まらないよう、
+PyMOL にある名前は `Warning: <理由>; skipped` を出して skip し、次の行へ進む (runtime の `unsupported`。ChX と同じ
+仕組み、[op-catalog.md](op-catalog.md) §5)。PyMOL にも無い名前は綴りの誤りとして、今までどおり `Error:` で止める。
+
+- 判定の一覧は `worker/pymolNames.ts`: open-source PyMOL 3.1.0 の `cmd.keyword` のコマンド名 (`_` で始まるものを除く)
+  と `pymol.setting.get_name_list()` の設定名から生成した静的な一覧。PyMOL の版を上げたときは同じ方法で作り直す。
+- コマンド: console に無いコマンド (`mset`、`cealign`、`util.cbag` など) を skip する。Python の文 (`for`、`import`
+  など) と、ブロックを開く語 (`python`、`skip`、`embed`、`abort`) は一覧から外して `Error:` のままにする。最初の
+  行だけを skip すると、ブロックの中身がコマンドとして流れるため。
+- `set` / `get` / `unset`: 表現ごとの設定 (`repSettings.ts`)、別名、CueMol の property 名の順に探して見つからず、
+  PyMOL の設定名であれば skip する (`ray_trace_mode` など)。
+- 理由付きで断っていたもののうち、PyMOL では正しい行で、止める必要の無いものも skip にする: CueMol が描かない
+  表現 (`show mesh` / `dots` / `volume` / `slice` / `cell` / `ellipsoids` など)、`save` の `.pse` / `.cif`、
+  `movie.screw`。引数の誤り (distance の mode、fetch の type、分子をまたぐ計測) は `Error:` のまま。
+- console のコマンド名の一意な前方一致は、完全一致が無いときに効く。PyMOL にあって console に無い名前が console の
+  別のコマンドの前方一致になると skip されずにそのコマンドが動くが、該当は `del` (-> `delete`。PyMOL では Python の
+  文) だけ。
 
 ### 構成
 
@@ -95,12 +116,16 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 
 | 種類 | 語 | CueMol 側 |
 |---|---|---|
-| 値を取る | `name` `elem` `resn` `resi` `chain` `alt` `id` `ss` (と略記 `n.` `e.` `r.` `i.` `c.` など) | `id` -> `aid`、`ss H/S/L` -> `helix` / `sheet` / `coil` |
+| 値を取る | `name` `elem` `resn` `resi` `chain` `alt` `id` `ss` (と略記 `n.` `e.` `r.` `i.` `c.` など) | `id` -> `aid`、`ss H/S/L` -> `helix` / `sheet` / `coil`、`ss ''` (引用符は外す) -> `(coil) or not ((protein) or (nucleic))` (二次構造の無い原子: loop と polymer 以外) |
+| 値の `*` | `name C*`、`resn TY*` | CueMol は名前の `*` を文字として扱う (`O5*`) ので、値全体に一致する大文字小文字を区別しない正規表現にする: `C*` -> `/(?i)^C.*$/` |
+| slash 記法 | `/obj/segi/chain/resn`resi/name`、先頭の `/` が無ければ右から (`A/25/CA` は chain / 残基 / name、`25/CA` は残基 / name) | 欄ごとの項の `and`。空の欄は条件なし、残基の欄は `resn`resi`、数字 (と `-`) で始まれば `resi`、他は `resn`。object の欄は名前の項 (下の「名前の扱い」)。segi の欄に値があれば断る |
 | 比較 | `b` / `q` と `<` `>` `=` `==` | `bfac` / `occ`。`<=` `>=` `!=` は断る |
 | マクロ | `all` `*` `none` `protein` `nucleic` `polymer(.protein/.nucleic)` `water` `solvent` `hydro(gens)` `hetatm` `organic` `backbone` `sidechain` `guide` | 既存の global alias (`protein` `water` `ligand` `hydrogen` ...) か、その場で式に展開 (`polymer`、`backbone` など)。`hetatm` / `organic` は `ligand` |
-| 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.` | そのまま |
+| 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.`、1 語の `&!` | そのまま。`&!` は `and not` |
 | 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)` |
 | 名前 | object 名、named selection 名、`%name` | 下記 |
+
+行末のコメント (空白の後の `#` から行末まで) は読まない (`select nz, resn lys and name NZ # amines`)。
 
 マクロは翻訳時の展開で、StyleManager に alias を登録しない (worker の状態が scene と `.qsc` に入り、
 ユーザー定義名に shadow されるため)。
@@ -108,6 +133,8 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 **名前の扱い** (`helpers.ts` の `moleculeSelections`): PyMOL は scene 全体で評価し object 名も項になるが、
 CueMol は分子ごとに評価し裸の語を named selection と読む。そこで分子ごとに翻訳し直し、object 名は
 その分子で `all`、他の分子で `none` にする。式が object を名指ししていればその分子だけが対象。
+object 名は PyMOL と同じく大文字小文字を区別せずに照合する (`2ACY` で `2acy`。`resolveObjects` も、完全一致が
+無いときは大文字小文字を無視した一致を使う)。
 object でない名前は named selection の参照のまま渡す。
 
 **断る語** (caret 行で位置を示すエラー。黙って違う原子を選ぶより断る):
@@ -118,7 +145,7 @@ object でない名前は named selection の参照のまま渡す。
   `rep` `color` `rank` `partial_charge` `formal_charge`
 - マクロ: `inorganic` `metals` `donors` `acceptors` `visible` `enabled` `bonded` `masked` `protected`
   `center` `origin`
-- slash 記法 (`/1abc//A/10/CA`)、左辺の無い `within`、距離の無い `around`、`of` の無い `within`
+- 左辺の無い `within`、距離の無い `around`、`of` の無い `within`
 
 補完の selection キーワードは翻訳器の表から導出する (`selectionKeywords()`)。断る語は候補に出ない。
 
@@ -194,6 +221,14 @@ object でない名前は named selection の参照のまま渡す。
   可能な style set) に保存し、各分子の選択にも当てる。CueMol の named selection は**式の別名**で、使う
   たびに分子ごとに評価し直す (固定の原子集合ではない)。`help` の冒頭でもそう言う。object 名を含む式は
   分子を指せないので、表示だけして保存しない (warn)。`enable` / `merge` / `state` は無視。
+- 保存する式が自分の名前を参照するとき (`select water, solvent` は `solvent` が CueMol の macro `water` に
+  翻訳されるので `water = water` になる、`select sele, sele and chain A` も同じ)、その参照を今の意味
+  (scene の定義か CueMol の macro。無ければ `none`) に置き換えてから保存する (`inlineOwnName`)。PyMOL は
+  selection を作った時点で評価するので、意味も PyMOL と同じになる。翻訳はどの参照も `(name)` と括弧で
+  囲むので、`chain A` の `A` のような値は置き換えない。
+- 他の名前を経由する循環 (`foo` -> `bar` -> `foo`) は残るが、C++ (`SelRefNode::isSelected`) が評価中の
+  名前の stack で検出して、その部分を空として扱う (以前は再帰がスタックを使い切ってアプリが落ちた)。
+  PyMOL ならその時点の原子になるので、意味は違う。
 - `indicate` (名前を付けずに選択)、`deselect`、`count_atoms` (分子ごとに数える)、`get_chains`。
 
 ### 計測 (`measureCommands.ts`)
@@ -206,6 +241,8 @@ object でない名前は named selection の参照のまま渡す。
 - `distance` の `cutoff` / `mode`: `mode` 無し・`4` で cutoff 無しは重心。cutoff だけ、`mode=0` / `3`
   (既定 4.0 A)、`mode=2` (極性、既定 3.6 A) は `analyzeInteractions` で原子の組ごとの label
   (最大 100、分子をまたいでも可)。`mode=1` / `5`-`8` は断る。`angle` / `dihedral` の `mode` は warn して無視。
+- 名前の無い `distance sel1, sel2`: PyMOL と同じく、最初の引数が `(` で始まるか空白か `/` を含めば selection と
+  読み、残りを 1 つずつずらす (`shiftUnnamedDistance`、PyMOL の querying.py `distance`)。
 
 ### map (`mapCommands.ts`)
 
@@ -219,7 +256,7 @@ object でない名前は named selection の参照のまま渡す。
 
 ### 色 (`colorCommands.ts`)
 
-- `set_color name, [r, g, b]`: scene local の style set `pym` (無ければ作る) に色を定義する。0..1 か
+- `set_color name, [r, g, b]` (PyMOL と同じ `legacy` mode なので `set_color dblue= [0, 0, 1]` も読む): scene local の style set `pym` (無ければ作る) に色を定義する。0..1 か
   0..255 (どれかが 1 を超えたら)、`#rrggbb` / `0xrrggbb`。以後 `color name, sel` で使える。
 - `spectrum expr [, palette, selection, minimum, maximum]`: renderer 全体の coloring を置き換える。
   `b` / `q` は `BfacColoring`。2 色の palette (`blue_red` や `blue red`) は 2 色の ramp (`minimum` / `maximum` で範囲を
@@ -316,15 +353,18 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 - PyMOL の `volume` / `isodot`、`cealign` / `usalign`、picking・編集モードに依存するコマンド、MD trajectory の
   `mplay`、`spectrum` の部分着色、暗黙コンテキスト (直前の selection 名の省略) は無い。
 - Python (`/` で始まる行、`.py` / `.pym`) は動かない。
+- PyMOL にあって CueMol に無いコマンド・設定・表現は、warn して skip する (§1「PyMOL にあって CueMol に無いもの」)。
 - 候補と見込みは [残りの候補](../plans/260928-pymconsole-remaining-plan.md)。
 
 ## 5. テスト
 
 - `parser/parse.test.ts`、`runtime/runCommand.test.ts` (両 dialect 共用のパーサと runtime)
+- `plugins/pymol-console/worker/commands/selectCommands.test.ts`: 自分の名前を参照する `select` を今の意味に置き換える
+- `plugins/pymol-console/worker/pymolNames.test.ts`: PyMOL にあって無いコマンド・設定は skip、綴りの誤りとブロックの語は止める
 - `plugins/pymol-console/worker/sel/translate.test.ts`: `-` / `+` の 2 つの意味、優先順位、マクロ、2 集合演算子、断る語
 - `plugins/pymol-console/worker/commands/`: `repCommands.test.ts` (和 / 差、GUI の renderer に触れない、式の中の object 名)、
   `repSettings.test.ts`、`fileCommands.test.ts` (format、load の renderer、delete の探索順)、
   `saveCommands.test.ts` (部分保存と `convToLink`)、`measureCommands.test.ts`、`mapCommands.test.ts` (carve)、
   `colorCommands.test.ts`、`labelExpr.test.ts`、`viewMatrix.test.ts` (往復)、`pymolArgs.test.ts`
   (PyMOL の位置引数の順)、`pymolModes.test.ts` (fetch type と EMDB コード、distance mode、object 名)
-- C++: `src/tests/modules/molstr/test_namelabel.cpp` (label 書式)、`test_selscope_fitview.cpp` (`orientView`)
+- C++: `src/tests/modules/molstr/test_namelabel.cpp` (label 書式)、`test_selscope_fitview.cpp` (`orientView`、循環する名前付き selection が落ちないこと)
