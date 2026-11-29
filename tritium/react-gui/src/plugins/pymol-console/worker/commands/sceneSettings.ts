@@ -40,12 +40,13 @@ function valuesOf(sceneId: number): Map<string, string> {
   return v
 }
 
-/** A PyMOL on/off value, or null. */
+/** A PyMOL on/off value, or null. A number is on unless it is 0 (`set fog, -1000`). */
 function onOff(raw: string): boolean | null {
   const v = raw.trim().toLowerCase()
-  if (['1', 'on', 'true', 'yes'].includes(v)) return true
-  if (['0', 'off', 'false', 'no'].includes(v)) return false
-  return null
+  if (['on', 'true', 'yes'].includes(v)) return true
+  if (['off', 'false', 'no'].includes(v)) return false
+  const n = toNumber(v)
+  return n === null ? null : n !== 0
 }
 
 function colourValue(raw: string): string | null {

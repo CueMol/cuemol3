@@ -7,7 +7,8 @@
  * (`pseudoatom pi_cent, b/53/cg+cz`). CueMol has no op that adds an atom,
  * but it reads a one-atom PDB as well as any other: the atom is written to a
  * temporary file and loaded as a new object, with nothing drawn but what
- * the script asks for (its label).
+ * the script asks for (its label). A second pseudoatom into the same
+ * object adds an atom to it.
  *
  * The point is `pos=[x, y, z]`, else the centre of the atoms `selection`
  * matches, else the centre of the view -- PyMOL's order.
@@ -20,7 +21,8 @@ import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneRe
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { moleculeSelections, molecules, resolveObjects, toNumber } from './helpers'
+import { isDefaulted, moleculeSelections, molecules, resolveObjects, runOp, toNumber } from './helpers'
+import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import { FILE_COMMANDS } from './fileCommands'
 import { REP_COMMANDS } from './repCommands'
 import { LABEL_COMMANDS } from './labelCommands'
@@ -112,9 +114,11 @@ const pseudoatom: PymCommand = {
       while (resolveObjects(ctx, cc.sceneId, `pseudo${String(n).padStart(2, '0')}`).length > 0) n += 1
       object = `pseudo${String(n).padStart(2, '0')}`
     }
-    if (molecules(ctx, cc.sceneId).some((m) => m.name === object)) {
-      return { ok: false, error: `Error: pseudoatom: "${object}" exists; adding an atom to an object is not supported` }
-    }
+    // A second pseudoatom into the same object adds an atom to it, as in
+    // PyMOL: it is loaded on its own and then moved in (merge_molecules),
+    // numbered after the atoms already there so no two share a name.
+    const existing = molecules(ctx, cc.sceneId).find((m) => m.name === object)
+    const atomsThere = existing ? (getSelHitCount(ctx, { sceneId: cc.sceneId, molId: existing.uid, selStr: '*' }).count ?? 0) : 0
 
     let pos: [number, number, number] | null = null
     if (args.pos.trim() !== '') {
@@ -134,7 +138,7 @@ const pseudoatom: PymCommand = {
       name: args.name.trim() || 'PS1',
       resn: args.resn.trim() || 'PSD',
       chain: args.chain.trim().slice(0, 1) || 'P',
-      resi: Math.trunc(toNumber(args.resi) ?? 1),
+      resi: existing && isDefaulted(args.resi, '1') ? atomsThere + 1 : Math.trunc(toNumber(args.resi) ?? 1),
       pos,
       b: toNumber(args.b) ?? 0,
       q: toNumber(args.q) ?? 0,
@@ -145,10 +149,17 @@ const pseudoatom: PymCommand = {
       const load = FILE_COMMANDS.find((c) => c.name === 'load') as PymCommand
       // load's own message names the temporary file; PyMOL says nothing here.
       const quiet: CmdContext = Object.assign(Object.create(cc) as CmdContext, { print: () => {} })
-      const loaded = await load.run(ctx, { filename: file, object, state: '0', format: 'pdb', finish: '1', discrete: '-1', quiet: '1', multiplex: '', zoom: '0', partial: '0', mimic: '1', object_props: '', atom_props: '' }, quiet)
+      const loaded = await load.run(ctx, { filename: file, object: existing ? `${object}__pseudoatom` : object, state: '0', format: 'pdb', finish: '1', discrete: '-1', quiet: '1', multiplex: '', zoom: '0', partial: '0', mimic: '1', object_props: '', atom_props: '' }, quiet)
       if (!loaded.ok) return loaded
     } finally {
       fs.rmSync(file, { force: true })
+    }
+    if (existing) {
+      const tmp = molecules(ctx, cc.sceneId).find((m) => m.name === `${object}__pseudoatom`)
+      if (!tmp) return { ok: false, error: `Error: pseudoatom: could not add an atom to "${object}"` }
+      const moved = await runOp(ctx, cc, 'merge_molecules', { fromId: tmp.uid, toId: existing.uid, selection: null, copy: false })
+      await runOp(ctx, cc, 'delete_node', { nodeId: tmp.uid, nodeType: 'object' })
+      if (!moved.ok) return { ok: false, error: `Error: pseudoatom: could not add an atom to "${object}"` }
     }
     // Nothing drawn: the point is an anchor (its label) or a centre to measure to.
     const hide = REP_COMMANDS.find((c) => c.name === 'hide') as PymCommand

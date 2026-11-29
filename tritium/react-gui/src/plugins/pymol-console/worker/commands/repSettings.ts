@@ -48,12 +48,17 @@ export interface RepSetting {
   write?: (raw: string) => [string, string][] | null
 }
 
-/** A PyMOL on/off value (`1`, `0`, `on`, `off`, `true`, `false`), or null. */
+/**
+ * A PyMOL on/off value (`on`, `off`, `true`, `false`), or null. A number is
+ * on unless it is 0: some of these settings are floats in PyMOL
+ * (`set valence, 0.1`).
+ */
 function onOff(raw: string): boolean | null {
   const v = raw.trim().toLowerCase()
-  if (['1', 'on', 'true', 'yes'].includes(v)) return true
-  if (['0', 'off', 'false', 'no'].includes(v)) return false
-  return null
+  if (['on', 'true', 'yes'].includes(v)) return true
+  if (['off', 'false', 'no'].includes(v)) return false
+  const n = toNumber(v)
+  return n === null ? null : n !== 0
 }
 
 /** A colour as a renderer property takes it, or null. */
