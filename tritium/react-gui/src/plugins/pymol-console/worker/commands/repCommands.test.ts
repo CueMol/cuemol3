@@ -231,3 +231,22 @@ describe('an object name inside a selection', () => {
     ])
   })
 })
+
+describe('a colour given before the representation is shown', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ops.length = 0
+    services.getGenericProps.mockReturnValue({ ok: true, entries: [] })
+  })
+
+  it('is kept for the molecule and painted on the renderer show makes', async () => {
+    // PyMOL colours atoms, so `color` before `show` is not an error.
+    sceneWith([])
+    expect(await command('color').run(ctx, { color: 'red', selection: 'chain A' }, cc)).toEqual({ ok: true })
+    expect(opArgs('add_paint')).toEqual([])
+
+    await command('show').run(ctx, { representation: 'sticks', selection: 'chain A' }, cc)
+    expect(ops.map((o) => o.name).indexOf('add_paint')).toBeGreaterThan(ops.map((o) => o.name).indexOf('create_renderer'))
+    expect(opArgs('add_paint')).toEqual([expect.objectContaining({ nodeId: 99, selection: 'chain A' })])
+  })
+})

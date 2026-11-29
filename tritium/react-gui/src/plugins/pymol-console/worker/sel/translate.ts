@@ -12,7 +12,7 @@
 import { COMPARE_KEYWORDS, MACRO_KEYWORDS, PROP_KEYWORDS, SelParseError, parseSelection } from './parse'
 import type { SelNode } from './parse'
 import { UNSUPPORTED_MACROS, emitSelection } from './emit'
-import type { NameResolver } from './emit'
+import type { NameResolver, OtherMolecule } from './emit'
 
 /** A translated expression, or why it could not be. */
 export type TranslateResult =
@@ -26,11 +26,11 @@ export type TranslateResult =
  * @param names - what a bare name becomes; unresolved names stay as
  *   named-selection references (see `moleculeSelections`).
  */
-export function translateSelection(expr: string, names?: NameResolver): TranslateResult {
+export function translateSelection(expr: string, names?: NameResolver, others?: readonly OtherMolecule[]): TranslateResult {
   const trimmed = expr.trim()
   if (trimmed === '') return { ok: false, error: 'Error: the selection is empty' }
   try {
-    return { ok: true, expr: emitSelection(parseSelection(trimmed), names) }
+    return { ok: true, expr: emitSelection(parseSelection(trimmed), names, others) }
   } catch (e) {
     if (e instanceof SelParseError) {
       // The caret line points at the word, the way the argument parser's
@@ -120,4 +120,53 @@ export function selectionNames(expr: string): string[] {
   }
   walk(node)
   return out
+}
+
+/**
+ * The objects an expression can match atoms in, or null for any.
+ *
+ * PyMOL evaluates over the whole scene; the console evaluates per molecule
+ * and acts only on the molecules that can hold matches (so `show sticks,
+ * 1abc and resi 10` makes no empty renderer in other objects). Which those
+ * are follows from the structure, not from whether an object is mentioned:
+ * `chain A or lig` reaches every object, `not lig` every object but none
+ * fewer, `polymer within 5 of lig` the objects the polymer is in.
+ *
+ * @param scopeOfName - the object keys a bare name stands for (an object, or
+ *   a name kept per molecule), or null when it is no such name.
+ * @returns null (any object) also when the expression does not parse.
+ */
+export function selectionScope<K>(expr: string, scopeOfName: (name: string) => ReadonlySet<K> | null): ReadonlySet<K> | null {
+  let node: SelNode
+  try {
+    node = parseSelection(expr.trim())
+  } catch {
+    return null
+  }
+  const both = (a: ReadonlySet<K> | null, b: ReadonlySet<K> | null, union: boolean): ReadonlySet<K> | null => {
+    if (a === null) return union ? null : b
+    if (b === null) return union ? null : a
+    return new Set(union ? [...a, ...b] : [...a].filter((k) => b.has(k)))
+  }
+  const walk = (n: SelNode): ReadonlySet<K> | null => {
+    switch (n.kind) {
+      case 'name':
+        return scopeOfName(n.name)
+      case 'and':
+        return both(walk(n.left), walk(n.right), false)
+      case 'or':
+        return both(walk(n.left), walk(n.right), true)
+      case 'sub':
+      case 'twoset':
+        // What is left of `-` or `within`: the right side only narrows it.
+        return walk(n.left)
+      case 'byres':
+        return walk(n.operand)
+      default:
+        // `not`, the distance balls (which reach across objects) and the
+        // plain properties can match in any object.
+        return null
+    }
+  }
+  return walk(node)
 }

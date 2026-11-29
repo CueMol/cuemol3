@@ -28,6 +28,8 @@
 import { measureAtomCount } from '@renderer/worker/server/services/helpers/atomintr'
 import type { MeasureMode } from '@renderer/worker/server/services/helpers/atomintr'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, moleculeSelections, resolveMolSelection, runOp, toNumber } from './helpers'
@@ -139,6 +141,39 @@ async function distanceContacts(
 }
 
 /** `distance` / `angle` / `dihedral`, which differ only in how many points. */
+/** One atom as measure_geometry names it. */
+interface AtomSpec {
+  chain: string
+  resid: number
+  atomName: string
+}
+
+interface AtomIter {
+  // A method, not `target =`: the property setter would rename the molecule.
+  setTarget: (mol: unknown) => void
+  sel: unknown
+  first(): void
+  next(): void
+  hasMore(): boolean
+  get(): { chainName: string; residIndex: number; name: string }
+}
+
+/** The one atom a selection matches in a molecule, or null when it is not exactly one. */
+function oneAtom(ctx: WorkerContext, sceneId: number, it: MoleculeSelection): AtomSpec | null {
+  const mol = getSceneOrNull(ctx, sceneId)?.getObject(it.obj.uid)
+  const sel = makeSel(ctx, it.selStr, sceneId)
+  const iter = ctx.svc.createObj('AtomIterator') as unknown as AtomIter | null
+  if (!mol || !sel || !iter) return null
+  iter.setTarget(mol)
+  iter.sel = sel
+  const out: AtomSpec[] = []
+  for (iter.first(); iter.hasMore() && out.length < 2; iter.next()) {
+    const a = iter.get()
+    out.push({ chain: a.chainName, resid: a.residIndex, atomName: a.name })
+  }
+  return out.length === 1 ? out[0] : null
+}
+
 /**
  * PyMOL's unnamed `distance sel1, sel2`: a first argument that looks like a
  * selection (starts with `(`, or has a space or a `/`) is one, and the rest
@@ -203,10 +238,8 @@ function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMo
       const scene = getSceneOrNull(ctx, cc.sceneId)
       if (!scene) return { ok: false, error: 'Error: no scene' }
 
-      // Each selection read per molecule; the measurement is taken inside
-      // the molecule they name, or the first one when none is named.
+      // Each selection read in every molecule, kept where it matches atoms.
       const perArg: MoleculeSelection[][] = []
-      const namedUids = new Set<number>()
       for (let i = 0; i < count; i += 1) {
         const raw = args[`selection${i + 1}`] ?? ''
         if (raw.trim() === '') {
@@ -214,30 +247,46 @@ function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMo
         }
         const res = moleculeSelections(ctx, cc.sceneId, raw)
         if (!res.ok) return res
-        if (res.named) res.items.forEach((it) => namedUids.add(it.obj.uid))
-        perArg.push(res.items)
-      }
-      if (namedUids.size > 1) {
-        return { ok: false, error: `Error: ${name} across molecules is not supported; name one object` }
-      }
-      const all = perArg[0]
-      const chosen = namedUids.size === 1 ? [...namedUids][0] : all[0]?.obj.uid
-      const measured = all.find((it) => it.obj.uid === chosen) ?? perArg.flat().find((it) => it.obj.uid === chosen)
-      if (!measured) return { ok: false, error: 'Error: no molecule in the scene' }
-      if (namedUids.size === 0 && all.length > 1) {
-        cc.warn(`measuring "${measured.obj.name}" only: name the object in a selection to pick another`)
-      }
-      const sels: string[] = []
-      for (const items of perArg) {
-        const it = items.find((x) => x.obj.uid === measured.obj.uid)
-        if (!it) return { ok: false, error: `Error: ${name} across molecules is not supported; name one object` }
-        sels.push(it.selStr)
+        const hit = res.items.filter((it) => (getSelHitCount(ctx, { sceneId: cc.sceneId, molId: it.obj.uid, selStr: it.selStr }).count ?? 0) > 0)
+        if (hit.length === 0) return { ok: false, error: `Error: ${name}: "${raw.trim()}" matches no atom` }
+        perArg.push(hit)
       }
       const target = args.name.trim()
+      const label = target === '' ? 'measure' : target
+
+      // One molecule every selection matches in: measured there, each
+      // selection taken as its centroid.
+      const common = perArg[0].filter((it) => perArg.every((items) => items.some((x) => x.obj.uid === it.obj.uid)))
+      if (common.length === 0) {
+        // Across molecules: PyMOL scripts measure between single atoms, which
+        // measure_geometry takes in different objects.
+        const atoms = perArg.map((items) => (items.length === 1 ? oneAtom(ctx, cc.sceneId, items[0]) : null))
+        if (atoms.some((a) => a === null)) {
+          return { ok: false, error: `Error: ${name} across objects needs each selection to be one atom` }
+        }
+        const found = atoms as AtomSpec[]
+        const res = await runOp(ctx, cc, 'measure_geometry', {
+          objId: perArg[0][0].obj.uid,
+          atoms: found,
+          draw: true,
+          label,
+          // By uid: two objects can have the same name.
+          atomObjects: perArg.slice(1).map((items) => `#${items[0].obj.uid}`).join(' '),
+        })
+        if (!res.ok) return res
+        const value = (res.data as { exactValue?: number } | undefined)?.exactValue ?? 0
+        cc.print(` ${name}: ${value.toFixed(2)} ${unit}`)
+        return { ok: true }
+      }
+      const measured = common[0]
+      if (common.length > 1) {
+        cc.warn(`measuring "${measured.obj.name}" only: name the object in a selection to pick another`)
+      }
+      const sels = perArg.map((items) => (items.find((x) => x.obj.uid === measured.obj.uid) as MoleculeSelection).selStr)
       const res = await runOp(ctx, cc, 'measure_selections', {
         objId: measured.obj.uid,
         selections: sels.join('; '),
-        label: target === '' ? 'measure' : target,
+        label,
       })
       if (!res.ok) return res
       const value = (res.data as { value?: number } | undefined)?.value ?? 0

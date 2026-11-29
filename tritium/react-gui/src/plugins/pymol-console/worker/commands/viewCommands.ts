@@ -19,7 +19,10 @@ import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHi
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { ALL, formatNameList, isDefaulted, moleculeSelections, resolveObjects, runOp, toNumber } from './helpers'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { camToPymol, formatViewMatrix, parseViewMatrix, pymolToCam } from './viewMatrix'
+import { camToPymol, formatViewMatrix, matrixToQuat, parseViewMatrix, pymolToCam } from './viewMatrix'
+import { framingOf, principalAxes } from '@renderer/worker/server/services/view/framing'
+import type { AtomTarget } from '@renderer/worker/server/services/view/framing'
+import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
 import type { CamState } from './viewMatrix'
 
@@ -31,65 +34,62 @@ function toAxis(raw: string): Axis | null {
   return a === 'x' || a === 'y' || a === 'z' ? a : null
 }
 
+/** What a PyMOL argument names, for the view: atoms per molecule, and maps. */
+type ViewTargets = { ok: true; atoms: AtomTarget[]; maps: number[] } | { ok: false; error: string }
+
 /**
- * Fit or centre the view on what `pattern` names.
- *
- * An object name frames the object; anything else is read as a selection and
- * framed through the molecule it matches. With no argument PyMOL fits
- * everything, which CueMol has no primitive for (`fitView` belongs to an
- * object), so that becomes the first object with a warning -- an honest
- * partial beats quietly framing one object and calling it "all".
+ * The atoms and maps `pattern` names: objects by name (every one for `all`
+ * or nothing), else a selection, read in every molecule and kept where it
+ * matches something. PyMOL frames a selection across objects as one set,
+ * and so does the view here (`services/view/framing.ts`).
+ */
+function viewTargets(ctx: WorkerContext, sceneId: number, pattern: string): ViewTargets {
+  const wanted = pattern.trim()
+  const wantsAll = wanted === '' || wanted === ALL || wanted === '*' || wanted === '(all)'
+  const named = resolveObjects(ctx, sceneId, wantsAll ? 'all' : wanted)
+  if (named.length > 0) {
+    return {
+      ok: true,
+      atoms: named.filter((o) => isMoleculeClass(o.className)).map((o) => ({ objId: o.uid, sel: '*' })),
+      maps: named.filter((o) => !isMoleculeClass(o.className)).map((o) => o.uid),
+    }
+  }
+  if (wantsAll) return { ok: false, error: 'Error: the scene is empty' }
+  const sels = moleculeSelections(ctx, sceneId, wanted)
+  if (!sels.ok) return sels
+  const atoms: AtomTarget[] = []
+  for (const { obj, selStr } of sels.items) {
+    const hits = getSelHitCount(ctx, { sceneId, molId: obj.uid, selStr })
+    if (hits.count === null) return { ok: false, error: `Error: "${wanted}" did not compile` }
+    if (hits.count > 0) atoms.push({ objId: obj.uid, sel: selStr })
+  }
+  if (atoms.length === 0) return { ok: false, error: `Error: "${wanted}" matched nothing` }
+  return { ok: true, atoms, maps: [] }
+}
+
+/** Every object counts, shown or not: PyMOL frames a selection whatever is enabled. */
+const ANY_OBJECT = (): boolean => true
+
+/**
+ * Fit (`zoom`) or centre (`center`) the view on what `pattern` names, as
+ * one set across objects. `buffer` widens the fit by that many angstroms a
+ * side.
  */
 async function fitTo(
   ctx: WorkerContext,
   cc: CmdContext,
   pattern: string,
   mode: 'zoom' | 'center',
+  buffer = 0,
 ): Promise<CmdOutcome> {
-  const wanted = pattern.trim()
-  const wantsAll = wanted === '' || wanted === ALL || wanted === '*'
-  const named = wantsAll ? resolveObjects(ctx, cc.sceneId, 'all') : resolveObjects(ctx, cc.sceneId, wanted)
-
-  if (named.length > 0) {
-    if (wantsAll && named.length > 1) {
-      cc.warn(`fitting "${named[0].name}" only: fitting every object at once is not supported`)
-    }
-    // `center` moves the centre only; fitting would change the zoom too.
-    if (mode === 'center') {
-      const mol = getSceneOrNull(ctx, cc.sceneId)?.getObject(named[0].uid) as unknown as CenteredObject | null
-      if (mol && typeof mol.getCenterPos === 'function') {
-        const c = mol.getCenterPos(false)
-        return moveCamera(ctx, cc, { center: [c.x, c.y, c.z] })
-      }
-    }
-    const res = await runOp(ctx, cc, 'focus_node', { nodeId: named[0].uid, nodeType: 'object' })
-    if (!res.ok) return { ok: false, error: `Error: cannot fit the view to "${named[0].name}"` }
-    return { ok: true }
-  }
-  if (wantsAll) return { ok: false, error: 'Error: the scene is empty' }
-
-  // Not an object: read it as a selection, inside the molecule it names.
-  const sels = moleculeSelections(ctx, cc.sceneId, wanted)
-  if (!sels.ok) return sels
-  if (sels.items.length > 1) {
-    cc.warn(`framing "${sels.items[0].obj.name}" only: a selection spanning objects is not supported`)
-  }
-  const { obj, selStr } = sels.items[0]
-  const hits = getSelHitCount(ctx, { sceneId: cc.sceneId, molId: obj.uid, selStr })
-  if (hits.count === null) return { ok: false, error: `Error: "${wanted}" did not compile` }
-  if (hits.count === 0) return { ok: false, error: `Error: "${wanted}" matched nothing` }
-
-  // focus_selection leaves the molecule's own selection alone: the GUI's
-  // zoom-to-selection sets it first, which here would leave the matched
-  // atoms highlighted after every zoom.
-  const res = await runOp(ctx, cc, 'focus_selection', { objId: obj.uid, selection: selStr, zoom: mode === 'zoom' })
-  return res.ok ? { ok: true } : res
+  const t = viewTargets(ctx, cc.sceneId, pattern)
+  if (!t.ok) return t
+  const framing = framingOf(ctx, cc.sceneId, cc.viewId, t.atoms, t.maps, ANY_OBJECT)
+  if (!framing) return { ok: false, error: `Error: nothing to fit the view to in "${pattern.trim() || 'all'}"` }
+  if (mode === 'center') return moveCamera(ctx, cc, { center: framing.center })
+  return moveCamera(ctx, cc, { center: framing.center, zoom: framing.zoom + 2 * buffer, slab: framing.slab + 2 * buffer })
 }
 
-/** The member `center` reads an object's centre from, as the wrappers expose it. */
-interface CenteredObject {
-  getCenterPos(fsel: boolean): { x: number; y: number; z: number }
-}
 
 /** The camera fields `set_view` takes; the rest are left as they are. */
 interface ViewChange {
@@ -129,14 +129,15 @@ const zoom: PymCommand = {
   completions: [{ source: 'selections', description: 'selection', suffix: '' }],
   async run(ctx, args, cc) {
     for (const [name, def] of [
-      ['buffer', '0.0'],
       ['state', '0'],
       ['complete', '0'],
       ['animate', '0'],
     ] as const) {
       if (!isDefaulted(args[name], def)) cc.warn(`zoom: ${name} is ignored (not supported)`)
     }
-    return fitTo(ctx, cc, args.selection, 'zoom')
+    const buffer = toNumber(args.buffer)
+    if (buffer === null) return { ok: false, error: `Error: zoom: buffer must be a number: "${args.buffer}"` }
+    return fitTo(ctx, cc, args.selection, 'zoom', buffer)
   },
 }
 
@@ -166,8 +167,8 @@ const center: PymCommand = {
 
 /**
  * `orient`: the principal axes of the atoms along the screen axes, then
- * framed. The axes are worked out by C++ (MolCoord.orientView), which the
- * GUI can use as well.
+ * framed -- `MolCoord.orientView`'s arithmetic, over the atoms of every
+ * object the selection covers (`services/view/framing.ts`).
  */
 const orient: PymCommand = {
   name: 'orient',
@@ -187,18 +188,17 @@ const orient: PymCommand = {
     ] as const) {
       if (!isDefaulted(args[name], def)) cc.warn(`orient: ${name} is ignored (not supported)`)
     }
-    const sels = moleculeSelections(ctx, cc.sceneId, args.selection)
-    if (!sels.ok) return sels
-    if (sels.items.length === 0) return { ok: false, error: 'Error: the scene has no molecule' }
-    if (sels.items.length > 1) {
-      cc.warn(`orienting "${sels.items[0].obj.name}" only: a selection spanning objects is not supported`)
-    }
-    const { obj, selStr } = sels.items[0]
-    const hits = getSelHitCount(ctx, { sceneId: cc.sceneId, molId: obj.uid, selStr })
-    if (hits.count === null) return { ok: false, error: `Error: "${args.selection}" did not compile` }
-    if (hits.count === 0) return { ok: false, error: `Error: "${args.selection}" matched nothing` }
-    const res = await runOp(ctx, cc, 'orient_view', { objId: obj.uid, selection: selStr })
-    return res.ok ? { ok: true } : res
+    const t = viewTargets(ctx, cc.sceneId, args.selection)
+    if (!t.ok) return t
+    const axes = principalAxes(ctx, cc.sceneId, t.atoms, ANY_OBJECT)
+    if (!axes) return { ok: false, error: `Error: "${args.selection}" has no atoms to orient on` }
+    const q = matrixToQuat(axes)
+    const turned = await moveCamera(ctx, cc, { rotation: [q.a, q.x, q.y, q.z] })
+    if (!turned.ok) return turned
+    // Framed in the new direction, as orientView fits after turning.
+    const framing = framingOf(ctx, cc.sceneId, cc.viewId, t.atoms, t.maps, ANY_OBJECT)
+    if (!framing) return { ok: true }
+    return moveCamera(ctx, cc, { center: framing.center, zoom: framing.zoom, slab: framing.slab })
   },
 }
 
@@ -428,4 +428,129 @@ const setView: PymCommand = {
   },
 }
 
-export const VIEW_COMMANDS: PymCommand[] = [zoom, center, orient, reset, turn, move, view, refresh, getView, setView]
+/** The scenes `scene` stored in each CueMol scene, in the order made, with their messages. */
+const scenes = new Map<number, { keys: string[]; messages: Map<string, string>; current: string | null }>()
+
+function sceneList(sceneId: number): { keys: string[]; messages: Map<string, string>; current: string | null } {
+  let s = scenes.get(sceneId)
+  if (!s) {
+    s = { keys: [], messages: new Map(), current: null }
+    scenes.set(sceneId, s)
+  }
+  return s
+}
+
+/**
+ * `scene key, action, message`: PyMOL's scenes, as cameras that also keep
+ * which objects and renderers are shown (`save_camera` / `apply_camera`
+ * with `withVisibility`).
+ *
+ * A PyMOL scene also keeps colours and representation settings; a CueMol
+ * camera does not, so `store` says so. Recall brings back the view and what
+ * is shown, which is what a figure script stepping through scenes needs
+ * most. The order of the scenes (for `next` / `previous`) and their messages
+ * are kept for the session; the cameras themselves are saved with the scene.
+ */
+const scene: PymCommand = {
+  name: 'scene',
+  // PyMOL's order (viewing.py scene).
+  params: [
+    { name: 'key', default: 'auto' },
+    { name: 'action', default: 'recall' },
+    { name: 'message', default: '' },
+    { name: 'view', default: '1' },
+    { name: 'color', default: '1' },
+    { name: 'active', default: '1' },
+    { name: 'rep', default: '1' },
+    { name: 'frame', default: '1' },
+    { name: 'animate', default: '-1' },
+    { name: 'new_key', default: '' },
+    { name: 'hide_key', default: '1' },
+  ],
+  mode: 'strict',
+  mutates: true,
+  summary: 'Store and recall scenes: the view and which objects are shown.',
+  completions: [
+    { source: 'cameras', description: 'scene', suffix: '' },
+    null,
+  ],
+  async run(ctx, args, cc) {
+    const list = sceneList(cc.sceneId)
+    const stored = storedCameraNames(ctx, cc.sceneId)
+    list.keys = list.keys.filter((k) => stored.includes(k))
+    const asked = args.action.trim().toLowerCase()
+    const found = interpretShortcut(asked, ['store', 'recall', 'clear', 'delete', 'update', 'next', 'previous', 'rename'])
+    const action = found.kind === 'found' ? found.name : asked
+    let key = args.key.trim()
+
+    const recall = async (k: string): Promise<CmdOutcome> => {
+      const res = await runOp(ctx, cc, 'apply_camera', { name: k, withVisibility: true })
+      if (!res.ok) return { ok: false, error: `Error: scene "${k}" is not defined` }
+      list.current = k
+      const msg = list.messages.get(k)
+      if (msg) cc.print(` ${msg}`)
+      return { ok: true }
+    }
+
+    switch (action) {
+      case 'store':
+      case 'update': {
+        if (key === 'new' || (key === 'auto' && list.current === null)) {
+          let n = list.keys.length + 1
+          while (stored.includes(String(n).padStart(3, '0'))) n += 1
+          key = String(n).padStart(3, '0')
+        } else if (key === 'auto') {
+          key = list.current ?? key
+        }
+        const res = await runOp(ctx, cc, 'save_camera', { name: key, withVisibility: true })
+        if (!res.ok) return { ok: false, error: `Error: could not store scene "${key}"` }
+        if (!list.keys.includes(key)) list.keys.push(key)
+        if (args.message.trim() !== '') list.messages.set(key, args.message.trim())
+        list.current = key
+        cc.warn(`scene: "${key}" keeps the view and which objects are shown; colours and representations are not stored`)
+        return { ok: true }
+      }
+      case 'recall': {
+        if (key === 'auto') key = list.current ?? ''
+        if (!stored.includes(key)) return { ok: false, error: `Error: scene "${key}" is not defined` }
+        return recall(key)
+      }
+      case 'next':
+      case 'previous': {
+        if (list.keys.length === 0) return { ok: false, error: 'Error: no scenes stored' }
+        const at = list.current === null ? -1 : list.keys.indexOf(list.current)
+        const step = action === 'next' ? 1 : -1
+        const next = list.keys[(at + step + list.keys.length) % list.keys.length]
+        return recall(next)
+      }
+      case 'clear':
+      case 'delete': {
+        const keys = key === '*' ? [...list.keys] : [key]
+        for (const k of keys) {
+          if (!stored.includes(k)) return { ok: false, error: `Error: scene "${k}" is not defined` }
+          await runOp(ctx, cc, 'delete_camera', { name: k })
+          list.keys = list.keys.filter((x) => x !== k)
+          list.messages.delete(k)
+          if (list.current === k) list.current = null
+        }
+        return { ok: true }
+      }
+      case 'rename': {
+        const to = args.new_key.trim()
+        if (!stored.includes(key) || to === '') return { ok: false, error: 'Error: scene rename needs an existing key and new_key' }
+        const cam = await runOp(ctx, cc, 'rename_camera', { name: key, newName: to })
+        if (!cam.ok) return { ok: false, error: `Error: could not rename scene "${key}"` }
+        list.keys = list.keys.map((k) => (k === key ? to : k))
+        const msg = list.messages.get(key)
+        if (msg !== undefined) list.messages.set(to, msg)
+        list.messages.delete(key)
+        if (list.current === key) list.current = to
+        return { ok: true }
+      }
+      default:
+        return { ok: false, error: `Error: scene: action "${action}" is not supported (store, recall, update, next, previous, clear, rename)` }
+    }
+  },
+}
+
+export const VIEW_COMMANDS: PymCommand[] = [zoom, center, orient, reset, turn, move, view, scene, refresh, getView, setView]

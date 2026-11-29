@@ -367,7 +367,7 @@ export default tseslint.config(
       },
       {
         regex:
-          '^@renderer/worker/server/services/(?!(props/read|file/getCompatibleRendererNames|file/headlessOpen|helpers/atomintr|helpers/makeSel|helpers/pickReaderName|helpers/readerFilter|helpers/sceneResolver|helpers/simplifySel|map/renderers|map/state|map/types|navi/atomLabels|rend/getNewRendererOptions|scene/exportImage|scene/listSceneObjects|sceneTree/sceneTree|select/getMolStructure|select/getSelDefs|select/getSelHitCount|style/styleSetEdit)$)',
+          '^@renderer/worker/server/services/(?!(props/read|file/getCompatibleRendererNames|file/headlessOpen|helpers/atomintr|helpers/makeSel|helpers/pickReaderName|helpers/readerFilter|helpers/sceneResolver|helpers/simplifySel|map/renderers|map/state|map/types|navi/atomLabels|rend/getNewRendererOptions|scene/exportImage|scene/listSceneObjects|sceneTree/sceneTree|select/getMolStructure|select/getSelDefs|select/getSelHitCount|style/styleSetEdit|view/framing)$)',
         message:
           'The PyMOL dialect writes through op catalog ops (runOp), not worker services; only the read-only helpers listed in eslint.config.mjs may be imported.',
       },
@@ -389,7 +389,7 @@ export default tseslint.config(
       },
       {
         regex:
-          '^@renderer/worker/server/services/(?!(props/read|coloring/colorTargets|file/getCompatibleRendererNames|helpers/sceneResolver|helpers/makeSel|helpers/simplifySel|map/mapFitBox|scene/listSceneObjects|select/getSelDefs|style/styleSetEdit)$)',
+          '^@renderer/worker/server/services/(?!(props/read|coloring/colorTargets|file/getCompatibleRendererNames|helpers/sceneResolver|helpers/makeSel|helpers/simplifySel|map/mapFitBox|scene/listSceneObjects|select/getSelDefs|style/styleSetEdit|view/framing)$)',
         message:
           'The ChX dialect runs op catalog ops (invokeOp), not worker services; only the read-only helpers listed in eslint.config.mjs may be imported.',
       },
