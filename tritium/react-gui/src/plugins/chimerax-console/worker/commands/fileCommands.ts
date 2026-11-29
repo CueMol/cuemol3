@@ -355,11 +355,11 @@ const save = chxCommand({
       const size = imageSize(ctx, cc, args.width, args.height)
       return runOp(ctx, cc, 'export_scene', {
         path, format: 'png', width: size.width, height: size.height,
-        transparent: args.transparentBackground === '' ? null : args.transparentBackground === 'true', dpi: null,
+        transparent: args.transparentBackground === '' ? null : args.transparentBackground === 'true', dpi: null, selection: null,
       })
     }
     if (ext === 'qsc') return runOp(ctx, cc, 'save_scene', { path })
-    if (ext === 'stl') return runOp(ctx, cc, 'export_scene', { path, format: 'stl', width: null, height: null, transparent: null, dpi: null })
+    if (ext === 'stl') return runOp(ctx, cc, 'export_scene', { path, format: 'stl', width: null, height: null, transparent: null, dpi: null, selection: null })
     if (ext === 'pdb') {
       const found = objectsOf(ctx, cc.sceneId, args.models)
       if (!found.ok) return found

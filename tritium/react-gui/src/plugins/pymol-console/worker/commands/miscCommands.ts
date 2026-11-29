@@ -124,6 +124,8 @@ export async function writePng(ctx: WorkerContext, cc: CmdContext, req: PngReque
     height,
     transparent: null,
     dpi: dpi > 0 ? Math.round(dpi) : null,
+    // PyMOL's selection dots are a screen aid and never reach a png.
+    selection: false,
   })
   if (!res.ok) return { ok: false, error: `Error: could not write ${filePath}` }
   cc.print(` png: wrote ${filePath}`)
