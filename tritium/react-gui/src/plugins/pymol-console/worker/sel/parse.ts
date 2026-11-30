@@ -30,6 +30,10 @@ export type SelNode =
   | { kind: 'sub'; left: SelNode; right: SelNode }
   | { kind: 'not'; operand: SelNode }
   | { kind: 'byres'; operand: SelNode }
+  /** `byobject X`: every atom of the objects X has atoms in. */
+  | { kind: 'byobject'; operand: SelNode }
+  /** `rep sticks+lines`: the atoms shown as those representations. */
+  | { kind: 'rep'; reps: string[]; pos: number }
   /** `neighbor X` (bonded to X, X left out) and `bound_to X` (X included). */
   | { kind: 'bond'; op: 'neighbor' | 'bound_to'; operand: SelNode }
   /** `around` / `expand`, which take a distance, and `extend`, which takes a bond count. */
@@ -195,6 +199,10 @@ function isByres(t: string): boolean {
   return t === 'byres' || t === 'br.'
 }
 
+function isByobject(t: string): boolean {
+  return t === 'byobject' || t === 'bo.'
+}
+
 /**
  * PyMOL's two-set operators and their abbreviations.
  *
@@ -219,7 +227,6 @@ const UNSUPPORTED_OPS: Readonly<Record<string, string>> = {
   like: 'like: CueMol has no "like" operator',
   first: 'first: CueMol has no "first" operator',
   last: 'last: CueMol has no "last" operator',
-  byobject: 'byobject: CueMol has no "byobject" operator',
   bysegi: 'bysegi: CueMol has no segment identifiers',
   bychain: 'bychain: CueMol has no "bychain" operator',
   bymolecule: 'bymolecule: CueMol has no "bymolecule" operator',
@@ -235,7 +242,6 @@ const UNSUPPORTED_PROPS: Readonly<Record<string, string>> = {
   z: 'z: CueMol cannot select on coordinates',
   flag: 'flag: CueMol has no atom flags',
   f: 'flag: CueMol has no atom flags',
-  rep: 'rep: CueMol has no per-atom representation flags',
   color: 'color: CueMol cannot select on colour',
   pepseq: 'pepseq: CueMol has no sequence selection',
   ps: 'pepseq: CueMol has no sequence selection',
@@ -335,6 +341,10 @@ class Parser {
       this.take()
       return { kind: 'byres', operand: this.parseByres() }
     }
+    if (w !== null && isByobject(w)) {
+      this.take()
+      return { kind: 'byobject', operand: this.parseByres() }
+    }
     // `bycalpha X`: the CA atoms of the residues X touches.
     if (w === 'bycalpha' || w === 'bca.') {
       const t = this.take()
@@ -433,7 +443,7 @@ class Parser {
     if (!t || t.kind !== 'word') return false
     const k = t.text.toLowerCase()
     if (!/^[a-z_][\w.+-]*$/i.test(t.text) || k.includes('/')) return false
-    if (isAnd(k) || isOr(k) || isNot(k) || isByres(k) || bondOp(k) !== null || proxOp(k) !== null || twoSetOp(k) !== null) return false
+    if (isAnd(k) || isOr(k) || isNot(k) || isByres(k) || isByobject(k) || k === 'rep' || bondOp(k) !== null || proxOp(k) !== null || twoSetOp(k) !== null) return false
     if (k === 'of' || k === '-' || k === '&!' || k === 'bycalpha' || k === 'model' || k === 'm.') return false
     const canon = canonicalKeyword(k)
     return !(MACRO_KEYWORDS.has(canon) || PROP_KEYWORDS[canon] !== undefined || COMPARE_KEYWORDS[canon] !== undefined
@@ -485,6 +495,10 @@ class Parser {
       this.take()
       return { kind: 'byres', operand: this.parseNot() }
     }
+    if (w !== null && isByobject(w)) {
+      this.take()
+      return { kind: 'byobject', operand: this.parseNot() }
+    }
     // `!` written against the next word (`remove !resi 63+56`): the rest of
     // the word is the operand.
     if (w !== null && w.length > 1 && w.startsWith('!') && w !== '!=') {
@@ -529,6 +543,16 @@ class Parser {
     }
     const propReason = UNSUPPORTED_PROPS[key]
     if (propReason !== undefined) throw new SelParseError(propReason, t.pos)
+
+    // `rep sticks+lines`: what the molecule shows, which the emitter asks the console for.
+    if (key === 'rep') {
+      this.take()
+      const valTok = this.peek()
+      if (!valTok || valTok.kind !== 'word') throw new SelParseError('rep needs a representation', t.pos)
+      this.take()
+      const reps = valTok.text.toLowerCase().split('+').filter((r) => r !== '')
+      return { kind: 'rep', reps, pos: valTok.pos }
+    }
 
     // `b<20`: keyword, operator and value in one word.
     const oneWord = /^([a-z_]+)(<=|>=|!=|==|<|>|=)(.+)$/.exec(key)

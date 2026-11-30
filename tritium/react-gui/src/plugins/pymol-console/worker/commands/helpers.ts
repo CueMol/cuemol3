@@ -18,6 +18,7 @@ import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/li
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
 import { selectionNames, selectionScope, translateSelection } from '../sel/translate'
+import { SelParseError } from '../sel/parse'
 import { scopedSelection, scopedSelectionNames } from './scopedSelections'
 import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
@@ -291,17 +292,23 @@ export function moleculeSelections(
     if (s) return s.has(obj.uid) ? `(${s.get(obj.uid)})` : 'none'
     return n === typed ? undefined : n
   }
+  // What only the molecule can answer: `byobject` and `rep`.
+  const contextFor = (obj: SceneObjectEntry) => ({
+    matches: (expr: string) => (getSelHitCount(ctx, { sceneId, molId: obj.uid, selStr: expr }).count ?? 0) > 0,
+    rep: (reps: readonly string[]) => shownAs(ctx, sceneId, obj.uid, reps),
+  })
   const items: MoleculeSelection[] = []
   for (const obj of targets) {
     // The distance operators reach the other molecules (`lig` a separate
     // object in `polymer within 5 of lig`), as PyMOL's whole-scene ones do.
     const others = mols.filter((m) => m.uid !== obj.uid).map((m) => ({
+      ...contextFor(m),
       name: m.name,
       names: resolverFor(m),
       // An expression that does not compile counts as matching: C++ reports it.
       matches: (expr: string) => (getSelHitCount(ctx, { sceneId, molId: m.uid, selStr: expr }).count ?? 1) > 0,
     }))
-    const translated = translateSelection(raw, resolverFor(obj), others)
+    const translated = translateSelection(raw, resolverFor(obj), others, contextFor(obj))
     if (!translated.ok) return translated
     items.push({ obj, selStr: translated.expr })
   }
@@ -310,6 +317,41 @@ export function moleculeSelections(
 
 /** Prefix marking a renderer this console owns. */
 export const OWNED = 'pym:'
+
+/** The console representations each of PyMOL's `rep` names stands for. */
+const REP_RENDERERS: Readonly<Record<string, readonly string[]>> = {
+  lines: ['lines'],
+  nonbonded: ['lines'],
+  sticks: ['sticks'],
+  spheres: ['spheres'],
+  nb_spheres: ['spheres'],
+  cartoon: ['cartoon', 'nucltube', 'nucl'],
+  ribbon: ['ribbon'],
+  surface: ['surface'],
+  dots: ['dots'],
+}
+
+/**
+ * PyMOL's `rep X`: the atoms a molecule shows as X, which is what the
+ * console's renderer for X draws (`readShown`); none when it has no such
+ * renderer or it is hidden. A representation the console does not keep per
+ * atom (labels, mesh) is refused.
+ */
+function shownAs(ctx: WorkerContext, sceneId: number, objId: number, reps: readonly string[]): string {
+  const rends = renderersOf(ctx, sceneId, objId)
+  const parts: string[] = []
+  for (const r of reps) {
+    const owned = REP_RENDERERS[r]
+    if (owned === undefined) throw new SelParseError(`rep ${r}: not available here`, 0)
+    for (const name of owned) {
+      const rend = rends.find((x) => x.name === `${OWNED}${name}`)
+      if (!rend || rend.visible === false) continue
+      const shown = readShown(ctx, sceneId, rend.id, rend.name)?.trim() || '*'
+      if (shown !== 'none') parts.push(`(${shown})`)
+    }
+  }
+  return parts.length === 0 ? 'none' : parts.join(' or ')
+}
 
 /**
  * The renderer property holding the atoms a console renderer draws. The

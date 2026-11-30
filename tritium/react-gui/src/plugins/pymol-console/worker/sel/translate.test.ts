@@ -114,6 +114,24 @@ describe('what cannot be carried across', () => {
   })
 })
 
+describe('what only the molecule can answer', () => {
+  it('reads rep from what the molecule shows and byobject from whether it has the atoms', () => {
+    const here = {
+      rep: (reps: readonly string[]) => (reps.includes('sticks') ? '(resi 10:20)' : 'none'),
+      matches: (expr: string) => expr.includes('23'),
+    }
+    const t = (expr: string) => {
+      const r = translateSelection(expr, undefined, undefined, here)
+      return r.ok ? r.expr : r.error
+    }
+    expect(t('rep sticks+lines and name CA')).toBe('((resi 10:20)) and (name CA)')
+    expect(t('bo. i. 23 and n. CA')).toBe('all')
+    expect(t('bo. i. 99')).toBe('none')
+    // Without the molecule there is nothing to read them from.
+    expect(tr('rep sticks')).toMatch(/rep: not available here/)
+  })
+})
+
 describe('what passes through', () => {
   it('keeps a bare name as a name', () => {
     expect(tr('1crn')).toBe('1crn')

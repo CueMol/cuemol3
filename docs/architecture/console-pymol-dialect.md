@@ -126,6 +126,7 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 | 演算子 | `and` `&` `or` `\|` `+` `not` `!` `-` `byres` `br.` `around` `a.` `expand` `x.` `extend` `xt.` `neighbor` `nbr.` `bound_to` `bto.`、1 語の `&!` | そのまま。`&!` は `and not`、語に付いた `!` (`!resi 63`) は `not`。`neighbor X` -> `(X) neighbor 1`、`bound_to X` -> `(X) or ((X) neighbor 1)`、`X extend n` -> `(X) extend n` (CueMol の `SelOpNode::chkBondNode`: 結合をたどる。neighbor は X を含まず、extend は含む)。距離の演算子の後の `and` / `or` は、PyMOL と同じくその結果を左辺に続ける (`active around 3.5 and resn FMT`)。並べた名前は和 (`nucleotide sidechains`) |
 | 2 集合 | `s1 within D of s2` / `near_to` / `beyond` | `(s1) and ((s2) expand D)` / `(s1) and ((s2) around D)` / `(s1) and not ((s2) expand D)`。距離の基準 (s2、`around` / `expand` の左辺) は他の分子の原子も含む: 分子ごとに `(s2) around D ["分子名"]` を `or` で足す (`polymer within 5 of lig` で lig が別 object でも効く)。基準が原子を持たない分子の項は足さない (項ごとに C++ の selection cache の entry が 1 つ要るため) |
 | 名前 | object 名、named selection 名、`%name` | 下記 |
+| 分子が答えるもの | `rep sticks+lines`、`byobject X` / `bo. X` | 翻訳する分子ごとに解く (`MoleculeContext`)。`rep X` は console の `pym:X` の表示範囲 (`readShown`。cartoon は `pym:nucltube` / `pym:nucl` も、`nonbonded` は `pym:lines`) の `or`。renderer が無いか非表示なら `none`。labels / mesh など原子ごとに持たない表現は断る。`byobject X` は X がその分子の原子に当たれば `all`、当たらなければ `none` |
 
 行末のコメント (空白の後の `#` から行末まで) は読まない (`select nz, resn lys and name NZ # amines`)。
 
@@ -157,10 +158,10 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 **断る語** (caret 行で位置を示すエラー。黙って違う原子を選ぶより断る):
 
-- 演算子: `in` `like` `first` `last` `byobject` `bysegi` `bychain` `bymolecule` `gap` (`bycalpha X` は
+- 演算子: `in` `like` `first` `last` `bysegi` `bychain` `bymolecule` `gap` (`bycalpha X` は
   `(byres (X)) and (name CA)` に書く)
 - 性質: `segi` / `s.` `x` `y` `z` `flag` / `f`
-  `rep` `color` `rank` `partial_charge` `formal_charge`
+  `color` `rank` `partial_charge` `formal_charge`
 - マクロ: `donors` `acceptors` `visible` `enabled` `bonded` `masked` `protected`
   `center` `origin`
 - 左辺の無い `within`、距離の無い `around`、`of` の無い `within`
@@ -344,8 +345,11 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   小数 2 桁で表示する。label はマウスの計測と同じ label set (`helpers/atomintr`) に入る。centroid の計測は
   1 分子の中だけ (分子をまたぐと断る)。
 - `distance` の `cutoff` / `mode`: `mode` 無し・`4` で cutoff 無しは重心。cutoff だけ、`mode=0` / `3`
-  (既定 4.0 A)、`mode=2` (極性、既定 3.6 A) は `analyzeInteractions` で原子の組ごとの label
-  (最大 100、分子をまたいでも可)。`mode=1` / `5`-`8` は断る。`angle` / `dihedral` の `mode` は warn して無視。
+  (cutoff が無ければ距離の上限なし。PyMOL も全組を測る)、`mode=2` (極性、既定 3.6 A) は `analyzeInteractions`
+  で原子の組ごとの label (最大 100、分子をまたいでも可)。`mode=1` / `5`-`8` は断る。`angle` / `dihedral` の
+  `mode` は warn して無視。
+- selection が原子に 1 つも当たらない計測は、PyMOL と同じく何も測らずに続ける (warn。PyMOL は空の計測 object を
+  作る)。
 - 名前の無い `distance sel1, sel2`: PyMOL と同じく、最初の引数が `(` で始まるか空白か `/` を含めば selection と
   読み、残りを 1 つずつずらす (`shiftUnnamedDistance`、PyMOL の querying.py `distance`)。
 

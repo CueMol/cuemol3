@@ -42,7 +42,8 @@ describe('distance mode', () => {
     ['4', '', { kind: 'centroid' }],
     // A cutoff alone, or an all-pairs mode, lists contacts.
     ['', '3.2', { kind: 'contacts', maxDist: 3.2, hbondOnly: false }],
-    ['0', '', { kind: 'contacts', maxDist: 4.0, hbondOnly: false }],
+    // All pairs without a cutoff, however far apart (PyMOL measured 19.8 A).
+    ['0', '', { kind: 'contacts', maxDist: Infinity, hbondOnly: false }],
     ['2', '', { kind: 'contacts', maxDist: 3.6, hbondOnly: true }],
   ])('mode %s cutoff %s', (mode, cutoff, expected) => {
     expect(contactMode(mode, cutoff)).toEqual(expected)
