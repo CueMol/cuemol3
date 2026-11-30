@@ -463,6 +463,14 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   `dash_color` -> 計測 renderer (`atomintr`) の `width` / `color`、`ray_opaque_background 0` -> `png` を透明背景で。
   CueMol の固定の動作と同じ値 (`depth_cue 1`、`fog 1`、`ray_trace_fog 1`、`ray_shadow 0`) は黙って受け、逆の値は
   理由付きで skip。
+- `cartoon_side_chain_helper` (`helpers.ts`): on の object では、`pym:sticks` / `pym:lines` が cartoon の残基の
+  主鎖を描かない (側鎖だけが cartoon から出る)。renderer の `sel` を `(表示する原子) and not ((C) and not
+  (bysidech (C)))` (C は `pym:cartoon` の `sel`) で書く。CueMol の `bysidech` は CA と PRO の N を側鎖に含むので、
+  側鎖は cartoon の CA から出る。`sel` の文字列は書いたまま残るので、読むとき (`readShown`) はこの形を外して
+  show / hide が組み立てた「表示する原子」に戻し、書くとき (`writeShown`) に付け直す。cartoon を show / hide /
+  as で変えたとき、設定を変えたときは、その object の sticks / lines を書き直す (`refreshSideChainHelper`)。
+  値は scene ごとの global と object ごとのもので、session の間だけ (他の表現ごとの設定と同じ)。核酸 (`pym:nucl`)
+  には効かない。
 - `set_bond name, value, sel1, sel2`: stick / line の設定だけ。CueMol は結合ごとに値を持たないので、sel1 の
   原子を含む object 全体に設定する (`all` なら scene の既定)。狭い selection なら warn。
 
@@ -512,6 +520,8 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 - `parser/parse.test.ts`、`runtime/runCommand.test.ts` (両 dialect 共用のパーサと runtime)
 - `plugins/pymol-console/worker/commands/editCommands.test.ts`: `create` / `extract` の op の順と selection、
   複数 object の selection は object ごとに同名の object を作る、`symexp` のコピーの名前と移動
+- `plugins/pymol-console/worker/commands/sideChainHelper.test.ts`: `cartoon_side_chain_helper` の `sel` の書き方と
+  読み戻し、cartoon の変更への追随
 - `plugins/pymol-console/worker/commands/modelStates.test.ts`: `split_states` の読み直し、model ごとの複製、
   chain の削除と名前の戻し
 - `plugins/pymol-console/worker/callForm.test.ts`: dotted なコマンドの呼び出しの形
