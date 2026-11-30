@@ -30,7 +30,7 @@ import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { OWNED, isAllSelection, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible } from './helpers'
+import { OWNED, SURFACE_BASE, isAllSelection, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible, shownProp, writeShown } from './helpers'
 import type { MoleculeSelection } from './helpers'
 import { removeConsoleLabels, setConsoleLabelsVisible } from './labelCommands'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
@@ -163,10 +163,6 @@ function readProp(
   return entry === undefined ? null : String(entry.value)
 }
 
-/** Write a renderer's selection expression (`set_renderer_selection`). */
-async function writeSelection(ctx: WorkerContext, cc: CmdContext, rendId: number, selStr: string): Promise<boolean> {
-  return (await runOp(ctx, cc, 'set_renderer_selection', { rendId, selection: selStr })).ok
-}
 
 /** The console's renderer of this type on this object, if it made one. */
 function ownedRenderer(
@@ -196,15 +192,17 @@ async function createOwned(
   if (!options.ok || !options.rendererTypes.includes(rendererType)) {
     return { ok: false, error: `Error: "${obj.name}" cannot show ${rep}` }
   }
+  const name = `${OWNED}${rep}`
+  const surface = shownProp(name) === 'showsel'
   const created = await runOp(ctx, cc, 'create_renderer', {
     objId: obj.uid,
     rendererType,
-    name: `${OWNED}${rep}`,
-    selection: selStr,
+    name,
+    selection: surface ? SURFACE_BASE : selStr,
     centerView: false,
   })
   const rendId = created.ok ? (created.data as { rendererId?: number } | undefined)?.rendererId : undefined
-  if (rendId === undefined) {
+  if (rendId === undefined || (surface && !(await writeShown(ctx, cc, rendId, name, selStr)))) {
     return { ok: false, error: `Error: could not create ${rep} on "${obj.name}"` }
   }
   const style = REP_STYLES[rep]
@@ -291,12 +289,12 @@ function readReps(raw: string): { ok: true; req: RepRequest } | { ok: false; err
   return { ok: true, req }
 }
 
-/** Hide a console renderer and empty its selection, so a later show starts afresh. */
-async function hideOwned(ctx: WorkerContext, cc: CmdContext, rendId: number): Promise<void> {
+/** Hide a console renderer and empty what it draws, so a later show starts afresh. */
+async function hideOwned(ctx: WorkerContext, cc: CmdContext, rend: SceneTreeNode): Promise<void> {
   // Emptied as well as hidden: `show rep, sel` unions with what the renderer
   // already draws, and without this the atoms hidden here would come back.
-  await writeSelection(ctx, cc, rendId, 'none')
-  await setVisible(ctx, cc, rendId, 'renderer', false)
+  await writeShown(ctx, cc, rend.id, rend.name, 'none')
+  await setVisible(ctx, cc, rend.id, 'renderer', false)
 }
 
 /** Apply one representation of a show / hide / as to one molecule. */
@@ -440,14 +438,14 @@ async function updateOwned(
   // A hide only narrows what is drawn, so it never leaves the scope.
   const selStr = name === 'hide' ? item.selStr : scoped(item.selStr, scope)
   if (name === 'hide' && whole) {
-    await hideOwned(ctx, cc, existing.id)
+    await hideOwned(ctx, cc, existing)
     return { ok: true }
   }
   // It is there: combine with what it already draws, which is what makes
   // show additive and hide subtractive the way PyMOL's flags are.
   // An empty selection is one never set (the renderer a load makes), which
   // draws everything.
-  const current = readProp(ctx, cc.sceneId, existing.id, 'sel')?.trim() || '*'
+  const current = readProp(ctx, cc.sceneId, existing.id, shownProp(existing.name))?.trim() || '*'
   // show / hide wrap what is drawn; simplified, so that repeating them does
   // not nest the expression deeper each time
   const next =
@@ -458,7 +456,7 @@ async function updateOwned(
           name === 'show' ? `(${current}) or (${selStr})` : `(${current}) and not (${selStr})`,
           cc.sceneId,
         )
-  if (!(await writeSelection(ctx, cc, existing.id, next))) {
+  if (!(await writeShown(ctx, cc, existing.id, existing.name, next))) {
     return { ok: false, error: `Error: could not change ${rep} on "${obj.name}"` }
   }
   await setVisible(ctx, cc, existing.id, 'renderer', true)
@@ -541,7 +539,7 @@ function repCommand(name: 'show' | 'hide' | 'as', alias?: string): PymCommand {
           for (const other of renderersOf(ctx, cc.sceneId, item.obj.uid)) {
             const otherRep = other.name.slice(OWNED.length)
             if (!other.name.startsWith(OWNED) || kept.includes(otherRep) || otherRep === 'labels' || otherRep === '') continue
-            if (whole) await hideOwned(ctx, cc, other.id)
+            if (whole) await hideOwned(ctx, cc, other)
             else await updateOwned(ctx, cc, 'hide', item, other, otherRep, false)
           }
         }

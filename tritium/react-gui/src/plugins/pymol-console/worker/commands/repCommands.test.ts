@@ -180,6 +180,16 @@ describe('show / hide on the console-owned renderer', () => {
     expect(opArgs('set_visible')).toContainEqual({ nodeId: 20, nodeType: 'renderer', visible: false })
   })
 
+  it('hides part of a surface by what it shows, keeping the atoms it is built from', async () => {
+    // PyMOL computes the surface over the molecule and hides patches of it;
+    // narrowing `sel` would rebuild the shape from the atoms left.
+    sceneWith([{ id: 20, name: 'pym:surface' }])
+    services.getGenericProps.mockReturnValue({ ok: true, entries: [{ key: 'showsel', value: '', type: 'object<MolSelection>' }] })
+    await command('hide').run(ctx, { representation: 'surface', selection: 'chain B' }, cc)
+    expect(writtenSelection()).toBeUndefined()
+    expect(opArgs('set_node_prop')).toEqual([{ nodeType: 'renderer', nodeId: 20, prop: 'showsel', value: '(*) and not (chain B)' }])
+  })
+
   it('with no argument, hide empties and hides every console renderer', async () => {
     sceneWith([{ id: 20, name: 'pym:sticks' }, { id: 21, name: 'pym:cartoon' }])
     // PyMOL's `hide` alone: everything, everywhere.
