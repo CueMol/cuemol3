@@ -1,0 +1,33 @@
+// -*-Mode: C++;-*-
+//
+//  Per-atom colour table held as a molecule's own coloring
+//
+
+#ifndef PER_ATOM_COLORING_QIF_INCLUDED
+#define PER_ATOM_COLORING_QIF_INCLUDED
+
+#include <modules/molstr/ColoringScheme.qif>
+#include <modules/molstr/MolCoord.qif>
+#include <modules/molstr/MolSelection.qif>
+
+runtime_class PerAtomColoring extends ColoringScheme
+{
+  client_hdr "PerAtomColoring.hpp";
+  client_name importers::PerAtomColoring;
+
+  scriptable;
+  cloneable;
+  smartptr;
+
+  // Carbon colour of an atom without an entry
+  property object<AbstractColor$> col_C => m_colC;
+  default col_C = gfx::SolidColor::createRGB(0.5, 0.5, 0.5);
+
+  void initFrom(object<MolCoord$> pMol);
+  void copyFrom(object<MolCoord$> pMol, object<PerAtomColoring$> pSrc);
+  void paint(object<MolCoord$> pMol, object<MolSelection$> pSel, object<AbstractColor$> pCol);
+  void paintBy(object<MolCoord$> pMol, object<MolSelection$> pSel, string what, real min, real max, string colors, boolean perChain);
+  integer getEntryCount(object<MolCoord$> pMol);
+};
+
+#endif

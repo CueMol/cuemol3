@@ -70,6 +70,8 @@ vi.mock('@renderer/worker/server/services/scene/listSceneObjects', () => ({
   listSceneObjects: (...a: unknown[]) => services.listSceneObjects(...a),
 }))
 
+vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({ getSceneOrNull: () => ({ getObject: () => ({}) }) }))
+vi.mock('@renderer/worker/server/services/coloring/colorTargets', () => ({ getObjectColoringClassName: () => 'PaintColoring' }))
 import { FILE_COMMANDS, parseFetchCode } from './fileCommands'
 import type { CmdContext } from './types'
 
@@ -200,6 +202,8 @@ describe('the renderer a load creates', () => {
     const renamed = opArgs('rename_node').map((a) => [a.nodeId, a.name])
     // pym:nucl keeps its name: it is cartoon's companion, not a representation.
     expect(renamed).toEqual([[11, 'pym:cartoon'], [13, 'pym:sticks'], [14, 'pym:spheres'], [15, 'pym:lines']])
+    // Each shows the atoms' own colours from the start, pym:nucl included.
+    expect(opArgs('add_paint').map((a) => [a.nodeId, a.color])).toEqual([[11, '$molcol'], [12, '$molcol'], [13, '$molcol'], [14, '$molcol'], [15, '$molcol']])
   })
 })
 

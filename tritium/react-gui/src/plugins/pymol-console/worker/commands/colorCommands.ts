@@ -7,21 +7,17 @@
  * does not know as a named colour, so `color <name>, sel` finds it without
  * anything else changing.
  *
- * `spectrum` maps onto the gradient colourings CueMol has, which colour a
- * whole renderer: `BfacColoring` (B-factor or occupancy: two colours, or a
- * multi-colour gradient for a palette of three or more) and `RainbowColoring`
- * (a hue sweep along the residue numbers). PyMOL colours only the selected
- * atoms; what does not map is refused by name rather than approximated with
- * something that would look different.
+ * `spectrum` colours the selected atoms by B-factor, occupancy, atom order or
+ * residue order, over a palette (`set_atom_colors_by`): the atoms' own
+ * colours, which every representation shows (repCommands.ts `showMolColour`).
  */
 
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isAllSelection, isDefaulted, molecules, runOp, toNumber } from './helpers'
-import { OWNED, renderersOf } from './helpers'
+import { isDefaulted, moleculeSelections, runOp, toNumber } from './helpers'
+import type { MoleculeSelection } from './helpers'
 import { PYMOL_COLORS, toCueMolColor } from './pymolColors'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { forgetPaints, recordPaint } from './paintHistory'
 
 /** The scene-local style set `set_color` writes into. */
 const PYM_STYLE_SET = 'pym'
@@ -84,13 +80,17 @@ const setColor: PymCommand = {
   },
 }
 
-/** How a `spectrum` request is carried out on one renderer. */
-type SpectrumPlan =
-  | { kind: 'bfac'; mode: 'bfac' | 'occ'; low: string; high: string }
-  /** Three colours or more, evenly spaced over the range (`BfacColoring.multi_grad`). */
-  | { kind: 'bfacGrad'; mode: 'bfac' | 'occ'; colors: string[] }
-  /** `perChain` restarts the hues in every chain (`util.chainbow`). */
-  | { kind: 'rainbow'; startHue: number; endHue: number; perChain?: boolean }
+/**
+ * How a `spectrum` request is carried out: the colours, low to high, spread
+ * over the value (`set_atom_colors_by`). `count` is the atom order, `resi`
+ * the residue order (each from the start of the selection, or of each chain
+ * with `perChain`).
+ */
+export interface SpectrumPlan {
+  by: 'b' | 'q' | 'count' | 'resi'
+  colors: string[]
+  perChain?: boolean
+}
 
 /** PyMOL's named multi-colour palettes (`viewing.py` `palette_colors_dict`). */
 const PALETTE_COLORS: Readonly<Record<string, string>> = {
@@ -109,49 +109,29 @@ const PALETTE_COLORS: Readonly<Record<string, string>> = {
 /**
  * What `spectrum <expression>, <palette>` becomes here, or why it cannot.
  *
- * - `b` / `q` with a two-colour palette (`blue_red`, `green_white`, ...):
- *   `BfacColoring`, low to high.
- * - `b` / `q` with three colours or more (`blue_white_red`, `rainbow`, or the
- *   colours themselves): `BfacColoring`'s multi-colour gradient, the colours
- *   evenly spaced from the minimum to the maximum and interpolated in RGB in
- *   between, as PyMOL's `spectrumany` does.
- * - `count` / `resi` with `rainbow` / `rainbow_rev`: `RainbowColoring` over
- *   residue numbers (PyMOL's `count` steps per atom; here it is per residue,
- *   as with `byres=1`).
- *
- * Everything else is refused (a palette over residue numbers other than the
- * rainbow, a colour PyMOL does not name, partial charges).
+ * The palette is a name (`blue_red`, `rainbow`) or the colours themselves,
+ * space separated (`blue red`), as PyMOL's spectrum takes either; the colours
+ * are spread evenly over the value and interpolated in RGB in between, as
+ * PyMOL's `spectrumany` does. Partial charges are refused (CueMol keeps none).
  */
 export function planSpectrum(expression: string, palette: string): SpectrumPlan | { error: string } {
   const expr = expression.trim().toLowerCase()
   const pal = palette.trim().toLowerCase()
-
-  if (expr === 'b' || expr === 'q') {
-    // A palette name (`blue_red`, `rainbow`) or the colours themselves, space
-    // separated (`blue red`), as PyMOL's spectrum takes either.
-    const named = pal.includes(' ') ? pal : (PALETTE_COLORS[pal] ?? pal.replace(/_/g, ' '))
-    const parts = named.split(/\s+/).filter((p) => p !== '')
-    const colors = parts.map((p) => (PYMOL_COLORS[p] === undefined ? null : toCueMolColor(p)))
-    if (parts.length < 2 || colors.some((c) => c === null)) {
-      return {
-        error:
-          `Error: spectrum ${expr}: palette "${palette}" cannot be drawn here; ` +
-          'give two colours or more PyMOL names, or a palette such as blue_red or rainbow',
-      }
-    }
-    const mode = expr === 'b' ? 'bfac' : 'occ'
-    if (colors.length === 2) return { kind: 'bfac', mode, low: colors[0] as string, high: colors[1] as string }
-    return { kind: 'bfacGrad', mode, colors: colors as string[] }
-  }
-  if (expr === 'count' || expr === 'resi') {
-    if (pal === 'rainbow') return { kind: 'rainbow', startHue: 240, endHue: 0 }
-    if (pal === 'rainbow_rev') return { kind: 'rainbow', startHue: 0, endHue: 240 }
-    return {
-      error: `Error: spectrum ${expr}: palette "${palette}" cannot be drawn here; use rainbow or rainbow_rev`,
-    }
-  }
   if (expr === 'pc') return { error: 'Error: spectrum pc: CueMol keeps no partial charges' }
-  return { error: `Error: unknown spectrum expression "${expression}" (one of b, q, count, resi)` }
+  if (expr !== 'b' && expr !== 'q' && expr !== 'count' && expr !== 'resi') {
+    return { error: `Error: unknown spectrum expression "${expression}" (one of b, q, count, resi)` }
+  }
+  const named = pal.includes(' ') ? pal : (PALETTE_COLORS[pal] ?? pal.replace(/_/g, ' '))
+  const parts = named.split(/\s+/).filter((p) => p !== '')
+  const colors = parts.map((p) => (PYMOL_COLORS[p] === undefined ? null : toCueMolColor(p)))
+  if (parts.length < 2 || colors.some((c) => c === null)) {
+    return {
+      error:
+        `Error: spectrum ${expr}: palette "${palette}" cannot be drawn here; ` +
+        'give two colours or more PyMOL names, or a palette such as blue_red or rainbow',
+    }
+  }
+  return { by: expr, colors: colors as string[] }
 }
 
 /**
@@ -182,65 +162,6 @@ function valueRange(ctx: WorkerContext, sceneId: number, objIds: number[], mode:
   return min <= max ? { min: f32(min), max: f32(max) } : null
 }
 
-/**
- * The gradient nodes of a multi-colour plan: the colours evenly spaced from
- * `min` to `max` (PyMOL's `spectrumany`), as `set_multigrad_nodes` takes them.
- */
-export function spectrumNodes(colors: readonly string[], min: number, max: number): string {
-  const n = colors.length
-  return colors.map((c, i) => `${min + ((max - min) * i) / (n - 1)} ${c}`).join('; ')
-}
-
-/**
- * Put `plan` on one molecule's own colouring (`set_renderer_coloring` on the
- * object, then `set_coloring_prop` per property), which its renderers read
- * through `$molcol` (`colourOwnedRenderers`).
- */
-async function applySpectrum(
-  ctx: WorkerContext,
-  cc: CmdContext,
-  molId: number,
-  plan: SpectrumPlan,
-  range: { min: number | null; max: number | null },
-): Promise<boolean> {
-  const mode = plan.kind === 'rainbow' ? 'paint-type-rainbow' : 'paint-type-bfac'
-  const target = { nodeId: molId, nodeType: 'object' }
-  if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode, styleName: null })).ok) return false
-  if (plan.kind === 'bfacGrad') {
-    // `run` has filled in the range (the given one, or the atoms' own).
-    if (!(await runOp(ctx, cc, 'set_coloring_prop', { ...target, prop: 'mode', value: plan.mode })).ok) return false
-    const lo = range.min ?? 0
-    const hi = range.max ?? 0
-    if (!(hi > lo)) {
-      // One value everywhere: PyMOL colours it all with the first colour.
-      for (const prop of ['lowcol', 'highcol']) {
-        if (!(await runOp(ctx, cc, 'set_coloring_prop', { ...target, prop, value: plan.colors[0] })).ok) return false
-      }
-      return true
-    }
-    const nodes = spectrumNodes(plan.colors, lo, hi)
-    return (await runOp(ctx, cc, 'set_multigrad_nodes', { rendId: molId, nodes, nodeType: 'object', gradient: 'coloring' })).ok
-  }
-  const props: [string, string | number][] = []
-  if (plan.kind === 'rainbow') {
-    props.push(['incr_mode', 'resid'], ['mode', plan.perChain ? 'chain' : 'mol'], ['start_hue', plan.startHue], ['end_hue', plan.endHue])
-  } else {
-    props.push(['mode', plan.mode], ['lowcol', plan.low], ['highcol', plan.high])
-    if (range.min !== null || range.max !== null) {
-      // An explicit range fixes the ends; otherwise the molecule's own range.
-      props.push(['auto', 'none'])
-      if (range.min !== null) props.push(['lowpar', range.min])
-      if (range.max !== null) props.push(['highpar', range.max])
-    } else {
-      props.push(['auto', 'mol'])
-    }
-  }
-  for (const [prop, value] of props) {
-    if (!(await runOp(ctx, cc, 'set_coloring_prop', { ...target, prop, value: String(value) })).ok) return false
-  }
-  return true
-}
-
 const spectrum: PymCommand = {
   name: 'spectrum',
   params: [
@@ -268,93 +189,60 @@ const spectrum: PymCommand = {
       if (v === null) return { ok: false, error: `Error: ${key} must be a number` }
       range[key === 'minimum' ? 'min' : 'max'] = v
     }
-    if (plan.kind === 'rainbow' && (range.min !== null || range.max !== null)) {
+    if ((plan.by === 'count' || plan.by === 'resi') && (range.min !== null || range.max !== null)) {
       cc.warn('spectrum: minimum / maximum apply to b and q only here')
     }
-    if (!isDefaulted(args.byres, '0')) cc.warn('spectrum: byres is ignored (colouring is per renderer)')
+    if (!isDefaulted(args.byres, '0')) cc.warn('spectrum: byres is ignored')
 
-    if (plan.kind === 'bfacGrad' && (range.min === null || range.max === null)) {
-      // The gradient's nodes are absolute values: the range of every molecule
-      // coloured, together, where not given (PyMOL's own range).
-      const objs = isAllSelection(args.selection) ? molecules(ctx, cc.sceneId) : molecules(ctx, cc.sceneId, args.selection.trim())
-      const own = valueRange(ctx, cc.sceneId, objs.map((o) => o.uid), plan.mode)
-      if (own === null && objs.length > 0) return { ok: false, error: 'Error: spectrum: the atoms have no values to spread the colours over' }
+    const sels = moleculeSelections(ctx, cc.sceneId, args.selection)
+    if (!sels.ok) return sels
+    if ((plan.by === 'b' || plan.by === 'q') && (range.min === null || range.max === null)) {
+      // The range of every molecule coloured, together, where not given (PyMOL's own range).
+      const own = valueRange(ctx, cc.sceneId, sels.items.map((i) => i.obj.uid), plan.by === 'b' ? 'bfac' : 'occ')
       if (own) {
         range.min ??= own.min
         range.max ??= own.max
       }
     }
-
-    return colourOwnedRenderers(ctx, cc, args.selection, (molId) =>
-      applySpectrum(ctx, cc, molId, plan, range))
+    return colourBy(ctx, cc, sels.items, plan, range)
   },
 }
 
-/** The paint colour that takes each atom's colour from its molecule's own colouring (`gfx::MolColorRef`). */
-const MOLCOL = '$molcol'
-
 /**
- * Colour the molecules `selection` names (one object by name, or every
- * molecule) with `colourMol`, a colouring of the molecule itself, and have
- * the console's renderers show it: each is a paint colouring of one entry,
- * `* -> $molcol`. A later `color` paints over part of it (add_paint puts its
- * entry first) and leaves the rest as it is, as in PyMOL, where a renderer's
- * own rainbow would have been replaced whole. A selection expression cannot
- * narrow a whole-molecule colouring, so it is refused with that reason
- * rather than quietly colouring more than was asked for.
+ * Colour the atoms of each molecule selection by `plan` (`set_atom_colors_by`),
+ * the atoms' own colours every representation shows.
  */
-async function colourOwnedRenderers(
+async function colourBy(
   ctx: WorkerContext,
   cc: CmdContext,
-  selection: string,
-  colourMol: (molId: number) => Promise<boolean>,
+  items: readonly MoleculeSelection[],
+  plan: SpectrumPlan,
+  range: { min: number | null; max: number | null },
 ): Promise<CmdOutcome> {
-  const all = molecules(ctx, cc.sceneId)
-  if (all.length === 0) return { ok: false, error: 'Error: no molecule in the scene' }
-  let targets = all
-  if (!isAllSelection(selection)) {
-    targets = molecules(ctx, cc.sceneId, selection.trim())
-    if (targets.length === 0) {
-      return {
-        ok: false,
-        error: 'Error: spectrum colours whole representations; give an object name or all, not a selection',
-      }
-    }
+  for (const { obj, selStr } of items) {
+    const res = await runOp(ctx, cc, 'set_atom_colors_by', {
+      objId: obj.uid,
+      selection: selStr,
+      by: plan.by,
+      colors: plan.colors.join(','),
+      minimum: range.min,
+      maximum: range.max,
+      perChain: plan.perChain ?? false,
+    })
+    if (!res.ok) return { ok: false, error: `Error: could not colour "${obj.name}"` }
   }
-  let coloured = 0
-  for (const obj of targets) {
-    if (!(await colourMol(obj.uid))) return { ok: false, error: `Error: could not colour "${obj.name}"` }
-    for (const rend of renderersOf(ctx, cc.sceneId, obj.uid)) {
-      if (!rend.name.startsWith(OWNED)) continue
-      if (await showMolColour(ctx, cc, rend.id)) coloured += 1
-    }
-    // The molecule's colouring was replaced as a whole, so the earlier
-    // `color` calls no longer describe it (paintHistory.ts); what a
-    // representation shown later starts from is the molecule's colouring.
-    forgetPaints(cc.sceneId, obj.uid)
-    recordPaint(cc.sceneId, obj.uid, { selection: '*', colour: MOLCOL })
-  }
-  if (coloured === 0) return { ok: false, error: 'Error: nothing to colour -- show a representation first' }
   return { ok: true }
 }
 
-/** Make one renderer show its molecule's colouring: a paint colouring of `* -> $molcol` alone. */
-async function showMolColour(ctx: WorkerContext, cc: CmdContext, rendId: number): Promise<boolean> {
-  const target = { nodeId: rendId, nodeType: 'renderer' }
-  // A renderer with no colouring (labels, measurements) fails here and is left as it is.
-  if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint', styleName: null })).ok) return false
-  await runOp(ctx, cc, 'clear_paint', target)
-  return (await runOp(ctx, cc, 'add_paint', { ...target, selection: '*', color: MOLCOL })).ok
-}
-
 /**
- * Rainbow colouring by residue, blue to red, over the console's renderers
- * of the objects `selection` names: `util.rainbow`, and per chain
- * `util.chainbow` (RainbowColoring `mode=chain`).
+ * Rainbow colouring by residue, blue to red: `util.rainbow`, and per chain
+ * `util.chainbow`.
  */
-export function rainbowColour(ctx: WorkerContext, cc: CmdContext, selection: string, perChain: boolean): Promise<CmdOutcome> {
-  return colourOwnedRenderers(ctx, cc, selection, (molId) =>
-    applySpectrum(ctx, cc, molId, { kind: 'rainbow', startHue: 240, endHue: 0, perChain }, { min: null, max: null }))
+export async function rainbowColour(ctx: WorkerContext, cc: CmdContext, selection: string, perChain: boolean): Promise<CmdOutcome> {
+  const sels = moleculeSelections(ctx, cc.sceneId, selection)
+  if (!sels.ok) return sels
+  const plan = planSpectrum('resi', 'rainbow') as SpectrumPlan
+  return colourBy(ctx, cc, sels.items, { ...plan, perChain }, { min: null, max: null })
 }
 
 export const COLOR_COMMANDS: PymCommand[] = [setColor, spectrum]

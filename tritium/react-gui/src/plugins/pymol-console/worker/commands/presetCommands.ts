@@ -14,22 +14,20 @@
  *   ligand_sites the polymer as a ribbon, the residues around the ligands as
  *                lines, the ligands as sticks, and the polar contacts
  *
- * The rainbow colours whole representations here (`spectrum`), so it goes
- * first and the ligands are coloured over it.
+ * The rainbow (`spectrum`) goes first and the ligands are coloured over it.
  */
 
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import type { CmdOutcome, CmdContext, PymCommand } from './types'
-import { isAllSelection, resolveObjects } from './helpers'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 /** PyMOL's ligand selection, as this console reads it. */
 const LIG = 'organic'
 
 /** The lines of a preset, for a selection `s`. */
-function presetLines(name: 'pretty' | 'publication' | 'ligand_sites', s: string, rainbow: boolean): string[] {
+function presetLines(name: 'pretty' | 'publication' | 'ligand_sites', s: string): string[] {
   const sel = `(${s})`
   if (name === 'ligand_sites') {
     return [
@@ -46,7 +44,7 @@ function presetLines(name: 'pretty' | 'publication' | 'ligand_sites', s: string,
     `hide everything, ${sel}`,
     `show cartoon, ${sel}`,
     `show sticks, ${LIG} and ${sel}`,
-    ...(rainbow ? [`spectrum count, rainbow, ${s}`] : []),
+    `spectrum count, rainbow, ${sel}`,
     `util.cbc ${LIG} and ${sel}`,
     `util.cnc ${LIG} and ${sel}`,
     `set cartoon_highlight_color, ${name === 'publication' ? 'grey50' : '-1'}`,
@@ -72,12 +70,8 @@ function presetCommand(name: 'pretty' | 'publication' | 'ligand_sites'): PymComm
     mutates: true,
     summary: `PyMOL's ${name} preset, made of this console's show / colour / set commands.`,
     completions: [{ source: 'selections', description: 'selection', suffix: '' }],
-    run(ctx: WorkerContext, args, cc) {
-      const s = args.selection.trim() || 'all'
-      // The rainbow colours whole objects here, so only for all or one object.
-      const whole = isAllSelection(s) || resolveObjects(ctx, cc.sceneId, s).length > 0
-      if (!whole && name !== 'ligand_sites') cc.warn(`preset.${name}: the rainbow needs an object or all; left out for "${s}"`)
-      return runLines(cc, presetLines(name, s, whole))
+    run(_ctx: WorkerContext, args, cc) {
+      return runLines(cc, presetLines(name, args.selection.trim() || 'all'))
     },
   }
 }

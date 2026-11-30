@@ -16,7 +16,6 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, moleculeSelections, molecules, resolveObjects, runOp } from './helpers'
 import type { MoleculeSelection } from './helpers'
-import { paintsOf, recordPaint } from './paintHistory'
 
 /** The molecules a selection matches at least one atom of. */
 function hitMolecules(ctx: WorkerContext, sceneId: number, selection: string): MoleculeSelection[] | CmdOutcome {
@@ -64,9 +63,6 @@ async function copyAtoms(
   })
   const copy = molecules(ctx, cc.sceneId).find((m) => !before.has(m.uid))
   if (!pasted.ok || !copy) return { ok: false, error: `Error: ${cmd}: could not make "${name}"` }
-
-  // The atoms keep their colours, for representations shown on the copy later.
-  for (const e of paintsOf(cc.sceneId, obj.uid)) recordPaint(cc.sceneId, copy.uid, e)
 
   const renamed = await runOp(ctx, cc, 'rename_node', { nodeId: copy.uid, nodeType: 'object', name })
   if (!renamed.ok) return { ok: false, error: `Error: ${cmd}: could not name the new object "${name}"` }

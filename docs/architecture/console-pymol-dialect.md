@@ -36,8 +36,7 @@ runtime (1 submit = 1 txn、Stop、script、log)、引数パーサ、補完、he
   transparency -> alpha、`[r, g, b]` -> `#rrggbb`)。`unset` の `reset_prop` には、記録が別の session でも
   同じ node を指すよう、名前で書いた path (`catalog/refs.ts` の `recordedPropPath`) を渡す。
 - 対応: `show` / `hide` / `as` -> `create_renderer` + `set_renderer_styles`、`set_renderer_selection`、
-  `set_visible`。`color` -> renderer ごとの `add_paint` と、元の selection に戻す `set_mol_selection`。
-  `spectrum` -> 分子 (object) への `set_renderer_coloring` + `set_coloring_prop`、renderer への `clear_paint` + `add_paint` (`$molcol`)。`set_color` -> `define_color`
+  `set_visible`。`color` -> `set_atom_colors`、`spectrum` -> `set_atom_colors_by` (どちらも dialect 専用の op、下の「原子の色」)。`set_color` -> `define_color`
   (style set `pym`)。`set` / `bg_color` -> `set_node_prop`、`unset` -> `reset_prop`。`select` ->
   `set_mol_selection` + `define_selection` (scene の最初の書き込める style set、無ければ `default`)。
   `label` -> `set_atom_labels`。`enable` / `disable` -> `set_visible`。`delete` / `set_name` ->
@@ -267,18 +266,30 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 - `group name, members`: CueMol は object をまとめないので、何もせず warn して続ける。
 - `show` / `hide` / `as` は分子が 1 つも無ければ何もしない (PyMOL と同じくエラーにしない)。
 - `preset.pretty` / `preset.publication` / `preset.ligand_sites` (`presetCommands.ts`): PyMOL の `preset.py` と同じ
-  show / 色 / set の並びを、この console のコマンド行の script として実行する (`cc.runScript`)。rainbow は表現
-  全体に塗るので先に塗り、リガンドの色を上に塗る。rainbow は object か `all` のときだけ。`ligand_sites` は
+  show / 色 / set の並びを、この console のコマンド行の script として実行する (`cc.runScript`)。rainbow を
+  先に塗り、リガンドの色を上に塗る。`ligand_sites` は
   ribbon・リガンドの周りの残基の lines・リガンドの sticks・極性の接触だけの簡略版。
+- **原子の色** (`PerAtomColoring`、C++ `importers`): PyMOL の色は原子のもので、どの表現も同じ色を描く。ここでは
+  分子 (MolCoord) の `coloring` を原子ごとの色の表 `PerAtomColoring` にし、`pym:` renderer はどれも
+  `* -> $molcol` だけの paint coloring にする (`$molcol` は `gfx::MolColorRef`、原子の色を分子の coloring から読む)。
+  - `load` / `fetch` の直後に、分子の今の色から表を作って切り替え、preset の renderer (`pym:nucl` も) を
+    `* -> $molcol` にする (`adoptPresetRenderers`)。CueMol3 既定の分子の coloring (二次構造の paint) からは炭素と
+    P だけを写し、他の原子は表に入れない。表に無い原子は元素の色 (`CPKColoring` の既定)、炭素は表の `col_C`
+    で描くので、見た目は CueMol3 の既定のまま (元素色は今まで renderer の `DefaultCPKColoring` が付けていた)。
+    RainbowColoring などからは全原子を写す (`start` / `end` で囲んで読む)。console が作る `pym:` renderer も
+    作った時点で表を持たない分子なら作り (`ensureAtomColours`、GUI で開いた分子)、`* -> $molcol` にする。
+  - 書き込みは op `set_atom_colors` (object、selection、色。色が null なら表を作るだけ) と `set_atom_colors_by`
+    (`b` / `q` / `resi` (残基の順) / `count` (原子の順) を色の列に RGB 補間で写す。`minimum` / `maximum`、
+    `perChain`)。どちらも `expose: { tool: false, console: false }` で、dialect の `runOp` からだけ呼ぶ。今の表
+    (または今の色) から新しい表を作って書き、分子の `coloring` property に置き換えるので、undo と再描画は
+    property の変更として起き、元の表は変わらない。
+  - 表はメモリ上は原子 id で引き、保存 (`writeTo2`) では原子を名前で書く (chain・残基番号・原子名・altloc。
+    全原子が同じ色の残基は連続する残基の範囲にまとめる)。QDF は読み直すと原子 id を振り直すため。読んだ表は
+    最初に使うときに分子の原子へ解決する。`create` / `extract` の複製は QDF を通るので色も付いていく。
 - `color color, selection`: 色は PyMOL の色名表 (`layer1/Color.cpp` 由来。PyMOL が再定義した CSS 名も
-  PyMOL の値を優先、`greyNN` は計算、表に無い名前は `ColCompiler` に渡す)。対象の分子の `pym:` renderer に
-  paint を足す (`add_paint`。paint coloring でなければ切り替える)。`add_paint` は分子の選択を書き換えて
-  そこから範囲を読むので、終われば元の選択に戻す。PyMOL の色は原子のものなので、`color` は分子ごとの
-  paint の記録 (`paintHistory.ts`、worker の session 内) にも足し、後で console が作る `pym:` renderer に
-  同じ順で `add_paint` する (`color red, lig` の後の `show sticks, lig` が赤い)。`pym:` renderer がまだ無くても
-  成功する。分子全体 (`*`) の paint はそれまでの記録を置き換える。`create` / `extract` の複製は元の記録を
-  引き継ぎ、`spectrum` は塗った分子の記録を `* -> $molcol` の 1 つに置き換える。一致する原子が無い分子は塗らない (PyMOL と同じくエラーに
-  しない)。renderer があって paint が 1 つも通らなければエラー。
+  PyMOL の値を優先、`greyNN` は計算、表に無い名前は `ColCompiler` に渡す)。分子ごとに selection の原子の色を
+  書く (`set_atom_colors`)。表現がまだ無くても後で出す表現が同じ色になる (`color red, lig` の後の
+  `show sticks, lig` が赤い)。一致する原子が無い分子は塗らない (PyMOL と同じくエラーにしない)。
   selection が object 名でなく renderer の名前 (計測の `hbond_a`、isomesh の `mesh1`、glob 可) なら、その
   renderer の `color` を設定する (PyMOL では計測や mesh も object で、色はその object のもの)。
 
@@ -325,27 +336,18 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 - `set_color name, [r, g, b]` (PyMOL と同じ `legacy` mode なので `set_color dblue= [0, 0, 1]` も読む): scene local の style set `pym` (無ければ作る) に色を定義する。0..1 か
   0..255 (どれかが 1 を超えたら)、`#rrggbb` / `0xrrggbb`。以後 `color name, sel` で使える。
-- `spectrum expr [, palette, selection, minimum, maximum]`: 分子自身の coloring (MolCoord の `coloring`) を置き換え、
-  その分子の `pym:` renderer を `* -> $molcol` だけの paint coloring にする (`$molcol` は `gfx::MolColorRef`、各原子の色を
-  分子の coloring から読む)。後の `color` は paint の先頭に入り (`add_paint`)、塗った原子だけが変わって残りは
-  spectrum のまま (PyMOL と同じ。renderer の coloring を RainbowColoring にすると、後の `color` が paint coloring に
-  切り替えて丸ごと消えていた: `util.rainbow` の後の `color skyblue, ligands`、`preset.publication`)。分子の coloring は
-  1 つなので、同じ分子に 2 度 spectrum をかけると後のものになる。
-  `b` / `q` は `BfacColoring`。2 色の palette (`blue_red` や `blue red`) は 2 色の ramp (`minimum` / `maximum` で範囲を
-  固定、無ければ分子ごとの auto)。3 色以上 (`blue_white_red`、PyMOL の名前付き palette `rainbow` などは `viewing.py` の
-  `palette_colors_dict` の色) は多色のグラデーション: PyMOL の `spectrumany` と同じく色を `minimum`〜`maximum`
-  (無ければ塗る分子全部の原子の値の min〜max、float32 の精度に丸める) に等間隔に並べ、`set_multigrad_nodes ...
-  gradient=coloring` で書く ([bfac-multigradient](bfac-multigradient.md))。値が 1 つしか無ければ最初の色で塗る。
-  `count` / `resi` は `rainbow` / `rainbow_rev` で `RainbowColoring` (残基番号単位)。`pc` は断る。
-  selection は object 名か `all` だけ (分子の coloring は分子全体のものなので式は断る)。それまでの `color` は
-  消え、その分子の `color` の記録を消す。
+- `spectrum expr [, palette, selection, minimum, maximum]`: selection の原子の色を値で塗る (`set_atom_colors_by`)。
+  palette は名前 (`blue_red`、PyMOL の名前付き palette `rainbow` などは `viewing.py` の `palette_colors_dict` の色)
+  か色の並び (`blue red`) で、PyMOL の `spectrumany` と同じく色を範囲に等間隔に並べて RGB で補間する。`b` / `q`
+  の範囲は `minimum` / `maximum`、無ければ塗る分子全部の原子の値の min〜max (float32 の精度に丸める)。`count`
+  は selection の中の原子の順、`resi` は残基の順。`pc` は断る。selection の外の原子と、後の `color` で塗った
+  原子以外はそのまま (PyMOL と同じ)。
 - `color atomic, sel`: 元素ごとに PyMOL の元素の色で塗る (`ATOMIC_COLORS`、C・N・O・S・H・P と主な金属・
   ハロゲン。元素ごとに 1 つの paint)。`color` の本体は `paintSelection` で、下の `util.*` も使う。
 - `util.cbag` / `cbac` / `cbam` / `cbay` / `cbas` / `cbaw` / `cbab` / `cbao` / `cbap` / `cbak`、`util.cnc`、`util.cbc`
   (`utilCommands.ts`): PyMOL の `util.py` と同じ `color` の組み合わせ。`cba*` は炭素以外を `atomic`、炭素をそれぞれの
   色、`cnc` は炭素以外だけ `atomic`、`cbc` は chain ごとに PyMOL の色の周期 (`_color_cycle`) で塗る。
-- `util.rainbow` / `util.chainbow`: `spectrum count, rainbow` と同じく分子の RainbowColoring (`chainbow` は `mode=chain` で
-  chain ごとに青から赤)。`util.color_objs`: object ごとに `_color_cycle` の色。`util.performance` は受け付けて
+- `util.rainbow` / `util.chainbow`: `rainbow` palette を残基の順で (`chainbow` は chain ごとに青から赤)。`util.color_objs`: object ごとに `_color_cycle` の色。`util.performance` は受け付けて
   何もしない (warn)。
 - `bg_color color`。
 
@@ -415,18 +417,19 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   | `bg_rgb` | scene `bgcolor` |
   | `orthoscopic` | view `perspective` (反転) |
   | `stick_radius` | `pym:sticks` の `bondw` と `sphr` |
-  | `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` / `pym:surface` の `alpha` (= 1 - transparency) |
+  | `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
   | `line_width` | `pym:lines` の `width` |
   | `solvent_radius` | `pym:surface` の `proberad` |
   | `label_size` / `label_color` | `pym:labels` の `font_size` (正の値だけ) / `color` |
   | `label_font_id` | `pym:labels` の `font_name` / `font_weight` / `font_style` (5-8 sans、9-10 と 15-16 serif、11-14 mono、bold / oblique) |
   | `valence` | `pym:sticks` の `valbond_mode` (`type1` / `off`。lines は既定で多重結合を描く) |
+  | `cartoon_color` / `stick_color` / `sphere_color` / `surface_color` / `line_color` | `pym:cartoon` (と `pym:nucl`) / `pym:sticks` / `pym:spheres` / `pym:surface` / `pym:lines` の paint の先頭に `* -> 色`。`-1` / `default` / `unset` で `* -> $molcol` だけに戻す |
   | `cartoon_highlight_color` | `pym:cartoon` の `helix_backcol` / `sheet_sidecol` と `helix_usebackcol` / `sheet_usesidecol` (-1 で切る) |
-  | `cartoon_discrete_colors` | `pym:cartoon` の `smoothcolor` (反転) |
+  | `cartoon_discrete_colors` | `pym:cartoon` (と `pym:nucl`) の `smoothcolor` (反転) |
   | `cartoon_tube_radius` | `pym:nucl` の `section.width` (核酸の backbone の tube) |
   | `surface_type` | `pym:surface` の `drawmode` (0 fill / 1 point / 2 line) |
 
-- 表現ごとの設定 (表の下 7 行) は object を指定すればその object の `pym:<rep>` に、指定しなければ全ての
+- 表現ごとの設定 (表の `bg_rgb` / `orthoscopic` 以外) は object を指定すればその object の `pym:<rep>` に、指定しなければ全ての
   `pym:<rep>` に書き、さらに scene ごとに覚えて後から作る `pym:<rep>` にも当てる (PyMOL のスクリプトは
   設定を先に書くため)。覚えた値は session の間だけで、ファイルに残るのは renderer の property。
   `sphere_scale` (CPK に全体の scale が無い) は対象外。値の変換が要るものは `RepSetting.write` で書く。
@@ -475,7 +478,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 - 複数分子にまたがる selection は先頭の分子だけ (上記「複数分子の規則」)。全体を収める fit は C++ に無い。
 - `state` / `animate` など CueMol に対応の無い引数は受け取って warn するだけ。
 - PyMOL の `volume` / `isodot`、`cealign` / `usalign`、picking・編集モードに依存するコマンド、MD trajectory の
-  `mplay`、`spectrum` の部分着色、暗黙コンテキスト (直前の selection 名の省略) は無い。
+  `mplay`、暗黙コンテキスト (直前の selection 名の省略) は無い。
 - Python (`/` で始まる行、`.py` / `.pym`) は動かない。
 - PyMOL にあって CueMol に無いコマンド・設定・表現は、warn して skip する (§1「PyMOL にあって CueMol に無いもの」)。
 - 候補と見込みは [残りの候補](../plans/260928-pymconsole-remaining-plan.md)。

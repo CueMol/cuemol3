@@ -3,6 +3,7 @@
 
 #include "PSEFileReader.qif"
 #include "AtomPropColoring.qif"
+#include "PerAtomColoring.qif"
 #include "MmcifMolReader.qif"
 #include "SDFMolReader.qif"
 #include "MOL2MolReader.qif"
@@ -15,6 +16,7 @@ module importers
 
   PSEFileReader;
   AtomPropColoring;
+  PerAtomColoring;
   MmcifMolReader;
   SDFMolReader;
   MOL2MolReader;

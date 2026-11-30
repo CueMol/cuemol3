@@ -23,6 +23,7 @@ import { FILE_OPS } from './ops/fileOps'
 import { MEASURE_OPS } from './ops/measureOps'
 import { PROP_OPS } from './ops/propOps'
 import { RENDERER_OPS } from './ops/rendererOps'
+import { ATOM_COLOR_OPS } from './ops/atomColorOps'
 import { SCENE_OPS } from './ops/sceneOps'
 import { SELECTION_OPS } from './ops/selectionOps'
 import { VIEW_OPS } from './ops/viewOps'
@@ -52,6 +53,7 @@ const CORE_OPS: readonly AnyOp[] = [
   ...SCENE_OPS,
   ...SELECTION_OPS,
   ...RENDERER_OPS,
+  ...ATOM_COLOR_OPS,
   ...PROP_OPS,
   ...FILE_OPS,
   ...ANALYSIS_OPS,

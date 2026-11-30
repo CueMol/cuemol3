@@ -30,14 +30,16 @@ import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { OWNED, SURFACE_BASE, isAllSelection, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible, shownProp, writeShown } from './helpers'
+import { OWNED, SURFACE_BASE, isAllSelection, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible, showMolColour, shownProp, writeShown } from './helpers'
 import type { MoleculeSelection } from './helpers'
 import { removeConsoleLabels, setConsoleLabelsVisible } from './labelCommands'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
 import { toCueMolColor } from './pymolColors'
 import { applyRememberedSettings } from './repSettings'
-import { paintsOf, recordPaint } from './paintHistory'
-import type { PaintEntry } from './paintHistory'
+import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import { getObjectColoringClassName } from '@renderer/worker/server/services/coloring/colorTargets'
+import { PER_ATOM_COLORING } from '@renderer/worker/server/catalog/ops/atomColorOps'
+import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord'
 import { applySceneLook } from './sceneSettings'
 
 
@@ -109,7 +111,7 @@ const UNSUPPORTED_REPS: Readonly<Record<string, string>> = {
  * default. The colouring style is the one the default list carries.
  */
 const REP_STYLES: Readonly<Record<string, string>> = {
-  sticks: 'StickBallStick,DefaultCPKColoring',
+  sticks: 'StickBallStick',
 }
 
 /** Renderer properties a representation is drawn with, beyond its type. */
@@ -214,10 +216,11 @@ async function createOwned(
     const set = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: rendId, prop, value })
     if (!set.ok) return set
   }
+  // The atoms' own colours, before the remembered settings (a `surface_color`
+  // set earlier adds its line to this paint).
+  await ensureAtomColours(ctx, cc, obj.uid)
+  await showMolColour(ctx, cc, rendId)
   await applyRememberedSettings(ctx, cc, rep, rendId)
-  // The colours given to the molecule before this representation was shown,
-  // and the scene's outline settings.
-  await addPaints(ctx, cc, rendId, paintsOf(cc.sceneId, obj.uid))
   await applySceneLook(ctx, cc, rendId, rendererType)
   return { ok: true }
 }
@@ -660,40 +663,30 @@ export async function paintSelection(
   const sels = moleculeSelections(ctx, cc.sceneId, selection)
   if (!sels.ok) return sels
 
-  let tried = 0
-  let painted = 0
   for (const { obj, selStr } of sels.items) {
     // Nothing matched here: nothing to colour, which is no error in PyMOL.
     const hits = getSelHitCount(ctx, { sceneId: cc.sceneId, molId: obj.uid, selStr }).count
     if (hits === null) return { ok: false, error: `Error: "${selection.trim()}" did not compile` }
     if (hits === 0) continue
-    const entries = paints.map((p) => ({ selection: p.sel(selStr), colour: p.colour }))
-    // Kept for the representations shown later: in PyMOL the colour is the
-    // atoms', so a line that colours before it shows is not an error.
-    for (const e of entries) recordPaint(cc.sceneId, obj.uid, e)
-    for (const rend of renderersOf(ctx, cc.sceneId, obj.uid)) {
-      if (!rend.name.startsWith(OWNED)) continue
-      tried += entries.length
-      painted += await addPaints(ctx, cc, rend.id, entries)
+    // The atoms' colour, which every representation (shown now or later) draws.
+    for (const p of paints) {
+      const res = await runOp(ctx, cc, 'set_atom_colors', { objId: obj.uid, selection: p.sel(selStr), color: p.colour })
+      if (!res.ok) return { ok: false, error: `Error: could not colour "${selection.trim()}"` }
     }
   }
-  if (tried > 0 && painted === 0) return { ok: false, error: `Error: could not colour "${selection.trim()}"` }
   return { ok: true }
 }
 
 /**
- * Paint a renderer (`add_paint`); how many paints took. The paint is the expression's own; the
- * molecule's selection (what the user had selected) is not touched, and
- * add_paint switches the renderer to paint colouring only when it is not
- * one already, so earlier colours stay.
+ * Give the molecule its per-atom colour table (`set_atom_colors` with no
+ * colour), made from its current colouring, unless it has one: a molecule
+ * the console did not load (GUI, another console) gets it here.
  */
-async function addPaints(ctx: WorkerContext, cc: CmdContext, rendId: number, entries: readonly PaintEntry[]): Promise<number> {
-  let ok = 0
-  for (const e of entries) {
-    const res = await runOp(ctx, cc, 'add_paint', { nodeId: rendId, nodeType: 'renderer', selection: e.selection, color: e.colour })
-    if (res.ok) ok += 1
-  }
-  return ok
+export async function ensureAtomColours(ctx: WorkerContext, cc: CmdContext, molId: number): Promise<void> {
+  const scene = getSceneOrNull(ctx, cc.sceneId)
+  const mol = scene?.getObject(molId) as unknown as MolCoord | null
+  if (!mol || getObjectColoringClassName(mol) === PER_ATOM_COLORING) return
+  await runOp(ctx, cc, 'set_atom_colors', { objId: molId, selection: '', color: null })
 }
 
 /**
@@ -721,6 +714,13 @@ export async function adoptPresetRenderers(ctx: WorkerContext, cc: CmdContext, o
     const rep = PRESET_MEMBER_REPS[rend.name.slice(OWNED.length)]
     if (!rend.name.startsWith(OWNED) || rep === undefined) continue
     await runOp(ctx, cc, 'rename_node', { nodeId: rend.id, nodeType: 'renderer', name: `${OWNED}${rep}` })
+  }
+  // The atoms' own colours from the start, looking as CueMol's default does
+  // (PerAtomColoring keeps the element colours), so a `color` or a
+  // representation shown later needs no switch.
+  await ensureAtomColours(ctx, cc, mol.uid)
+  for (const rend of renderersOf(ctx, cc.sceneId, mol.uid)) {
+    if (rend.name.startsWith(OWNED)) await showMolColour(ctx, cc, rend.id)
   }
 }
 
