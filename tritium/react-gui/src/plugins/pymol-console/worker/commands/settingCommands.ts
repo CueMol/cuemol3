@@ -21,10 +21,24 @@ import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHi
 import type { GenericPropEntry, PropTargetType } from '@renderer/worker/shared/genericProps'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isAllSelection, isDefaulted, moleculeSelections, resolveObjects, resolveOneObject, resolveRenderers, runOp, toBoolean, toNumber } from './helpers'
+import {
+  isAllSelection,
+  isDefaulted,
+  moleculeSelections,
+  molecules,
+  refreshSideChainHelper,
+  resolveObjects,
+  resolveOneObject,
+  resolveRenderers,
+  runOp,
+  setSideChainHelper,
+  sideChainHelperOn,
+  toBoolean,
+  toNumber,
+} from './helpers'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
-import { REP_SETTINGS, getRepSetting, resetProp, setRepSetting, unsetRepSetting } from './repSettings'
+import { REP_SETTINGS, getRepSetting, onOff, resetProp, setRepSetting, unsetRepSetting } from './repSettings'
 import { isPymolSetting, pymolSettingName } from '../pymolNames'
 import { SCENE_SETTINGS } from './sceneSettings'
 
@@ -142,6 +156,25 @@ function coerce(
   }
 }
 
+/** PyMOL's `cartoon_side_chain_helper` (helpers.ts `setSideChainHelper`). */
+const SIDE_CHAIN_HELPER = 'cartoon_side_chain_helper'
+
+/**
+ * `set` / `unset` of `cartoon_side_chain_helper` (value null) for the named
+ * objects or globally, writing their sticks and lines again.
+ */
+async function setSideChainHelperSetting(ctx: WorkerContext, cc: CmdContext, raw: string | null, objectName: string): Promise<CmdOutcome> {
+  const on = raw === null ? null : onOff(raw)
+  if (raw !== null && on === null) return { ok: false, error: `Error: "${raw}" is not a valid value for ${SIDE_CHAIN_HELPER}` }
+  const name = objectName.trim()
+  const objs = molecules(ctx, cc.sceneId, name)
+  if (name !== '' && objs.length === 0) return { ok: false, error: `Error: no object named "${name}"` }
+  if (name === '') setSideChainHelper(cc.sceneId, null, on)
+  else for (const obj of objs) setSideChainHelper(cc.sceneId, obj.uid, on)
+  for (const obj of objs) await refreshSideChainHelper(ctx, cc, obj.uid)
+  return { ok: true }
+}
+
 const set: PymCommand = {
   name: 'set',
   params: [
@@ -192,6 +225,7 @@ const set: PymCommand = {
         return last
       }
     }
+    if (args.name.trim() === SIDE_CHAIN_HELPER) return setSideChainHelperSetting(ctx, cc, args.value, args.selection)
     const sceneSetting = SCENE_SETTINGS[args.name.trim()]
     if (sceneSetting) {
       if (args.selection.trim() !== '') cc.warn(`set: ${args.name.trim()} applies to the whole scene; the object is ignored`)
@@ -244,6 +278,12 @@ const get: PymCommand = {
   ],
   run(ctx, args, cc) {
     if (!isDefaulted(args.state, '0')) cc.warn('get: state is ignored (not supported)')
+    if (args.name.trim() === SIDE_CHAIN_HELPER) {
+      const obj = molecules(ctx, cc.sceneId, args.selection.trim() || 'all')[0]
+      const on = obj ? sideChainHelperOn(cc.sceneId, obj.uid) : false
+      cc.print(` get: ${SIDE_CHAIN_HELPER} = ${on ? 'on' : 'off'}`)
+      return { ok: true }
+    }
     const repSetting = REP_SETTINGS[args.name.trim()]
     if (repSetting) return getRepSetting(ctx, cc, args.name.trim(), repSetting, args.selection)
     const alias = SETTING_ALIASES[args.name.trim()]
@@ -283,6 +323,7 @@ const unset: PymCommand = {
       args = { ...args, name: pymolSettingName(typedName) ?? typedName }
     }
     if (!isDefaulted(args.state, '0')) cc.warn('unset: state is ignored (not supported)')
+    if (args.name.trim() === SIDE_CHAIN_HELPER) return setSideChainHelperSetting(ctx, cc, null, args.selection)
     const repSetting = REP_SETTINGS[args.name.trim()]
     if (repSetting) return unsetRepSetting(ctx, cc, args.name.trim(), repSetting, args.selection)
     const alias = SETTING_ALIASES[args.name.trim()]

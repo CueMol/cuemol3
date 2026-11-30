@@ -59,7 +59,7 @@ export interface RepSetting {
  * on unless it is 0: some of these settings are floats in PyMOL
  * (`set valence, 0.1`).
  */
-function onOff(raw: string): boolean | null {
+export function onOff(raw: string): boolean | null {
   const v = raw.trim().toLowerCase()
   if (['on', 'true', 'yes'].includes(v)) return true
   if (['off', 'false', 'no'].includes(v)) return false

@@ -30,7 +30,7 @@ import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { OWNED, SURFACE_BASE, isAllSelection, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible, showMolColour, shownProp, writeShown } from './helpers'
+import { OWNED, SURFACE_BASE, isAllSelection, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, readShown, refreshSideChainHelper, runOp, setVisible, showMolColour, shownProp, sideChainHelperOn, writeShown } from './helpers'
 import type { MoleculeSelection } from './helpers'
 import { removeConsoleLabels, setConsoleLabelsVisible } from './labelCommands'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
@@ -147,20 +147,6 @@ const PRESET_MEMBER_REPS: Readonly<Record<string, string>> = {
   cpk: 'spheres',
   simple: 'lines',
 }
-
-/** Read one renderer property as a string. */
-function readProp(
-  ctx: WorkerContext,
-  sceneId: number,
-  rendId: number,
-  propName: string,
-): string | null {
-  const props = getGenericProps(ctx, { sceneId, nodeId: rendId, nodeType: 'renderer' })
-  if (!props.ok) return null
-  const entry = props.entries.find((e) => e.key === propName)
-  return entry === undefined ? null : String(entry.value)
-}
-
 
 /** The console's renderer of this type on this object, if it made one. */
 function ownedRenderer(
@@ -444,7 +430,7 @@ async function updateOwned(
   // show additive and hide subtractive the way PyMOL's flags are.
   // An empty selection is one never set (the renderer a load makes), which
   // draws everything.
-  const current = readProp(ctx, cc.sceneId, existing.id, shownProp(existing.name))?.trim() || '*'
+  const current = readShown(ctx, cc.sceneId, existing.id, existing.name)?.trim() || '*'
   // show / hide wrap what is drawn; simplified, so that repeating them does
   // not nest the expression deeper each time
   const next =
@@ -550,6 +536,8 @@ function repCommand(name: 'show' | 'hide' | 'as', alias?: string): PymCommand {
           const res = await applyRep(ctx, cc, how, item, rep, whole)
           if (!res.ok) return res
         }
+        // The sticks or the cartoon changed: what the helper leaves out follows.
+        if (sideChainHelperOn(cc.sceneId, item.obj.uid)) await refreshSideChainHelper(ctx, cc, item.obj.uid)
       }
 
       if (req.labels) {
