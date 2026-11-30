@@ -305,7 +305,6 @@ namespace {
   };
 
   const UnmappedSetting UNMAPPED_SETTINGS[] = {
-    {PSESC_label_outline_color, "label_outline_color", -1.0},
     {PSESC_cartoon_loop_radius, "cartoon_loop_radius", 0.2},
     {PSESC_sphere_scale, "sphere_scale", 1.0},
     {PSESC_surface_carve_cutoff, "surface_carve_cutoff", 0.0},
@@ -1224,6 +1223,12 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
       pLabels->setPropStr("font_name", fonts[k][0]);
       pLabels->setPropStr("font_weight", fonts[k][1]);
       pLabels->setPropStr("font_style", fonts[k][2]);
+    }
+    // label_outline_color: an outline 1 px wide, as PyMOL draws it (-1 is none)
+    unsigned int ocol = 0;
+    if (settingColor(PSESC_label_outline_color, ocol)) {
+      pLabels->setPropStr("outline_color", LString::format("#%06X", ocol & 0xFFFFFFu));
+      pLabels->setPropReal("outline_width", 1.0);
     }
     // label_position: angstroms, as screen pixels at the session's view
     // (a later zoom does not follow); z, towards the viewer, has no counterpart
