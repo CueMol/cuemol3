@@ -50,7 +50,7 @@ if (USE_PCH)
   target_precompile_headers(importers PRIVATE ${CMAKE_SOURCE_DIR}/src/common.h)
 endif()
 
-target_link_libraries(importers PRIVATE qlib gfx qsys molstr molvis surface symm)
+target_link_libraries(importers PRIVATE qlib gfx qsys molstr molvis surface symm xtal)
 
 MCWRAPGEN_SCR_WRAPPERS(importers)
 

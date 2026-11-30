@@ -119,6 +119,33 @@ PyMOL の 18 要素の view (`get_view` / `set_view`、PSE の `"view"` は同�
 (`viewMatrix.ts` `pymolToCam`、`PSEFileReader::procViewSettings`): 中心は origin から camera の xy のずれを引いた点、
 距離は camera の z、slab は front / back のどちらも切らない幅、zoom は `2 d tan(fov / 2)`、flag が正なら orthoscopic。
 
+## map と mesh / surface
+
+PyMOL の map (ObjectMap) はデータ、mesh (ObjectMesh、`isomesh`) と surface (ObjectSurface、`isosurface`) は
+map から作った等値面の表示で、CueMol の map の object と、その上の renderer の関係に当たる。PSE には map の
+格子の値そのものが入っているので、元のファイルが無くても読める。
+
+- map: 最初の state の値 (Field、最後の軸が最も速い並び) から `DensityMap` を作る。
+  - 結晶の map (CCP4 から読んだもの): 格子定数、空間群 (名前から)、格子の分割数 (div)、範囲の開始 (min)。
+    `map_trim` で切り取った一部の範囲も、開始の位置で表せる。
+  - 原点と格子の間隔を持つ map (`map_new`、静電ポテンシャル): 間隔 x 分割数の箱を cell (P1) とし、原点を
+    `setOrigin` で持たせる。この種類も PSE の結晶の欄にダミー (1 A、空間群無し) を持つので、原点と間隔が
+    あるかどうかで見分ける。
+  - PyMOL の map の disable は map の枠を隠すだけで、mesh は見えたまま。CueMol は object を隠すと renderer も
+    消えるので、map の object は常に表示にする。
+- mesh は `contour`、surface は `isosurf` の renderer を、元の map の上に mesh の名前で作る (PyM コンソールの
+  `isomesh` / `isosurface` と同じ)。色は object の色。
+  - レベル: PyMOL の level は map の値 (CCP4 の map は PyMOL が読み込み時に正規化しているので σ と同じ)。
+    renderer の `level` (map の値) に入れる。
+  - 範囲: PyMOL が描いた範囲 (extent の最小・最大) を、その中心と、最も長い辺の半分の立方体にする。
+  - carve: PSE は carve に使う原子を座標の一覧で持つ。座標が一致する原子を探し、その molecule と原子の名前の
+    selection を `bndry_molname` / `bndry_sel` に、carve の幅を `bndry_rng` に写す。PyMOL の carve の selection は
+    scene 全体で評価されるので、別の molecule の原子 (非表示の copy など) も入っていることがある。CueMol は 1 つの
+    molecule で carve するので、表示している molecule、mesh の範囲の中の原子が多い molecule の順に選ぶ。
+- 読む state は最初の 1 つ (他は警告)。gadget (colour ramp) は読まない。
+- 大きな map: PSE の値は pickle の list なので、読み込みは 1 点ずつ C++ の値になる (1760 万点の map で 10 秒
+  程度)。map を作る前にこの list を読むのは今までも同じで、増えるのは float の配列 1 つ分。
+
 ## その他
 
 - `disable` した object は PSE の object の `visible` で読み、非表示にする。disable された group (と、その中の
@@ -143,7 +170,7 @@ PSE importer は、読めなかったものを飛ばして読み込みを続け�
 (`PSEFileReader::getWarnings`、種類ごとに 1 行)。「エラー無しで開けた」が「全部読めた」と区別できるようにするため。
 
 - 対象:
-  - 読まない種類の object (map、mesh、CGO、alignment、gadget (colour ramp) など)
+  - 読まない種類の object (CGO、alignment、gadget (colour ramp) など)
   - 読めずに飛ばした object
   - 読まなかった state
   - ribbon で描いた cartoon の型 (一部だけの tube / loop、oval など)
@@ -164,6 +191,9 @@ PSE importer は、読めなかったものを飛ばして読み込みを続け�
 
 - `.pse` を開く `openSceneFile` は CueMol2 `.qsc` 互換のため CueMol3 の look (AO / AA、ribbon の幅) を入れない。
   pym-compare の PSE 列と PyM コンソール列の見た目の差のうち、陰影と ribbon の幅はこれによる。
-- PyMOL の分子の他の state、map / mesh / CGO object は PSE からは読まない。PyM コンソールは
+- PyMOL の視点の前後の clip (front / back) は写さない。CueMol の View は slab の奥の端で fog が 100% になるので、
+  手前の clip に合わせて slab を縮めると奥が背景に溶ける。手前の構造が視界を塞ぐ画像 (コーパスで 1 枚) は
+  そのまま。
+- PyMOL の分子の他の state、CGO object は PSE からは読まない。PyM コンソールは
   最初の model だけを読み、`multiplex=1` / `split_states` で model ごとの object にする
   ([console-pymol-dialect.md](console-pymol-dialect.md))。

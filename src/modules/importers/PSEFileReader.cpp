@@ -26,6 +26,9 @@
 #include <modules/molvis/TubeSection.hpp>
 #include <qsys/style/StyleMgr.hpp>
 #include <qsys/style/StyleSet.hpp>
+#include <modules/xtal/DensityMap.hpp>
+#include <modules/xtal/MapRenderer.hpp>
+#include <modules/symm/SymOpDB.hpp>
 
 #include <modules/molvis/PaintColoring.hpp>
 #include <gfx/MolColorRef.hpp>
@@ -37,6 +40,7 @@
 #include <cmath>
 #include <iterator>
 #include <set>
+#include <tuple>
 #include <vector>
 #include <memory>
 
@@ -353,11 +357,8 @@ namespace {
   const char *skippedObjectKind(int type)
   {
     switch (type) {
-    case ObjectMap: return "map objects not read";
-    case ObjectMesh: return "mesh objects not read";
     case ObjectCallback: return "callback objects not read";
     case ObjectCGO: return "CGO objects not read";
-    case ObjectSurface: return "surface objects not read";
     case ObjectGadget: return "gadget objects (colour ramps) not read";
     case ObjectCalculator: return "calculator objects not read";
     case ObjectSlice: return "slice objects not read";
@@ -601,6 +602,8 @@ void PSEFileReader::procNames(LVarList *pNames)
   MolCoordPtr pHost;
   std::vector<std::pair<LString, LVariant *>> meas;
   std::vector<std::pair<LString, LVarList *>> sels;
+  // meshes and surfaces, drawn once the maps they come from are read
+  std::vector<std::pair<LString, LVariant *>> mapSurfs;
   // Groups: whether each is shown, and the group each object is in, as a
   // disabled group hides what is in it
   std::map<LString, std::pair<bool, LString>> groups;
@@ -643,6 +646,12 @@ void PSEFileReader::procNames(LVarList *pNames)
           grouped.emplace_back(pMol, groupOf(pList));
         if (pHost.isnull() && visible != 0)
           pHost = pMol;
+      }
+      else if (extra_int == ObjectMap) {
+        parseObjectMap(pData, name, visible != 0);
+      }
+      else if (extra_int == ObjectMesh || extra_int == ObjectSurface) {
+        mapSurfs.emplace_back(name, pElem);
       }
       else if (extra_int == ObjectGroup) {
         groups[name] = std::make_pair(visible != 0, groupOf(pList));
@@ -694,6 +703,19 @@ void PSEFileReader::procNames(LVarList *pNames)
     catch (const std::exception &e) {
       LOG_DPRINTLN("PSEFileReader> object \"%s\" could not be read (%s); skipped", m.first.c_str(), e.what());
       noteSkipped("objects that could not be read", m.first);
+    }
+  }
+
+  for (const auto &ms : mapSurfs) {
+    LVarList *pList = ms.second->getListPtr();
+    m_curName = ms.first;
+    try {
+      parseObjectMapSurf(pList->getList(5), ms.first, pList->getInt(4) == ObjectMesh,
+                         pList->getInt(2) != 0 && !groupHidden(groupOf(pList)));
+    }
+    catch (const std::exception &e) {
+      LOG_DPRINTLN("PSEFileReader> object \"%s\" could not be read (%s); skipped", ms.first.c_str(), e.what());
+      noteSkipped("objects that could not be read", ms.first);
     }
   }
 
@@ -1394,4 +1416,180 @@ void PSEFileReader::procSelections(const std::vector<std::pair<LString, LVarList
     }
     pSM->setStrData("sel", name, expr, nScene, nSet);
   }
+}
+
+/// An ObjectMap state: [active, [[a, b, c], [alpha, beta, gamma]], space group]
+/// (the crystal, or None), origin, range, dim, grid (spacing), corner,
+/// extent min, extent max, map source, div (cell intervals), min, max
+/// (grid indices), fdim, field, ... The field is [dims, ..., [type, ndim,
+/// base size, size, dims, strides, values], points], the values with the
+/// last axis fastest.
+void PSEFileReader::parseObjectMap(LVarList *pData, const LString &name, bool bVisible)
+{
+  LVarList *pStates = pData->getList(2);
+  if (pStates->empty() || !pStates->at(0)->isList())
+    return;
+  if (pStates->size() > 1)
+    noteSkipped("objects with several states, of which one is read",
+                LString::format("%s (state 1 of %d)", name.c_str(), int(pStates->size())));
+  LVarList *pSt = pStates->getList(0);
+
+  LVarList *pFDim = pSt->getList(13);
+  const int na = pFDim->getInt(0), nb = pFDim->getInt(1), nc = pFDim->getInt(2);
+  LVarList *pVals = pSt->getList(14)->getList(2)->getList(6);
+  const size_t ntotal = size_t(na) * size_t(nb) * size_t(nc);
+  if (na <= 0 || nb <= 0 || nc <= 0 || pVals->size() != ntotal) {
+    noteSkipped("objects that could not be read", name);
+    return;
+  }
+  std::vector<float> vals(ntotal);
+  for (size_t i = 0; i < ntotal; ++i) {
+    const LVariant *pv = pVals->at(i);
+    vals[i] = float(pv->isReal() ? pv->getRealValue() : (pv->isInt() ? pv->getIntValue() : 0));
+  }
+
+  qlib::LScrSp<xtal::DensityMap> pMap(new xtal::DensityMap);
+  pMap->setName(name);
+  pMap->setDefaultPropFlag("name", false);
+  // the last axis (c) is the fastest: CueMol's columns, then rows, sections
+  pMap->setMapFloatArray(vals.data(), nc, nb, na, 2, 1, 0);
+
+  LVarList *pDiv = pSt->getList(10);
+  LVarList *pSym = pSt->at(1)->isList() ? pSt->getList(1) : NULL;
+  // A grid of its own has an origin and a spacing (its crystal, when there
+  // is one, is a 1 A placeholder with no space group)
+  const bool bGrid = pSt->at(2)->isList() && pSt->at(5)->isList();
+  if (!bGrid && pSym != NULL && pSym->size() >= 2 && pSym->at(0)->isList()) {
+    // a crystallographic map: the unit cell and space group, the grid's
+    // place in it in cell intervals
+    LVarList *pCell = pSym->getList(0)->getList(0);
+    LVarList *pAng = pSym->getList(0)->getList(1);
+    int nsg = 1;
+    if (pSym->at(1)->isString()) {
+      symm::SymOpDB *pDB = symm::SymOpDB::getInstance();
+      const int id = pDB->getSgIDByCName(pSym->getString(1));
+      if (id > 0) nsg = id;
+    }
+    LVarList *pMin = pSt->getList(11);
+    pMap->setMapParams(pMin->getInt(0), pMin->getInt(1), pMin->getInt(2),
+                       pDiv->getInt(0), pDiv->getInt(1), pDiv->getInt(2));
+    pMap->setXtalParams(pCell->getReal(0), pCell->getReal(1), pCell->getReal(2),
+                        pAng->getReal(0), pAng->getReal(1), pAng->getReal(2), nsg);
+    pMap->setDetectedMapType(xtal::DensityMap::MAPTYPE_XTAL);
+  }
+  else {
+    // a grid of its own (`map_new`, an electrostatic potential): its origin
+    // and spacing, in a box of a cell
+    LVarList *pOrig = pSt->getList(2);
+    LVarList *pGrid = pSt->getList(5);
+    pMap->setMapParams(0, 0, 0, pDiv->getInt(0), pDiv->getInt(1), pDiv->getInt(2));
+    pMap->setXtalParams(pDiv->getInt(0) * pGrid->getReal(0), pDiv->getInt(1) * pGrid->getReal(1),
+                        pDiv->getInt(2) * pGrid->getReal(2), 90.0, 90.0, 90.0, 1);
+    pMap->setOrigin(Vector4D(pOrig->getReal(0), pOrig->getReal(1), pOrig->getReal(2)));
+    pMap->setDetectedMapType(xtal::DensityMap::MAPTYPE_EM);
+  }
+  // PyMOL's map object draws only the box of its extent, and disabling it
+  // leaves its meshes shown; a hidden CueMol object hides its renderers too
+  (void)bVisible;
+  m_pClient->addObject(pMap);
+}
+
+/// An ObjectMesh / ObjectSurface state: [active, map name, map state,
+/// crystal, extent flag, extent min, extent max, range, level, radius,
+/// carve flag, carve buffer, carve atoms (x, y, z, ...), ...]
+void PSEFileReader::parseObjectMapSurf(LVarList *pData, const LString &name, bool bMesh, bool bVisible)
+{
+  LVarList *pHdr = pData->getList(0);
+  LVarList *pStates = pData->getList(2);
+  if (pStates->empty() || !pStates->at(0)->isList())
+    return;
+  LVarList *pSt = pStates->getList(0);
+
+  const LString mapName = pSt->getString(1);
+  qlib::LScrSp<xtal::DensityMap> pMap = m_pClient->getObjectByNameAs<xtal::DensityMap>(mapName);
+  if (pMap.isnull()) {
+    noteSkipped(LString(bMesh ? "mesh" : "surface") + " objects not drawn (their map was not read)", name);
+    return;
+  }
+
+  qsys::RendererPtr pRend = pMap->createRenderer(bMesh ? "contour" : "isosurf");
+  xtal::MapRenderer *pMR = dynamic_cast<xtal::MapRenderer *>(pRend.get());
+  if (pMR == NULL) {
+    noteSkipped("objects that could not be read", name);
+    return;
+  }
+  pRend->setName(name);
+  pRend->setDefaultPropFlag("name", false);
+  pRend->setPropStr("color", LString::format("#%06X", convColor(pHdr->getInt(2)) & 0xFFFFFFu));
+  // PyMOL's level is the map's own value (a CCP4 map PyMOL normalized is
+  // in sigma already)
+  pMR->setLevel(pSt->getReal(8));
+
+  // the box PyMOL drew: a cube around its middle, as large as its longest side
+  LVarList *pMin = pSt->getList(5);
+  LVarList *pMax = pSt->getList(6);
+  Vector4D vmin(pMin->getReal(0), pMin->getReal(1), pMin->getReal(2));
+  Vector4D vmax(pMax->getReal(0), pMax->getReal(1), pMax->getReal(2));
+  const Vector4D span = vmax - vmin;
+  pMR->setCenter((vmin + vmax).divide(2.0));
+  pMR->setExtent(qlib::max(span.x(), qlib::max(span.y(), span.z())) / 2.0);
+
+  // carve: the atoms PyMOL kept, by their positions, as a selection of the
+  // molecule that has them
+  const bool bCarve = pSt->at(10)->isInt() && pSt->getInt(10) != 0;
+  if (bCarve && pSt->at(12)->isList()) {
+    LVarList *pVtx = pSt->getList(12);
+    std::set<std::tuple<long, long, long>> keys;
+    auto key = [](double x, double y, double z) {
+      return std::make_tuple(std::lround(x * 100.0), std::lround(y * 100.0), std::lround(z * 100.0));
+    };
+    for (size_t i = 0; i + 2 < pVtx->size(); i += 3)
+      keys.insert(key(pVtx->getReal(i), pVtx->getReal(i + 1), pVtx->getReal(i + 2)));
+
+    // PyMOL's carve selection runs over the whole scene and may take atoms
+    // of other objects (the same residues of another molecule); CueMol
+    // carves against one molecule: a shown one before a hidden one, then the
+    // one with the most of them in the box
+    const double buf = qlib::max(0.0, pSt->getReal(11));
+    auto inBox = [&](const Vector4D &p) {
+      return p.x() >= vmin.x() - buf && p.x() <= vmax.x() + buf && p.y() >= vmin.y() - buf &&
+             p.y() <= vmax.y() + buf && p.z() >= vmin.z() - buf && p.z() <= vmax.z() + buf;
+    };
+    MolCoordPtr pBest;
+    std::set<int> best;
+    size_t bestIn = 0;
+    bool bestShown = false;
+    for (auto it = m_pClient->beginObj(); it != m_pClient->endObj(); ++it) {
+      MolCoordPtr pMol(it->second, qlib::no_throw_tag());
+      if (pMol.isnull()) continue;
+      std::set<int> ids;
+      size_t nIn = 0;
+      for (auto ai = pMol->beginAtom(); ai != pMol->endAtom(); ++ai) {
+        const Vector4D pos = ai->second->getPos();
+        if (keys.count(key(pos.x(), pos.y(), pos.z()))) {
+          ids.insert(ai->first);
+          if (inBox(pos)) ++nIn;
+        }
+      }
+      if (ids.empty()) continue;
+      const bool shown = pMol->isVisible();
+      if (pBest.isnull() || (shown && !bestShown) ||
+          (shown == bestShown && (nIn > bestIn || (nIn == bestIn && ids.size() > best.size())))) {
+        best = ids;
+        pBest = pMol;
+        bestIn = nIn;
+        bestShown = shown;
+      }
+    }
+    if (!pBest.isnull()) {
+      pMR->setBndryMolName(pBest->getName());
+      pMR->setBndrySel(molstr::SelectionPtr(new molstr::SelCommand(nameSel(pBest, best))));
+      if (buf > 0.0)
+        pMR->setBndryRng(buf);
+    }
+    else {
+      noteSkipped("carved regions drawn whole (the atoms were not found)", name);
+    }
+  }
+  pRend->setVisible(bVisible);
 }
