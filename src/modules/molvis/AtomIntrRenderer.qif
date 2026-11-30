@@ -105,6 +105,15 @@ runtime_class AtomIntrRenderer extends Renderer
   property string font_weight => m_strFontWgt;
   default font_weight = "normal";
 
+  /// colour of the value labels; while it keeps its default, the labels
+  /// take the line colour (`color`)
+  property object<AbstractColor$> labelcolor => m_pLabelColor;
+  default labelcolor = gfx::SolidColor::createRGB(1.0, 1.0, 0.0);
+
+  /// digits after the decimal point in the value labels
+  property integer digits => m_nDigits;
+  default digits = 2;
+
   /////////////////////////////////////
   
   /// add new distance/label for atoms

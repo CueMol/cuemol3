@@ -88,6 +88,15 @@ private:
   /// label's font weight (corresponds to the font-weight prop of CSS)
   LString m_strFontWgt;
 
+  /// Colour of the value labels, used once it is set (otherwise m_pcolor)
+  ColorPtr m_pLabelColor;
+
+  /// Digits after the decimal point in the value labels
+  int m_nDigits;
+
+  /// A value as its label text
+  LString formatValue(double val) const;
+
 private:
 
   /// Implementation data

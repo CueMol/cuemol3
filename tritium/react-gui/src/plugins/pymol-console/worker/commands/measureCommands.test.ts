@@ -60,6 +60,8 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({ makeSel: ()
 vi.mock('@renderer/worker/server/services/helpers/atomintr', () => ({
   measureAtomCount: (mode: string) => (mode === 'distance' ? 2 : mode === 'angle' ? 3 : 4),
 }))
+// The look a measurement gets afterwards is not what these tests are about.
+vi.mock('./sceneSettings', () => ({ applyDashLook: async () => {} }))
 
 import { MEASURE_COMMANDS } from './measureCommands'
 import type { CmdContext } from './types'

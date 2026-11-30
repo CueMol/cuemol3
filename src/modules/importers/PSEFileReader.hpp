@@ -121,6 +121,10 @@ namespace importers {
 
     void parseObjectMeas(qlib::LVarList *pData, molstr::MolCoordPtr pMol, const LString &name, bool bVisible);
 
+    /// The colour of label text: the session's label_color, else PyMOL's
+    /// "front" (black on a light background, white on a dark one)
+    unsigned int labelColor();
+
     void setupSettingList(qlib::LVarList *pSet);
     
   };

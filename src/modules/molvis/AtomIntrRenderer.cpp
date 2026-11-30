@@ -127,6 +127,7 @@ AtomIntrRenderer::AtomIntrRenderer()
 
   m_bShowLabel = false;
   m_bLabelOnTop = false;
+  m_nDigits = 2;
   m_nMode = AIR_FANCY;
   m_linew=0.3;
   //m_nEndType = END_SPHERE;
@@ -483,6 +484,12 @@ int AtomIntrRenderer::appendByVecs(const std::vector<Vector4D> &vecs)
   // return rval;
 }
 
+LString AtomIntrRenderer::formatValue(double val) const
+{
+  const int ndig = qlib::max(0, qlib::min(6, m_nDigits));
+  return LString::format("%.*f", ndig, val);
+}
+
 void AtomIntrRenderer::invalidateAllLabels()
 {
   m_pixCache.invalidateAll();
@@ -697,7 +704,7 @@ void AtomIntrRenderer::renderDistLabel(AtomIntrData &value, DisplayContext *pdl)
 
   if (m_bShowLabel) {
     Vector4D pos = (pos0+pos1).divide(2.0);
-    LString msg = LString::format("%.2f", (pos0-pos1).length());
+    LString msg = formatValue((pos0-pos1).length());
     if (value.nLabelCacheID<0)
       value.nLabelCacheID = m_pixCache.addString(pos, msg);
   }
@@ -736,7 +743,7 @@ void AtomIntrRenderer::renderAngleLabel(AtomIntrData &value, DisplayContext *pdl
     labpos += pos1;
 
     if (value.nLabelCacheID<0)
-      value.nLabelCacheID = m_pixCache.addString(labpos, LString::format("%.2f", angl));
+      value.nLabelCacheID = m_pixCache.addString(labpos, formatValue(angl));
   }
 }
 
@@ -774,7 +781,7 @@ void AtomIntrRenderer::renderTorsionLabel(AtomIntrData &value, DisplayContext *p
 
     if (value.nLabelCacheID<0)
       value.nLabelCacheID = m_pixCache.addString( (pos1+pos2).divide(2.0),
-                                                  LString::format("%.2f", dihe) );
+                                                  formatValue(dihe) );
   }
 }
 
@@ -1010,14 +1017,14 @@ void AtomIntrRenderer::propChanged(qlib::LPropEvent &ev)
   if (propnm.equals("color")) {
     invalidateDisplayCache();
   }
-  else if (propnm.startsWith("font_")) {
+  else if (propnm.startsWith("font_") || propnm.equals("digits")) {
     invalidateAllLabels();
     invalidateDisplayCache();
   }
   else if (propnm.equals("showlabel")) {
     invalidateDisplayCache();
   }
-  else if (propnm.equals("label_on_top")) {
+  else if (propnm.equals("label_on_top") || propnm.equals("labelcolor")) {
     // labels are drawn every frame outside the display list
     qsys::ScenePtr pScene = getScene();
     if (!pScene.isnull())
@@ -1383,7 +1390,7 @@ void AtomIntrRenderer::displayLabels(DisplayContext *pdc)
 {
   if (m_bShowLabel) {
     m_pixCache.setFont(m_dFontSize, m_strFontName, m_strFontStyle, m_strFontWgt);
-    pdc->color(m_pcolor);
+    pdc->color(m_pLabelColor.isnull() || isPropDefault("labelcolor") ? m_pcolor : m_pLabelColor);
     if (m_bLabelOnTop)
       pdc->setDepthTestEnabled(false);
     m_pixCache.draw(pdc);
