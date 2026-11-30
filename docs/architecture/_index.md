@@ -112,6 +112,9 @@ architecture, it belongs here.
   意味、object 名の分子ごとの展開、断る語の一覧)、object x 表現ごとの `pym:<rep>` renderer 規約、
   コマンドごとの PyMOL との違い (align / super は SSM、`.cif` / `.pse` の保存は断る、計測は重心など)、
   PyMOL 設定名の別名表、制約とテストの所在。
+- [PyMOL の状態と CueMol の対応](pymol-state-mapping.md) (日本語) -- PyM コンソールと PSE importer が共通に
+  従う対応表: 表現 (`pym:<rep>` renderer、surface は polymer から計算する `dsurface`)、原子の色
+  (`PerAtomColoring` + `$molcol`)、設定、視点の式、pym-compare の 2 経路での比べ方。
 - [react-gui 大規模リファクタリング (2026-08)](react-gui-refactoring.md)
   (日本語) -- 移行完了後の構造作り替えの設計記録。動機 (churn が 4 つのハブ
   ファイルに集中していた) と、採用した判断 (feature ディレクトリ / hook は

@@ -22,16 +22,20 @@
 #include <modules/molstr/NameLabelRenderer.hpp>
 #include <modules/molvis/AtomIntrRenderer.hpp>
 
-#include <modules/surface/MolSurfObj.hpp>
-#include <modules/surface/MolSurfRenderer.hpp>
+#include <modules/molvis/PaintColoring.hpp>
+#include <gfx/MolColorRef.hpp>
+#include <gfx/SolidColor.hpp>
 
 #include <boost/foreach.hpp>
 
+#include <cmath>
 #include <iterator>
+#include <set>
+#include <vector>
 #include <memory>
 
 #include "PickleInStream.hpp"
-#include "AtomPropColoring.hpp"
+#include "PerAtomColoring.hpp"
 #include "PSEConsts.hpp"
 
 using namespace importers;
@@ -173,8 +177,86 @@ void PSEFileReader::setupSettingList(qlib::LVarList *pSet)
     delete m_pSet->at(id);
     m_pSet->at(id) = (pval!=NULL) ? MB_NEW LVariant(*pval) : NULL;
   }
+}
 
-  m_pSet->dump();
+const LVariant *PSEFileReader::findSetting(int id) const
+{
+  auto it = m_objSet.find(id);
+  if (it != m_objSet.end() && it->second != NULL)
+    return it->second;
+  if (m_pSet == NULL || id < 0 || id >= int(m_pSet->size()))
+    return NULL;
+  return m_pSet->at(id);
+}
+
+bool PSEFileReader::settingReal(int id, double &rval) const
+{
+  const LVariant *pv = findSetting(id);
+  if (pv == NULL) return false;
+  if (pv->isReal()) rval = pv->getRealValue();
+  else if (pv->isInt()) rval = pv->getIntValue();
+  else if (pv->isBool()) rval = pv->getBoolValue() ? 1.0 : 0.0;
+  else return false;
+  return true;
+}
+
+bool PSEFileReader::settingColor(int id, unsigned int &rargb)
+{
+  const LVariant *pv = findSetting(id);
+  if (pv == NULL) return false;
+  if (pv->isList()) {
+    // a float3 setting: [r, g, b] in 0-1
+    LVarList *pl = pv->getListPtr();
+    if (pl->size() < 3) return false;
+    unsigned int code = 0xFF000000u;
+    for (int i = 0; i < 3; ++i) {
+      const int c = int(std::lround(qlib::max(0.0, qlib::min(1.0, pl->getReal(i))) * 255.0));
+      code |= (unsigned int)(c) << (16 - 8 * i);
+    }
+    rargb = code;
+    return true;
+  }
+  if (!pv->isInt()) return false;
+  const int ncol = pv->getIntValue();
+  // -1: "default", which leaves the atoms' colours
+  if (ncol < 0) return false;
+  rargb = convColor(ncol);
+  return true;
+}
+
+/// The colours the session defines (`set_color`): [name, index, [r, g, b], ...]
+void PSEFileReader::procColors(LVarList *pColors)
+{
+  m_sessionColors.clear();
+  if (pColors == NULL) return;
+  for (LVariant *pElem : *pColors) {
+    if (pElem == NULL || !pElem->isList()) continue;
+    LVarList *pl = pElem->getListPtr();
+    if (pl->size() < 3 || !pl->at(1)->isInt() || !pl->at(2)->isList()) continue;
+    LVarList *rgb = pl->getList(2);
+    if (rgb->size() < 3) continue;
+    unsigned int code = 0xFF000000u;
+    for (int i = 0; i < 3; ++i) {
+      const int c = int(std::lround(qlib::max(0.0, qlib::min(1.0, rgb->getReal(i))) * 255.0));
+      code |= (unsigned int)(c) << (16 - 8 * i);
+    }
+    m_sessionColors[pl->getInt(1)] = code;
+  }
+}
+
+/// The object's own settings (`set name, value, object`): Object data [8], a
+/// list of [id, type, value] or None.
+void PSEFileReader::setupObjectSettings(LVarList *pObjData)
+{
+  m_objSet.clear();
+  if (pObjData == NULL || pObjData->size() <= 8 || pObjData->at(8) == NULL || !pObjData->at(8)->isList())
+    return;
+  for (LVariant *pElem : *pObjData->getList(8)) {
+    if (pElem == NULL || !pElem->isList()) continue;
+    LVarList *pt = pElem->getListPtr();
+    if (pt->size() < 3 || !pt->at(0)->isInt()) continue;
+    m_objSet[pt->getInt(0)] = pt->at(2);
+  }
 }
 
 /// Convert a PyMOL color index to the 0xAARRGGBB value of the "col" atom prop
@@ -184,6 +266,10 @@ unsigned int PSEFileReader::convColor(int ncol)
   // indices are PyMOL-internal (ramps, defaults) and have no table entry.
   if (ncol>=0 && (ncol & 0x40000000))
     return 0xFF000000u | (static_cast<unsigned int>(ncol) & 0x00FFFFFFu);
+
+  auto sc = m_sessionColors.find(ncol);
+  if (sc != m_sessionColors.end())
+    return sc->second;
 
   if (ncol>=0 && ncol<int(std::size(PSE_colors)))
     return PSE_colors[ncol];
@@ -229,8 +315,20 @@ void PSEFileReader::read()
 
   LVarList *pView = pDict->getList("view");
   // m_pSet = pDict->getList("settings");
+  m_objSet.clear();
   setupSettingList( pDict->getList("settings") );
+  {
+    const LVariant *pc = pDict->lookup("colors");
+    procColors(pc != NULL && pc->isList() ? pc->getListPtr() : NULL);
+  }
   procViewSettings(pView);
+
+  // PyMOL's background is black unless the session set another
+  {
+    unsigned int bg = 0xFF000000u;
+    settingColor(PSESC_bg_rgb, bg);
+    m_pClient->setBgColor(gfx::ColorPtr(MB_NEW gfx::SolidColor(bg)));
+  }
 
   LVarList *pNames = pDict->getList("names");
   procNames(pNames);
@@ -245,59 +343,64 @@ void PSEFileReader::read()
   }
 }
 
+/// PyMOL's view as CueMol's camera, as the PyM console's set_view reads it
+/// (tritium pymol-console viewMatrix.ts pymolToCam). The session keeps the
+/// 4x4 rotation (column-major), the camera position, the origin, the front
+/// and back planes and the orthoscopic flag (with the field of view).
 void PSEFileReader::procViewSettings(LVarList *pView)
 {
-  int i, j, k=0;
-  qlib::Matrix3D mat;
-  for (j=1; j<=3; ++j) {
-    for (i=1; i<=3; ++i) {
-      mat.aij(i, j) = pView->getReal(k);
-      ++k;
-    }
-    ++k;
-  }
-  mat.dump();
+  if (pView == NULL || pView->size() < 25)
+    return;
+  double R[3][3];
+  for (int c = 0; c < 3; ++c)
+    for (int r = 0; r < 3; ++r)
+      R[r][c] = pView->getReal(4 * c + r);
+  const double px = pView->getReal(16), py = pView->getReal(17), pz = pView->getReal(18);
+  const double ox = pView->getReal(19), oy = pView->getReal(20), oz = pView->getReal(21);
+  const double front = pView->getReal(22), back = pView->getReal(23), flag = pView->getReal(24);
 
-  LQuat q = LQuat::makeFromRotMat(mat);
-  MB_DPRINTLN("q=%s", q.toString().c_str());
-
-  k+=4;
-
-  qlib::Vector4D vec1;
-  for (i=1; i<=3; ++i) {
-    vec1.ai(i) = pView->getReal(k);
-    ++k;
-  }
-  MB_DPRINTLN("vec1=%s", vec1.toString().c_str());
-
-  qlib::Vector4D vec2;
-  for (i=1; i<=3; ++i) {
-    vec2.ai(i) = pView->getReal(k);
-    ++k;
-  }
-  MB_DPRINTLN("vec2=%s", vec2.toString().c_str());
-
-  double slabdist = pView->getReal(k);
-  ++k;
-  double depthdist = pView->getReal(k);
-  ++k;
+  const double distance = -pz;
+  // the model point on the screen axis at the origin's depth
+  const Vector4D center(ox - (R[0][0] * px + R[1][0] * py),
+                        oy - (R[0][1] * px + R[1][1] * py),
+                        oz - (R[0][2] * px + R[1][2] * py));
+  // wide enough that neither of PyMOL's planes cuts into what CueMol shows
+  const double slab = 2.0 * qlib::max(distance - front, back - distance);
 
   double fov = 20.0;
-  if (hasRealSetting(PSESC_field_of_view))
-    fov = getRealSetting(PSESC_field_of_view);
-  double zoom = -vec1.z() * tan(qlib::toRadian(fov));
+  settingReal(PSESC_field_of_view, fov);
+  if (std::fabs(flag) > 1.0) fov = std::fabs(flag);
+  const bool bPerspec = !(flag > 0.5);
 
-  bool isOrtho = true;
-  if (hasIntSetting(PSESC_ortho))
-    isOrtho = (bool) getIntSetting(PSESC_ortho);
+  // rotation matrix -> quaternion (viewMatrix.ts matrixToQuat)
+  double a, x, y, z;
+  const double tr = R[0][0] + R[1][1] + R[2][2];
+  if (tr > 0) {
+    a = 0.5 * std::sqrt(1 + tr);
+    x = (R[1][2] - R[2][1]) / (4 * a); y = (R[2][0] - R[0][2]) / (4 * a); z = (R[0][1] - R[1][0]) / (4 * a);
+  }
+  else if (R[0][0] >= R[1][1] && R[0][0] >= R[2][2]) {
+    x = 0.5 * std::sqrt(1 + R[0][0] - R[1][1] - R[2][2]);
+    a = (R[1][2] - R[2][1]) / (4 * x); y = (R[0][1] + R[1][0]) / (4 * x); z = (R[0][2] + R[2][0]) / (4 * x);
+  }
+  else if (R[1][1] >= R[2][2]) {
+    y = 0.5 * std::sqrt(1 - R[0][0] + R[1][1] - R[2][2]);
+    a = (R[2][0] - R[0][2]) / (4 * y); x = (R[0][1] + R[1][0]) / (4 * y); z = (R[1][2] + R[2][1]) / (4 * y);
+  }
+  else {
+    z = 0.5 * std::sqrt(1 - R[0][0] - R[1][1] + R[2][2]);
+    a = (R[0][1] - R[1][0]) / (4 * z); x = (R[0][2] + R[2][0]) / (4 * z); y = (R[1][2] + R[2][1]) / (4 * z);
+  }
+  double n = std::sqrt(a * a + x * x + y * y + z * z);
+  if (n == 0.0) n = 1.0;
 
   CameraPtr pcam(new Camera);
-  pcam->setCenter(vec2);
-  pcam->setRotQuat(q);
-  // pcam->setCamDist(-vec1.z());
-  pcam->setSlabDepth(slabdist);
-  pcam->setZoom(zoom);
-  // pcam->setPerspec(!isOrtho);
+  pcam->setCenter(center);
+  pcam->setRotQuat(LQuat(a / n, x / n, y / n, z / n));
+  pcam->setCamDist(distance);
+  pcam->setSlabDepth(slab);
+  pcam->setZoom(2.0 * distance * std::tan(qlib::toRadian(fov / 2.0)));
+  pcam->setPerspec(bPerspec);
 
   m_pClient->setCamera("__current", pcam);
 }
@@ -308,6 +411,9 @@ void PSEFileReader::procNames(LVarList *pNames)
   LVarList::const_iterator eiter = pNames->end();
 
 //  pNames->dump();
+
+  // a measurement is drawn by a renderer on the molecule before it
+  MolCoordPtr pPrevMol;
 
   for (; iter!=eiter; ++iter) {
     LVariant *pElem = *iter;
@@ -324,16 +430,19 @@ void PSEFileReader::procNames(LVarList *pNames)
     // LVarList *pRepOn = pList->getList(3);
     int extra_int = pList->getInt(4);
     LVarList *pData = pList->getList(5);
-    
-    MolCoordPtr pPrevMol;
 
     MB_DPRINTLN("Name %s type=%d", name.c_str(), type);
+    // An object whose data is not laid out as expected is skipped, not the
+    // whole session (LVarList indexing throws std::out_of_range).
+    try {
     if (type == ExecObject) {
       if (extra_int == ObjectMolecule) {
         MolCoordPtr pMol(new MolCoord);
         pMol->setName(name);
         pMol->setDefaultPropFlag("name", false);
         parseObjectMolecule(pData, pMol);
+        // `disable obj` hides the object, not its atoms' representations
+        pMol->setVisible(visible != 0);
         m_pClient->addObject(pMol);
         pPrevMol = pMol;
       }
@@ -356,17 +465,17 @@ void PSEFileReader::procNames(LVarList *pNames)
           m_pClient->addObject(pMol);
         }
         
-        parseObjectMeas(pData, pMol);
+        parseObjectMeas(pData, pMol, name, visible != 0);
       }
     }
     else if (type == ExecSelection) {
       // pass
     }
+    }
+    catch (const std::exception &e) {
+      LOG_DPRINTLN("PSEFileReader> object \"%s\" could not be read (%s); skipped", name.c_str(), e.what());
+    }
   }
-}
-
-void PSEFileReader::parseObject(LVarList *pData, qsys::ObjectPtr pObj)
-{
 }
 
 static const int AT_CHAIN = 1;
@@ -388,70 +497,50 @@ static const int CT_ATOMTOIDX = 4;
 static const int CT_NAME = 5;
 
 
+static const int AT_ALT = 2;
+
 namespace {
-  RendererPtr createRends(MolCoordPtr pMol,
-                          const qlib::RangeSet<int>&rs,
-                          const LString &rendname,
-                          const LString &styname)
+
+  /// The atoms of rs (atom IDs) as a selection by name, which still means
+  /// the same atoms after a .qsc is read back (QDF renumbers atom IDs)
+  LString nameSel(MolCoordPtr pMol, const std::set<int> &ids)
   {
-    RendererPtr pRval;
-    if (!rs.isEmpty()) {
-      LString str = qlib::rangeToString(rs);
-      molstr::MolRendererPtr pRend = pMol->createRenderer(rendname);
-      pRend->applyStyles(styname);
-      
-      molstr::SelectionPtr sel(new molstr::SelCommand("aid "+str));
-      pRend->setSelection(sel);
-      pRend->setDefaultPropFlag("sel", false);
-
-      molstr::ColoringSchemePtr pColScm(new AtomPropColoring());
-      pRend->setColSchm(pColScm);
-      pRend->setDefaultPropFlag("coloring", false);
-
-      pRend->setName(rendname+"1");
-      pRend->setDefaultPropFlag("name", false);
-
-      pRval = pRend;
-    }
-
-    return pRval;
+    if (ids.empty())
+      return LString();
+    qlib::RangeSet<int> rs;
+    for (int id : ids) rs.append(id, id + 1);
+    molstr::SelectionPtr pSel(new molstr::SelCommand("aid " + qlib::rangeToString(rs)));
+    return pMol->toAtomNameSel(pSel);
   }
 
-  qsys::ObjectPtr createSurface(qsys::ScenePtr pScene, MolCoordPtr pMol,
-                                const qlib::RangeSet<int>&rs)
+  /// A console-named renderer (`pym:<rep>`, as the PyM console makes them)
+  molstr::MolRendererPtr makeRend(MolCoordPtr pMol, const LString &type, const LString &style,
+                                  const LString &sel, const LString &rep)
   {
-    if (rs.isEmpty())
-      return qsys::ObjectPtr();
-    
-    surface::MolSurfObj *pmso = new surface::MolSurfObj;
-    qsys::ObjectPtr pRval = qsys::ObjectPtr(pmso);
-    pScene->addObject(pRval);
+    molstr::MolRendererPtr pRend = pMol->createRenderer(type);
+    if (!style.isEmpty())
+      pRend->applyStyles(style);
+    pRend->setSelection(molstr::SelectionPtr(new molstr::SelCommand(sel)));
+    pRend->setDefaultPropFlag("sel", false);
+    pRend->setName("pym:" + rep);
+    pRend->setDefaultPropFlag("name", false);
+    return pRend;
+  }
 
-    molstr::SelectionPtr sel(new molstr::SelCommand("*"));
-    pmso->createSESFromMol(pMol, sel, 1, 1.4);
-    LString sfname = pMol->getName() + "_surf";
-    pmso->setName(sfname);
-    pmso->setDefaultPropFlag("name", false);
-
-    qsys::RendererPtr pRend = pmso->createRenderer("molsurf");
-    surface::MolSurfRenderer *pMSRend = static_cast<surface::MolSurfRenderer *>(pRend.get());
-
-    pMSRend->setTgtObjName(pMol->getName());
-    pMSRend->setDefaultPropFlag("target", false);
-
-    LString str = qlib::rangeToString(rs);
-    molstr::SelectionPtr pShowSel(new molstr::SelCommand("aid "+str));
-    pMSRend->setShowSel(pShowSel);
-    pMSRend->setDefaultPropFlag("sel", false);
-
-    pMSRend->setColorMode(surface::MolSurfRenderer::SFREND_MOLFANC);
-    pMSRend->setDefaultPropFlag("colormode", false);
-
-    molstr::ColoringSchemePtr pColScm(new AtomPropColoring());
-    pMSRend->setColSchm(pColScm);
-    pMSRend->setDefaultPropFlag("coloring", false);
-
-    return pRval;
+  /// The renderer draws the atoms' own colours (the molecule's PerAtomColoring,
+  /// through $molcol), behind a colour for the whole representation when the
+  /// session sets one (`cartoon_color` and the like)
+  void setMolColPaint(molstr::MolRendererPtr pRend, bool bRepColor, unsigned int argb)
+  {
+    molvis::PaintColoring *pPaint = new molvis::PaintColoring();
+    molstr::ColoringSchemePtr pCS(pPaint);
+    if (bRepColor)
+      pPaint->append(molstr::SelectionPtr(new molstr::SelCommand("*")),
+                     gfx::ColorPtr(MB_NEW gfx::SolidColor(argb)));
+    pPaint->append(molstr::SelectionPtr(new molstr::SelCommand("*")),
+                   gfx::ColorPtr(MB_NEW gfx::MolColorRef()));
+    pRend->setColSchm(pCS);
+    pRend->setDefaultPropFlag("coloring", false);
   }
 
   qsys::RendererPtr createLabels(MolCoordPtr pMol, const std::map<int, LString> &labelMap)
@@ -473,44 +562,36 @@ namespace {
     return pRval;
   }
 
+  bool repOn(LVarList *pVisReps, int bitmask, int rep)
+  {
+    if (pVisReps != NULL)
+      return int(pVisReps->size()) > rep && pVisReps->getInt(rep) == 1;
+    return (bitmask & (1 << rep)) != 0;
+  }
+
 }
 
 
 void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
 {
   LVarList *pData0 = pData->getList(0);
-  parseObject(pData0, pMol);
+  setupObjectSettings(pData0);
 
-  int i; 
-  int ncset = pData->getInt(1);
-  int nbonds = pData->getInt(2);
+  int i;
   int natoms = pData->getInt(3);
 
-  MB_DPRINTLN("ncset=%d, nbonds=%d, natoms=%d", ncset, nbonds, natoms);
-
-  for (i=0; i<ncset; ++i) {
-  }
-
-  for (i=0; i<nbonds; ++i) {
-  }
-
+  // An object with no coordinates (pseudoatom on an empty selection) has nothing to read.
+  if (natoms <= 0 || pData->getList(4)->empty())
+    return;
   LVarList *pCSet = pData->getList(4)->getList(0);
   LVarList *pCoord = pCSet->getList(CT_COORD);
-  //int nIndex = pCSet->getInt(CT_NINDEX);
-  //int nAtIndex = pCSet->getInt(CT_NATINDEX);
   LVarList *pIdxToAtm = pCSet->getList(CT_IDXTOATM);
   int nind = pIdxToAtm->size();
-  // LVarList *pAtomToIdx = pCSet->getList(CT_ATOMTOIDX);
-  // pIdxToAtm->dump();
-  // pAtomToIdx->dump();
-  // LVarList *pCtName = pCSet->getList(CT_NAME);
   LVarList *pAtmsDat = pData->getList(7);
 
-  qlib::RangeSet<int> rsSticks;
-  qlib::RangeSet<int> rsSpheres;
-  qlib::RangeSet<int> rsCartoon;
-  qlib::RangeSet<int> rsLines;
-  qlib::RangeSet<int> rsSurface;
+  // atom IDs per PyMOL representation
+  std::set<int> sSticks, sSpheres, sNbSpheres, sCartoon, sRibbon, sLines, sNonbonded, sSurface, sDots;
+  std::vector<std::pair<int, unsigned int>> atomCols;
 
   std::map<int, LString> labelMap;
   int nRenamed = 0;
@@ -518,9 +599,8 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   for (i=0; i<nind; ++i) {
     int aid = pIdxToAtm->getInt(i);
 
-    MB_DPRINTLN("Loading atom %d...", aid);
     LVarList *pAtmDat = pAtmsDat->getList(aid);
-    
+
     MolAtomPtr pAtom(new MolAtom);
 
     LString sresi = pAtmDat->getString(AT_RESI);
@@ -536,14 +616,15 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     pAtom->setElementName(pAtmDat->getString(AT_ELEM));
     pAtom->setBfac(pAtmDat->getReal(AT_BFAC));
     pAtom->setOcc(pAtmDat->getReal(AT_OCC));
+    // alternate conformations: without them they clash by name and are renamed
+    const LString alt = pAtmDat->getString(AT_ALT);
+    if (!alt.isEmpty())
+      pAtom->setConfID(alt.getAt(0));
 
     double x = pCoord->getReal(i*3);
     double y = pCoord->getReal(i*3+1);
     double z = pCoord->getReal(i*3+2);
     pAtom->setPos(Vector4D(x,y,z));
-
-    int ncol = pAtmDat->getInt(AT_COLOR);
-    pAtom->setAtomPropInt("col", convColor(ncol));
 
     bool bRenamed;
     int res = appendAtomRenamingDup(pMol, pAtom, bRenamed);
@@ -556,6 +637,8 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     if (bRenamed)
       ++nRenamed;
 
+    atomCols.emplace_back(res, convColor(pAtmDat->getInt(AT_COLOR)));
+
     LVarList *pVisReps = NULL;
     int bitmask = 0;
     if (pAtmDat->at(AT_VISREP)->isList())
@@ -567,32 +650,20 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
       continue;
     }
 
-    if ((pVisReps&&pVisReps->getInt(REP_STICKS)==1) ||
-        (bitmask & 1<<REP_STICKS)) {
-      rsSticks.append(res, res+1);
-    }
-    if ((pVisReps&&pVisReps->getInt(REP_SPHERES)==1) ||
-        (bitmask & 1<<REP_SPHERES)) {
-      rsSpheres.append(res, res+1);
-    }
-    if ((pVisReps&&pVisReps->getInt(REP_CARTOON)==1) ||
-        (bitmask & 1<<REP_CARTOON)) {
-      rsCartoon.append(res, res+1);
-    }
-    if ((pVisReps&&pVisReps->getInt(REP_LINES)==1) ||
-        (bitmask & 1<<REP_LINES)) {
-      rsLines.append(res, res+1);
-    }
-    if ((pVisReps&&pVisReps->getInt(REP_SURFACE)==1) ||
-        (bitmask & 1<<REP_SURFACE)) {
-      rsSurface.append(res, res+1);
-    }
-    
+    if (repOn(pVisReps, bitmask, REP_STICKS)) sSticks.insert(res);
+    if (repOn(pVisReps, bitmask, REP_SPHERES)) sSpheres.insert(res);
+    if (repOn(pVisReps, bitmask, REP_NBSPHERES)) sNbSpheres.insert(res);
+    if (repOn(pVisReps, bitmask, REP_CARTOON)) sCartoon.insert(res);
+    if (repOn(pVisReps, bitmask, REP_RIBBON)) sRibbon.insert(res);
+    if (repOn(pVisReps, bitmask, REP_LINES)) sLines.insert(res);
+    if (repOn(pVisReps, bitmask, REP_NONBONDED)) sNonbonded.insert(res);
+    if (repOn(pVisReps, bitmask, REP_SURFACE)) sSurface.insert(res);
+    if (repOn(pVisReps, bitmask, REP_DOTS)) sDots.insert(res);
+
+    // `hide labels` keeps the text and drops the flag
     LString label = pAtmDat->getString(AT_LABEL);
-    if (!label.isEmpty()) {
-      MB_DPRINTLN("atom %d label=%s", i, label.c_str());
+    if (!label.isEmpty() && repOn(pVisReps, bitmask, REP_LABELS))
       labelMap.insert(std::pair<int, LString>(res, label));
-    }
   }
 
   if (nRenamed > 0)
@@ -603,21 +674,120 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   pMol->calcProt2ndry(-500.0);
   pMol->calcBasePair(3.7, 30);
 
-  createRends(pMol, rsSticks, "ballstick", "DefaultBallStick");
-  createRends(pMol, rsSpheres, "cpk", "DefaultCPK");
-  createRends(pMol, rsCartoon, "ribbon", "DefaultRibbon");
-  createRends(pMol, rsLines, "simple", "DefaultSimple");
+  // The atoms' colours: the molecule's own colouring, which every renderer shows
+  {
+    PerAtomColoring *pCols = new PerAtomColoring();
+    molstr::ColoringSchemePtr pCS(pCols);
+    for (const auto &ac : atomCols)
+      pCols->setAtomCode(pMol, ac.first, ac.second);
+    pMol->setColSchm(pCS);
+    pMol->setDefaultPropFlag("coloring", false);
+  }
+
+  // PyMOL sets the flags of every atom a show names, and draws lines only for
+  // bonded atoms and nonbonded / nb_spheres only for unbonded ones.
+  std::set<int> sSimple, sCpk = sSpheres;
+  for (int id : sLines) {
+    MolAtomPtr pA = pMol->getAtom(id);
+    if (!pA.isnull() && pA->getBondCount() > 0) sSimple.insert(id);
+  }
+  for (int id : sNonbonded) {
+    MolAtomPtr pA = pMol->getAtom(id);
+    if (!pA.isnull() && pA->getBondCount() == 0) sSimple.insert(id);
+  }
+  for (int id : sNbSpheres) {
+    MolAtomPtr pA = pMol->getAtom(id);
+    if (!pA.isnull() && pA->getBondCount() == 0) sCpk.insert(id);
+  }
+
+  unsigned int col = 0;
+  double val = 0.0;
+  auto transparency = [&](molstr::MolRendererPtr pRend, int id) {
+    if (settingReal(id, val) && val > 0.0)
+      pRend->setPropReal("alpha", 1.0 - qlib::min(1.0, val));
+  };
+
+  LString sel = nameSel(pMol, sSticks);
+  if (!sel.isEmpty()) {
+    // PyMOL's stick: joints capped by balls of the stick radius
+    molstr::MolRendererPtr pRend = makeRend(pMol, "ballstick", "StickBallStick", sel, "sticks");
+    if (settingReal(PSESC_stick_radius, val) && val > 0.0) {
+      pRend->setPropReal("bondw", val);
+      pRend->setPropReal("sphr", val);
+    }
+    transparency(pRend, PSESC_stick_transparency);
+    setMolColPaint(pRend, settingColor(PSESC_stick_color, col), col);
+  }
+
+  sel = nameSel(pMol, sCpk);
+  if (!sel.isEmpty()) {
+    molstr::MolRendererPtr pRend = makeRend(pMol, "cpk", "DefaultCPK", sel, "spheres");
+    transparency(pRend, PSESC_sphere_transparency);
+    setMolColPaint(pRend, settingColor(PSESC_sphere_color, col), col);
+  }
+
+  sel = nameSel(pMol, sCartoon);
+  if (!sel.isEmpty()) {
+    // CueMol's ribbon draws no nucleic acid; nucl draws that part
+    const bool bCol = settingColor(PSESC_cartoon_color, col);
+    const LString parts[2][3] = {{"ribbon", "DefaultRibbon", "cartoon"}, {"nucl", "DefaultNucl", "nucl"}};
+    for (int k = 0; k < 2; ++k) {
+      const LString psel = "(" + sel + ")" + (k == 0 ? " and not nucleic" : " and nucleic");
+      molstr::SelectionPtr pTest(new molstr::SelCommand(psel));
+      if (pMol->getAtomSize(pTest) == 0) continue;
+      molstr::MolRendererPtr pRend = makeRend(pMol, parts[k][0], parts[k][1], psel, parts[k][2]);
+      transparency(pRend, PSESC_cartoon_transparency);
+      setMolColPaint(pRend, bCol, col);
+    }
+  }
+
+  sel = nameSel(pMol, sRibbon);
+  if (!sel.isEmpty()) {
+    // PyMOL's ribbon is the CA trace
+    molstr::MolRendererPtr pRend = makeRend(pMol, "tracestick", "", sel, "ribbon");
+    setMolColPaint(pRend, false, col);
+  }
+
+  sel = nameSel(pMol, sSimple);
+  if (!sel.isEmpty()) {
+    molstr::MolRendererPtr pRend = makeRend(pMol, "simple", "DefaultSimple", sel, "lines");
+    if (settingReal(PSESC_line_width, val) && val > 0.0)
+      pRend->setPropReal("width", val);
+    setMolColPaint(pRend, settingColor(PSESC_line_color, col), col);
+  }
+
+  sel = nameSel(pMol, sSurface);
+  if (!sel.isEmpty()) {
+    // Built from the polymer, as PyMOL leaves solvent and ligands out; the
+    // atoms flagged show their patches
+    molstr::MolRendererPtr pRend = makeRend(pMol, "dsurface", "", "protein or nucleic", "surface");
+    pRend->setPropStr("showsel", sel);
+    transparency(pRend, PSESC_transparency);
+    if (settingReal(PSESC_solvent_radius, val) && val > 0.0)
+      pRend->setPropReal("proberad", val);
+    setMolColPaint(pRend, settingColor(PSESC_surface_color, col), col);
+  }
+
+  sel = nameSel(pMol, sDots);
+  if (!sel.isEmpty()) {
+    // the van der Waals surface as points
+    molstr::MolRendererPtr pRend = makeRend(pMol, "dsurface", "", sel, "dots");
+    pRend->setPropStr("surftype", "vdw");
+    pRend->setPropStr("drawmode", "point");
+    setMolColPaint(pRend, false, col);
+  }
 
   createLabels(pMol, labelMap);
-
-  createSurface(m_pClient, pMol, rsSurface);
+  m_objSet.clear();
 }
 
-void PSEFileReader::parseObjectMeas(LVarList *pData, MolCoordPtr pMol)
+void PSEFileReader::parseObjectMeas(LVarList *pData, MolCoordPtr pMol, const LString &name, bool bVisible)
 {
   LVarList *pSetting = pData->getList(0);
-  // parseObject(pData0, pMol);
 
+  // A distance object with no pairs (its selections matched nothing)
+  if (pData->getList(2)->empty())
+    return;
   LVarList *pMeas = pData->getList(2)->getList(0);
 
   int pt;
@@ -645,9 +815,12 @@ void PSEFileReader::parseObjectMeas(LVarList *pData, MolCoordPtr pMol)
   LVarList *pList = pMeas->getList(pt);
   // LVarList *pOffs = pMeas->getList(8);
   bool bHaveLabels = pMeas->size()>8;
-  int color = pSetting->getInt(2);
-  if (color < 0 && hasRealSetting(PSESC_dash_color))
-    color = (int) getRealSetting(PSESC_dash_color);
+  // the dash colour: the object's dash_color, the global one, or the object's colour
+  setupObjectSettings(pSetting);
+  unsigned int color = 0;
+  if (!settingColor(PSESC_dash_color, color))
+    color = convColor(pSetting->getInt(2));
+  m_objSet.clear();
   
   int nsz = pList->size();
   int nelems = nsz/3/nCoord;
@@ -658,6 +831,10 @@ void PSEFileReader::parseObjectMeas(LVarList *pData, MolCoordPtr pMol)
   qsys::RendererPtr pRend = pMol->createRenderer("atomintr");
   pRend->applyStyles("DefaultLabel,DefaultAtomIntr");
   molvis::AtomIntrRenderer *pAiRend = static_cast<molvis::AtomIntrRenderer *>(pRend.get());
+  pRend->setPropStr("color", LString::format("#%06X", color & 0xFFFFFFu));
+  pRend->setName(name);
+  pRend->setDefaultPropFlag("name", false);
+  pRend->setVisible(bVisible);
   
   for (int i=0; i<nelems; ++i) {
     std::vector<Vector4D> vecs(nCoord);

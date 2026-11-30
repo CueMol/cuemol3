@@ -1,0 +1,88 @@
+# PyMOL の状態と CueMol の対応 (PyM コンソール / PSE importer)
+
+PyMOL の状態を CueMol に写す経路は 2 つある。
+
+- **PyM コンソール** (`tritium/react-gui/src/plugins/pymol-console/`): PyMOL のコマンドを 1 行ずつ op に変える
+  ([console-pymol-dialect.md](console-pymol-dialect.md))
+- **PSE importer** (`src/modules/importers/PSEFileReader.cpp`): PyMOL が保存した最終状態 (`.pse`) を一度に写す
+
+コードは共有しないが、写し方はこの表で揃える。どちらかを変えるときは両方をこの表に合わせ、pym-compare
+(`~/proj64/pym-compare`) の 2 経路 (PyM コンソールの `tools/run_stage_b.sh`、PSE の `tools/run_stage_pse.sh`) で
+画像を比べる。両方が同じように PyMOL と違えば描画側の差、片方だけなら写し方の差。
+
+PyMOL の完全な再現は目標にしない (PyMOL の利用者が CueMol を使えることが目的)。
+
+## 表現
+
+renderer は object x 表現ごとに 1 つで、名前は `pym:<rep>`。PSE で読んだ scene も PyM コンソールで続けて
+`hide sticks` や `set stick_radius` が効く。
+
+| PyMOL | CueMol | 備考 |
+|---|---|---|
+| sticks | `ballstick` + `StickBallStick` (`pym:sticks`) | 球と円柱が同じ半径なので円柱の断面が出ない (PyMOL の stick) |
+| spheres / nb_spheres | `cpk` (`pym:spheres`) | nb_spheres は結合の無い原子だけ |
+| cartoon | `ribbon` (`pym:cartoon`) と `nucl` (`pym:nucl`) | CueMol の ribbon は核酸を描かないので核酸は `nucl` |
+| ribbon | `tracestick` (`pym:ribbon`) | CA を直線でつなぐ trace |
+| lines / nonbonded | `simple` (`pym:lines`) | lines は結合のある原子、nonbonded は結合の無い原子 |
+| surface | `dsurface` (`pym:surface`) | 下記 |
+| dots | `dsurface` を点で (`surftype=vdw`、`drawmode=point`) | |
+| labels | `*namelabel` | PSE は `REP_LABELS` の立った原子だけ (`hide labels` は文字列を残す) |
+| distance | `atomintr` (object 名の renderer) | 色は `dash_color`、無ければ object の色 |
+
+- **surface**: `dsurface` の `sel` (形を計算する原子) は `protein or nucleic`。PyMOL は溶媒・リガンド・イオンを
+  表面の計算に入れない (手元の PyMOL で、全原子と polymer だけの表面が同じ画像になる)。show / hide は `showsel`
+  (表示する原子) を編集するので、一部を隠しても形は変わらない。PSE では surface の flag が立った原子を `showsel`
+  にする。MolSurfObj (作ったときに一度計算して保存するメッシュ) は使わない。
+- **lines / nonbonded / nb_spheres**: PyMOL は `show nb_spheres` などで selection の全原子に flag を立て、描くときに
+  結合の有無で絞る。PSE importer は `applyTopology()` の後の `getBondCount()` で、PyM コンソールは選択式
+  (`NONBONDED`) で絞る。
+
+## 色
+
+PyMOL の色は原子のもので、どの表現も同じ色を描く。CueMol では分子 (MolCoord) の `coloring` を原子ごとの色の表
+`PerAtomColoring` (C++ `importers`) にし、各 renderer は `* -> $molcol` の paint coloring でそれを読む。仕様は
+[console-pymol-dialect.md](console-pymol-dialect.md) の「原子の色」。
+
+- PSE: 全原子の色を表に書く。renderer の selection と表の保存は原子の名前で書く (QDF は読み直すと原子 id を
+  振り直すため。selection は `MolCoord::toAtomNameSel`)。
+- 色番号: PyMOL の色表 (`PSE_colors`)、`0x40RRGGBB` の直接色、PSE の `"colors"` リスト (`set_color` の色)。
+  負の番号 (ramp など) は白。
+- 表現ごとの色設定 (`cartoon_color`、`stick_color`、`sphere_color`、`surface_color`、`line_color`) は、その
+  renderer の paint の先頭に `* -> 色` を入れる (`cartoon_color` は `nucl` にも)。`-1` (default) は入れない。
+
+## 設定
+
+PyMOL の設定は全体の値と object ごとの値を持ち、表現を描くときに読む。CueMol では表現の renderer の property に
+写す。PSE は既定値と違う設定だけを保存するので、PSE importer は保存されている設定だけを書く (object ごとの値
+(ObjectMolecule の Object data [8]) が全体の値より優先)。
+
+| PyMOL | CueMol |
+|---|---|
+| `stick_radius` | `pym:sticks` の `bondw` と `sphr` |
+| `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
+| `line_width` | `pym:lines` の `width` |
+| `solvent_radius` | `pym:surface` の `proberad` |
+| `bg_rgb` | scene の背景色 (PSE に無ければ PyMOL の既定の黒) |
+
+PyM コンソールだけが写す設定 (`label_*`、`valence`、`cartoon_highlight_color` など) は
+[console-pymol-dialect.md](console-pymol-dialect.md) の表。
+
+## 視点
+
+PyMOL の 18 要素の view (`get_view` / `set_view`、PSE の `"view"` は同じ値を 25 要素で持つ: 4x4 の回転、camera の
+位置、origin、front / back、orthoscopic flag) を、どちらも同じ式で CueMol の camera にする
+(`viewMatrix.ts` `pymolToCam`、`PSEFileReader::procViewSettings`): 中心は origin から camera の xy のずれを引いた点、
+距離は camera の z、slab は front / back のどちらも切らない幅、zoom は `2 d tan(fov / 2)`、flag が正なら orthoscopic。
+
+## その他
+
+- `disable` した object は PSE の object の `visible` で読み、非表示にする。
+- 代替配座 (altloc) は原子の `confID` にする (同名の原子が改名されず、`dsurface` の代替配座の除外が効く)。
+- PSE の中で読めない object (中身の配置が想定と違う) は、その object だけ飛ばして警告する。原子の無い
+  pseudoatom、組の無い distance は何も作らない。
+
+## 既知の差
+
+- `.pse` を開く `openSceneFile` は CueMol2 `.qsc` 互換のため CueMol3 の look (AO / AA、ribbon の幅) を入れない。
+  pym-compare の PSE 列と PyM コンソール列の見た目の差のうち、陰影と ribbon の幅はこれによる。
+- PyMOL の分子ごとの state (multi-state)、map / mesh / CGO object は PSE からは読まない。

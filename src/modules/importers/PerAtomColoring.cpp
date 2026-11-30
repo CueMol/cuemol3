@@ -289,6 +289,12 @@ void PerAtomColoring::paintBy(const MolCoordPtr &pMol, const SelectionPtr &pSel,
   }
 }
 
+void PerAtomColoring::setAtomCode(const MolCoordPtr &pMol, int aid, qlib::quint32 argb)
+{
+  ensureResolved(pMol);
+  setCode(aid, argb | 0xFF000000U);
+}
+
 int PerAtomColoring::getEntryCount(const MolCoordPtr &pMol)
 {
   ensureResolved(pMol);
