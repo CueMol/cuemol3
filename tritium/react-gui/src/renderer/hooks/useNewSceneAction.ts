@@ -44,6 +44,8 @@ export interface NewSceneActionResult {
   view_name: string;
   /** Composite tab title: `<scene_name>:<view_name>` (UXP makeTabLabel). */
   tab_title: string;
+  /** What the read left out (worker `SceneReadWarnings`), when anything. */
+  warnings?: string[];
 }
 
 interface UseNewSceneActionOptions {
@@ -77,11 +79,11 @@ export function useOpenSceneFileAction({ cm }: UseNewSceneActionOptions): OpenSc
     const res = await cm.invokeService('openSceneFile', { filePath, dpr });
     if (!res.ok) return res;
 
-    const { scene_uid, view_uid, scene_name, view_name } = res;
+    const { scene_uid, view_uid, scene_name, view_name, warnings } = res;
     const tab_title = makeTabLabel(scene_name, view_name);
     openMolViewTab(tab_title, view_uid, scene_uid);
 
-    return ok({ scene_uid, view_uid, scene_name, view_name, tab_title });
+    return ok({ scene_uid, view_uid, scene_name, view_name, tab_title, ...(warnings ? { warnings } : {}) });
   }, [cm, openMolViewTab]);
 }
 

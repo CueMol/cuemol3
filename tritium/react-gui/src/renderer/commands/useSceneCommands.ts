@@ -136,6 +136,19 @@ export function useSceneCommands({
             })
             return { loaded: false }
         }
+        // What the read left out: handed back on a quiet open (the console
+        // prints it), shown as a notice otherwise.
+        const opened = (sceneId: number, warnings?: string[]): OpenResult => {
+            if (warnings && warnings.length > 0) {
+                if (quiet) return { loaded: true, sceneId, warnings }
+                notify({
+                    severity: 'warning',
+                    message: `${filePath?.split(/[\\/]/).pop()}: some of the file could not be read.`,
+                    detail: warnings.join('\n'),
+                })
+            }
+            return { loaded: true, sceneId }
+        }
         if (!cm) return { loaded: false }
         // UXP openSceneImpl parity: opening a scene file into a "just created"
         // (empty & unmodified) current scene loads into it in place, without
@@ -150,22 +163,22 @@ export function useSceneCommands({
                     const loaded = await cm.loadScene(filePath, active.scene_uid)
                     if (!loaded.ok) return openFailed(loaded.error)
                     addRecent(filePath, 'scene')
-                    return { loaded: true, sceneId: active.scene_uid }
+                    return opened(active.scene_uid, loaded.warnings)
                 }
             }
         }
         if (filePath) {
             // Scene, read and view are created together in the worker, so a
             // file that cannot be read leaves no empty tab behind.
-            const opened = await openSceneFile(filePath)
-            if (!opened.ok) return openFailed(opened.error)
+            const res = await openSceneFile(filePath)
+            if (!res.ok) return openFailed(res.error)
             addRecent(filePath, 'scene')
-            return { loaded: true, sceneId: opened.scene_uid }
+            return opened(res.scene_uid, res.warnings)
         }
         // File > New Scene: same path as app launch (UXP onNewScene).
         await newScene()
         return { loaded: false }
-    }, [cm, newScene, openSceneFile, getActiveSceneInfo, showErrorAlert])
+    }, [cm, newScene, openSceneFile, getActiveSceneInfo, showErrorAlert, notify])
 
     useRegisterCommand(CmdId.SceneNew, () => { void openNewScene() })
 

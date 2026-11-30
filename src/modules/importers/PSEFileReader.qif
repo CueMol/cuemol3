@@ -28,6 +28,9 @@ runtime_class PSEFileReader
 
   void read();
 
+  // What the last read() left out, one line per kind; empty when nothing
+  string getWarnings();
+
 };
 
 #endif

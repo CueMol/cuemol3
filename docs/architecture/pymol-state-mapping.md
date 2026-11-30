@@ -81,6 +81,27 @@ PyMOL の 18 要素の view (`get_view` / `set_view`、PSE の `"view"` は同�
 - PSE の中で読めない object (中身の配置が想定と違う) は、その object だけ飛ばして警告する。原子の無い
   pseudoatom、組の無い distance は何も作らない。
 
+## PSE importer が読めなかったもの
+
+PSE importer は、読めなかったものを飛ばして読み込みを続け、何を飛ばしたかを警告として返す
+(`PSEFileReader::getWarnings`、種類ごとに 1 行)。「エラー無しで開けた」が「全部読めた」と区別できるようにするため。
+
+- 対象:
+  - 読まない種類の object (map、mesh、CGO、alignment、gadget (colour ramp) など)
+  - 読めずに飛ばした object
+  - 2 つ目以降の state
+  - 原子の表現のうち描かないもの (mesh、ellipsoids)
+  - 描くときに PyMOL が決める色 (ramp など。白にする)
+  - 原子ごと・結合ごとの設定 (`unique_settings`)
+  - 見た目に効くが写していない設定
+- 写していない設定は、PyMOL の既定値と違うときだけ数える (セッションは既定値のままの設定も持つことがある)。
+  対象は `PSEFileReader.cpp` の `UNMAPPED_SETTINGS` の表で、設定を写すようにしたら表から外す。`valence` のように
+  既定が on で、CueMol が描かない差は、ほぼすべてのセッションで出てしまうので入れない。
+- 経路: worker の `readSceneFile` (`loadScene.ts`) が reader の `getWarnings` を読み (持つ reader だけ)、
+  `loadScene` と `openSceneFile` の結果の `warnings` に載せる。GUI の「開く」は通知 (warning) に出し、コンソールの
+  `load x.pse` (quiet で開く) は warning の行として出す。pym-compare の `pse_runner.py` はこれを log の warnings
+  に入れる。
+
 ## 既知の差
 
 - `.pse` を開く `openSceneFile` は CueMol2 `.qsc` 互換のため CueMol3 の look (AO / AA、ribbon の幅) を入れない。

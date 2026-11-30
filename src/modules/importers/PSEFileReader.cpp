@@ -28,6 +28,7 @@
 
 #include <boost/foreach.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <set>
@@ -278,7 +279,183 @@ unsigned int PSEFileReader::convColor(int ncol)
     LOG_DPRINTLN("PSEFileReader> unknown color index %d, using white", ncol);
     m_bColorWarned = true;
   }
+  noteSkipped("colours PyMOL works out when drawing (ramps and the like), shown white", m_curName);
   return PSE_colors[0];
+}
+
+namespace {
+
+  /// Settings that change what PyMOL draws and that are not carried over,
+  /// with PyMOL's default: a session also keeps some settings at their
+  /// default value, which is no loss
+  struct UnmappedSetting
+  {
+    int id;
+    const char *name;
+    double def;
+  };
+
+  const UnmappedSetting UNMAPPED_SETTINGS[] = {
+    {PSESC_label_size, "label_size", 14.0},
+    {PSESC_label_color, "label_color", -6.0},  // "front"
+    {PSESC_label_font_id, "label_font_id", 5.0},
+    {PSESC_label_outline_color, "label_outline_color", -1.0},
+    {PSESC_label_digits, "label_digits", 1.0},
+    {PSESC_label_distance_digits, "label_distance_digits", -1.0},
+    {PSESC_label_angle_digits, "label_angle_digits", -1.0},
+    {PSESC_label_dihedral_digits, "label_dihedral_digits", -1.0},
+    {PSESC_dash_width, "dash_width", 2.5},
+    {PSESC_dash_gap, "dash_gap", 0.45},
+    {PSESC_cartoon_highlight_color, "cartoon_highlight_color", -1.0},
+    {PSESC_cartoon_side_chain_helper, "cartoon_side_chain_helper", 0.0},
+    {PSESC_cartoon_tube_radius, "cartoon_tube_radius", 0.5},
+    {PSESC_cartoon_loop_radius, "cartoon_loop_radius", 0.2},
+    {PSESC_sphere_scale, "sphere_scale", 1.0},
+    {PSESC_surface_type, "surface_type", 0.0},
+    {PSESC_surface_carve_cutoff, "surface_carve_cutoff", 0.0},
+  };
+
+  /// PyMOL's default label_position
+  const double LABEL_POSITION_DEF[3] = {0.0, 0.0, 1.75};
+
+  bool numValue(const LVariant *pv, double &rval)
+  {
+    if (pv == NULL) return false;
+    if (pv->isReal()) rval = pv->getRealValue();
+    else if (pv->isInt()) rval = pv->getIntValue();
+    else if (pv->isBool()) rval = pv->getBoolValue() ? 1.0 : 0.0;
+    else return false;
+    return true;
+  }
+
+  /// Whether a stored setting value differs from PyMOL's default
+  bool differs(const LVariant *pv, const double *pdef, int ndef)
+  {
+    if (pv == NULL) return false;
+    if (ndef == 1) {
+      double val;
+      return numValue(pv, val) && std::abs(val - pdef[0]) > 1.0e-6;
+    }
+    if (!pv->isList()) return false;
+    LVarList *pl = pv->getListPtr();
+    if (int(pl->size()) != ndef) return true;
+    for (int i = 0; i < ndef; ++i) {
+      double val;
+      if (!numValue(pl->at(i), val) || std::abs(val - pdef[i]) > 1.0e-6) return true;
+    }
+    return false;
+  }
+
+  /// The name of a per-atom setting that the importer does not carry over
+  LString atomSettingName(int id)
+  {
+    switch (id) {
+    case PSESC_cartoon_transparency: return "cartoon_transparency";
+    case PSESC_transparency: return "transparency";
+    case PSESC_stick_radius: return "stick_radius";
+    case PSESC_sphere_scale: return "sphere_scale";
+    case PSESC_label_color: return "label_color";
+    case PSESC_label_position: return "label_position";
+    default: return LString::format("setting %d", id);
+    }
+  }
+
+  /// PyMOL's object types the importer leaves out, by the type number
+  const char *skippedObjectKind(int type)
+  {
+    switch (type) {
+    case ObjectMap: return "map objects not read";
+    case ObjectMesh: return "mesh objects not read";
+    case ObjectCallback: return "callback objects not read";
+    case ObjectCGO: return "CGO objects not read";
+    case ObjectSurface: return "surface objects not read";
+    case ObjectGadget: return "gadget objects (colour ramps) not read";
+    case ObjectCalculator: return "calculator objects not read";
+    case ObjectSlice: return "slice objects not read";
+    case ObjectAlignment: return "alignment objects not read";
+    case ObjectVolume: return "volume objects not read";
+    default: return NULL;
+    }
+  }
+
+}  // namespace
+
+void PSEFileReader::noteSkipped(const LString &kind, const LString &name)
+{
+  std::vector<LString> &names = m_skipped[kind];
+  if (std::find(names.begin(), names.end(), name) == names.end())
+    names.push_back(name);
+}
+
+void PSEFileReader::noteUnmappedSettings(bool bObject)
+{
+  const LString kind = "settings not carried over";
+  for (const UnmappedSetting &us : UNMAPPED_SETTINGS) {
+    const LVariant *pv = NULL;
+    if (bObject) {
+      auto it = m_objSet.find(us.id);
+      if (it != m_objSet.end()) pv = it->second;
+    }
+    else if (m_pSet != NULL && us.id < int(m_pSet->size())) {
+      pv = m_pSet->at(us.id);
+    }
+    if (differs(pv, &us.def, 1))
+      noteSkipped(kind, us.name);
+  }
+  const LVariant *pv = NULL;
+  if (bObject) {
+    auto it = m_objSet.find(PSESC_label_position);
+    if (it != m_objSet.end()) pv = it->second;
+  }
+  else if (m_pSet != NULL && PSESC_label_position < int(m_pSet->size())) {
+    pv = m_pSet->at(PSESC_label_position);
+  }
+  if (differs(pv, LABEL_POSITION_DEF, 3))
+    noteSkipped(kind, "label_position");
+}
+
+/// The session's "unique_settings": [[unique id, [[setting id, type, value], ...]], ...],
+/// the settings of single atoms and bonds (`set x, v, sel`, `set_bond`)
+void PSEFileReader::noteAtomSettings(LVarList *pUnique)
+{
+  if (pUnique == NULL) return;
+  for (LVariant *pElem : *pUnique) {
+    if (pElem == NULL || !pElem->isList()) continue;
+    LVarList *pEnt = pElem->getListPtr();
+    if (pEnt->size() < 2 || !pEnt->at(1)->isList()) continue;
+    for (LVariant *pSet : *pEnt->getList(1)) {
+      if (pSet == NULL || !pSet->isList()) continue;
+      LVarList *pt = pSet->getListPtr();
+      if (pt->size() < 1 || !pt->at(0)->isInt()) continue;
+      noteSkipped("per-atom and per-bond settings not carried over", atomSettingName(pt->getInt(0)));
+    }
+  }
+}
+
+LString PSEFileReader::getWarnings() const
+{
+  // a few names per kind, so one line stays readable
+  const size_t NMAX = 6;
+  LString rval;
+  for (const auto &ent : m_skipped) {
+    LString line = ent.first;
+    const std::vector<LString> &names = ent.second;
+    std::vector<LString> shown;
+    for (const LString &nm : names)
+      if (!nm.isEmpty()) shown.push_back(nm);
+    if (!shown.empty()) {
+      line += ": ";
+      for (size_t i = 0; i < shown.size() && i < NMAX; ++i) {
+        if (i > 0) line += ", ";
+        line += shown[i];
+      }
+      if (shown.size() > NMAX)
+        line += LString::format(", ... (%d in all)", int(shown.size()));
+    }
+    if (!rval.isEmpty()) rval += "\n";
+    rval += line;
+  }
+  return rval;
 }
 
 void PSEFileReader::read()
@@ -301,6 +478,8 @@ void PSEFileReader::read()
   PickleInStream ois(fis);
 
   m_bColorWarned = false;
+  m_skipped.clear();
+  m_curName = LString();
   std::unique_ptr<LVariant> pTop(ois.getMap());
 
   if (!pTop->isDict())
@@ -317,6 +496,11 @@ void PSEFileReader::read()
   // m_pSet = pDict->getList("settings");
   m_objSet.clear();
   setupSettingList( pDict->getList("settings") );
+  noteUnmappedSettings(false);
+  {
+    const LVariant *pu = pDict->lookup("unique_settings");
+    noteAtomSettings(pu != NULL && pu->isList() ? pu->getListPtr() : NULL);
+  }
   {
     const LVariant *pc = pDict->lookup("colors");
     procColors(pc != NULL && pc->isList() ? pc->getListPtr() : NULL);
@@ -432,6 +616,7 @@ void PSEFileReader::procNames(LVarList *pNames)
     LVarList *pData = pList->getList(5);
 
     MB_DPRINTLN("Name %s type=%d", name.c_str(), type);
+    m_curName = name;
     // An object whose data is not laid out as expected is skipped, not the
     // whole session (LVarList indexing throws std::out_of_range).
     try {
@@ -446,14 +631,6 @@ void PSEFileReader::procNames(LVarList *pNames)
         m_pClient->addObject(pMol);
         pPrevMol = pMol;
       }
-      else if (extra_int == ObjectMap) {
-        MB_DPRINTLN("ObjectMap");
-        //pass
-      }
-      else if (extra_int == ObjectMesh) {
-        MB_DPRINTLN("ObjectMesh");
-        // pass
-      }
       else if (extra_int == ObjectMeasurement) {
         MB_DPRINTLN("ObjectMeasurement");
         
@@ -467,6 +644,9 @@ void PSEFileReader::procNames(LVarList *pNames)
         
         parseObjectMeas(pData, pMol, name, visible != 0);
       }
+      else if (const char *kind = skippedObjectKind(extra_int)) {
+        noteSkipped(kind, name);
+      }
     }
     else if (type == ExecSelection) {
       // pass
@@ -474,6 +654,7 @@ void PSEFileReader::procNames(LVarList *pNames)
     }
     catch (const std::exception &e) {
       LOG_DPRINTLN("PSEFileReader> object \"%s\" could not be read (%s); skipped", name.c_str(), e.what());
+      noteSkipped("objects that could not be read", name);
     }
   }
 }
@@ -580,6 +761,7 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
 {
   LVarList *pData0 = pData->getList(0);
   setupObjectSettings(pData0);
+  noteUnmappedSettings(true);
 
   int i;
   int natoms = pData->getInt(3);
@@ -587,6 +769,9 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   // An object with no coordinates (pseudoatom on an empty selection) has nothing to read.
   if (natoms <= 0 || pData->getList(4)->empty())
     return;
+  if (pData->getList(4)->size() > 1)
+    noteSkipped("objects with several states, of which only the first is read",
+                LString::format("%s (%d states)", pMol->getName().c_str(), int(pData->getList(4)->size())));
   LVarList *pCSet = pData->getList(4)->getList(0);
   LVarList *pCoord = pCSet->getList(CT_COORD);
   LVarList *pIdxToAtm = pCSet->getList(CT_IDXTOATM);
@@ -663,6 +848,10 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     if (repOn(pVisReps, bitmask, REP_NONBONDED)) sNonbonded.insert(res);
     if (repOn(pVisReps, bitmask, REP_SURFACE)) sSurface.insert(res);
     if (repOn(pVisReps, bitmask, REP_DOTS)) sDots.insert(res);
+    if (repOn(pVisReps, bitmask, REP_MESH))
+      noteSkipped("representations not drawn", "mesh (" + pMol->getName() + ")");
+    if (repOn(pVisReps, bitmask, REP_ELLIPSOID))
+      noteSkipped("representations not drawn", "ellipsoids (" + pMol->getName() + ")");
 
     // `hide labels` keeps the text and drops the flag
     LString label = pAtmDat->getString(AT_LABEL);
@@ -829,6 +1018,7 @@ void PSEFileReader::parseObjectMeas(LVarList *pData, MolCoordPtr pMol, const LSt
   bool bHaveLabels = pMeas->size()>8;
   // the dash colour: the object's dash_color, the global one, or the object's colour
   setupObjectSettings(pSetting);
+  noteUnmappedSettings(true);
   unsigned int color = 0;
   if (!settingColor(PSESC_dash_color, color))
     color = convColor(pSetting->getInt(2));
