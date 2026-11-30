@@ -26,7 +26,21 @@ void ElecDisplayContext::init(ElecView *pView)
     setTargetView(pView);
 }
 
-void ElecDisplayContext::enableDepthTest(bool) {}
+/// The depth write mask (as OcDisplayContext::enableDepthTest): labels are
+/// drawn without writing the depth, so a soft shadow or a background box does
+/// not hide the labels drawn after it nor fake a surface for the AO pass.
+void ElecDisplayContext::enableDepthTest(bool b)
+{
+    if (!m_pView || !m_pView->isBound()) return;
+    auto peer = m_pView->getPeerObj();
+    auto env = peer.Env();
+    auto method = peer.Get("setDepthMask").As<Napi::Function>();
+    try {
+        method.Call(peer, {Napi::Boolean::New(env, b)});
+    } catch (const Napi::Error &e) {
+        MB_DPRINTLN("ElecDisplayContext::enableDepthTest> Error: %s", e.Message().c_str());
+    }
+}
 
 void ElecDisplayContext::setDepthTestEnabled(bool b)
 {

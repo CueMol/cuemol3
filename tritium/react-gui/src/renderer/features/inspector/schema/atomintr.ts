@@ -24,7 +24,7 @@
 
 import { and, eq, neq, or, present } from './predicates'
 import { DashedStippleRows } from '@renderer/features/inspector/rows'
-import { FONT_STYLE_OPTIONS, FONT_WEIGHT_OPTIONS } from './labels'
+import { FONT_STYLE_OPTIONS, FONT_WEIGHT_OPTIONS, labelEffectSections } from './labels'
 import type { SchemaSectionDef } from './types'
 
 const MODE_LABELS: Record<string, string> = {
@@ -113,4 +113,5 @@ export const ATOMINTR_SECTIONS: SchemaSectionDef[] = [
       { kind: 'bool', key: 'label_on_top', label: 'Label on top' },
     ],
   },
+  ...labelEffectSections('atomintr', eq('showlabel', false)),
 ]

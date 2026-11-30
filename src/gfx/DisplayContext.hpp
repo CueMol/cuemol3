@@ -565,6 +565,9 @@ public:
     virtual void drawPixels(const Vector4D &pos, const PixelBuffer &data,
                             const ColorPtr &col);
 
+    /// RGBA image (white, with the alpha of src) of an 8 bit alpha mask
+    static void expandAlphaToRGBA(const PixelBuffer &src, PixelBuffer &dst);
+
     // get logical to device pixel scaling factor
     // default returns 1.0 (no scaling)
     void setPixSclFac(double f)

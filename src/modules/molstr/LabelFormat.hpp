@@ -25,6 +25,9 @@ namespace molstr {
 ///   chain   chain name         elem   element symbol
 ///   bfac    B-factor (real)    occ    occupancy (real)
 ///   alt     alternate location ID ("" when none)
+///   altsfx  ":" and the alternate location ID ("" when none), for a
+///           separator that shows only with the ID (the built-in label
+///           text ends with it)
 ///   aid     atom ID (integer)  molname  name of the molecule
 ///   aprop.<name>  atom property (its own type)
 ///   rprop.<name>  residue property (a string)
@@ -59,6 +62,7 @@ private:
         BFAC,
         OCC,
         ALT,
+        ALTSFX,
         AID,
         MOLNAME,
         APROP,

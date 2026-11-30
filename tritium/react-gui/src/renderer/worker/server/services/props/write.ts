@@ -6,8 +6,9 @@
  * meaning reaches past the object holding them: `group` has to name a group
  * that exists (a typo used to strand the renderer outside the scene tree),
  * `visible` on a group can be asked to cascade to its members, a
- * selection has to compile against the molecule it belongs to, and a map's
- * `map_type` decides which default style its renderers carry.
+ * selection has to compile against the molecule it belongs to, a map's
+ * `map_type` decides which default style its renderers carry, and a name
+ * label renderer's `format` applies to all its labels.
  */
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
@@ -30,6 +31,21 @@ import type {
     SetGenericPropResult,
     SetGenericPropsArgs,
 } from './types';
+
+/**
+ * A name label renderer's `format` written from the GUI applies to all its
+ * labels: drop each label's own format / text (a console `label` format, a
+ * PSE text) in the same undo step, or the row would seem to change nothing.
+ * Duck-typed: only `*namelabel` has `resetLabelFormats`.
+ *
+ * @param target - the node written
+ * @param propName - the property written
+ */
+function applyLabelFormatToAll(target: unknown, propName: string): void {
+    if (propName !== 'format') return;
+    const rend = target as { resetLabelFormats?: () => boolean };
+    if (typeof rend.resetLabelFormats === 'function') rend.resetLabelFormats();
+}
 
 /**
  * Run a property write in an undo txn, except on the view: C++ keeps no undo
@@ -199,6 +215,7 @@ export function setGenericProp(
                     }
                 }
             }
+            applyLabelFormatToAll(target, args.propName);
             // A map's kind picks the default style of its renderers (see
             // helpers/mapRendererStyles.ts); re-derive it in the same txn so
             // one undo reverts the kind and the styles together.
@@ -258,6 +275,7 @@ export function resetGenericProps(
                     continue;
                 }
                 target.resetProp(name);
+                applyLabelFormatToAll(target, name);
             }
         });
     } catch (e) {
@@ -313,6 +331,7 @@ export function setGenericProps(
                 } else {
                     target.setProp(w.propName, w.value);
                 }
+                applyLabelFormatToAll(target, w.propName);
             }
         });
     } catch (e) {

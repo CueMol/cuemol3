@@ -10,6 +10,41 @@
 
 using namespace gfx;
 
+namespace {
+
+/// colour-managed code of pcol for the scene of pdc (white for a null colour)
+qlib::quint32 devCode(DisplayContext *pdc, const ColorPtr &pcol)
+{
+  if (pcol.isnull()) return 0xFFFFFFFFu;
+  return pcol->getDevCode(pdc->getSceneID());
+}
+
+}  // namespace
+
+TextStyle LabelCacheImpl::makeStyle(DisplayContext *pdc) const
+{
+  TextStyle st;
+  st.textColor = devCode(pdc, pdc->getColor());
+
+  const LabelEffects &e = m_effects;
+  if (e.outlineWidth > 0.0 && !e.outlineColor.isnull()) {
+    st.outlineColor = devCode(pdc, e.outlineColor);
+    st.outlineWidth = e.outlineWidth;
+  }
+  if (e.shadow && !e.shadowColor.isnull()) {
+    st.shadowColor = mixAlpha(devCode(pdc, e.shadowColor), e.shadowAlpha);
+    st.shadowOffsetX = e.shadowOffsetX;
+    st.shadowOffsetY = e.shadowOffsetY;
+    st.shadowBlur = e.shadowBlur;
+  }
+  if (e.bg && !e.bgColor.isnull()) {
+    st.bgColor = mixAlpha(devCode(pdc, e.bgColor), e.bgAlpha);
+    st.bgPadding = e.bgPadding;
+    st.bgRadius = e.bgRadius;
+  }
+  return st;
+}
+
 void LabelCacheImpl::draw(DisplayContext *pdc)
 {
   gfx::TextRenderManager *pTRM = gfx::TextRenderManager::getInstance();
@@ -18,6 +53,9 @@ void LabelCacheImpl::draw(DisplayContext *pdc)
 
   double scl = pdc->getPixSclFac();
   pTRM->setupFont(m_dFontSize * scl, m_strFontName, m_strFontStyle, m_strFontWgt);
+
+  const TextStyle style = makeStyle(pdc);
+  pTRM->setupStyle(style.scaled(scl));
 
   bool bUseCache = false;
   if (m_dScaleFac<0.0) {
@@ -31,7 +69,24 @@ void LabelCacheImpl::draw(DisplayContext *pdc)
   else {
     MB_DPRINTLN("LabelCache> cache scl(%f) != draw scl (%f) --> not use cache", m_dScaleFac, scl);
   }
-  
+
+  // The colours and effects are drawn into the images, so the style is part
+  // of the cache key. It is compared at pixel scale 1 and only for the cached
+  // path: drawing once at another scale (an image export) keeps the cache.
+  if (bUseCache) {
+    if (!m_bCacheStyleSet || m_cacheStyle != style) {
+      dropImages();
+      m_cacheStyle = style;
+      m_bCacheStyleSet = true;
+    }
+  }
+
+  // Blend the colour as usual but add up the alpha (ONE, ONE_MINUS_SRC_ALPHA):
+  // the over-blend would lower the alpha of an opaque background under a
+  // half-transparent shadow (the canvas is composited premultiplied, and a
+  // transparent-background export would get a^2).
+  pdc->setBlendModeVeil(true);
+
   PixBufCache::iterator iter = m_data.begin();
   PixBufCache::iterator eiter = m_data.end();
   for (; iter!=eiter; ++iter) {
@@ -40,11 +95,12 @@ void LabelCacheImpl::draw(DisplayContext *pdc)
     if (!bUseCache) {
       MB_DPRINTLN("LabelCache> Not use cache <%s>.", iter->str.c_str());
       gfx::PixelBuffer *pixbuf = MB_NEW gfx::PixelBuffer();
-      if (!pTRM->renderText(iter->str, *pixbuf)) {
+      if (!pTRM->renderText(iter->str, *pixbuf) || pixbuf->getWidth() <= 0 ||
+          pixbuf->getHeight() <= 0) {
         delete pixbuf;
         continue;
       }
-      pixbuf->setAnchor(m_anchorX, m_anchorY);
+      pixbuf->setAnchorInTextBox(m_anchorX, m_anchorY);
       pdc->drawPixels(pos, *pixbuf, ColorPtr());
       delete pixbuf;
     }
@@ -61,34 +117,23 @@ void LabelCacheImpl::draw(DisplayContext *pdc)
         MB_DPRINTLN("LabelCache> render <%s> OK.", iter->str.c_str());
         iter->pPixBuf = pixbuf;
       }
-      pixbuf->setAnchor(m_anchorX, m_anchorY);
+      // an empty text (e.g. a format giving "") has no image to draw
+      if (pixbuf->getWidth() <= 0 || pixbuf->getHeight() <= 0)
+        continue;
+      pixbuf->setAnchorInTextBox(m_anchorX, m_anchorY);
       pdc->drawPixels(pos, *pixbuf, ColorPtr());
     }
   }
+
+  pdc->setBlendModeVeil(false);
 }
 
-void LabelCacheImpl::render(double scl)
+void LabelCacheImpl::dropImages()
 {
-  gfx::TextRenderManager *pTRM = gfx::TextRenderManager::getInstance();
-  if (pTRM==NULL)
-    return;
-
-  // double scl = 1.0; //pdc->getPixSclFac();
-  pTRM->setupFont(m_dFontSize * scl, m_strFontName, m_strFontStyle, m_strFontWgt);
-
-  PixBufCache::iterator iter = m_data.begin();
-  PixBufCache::iterator eiter = m_data.end();
-  for (; iter!=eiter; ++iter) {
-    const Vector4D &pos = iter->pos;
-    gfx::PixelBuffer *pixbuf = iter->pPixBuf;
-    if (pixbuf==NULL) {
-      MB_DPRINTLN("LabelCache> new pixbuf for <%s> created.", iter->str.c_str());
-      pixbuf = MB_NEW gfx::PixelBuffer();
-      if (!pTRM->renderText(iter->str, *pixbuf)) {
-        delete pixbuf;
-        continue;
-      }
-      iter->pPixBuf = pixbuf;
+  for (PixCacheElem &elem : m_data) {
+    if (elem.pPixBuf != NULL) {
+      delete elem.pPixBuf;
+      elem.pPixBuf = NULL;
     }
   }
 }
@@ -126,7 +171,7 @@ bool LabelCacheImpl::remove(int id)
             return true;
         }
     }
-    
+
     return false;
 }
 
@@ -137,4 +182,3 @@ void LabelCacheImpl::setFont(double fs, const LString &fn, const LString &fsty, 
   m_strFontStyle = fsty;
   m_strFontWgt = fw;
 }
-

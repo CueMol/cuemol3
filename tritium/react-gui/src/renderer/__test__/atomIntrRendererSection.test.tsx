@@ -127,15 +127,19 @@ function fullEntries(over: Record<string, GenericPropEntry> = {}): GenericPropEn
 }
 
 describe('AtomIntrRenderer section registry', () => {
-  it('resolves type_name "atomintr" to the four sections in order', () => {
+  it('resolves type_name "atomintr" to its sections in order', () => {
     const sections = getRendererPropSections('atomintr')
     expect(sections.map((s) => s.title)).toEqual([
       'Interaction',
       'Dashed line',
       '3D tube',
       'Value label',
+      'Outline',
+      'Shadow',
+      'Background',
     ])
-    expect(sections.every((s) => s.defaultExpanded)).toBe(true)
+    // the label effect pages start collapsed
+    expect(sections.map((s) => s.defaultExpanded)).toEqual([true, true, true, true, false, false, false])
     expect(sections).toBe(ATOMINTR_SECTIONS)
     expect(RENDERER_SECTION_REGISTRY.atomintr).toBe(sections)
   })

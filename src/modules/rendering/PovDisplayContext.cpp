@@ -12,6 +12,8 @@
 #include <qlib/Utils.hpp>
 #include <gfx/SolidColor.hpp>
 #include <gfx/PixelBuffer.hpp>
+
+#include <cstring>
 #include <qsys/SceneManager.hpp>
 #include <qsys/style/StyleMgr.hpp>
 
@@ -1118,6 +1120,16 @@ void PovDisplayContext::drawPixels(const Vector4D &pos,
   img.m_pData->setDepth(8*4);
   img.m_pData->resize(img_w * img_h * 4);
   QUE_BYTE *pnew = img.m_pData->data();
+
+  // An RGBA image has its colours drawn in: copy it as it is (the colour
+  // would tint them twice).
+  if (data.getDepth() == 32) {
+    if (data.size() >= size_t(img_w) * img_h * 4 && img_w * img_h > 0)
+      std::memcpy(pnew, data.data(), size_t(img_w) * img_h * 4);
+    m_pixList.push_back(img);
+    return;
+  }
+
   QUE_BYTE cr = (QUE_BYTE)col->r();
   QUE_BYTE cg = (QUE_BYTE)col->g();
   QUE_BYTE cb = (QUE_BYTE)col->b();

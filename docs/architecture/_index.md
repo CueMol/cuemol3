@@ -182,6 +182,10 @@ architecture, it belongs here.
   ハイライトを決める。material の一覧 (磨いた / 艶消しのプラスチック、艶消し / 磨いた金属ほか)、CueMol2 と同じ名前から
   光への換算と Fast GI での換算 (環境光と拡散だけ)、三角形の画素ごとのライティング、1 を超えた明るさのトーンカーブ、
   Fast GI の合成に渡す画素ごとの material、既知の制限 (白いハイライト、toon の量子化なし)。
+- [ラベルの文字画像](label-text-images.md) (日本語) -- 名前ラベルと計測の数字の文字を RGBA の画像にし、
+  色・縁取り・ドロップシャドウ・背景の箱を worker の Canvas 2D で焼く (UXP は 8 bit のまま)。色管理と cache の鍵、
+  余白と文字の箱に対する anchor、RGBA テクスチャと shader の閾値・depth・MRT・blend、効果の property、
+  名前ラベルの書式 (`{altsfx}`、GUI から書くと各ラベルの書式も消す)。
 - [GTAO Screen-Space AO](gtao-screen-space-ao.md) (日本語) -- リアルタイム
   GTAO のパイプライン、projection 由来の view-space 復元と GL 座標系、MRT
   geometry 法線、Apple Metal-GL の MRT/ブレンドのハマりどころ、tritium

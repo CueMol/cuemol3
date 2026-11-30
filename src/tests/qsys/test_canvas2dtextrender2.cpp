@@ -2,6 +2,7 @@
 #include <common.h>
 #include "qsys/Canvas2DTextRender2.hpp"
 #include "gfx/PixelBuffer.hpp"
+#include "gfx/AbstractColor.hpp"
 
 using qsys::Canvas2DTextRender2;
 
@@ -119,4 +120,69 @@ TEST(Canvas2DTextRender2Test, RenderTextSetsBufDepthTo8)
     gfx::PixelBuffer buf;
     obj.renderText("A", buf);
     EXPECT_EQ(buf.getDepth(), 8);
+}
+
+// copyImage: what the renderer (the tritium worker) returns
+
+namespace {
+gfx::PixelBuffer makeImage(int w, int h, int depth)
+{
+    const int nch = depth / 8;
+    gfx::PixelBuffer b;
+    b.setWidth(w);
+    b.setHeight(h);
+    b.setDepth(depth);
+    b.resize(size_t(w) * h * nch);
+    // every byte of row j (top-down) is j
+    for (int j = 0; j < h; ++j)
+        for (int i = 0; i < w * nch; ++i) b.data()[j * w * nch + i] = static_cast<QUE_BYTE>(j);
+    return b;
+}
+}  // namespace
+
+// An RGBA image comes top-down with the margins the style asked for: it is
+// flipped and its text box is the part inside the margins (a shadow moved
+// down widens the bottom one).
+TEST(Canvas2DTextRender2Test, CopyImageFlipsRGBAAndKeepsTheTextBoxInsideTheMargins)
+{
+    gfx::TextStyle st;
+    st.outlineWidth = 1.0;
+    st.shadowColor = gfx::makeRGBACode(0, 0, 0, 128);
+    st.shadowOffsetY = 3.0;
+    const gfx::TextPad pad = gfx::calcTextPad(st);
+    EXPECT_EQ(pad.left, 1);
+    EXPECT_EQ(pad.right, 1);
+    EXPECT_EQ(pad.top, 1);
+    EXPECT_EQ(pad.bottom, 4);
+
+    const gfx::PixelBuffer src = makeImage(4, 6, 32);  // text box 2 x 1
+    gfx::PixelBuffer buf;
+    Canvas2DTextRender2::copyImage(src, pad, buf);
+
+    EXPECT_EQ(buf.getDepth(), 32);
+    ASSERT_EQ(buf.size(), 4u * 6u * 4u);
+    EXPECT_EQ(buf.data()[0], 5);              // bottom row = last canvas row
+    EXPECT_EQ(buf.data()[5 * 4 * 4], 0);      // top row = first canvas row
+    EXPECT_EQ(buf.getTextBoxX(), 1);
+    EXPECT_EQ(buf.getTextBoxY(), 4);
+    EXPECT_EQ(buf.getTextBoxW(), 2);
+    EXPECT_EQ(buf.getTextBoxH(), 1);
+}
+
+// An alpha mask (UXP) has no margins: it stays 8 bit and is the text box.
+TEST(Canvas2DTextRender2Test, CopyImageAlphaMaskIsTheTextBox)
+{
+    gfx::TextStyle st;
+    st.outlineWidth = 2.0;  // ignored by a renderer drawing a mask
+    const gfx::PixelBuffer src = makeImage(3, 2, 8);
+    gfx::PixelBuffer buf;
+    Canvas2DTextRender2::copyImage(src, gfx::calcTextPad(st), buf);
+
+    EXPECT_EQ(buf.getDepth(), 8);
+    ASSERT_EQ(buf.size(), 6u);
+    EXPECT_EQ(buf.data()[0], 1);
+    EXPECT_EQ(buf.getTextBoxX(), 0);
+    EXPECT_EQ(buf.getTextBoxY(), 0);
+    EXPECT_EQ(buf.getTextBoxW(), 3);
+    EXPECT_EQ(buf.getTextBoxH(), 2);
 }

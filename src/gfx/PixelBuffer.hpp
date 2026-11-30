@@ -59,6 +59,14 @@ private:
     float m_anchorX = 0.0f;
     float m_anchorY = 0.0f;
 
+    /// The text box inside the image (pixels, (0,0) = bottom-left): an image
+    /// with an outline / shadow / background around the text is larger than
+    /// the text. A negative width / height means the whole image.
+    int m_boxX = 0;
+    int m_boxY = 0;
+    int m_boxW = -1;
+    int m_boxH = -1;
+
 public:
     PixelBuffer()
         : m_nWidth(0), m_nHeight(0), m_nDepth(8), m_pData(nullptr), m_pPixRep(nullptr)
@@ -101,6 +109,39 @@ public:
     float getAnchorY() const
     {
         return m_anchorY;
+    }
+
+    void setTextBox(int x, int y, int w, int h)
+    {
+        m_boxX = x;
+        m_boxY = y;
+        m_boxW = w;
+        m_boxH = h;
+    }
+    int getTextBoxX() const
+    {
+        return m_boxW < 0 ? 0 : m_boxX;
+    }
+    int getTextBoxY() const
+    {
+        return m_boxH < 0 ? 0 : m_boxY;
+    }
+    int getTextBoxW() const
+    {
+        return m_boxW < 0 ? m_nWidth : m_boxW;
+    }
+    int getTextBoxH() const
+    {
+        return m_boxH < 0 ? m_nHeight : m_boxH;
+    }
+
+    /// Set the anchor as a point of the text box (fractions of the text box,
+    /// (0,0) = its bottom-left), converted to fractions of the whole image.
+    void setAnchorInTextBox(float ax, float ay)
+    {
+        const float w = float(m_nWidth), h = float(m_nHeight);
+        m_anchorX = w > 0.0f ? (float(getTextBoxX()) + ax * float(getTextBoxW())) / w : ax;
+        m_anchorY = h > 0.0f ? (float(getTextBoxY()) + ay * float(getTextBoxH())) / h : ay;
     }
 
     int getDepth() const
