@@ -22,6 +22,9 @@ runtime_class SymmOpManager
 
   /// change crystal info (wrapper)
   void changeXtalInfo(integer, real, real, real, real, real, real, integer);
+
+  /// symmetry mates near the selected atoms (JSON)
+  string findMatesJSON(integer, string, real);
 };
 
 #endif

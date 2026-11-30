@@ -6,7 +6,8 @@
  * and the selections they cut with are the contract: the copy keeps only the
  * selection, `extract` also takes it out of the source, and `create` leaves
  * the source alone. A selection over two objects is refused, since CueMol
- * copies one molecule at a time.
+ * copies one molecule at a time. `symexp` makes a moved copy per symmetry
+ * mate, named as PyMOL names them.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -15,7 +16,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 const { state } = vi.hoisted(() => ({
   state: {
     ops: [] as { name: string; args: Record<string, unknown> }[],
-    pasted: false,
+    pasted: 0,
     items: [] as { obj: { uid: number; name: string }; selStr: string }[],
   },
 }))
@@ -24,11 +25,14 @@ vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({ getSe
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
   moleculeSelections: () => ({ ok: true, items: state.items, named: false }),
-  molecules: () => [{ uid: 10, name: 'src' }, ...(state.pasted ? [{ uid: 20, name: 'src_1' }] : [])],
+  molecules: () => [{ uid: 10, name: 'src' }, ...Array.from({ length: state.pasted }, (_, i) => ({ uid: 20 + i, name: `src_${i}` }))],
   resolveObjects: () => [],
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     state.ops.push({ name, args })
-    if (name === 'paste_node') state.pasted = true
+    if (name === 'paste_node') state.pasted += 1
+    if (name === 'get_symmetry_mates') {
+      return { ok: true, data: { mates: [{ op: 1, t: [0, 1, 0], matrix: 'M1' }, { op: 3, t: [-1, 0, 0], matrix: 'M3' }] } }
+    }
     return name === 'copy_node' ? { ok: true, data: { form: 'single', xml: '<object/>' } } : { ok: true }
   },
 }))
@@ -46,7 +50,7 @@ const args = (name: string, selection: string) => ({
 describe('create and extract', () => {
   beforeEach(() => {
     state.ops.length = 0
-    state.pasted = false
+    state.pasted = 0
     state.items = [{ obj: { uid: 10, name: 'src' }, selStr: 'chain B' }]
   })
 
@@ -60,7 +64,7 @@ describe('create and extract', () => {
     ])
 
     state.ops.length = 0
-    state.pasted = false
+    state.pasted = 0
     expect(await run('extract', args('chB', 'chain B'))).toEqual({ ok: true })
     expect(state.ops.at(-1)).toEqual({ name: 'delete_atoms', args: { objId: 10, selection: 'chain B' } })
   })
@@ -70,6 +74,23 @@ describe('create and extract', () => {
     const res = await run('create', args('x', 'chain B'))
     expect(res).toMatchObject({ ok: false })
     expect(state.ops).toEqual([])
+  })
+})
+
+describe('symexp', () => {
+  beforeEach(() => {
+    state.ops.length = 0
+    state.pasted = 0
+    state.items = [{ obj: { uid: 10, name: 'src' }, selStr: '*' }]
+  })
+
+  it('makes a copy of the object per mate, named prefix + operator + translation, moved onto the mate', async () => {
+    const res = await run('symexp', { prefix: 'sym', object: 'src', selection: 'src', cutoff: '2.5', segi: '0', quiet: '1' })
+    expect(res).toEqual({ ok: true })
+    expect(state.ops.filter((o) => o.name === 'rename_node' || o.name === 'move_atoms').map((o) => o.args.name ?? o.args.matrix)).toEqual([
+      'sym01000100', 'M1', 'sym03-10000', 'M3',
+    ])
+    expect(state.ops.find((o) => o.name === 'move_atoms')!.args.objId).toBe(20)
   })
 })
 
