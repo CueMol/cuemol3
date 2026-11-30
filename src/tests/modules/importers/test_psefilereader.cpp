@@ -15,6 +15,8 @@
 //   select sel1, resi 1-10
 //   set label_size, 20
 //   set state, 2
+//   show surface, resi 1-20
+//   set transparency, 0.5, resi 1-10
 
 #include <gtest/gtest.h>
 #include <common.h>
@@ -29,6 +31,7 @@
 #include "molstr/MolCoord.hpp"
 #include "molstr/MolAtom.hpp"
 #include "molstr/SelCommand.hpp"
+#include "molstr/MolRenderer.hpp"
 
 namespace {
 
@@ -98,4 +101,26 @@ TEST(PSEFileReaderTest, MeasurementsAndLabelsAsTheConsoleMakesThem)
     ASSERT_TRUE(pMeas->getPropBool("showlabel", bShow));
     EXPECT_FALSE(bShow);
     EXPECT_FALSE(pMol->getRendByName("pym:labels").isnull());
+}
+
+// An atom's own transparency gives its surface patches a surface of their
+// own, by the atoms shown (showsel); both are built from the same atoms, so
+// the surface keeps one shape.
+TEST(PSEFileReaderTest, PerAtomSurfaceTransparency)
+{
+    ReadSession rs;
+    qsys::ObjectPtr pMol = rs.pScene->getObjectByName("crn");
+    ASSERT_FALSE(pMol.isnull());
+    qsys::RendererPtr pOpaque = pMol->getRendByName("pym:surface");
+    qsys::RendererPtr pClear = pMol->getRendByName("pym:surface2");
+    ASSERT_FALSE(pOpaque.isnull());
+    ASSERT_FALSE(pClear.isnull());
+    double alpha = 0.0;
+    ASSERT_TRUE(pClear->getPropReal("alpha", alpha));
+    EXPECT_NEAR(alpha, 0.5, 1.0e-6);
+    molstr::MolRendererPtr pR1(pOpaque, qlib::no_throw_tag());
+    molstr::MolRendererPtr pR2(pClear, qlib::no_throw_tag());
+    ASSERT_FALSE(pR1.isnull());
+    ASSERT_FALSE(pR2.isnull());
+    EXPECT_EQ(pR1->getSelection()->toString(), pR2->getSelection()->toString());
 }

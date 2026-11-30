@@ -33,6 +33,11 @@ renderer は object x 表現ごとに 1 つで、名前は `pym:<rep>`。PSE で
   表面の計算に入れない (手元の PyMOL で、全原子と polymer だけの表面が同じ画像になる)。show / hide は `showsel`
   (表示する原子) を編集するので、一部を隠しても形は変わらない。PSE では surface の flag が立った原子を `showsel`
   にする。MolSurfObj (作ったときに一度計算して保存するメッシュ) は使わない。
+  - 原子ごとの `transparency` (`set transparency, 0.5, sel`) は、値ごとに `dsurface` を分けて写す。分けるのは
+    `showsel` だけで、`sel` (形) は同じなので、形は 1 つの表面のまま。最初の renderer が `pym:surface`、ほかは
+    `pym:surface2`、`pym:surface3` ... (PyM コンソールの `show` / `hide surface` は `pym:surface` だけに効く)。
+  - 原子ごとの `cartoon_transparency` は写さない (警告に出す)。spline の renderer を分けると、1 残基だけの部分
+    (コーパスの用例は点在する変異残基) が描かれなくなるため。
 - **lines / nonbonded / nb_spheres**: PyMOL は `show nb_spheres` などで selection の全原子に flag を立て、描くときに
   結合の有無で絞る。PSE importer は `applyTopology()` の後の `getBondCount()` で、PyM コンソールは選択式
   (`NONBONDED`) で絞る。
@@ -71,6 +76,9 @@ PyMOL の設定は全体の値と object ごとの値を持ち、表現を描く
 | `stick_radius` | `pym:sticks` の `bondw` と `sphr` |
 | `cartoon_highlight_color` | `pym:cartoon` の `helix_usebackcol` / `helix_backcol` と `sheet_usesidecol` / `sheet_sidecol` (helix の内側と sheet の縁) |
 | `cartoon_tube_radius` | tube の `pym:cartoon` と `pym:nucltube` の `section.width` |
+| `surface_type` | `pym:surface` の `drawmode` (0 fill、1 point、2 line) |
+| `label_font_id` | `pym:labels` の `font_name` / `font_weight` / `font_style` (5-8 sans、9-10 と 15-16 serif、11-14 mono、bold / oblique) |
+| `label_position` | `pym:labels` の `dispx` / `dispy`。Å を、PSE の視点の縮尺 (PyMOL の画面の高さ `"main"` / zoom。画面無しで保存したセッションは高さ 600 とする) で px にする。後の zoom には追従しない。z は無視 |
 | `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
 | `line_width` | `pym:lines` の `width` |
 | `solvent_radius` | `pym:surface` の `proberad` |
