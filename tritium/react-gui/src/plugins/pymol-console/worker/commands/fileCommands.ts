@@ -27,15 +27,14 @@ import {
   removeNamedSelection,
   renameNamedSelection,
 } from './namedSelections'
-import { adoptPresetRenderers, repOfRendererType } from './repCommands'
+import { adoptPresetRenderers } from './repCommands'
 import { applyRememberedToObject } from './repSettings'
-import type { FileOpenOptions } from '@renderer/worker/shared/fileOpenTypes'
+import { consoleRendererArgs, loadMultiplexed, noteSource } from './modelStates'
 import {
   fileStem,
   isAllSelection,
   isDefaulted,
   molecules,
-  OWNED,
   renderersOf,
   resolveObjects,
   resolvePath,
@@ -48,7 +47,6 @@ import { isTrajFile, loadTrajInto } from './trajCommands'
 const LOAD_IGNORED: ReadonlyArray<[string, string]> = [
   ['state', '0'],
   ['discrete', '-1'],
-  ['multiplex', ''],
   ['partial', '0'],
   ['mimic', '1'],
   ['object_props', ''],
@@ -59,27 +57,8 @@ const LOAD_IGNORED: ReadonlyArray<[string, string]> = [
 const FETCH_IGNORED: ReadonlyArray<[string, string]> = [
   ['state', '0'],
   ['discrete', '-1'],
-  ['multiplex', '-2'],
   ['file', ''],
 ]
-
-/**
- * Name what a load makes as the console's own, so `hide lines`, `as` and
- * `color` right after a `fetch` reach it; and honour `zoom=0` (do not
- * recentre).
- *
- * A molecule is drawn with the PyMOL-like preset, as PyMOL's
- * `auto_show_classified` does (`buildHeadlessFileOpenOptions`). The preset
- * names its members prefix + type, so the prefix is `pym:` and
- * `adoptPresetRenderers` renames the members whose type is not a
- * representation name once they exist. Anything else draws one renderer,
- * named after its representation (`pym:<rep>`).
- */
-function consoleRendererArgs(options: FileOpenOptions, zoom: string): { rendererName: string | null; centerView: boolean } {
-  const rep = repOfRendererType(options.renderer.rendererType)
-  const rendererName = options.renderer.presetName ? OWNED : rep !== null ? `${OWNED}${rep}` : null
-  return { rendererName, centerView: zoom.trim() !== '0' }
-}
 
 /**
  * PyMOL's format names, as the CueMol reader each one means.
@@ -163,6 +142,15 @@ function isSceneFile(filePath: string): boolean {
   return /\.(qsc|pse)$/i.test(filePath.trim())
 }
 
+/**
+ * Whether `multiplex` asks for an object per state. PyMOL's -2 (and an empty
+ * value) means its `multiplex` setting, which is off unless set.
+ */
+function isMultiplexed(value: string): boolean {
+  const n = Number(value.trim())
+  return Number.isFinite(n) && n > 0
+}
+
 /** Whether a load argument is a URL rather than a path. */
 function isUrl(filename: string): boolean {
   return /^https?:\/\//i.test(filename.trim())
@@ -195,6 +183,7 @@ async function loadUrl(ctx: WorkerContext, args: Record<string, string>, cc: Cmd
     return { ok: false, error: `Error: no reader for ${leaf}; give format=<reader>` }
   }
   const objectName = args.object !== '' ? args.object : fileStem(leaf)
+  if (isMultiplexed(args.multiplex)) return loadMultiplexed(ctx, cc, { url, reader: readerName }, objectName, args.zoom)
   const rend = consoleRendererArgs(buildHeadlessFileOpenOptions(ctx, {
     readerName,
     objectName,
@@ -212,6 +201,7 @@ async function loadUrl(ctx: WorkerContext, args: Record<string, string>, cc: Cmd
     ...rend,
   })
   if (!res.ok) return res
+  noteSource(cc.sceneId, objectName, { url, reader: readerName })
   await adoptPresetRenderers(ctx, cc, objectName)
   await applyRememberedToObject(ctx, cc, objectName)
   cc.print(` load: "${url}" loaded as "${objectName}".`)
@@ -292,6 +282,9 @@ const load: PymCommand = {
       return { ok: false, error: `Error: no reader handles ${path.basename(filePath)}` }
     }
     const objectName = args.object !== '' ? args.object : fileStem(filePath)
+    if (isMultiplexed(args.multiplex)) {
+      return loadMultiplexed(ctx, cc, { path: filePath, reader: compat.readerName }, objectName, args.zoom)
+    }
     const rend = consoleRendererArgs(buildHeadlessFileOpenOptions(ctx, {
       readerName: compat.readerName,
       objectName,
@@ -314,6 +307,7 @@ const load: PymCommand = {
       ...rend,
     })
     if (!res.ok) return { ok: false, error: `Error: could not load ${filePath}: ${res.error.replace(/^Error: /, '')}` }
+    noteSource(cc.sceneId, objectName, { path: filePath, reader: compat.readerName })
     await adoptPresetRenderers(ctx, cc, objectName)
     await applyRememberedToObject(ctx, cc, objectName)
     cc.print(` load: "${filePath}" loaded as "${objectName}".`)
@@ -482,6 +476,12 @@ const fetch: PymCommand = {
         : { url: `https://files.rcsb.org/download/${pdbId}.pdb${kind.n}`, readerName: 'pdb' }
       // PyMOL names a one-chain fetch after the code as typed (1abcA).
       const objectName = args.name !== '' ? args.name : chain !== '' ? code : pdbId
+      if (isMultiplexed(args.multiplex)) {
+        if (chain !== '') return { ok: false, error: `Error: a one-chain fetch cannot be split into states: ${code}` }
+        const done = await loadMultiplexed(ctx, cc, { url: spec.url, reader: spec.readerName }, objectName, args.zoom)
+        if (!done.ok) return done
+        continue
+      }
       const rend = consoleRendererArgs(buildHeadlessFileOpenOptions(ctx, {
         readerName: spec.readerName,
         objectName,
@@ -495,6 +495,7 @@ const fetch: PymCommand = {
         ? await runOp(ctx, cc, 'fetch_pdb', { pdbId, format: kind.server === 'RCSB_PDB' ? 'pdb' : 'mmcif', ...common })
         : await runOp(ctx, cc, 'fetch_url', { url: spec.url, reader: spec.readerName, ...common })
       if (!res.ok) return { ok: false, error: `Error: could not fetch ${pdbId}: ${res.error.replace(/^Error: /, '')}` }
+      noteSource(cc.sceneId, objectName, { url: spec.url, reader: spec.readerName })
       await adoptPresetRenderers(ctx, cc, objectName)
       if (chain !== '') {
         const kept = await keepChain(ctx, cc, objectName, chain)

@@ -14,8 +14,7 @@
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
-import { isDefaulted, moleculeSelections, molecules, resolveObjects, runOp } from './helpers'
+import { duplicateObject, isDefaulted, moleculeSelections, molecules, resolveObjects, runOp } from './helpers'
 import type { MoleculeSelection } from './helpers'
 
 /** The molecules a selection matches at least one atom of. */
@@ -23,35 +22,6 @@ function hitMolecules(ctx: WorkerContext, sceneId: number, selection: string): M
   const sels = moleculeSelections(ctx, sceneId, selection)
   if (!sels.ok) return sels
   return sels.items.filter((it) => (getSelHitCount(ctx, { sceneId, molId: it.obj.uid, selStr: it.selStr }).count ?? 0) > 0)
-}
-
-/**
- * A copy of a whole object -- atoms, renderers and colours -- named `name`.
- *
- * @returns the new object, or null when it could not be made
- */
-export async function duplicateObject(
-  ctx: WorkerContext,
-  cc: CmdContext,
-  obj: SceneObjectEntry,
-  name: string,
-): Promise<SceneObjectEntry | null> {
-  const copied = await runOp(ctx, cc, 'copy_node', { nodeId: obj.uid, nodeType: 'object' })
-  const data = copied.ok ? (copied.data as { form?: string; xml?: string } | undefined) : undefined
-  if (!data?.xml) return null
-  const before = new Set(molecules(ctx, cc.sceneId).map((m) => m.uid))
-  const pasted = await runOp(ctx, cc, 'paste_node', {
-    kind: 'object',
-    form: data.form ?? 'single',
-    xml: data.xml,
-    target: null,
-    targetType: null,
-    before: null,
-  })
-  const copy = molecules(ctx, cc.sceneId).find((m) => !before.has(m.uid))
-  if (!pasted.ok || !copy) return null
-  const renamed = await runOp(ctx, cc, 'rename_node', { nodeId: copy.uid, nodeType: 'object', name })
-  return renamed.ok ? { ...copy, name } : null
 }
 
 /**
@@ -69,24 +39,22 @@ async function copyAtoms(
   const hits = hitMolecules(ctx, cc.sceneId, selection)
   if (!Array.isArray(hits)) return hits
   if (hits.length === 0) return { ok: false, error: `Error: ${cmd}: the selection matches no atom` }
-  if (hits.length > 1) {
-    // PyMOL merges atoms of several objects into one; CueMol's copy works on one molecule.
-    const names = hits.map((h) => h.obj.name).join(', ')
-    return { ok: false, error: `Error: ${cmd}: the selection covers more than one object (${names}); name one` }
-  }
   if (resolveObjects(ctx, cc.sceneId, name).some((o) => o.name === name)) {
     return { ok: false, error: `Error: ${cmd}: an object named "${name}" already exists` }
   }
-  const { obj, selStr } = hits[0]
-
-  const copy = await duplicateObject(ctx, cc, obj, name)
-  if (!copy) return { ok: false, error: `Error: ${cmd}: could not make "${name}"` }
-  // The selection was translated for the source, so it reads the same in the copy.
-  const kept = await runOp(ctx, cc, 'delete_atoms', { objId: copy.uid, selection: `not (${selStr})` })
-  if (!kept.ok && selStr !== '*') return { ok: false, error: `Error: ${cmd}: could not cut "${name}" down to the selection` }
-  if (cmd === 'extract') {
-    const cut = await runOp(ctx, cc, 'delete_atoms', { objId: obj.uid, selection: selStr })
-    if (!cut.ok) return { ok: false, error: `Error: extract: could not remove the atoms from "${obj.name}"` }
+  // PyMOL puts the atoms of several objects into one; CueMol's copy works on
+  // one molecule, so each source gives an object of that name, which the
+  // console then treats as one (selections, enable / disable, delete).
+  for (const { obj, selStr } of hits) {
+    const copy = await duplicateObject(ctx, cc, obj, name)
+    if (!copy) return { ok: false, error: `Error: ${cmd}: could not make "${name}"` }
+    // The selection was translated for the source, so it reads the same in the copy.
+    const kept = await runOp(ctx, cc, 'delete_atoms', { objId: copy.uid, selection: `not (${selStr})` })
+    if (!kept.ok && selStr !== '*') return { ok: false, error: `Error: ${cmd}: could not cut "${name}" down to the selection` }
+    if (cmd === 'extract') {
+      const cut = await runOp(ctx, cc, 'delete_atoms', { objId: obj.uid, selection: selStr })
+      if (!cut.ok) return { ok: false, error: `Error: extract: could not remove the atoms from "${obj.name}"` }
+    }
   }
   return { ok: true }
 }

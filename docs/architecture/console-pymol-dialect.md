@@ -144,6 +144,7 @@ CueMol は分子ごとに評価し裸の語を named selection と読む。そ�
 `1abc and chain A` は 1abc だけ、`chain A or lig` と `not lig` は全分子)。
 object 名は PyMOL と同じく大文字小文字を区別せずに照合する (`2ACY` で `2acy`。`resolveObjects` も、完全一致が
 無いときは大文字小文字を無視した一致を使う)。
+`1k4c_*` のように `*` / `?` を含む語が object 名に一致すれば、object 名の glob として同じく `all` / `none` にする。
 object でない名前は named selection の参照のまま渡す。
 
 **object を名指しする名前** (`scopedSelections.ts`): `select na_ions, LeuT1 and resi 751+752` の名前は、
@@ -195,6 +196,16 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   `pym:nucl` が `nucleic`、`pym:cartoon` が `not (nucleic)` に限る (限らないと `show cartoon` で nucl が
   タンパク質を、ribbon が核酸を描き、互いに重なる)。
   `zoom=0` なら中心を動かさない。
+- 複数 model (state) のファイル: PyMOL は全 model を 1 object の state として持ち、最初の state を描く。
+  CueMol の分子は座標を 1 組しか持たないので、load / fetch は最初の model だけを読む (見た目は同じ)。
+  `load` / `fetch` の `multiplex=1` と `split_states` だけが model ごとの object を作る (`modelStates.ts`)。
+  ファイルを reader の `loadModel` (model n の chain は `0n_<chain>`) で一時 object に読み直し、model ごとに
+  複製して (`duplicateObject`)、その model の chain 以外を `delete_atoms` で消し、chain 名をファイルのもの
+  (`A`) に `rename_chain` で戻す。その後で原子の色の表を作る (`adoptPresetRenderers`)。読み直すため、console は
+  load / fetch した object の読み込み元 (path か URL と reader) を覚える (`noteSource`。worker の中だけ、
+  scene には保存しない)。PDB と mmCIF だけ。名前は PyMOL と同じ: `multiplex=1` は `<object>_0001` .. で、
+  全体の object は作らない。`split_states object [, first, last, prefix]` は `<object>_0001` (prefix を
+  与えれば `<prefix>0001`) で、元の object は残す。同名の object は置き換える。
 - `fetch code [, name, ..., type, async, ...]`: RCSB から。`type` は `cif` (既定) / `pdb` / `pdb1..`
   (生物学的集合体) / `2fofc` / `fofc` (Get PDB と同じ `streamLoadDensityMap`。構造因子の無い entry の 404 は
   理由付き。PyMOL の map object と同じく、取得した map には contour を付けない。描くのは `isomesh`)。複数 code 可。`1abcA` / `1abc_A` は読込後に他の chain を消し、object 名は `1abcA`、chain が
@@ -214,9 +225,12 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 - `create name, selection` / `extract name, selection`: selection の原子で新しい object を作る (`extract` は元の
   object から取り除く)。CueMol に 1 つの op は無いので、`copy_node` / `paste_node` で分子を複製し (原子は XML に
-  入るので独立した分子になる)、`rename_node` で名前を付け、`delete_atoms` で selection 以外を消す。`extract` は
-  元の分子から selection を `delete_atoms` で消す。複製は renderer も引き継ぐ。selection が複数の object に
-  またがる (PyMOL は 1 つにまとめる) か、名前が既にあれば断る。`source_state` / `target_state` / `discrete` は warn。
+  入るので独立した分子になる。`helpers.ts` の `duplicateObject`)、`rename_node` で名前を付け、`delete_atoms` で
+  selection 以外を消す。`extract` は元の分子から selection を `delete_atoms` で消す。複製は renderer も引き継ぐ。
+  selection が複数の object にまたがるとき、PyMOL は 1 つの object にまとめるが、CueMol の分子は chain と残基
+  番号で原子を区別するので (同じ集合体の model どうしは衝突する) まとめず、object ごとに同じ名前の object を
+  作る。console は名前で object を引くので、以後の selection、`enable` / `disable`、`delete` はそれらを 1 つとして
+  扱う。名前が既にあれば断る。`source_state` / `target_state` / `discrete` は warn。
 - `symexp prefix, object, selection, cutoff`: 結晶の対称コピーのうち、selection の原子から cutoff 以内に原子が
   あるものを、それぞれ object の複製 (renderer と色も) にして対称の位置へ動かす。探すのは C++
   `SymOpDB::findMatesJSON` (op `get_symmetry_mates`): 空間群の各操作で分子の重心を元の分子の近くへ戻す格子
@@ -270,7 +284,10 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   putty は `putty_mode=scale1`、`putty_tgt=bfac` で B-factor の太さ)。`automatic` は ribbon に戻す。分子ごとに
   覚え、後の `show cartoon` もその形で作る。CueMol は形を renderer 単位で持つので分子の cartoon 全体に効き、
   一部の selection なら warn。領域ごとの形 (`loop` `rectangle` `oval` `arrow` `dumbbell` `skip`) は skip。
-- `group name, members`: CueMol は object をまとめないので、何もせず warn して続ける。
+- `group name, members`: CueMol は object をまとめないので scene tree の object はそのままにし、名前を console が
+  持つ。selection の中では members の全原子 (object を名指しする名前として `*`)、`enable` / `disable` は members を
+  表示 / 非表示にする。members は空白区切りの名前と glob で、`group` の時点の object。`action=add` は足す。
+  ほかの action (`open` / `close` / `ungroup` など) は skip。
 - `show` / `hide` / `as` は分子が 1 つも無ければ何もしない (PyMOL と同じくエラーにしない)。
 - `preset.pretty` / `preset.publication` / `preset.ligand_sites` (`presetCommands.ts`): PyMOL の `preset.py` と同じ
   show / 色 / set の並びを、この console のコマンド行の script として実行する (`cc.runScript`)。rainbow を
@@ -494,7 +511,9 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 
 - `parser/parse.test.ts`、`runtime/runCommand.test.ts` (両 dialect 共用のパーサと runtime)
 - `plugins/pymol-console/worker/commands/editCommands.test.ts`: `create` / `extract` の op の順と selection、
-  複数 object の selection を断る、`symexp` のコピーの名前と移動
+  複数 object の selection は object ごとに同名の object を作る、`symexp` のコピーの名前と移動
+- `plugins/pymol-console/worker/commands/modelStates.test.ts`: `split_states` の読み直し、model ごとの複製、
+  chain の削除と名前の戻し
 - `plugins/pymol-console/worker/callForm.test.ts`: dotted なコマンドの呼び出しの形
 - `plugins/pymol-console/worker/commands/selectCommands.test.ts`: 自分の名前を参照する `select` を今の意味に置き換える
 - `plugins/pymol-console/worker/pymolNames.test.ts`: PyMOL にあって無いコマンド・設定は skip、綴りの誤りとブロックの語は止める
