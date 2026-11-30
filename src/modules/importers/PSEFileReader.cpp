@@ -730,7 +730,7 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   if (!sel.isEmpty()) {
     // CueMol's ribbon draws no nucleic acid; nucl draws that part
     const bool bCol = settingColor(PSESC_cartoon_color, col);
-    const LString parts[2][3] = {{"ribbon", "DefaultRibbon", "cartoon"}, {"nucl", "DefaultNucl", "nucl"}};
+    const LString parts[2][3] = {{"ribbon", "DefaultRibbon", "cartoon"}, {"nucl", "DefaultNucl,PymNucl", "nucl"}};
     for (int k = 0; k < 2; ++k) {
       const LString psel = "(" + sel + ")" + (k == 0 ? " and not nucleic" : " and nucleic");
       molstr::SelectionPtr pTest(new molstr::SelCommand(psel));
