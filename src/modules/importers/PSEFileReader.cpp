@@ -102,7 +102,7 @@ int appendAtomRenamingDup(MolCoordPtr pMol, MolAtomPtr pAtom, bool &rbRenamed)
 }  // namespace
 
 PSEFileReader::PSEFileReader()
-  : m_pSet(NULL), m_bColorWarned(false)
+  : m_pSet(NULL), m_bColorWarned(false), m_dPxPerAng(1.0), m_pMain(NULL)
 {
 }
 
@@ -300,16 +300,11 @@ namespace {
   };
 
   const UnmappedSetting UNMAPPED_SETTINGS[] = {
-    {PSESC_label_font_id, "label_font_id", 5.0},
     {PSESC_label_outline_color, "label_outline_color", -1.0},
     {PSESC_cartoon_loop_radius, "cartoon_loop_radius", 0.2},
     {PSESC_sphere_scale, "sphere_scale", 1.0},
-    {PSESC_surface_type, "surface_type", 0.0},
     {PSESC_surface_carve_cutoff, "surface_carve_cutoff", 0.0},
   };
-
-  /// PyMOL's default label_position
-  const double LABEL_POSITION_DEF[3] = {0.0, 0.0, 1.75};
 
   bool numValue(const LVariant *pv, double &rval)
   {
@@ -395,16 +390,6 @@ void PSEFileReader::noteUnmappedSettings(bool bObject)
     if (differs(pv, &us.def, 1))
       noteSkipped(kind, us.name);
   }
-  const LVariant *pv = NULL;
-  if (bObject) {
-    auto it = m_objSet.find(PSESC_label_position);
-    if (it != m_objSet.end()) pv = it->second;
-  }
-  else if (m_pSet != NULL && PSESC_label_position < int(m_pSet->size())) {
-    pv = m_pSet->at(PSESC_label_position);
-  }
-  if (differs(pv, LABEL_POSITION_DEF, 3))
-    noteSkipped(kind, "label_position");
 }
 
 /// The session's "unique_settings": [[unique id, [[setting id, type, value], ...]], ...],
@@ -419,8 +404,12 @@ void PSEFileReader::noteAtomSettings(LVarList *pUnique)
     for (LVariant *pSet : *pEnt->getList(1)) {
       if (pSet == NULL || !pSet->isList()) continue;
       LVarList *pt = pSet->getListPtr();
-      if (pt->size() < 1 || !pt->at(0)->isInt()) continue;
-      noteSkipped("per-atom and per-bond settings not carried over", atomSettingName(pt->getInt(0)));
+      if (pt->size() < 3 || !pt->at(0)->isInt() || !pEnt->at(0)->isInt()) continue;
+      const int sid = pt->getInt(0);
+      m_atomSet[pEnt->getInt(0)][sid] = pt->at(2);
+      // a surface's transparency is carried over per atom
+      if (sid != PSESC_transparency)
+        noteSkipped("per-atom and per-bond settings not carried over", atomSettingName(sid));
     }
   }
 }
@@ -473,6 +462,8 @@ void PSEFileReader::read()
   m_bColorWarned = false;
   m_skipped.clear();
   m_curName = LString();
+  m_atomSet.clear();
+  m_atomIds.clear();
   std::unique_ptr<LVariant> pTop(ois.getMap());
 
   if (!pTop->isDict())
@@ -498,7 +489,12 @@ void PSEFileReader::read()
     const LVariant *pc = pDict->lookup("colors");
     procColors(pc != NULL && pc->isList() ? pc->getListPtr() : NULL);
   }
+  {
+    const LVariant *pm = pDict->lookup("main");
+    m_pMain = pm != NULL && pm->isList() ? pm->getListPtr() : NULL;
+  }
   procViewSettings(pView);
+  m_pMain = NULL;
 
   // PyMOL's background is black unless the session set another
   {
@@ -576,7 +572,16 @@ void PSEFileReader::procViewSettings(LVarList *pView)
   pcam->setRotQuat(LQuat(a / n, x / n, y / n, z / n));
   pcam->setCamDist(distance);
   pcam->setSlabDepth(slab);
-  pcam->setZoom(2.0 * distance * std::tan(qlib::toRadian(fov / 2.0)));
+  const double zoom = 2.0 * distance * std::tan(qlib::toRadian(fov / 2.0));
+  pcam->setZoom(zoom);
+  // PyMOL's window ("main": width, height; 0 when PyMOL ran without one)
+  double height = 0.0;
+  if (m_pMain != NULL && m_pMain->size() >= 2) {
+    double h;
+    if (numValue(m_pMain->at(1), h)) height = h;
+  }
+  if (height <= 0.0) height = 600.0;
+  m_dPxPerAng = zoom > 0.0 ? height / zoom : 1.0;
   pcam->setPerspec(bPerspec);
 
   m_pClient->setCamera("__current", pcam);
@@ -707,6 +712,7 @@ static const int AT_OCC = 15;
 static const int AT_VISREP = 20;
 static const int AT_COLOR = 21;
 static const int AT_CARTOON = 23;  // the cartoon type (`cartoon tube`)
+static const int AT_UNIQUE_ID = 32;  // the key of the atom's own settings
 
 // PyMOL's cartoon types (cCartoon_*)
 static const int CARTOON_SKIP = -1;
@@ -855,6 +861,8 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   int nTube = 0;
   std::set<int> otherTypes;
   std::map<int, int> &atomIds = m_atomIds[pMol->getName()];
+  // per-atom surface transparency, by atom ID
+  std::map<int, double> surfTrans;
 
   for (i=0; i<nind; ++i) {
     int aid = pIdxToAtm->getInt(i);
@@ -929,7 +937,17 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     if (repOn(pVisReps, bitmask, REP_RIBBON)) sRibbon.insert(res);
     if (repOn(pVisReps, bitmask, REP_LINES)) sLines.insert(res);
     if (repOn(pVisReps, bitmask, REP_NONBONDED)) sNonbonded.insert(res);
-    if (repOn(pVisReps, bitmask, REP_SURFACE)) sSurface.insert(res);
+    if (repOn(pVisReps, bitmask, REP_SURFACE)) {
+      sSurface.insert(res);
+      // the atom's own transparency (`set transparency, v, sel`)
+      if (int(pAtmDat->size()) > AT_UNIQUE_ID && pAtmDat->at(AT_UNIQUE_ID)->isInt()) {
+        auto us = m_atomSet.find(pAtmDat->getInt(AT_UNIQUE_ID));
+        double tv;
+        if (us != m_atomSet.end() && us->second.count(PSESC_transparency) &&
+            numValue(us->second[PSESC_transparency], tv))
+          surfTrans[res] = tv;
+      }
+    }
     if (repOn(pVisReps, bitmask, REP_DOTS)) sDots.insert(res);
     if (repOn(pVisReps, bitmask, REP_MESH))
       noteSkipped("representations not drawn", "mesh (" + pMol->getName() + ")");
@@ -1089,16 +1107,38 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     setMolColPaint(pRend, settingColor(PSESC_line_color, col), col);
   }
 
-  sel = nameSel(pMol, sSurface);
-  if (!sel.isEmpty()) {
-    // Built from the polymer, as PyMOL leaves solvent and ligands out; the
-    // atoms flagged show their patches
-    molstr::MolRendererPtr pRend = makeRend(pMol, "dsurface", "", "protein or nucleic", "surface");
-    pRend->setPropStr("showsel", sel);
-    transparency(pRend, PSESC_transparency);
-    if (settingReal(PSESC_solvent_radius, val) && val > 0.0)
-      pRend->setPropReal("proberad", val);
-    setMolColPaint(pRend, settingColor(PSESC_surface_color, col), col);
+  if (!sSurface.empty()) {
+    // The atoms by their transparency: the object's, or their own. Each
+    // value is a surface of its own showing those atoms' patches, all of
+    // them built from the same atoms, so the shape stays one surface.
+    double objTrans = 0.0;
+    settingReal(PSESC_transparency, objTrans);
+    std::map<double, std::set<int>> byTrans;
+    for (int id : sSurface) {
+      auto it = surfTrans.find(id);
+      byTrans[it == surfTrans.end() ? objTrans : it->second].insert(id);
+    }
+    // PyMOL's surface_type: 0 solid, 1 dots, 2 mesh
+    double stype = 0.0;
+    settingReal(PSESC_surface_type, stype);
+    const char *drawmode = stype == 1.0 ? "point" : (stype == 2.0 ? "line" : "fill");
+    int nth = 0;
+    for (const auto &bt : byTrans) {
+      // Built from the polymer, as PyMOL leaves solvent and ligands out; the
+      // atoms flagged show their patches. The console's name goes to the
+      // first; the others are numbered.
+      const LString rep = nth == 0 ? LString("surface") : LString::format("surface%d", nth + 1);
+      ++nth;
+      molstr::MolRendererPtr pRend = makeRend(pMol, "dsurface", "", "protein or nucleic", rep);
+      pRend->setPropStr("showsel", nameSel(pMol, bt.second));
+      if (bt.first > 0.0)
+        pRend->setPropReal("alpha", 1.0 - qlib::min(1.0, bt.first));
+      if (stype != 0.0)
+        pRend->setPropStr("drawmode", drawmode);
+      if (settingReal(PSESC_solvent_radius, val) && val > 0.0)
+        pRend->setPropReal("proberad", val);
+      setMolColPaint(pRend, settingColor(PSESC_surface_color, col), col);
+    }
   }
 
   sel = nameSel(pMol, sDots);
@@ -1116,6 +1156,31 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     pLabels->setPropStr("color", LString::format("#%06X", textColor & 0xFFFFFFu));
     if (settingReal(PSESC_label_size, val) && val > 0.0)
       pLabels->setPropReal("font_size", val);
+    // PyMOL's label fonts: 5-8 sans, 9-10 and 15-16 serif, 11-14 mono, with
+    // the bold and oblique variants (as the PyM console maps them)
+    static const char *const fonts[12][3] = {
+        {"sans-serif", "normal", "normal"}, {"sans-serif", "normal", "italic"},
+        {"sans-serif", "bold", "normal"},   {"sans-serif", "bold", "italic"},
+        {"serif", "normal", "normal"},      {"serif", "bold", "normal"},
+        {"monospace", "normal", "normal"},  {"monospace", "normal", "italic"},
+        {"monospace", "bold", "normal"},    {"monospace", "bold", "italic"},
+        {"serif", "normal", "italic"},      {"serif", "bold", "italic"}};
+    if (settingReal(PSESC_label_font_id, val) && val >= 5.0 && val <= 16.0) {
+      const int k = int(val) - 5;
+      pLabels->setPropStr("font_name", fonts[k][0]);
+      pLabels->setPropStr("font_weight", fonts[k][1]);
+      pLabels->setPropStr("font_style", fonts[k][2]);
+    }
+    // label_position: angstroms, as screen pixels at the session's view
+    // (a later zoom does not follow); z, towards the viewer, has no counterpart
+    const LVariant *pPos = findSetting(PSESC_label_position);
+    if (pPos != NULL && pPos->isList() && pPos->getListPtr()->size() >= 2) {
+      double px, py;
+      if (numValue(pPos->getListPtr()->at(0), px) && numValue(pPos->getListPtr()->at(1), py)) {
+        pLabels->setPropReal("dispx", px * m_dPxPerAng);
+        pLabels->setPropReal("dispy", -py * m_dPxPerAng);
+      }
+    }
   }
   m_objSet.clear();
 }

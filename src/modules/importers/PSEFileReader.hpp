@@ -94,6 +94,17 @@ namespace importers {
     /// The object being read, for the warnings
     LString m_curName;
 
+    /// Screen pixels per angstrom at the session's view (PyMOL's window
+    /// height over the view's zoom), to turn label_position into pixels
+    double m_dPxPerAng;
+
+    /// The session's "main" (PyMOL's window size), or null
+    qlib::LVarList *m_pMain;
+
+    /// The per-atom settings, by unique id and setting id (the session's
+    /// "unique_settings"; the values are owned by the read's pickle)
+    std::map<int, std::map<int, const qlib::LVariant *>> m_atomSet;
+
     /// Each molecule's atoms: the PyMOL atom index (in the object's atom
     /// list) to the CueMol atom ID, by object name (for named selections)
     std::map<LString, std::map<int, int>> m_atomIds;
