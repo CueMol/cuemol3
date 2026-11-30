@@ -23,6 +23,11 @@ export interface OpenResult {
   sceneId?: number
   /** Why it did not open, for a quiet open (the caller reports it). */
   error?: string
+  /**
+   * What a quiet scene open left out (a PyMOL session's maps, states,
+   * settings), for the caller to report; a non-quiet open shows it itself.
+   */
+  warnings?: string[]
 }
 
 export interface CommandMap {

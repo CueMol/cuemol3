@@ -83,7 +83,16 @@ export interface LoadSceneArgs {
     sceneId: number;
 }
 
-export type LoadSceneResult = Result;
+/**
+ * What a scene file read left out (a PyMOL session's maps, extra states,
+ * settings with no CueMol counterpart), one line per kind. Only readers that
+ * can leave something out report it (the PSE importer); absent otherwise.
+ */
+export interface SceneReadWarnings {
+    warnings?: string[];
+}
+
+export type LoadSceneResult = Result<SceneReadWarnings>;
 
 /**
  * Apply each view's saved "__current" camera, mirroring the
@@ -117,7 +126,7 @@ function applyCurrentCamera(scene: Scene): void {
  * the in-place load and the open-into-a-fresh-scene path; applying the saved
  * camera is left to the caller, which knows when its views exist.
  */
-function readSceneFile(ctx: WorkerContext, scene: Scene, filePath: string): Result {
+function readSceneFile(ctx: WorkerContext, scene: Scene, filePath: string): Result<SceneReadWarnings> {
     // No undo transaction here, by design. A whole-scene load is not an edit:
     // it mirrors UXP `qsc-io.readSceneFile` / C++ `LoadSceneCommand::run()`,
     // both of which run outside any txn. The C++ UndoManager only keeps an edit
@@ -140,8 +149,10 @@ function readSceneFile(ctx: WorkerContext, scene: Scene, filePath: string): Resu
     }
     reader.setPath(filePath);
     reader.attach(scene);
+    let warnings: string[] | undefined;
     try {
         reader.read();
+        warnings = readerWarnings(reader);
     } catch (e) {
         // A damaged .qsc used to escape as a rejected promise that only ever
         // reached console.error; the caller shows it now like any other load.
@@ -157,7 +168,18 @@ function readSceneFile(ctx: WorkerContext, scene: Scene, filePath: string): Resu
     // scene keeps the placeholder "Untitled N" assigned at creation. setName fires a "name" PROPCHG event
     // that useMolViewTabTitleSync / scene tree already listen for.
     scene.setName(sceneNameFromPath(filePath));
-    return ok();
+    return ok(warnings ? { warnings } : {});
+}
+
+/**
+ * The lines a reader reports about what it left out, when it is a reader
+ * that reports any (`getWarnings`, the PSE importer).
+ */
+function readerWarnings(reader: unknown): string[] | undefined {
+    const r = reader as { getWarnings?: () => string };
+    if (typeof r.getWarnings !== 'function') return undefined;
+    const lines = r.getWarnings().split('\n').filter((l) => l !== '');
+    return lines.length > 0 ? lines : undefined;
 }
 
 /**
@@ -196,7 +218,7 @@ export function loadScene(ctx: WorkerContext, args: LoadSceneArgs): LoadSceneRes
     }
 
     applyCurrentCamera(scene);
-    return ok();
+    return ok(res.warnings ? { warnings: res.warnings } : {});
 }
 
 export interface OpenSceneFileArgs {
@@ -210,7 +232,7 @@ export type OpenSceneFileResult = Result<{
     view_uid: number;
     scene_name: string;
     view_name: string;
-}>;
+} & SceneReadWarnings>;
 
 /**
  * Open a scene file into a scene of its own, for the caller to show as a new
@@ -243,5 +265,8 @@ export function openSceneFile(ctx: WorkerContext, args: OpenSceneFileArgs): Open
     const { view_uid, view_name } = createInitialView(ctx, scene, args.dpr);
     applyCurrentCamera(scene);
 
-    return ok({ scene_uid, view_uid, scene_name: scene.name, view_name });
+    return ok({
+        scene_uid, view_uid, scene_name: scene.name, view_name,
+        ...(res.warnings ? { warnings: res.warnings } : {}),
+    });
 }

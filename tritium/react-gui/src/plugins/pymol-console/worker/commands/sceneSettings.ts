@@ -24,7 +24,7 @@
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome } from './types'
-import { molecules, renderersOf, runOp, toNumber } from './helpers'
+import { frontColour, molecules, renderersOf, runOp, toNumber } from './helpers'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
 
@@ -69,15 +69,10 @@ function pixelSize(ctx: WorkerContext, viewId: number): number {
 
 /** The property writes the remembered values mean for one renderer of `type`. */
 function writesFor(ctx: WorkerContext, cc: CmdContext, type: string): [string, string][] {
+  if (type === 'atomintr') return measurementWrites(ctx, cc)
   const v = remembered.get(cc.sceneId)
   if (!v) return []
   const out: [string, string][] = []
-  if (type === 'atomintr') {
-    if (v.has('dash_width')) out.push(['width', v.get('dash_width') as string])
-    const c = v.has('dash_color') ? colourValue(v.get('dash_color') as string) : null
-    if (c) out.push(['color', c])
-    return out
-  }
   if (NO_EDGE.has(type)) return out
   const mode = v.get('ray_trace_mode')
   if (mode !== undefined) {
@@ -91,14 +86,47 @@ function writesFor(ctx: WorkerContext, cc: CmdContext, type: string): [string, s
   return out
 }
 
+/**
+ * A measurement's look: PyMOL's defaults (the values of the `PymAtomIntr`
+ * style the PSE importer uses: 14 px text in the "front" colour, one
+ * decimal, 2.5 px lines), then what the scene set.
+ */
+function measurementWrites(ctx: WorkerContext, cc: CmdContext): [string, string][] {
+  const v = remembered.get(cc.sceneId) ?? new Map<string, string>()
+  const digit = (name: string): string | null => {
+    const n = v.has(name) ? toNumber(v.get(name) as string) : null
+    return n !== null && n >= 0 ? String(Math.round(n)) : null
+  }
+  const out: [string, string][] = [
+    ['font_size', '14'],
+    ['labelcolor', frontColour(ctx, cc.sceneId)],
+    ['digits', digit('label_distance_digits') ?? digit('label_digits') ?? '1'],
+    ['width', v.get('dash_width') ?? '2.5'],
+  ]
+  const c = v.has('dash_color') ? colourValue(v.get('dash_color') as string) : null
+  if (c) out.push(['color', c])
+  // no gap: a solid line (a stipple length below zero)
+  if (v.has('dash_gap') && toNumber(v.get('dash_gap') as string) === 0) out.push(['stipple0', '-1'])
+  return out
+}
+
 /** Write the remembered values to one renderer; a property it lacks is skipped. */
 async function apply(ctx: WorkerContext, cc: CmdContext, id: number, type: string): Promise<void> {
   const writes = writesFor(ctx, cc, type)
   if (writes.length === 0) return
   const props = getGenericProps(ctx, { sceneId: cc.sceneId, nodeId: id, nodeType: 'renderer' })
-  const has = new Set(props.ok ? props.entries.map((e) => e.key) : [])
+  const current = new Map(props.ok ? props.entries.map((e) => [e.key, e.value] as const) : [])
+  // A measurement gets its look again after every measurement drawn, so a
+  // value it already has is not written (nor recorded) again.
+  const same = (prop: string, value: string): boolean => {
+    const cur = current.get(prop)
+    if (typeof cur === 'number') return cur === Number(value)
+    return typeof cur === 'string' && cur.toLowerCase() === value.toLowerCase()
+  }
   for (const [prop, value] of writes) {
-    if (has.has(prop)) await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: id, prop, value })
+    if (current.has(prop) && !same(prop, value)) {
+      await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: id, prop, value })
+    }
   }
 }
 
@@ -107,10 +135,8 @@ export async function applySceneLook(ctx: WorkerContext, cc: CmdContext, rendId:
   await apply(ctx, cc, rendId, type)
 }
 
-/** Give every measurement renderer the scene's dash settings (after a measurement is drawn). */
+/** Give every measurement renderer PyMOL's look and the scene's dash settings (after a measurement is drawn). */
 export async function applyDashLook(ctx: WorkerContext, cc: CmdContext): Promise<void> {
-  const v = remembered.get(cc.sceneId)
-  if (!v || !(v.has('dash_width') || v.has('dash_color'))) return
   for (const r of allRenderers(ctx, cc.sceneId)) if (r.type === 'atomintr') await apply(ctx, cc, r.id, r.type)
 }
 
@@ -156,6 +182,9 @@ export const SCENE_SETTINGS: Readonly<Record<string, SceneSettingHandler>> = {
   ray_trace_color: lookSetting(isColour, outlined),
   dash_width: lookSetting(positive, measurement),
   dash_color: lookSetting(isColour, measurement),
+  dash_gap: lookSetting((raw) => (toNumber(raw) ?? -1) >= 0, measurement),
+  label_digits: lookSetting((raw) => toNumber(raw) !== null, measurement),
+  label_distance_digits: lookSetting((raw) => toNumber(raw) !== null, measurement),
   ray_opaque_background: async (_ctx, cc, name, raw) => {
     const on = onOff(raw)
     if (on === null) return { ok: false, error: `Error: "${raw}" is not a valid value for ${name}` }

@@ -15,7 +15,9 @@ import { useCommands } from '@renderer/commands/CommandRegistry'
 import { CmdId } from '@renderer/commands/ids'
 
 /** Where the file went: the scene it opened into, or that it did not open. */
-export type OpenSceneFileResult = { ok: true; sceneId?: number } | { ok: false; error?: string }
+export type OpenSceneFileResult =
+  | { ok: true; sceneId?: number; warnings?: string[] }
+  | { ok: false; error?: string }
 
 /** A function that opens a scene file into a tab (the current one when it is new and empty). */
 export function useOpenSceneFile(): (filePath: string) => Promise<OpenSceneFileResult> {
@@ -23,7 +25,8 @@ export function useOpenSceneFile(): (filePath: string) => Promise<OpenSceneFileR
   return useCallback(async (filePath: string) => {
     try {
       const opened = await dispatch(CmdId.OpenSceneByPath, { path: filePath, quiet: true })
-      return opened.loaded ? { ok: true, sceneId: opened.sceneId } : { ok: false, error: opened.error }
+      if (!opened.loaded) return { ok: false, error: opened.error }
+      return { ok: true, sceneId: opened.sceneId, ...(opened.warnings ? { warnings: opened.warnings } : {}) }
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }

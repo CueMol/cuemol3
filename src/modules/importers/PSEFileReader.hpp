@@ -14,6 +14,7 @@
 #include <qlib/LVarList.hpp>
 
 #include <map>
+#include <vector>
 
 
 namespace importers {
@@ -64,6 +65,10 @@ namespace importers {
     /// Get file extension
     const char *getFileExt() const override;
 
+    /// What the last read() left out (objects, states, settings), one line
+    /// per kind, separated by newlines; empty when everything was read
+    LString getWarnings() const;
+
   private:
 
     /// Settings table indexed by PyMOL setting ID (owns its entries)
@@ -78,6 +83,42 @@ namespace importers {
     /// The settings of the object being read (ObjectMolecule pData[0][8]),
     /// which override the global ones; by setting ID, not owned
     std::map<int, const qlib::LVariant *> m_objSet;
+
+    /// What was left out, by kind (`"map objects not read"`), with the names
+    /// of the objects or settings it concerns; see getWarnings()
+    std::map<LString, std::vector<LString>> m_skipped;
+
+    /// Record that `name` was left out, under `kind`
+    void noteSkipped(const LString &kind, const LString &name);
+
+    /// The object being read, for the warnings
+    LString m_curName;
+
+    /// Screen pixels per angstrom at the session's view (PyMOL's window
+    /// height over the view's zoom), to turn label_position into pixels
+    double m_dPxPerAng;
+
+    /// The session's "main" (PyMOL's window size), or null
+    qlib::LVarList *m_pMain;
+
+    /// The per-atom settings, by unique id and setting id (the session's
+    /// "unique_settings"; the values are owned by the read's pickle)
+    std::map<int, std::map<int, const qlib::LVariant *>> m_atomSet;
+
+    /// Each molecule's atoms: the PyMOL atom index (in the object's atom
+    /// list) to the CueMol atom ID, by object name (for named selections)
+    std::map<LString, std::map<int, int>> m_atomIds;
+
+    /// Register the session's named selections (the "names" entries of
+    /// type ExecSelection) in the scene, by atom names
+    void procSelections(const std::vector<std::pair<LString, qlib::LVarList *>> &sels);
+
+    /// Note the settings that change PyMOL's look and are not carried over:
+    /// the object's own (m_objSet) or, with bObject false, the global ones
+    void noteUnmappedSettings(bool bObject);
+
+    /// Note the per-atom settings (the session's "unique_settings")
+    void noteAtomSettings(qlib::LVarList *pUnique);
 
     /// A setting's value: the object's, else the global one, else null
     /// (a session stores only the settings that differ from PyMOL's defaults).
@@ -98,6 +139,10 @@ namespace importers {
     void parseObjectMolecule(qlib::LVarList *pData, molstr::MolCoordPtr pMol);
 
     void parseObjectMeas(qlib::LVarList *pData, molstr::MolCoordPtr pMol, const LString &name, bool bVisible);
+
+    /// The colour of label text: the session's label_color, else PyMOL's
+    /// "front" (black on a light background, white on a dark one)
+    unsigned int labelColor();
 
     void setupSettingList(qlib::LVarList *pSet);
     
