@@ -18,7 +18,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, PymCommand } from './types'
 import { moleculeSelections } from './helpers'
 import type { MoleculeSelection } from './helpers'
-import { OWNED, renderersOf, runOp, setVisible } from './helpers'
+import { OWNED, frontColour, renderersOf, runOp, setVisible } from './helpers'
 import { pymolLabelFormat } from './labelExpr'
 import { applyRememberedSettings } from './repSettings'
 
@@ -31,6 +31,20 @@ const MAX_LABELS = 2000
 /** The molecule's console label renderer, if it has one. */
 function labelRendererId(ctx: WorkerContext, sceneId: number, objId: number): number | null {
   return renderersOf(ctx, sceneId, objId).find((r) => r.name === LABEL_RENDERER)?.id ?? null
+}
+
+/**
+ * PyMOL's label look on a new label renderer: 14 px, centred on the atom, in
+ * the "front" colour. The same values as the `PymLabel` style the PSE
+ * importer gives its labels (data/cuemol3_style.xml).
+ */
+async function applyLabelDefaults(ctx: WorkerContext, cc: CmdContext, rendId: number): Promise<void> {
+  const writes: [string, string][] = [
+    ['font_size', '14'], ['halign', 'center'], ['valign', 'middle'], ['color', frontColour(ctx, cc.sceneId)],
+  ]
+  for (const [prop, value] of writes) {
+    await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: rendId, prop, value })
+  }
 }
 
 /** The reason in a native exception, without the wrapper's preamble. */
@@ -92,7 +106,10 @@ const label: PymCommand = {
       })
       if (!res.ok) return { ok: false, error: `Error: label: ${nativeReason(res.error.replace(/^Error: /, ''))}` }
       const made = res.data as { rendId?: number | null; created?: boolean } | undefined
-      if (made?.created && typeof made.rendId === 'number') await applyRememberedSettings(ctx, cc, 'labels', made.rendId)
+      if (made?.created && typeof made.rendId === 'number') {
+        await applyLabelDefaults(ctx, cc, made.rendId)
+        await applyRememberedSettings(ctx, cc, 'labels', made.rendId)
+      }
     }
     return { ok: true }
   },

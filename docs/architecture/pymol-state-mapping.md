@@ -26,8 +26,8 @@ renderer は object x 表現ごとに 1 つで、名前は `pym:<rep>`。PSE で
 | lines / nonbonded | `simple` (`pym:lines`) | lines は結合のある原子、nonbonded は結合の無い原子 |
 | surface | `dsurface` (`pym:surface`) | 下記 |
 | dots | `dsurface` を点で (`surftype=vdw`、`drawmode=point`) | |
-| labels | `*namelabel` | PSE は `REP_LABELS` の立った原子だけ (`hide labels` は文字列を残す) |
-| distance | `atomintr` (object 名の renderer) | 色は `dash_color`、無ければ object の色 |
+| labels | `*namelabel` (`pym:labels`) | PSE は `REP_LABELS` の立った原子だけ (`hide labels` は文字列を残す) |
+| distance / angle / dihedral | `atomintr` (計測の object の名前の renderer) | 線の色は `dash_color`、無ければ object の色。PSE は計測を、表示している最初の molecule に付ける (座標で持つので host はどれでもよい。表示している molecule が無いときだけ、host 用の空の molecule `measurements` を作る) |
 
 - **surface**: `dsurface` の `sel` (形を計算する原子) は `protein or nucleic`。PyMOL は溶媒・リガンド・イオンを
   表面の計算に入れない (手元の PyMOL で、全原子と polymer だけの表面が同じ画像になる)。show / hide は `showsel`
@@ -63,6 +63,26 @@ PyMOL の設定は全体の値と object ごとの値を持ち、表現を描く
 | `line_width` | `pym:lines` の `width` |
 | `solvent_radius` | `pym:surface` の `proberad` |
 | `bg_rgb` | scene の背景色 (PSE に無ければ PyMOL の既定の黒) |
+
+| `label_size` / `label_color` | `pym:labels` の `font_size` / `color`。`label_color` は計測の数字 (`atomintr` の `labelcolor`) にも |
+| `label_digits` / `label_distance_digits` (PSE は angle / dihedral も) | 計測の `digits` (小数の桁数)。`-1` なら `label_digits` |
+| `dash_width` | 計測の `width` |
+| `dash_gap` 0 | 計測の `stipple0` -1 (実線)。0 以外の間隔は写さない |
+
+### ラベルと計測の既定
+
+PyMOL の既定の見た目を、両方の経路で同じ値にする。PSE は style (`data/cuemol3_style.xml`) を付け、PyM コンソール
+は作ったときに同じ値を書く (コンソールの計測は GUI のマウスの計測と同じ label set に入るので、style は変えない)。
+
+- ラベル (`PymLabel`): 14 px、原子を中心に置く (`halign center` / `valign middle`)。
+- 計測 (`PymAtomIntr`): 数字は 14 px、小数 1 桁 (PyMOL の `label_digits` 1)、線の幅 2.5 px (`dash_width`)。
+- 文字の色: PyMOL の `label_color` の既定 `front` (背景の反対の色)。作るときの背景の明るさで、明るければ黒、
+  暗ければ白にする。後で背景を変えても追従しない。
+- 計測の数字は、線と別の色を持つ (`AtomIntrRenderer` の `labelcolor`。既定のままなら線の色 `color` で描く)。
+  PyMOL は線が黄色、数字が `label_color` なので、白い背景で黄色の数字が見えなくならないように。
+- 計測の数字と線の表示は、計測の object の header の表現の flag (`[3]`、bitmask) から読む。labels の bit が
+  `showlabel`、計測の種類の線の bit (dashes / angles / dihedrals) が落ちていれば renderer を非表示にする
+  (PyMOL は線だけ隠して数字を出せるが、CueMol は両方を隠す)。
 
 PyM コンソールだけが写す設定 (`label_*`、`valence`、`cartoon_highlight_color` など) は
 [console-pymol-dialect.md](console-pymol-dialect.md) の表。

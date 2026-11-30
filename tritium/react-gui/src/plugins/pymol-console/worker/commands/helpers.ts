@@ -23,6 +23,7 @@ import { scopedSelection, scopedSelectionNames } from './scopedSelections'
 import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
+import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { runOp as runConsoleOp } from '@plugins/console/worker/dialect-api'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
 
@@ -543,4 +544,16 @@ export async function duplicateObject(
   if (!pasted.ok || !copy) return null
   const renamed = await runOp(ctx, cc, 'rename_node', { nodeId: copy.uid, nodeType: 'object', name })
   return renamed.ok ? { ...copy, name } : null
+}
+
+/**
+ * PyMOL's "front" colour, the default of label text: black on a light
+ * background, white on a dark one. Read when a label is made; it does not
+ * follow a later change of the background.
+ */
+export function frontColour(ctx: WorkerContext, sceneId: number): string {
+  const bg = getSceneOrNull(ctx, sceneId)?.bgcolor
+  if (!bg) return '#ffffff'
+  const lum = 0.299 * bg.r() + 0.587 * bg.g() + 0.114 * bg.b()
+  return lum > 127.5 ? '#000000' : '#ffffff'
 }

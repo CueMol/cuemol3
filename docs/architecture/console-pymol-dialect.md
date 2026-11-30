@@ -342,7 +342,7 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 - `distance` / `angle` / `dihedral name, sel1, sel2[, ...]`: **各 selection を重心 1 点**として label を
   1 本 (C++ `AtomIntrElem::AI_SEL`、`AtomIntrRenderer` の `appendAngle` / `appendTorsion` / `getValue`)。
   PyMOL の全組み合わせ (特に `dihedral` は絞りが無く組数が爆発する) は移さない。値は C++ の `getValue` を
-  小数 2 桁で表示する。label はマウスの計測と同じ label set (`helpers/atomintr`) に入る。centroid の計測は
+  小数 1 桁 (PyMOL の既定。`label_distance_digits` / `label_digits` で変わる) で表示する。label はマウスの計測と同じ label set (`helpers/atomintr`) に入る。centroid の計測は
   1 分子の中だけ (分子をまたぐと断る)。
 - `distance` の `cutoff` / `mode`: `mode` 無し・`4` で cutoff 無しは重心。cutoff だけ、`mode=0` / `3`
   (cutoff が無ければ距離の上限なし。PyMOL も全組を測る)、`mode=2` (極性、既定 3.6 A) は `analyzeInteractions`
@@ -424,7 +424,9 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 
 ### label (`labelCommands.ts` / `labelExpr.ts`)
 
-- `label selection, expression`: 分子ごとの `pym:labels` (`*namelabel`) に付ける。PyMOL の式は C++ の
+- `label selection, expression`: 分子ごとの `pym:labels` (`*namelabel`) に付ける。作ったときに PyMOL の既定の
+  見た目 (14 px、原子の中心、背景の反対の色) を書く ([pymol-state-mapping.md](pymol-state-mapping.md) の
+  「ラベルと計測の既定」。計測も同じ)。PyMOL の式は C++ の
   label 書式 (`molstr/LabelFormat`、`{resn}{resi}` / `{bfac:.2f}`) に書き換えるだけで、値は C++ が評価する。
   分かる形は属性名、引用文字列、`+`、`str(x)`、`%` 書式 (`"%s-%s" % (resn, resi)`)。`{...}` を含む文字列は
   CueMol の書式としてそのまま渡す。それ以外は理由付きで断る。空の式は label を外す。1 回 2000 原子まで。
@@ -468,7 +470,8 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 - 絵全体の設定 (`sceneSettings.ts`。scene ごとに覚え、後から作る renderer と計測にも当てる):
   `ray_trace_mode` 1-3 / `ray_trace_color` -> 輪郭を描ける全 renderer の `egtype=edges` (幅は今の zoom で 1 pixel)
   / `egcolor` (ChX の silhouettes と同じ。PyMOL は ray のときだけ描くが、CueMol は常に描く)、`dash_width` /
-  `dash_color` -> 計測 renderer (`atomintr`) の `width` / `color`、`ray_opaque_background 0` -> `png` を透明背景で。
+  `dash_color` -> 計測 renderer (`atomintr`) の `width` / `color`、`dash_gap 0` -> 実線 (`stipple0` -1)、
+  `label_digits` / `label_distance_digits` -> 計測の `digits`、`ray_opaque_background 0` -> `png` を透明背景で。
   CueMol の固定の動作と同じ値 (`depth_cue 1`、`fog 1`、`ray_trace_fog 1`、`ray_shadow 0`) は黙って受け、逆の値は
   理由付きで skip。
 - `cartoon_side_chain_helper` (`helpers.ts`): on の object では、`pym:sticks` / `pym:lines` が cartoon の残基の

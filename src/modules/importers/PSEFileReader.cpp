@@ -296,16 +296,8 @@ namespace {
   };
 
   const UnmappedSetting UNMAPPED_SETTINGS[] = {
-    {PSESC_label_size, "label_size", 14.0},
-    {PSESC_label_color, "label_color", -6.0},  // "front"
     {PSESC_label_font_id, "label_font_id", 5.0},
     {PSESC_label_outline_color, "label_outline_color", -1.0},
-    {PSESC_label_digits, "label_digits", 1.0},
-    {PSESC_label_distance_digits, "label_distance_digits", -1.0},
-    {PSESC_label_angle_digits, "label_angle_digits", -1.0},
-    {PSESC_label_dihedral_digits, "label_dihedral_digits", -1.0},
-    {PSESC_dash_width, "dash_width", 2.5},
-    {PSESC_dash_gap, "dash_gap", 0.45},
     {PSESC_cartoon_highlight_color, "cartoon_highlight_color", -1.0},
     {PSESC_cartoon_side_chain_helper, "cartoon_side_chain_helper", 0.0},
     {PSESC_cartoon_tube_radius, "cartoon_tube_radius", 0.5},
@@ -596,8 +588,11 @@ void PSEFileReader::procNames(LVarList *pNames)
 
 //  pNames->dump();
 
-  // a measurement is drawn by a renderer on the molecule before it
-  MolCoordPtr pPrevMol;
+  // A measurement is drawn by a renderer on a molecule (by its own name, as
+  // the PyM console draws one); its positions are absolute, so any shown
+  // molecule will do, and the measurements wait for the molecules.
+  MolCoordPtr pHost;
+  std::vector<std::pair<LString, LVariant *>> meas;
 
   for (; iter!=eiter; ++iter) {
     LVariant *pElem = *iter;
@@ -629,20 +624,11 @@ void PSEFileReader::procNames(LVarList *pNames)
         // `disable obj` hides the object, not its atoms' representations
         pMol->setVisible(visible != 0);
         m_pClient->addObject(pMol);
-        pPrevMol = pMol;
+        if (pHost.isnull() && visible != 0)
+          pHost = pMol;
       }
       else if (extra_int == ObjectMeasurement) {
-        MB_DPRINTLN("ObjectMeasurement");
-        
-        MolCoordPtr pMol = pPrevMol;
-        if (pMol.isnull()) {
-          pMol = MolCoordPtr(new MolCoord);
-          pMol->setName("dummy");
-          pMol->setDefaultPropFlag("name", false);
-          m_pClient->addObject(pMol);
-        }
-        
-        parseObjectMeas(pData, pMol, name, visible != 0);
+        meas.emplace_back(name, pElem);
       }
       else if (const char *kind = skippedObjectKind(extra_int)) {
         noteSkipped(kind, name);
@@ -655,6 +641,25 @@ void PSEFileReader::procNames(LVarList *pNames)
     catch (const std::exception &e) {
       LOG_DPRINTLN("PSEFileReader> object \"%s\" could not be read (%s); skipped", name.c_str(), e.what());
       noteSkipped("objects that could not be read", name);
+    }
+  }
+
+  for (const auto &m : meas) {
+    LVarList *pList = m.second->getListPtr();
+    m_curName = m.first;
+    try {
+      // with no molecule shown, a molecule of its own to draw them on
+      if (pHost.isnull()) {
+        pHost = MolCoordPtr(new MolCoord);
+        pHost->setName("measurements");
+        pHost->setDefaultPropFlag("name", false);
+        m_pClient->addObject(pHost);
+      }
+      parseObjectMeas(pList->getList(5), pHost, m.first, pList->getInt(2) != 0);
+    }
+    catch (const std::exception &e) {
+      LOG_DPRINTLN("PSEFileReader> object \"%s\" could not be read (%s); skipped", m.first.c_str(), e.what());
+      noteSkipped("objects that could not be read", m.first);
     }
   }
 }
@@ -735,7 +740,14 @@ namespace {
       return pRval;
 
     pRval = pMol->createRenderer("*namelabel");
-    pRval->applyStyles("DefaultLabel");
+    pRval->applyStyles("DefaultLabel,PymLabel");
+    // the PyM console's label renderer, so `hide labels` and `set label_*` reach it
+    pRval->setName("pym:labels");
+    pRval->setDefaultPropFlag("name", false);
+    // past maxlabel, the oldest labels are dropped
+    int nmax = 0;
+    if (pRval->getPropInt("maxlabel", nmax) && int(labelMap.size()) > nmax)
+      pRval->setPropInt("maxlabel", int(labelMap.size()));
     molstr::NameLabelRenderer *pNRend = static_cast<molstr::NameLabelRenderer*>(pRval.get());
 
     std::map<int,LString>::const_iterator iter = labelMap.begin();
@@ -978,8 +990,26 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     setMolColPaint(pRend, false, col);
   }
 
-  createLabels(pMol, labelMap);
+  RendererPtr pLabels = createLabels(pMol, labelMap);
+  if (!pLabels.isnull()) {
+    const unsigned int textColor = labelColor();
+    pLabels->setPropStr("color", LString::format("#%06X", textColor & 0xFFFFFFu));
+    if (settingReal(PSESC_label_size, val) && val > 0.0)
+      pLabels->setPropReal("font_size", val);
+  }
   m_objSet.clear();
+}
+
+unsigned int PSEFileReader::labelColor()
+{
+  unsigned int col = 0;
+  if (settingColor(PSESC_label_color, col))
+    return col;
+  // "front" (and "default"): the opposite of the background
+  unsigned int bg = 0xFF000000u;
+  settingColor(PSESC_bg_rgb, bg);
+  const double lum = 0.299 * ((bg >> 16) & 0xFF) + 0.587 * ((bg >> 8) & 0xFF) + 0.114 * (bg & 0xFF);
+  return lum > 127.5 ? 0xFF000000u : 0xFFFFFFFFu;
 }
 
 void PSEFileReader::parseObjectMeas(LVarList *pData, MolCoordPtr pMol, const LString &name, bool bVisible)
@@ -1014,29 +1044,56 @@ void PSEFileReader::parseObjectMeas(LVarList *pData, MolCoordPtr pMol, const LSt
   }
     
   LVarList *pList = pMeas->getList(pt);
-  // LVarList *pOffs = pMeas->getList(8);
-  bool bHaveLabels = pMeas->size()>8;
-  // the dash colour: the object's dash_color, the global one, or the object's colour
-  setupObjectSettings(pSetting);
-  noteUnmappedSettings(true);
-  unsigned int color = 0;
-  if (!settingColor(PSESC_dash_color, color))
-    color = convColor(pSetting->getInt(2));
-  m_objSet.clear();
-  
   int nsz = pList->size();
   int nelems = nsz/3/nCoord;
-
   if (nelems<=0)
     return;
 
+  // The object's representations (header [3], a bitmask): the value labels,
+  // and the lines of this kind of measurement (`hide labels`, `hide dashes`)
+  const int visrep = pSetting->at(3)->isInt() ? pSetting->getInt(3) : -1;
+  const int lineRep = nCoord == 2 ? REP_DASHES : (nCoord == 3 ? REP_ANGLES : REP_DIHEDRALS);
+  const bool bLabels = visrep < 0 || (visrep & (1 << REP_LABELS)) != 0;
+  const bool bLines = visrep < 0 || (visrep & (1 << lineRep)) != 0;
+
+  // The settings: the object's own, else the global ones
+  setupObjectSettings(pSetting);
+  noteUnmappedSettings(true);
+  // the dash colour: dash_color, or the object's colour
+  unsigned int color = 0;
+  if (!settingColor(PSESC_dash_color, color))
+    color = convColor(pSetting->getInt(2));
+  const unsigned int textColor = labelColor();
+  // label_<kind>_digits, or label_digits when it is -1 (PyMOL's default)
+  double val = -1.0;
+  const int digitsId = nCoord == 2 ? PSESC_label_distance_digits
+                                   : (nCoord == 3 ? PSESC_label_angle_digits : PSESC_label_dihedral_digits);
+  int digits = 1;
+  if (settingReal(digitsId, val) && val >= 0.0)
+    digits = int(val);
+  else if (settingReal(PSESC_label_digits, val) && val >= 0.0)
+    digits = int(val);
+  double dashWidth = 0.0, dashGap = -1.0;
+  settingReal(PSESC_dash_width, dashWidth);
+  settingReal(PSESC_dash_gap, dashGap);
+  m_objSet.clear();
+
   qsys::RendererPtr pRend = pMol->createRenderer("atomintr");
-  pRend->applyStyles("DefaultLabel,DefaultAtomIntr");
+  pRend->applyStyles("DefaultLabel,DefaultAtomIntr,PymAtomIntr");
   molvis::AtomIntrRenderer *pAiRend = static_cast<molvis::AtomIntrRenderer *>(pRend.get());
   pRend->setPropStr("color", LString::format("#%06X", color & 0xFFFFFFu));
+  pRend->setPropStr("labelcolor", LString::format("#%06X", textColor & 0xFFFFFFu));
+  pRend->setPropInt("digits", digits);
+  if (dashWidth > 0.0)
+    pRend->setPropReal("width", dashWidth);
+  // no gap: a solid line (a stipple length below zero)
+  if (dashGap == 0.0)
+    pRend->setPropReal("stipple0", -1.0);
+  pRend->setPropBool("showlabel", bLabels);
   pRend->setName(name);
   pRend->setDefaultPropFlag("name", false);
-  pRend->setVisible(bVisible);
+  // PyMOL can show the values without the lines; CueMol draws both or neither
+  pRend->setVisible(bVisible && bLines);
   
   for (int i=0; i<nelems; ++i) {
     std::vector<Vector4D> vecs(nCoord);
