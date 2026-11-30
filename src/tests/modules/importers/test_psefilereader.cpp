@@ -30,6 +30,7 @@
 #include "qsys/style/StyleMgr.hpp"
 #include "molstr/MolCoord.hpp"
 #include "molstr/MolAtom.hpp"
+#include "molstr/MolBond.hpp"
 #include "molstr/SelCommand.hpp"
 #include "molstr/MolRenderer.hpp"
 
@@ -123,4 +124,21 @@ TEST(PSEFileReaderTest, PerAtomSurfaceTransparency)
     ASSERT_FALSE(pR1.isnull());
     ASSERT_FALSE(pR2.isnull());
     EXPECT_EQ(pR1->getSelection()->toString(), pR2->getSelection()->toString());
+}
+
+// The session's bond orders are read, for the sticks to draw them (PyMOL's
+// valence, on by default).
+TEST(PSEFileReaderTest, BondOrdersFromTheSession)
+{
+    ReadSession rs;
+    molstr::MolCoordPtr pMol = rs.pScene->getObjectByNameAs<molstr::MolCoord>("crn");
+    ASSERT_FALSE(pMol.isnull());
+    molstr::MolAtomPtr pC = pMol->getAtom("A", molstr::ResidIndex(1), "C");
+    molstr::MolAtomPtr pO = pMol->getAtom("A", molstr::ResidIndex(1), "O");
+    ASSERT_FALSE(pC.isnull());
+    ASSERT_FALSE(pO.isnull());
+    molstr::MolBond *pBond = pC->getBond(pO->getID());
+    ASSERT_NE(pBond, nullptr);
+    EXPECT_EQ(pBond->getType(), molstr::MolBond::DOUBLE);
+
 }

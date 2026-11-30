@@ -17,6 +17,7 @@
 #include <qsys/Renderer.hpp>
 #include <qsys/Camera.hpp>
 #include <modules/molstr/MolCoord.hpp>
+#include <modules/molstr/MolBond.hpp>
 #include <modules/molstr/MolRenderer.hpp>
 #include <modules/molstr/SelCommand.hpp>
 #include <modules/molstr/NameLabelRenderer.hpp>
@@ -965,6 +966,31 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
                  nRenamed);
 
   pMol->applyTopology();
+
+  // The session's bonds: [atom index, atom index, order, ...]. CueMol's
+  // topology also sets each residue's type and pivot, which the cartoon and
+  // the selections need, so it stays; the session adds the bonds it lacks
+  // (a ligand not in CueMol's dictionary) and gives every bond its order,
+  // which the sticks draw as double and triple bonds (valence).
+  if (pData->size() > 6 && pData->at(6)->isList()) {
+    for (LVariant *pElem : *pData->getList(6)) {
+      if (pElem == NULL || !pElem->isList()) continue;
+      LVarList *pB = pElem->getListPtr();
+      if (pB->size() < 3 || !pB->at(0)->isInt() || !pB->at(1)->isInt()) continue;
+      auto a1 = atomIds.find(pB->getInt(0));
+      auto a2 = atomIds.find(pB->getInt(1));
+      if (a1 == atomIds.end() || a2 == atomIds.end()) continue;
+      molstr::MolBond *pBond = pMol->makeBond(a1->second, a2->second, true);
+      if (pBond == NULL) continue;
+      const int order = pB->at(2)->isInt() ? pB->getInt(2) : 1;
+      // PyMOL's order 4 is aromatic
+      pBond->setType(order == 2 ? molstr::MolBond::DOUBLE
+                     : order == 3 ? molstr::MolBond::TRIPLE
+                     : order == 4 ? molstr::MolBond::DELOC
+                                  : molstr::MolBond::SINGLE);
+    }
+  }
+
   pMol->calcProt2ndry(-500.0);
   pMol->calcBasePair(3.7, 30);
 
@@ -1039,6 +1065,12 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
       pRend->setPropReal("bondw", val);
       pRend->setPropReal("sphr", val);
     }
+    // valence (on by default in PyMOL): the bond orders as double and
+    // triple sticks
+    double valence = 1.0;
+    settingReal(PSESC_valence, valence);
+    if (valence != 0.0)
+      pRend->setPropStr("valbond_mode", "type1");
     transparency(pRend, PSESC_stick_transparency);
     setMolColPaint(pRend, settingColor(PSESC_stick_color, col), col);
   }
