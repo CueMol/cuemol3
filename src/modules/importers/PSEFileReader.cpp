@@ -21,6 +21,10 @@
 #include <modules/molstr/SelCommand.hpp>
 #include <modules/molstr/NameLabelRenderer.hpp>
 #include <modules/molvis/AtomIntrRenderer.hpp>
+#include <modules/molvis/TubeRenderer.hpp>
+#include <modules/molvis/TubeSection.hpp>
+#include <qsys/style/StyleMgr.hpp>
+#include <qsys/style/StyleSet.hpp>
 
 #include <modules/molvis/PaintColoring.hpp>
 #include <gfx/MolColorRef.hpp>
@@ -298,9 +302,6 @@ namespace {
   const UnmappedSetting UNMAPPED_SETTINGS[] = {
     {PSESC_label_font_id, "label_font_id", 5.0},
     {PSESC_label_outline_color, "label_outline_color", -1.0},
-    {PSESC_cartoon_highlight_color, "cartoon_highlight_color", -1.0},
-    {PSESC_cartoon_side_chain_helper, "cartoon_side_chain_helper", 0.0},
-    {PSESC_cartoon_tube_radius, "cartoon_tube_radius", 0.5},
     {PSESC_cartoon_loop_radius, "cartoon_loop_radius", 0.2},
     {PSESC_sphere_scale, "sphere_scale", 1.0},
     {PSESC_surface_type, "surface_type", 0.0},
@@ -593,6 +594,14 @@ void PSEFileReader::procNames(LVarList *pNames)
   // molecule will do, and the measurements wait for the molecules.
   MolCoordPtr pHost;
   std::vector<std::pair<LString, LVariant *>> meas;
+  std::vector<std::pair<LString, LVarList *>> sels;
+  // Groups: whether each is shown, and the group each object is in, as a
+  // disabled group hides what is in it
+  std::map<LString, std::pair<bool, LString>> groups;
+  std::vector<std::pair<qsys::ObjectPtr, LString>> grouped;
+  auto groupOf = [](LVarList *pList) {
+    return pList->size() > 6 && pList->at(6)->isString() ? pList->getString(6) : LString();
+  };
 
   for (; iter!=eiter; ++iter) {
     LVariant *pElem = *iter;
@@ -624,8 +633,13 @@ void PSEFileReader::procNames(LVarList *pNames)
         // `disable obj` hides the object, not its atoms' representations
         pMol->setVisible(visible != 0);
         m_pClient->addObject(pMol);
+        if (!groupOf(pList).isEmpty())
+          grouped.emplace_back(pMol, groupOf(pList));
         if (pHost.isnull() && visible != 0)
           pHost = pMol;
+      }
+      else if (extra_int == ObjectGroup) {
+        groups[name] = std::make_pair(visible != 0, groupOf(pList));
       }
       else if (extra_int == ObjectMeasurement) {
         meas.emplace_back(name, pElem);
@@ -635,7 +649,7 @@ void PSEFileReader::procNames(LVarList *pNames)
       }
     }
     else if (type == ExecSelection) {
-      // pass
+      sels.emplace_back(name, pData);
     }
     }
     catch (const std::exception &e) {
@@ -643,6 +657,20 @@ void PSEFileReader::procNames(LVarList *pNames)
       noteSkipped("objects that could not be read", name);
     }
   }
+
+  // in a disabled group, or in a group in one
+  auto groupHidden = [&groups](LString grp) {
+    for (int depth = 0; !grp.isEmpty() && depth < 100; ++depth) {
+      auto it = groups.find(grp);
+      if (it == groups.end()) return false;
+      if (!it->second.first) return true;
+      grp = it->second.second;
+    }
+    return false;
+  };
+  for (const auto &g : grouped)
+    if (groupHidden(g.second))
+      g.first->setVisible(false);
 
   for (const auto &m : meas) {
     LVarList *pList = m.second->getListPtr();
@@ -655,14 +683,18 @@ void PSEFileReader::procNames(LVarList *pNames)
         pHost->setDefaultPropFlag("name", false);
         m_pClient->addObject(pHost);
       }
-      parseObjectMeas(pList->getList(5), pHost, m.first, pList->getInt(2) != 0);
+      parseObjectMeas(pList->getList(5), pHost, m.first, pList->getInt(2) != 0 && !groupHidden(groupOf(pList)));
     }
     catch (const std::exception &e) {
       LOG_DPRINTLN("PSEFileReader> object \"%s\" could not be read (%s); skipped", m.first.c_str(), e.what());
       noteSkipped("objects that could not be read", m.first);
     }
   }
+
+  m_curName = LString();
+  procSelections(sels);
 }
+
 
 static const int AT_CHAIN = 1;
 static const int AT_RESI = 3;
@@ -674,6 +706,13 @@ static const int AT_BFAC = 14;
 static const int AT_OCC = 15;
 static const int AT_VISREP = 20;
 static const int AT_COLOR = 21;
+static const int AT_CARTOON = 23;  // the cartoon type (`cartoon tube`)
+
+// PyMOL's cartoon types (cCartoon_*)
+static const int CARTOON_SKIP = -1;
+static const int CARTOON_AUTO = 0;
+static const int CARTOON_LOOP = 1;
+static const int CARTOON_TUBE = 4;
 
 static const int CT_NINDEX = 0;
 static const int CT_NATINDEX = 1;
@@ -781,10 +820,24 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   // An object with no coordinates (pseudoatom on an empty selection) has nothing to read.
   if (natoms <= 0 || pData->getList(4)->empty())
     return;
-  if (pData->getList(4)->size() > 1)
-    noteSkipped("objects with several states, of which only the first is read",
-                LString::format("%s (%d states)", pMol->getName().c_str(), int(pData->getList(4)->size())));
-  LVarList *pCSet = pData->getList(4)->getList(0);
+  // The state shown: the object's `state` setting, else the global one. An
+  // object of one state shows it whatever the state (static_singletons),
+  // and a state it lacks falls back to the first.
+  LVarList *pCSets = pData->getList(4);
+  const int ncs = int(pCSets->size());
+  int istate = 0;
+  if (ncs > 1) {
+    double st = 1.0;
+    settingReal(PSESC_state, st);
+    istate = int(st) - 1;
+    if (istate < 0 || istate >= ncs || !pCSets->at(istate)->isList())
+      istate = 0;
+    noteSkipped("objects with several states, of which one is read",
+                LString::format("%s (state %d of %d)", pMol->getName().c_str(), istate + 1, ncs));
+  }
+  if (!pCSets->at(istate)->isList())
+    return;
+  LVarList *pCSet = pCSets->getList(istate);
   LVarList *pCoord = pCSet->getList(CT_COORD);
   LVarList *pIdxToAtm = pCSet->getList(CT_IDXTOATM);
   int nind = pIdxToAtm->size();
@@ -796,6 +849,12 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
 
   std::map<int, LString> labelMap;
   int nRenamed = 0;
+  // cartoon types: the atoms PyMOL leaves out of the cartoon, and how many
+  // of the cartoon's atoms are drawn as a tube or with another shape
+  std::set<int> sCartoonSkip;
+  int nTube = 0;
+  std::set<int> otherTypes;
+  std::map<int, int> &atomIds = m_atomIds[pMol->getName()];
 
   for (i=0; i<nind; ++i) {
     int aid = pIdxToAtm->getInt(i);
@@ -837,6 +896,7 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     }
     if (bRenamed)
       ++nRenamed;
+    atomIds[aid] = res;
 
     atomCols.emplace_back(res, convColor(pAtmDat->getInt(AT_COLOR)));
 
@@ -854,7 +914,18 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     if (repOn(pVisReps, bitmask, REP_STICKS)) sSticks.insert(res);
     if (repOn(pVisReps, bitmask, REP_SPHERES)) sSpheres.insert(res);
     if (repOn(pVisReps, bitmask, REP_NBSPHERES)) sNbSpheres.insert(res);
-    if (repOn(pVisReps, bitmask, REP_CARTOON)) sCartoon.insert(res);
+    if (repOn(pVisReps, bitmask, REP_CARTOON)) {
+      const int ctype = int(pAtmDat->size()) > AT_CARTOON && pAtmDat->at(AT_CARTOON)->isInt()
+                            ? pAtmDat->getInt(AT_CARTOON) : CARTOON_AUTO;
+      if (ctype == CARTOON_SKIP) {
+        sCartoonSkip.insert(res);
+      }
+      else {
+        sCartoon.insert(res);
+        if (ctype == CARTOON_TUBE) ++nTube;
+        else if (ctype != CARTOON_AUTO) otherTypes.insert(ctype);
+      }
+    }
     if (repOn(pVisReps, bitmask, REP_RIBBON)) sRibbon.insert(res);
     if (repOn(pVisReps, bitmask, REP_LINES)) sLines.insert(res);
     if (repOn(pVisReps, bitmask, REP_NONBONDED)) sNonbonded.insert(res);
@@ -912,10 +983,40 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
       pRend->setPropReal("alpha", 1.0 - qlib::min(1.0, val));
   };
 
+  // The cartoon of the protein part: CueMol's ribbon, or a tube when every
+  // atom of it is a tube (`cartoon tube`, as the PyM console draws one).
+  // A tube or loop on a part of it, and PyMOL's other shapes (oval,
+  // rectangle, dumbbell, arrow), are drawn as the ribbon.
+  const LString cartoonSel = nameSel(pMol, sCartoon);
+  LString proteinCartoon;
+  if (!cartoonSel.isEmpty()) {
+    const LString psel = "(" + cartoonSel + ") and not nucleic";
+    if (pMol->getAtomSize(molstr::SelectionPtr(new molstr::SelCommand(psel))) > 0)
+      proteinCartoon = psel;
+  }
+  const bool bTube = nTube > 0 && nTube == int(sCartoon.size());
+  if (nTube > 0 && !bTube)
+    otherTypes.insert(CARTOON_TUBE);
+  for (int t : otherTypes) {
+    static const char *const names[] = {"automatic", "loop", "rectangle", "oval", "tube", "arrow", "dumbbell", "putty"};
+    const LString tname = t >= 0 && t < 8 ? LString(names[t]) : LString::format("type %d", t);
+    noteSkipped("cartoon shapes drawn as the ribbon", tname + " (" + pMol->getName() + ")");
+  }
+
+  // cartoon_side_chain_helper: sticks and lines leave out the main chain of
+  // the residues the cartoon draws (the PyM console's expression, which it
+  // reads back as such)
+  auto helped = [&](const LString &shown) -> LString {
+    double on = 0.0;
+    if (proteinCartoon.isEmpty() || !settingReal(PSESC_cartoon_side_chain_helper, on) || on == 0.0)
+      return shown;
+    return "(" + shown + ") and not ((" + proteinCartoon + ") and not (bysidech (" + proteinCartoon + ")))";
+  };
+
   LString sel = nameSel(pMol, sSticks);
   if (!sel.isEmpty()) {
     // PyMOL's stick: joints capped by balls of the stick radius
-    molstr::MolRendererPtr pRend = makeRend(pMol, "ballstick", "StickBallStick", sel, "sticks");
+    molstr::MolRendererPtr pRend = makeRend(pMol, "ballstick", "StickBallStick", helped(sel), "sticks");
     if (settingReal(PSESC_stick_radius, val) && val > 0.0) {
       pRend->setPropReal("bondw", val);
       pRend->setPropReal("sphr", val);
@@ -931,20 +1032,39 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     setMolColPaint(pRend, settingColor(PSESC_sphere_color, col), col);
   }
 
-  sel = nameSel(pMol, sCartoon);
+  sel = cartoonSel;
   if (!sel.isEmpty()) {
     // CueMol's ribbon draws no nucleic acid: a tube along the phosphates
     // draws its backbone and nucl the rungs of PyMOL's ladder
     const bool bCol = settingColor(PSESC_cartoon_color, col);
-    const LString parts[3][3] = {{"ribbon", "DefaultRibbon", "cartoon"},
+    const LString parts[3][3] = {{bTube ? "tube" : "ribbon", bTube ? "" : "DefaultRibbon", "cartoon"},
                                  {"tube", "PymNuclTube", "nucltube"},
                                  {"nucl", "DefaultNucl,PymNucl", "nucl"}};
+    double tubeRadius = 0.0;
+    settingReal(PSESC_cartoon_tube_radius, tubeRadius);
+    unsigned int hcol = 0;
+    const bool bHighlight = settingColor(PSESC_cartoon_highlight_color, hcol);
     for (int k = 0; k < 3; ++k) {
       const LString psel = "(" + sel + ")" + (k == 0 ? " and not nucleic" : " and nucleic");
       molstr::SelectionPtr pTest(new molstr::SelCommand(psel));
       if (pMol->getAtomSize(pTest) == 0) continue;
       molstr::MolRendererPtr pRend = makeRend(pMol, parts[k][0], parts[k][1], psel, parts[k][2]);
       transparency(pRend, PSESC_cartoon_transparency);
+      // the tube's radius: PyMOL's default 0.5 for a protein tube, which
+      // is not CueMol's; the nucleic-acid tube has it in its style (nucl is
+      // a tube renderer too, and keeps its own)
+      molvis::TubeRenderer *pTubeRend = dynamic_cast<molvis::TubeRenderer *>(pRend.get());
+      if (pTubeRend != NULL && (k == 0 || (k == 1 && tubeRadius > 0.0)))
+        pTubeRend->getTubeSection()->setPropReal("width", tubeRadius > 0.0 ? tubeRadius : 0.5);
+      // cartoon_highlight_color: the inner face of helices and the edges of
+      // sheets (the PyM console's mapping)
+      if (k == 0 && !bTube && bHighlight) {
+        const LString hc = LString::format("#%06X", hcol & 0xFFFFFFu);
+        pRend->setPropBool("helix_usebackcol", true);
+        pRend->setPropStr("helix_backcol", hc);
+        pRend->setPropBool("sheet_usesidecol", true);
+        pRend->setPropStr("sheet_sidecol", hc);
+      }
       // A rung takes the colour of its phosphate (nucl's pivot): give the
       // phosphates the base carbons' colour, as PyMOL draws the rungs
       int rung = -1;
@@ -963,7 +1083,7 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
 
   sel = nameSel(pMol, sSimple);
   if (!sel.isEmpty()) {
-    molstr::MolRendererPtr pRend = makeRend(pMol, "simple", "DefaultSimple", sel, "lines");
+    molstr::MolRendererPtr pRend = makeRend(pMol, "simple", "DefaultSimple", helped(sel), "lines");
     if (settingReal(PSESC_line_width, val) && val > 0.0)
       pRend->setPropReal("width", val);
     setMolColPaint(pRend, settingColor(PSESC_line_color, col), col);
@@ -1103,5 +1223,78 @@ void PSEFileReader::parseObjectMeas(LVarList *pData, MolCoordPtr pMol, const LSt
         vecs[j].ai(k+1) = pList->getReal((nBase + j)*3 + k);
     }
     pAiRend->appendByVecs(vecs);
+  }
+}
+
+/// A named selection is [[object name, [atom index, ...], ...], ...], the
+/// atoms as indices into each object's atom list. CueMol evaluates a named
+/// selection in every molecule, so one that would also take atoms of
+/// another molecule (the same names there) is left out.
+void PSEFileReader::procSelections(const std::vector<std::pair<LString, LVarList *>> &sels)
+{
+  qsys::StyleMgr *pSM = qsys::StyleMgr::getInstance();
+  const qlib::uid_t nScene = m_pClient->getUID();
+  qlib::uid_t nSet = qlib::invalid_uid;
+
+  for (const auto &sel : sels) {
+    const LString &name = sel.first;
+    // PyMOL's own (`_align1`), and the temporary `sele`
+    if (name.startsWith("_") || name.equals("sele"))
+      continue;
+    // a name CueMol already has (`helix`, `water`) keeps its meaning
+    if (!pSM->getStrData("sel", name, nScene).isEmpty()) {
+      noteSkipped("named selections not made (CueMol has a selection of that name)", name);
+      continue;
+    }
+
+    // the atoms in each molecule, and the selection as atom names
+    std::map<LString, std::set<int>> ids;
+    for (LVariant *pElem : *sel.second) {
+      if (pElem == NULL || !pElem->isList()) continue;
+      LVarList *pEnt = pElem->getListPtr();
+      if (pEnt->size() < 2 || !pEnt->at(0)->isString() || !pEnt->at(1)->isList()) continue;
+      auto mit = m_atomIds.find(pEnt->getString(0));
+      if (mit == m_atomIds.end()) continue;
+      for (LVariant *pIdx : *pEnt->getList(1)) {
+        if (pIdx == NULL || !pIdx->isInt()) continue;
+        auto ait = mit->second.find(pIdx->getIntValue());
+        if (ait != mit->second.end())
+          ids[pEnt->getString(0)].insert(ait->second);
+      }
+    }
+    LString expr;
+    for (const auto &ent : ids) {
+      MolCoordPtr pMol = m_pClient->getObjectByNameAs<MolCoord>(ent.first);
+      if (pMol.isnull() || ent.second.empty()) continue;
+      const LString one = nameSel(pMol, ent.second);
+      expr = expr.isEmpty() ? "(" + one + ")" : expr + " or (" + one + ")";
+    }
+    if (expr.isEmpty())
+      continue;
+
+    bool bExact = true;
+    molstr::SelectionPtr pSel(new molstr::SelCommand(expr));
+    for (auto it = m_pClient->beginObj(); it != m_pClient->endObj() && bExact; ++it) {
+      MolCoordPtr pMol(it->second, qlib::no_throw_tag());
+      if (pMol.isnull()) continue;
+      auto want = ids.find(pMol->getName());
+      const int nwant = want == ids.end() ? 0 : int(want->second.size());
+      bExact = pMol->getAtomSize(pSel) == nwant;
+    }
+    if (!bExact) {
+      noteSkipped("named selections not made (they would also take atoms of another object)", name);
+      continue;
+    }
+
+    // the scene's own style set, made when it has none
+    if (nSet == qlib::invalid_uid) {
+      nSet = pSM->hasStyleSet("default", nScene);
+      if (nSet == qlib::invalid_uid) {
+        qsys::StyleSetPtr pSet = pSM->createStyleSet("default", nScene);
+        if (!pSet.isnull()) nSet = pSet->getUID();
+      }
+      if (nSet == qlib::invalid_uid) return;
+    }
+    pSM->setStrData("sel", name, expr, nScene, nSet);
   }
 }
