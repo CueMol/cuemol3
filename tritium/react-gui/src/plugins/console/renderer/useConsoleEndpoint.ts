@@ -11,7 +11,6 @@
  * `[cli]`, so the window shows what changed the scene.
  */
 
-import { useCallback } from 'react'
 import {
   useActiveScene,
   useCliAccessGranted,
@@ -54,7 +53,7 @@ export function useConsoleEndpoint(): void {
   const calls = useTrackedEndpointCalls()
   const tabs = useSceneTabs()
   const openSceneFile = useOpenSceneFile()
-  const openScene = useCallback(async (filePath: string) => (await openSceneFile(filePath)).ok, [openSceneFile])
+  const openScene = openSceneFile
 
   const cliLaunched = useCliAccessGranted()
 

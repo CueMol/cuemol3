@@ -21,13 +21,16 @@ import { CmdId } from './ids'
 export interface OpenResult {
   loaded: boolean
   sceneId?: number
+  /** Why it did not open, for a quiet open (the caller reports it). */
+  error?: string
 }
 
 export interface CommandMap {
   // Scene
   [CmdId.SceneNew]:            { args: void;            result: void }
   [CmdId.OpenObjByPath]:       { args: FileOpenedData;  result: OpenResult }
-  [CmdId.OpenSceneByPath]:     { args: string;          result: OpenResult }
+  /** A path, or one to open without the failure alert (the console reports it instead). */
+  [CmdId.OpenSceneByPath]:     { args: string | { path: string; quiet: true }; result: OpenResult }
 
   // Dialogs
   [CmdId.UiOpenObjDialog]:     { args: void;            result: void }

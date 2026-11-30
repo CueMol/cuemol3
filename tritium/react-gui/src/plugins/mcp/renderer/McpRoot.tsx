@@ -41,7 +41,7 @@ export const McpRoot: React.FC = () => {
   /** `load_file` of a .qsc: opened the way File > Open does, into a tab. */
   const openSceneFile = async (filePath: string): Promise<McpCallResult> => {
     const opened = await openFile(filePath)
-    if (!opened.ok) return mcpErrorResult(`Could not open the scene file ${filePath}.`)
+    if (!opened.ok) return mcpErrorResult(`Could not open the scene file ${filePath}${opened.error ? `: ${opened.error}` : '.'}`)
     return mcpOkResult({ scene: filePath, sceneId: opened.sceneId, active: true })
   }
 

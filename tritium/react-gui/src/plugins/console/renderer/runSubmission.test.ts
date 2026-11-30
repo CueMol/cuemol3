@@ -26,7 +26,7 @@ describe('runSubmission', () => {
       cm: {},
       ensureActiveScene: async () => ({ scene_uid: 1, view_id: 2 }),
       tabs: { list: async () => [{}] },
-      openScene: async () => true,
+      openScene: async () => ({ ok: true as const }),
     } as unknown as SubmissionDeps
 
     const res = await runSubmission(deps, { dialect: 'native', text: '', runId: 'r', scriptPath: '/h/startup.txt', stopped: () => false })
@@ -44,7 +44,7 @@ describe('runSubmission', () => {
       ensureActiveScene,
       // A molview tab is open, but not in front.
       tabs: { list: async () => [{ sceneId: 1, active: false }] },
-      openScene: async () => true,
+      openScene: async () => ({ ok: true as const }),
     } as unknown as SubmissionDeps
 
     const res = await runSubmission(deps, { dialect: 'native', text: 'list_scenes', runId: 'r', stopped: () => false })
