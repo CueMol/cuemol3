@@ -21,7 +21,7 @@ renderer は object x 表現ごとに 1 つで、名前は `pym:<rep>`。PSE で
 |---|---|---|
 | sticks | `ballstick` + `StickBallStick` (`pym:sticks`) | 球と円柱が同じ半径なので円柱の断面が出ない (PyMOL の stick) |
 | spheres / nb_spheres | `cpk` (`pym:spheres`) | nb_spheres は結合の無い原子だけ |
-| cartoon | `ribbon` (`pym:cartoon`) と `nucl` (`pym:nucl`) | CueMol の ribbon は核酸を描かないので核酸は `nucl` |
+| cartoon | `ribbon` (`pym:cartoon`) と `nucl` (`pym:nucl`) | CueMol の ribbon は核酸を描かないので核酸は `nucl`。style `DefaultNucl,PymNucl` (`cuemol3_style.xml`: 丸い筒 `section.tuber=1` と塩基対ごとの細い棒 `base_size` / `base_thick` 0.25) で PyMOL の梯子に寄せる。色は PyMOL と違い棒も 1 色 |
 | ribbon | `tracestick` (`pym:ribbon`) | CA を直線でつなぐ trace |
 | lines / nonbonded | `simple` (`pym:lines`) | lines は結合のある原子、nonbonded は結合の無い原子 |
 | surface | `dsurface` (`pym:surface`) | 下記 |

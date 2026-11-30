@@ -56,6 +56,8 @@ describe('per-representation settings', () => {
     expect(toPropValue(REP_SETTINGS.cartoon_transparency, '1.5')).toBeNull()
     // A negative label_size is angstroms in PyMOL, which CueMol has no unit for.
     expect(toPropValue(REP_SETTINGS.label_size, '-1')).toBeNull()
+    // label_position is angstroms; the label's offset is pixels, y down.
+    expect(REP_SETTINGS.label_position.write?.('(0.5, 1.1, 0)', 10)).toEqual([['dispx', '5'], ['dispy', '-11']])
 
     services.renderers = [{ id: 20, name: 'pym:sticks' }, { id: 21, name: 'simple1' }]
     const out = await setRepSetting(ctx, ccFor(1), 'stick_radius', REP_SETTINGS.stick_radius, '0.4', 'mol')

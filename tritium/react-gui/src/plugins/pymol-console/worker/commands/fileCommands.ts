@@ -20,6 +20,7 @@ import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHi
 import type { CoordServerType } from '@renderer/worker/shared/pdbUrls'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
+import { groupMembers } from './scopedSelections'
 import {
   forgetScopedSelections,
   matchNamedSelections,
@@ -527,7 +528,12 @@ const deleteCmd: PymCommand = {
   summary: 'Remove objects or renderers from the scene. Wildcards and "all" are accepted.',
   completions: [{ source: 'deletable', description: 'name', suffix: ' ' }],
   async run(ctx, args, cc) {
-    const hits = resolveObjects(ctx, cc.sceneId, args.name)
+    // A group (`group`, a split `extract`) takes its members with it.
+    const members = groupMembers(cc.sceneId, args.name.trim())
+    const hits = members
+      ? resolveObjects(ctx, cc.sceneId, 'all').filter((o) => members.includes(o.uid))
+      : resolveObjects(ctx, cc.sceneId, args.name)
+    if (members) forgetScopedSelections(cc.sceneId, args.name.trim())
     if (hits.length > 0) {
       for (const obj of hits) {
         const res = await runOp(ctx, cc, 'delete_node', { nodeId: obj.uid, nodeType: 'object' })

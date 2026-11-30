@@ -17,10 +17,16 @@
        (console / MCP / agent). -->
   <style id="DefaultPymRendPreset" type="MolCoord-rendpreset" desc="PyMOL-like preset">
     <renderer type="ribbon" sel="protein" style="DefaultRibbon,DefaultHSCPaint"/>
-    <renderer type="nucl" sel="nucleic" style="DefaultNucl"/>
+    <renderer type="nucl" sel="nucleic" style="DefaultNucl,PymNucl"/>
     <renderer type="ballstick" sel="ligand&amp;(byres (ligand&amp;elem C))" style="StickBallStick,DefaultCPKColoring"/>
     <renderer type="cpk" sel="ligand&amp;!(byres (ligand&amp;elem C))" style="DefaultCPK,DefaultCPKColoring"/>
     <renderer type="simple" sel="water" style="DefaultSimple,DefaultCPKColoring"/>
+  </style>
+
+  <!-- PyMOL's nucleic-acid cartoon: a round backbone tube and one thin rod
+       per base pair (its ladder), over DefaultNucl. -->
+  <style id="PymNucl" type="renderer" base_size="0.25" base_thick="0.25">
+    <section tuber="1"/>
   </style>
 
   <!-- Palette themes for the default painting of a loaded molecule, as

@@ -70,10 +70,10 @@ describe('create and extract', () => {
     expect(state.ops.at(-1)).toEqual({ name: 'delete_atoms', args: { objId: 10, selection: 'chain B' } })
   })
 
-  it('makes an object of the name from each object a selection covers', async () => {
+  it('makes an object of its own from each object a selection covers', async () => {
     state.items.push({ obj: { uid: 11, name: 'other' }, selStr: 'organic' })
     expect(await run('extract', args('lig', 'organic'))).toEqual({ ok: true })
-    expect(state.ops.filter((o) => o.name === 'duplicate').map((o) => [o.args.nodeId, o.args.name])).toEqual([[10, 'lig'], [11, 'lig']])
+    expect(state.ops.filter((o) => o.name === 'duplicate').map((o) => [o.args.nodeId, o.args.name])).toEqual([[10, 'lig_src'], [11, 'lig_other']])
   })
 })
 
