@@ -118,6 +118,16 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
   solvent_radius: { rep: 'surface', prop: 'proberad', kind: 'positive' },
   label_size: { rep: 'labels', prop: 'font_size', kind: 'positive' },
   label_color: { rep: 'labels', prop: 'color', kind: 'color' },
+  // An outline around the label text, 1 px wide as PyMOL draws it; -1
+  // (default) is none.
+  label_outline_color: {
+    rep: 'labels', prop: 'outline_color', alsoProps: ['outline_width'], kind: 'custom',
+    write: (raw) => {
+      if (raw.trim() === '-1' || raw.trim().toLowerCase() === 'default') return [['outline_width', '0']]
+      const c = colourValue(raw)
+      return c === null ? null : [['outline_color', c], ['outline_width', '1']]
+    },
+  },
   label_font_id: {
     rep: 'labels', prop: 'font_name', alsoProps: ['font_weight', 'font_style'], kind: 'custom',
     write: (raw) => {

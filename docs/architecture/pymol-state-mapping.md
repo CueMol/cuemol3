@@ -82,6 +82,7 @@ PyMOL の設定は全体の値と object ごとの値を持ち、表現を描く
 | `cartoon_highlight_color` | `pym:cartoon` の `helix_usebackcol` / `helix_backcol` と `sheet_usesidecol` / `sheet_sidecol` (helix の内側と sheet の縁) |
 | `cartoon_tube_radius` | tube の `pym:cartoon` と `pym:nucltube` の `section.width` |
 | `surface_type` | `pym:surface` の `drawmode` (0 fill、1 point、2 line) |
+| `label_outline_color` | `pym:labels` の `outline_color` と `outline_width` 1 px (PyMOL の縁取りの太さ)。`-1` (default) は縁取り無し |
 | `label_font_id` | `pym:labels` の `font_name` / `font_weight` / `font_style` (5-8 sans、9-10 と 15-16 serif、11-14 mono、bold / oblique) |
 | `label_position` | `pym:labels` の `dispx` / `dispy`。Å を、PSE の視点の縮尺 (PyMOL の画面の高さ `"main"` / zoom。画面無しで保存したセッションは高さ 600 とする) で px にする。後の zoom には追従しない。z は無視 |
 | `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
