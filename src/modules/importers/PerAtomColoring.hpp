@@ -103,6 +103,9 @@ namespace importers {
     void paintBy(const MolCoordPtr &pMol, const SelectionPtr &pSel, const LString &what,
                  double min, double max, const LString &colors, bool perChain);
 
+    /// Set one atom's colour by ID (a reader filling the table atom by atom).
+    void setAtomCode(const MolCoordPtr &pMol, int aid, qlib::quint32 argb);
+
     /// Number of atoms with an entry (for tests and the console's checks)
     int getEntryCount(const MolCoordPtr &pMol);
 

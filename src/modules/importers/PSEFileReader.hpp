@@ -13,6 +13,8 @@
 #include <modules/molstr/molstr.hpp>
 #include <qlib/LVarList.hpp>
 
+#include <map>
+
 
 namespace importers {
 
@@ -70,38 +72,32 @@ namespace importers {
     /// Set once an unknown color index has been reported for this read
     bool m_bColorWarned;
 
+    /// Colours the session defines (`set_color`, the "colors" list), by index
+    std::map<int, unsigned int> m_sessionColors;
+
+    /// The settings of the object being read (ObjectMolecule pData[0][8]),
+    /// which override the global ones; by setting ID, not owned
+    std::map<int, const qlib::LVariant *> m_objSet;
+
+    /// A setting's value: the object's, else the global one, else null
+    /// (a session stores only the settings that differ from PyMOL's defaults).
+    const qlib::LVariant *findSetting(int id) const;
+    bool settingReal(int id, double &rval) const;
+    /// A colour setting: false when unset or -1 (PyMOL's "default")
+    bool settingColor(int id, unsigned int &rargb);
+
+    void procColors(qlib::LVarList *pColors);
+    void setupObjectSettings(qlib::LVarList *pObjData);
+
     unsigned int convColor(int ncol);
 
     void procViewSettings(qlib::LVarList *pView);
 
     void procNames(qlib::LVarList *pNames);
 
-    void parseObject(qlib::LVarList *pData, qsys::ObjectPtr pObj);
     void parseObjectMolecule(qlib::LVarList *pData, molstr::MolCoordPtr pMol);
 
-    void parseObjectMeas(qlib::LVarList *pData, molstr::MolCoordPtr pMol);
-
-    double getRealSetting(int id)
-    {
-      return m_pSet->getReal(id);
-    }
-
-    bool hasRealSetting(int id) {
-      if (m_pSet->at(id)==NULL) return false;
-      if (!m_pSet->at(id)->isReal()) return false;
-      return true;
-    }
-
-    int getIntSetting(int id)
-    {
-      return m_pSet->getInt(id);
-    }
-
-    bool hasIntSetting(int id) {
-      if (m_pSet->at(id)==NULL) return false;
-      if (!m_pSet->at(id)->isInt()) return false;
-      return true;
-    }
+    void parseObjectMeas(qlib::LVarList *pData, molstr::MolCoordPtr pMol, const LString &name, bool bVisible);
 
     void setupSettingList(qlib::LVarList *pSet);
     
