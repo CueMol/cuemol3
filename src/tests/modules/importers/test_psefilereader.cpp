@@ -17,6 +17,10 @@
 //   set state, 2
 //   show surface, resi 1-20
 //   set transparency, 0.5, resi 1-10
+//   create lig, crn and resi 1-5, 1, 1
+//   alter lig, chain="L"
+//   map_new m1, gaussian, 2.0, lig, 2
+//   isomesh mesh1, m1, 1.0, lig, carve=2
 
 #include <gtest/gtest.h>
 #include <common.h>
@@ -141,4 +145,19 @@ TEST(PSEFileReaderTest, BondOrdersFromTheSession)
     ASSERT_NE(pBond, nullptr);
     EXPECT_EQ(pBond->getType(), molstr::MolBond::DOUBLE);
 
+}
+
+// A map object becomes a DensityMap and a mesh of it a contour renderer on
+// it, carved around the atoms PyMOL kept (found by their positions in the
+// molecule that has them).
+TEST(PSEFileReaderTest, MapsAndMeshes)
+{
+    ReadSession rs;
+    qsys::ObjectPtr pMap = rs.pScene->getObjectByName("m1");
+    ASSERT_FALSE(pMap.isnull());
+    qsys::RendererPtr pMesh = pMap->getRendByName("mesh1");
+    ASSERT_FALSE(pMesh.isnull());
+    LString molname;
+    ASSERT_TRUE(pMesh->getPropStr("bndry_molname", molname));
+    EXPECT_EQ(molname, LString("lig"));
 }

@@ -140,6 +140,15 @@ namespace importers {
 
     void parseObjectMeas(qlib::LVarList *pData, molstr::MolCoordPtr pMol, const LString &name, bool bVisible);
 
+    /// A map object (ObjectMap) as a DensityMap: its first state's grid values,
+    /// with the crystal (a map read from a CCP4 file) or the grid's origin and
+    /// spacing (`map_new` and the like)
+    void parseObjectMap(qlib::LVarList *pData, const LString &name, bool bVisible);
+
+    /// A mesh or surface object (ObjectMesh, ObjectSurface) as a contour
+    /// renderer (`contour` or `isosurf`) on the map it was made from
+    void parseObjectMapSurf(qlib::LVarList *pData, const LString &name, bool bMesh, bool bVisible);
+
     /// The colour of label text: the session's label_color, else PyMOL's
     /// "front" (black on a light background, white on a dark one)
     unsigned int labelColor();
