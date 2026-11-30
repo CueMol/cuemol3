@@ -228,9 +228,10 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   入るので独立した分子になる。`helpers.ts` の `duplicateObject`)、`rename_node` で名前を付け、`delete_atoms` で
   selection 以外を消す。`extract` は元の分子から selection を `delete_atoms` で消す。複製は renderer も引き継ぐ。
   selection が複数の object にまたがるとき、PyMOL は 1 つの object にまとめるが、CueMol の分子は chain と残基
-  番号で原子を区別するので (同じ集合体の model どうしは衝突する) まとめず、object ごとに同じ名前の object を
-  作る。console は名前で object を引くので、以後の selection、`enable` / `disable`、`delete` はそれらを 1 つとして
-  扱う。名前が既にあれば断る。`source_state` / `target_state` / `discrete` は warn。
+  番号で原子を区別するので (同じ集合体の model どうしは衝突する) まとめず、元の object ごとに
+  `<name>_<元の object 名>` を作り、`name` をそれらの group にする (下記 `group`)。名前を重ねないのは、距離の
+  演算子が他の分子を名前で指す (`around D ["分子名"]`) ため (同名だと C++ は最初の 1 つしか見ない)。名前が既に
+  あれば断る。`source_state` / `target_state` / `discrete` は warn。
 - `symexp prefix, object, selection, cutoff`: 結晶の対称コピーのうち、selection の原子から cutoff 以内に原子が
   あるものを、それぞれ object の複製 (renderer と色も) にして対称の位置へ動かす。探すのは C++
   `SymOpDB::findMatesJSON` (op `get_symmetry_mates`): 空間群の各操作で分子の重心を元の分子の近くへ戻す格子
@@ -286,7 +287,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   一部の selection なら warn。領域ごとの形 (`loop` `rectangle` `oval` `arrow` `dumbbell` `skip`) は skip。
 - `group name, members`: CueMol は object をまとめないので scene tree の object はそのままにし、名前を console が
   持つ。selection の中では members の全原子 (object を名指しする名前として `*`)、`enable` / `disable` は members を
-  表示 / 非表示にする。members は空白区切りの名前と glob で、`group` の時点の object。`action=add` は足す。
+  表示 / 非表示にし、`delete` は members を消す (`scopedSelections.ts` の `setGroup`)。members は空白区切りの名前と
+  glob で、`group` の時点の object。`action=add` は足す。
   ほかの action (`open` / `close` / `ungroup` など) は skip。
 - `show` / `hide` / `as` は分子が 1 つも無ければ何もしない (PyMOL と同じくエラーにしない)。
 - `preset.pretty` / `preset.publication` / `preset.ligand_sites` (`presetCommands.ts`): PyMOL の `preset.py` と同じ
@@ -519,7 +521,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 
 - `parser/parse.test.ts`、`runtime/runCommand.test.ts` (両 dialect 共用のパーサと runtime)
 - `plugins/pymol-console/worker/commands/editCommands.test.ts`: `create` / `extract` の op の順と selection、
-  複数 object の selection は object ごとに同名の object を作る、`symexp` のコピーの名前と移動
+  複数 object の selection は object ごとに別名の object を作る、`symexp` のコピーの名前と移動
 - `plugins/pymol-console/worker/commands/sideChainHelper.test.ts`: `cartoon_side_chain_helper` の `sel` の書き方と
   読み戻し、cartoon の変更への追随
 - `plugins/pymol-console/worker/commands/modelStates.test.ts`: `split_states` の読み直し、model ごとの複製、

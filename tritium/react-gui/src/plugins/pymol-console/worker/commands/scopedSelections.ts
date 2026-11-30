@@ -43,3 +43,25 @@ export function setScopedSelection(sceneId: number, name: string, perMolecule: R
   }
   table.set(name, new Map(perMolecule))
 }
+
+/** sceneId -> group name -> member object uids (PyMOL's `group`, and a split `extract`). */
+const groups = new Map<number, Map<string, number[]>>()
+
+/** The objects a group name stands for, or undefined when it is not one. */
+export function groupMembers(sceneId: number, name: string): readonly number[] | undefined {
+  return groups.get(sceneId)?.get(name)
+}
+
+/**
+ * Name a set of objects as one: in a selection the name is every atom of
+ * them (a scoped selection), and `enable` / `disable` / `delete` take them.
+ */
+export function setGroup(sceneId: number, name: string, uids: readonly number[]): void {
+  let table = groups.get(sceneId)
+  if (!table) {
+    table = new Map()
+    groups.set(sceneId, table)
+  }
+  table.set(name, [...uids])
+  setScopedSelection(sceneId, name, new Map(uids.map((uid) => [uid, '*'])))
+}

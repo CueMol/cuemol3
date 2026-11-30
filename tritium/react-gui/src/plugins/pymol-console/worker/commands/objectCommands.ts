@@ -14,10 +14,7 @@ import type { PymCommand } from './types'
 import { formatNameList, isDefaulted, resolveObjects, resolveRenderers, setVisible, toBoolean } from './helpers'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { matchNamedSelections, showNamedSelection } from './namedSelections'
-import { setScopedSelection } from './scopedSelections'
-
-/** sceneId -> group name -> member object uids (`group`). */
-const groups = new Map<number, Map<string, number[]>>()
+import { groupMembers, setGroup } from './scopedSelections'
 
 /** Build `enable` and `disable` from the one thing that differs. */
 function visibilityCommand(name: string, visible: boolean): PymCommand {
@@ -49,7 +46,7 @@ function visibilityCommand(name: string, visible: boolean): PymCommand {
         if (missing.length > 0) cc.warn(`${name}: nothing named ${missing.map((m) => `"${m}"`).join(', ')}`)
         return { ok: true }
       }
-      const members = groups.get(cc.sceneId)?.get(args.name.trim())
+      const members = groupMembers(cc.sceneId, args.name.trim())
       const hits = members
         ? resolveObjects(ctx, cc.sceneId, 'all').filter((o) => members.includes(o.uid))
         : resolveObjects(ctx, cc.sceneId, args.name)
@@ -155,18 +152,12 @@ const group: PymCommand = {
     }
     const words = args.members.trim().split(/\s+/).filter((w) => w !== '')
     const found = words.flatMap((w) => resolveObjects(ctx, cc.sceneId, w)).filter((o) => o.name !== name)
-    let table = groups.get(cc.sceneId)
-    if (!table) {
-      table = new Map()
-      groups.set(cc.sceneId, table)
-    }
-    const uids = [...new Set([...(action === 'add' ? table.get(name) ?? [] : []), ...found.map((o) => o.uid)])]
+    const uids = [...new Set([...(action === 'add' ? groupMembers(cc.sceneId, name) ?? [] : []), ...found.map((o) => o.uid)])]
     if (uids.length === 0) {
       cc.warn(`group: no object matches "${args.members.trim()}"; "${name}" was not made`)
       return { ok: true }
     }
-    table.set(name, uids)
-    setScopedSelection(cc.sceneId, name, new Map(uids.map((uid) => [uid, '*'])))
+    setGroup(cc.sceneId, name, uids)
     return { ok: true }
   },
 }

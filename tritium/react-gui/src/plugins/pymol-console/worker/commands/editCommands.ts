@@ -16,6 +16,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { duplicateObject, isDefaulted, moleculeSelections, molecules, resolveObjects, runOp } from './helpers'
 import type { MoleculeSelection } from './helpers'
+import { setGroup } from './scopedSelections'
 
 /** The molecules a selection matches at least one atom of. */
 function hitMolecules(ctx: WorkerContext, sceneId: number, selection: string): MoleculeSelection[] | CmdOutcome {
@@ -42,20 +43,26 @@ async function copyAtoms(
   if (resolveObjects(ctx, cc.sceneId, name).some((o) => o.name === name)) {
     return { ok: false, error: `Error: ${cmd}: an object named "${name}" already exists` }
   }
-  // PyMOL puts the atoms of several objects into one; CueMol's copy works on
-  // one molecule, so each source gives an object of that name, which the
-  // console then treats as one (selections, enable / disable, delete).
+  // PyMOL puts the atoms of several objects into one. CueMol's copy works on
+  // one molecule, and models of one assembly share chain and residue numbers,
+  // so each source gives an object of its own (`<name>_<source>`; distinct, as
+  // a selection reaches another molecule by its name), and `name` becomes a
+  // group of them (selections, enable / disable, delete).
+  const made: number[] = []
   for (const { obj, selStr } of hits) {
-    const copy = await duplicateObject(ctx, cc, obj, name)
-    if (!copy) return { ok: false, error: `Error: ${cmd}: could not make "${name}"` }
+    const partName = hits.length === 1 ? name : `${name}_${obj.name}`
+    const copy = await duplicateObject(ctx, cc, obj, partName)
+    if (!copy) return { ok: false, error: `Error: ${cmd}: could not make "${partName}"` }
+    made.push(copy.uid)
     // The selection was translated for the source, so it reads the same in the copy.
     const kept = await runOp(ctx, cc, 'delete_atoms', { objId: copy.uid, selection: `not (${selStr})` })
-    if (!kept.ok && selStr !== '*') return { ok: false, error: `Error: ${cmd}: could not cut "${name}" down to the selection` }
+    if (!kept.ok && selStr !== '*') return { ok: false, error: `Error: ${cmd}: could not cut "${partName}" down to the selection` }
     if (cmd === 'extract') {
       const cut = await runOp(ctx, cc, 'delete_atoms', { objId: obj.uid, selection: selStr })
       if (!cut.ok) return { ok: false, error: `Error: extract: could not remove the atoms from "${obj.name}"` }
     }
   }
+  if (made.length > 1) setGroup(cc.sceneId, name, made)
   return { ok: true }
 }
 
