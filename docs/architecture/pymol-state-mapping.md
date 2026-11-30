@@ -21,7 +21,7 @@ renderer は object x 表現ごとに 1 つで、名前は `pym:<rep>`。PSE で
 |---|---|---|
 | sticks | `ballstick` + `StickBallStick` (`pym:sticks`) | 球と円柱が同じ半径なので円柱の断面が出ない (PyMOL の stick) |
 | spheres / nb_spheres | `cpk` (`pym:spheres`) | nb_spheres は結合の無い原子だけ |
-| cartoon | `ribbon` (`pym:cartoon`)、核酸は `tube` (`pym:nucltube`) と `nucl` (`pym:nucl`) | CueMol の ribbon は核酸を描かない。PyMOL の核酸の cartoon (P を通る筒と、塩基対ごとの梯子の横木) を 2 つで描く: 筒は `tube` (style `PymNuclTube`: pivot P、丸い断面)、横木は筒を描かない `nucl` (`DefaultNucl,PymNucl`: `show_tube=false`、細い棒 `base_size` / `base_thick` 0.25)。`nucl` は横木を pivot (P) の色で塗るので、`pym:nucl` の paint だけ `elem P -> 塩基の炭素の色` を前に足す (筒は P の色、横木は炭素の色で、PyMOL の既定と同じ)。炭素の色は作るときに読む (`PerAtomColoring::getColorCode`、op `get_atom_color`) ので、後で塩基を塗り直しても横木は変わらない。横木は 1 本 1 色 (PyMOL は原子の色のグラデーション) |
+| cartoon | `ribbon` (`pym:cartoon`)、核酸は `tube` (`pym:nucltube`) と `nucl` (`pym:nucl`) | CueMol の ribbon は核酸を描かない。PyMOL の核酸の cartoon (P を通る筒と、塩基対ごとの梯子の横木) を 2 つで描く: 筒は `tube` (style `PymNuclTube`: pivot P、丸い断面)、横木は筒を描かない `nucl` (`DefaultNucl,PymNucl`: `show_tube=false`、細い棒 `base_size` / `base_thick` 0.25)。`nucl` は横木を pivot (P) の色で塗るので、`pym:nucl` の paint だけ `elem P -> 塩基の炭素の色` を前に足す (筒は P の色、横木は炭素の色で、PyMOL の既定と同じ)。炭素の色は作るときに読む (`PerAtomColoring::getColorCode`、op `get_atom_color`) ので、後で塩基を塗り直しても横木は変わらない。横木は 1 本 1 色 (PyMOL は原子の色のグラデーション)。原子ごとの cartoon の型 (`cartoon tube` など) は下記 |
 | ribbon | `tracestick` (`pym:ribbon`) | CA を直線でつなぐ trace |
 | lines / nonbonded | `simple` (`pym:lines`) | lines は結合のある原子、nonbonded は結合の無い原子 |
 | surface | `dsurface` (`pym:surface`) | 下記 |
@@ -36,6 +36,16 @@ renderer は object x 表現ごとに 1 つで、名前は `pym:<rep>`。PSE で
 - **lines / nonbonded / nb_spheres**: PyMOL は `show nb_spheres` などで selection の全原子に flag を立て、描くときに
   結合の有無で絞る。PSE importer は `applyTopology()` の後の `getBondCount()` で、PyM コンソールは選択式
   (`NONBONDED`) で絞る。
+- **原子ごとの cartoon の型** (PSE は原子の record の `[23]`):
+  - タンパク質の cartoon の原子がすべて `tube` なら、`pym:cartoon` を `tube` renderer で作る (PyM コンソールの
+    `cartoon tube` と同じ)。太さは `cartoon_tube_radius` (PyMOL の既定 0.5)。
+  - `skip` の原子は cartoon から外す。
+  - 一部だけの `tube` / `loop`、`oval` / `rectangle` / `dumbbell` / `arrow` は ribbon で描き、警告に出す。
+    renderer を分けると、spline の renderer は selection の端を CA で止めるので、境界が 1 残基ほど切れる。
+    コーパスで一部だけ使うのは 1 セッション (loop) なので分けない。
+- **`cartoon_side_chain_helper`**: on なら、sticks と lines の selection から、cartoon が描く残基の主鎖を外す。
+  式は PyM コンソールと同じ (`(shown) and not ((cartoon) and not (bysidech (cartoon)))`) なので、開いた後の
+  コンソールは元の selection として読む。
 
 ## 色
 
@@ -59,6 +69,8 @@ PyMOL の設定は全体の値と object ごとの値を持ち、表現を描く
 | PyMOL | CueMol |
 |---|---|
 | `stick_radius` | `pym:sticks` の `bondw` と `sphr` |
+| `cartoon_highlight_color` | `pym:cartoon` の `helix_usebackcol` / `helix_backcol` と `sheet_usesidecol` / `sheet_sidecol` (helix の内側と sheet の縁) |
+| `cartoon_tube_radius` | tube の `pym:cartoon` と `pym:nucltube` の `section.width` |
 | `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
 | `line_width` | `pym:lines` の `width` |
 | `solvent_radius` | `pym:surface` の `proberad` |
@@ -96,7 +108,18 @@ PyMOL の 18 要素の view (`get_view` / `set_view`、PSE の `"view"` は同�
 
 ## その他
 
-- `disable` した object は PSE の object の `visible` で読み、非表示にする。
+- `disable` した object は PSE の object の `visible` で読み、非表示にする。disable された group (と、その中の
+  group) に入っている object と計測も非表示にする。group 自体は作らない (PyM コンソールの group の状態は
+  コンソールの worker の中にあり、ファイルの読み込みからは触れない)。
+- **state**: object の `state` 設定 (無ければ全体の `state`) の state を読む。state が 1 つしか無い object は、
+  全体の `state` が何であっても それを読む (PyMOL の `static_singletons` の既定)。無い state なら最初の state。
+  他の state は読まず、警告に出す。
+- **named selection**: PSE の selection (object ごとの原子の番号の一覧) を、scene の named selection (原子の名前の
+  式、scene の style set `default`) として作る。開いた後のコンソールで `show sticks, domainA` が効く。
+  - `_` で始まるもの (PyMOL の内部用) と `sele` は作らない。
+  - CueMol にすでにある名前 (`helix`、`water` などの macro) は、その意味を変えないように作らず、警告に出す。
+  - CueMol の named selection は scene のすべての molecule で評価されるので、別の molecule の原子にも当たる
+    もの (同じ名前の原子を持つ copy など) は作らず、警告に出す。
 - 代替配座 (altloc) は原子の `confID` にする (同名の原子が改名されず、`dsurface` の代替配座の除外が効く)。
 - PSE の中で読めない object (中身の配置が想定と違う) は、その object だけ飛ばして警告する。原子の無い
   pseudoatom、組の無い distance は何も作らない。
@@ -109,7 +132,9 @@ PSE importer は、読めなかったものを飛ばして読み込みを続け�
 - 対象:
   - 読まない種類の object (map、mesh、CGO、alignment、gadget (colour ramp) など)
   - 読めずに飛ばした object
-  - 2 つ目以降の state
+  - 読まなかった state
+  - ribbon で描いた cartoon の型 (一部だけの tube / loop、oval など)
+  - 作らなかった named selection
   - 原子の表現のうち描かないもの (mesh、ellipsoids)
   - 描くときに PyMOL が決める色 (ramp など。白にする)
   - 原子ごと・結合ごとの設定 (`unique_settings`)
@@ -126,6 +151,6 @@ PSE importer は、読めなかったものを飛ばして読み込みを続け�
 
 - `.pse` を開く `openSceneFile` は CueMol2 `.qsc` 互換のため CueMol3 の look (AO / AA、ribbon の幅) を入れない。
   pym-compare の PSE 列と PyM コンソール列の見た目の差のうち、陰影と ribbon の幅はこれによる。
-- PyMOL の分子ごとの state (multi-state)、map / mesh / CGO object は PSE からは読まない。PyM コンソールは
+- PyMOL の分子の他の state、map / mesh / CGO object は PSE からは読まない。PyM コンソールは
   最初の model だけを読み、`multiplex=1` / `split_states` で model ごとの object にする
   ([console-pymol-dialect.md](console-pymol-dialect.md))。

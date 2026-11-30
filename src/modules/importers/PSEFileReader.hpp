@@ -94,6 +94,14 @@ namespace importers {
     /// The object being read, for the warnings
     LString m_curName;
 
+    /// Each molecule's atoms: the PyMOL atom index (in the object's atom
+    /// list) to the CueMol atom ID, by object name (for named selections)
+    std::map<LString, std::map<int, int>> m_atomIds;
+
+    /// Register the session's named selections (the "names" entries of
+    /// type ExecSelection) in the scene, by atom names
+    void procSelections(const std::vector<std::pair<LString, qlib::LVarList *>> &sels);
+
     /// Note the settings that change PyMOL's look and are not carried over:
     /// the object's own (m_objSet) or, with bObject false, the global ones
     void noteUnmappedSettings(bool bObject);
