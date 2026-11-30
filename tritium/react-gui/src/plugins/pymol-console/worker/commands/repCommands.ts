@@ -113,6 +113,9 @@ const REP_STYLES: Readonly<Record<string, string>> = {
 /** Renderer properties a representation is drawn with, beyond its type. */
 const REP_PROPS: Readonly<Record<string, readonly [string, string][]>> = {
   dots: [['surftype', 'vdw'], ['drawmode', 'point']],
+  // PyMOL's `valence` is on by default: sticks show double and triple bonds
+  // (`set valence, 0` turns it off through the remembered settings).
+  sticks: [['valbond_mode', 'type1']],
 }
 
 /** A console renderer that draws one class of residues of another representation. */

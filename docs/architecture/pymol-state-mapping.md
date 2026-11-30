@@ -38,6 +38,11 @@ renderer は object x 表現ごとに 1 つで、名前は `pym:<rep>`。PSE で
     `pym:surface2`、`pym:surface3` ... (PyM コンソールの `show` / `hide surface` は `pym:surface` だけに効く)。
   - 原子ごとの `cartoon_transparency` は写さない (警告に出す)。spline の renderer を分けると、1 残基だけの部分
     (コーパスの用例は点在する変異残基) が描かれなくなるため。
+- **結合**: CueMol の topology (`applyTopology`) は残基の型と pivot も決める (cartoon と selection が使う) ので
+  今までどおり作り、その後で PSE の結合の表 (object data の `[6]`、`[原子, 原子, 次数, ...]`) を読む。CueMol に
+  無い結合 (辞書に無いリガンド) を足し、すべての結合に次数 (2 二重、3 三重、4 芳香族) を付ける。PyMOL の
+  `valence` は既定で on なので、`pym:sticks` は二重・三重結合を描く (`valbond_mode type1`。`valence` が 0 なら
+  描かない)。PyM コンソールも sticks を作るときに同じにする。CueMol が作ってセッションに無い結合は消さない。
 - **lines / nonbonded / nb_spheres**: PyMOL は `show nb_spheres` などで selection の全原子に flag を立て、描くときに
   結合の有無で絞る。PSE importer は `applyTopology()` の後の `getBondCount()` で、PyM コンソールは選択式
   (`NONBONDED`) で絞る。
