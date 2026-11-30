@@ -217,6 +217,13 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   入るので独立した分子になる)、`rename_node` で名前を付け、`delete_atoms` で selection 以外を消す。`extract` は
   元の分子から selection を `delete_atoms` で消す。複製は renderer も引き継ぐ。selection が複数の object に
   またがる (PyMOL は 1 つにまとめる) か、名前が既にあれば断る。`source_state` / `target_state` / `discrete` は warn。
+- `symexp prefix, object, selection, cutoff`: 結晶の対称コピーのうち、selection の原子から cutoff 以内に原子が
+  あるものを、それぞれ object の複製 (renderer と色も) にして対称の位置へ動かす。探すのは C++
+  `SymOpDB::findMatesJSON` (op `get_symmetry_mates`): 空間群の各操作で分子の重心を元の分子の近くへ戻す格子
+  並進を求め、その前後 1 cell も試す。動かすのは op `move_atoms` (`MolCoord::xformByMat`、undo 可)。名前は
+  PyMOL と同じく prefix + 操作の番号 + 格子並進を各 2 桁 (`%02d`、負は `-1`) で並べる (`sym01000100`)。
+  操作の番号は CueMol の空間群表 (CCP4 の順) なので、同じコピーでも PyMOL と名前が違うことがある。スクリプトは
+  prefix と操作の番号 (`tetramer01`) で呼び、PyMOL もこれを一意な前方一致として補う。同名の object は置き換える。
 - `remove selection`: 一致する原子を、一致した分子ごとに `delete_atoms` で消す。
 - `alter selection, expression` (PyMOL と同じ LITERAL1 で、selection の後ろ全体が式): 定数の代入のうち
   `ss='H|S|L'` -> `set_secondary_structure` (helix / strand / coil) と `chain='X'` -> `rename_chain` だけ。
@@ -487,7 +494,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 
 - `parser/parse.test.ts`、`runtime/runCommand.test.ts` (両 dialect 共用のパーサと runtime)
 - `plugins/pymol-console/worker/commands/editCommands.test.ts`: `create` / `extract` の op の順と selection、
-  複数 object の selection を断る
+  複数 object の selection を断る、`symexp` のコピーの名前と移動
 - `plugins/pymol-console/worker/callForm.test.ts`: dotted なコマンドの呼び出しの形
 - `plugins/pymol-console/worker/commands/selectCommands.test.ts`: 自分の名前を参照する `select` を今の意味に置き換える
 - `plugins/pymol-console/worker/pymolNames.test.ts`: PyMOL にあって無いコマンド・設定は skip、綴りの誤りとブロックの語は止める

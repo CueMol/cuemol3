@@ -16,12 +16,16 @@ import { copyMolByMatrix, matrixOf } from '@renderer/worker/server/services/molo
 import { LOAD_RENDERER_PARAMS } from '../fileLoad'
 import { findOrCreateSceneSet, setStyleSetSelection } from '@renderer/worker/server/services/style/styleSetEdit'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord'
+import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection'
+import type { SymmOpManager } from '@cuemol/core/src/wrappers/SymmOpManager'
 import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn'
 import { DEFAULT_SCENE_STYLE_SET } from '@renderer/worker/server/services/select/saveSelDef'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { DEFAULT_SUPERPOSE_ALGO, USALIGN_PIVOTS } from '@renderer/worker/shared/superposeTypes'
 import type { SuperposeStats } from '@renderer/worker/shared/superposeTypes'
-import { failedWith } from '../errors'
+import { failedWith, NO_OBJECT } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { boolean, enumOf, objectId, optional, real, rendererType, selection, string } from '../params'
@@ -317,6 +321,75 @@ export const createSymmetryCopy = defineOp({
   },
 })
 
+/** One symmetry mate `get_symmetry_mates` returns. */
+export interface SymmetryMate {
+  /** Index of the space group's operator (0 is the identity). */
+  op: number
+  /** Lattice translation added to the operator, in cells. */
+  t: [number, number, number]
+  /** The Cartesian 4x4 transform onto the mate, 16 numbers row by row (`create_symmetry_copy`'s form). */
+  matrix: string
+}
+
+export const getSymmetryMates = defineOp({
+  name: 'get_symmetry_mates',
+  description:
+    'For a crystal structure: the symmetry mates (operator and lattice translation) with an atom within ' +
+    'a distance of the selected atoms, each with the transform that moves the molecule onto it.',
+  params: {
+    objId: objectId('Uid of the MolCoord object (it must carry crystal information).', 'MolCoord'),
+    selection: selection('The atoms the mates must come near. Empty for all.'),
+    cutoff: real('Distance in angstroms.'),
+  },
+  mutates: false,
+  describe: (a, n) => `Find symmetry mates of ${n('objId')} within ${a.cutoff} A`,
+  expose: { tool: false, console: false },
+  group: 'molecule',
+  run(ctx, args): OpOutcome {
+    const mgr = ctx.svc.getService('SymmOpManager') as SymmOpManager | null
+    if (!mgr) return { ok: false, error: 'Symmetry operators are not available.' }
+    try {
+      const raw = JSON.parse(mgr.findMatesJSON(args.objId, args.selection.trim(), args.cutoff)) as Array<{
+        op: number
+        t: [number, number, number]
+        mat: number[]
+      }>
+      const mates: SymmetryMate[] = raw.map((m) => ({ op: m.op, t: m.t, matrix: m.mat.join(' ') }))
+      return { ok: true, data: { mates } }
+    } catch (e) {
+      return { ok: false, error: `No symmetry mates: ${String(e).replace(/^Error: /, '')}` }
+    }
+  },
+})
+
+export const moveAtoms = defineOp({
+  name: 'move_atoms',
+  description: 'Move every atom of a MolCoord object by a 4x4 matrix.',
+  params: {
+    objId: objectId('Uid of the MolCoord object.', 'MolCoord'),
+    matrix: string('The 4x4 transform, 16 numbers row by row.'),
+  },
+  mutates: true,
+  describe: (_a, n) => `Move the atoms of ${n('objId')}`,
+  expose: { tool: false, console: false },
+  group: 'molecule',
+  run(ctx, args, oc): OpOutcome {
+    const scene = getSceneOrNull(ctx, oc.sceneId)
+    const mol = scene?.getObject(args.objId) as unknown as MolCoord | null
+    if (!mol) return { ok: false, error: NO_OBJECT }
+    const matrix = matrixOf(ctx, args.matrix)
+    if (!matrix) return { ok: false, error: 'matrix must be 16 numbers.' }
+    const sel = makeSel(ctx, '*', oc.sceneId)
+    if (!sel) return { ok: false, error: 'The atoms could not be selected.' }
+    try {
+      mol.xformByMat(matrix, sel as unknown as MolSelection)
+    } catch (e) {
+      return { ok: false, error: String(e).replace(/^Error: /, '') }
+    }
+    return { ok: true }
+  },
+})
+
 export const showUnitCell = defineOp({
   name: 'show_unit_cell',
   description: 'For a crystal structure or map: draw its unit cell box (no symmetry mates). Does nothing when it is drawn already.',
@@ -375,5 +448,7 @@ export const MOL_OPS = [
   showSymmetry,
   showUnitCell,
   createSymmetryCopy,
+  getSymmetryMates,
+  moveAtoms,
   saveSelection,
 ]

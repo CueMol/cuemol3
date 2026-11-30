@@ -119,6 +119,12 @@ public:
 
   bool changeXIImpl(qlib::uid_t nObjID, CrystalInfo *pXI);
 
+  /// The symmetry mates of a molecule that come within cutoff of the atoms
+  /// selstr selects (PyMOL's symexp). JSON array of
+  /// {"op": operator index, "t": [lattice translation], "mat": [4x4, row by row]},
+  /// mat moving the molecule onto the mate in Cartesian coordinates.
+  LString findMatesJSON(qlib::uid_t nObjID, const LString &selstr, double cutoff);
+
 public:
 
   static bool init()

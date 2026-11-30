@@ -513,3 +513,162 @@ bool SymOpDB::changeXIImpl(qlib::uid_t nObjID, CrystalInfo *pXI)
 }
 
 
+
+#include <modules/molstr/AtomIterator.hpp>
+#include <modules/molstr/MolAtom.hpp>
+#include <modules/molstr/MolCoord.hpp>
+#include <modules/molstr/SelCommand.hpp>
+
+#include <cmath>
+#include <unordered_map>
+#include <vector>
+
+namespace {
+
+/// Grid cell key of a position, cells of edge `cell`
+struct CellKey {
+  int x, y, z;
+  bool operator==(const CellKey &o) const { return x == o.x && y == o.y && z == o.z; }
+};
+
+struct CellHash {
+  size_t operator()(const CellKey &k) const
+  {
+    return (size_t(k.x) * 73856093U) ^ (size_t(k.y) * 19349663U) ^ (size_t(k.z) * 83492791U);
+  }
+};
+
+CellKey cellOf(const Vector4D &v, double cell)
+{
+  return CellKey{int(std::floor(v.x() / cell)), int(std::floor(v.y() / cell)), int(std::floor(v.z() / cell))};
+}
+
+}  // namespace
+
+LString SymOpDB::findMatesJSON(qlib::uid_t nObjID, const LString &selstr, double cutoff)
+{
+  molstr::MolCoordPtr pMol(SceneManager::getObjectS(nObjID), qlib::no_throw_tag());
+  if (pMol.isnull())
+    MB_THROW(qlib::IllegalArgumentException, "findMatesJSON: not a molecule");
+  CrystalInfoPtr pci = pMol->getExtData("CrystalInfo");
+  if (pci.isnull())
+    MB_THROW(qlib::IllegalArgumentException, "findMatesJSON: the molecule has no crystal information");
+  if (cutoff <= 0.0) return "[]";
+
+  checkAndLoad();
+  const Group *psg = getSpaceGroup(pci->getSG());
+  if (psg == NULL)
+    MB_THROW(qlib::IllegalArgumentException, "findMatesJSON: unknown space group");
+
+  molstr::SelectionPtr pSel;
+  if (!selstr.isEmpty()) {
+    molstr::SelCommand *pCom = MB_NEW molstr::SelCommand();
+    pSel = molstr::SelectionPtr(pCom);
+    const qsys::ScenePtr pScene = pMol->getScene();
+    if (!pCom->compile(selstr, pScene.isnull() ? qlib::invalid_uid : pScene->getUID()))
+      MB_THROW(qlib::IllegalArgumentException, "findMatesJSON: invalid selection");
+  }
+
+  // Every atom (the mate is the whole molecule) and the selected ones.
+  std::vector<Vector4D> all, near;
+  {
+    molstr::AtomIterator iter(pMol);
+    for (iter.first(); iter.hasMore(); iter.next()) {
+      Vector4D p = iter.get()->getPos();
+      p.w() = 1.0;
+      all.push_back(p);
+      if (pSel.isnull() || pSel->isSelected(iter.get())) near.push_back(p);
+    }
+  }
+  if (all.empty() || near.empty()) return "[]";
+
+  // Bounding spheres, to skip the mates that cannot come close.
+  auto sphere = [](const std::vector<Vector4D> &pts, Vector4D &cen) {
+    cen = Vector4D(0, 0, 0, 0);
+    for (const auto &p : pts) cen += p;
+    cen = cen.divide(double(pts.size()));
+    cen.w() = 1.0;
+    double r = 0.0;
+    for (const auto &p : pts) r = std::max(r, (p - cen).length());
+    return r;
+  };
+  Vector4D cAll, cNear;
+  const double rAll = sphere(all, cAll), rNear = sphere(near, cNear);
+
+  std::unordered_map<CellKey, std::vector<Vector4D>, CellHash> grid;
+  for (const auto &p : near) grid[cellOf(p, cutoff)].push_back(p);
+  const double cut2 = cutoff * cutoff;
+  auto touches = [&](const Vector4D &q) {
+    const CellKey k = cellOf(q, cutoff);
+    for (int dx = -1; dx <= 1; ++dx)
+      for (int dy = -1; dy <= 1; ++dy)
+        for (int dz = -1; dz <= 1; ++dz) {
+          auto it = grid.find(CellKey{k.x + dx, k.y + dy, k.z + dz});
+          if (it == grid.end()) continue;
+          for (const auto &p : it->second) {
+            const Vector4D d = q - p;
+            if (d.x() * d.x() + d.y() * d.y() + d.z() * d.z() <= cut2) return true;
+          }
+        }
+    return false;
+  };
+
+  const Matrix4D frac(pci->getFracMat());
+  const Matrix4D orth(pci->getOrthMat());
+  Vector4D fc = cAll;
+  pci->orthToFrac(fc);
+
+  LString json = "[";
+  bool first = true;
+  for (int i = 0; i < psg->nasym; ++i) {
+    const Matrix4D &op = psg->pOps[i].mat;
+    Vector4D tc = fc;
+    tc.w() = 1.0;
+    tc = op.mulvec(tc);
+    // The lattice shift that brings this operator's copy nearest the molecule;
+    // the copies one cell around it are tried too.
+    const int n[3] = {int(std::floor(fc.x() - tc.x() + 0.5)), int(std::floor(fc.y() - tc.y() + 0.5)),
+                      int(std::floor(fc.z() - tc.z() + 0.5))};
+    for (int tx = n[0] - 1; tx <= n[0] + 1; ++tx)
+      for (int ty = n[1] - 1; ty <= n[1] + 1; ++ty)
+        for (int tz = n[2] - 1; tz <= n[2] + 1; ++tz) {
+          Matrix4D mat = orth;
+          mat.matprod(Matrix4D::makeTransMat(Vector4D(tx, ty, tz)));
+          mat.matprod(op);
+          mat.matprod(frac);
+
+          // The molecule itself
+          bool ident = true;
+          for (int r = 1; r <= 4 && ident; ++r)
+            for (int c = 1; c <= 4 && ident; ++c)
+              ident = std::abs(mat.aij(r, c) - (r == c ? 1.0 : 0.0)) < 1.0e-6;
+          if (ident) continue;
+
+          Vector4D mc = mat.mulvec(cAll);
+          mc.w() = 1.0;
+          if ((mc - cNear).length() > rAll + rNear + cutoff) continue;
+
+          bool hit = false;
+          for (const auto &p : all) {
+            Vector4D q = mat.mulvec(p);
+            if (touches(q)) {
+              hit = true;
+              break;
+            }
+          }
+          if (!hit) continue;
+
+          if (!first) json += ",";
+          first = false;
+          json += LString::format("{\"op\":%d,\"t\":[%d,%d,%d],\"mat\":[", i, tx, ty, tz);
+          for (int r = 1; r <= 4; ++r)
+            for (int c = 1; c <= 4; ++c) {
+              if (r > 1 || c > 1) json += ",";
+              json += LString::format("%.10g", mat.aij(r, c));
+            }
+          json += "]}";
+        }
+  }
+  json += "]";
+  return json;
+}
