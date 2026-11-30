@@ -26,7 +26,7 @@ import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import { recordedPropPath } from '@renderer/worker/server/catalog/refs'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome } from './types'
-import { OWNED, molecules, renderersOf, runOp, toNumber } from './helpers'
+import { OWNED, molecules, renderersOf, runOp, showMolColour, toNumber } from './helpers'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
 
@@ -34,12 +34,18 @@ import { toCueMolColor } from './pymolColors'
 export interface RepSetting {
   /** The console representation (`pym:<rep>`) whose renderer carries it. */
   rep: string
+  /** Further representations carrying it (`pym:nucl` draws the nucleic part of the cartoon). */
+  alsoReps?: readonly string[]
   /** The renderer property. */
   prop: string
   /** Further properties written with the same value. */
   alsoProps?: readonly string[]
-  /** How the typed value is read; `custom` goes through `write`. */
-  kind: 'real' | 'transparency' | 'positive' | 'color' | 'custom'
+  /**
+   * How the typed value is read; `custom` goes through `write`. `paint` is a
+   * colour for the whole representation in front of the atoms' own
+   * (`* -> <colour>` before `* -> $molcol`); `-1` / `default` takes it off.
+   */
+  kind: 'real' | 'transparency' | 'positive' | 'color' | 'custom' | 'paint'
   /**
    * For `custom`: the property writes a typed value means, or null when it
    * is not a valid value. `prop` / `alsoProps` are then what `unset` resets
@@ -101,7 +107,13 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
   stick_transparency: { rep: 'sticks', prop: 'alpha', kind: 'transparency' },
   line_width: { rep: 'lines', prop: 'width', kind: 'positive' },
   sphere_transparency: { rep: 'spheres', prop: 'alpha', kind: 'transparency' },
-  cartoon_transparency: { rep: 'cartoon', prop: 'alpha', kind: 'transparency' },
+  cartoon_transparency: { rep: 'cartoon', alsoReps: ['nucl'], prop: 'alpha', kind: 'transparency' },
+  // A colour for the whole representation over the atoms' colours.
+  cartoon_color: { rep: 'cartoon', alsoReps: ['nucl'], prop: 'coloring', kind: 'paint' },
+  stick_color: { rep: 'sticks', prop: 'coloring', kind: 'paint' },
+  sphere_color: { rep: 'spheres', prop: 'coloring', kind: 'paint' },
+  surface_color: { rep: 'surface', prop: 'coloring', kind: 'paint' },
+  line_color: { rep: 'lines', prop: 'coloring', kind: 'paint' },
   transparency: { rep: 'surface', prop: 'alpha', kind: 'transparency' },
   solvent_radius: { rep: 'surface', prop: 'proberad', kind: 'positive' },
   label_size: { rep: 'labels', prop: 'font_size', kind: 'positive' },
@@ -132,7 +144,7 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
   },
   // Colours change sharply between residues rather than blending.
   cartoon_discrete_colors: {
-    rep: 'cartoon', prop: 'smoothcolor', kind: 'custom',
+    rep: 'cartoon', alsoReps: ['nucl'], prop: 'smoothcolor', kind: 'custom',
     write: (raw) => {
       const on = onOff(raw)
       return on === null ? null : [['smoothcolor', on ? 'false' : 'true']]
@@ -161,9 +173,17 @@ type PropValue = number | string
 /** The global values set in each scene, by PyMOL name, as typed. */
 const remembered = new Map<number, Map<string, string>>()
 
+/** Whether a `paint` value takes the colour off (PyMOL's -1 / default). */
+function isDefaultColour(raw: string): boolean {
+  const v = raw.trim().toLowerCase()
+  return v === '-1' || v === 'default'
+}
+
 /** The property writes a typed value means, or null when it is not valid. */
 function writesOf(setting: RepSetting, raw: string): [string, string][] | null {
   if (setting.kind === 'custom') return setting.write?.(raw) ?? null
+  // Written by paintRep, not as properties.
+  if (setting.kind === 'paint') return isDefaultColour(raw) || colourValue(raw) !== null ? [] : null
   const value = toPropValue(setting, raw)
   return value === null ? null : propsOf(setting).map((p) => [p, String(value)])
 }
@@ -193,6 +213,22 @@ function fromPropValue(setting: RepSetting, value: unknown): string {
   return String(value)
 }
 
+/**
+ * A `paint` setting on one renderer: back to the atoms' own colours
+ * (`showMolColour`), then the colour in front of them unless it is the default.
+ */
+async function paintRep(ctx: WorkerContext, cc: CmdContext, rendId: number, raw: string | null): Promise<boolean> {
+  if (!(await showMolColour(ctx, cc, rendId))) return false
+  const colour = raw === null || isDefaultColour(raw) ? null : colourValue(raw)
+  if (colour === null) return true
+  return (await runOp(ctx, cc, 'add_paint', { nodeId: rendId, nodeType: 'renderer', selection: '*', color: colour })).ok
+}
+
+/** The representations a setting is carried by. */
+function repsOf(setting: RepSetting): string[] {
+  return [setting.rep, ...(setting.alsoReps ?? [])]
+}
+
 /** Write a value to one renderer (`set_node_prop`, which converts it by the property's type). */
 async function writeProp(ctx: WorkerContext, cc: CmdContext, rendId: number, prop: string, value: PropValue): Promise<boolean> {
   const res = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: rendId, prop, value: String(value) })
@@ -211,11 +247,11 @@ export async function resetProp(
   return res.ok
 }
 
-/** The console renderers of `rep` on the named objects, or on all of them. */
+/** The console renderers of `reps` on the named objects, or on all of them. */
 function consoleRenderers(
   ctx: WorkerContext,
   cc: CmdContext,
-  rep: string,
+  reps: readonly string[],
   objectName: string,
 ): { ok: true; rendIds: number[] } | { ok: false; error: string } {
   const name = objectName.trim()
@@ -223,7 +259,7 @@ function consoleRenderers(
   if (name !== '' && objs.length === 0) return { ok: false, error: `Error: no object named "${name}"` }
   const rendIds = objs.flatMap((o) =>
     renderersOf(ctx, cc.sceneId, o.uid)
-      .filter((r) => r.name === `${OWNED}${rep}`)
+      .filter((r) => reps.some((rep) => r.name === `${OWNED}${rep}`))
       .map((r) => r.id),
   )
   return { ok: true, rendIds }
@@ -247,9 +283,12 @@ export async function setRepSetting(
   }
   const writes = writesOf(setting, raw)
   if (writes === null) return { ok: false, error: `Error: "${raw}" is not a valid value for ${name}` }
-  const found = consoleRenderers(ctx, cc, setting.rep, objectName)
+  const found = consoleRenderers(ctx, cc, repsOf(setting), objectName)
   if (!found.ok) return found
   for (const id of found.rendIds) {
+    if (setting.kind === 'paint' && !(await paintRep(ctx, cc, id, raw))) {
+      return { ok: false, error: `Error: could not set "${name}"` }
+    }
     for (const [prop, value] of writes) {
       if (!(await writeProp(ctx, cc, id, prop, value))) {
         return { ok: false, error: `Error: could not set "${name}"` }
@@ -280,7 +319,11 @@ export function getRepSetting(
     cc.print(` get: ${name} = ${global}`)
     return { ok: true }
   }
-  const found = consoleRenderers(ctx, cc, setting.rep, objectName)
+  if (setting.kind === 'paint') {
+    cc.print(` get: ${name} = default`)
+    return { ok: true }
+  }
+  const found = consoleRenderers(ctx, cc, repsOf(setting), objectName)
   if (!found.ok) return found
   const first = found.rendIds[0]
   const props = first === undefined ? null : getGenericProps(ctx, { sceneId: cc.sceneId, nodeId: first, nodeType: 'renderer' })
@@ -298,9 +341,13 @@ export async function unsetRepSetting(
   setting: RepSetting,
   objectName: string,
 ): Promise<CmdOutcome> {
-  const found = consoleRenderers(ctx, cc, setting.rep, objectName)
+  const found = consoleRenderers(ctx, cc, repsOf(setting), objectName)
   if (!found.ok) return found
   for (const id of found.rendIds) {
+    if (setting.kind === 'paint') {
+      if (!(await paintRep(ctx, cc, id, null))) return { ok: false, error: `Error: could not unset "${name}"` }
+      continue
+    }
     for (const prop of propsOf(setting)) {
       if (!(await resetProp(ctx, cc, 'renderer', id, prop))) return { ok: false, error: `Error: could not unset "${name}"` }
     }
@@ -315,7 +362,8 @@ export async function applyRememberedSettings(ctx: WorkerContext, cc: CmdContext
   if (!values) return
   for (const [name, raw] of values) {
     const setting = REP_SETTINGS[name]
-    if (setting?.rep !== rep) continue
+    if (!setting || !repsOf(setting).includes(rep)) continue
+    if (setting.kind === 'paint') await paintRep(ctx, cc, rendId, raw)
     for (const [prop, value] of writesOf(setting, raw) ?? []) await writeProp(ctx, cc, rendId, prop, value)
   }
 }

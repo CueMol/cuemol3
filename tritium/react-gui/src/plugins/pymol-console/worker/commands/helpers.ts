@@ -319,6 +319,22 @@ export function shownProp(rendName: string): 'sel' | 'showsel' {
 /** What PyMOL computes a surface from: the polymer, not solvent, ligands or ions. */
 export const SURFACE_BASE = '(protein or nucleic)'
 
+/** The paint colour that takes each atom's colour from its molecule's own colouring (`gfx::MolColorRef`). */
+export const MOLCOL = '$molcol'
+
+/**
+ * Make one renderer show its molecule's per-atom colours: a paint colouring
+ * of `* -> $molcol` alone. Settings such as `cartoon_color` add their own
+ * line in front of it (repSettings.ts).
+ */
+export async function showMolColour(ctx: WorkerContext, cc: CmdContext, rendId: number): Promise<boolean> {
+  const target = { nodeId: rendId, nodeType: 'renderer' }
+  // A renderer with no colouring (labels, measurements) fails here and is left as it is.
+  if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint', styleName: null })).ok) return false
+  await runOp(ctx, cc, 'clear_paint', target)
+  return (await runOp(ctx, cc, 'add_paint', { ...target, selection: '*', color: MOLCOL })).ok
+}
+
 /** Write the atoms a console renderer draws (see shownProp). */
 export async function writeShown(ctx: WorkerContext, cc: CmdContext, rendId: number, rendName: string, selStr: string): Promise<boolean> {
   const res = shownProp(rendName) === 'showsel'

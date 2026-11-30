@@ -11,6 +11,7 @@ importers.cpp
 PSEFileReader.cpp
 PickleInStream.cpp
 AtomPropColoring.cpp
+PerAtomColoring.cpp
 MmcifMolReader.cpp
 SDFMolReader.cpp
 MOL2MolReader.cpp
@@ -23,6 +24,7 @@ SDFMolWriter.cpp
 SET(IMPORTERS_MCWG_QIFS
 PSEFileReader.qif
 AtomPropColoring.qif
+PerAtomColoring.qif
 MmcifMolReader.qif
 SDFMolReader.qif
 MOL2MolReader.qif

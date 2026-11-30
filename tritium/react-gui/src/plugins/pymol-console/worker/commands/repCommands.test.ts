@@ -147,7 +147,7 @@ describe('show / hide on the console-owned renderer', () => {
       expect.objectContaining({ objId: 10, rendererType: 'ballstick', name: 'pym:sticks', centerView: false }),
     ])
     // PyMOL's sticks have no balls: CueMol's Stick style, not ball-and-stick.
-    expect(opArgs('set_renderer_styles')).toEqual([{ rendId: 99, styles: 'StickBallStick,DefaultCPKColoring' }])
+    expect(opArgs('set_renderer_styles')).toEqual([{ rendId: 99, styles: 'StickBallStick' }])
   })
 
   it('widens the selection of a renderer a load made, which has none', async () => {
@@ -259,14 +259,15 @@ describe('a colour given before the representation is shown', () => {
     services.getGenericProps.mockReturnValue({ ok: true, entries: [] })
   })
 
-  it('is kept for the molecule and painted on the renderer show makes', async () => {
+  it('is the atoms\' colour, which the renderer show makes draws through $molcol', async () => {
     // PyMOL colours atoms, so `color` before `show` is not an error.
     sceneWith([])
     expect(await command('color').run(ctx, { color: 'red', selection: 'chain A' }, cc)).toEqual({ ok: true })
-    expect(opArgs('add_paint')).toEqual([])
+    expect(opArgs('set_atom_colors')).toEqual([{ objId: 10, selection: 'chain A', color: '#ff0000' }])
 
     await command('show').run(ctx, { representation: 'sticks', selection: 'chain A' }, cc)
-    expect(ops.map((o) => o.name).indexOf('add_paint')).toBeGreaterThan(ops.map((o) => o.name).indexOf('create_renderer'))
-    expect(opArgs('add_paint')).toEqual([expect.objectContaining({ nodeId: 99, selection: 'chain A' })])
+    const names = ops.map((o) => o.name)
+    expect(names.indexOf('add_paint')).toBeGreaterThan(names.indexOf('create_renderer'))
+    expect(opArgs('add_paint')).toEqual([{ nodeId: 99, nodeType: 'renderer', selection: '*', color: '$molcol' }])
   })
 })
