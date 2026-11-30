@@ -12,7 +12,7 @@
 import { COMPARE_KEYWORDS, MACRO_KEYWORDS, PROP_KEYWORDS, SelParseError, parseSelection } from './parse'
 import type { SelNode } from './parse'
 import { UNSUPPORTED_MACROS, emitSelection } from './emit'
-import type { NameResolver, OtherMolecule } from './emit'
+import type { MoleculeContext, NameResolver, OtherMolecule } from './emit'
 
 /** A translated expression, or why it could not be. */
 export type TranslateResult =
@@ -26,11 +26,11 @@ export type TranslateResult =
  * @param names - what a bare name becomes; unresolved names stay as
  *   named-selection references (see `moleculeSelections`).
  */
-export function translateSelection(expr: string, names?: NameResolver, others?: readonly OtherMolecule[]): TranslateResult {
+export function translateSelection(expr: string, names?: NameResolver, others?: readonly OtherMolecule[], here?: MoleculeContext): TranslateResult {
   const trimmed = expr.trim()
   if (trimmed === '') return { ok: false, error: 'Error: the selection is empty' }
   try {
-    return { ok: true, expr: emitSelection(parseSelection(trimmed), names, others) }
+    return { ok: true, expr: emitSelection(parseSelection(trimmed), names, others, here) }
   } catch (e) {
     if (e instanceof SelParseError) {
       // The caret line points at the word, the way the argument parser's
@@ -111,6 +111,7 @@ export function selectionNames(expr: string): string[] {
         return
       case 'not':
       case 'byres':
+      case 'byobject':
       case 'bond':
       case 'prox':
         walk(n.operand)
@@ -162,8 +163,9 @@ export function selectionScope<K>(expr: string, scopeOfName: (name: string) => R
         // What is left of `-` or `within`: the right side only narrows it.
         return walk(n.left)
       case 'byres':
+      case 'byobject':
       case 'bond':
-        // Bonds stay inside a molecule.
+        // Bonds, residues and objects stay inside a molecule.
         return walk(n.operand)
       case 'prox':
         return n.op === 'extend' ? walk(n.operand) : null

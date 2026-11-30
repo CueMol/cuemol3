@@ -80,6 +80,14 @@ type ContactMode =
   | { kind: 'centroid' }
   | { kind: 'contacts'; maxDist: number; hbondOnly: boolean }
 
+/** The bound of a contact search asked for without a cutoff (angstroms). */
+const UNBOUNDED_SEARCH = 1000
+
+/** How far a contact search reached, as `distance` reports it. */
+function within(maxDist: number): string {
+  return Number.isFinite(maxDist) ? `within ${maxDist} angstroms` : '(no cutoff)'
+}
+
 /** The most labels one contact search draws, as the GUI's analysis caps them. */
 const MAX_CONTACT_LABELS = 100
 
@@ -99,7 +107,8 @@ export function contactMode(modeArg: string, cutoffArg: string): ContactMode | {
     if (cutoff === null) return { kind: 'centroid' }
     return { kind: 'contacts', maxDist: cutoff, hbondOnly: false }
   }
-  if (mode === '0' || mode === '3') return { kind: 'contacts', maxDist: cutoff ?? 4.0, hbondOnly: false }
+  // Without a cutoff PyMOL's mode 0 / 3 measures every pair, however far apart.
+  if (mode === '0' || mode === '3') return { kind: 'contacts', maxDist: cutoff ?? Infinity, hbondOnly: false }
   // PyMOL's polar-contact cutoff (h_bond_cutoff_edge) is about 3.6 A.
   if (mode === '2') return { kind: 'contacts', maxDist: cutoff ?? 3.6, hbondOnly: true }
   return { error: `Error: distance: mode ${mode} is not available (0, 2, 3 or 4)` }
@@ -129,7 +138,11 @@ async function distanceContacts(
   if (!Array.isArray(ones)) return ones
   const twos = hitsOf(args.selection2)
   if (!Array.isArray(twos)) return twos
-  if (ones.length === 0 || twos.length === 0) return { ok: false, error: 'Error: distance: a selection matches no atom' }
+  // PyMOL makes an empty measurement and goes on.
+  if (ones.length === 0 || twos.length === 0) {
+    cc.warn('distance: a selection matches no atom; nothing measured')
+    return { ok: true }
+  }
   const same = args.selection1.trim() === args.selection2.trim()
   const label = args.name.trim() !== '' ? args.name.trim() : 'measure'
 
@@ -162,7 +175,7 @@ async function distanceContacts(
         }
       }
       await applyDashLook(ctx, cc)
-      cc.print(` distance: ${count} contacts within ${mode.maxDist} angstroms`)
+      cc.print(` distance: ${count} contacts ${within(mode.maxDist)}`)
       return { ok: true }
     }
   }
@@ -175,7 +188,8 @@ async function distanceContacts(
       const res = await runOp(ctx, cc, 'analyze_interactions', {
         objId: one.obj.uid,
         selection: one.selStr,
-        maxDist: mode.maxDist,
+        // The search needs a bound; this one is wider than any molecule.
+        maxDist: Number.isFinite(mode.maxDist) ? mode.maxDist : UNBOUNDED_SEARCH,
         // C++ `hbond` (polar only) is the op's includeCarbon off.
         includeCarbon: !mode.hbondOnly,
         minDist: 0,
@@ -193,7 +207,7 @@ async function distanceContacts(
     }
   }
   await applyDashLook(ctx, cc)
-  cc.print(` distance: ${count} contacts within ${mode.maxDist} angstroms${mode.hbondOnly ? ' (polar)' : ''}`)
+  cc.print(` distance: ${count} contacts ${within(mode.maxDist)}${mode.hbondOnly ? ' (polar)' : ''}`)
   return { ok: true }
 }
 
@@ -333,7 +347,11 @@ function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMo
         const res = moleculeSelections(ctx, cc.sceneId, raw)
         if (!res.ok) return res
         const hit = res.items.filter((it) => (getSelHitCount(ctx, { sceneId: cc.sceneId, molId: it.obj.uid, selStr: it.selStr }).count ?? 0) > 0)
-        if (hit.length === 0) return { ok: false, error: `Error: ${name}: "${raw.trim()}" matches no atom` }
+        // PyMOL makes an empty measurement and goes on.
+        if (hit.length === 0) {
+          cc.warn(`${name}: "${raw.trim()}" matches no atom; nothing measured`)
+          return { ok: true }
+        }
         perArg.push(hit)
       }
       const target = args.name.trim()

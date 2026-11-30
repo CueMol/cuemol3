@@ -215,7 +215,18 @@ export type NameResolver = (name: string) => string | undefined
  * The other molecules of the scene, for the distance operators: their names
  * and how a name reads inside each.
  */
-export interface OtherMolecule {
+/**
+ * What only the molecule a selection is read in can answer: whether an
+ * expression has atoms there (`byobject`), and the atoms it shows as some
+ * representations (`rep`). Without it those two are refused.
+ */
+export interface MoleculeContext {
+  matches?: (expr: string) => boolean
+  /** A CueMol expression of the atoms shown as any of `reps` (PyMOL's names). */
+  rep?: (reps: readonly string[]) => string
+}
+
+export interface OtherMolecule extends MoleculeContext {
   name: string
   names: NameResolver
   /**
@@ -238,21 +249,21 @@ function quoteMol(name: string): string {
  * `(X) around D ["mol"]` evaluates X inside molecule mol, and since none of
  * those atoms is in this molecule, `around` and `expand` agree there.
  */
-function ball(ref: SelNode, op: 'around' | 'expand' | 'extend', distance: string, names?: NameResolver, others?: readonly OtherMolecule[]): string {
-  const own = `(${emitSelection(ref, names)}) ${op} ${distance}`
+function ball(ref: SelNode, op: 'around' | 'expand' | 'extend', distance: string, names?: NameResolver, others?: readonly OtherMolecule[], here?: MoleculeContext): string {
+  const own = `(${emitSelection(ref, names, undefined, here)}) ${op} ${distance}`
   // Bonds stay inside a molecule.
   if (op === 'extend') return own
   const parts = [own]
   for (const m of others ?? []) {
-    const x = emitSelection(ref, m.names)
+    const x = emitSelection(ref, m.names, undefined, m)
     if (x === 'none' || (m.matches && !m.matches(x))) continue
     parts.push(`(${x}) around ${distance} [${quoteMol(m.name)}]`)
   }
   return parts.length === 1 ? own : parts.map((p) => `(${p})`).join(' or ')
 }
 
-export function emitSelection(node: SelNode, names?: NameResolver, others?: readonly OtherMolecule[]): string {
-  const emit = (n: SelNode): string => emitSelection(n, names, others)
+export function emitSelection(node: SelNode, names?: NameResolver, others?: readonly OtherMolecule[], here?: MoleculeContext): string {
+  const emit = (n: SelNode): string => emitSelection(n, names, others, here)
   switch (node.kind) {
     case 'and':
       return `(${emit(node.left)}) and (${emit(node.right)})`
@@ -270,8 +281,15 @@ export function emitSelection(node: SelNode, names?: NameResolver, others?: read
     }
     case 'byres':
       return `byres (${emit(node.operand)})`
+    case 'byobject': {
+      if (!here?.matches) throw new SelParseError('byobject: not available here', 0)
+      return here.matches(emit(node.operand)) ? 'all' : 'none'
+    }
+    case 'rep':
+      if (!here?.rep) throw new SelParseError('rep: not available here', node.pos)
+      return here.rep(node.reps)
     case 'prox':
-      return ball(node.operand, node.op, node.distance, names, others)
+      return ball(node.operand, node.op, node.distance, names, others, here)
     case 'twoset': {
       // PyMOL's two-set operators have no CueMol counterpart as operators,
       // but they are exactly an intersection with a proximity selection:
@@ -286,7 +304,7 @@ export function emitSelection(node: SelNode, names?: NameResolver, others?: read
       //   s1 beyond  D of s2  ->  (s1) and not ((s2) expand D)
       //
       // The ball reaches into the other molecules as `ball` describes.
-      const near = ball(node.right, node.op === 'near_to' ? 'around' : 'expand', node.distance, names, others)
+      const near = ball(node.right, node.op === 'near_to' ? 'around' : 'expand', node.distance, names, others, here)
       const left = `(${emit(node.left)})`
       return node.op === 'beyond' ? `${left} and not (${near})` : `${left} and (${near})`
     }
