@@ -107,9 +107,9 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
   stick_transparency: { rep: 'sticks', prop: 'alpha', kind: 'transparency' },
   line_width: { rep: 'lines', prop: 'width', kind: 'positive' },
   sphere_transparency: { rep: 'spheres', prop: 'alpha', kind: 'transparency' },
-  cartoon_transparency: { rep: 'cartoon', alsoReps: ['nucl'], prop: 'alpha', kind: 'transparency' },
+  cartoon_transparency: { rep: 'cartoon', alsoReps: ['nucltube', 'nucl'], prop: 'alpha', kind: 'transparency' },
   // A colour for the whole representation over the atoms' colours.
-  cartoon_color: { rep: 'cartoon', alsoReps: ['nucl'], prop: 'coloring', kind: 'paint' },
+  cartoon_color: { rep: 'cartoon', alsoReps: ['nucltube', 'nucl'], prop: 'coloring', kind: 'paint' },
   stick_color: { rep: 'sticks', prop: 'coloring', kind: 'paint' },
   sphere_color: { rep: 'spheres', prop: 'coloring', kind: 'paint' },
   surface_color: { rep: 'surface', prop: 'coloring', kind: 'paint' },
@@ -144,7 +144,7 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
   },
   // Colours change sharply between residues rather than blending.
   cartoon_discrete_colors: {
-    rep: 'cartoon', alsoReps: ['nucl'], prop: 'smoothcolor', kind: 'custom',
+    rep: 'cartoon', alsoReps: ['nucltube', 'nucl'], prop: 'smoothcolor', kind: 'custom',
     write: (raw) => {
       const on = onOff(raw)
       return on === null ? null : [['smoothcolor', on ? 'false' : 'true']]
@@ -161,8 +161,8 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
       return [['dispx', String(v[0] * pxPerAngstrom)], ['dispy', String(-v[1] * pxPerAngstrom)]]
     },
   },
-  // The nucleic-acid backbone tube, which CueMol draws with `nucl`.
-  cartoon_tube_radius: { rep: 'nucl', prop: 'section.width', kind: 'positive' },
+  // The nucleic-acid backbone tube (`pym:nucltube`).
+  cartoon_tube_radius: { rep: 'nucltube', prop: 'section.width', kind: 'positive' },
   // 0 solid, 1 dots, 2 mesh.
   surface_type: {
     rep: 'surface', prop: 'drawmode', kind: 'custom',

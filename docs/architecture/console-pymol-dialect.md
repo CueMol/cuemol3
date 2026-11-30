@@ -189,12 +189,13 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   `auto_show_classified` に合わせた分類表示。中身は op-catalog.md の「renderer 未指定の load」)、それ以外は
   互換 renderer の先頭 (map なら `contour`)。preset の子の prefix を `pym:` にし、読込後に
   `adoptPresetRenderers` が rep 名へ rename する (`pym:ribbon` -> `pym:cartoon`、`pym:ballstick` -> `pym:sticks`、
-  `pym:cpk` -> `pym:spheres`、`pym:simple` -> `pym:lines`。`pym:nucl` はそのまま、group 名は `pym:`)。直後の
-  `hide sticks` / `as` / `color` や `stick_radius` などがそのまま効く。`pym:nucl` は `cartoon` の相方で
-  (PyMOL の cartoon は核酸も描く)、`show` / `hide` / `as cartoon` は `pym:nucl` にも同じ合成をかける
-  (`repCommands.ts` の `COMPANIONS`。command が `pym:nucl` を新規に作ることはない)。show / as で足す範囲は
-  `pym:nucl` が `nucleic`、`pym:cartoon` が `not (nucleic)` に限る (限らないと `show cartoon` で nucl が
-  タンパク質を、ribbon が核酸を描き、互いに重なる)。
+  `pym:cpk` -> `pym:spheres`、`pym:simple` -> `pym:lines`、`pym:tube` -> `pym:nucltube`。`pym:nucl` はそのまま、
+  group 名は `pym:`)。直後の `hide sticks` / `as` / `color` や `stick_radius` などがそのまま効く。`pym:nucltube`
+  (核酸の backbone の筒) と `pym:nucl` (梯子の横木) は `cartoon` の相方で (PyMOL の cartoon は核酸も描く。描き方は
+  [pymol-state-mapping.md](pymol-state-mapping.md) の表)、`show` / `hide` / `as cartoon` は両方にも同じ合成をかける
+  (`repCommands.ts` の `COMPANIONS`。command が相方を新規に作ることはない)。show / as で足す範囲は相方が
+  `nucleic`、`pym:cartoon` が `not (nucleic)` に限る (限らないと `show cartoon` で nucl がタンパク質を、ribbon が
+  核酸を描き、互いに重なる)。`pym:nucl` の paint は `showMolColour` が `elem P -> 塩基の炭素の色` を足す。
   `zoom=0` なら中心を動かさない。
 - 複数 model (state) のファイル: PyMOL は全 model を 1 object の state として持ち、最初の state を描く。
   CueMol の分子は座標を 1 組しか持たないので、load / fetch は最初の model だけを読む (見た目は同じ)。
@@ -443,17 +444,17 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   | `bg_rgb` | scene `bgcolor` |
   | `orthoscopic` | view `perspective` (反転) |
   | `stick_radius` | `pym:sticks` の `bondw` と `sphr` |
-  | `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
+  | `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
   | `line_width` | `pym:lines` の `width` |
   | `solvent_radius` | `pym:surface` の `proberad` |
   | `label_size` / `label_color` | `pym:labels` の `font_size` (正の値だけ) / `color` |
   | `label_position` | `pym:labels` の `dispx` / `dispy`。PyMOL は Å、CueMol は画面の pixel なので、設定した時点の view の縮尺 (高さ / zoom) で換算する (後の zoom には追従しない)。z は無視。y は向きが逆 |
   | `label_font_id` | `pym:labels` の `font_name` / `font_weight` / `font_style` (5-8 sans、9-10 と 15-16 serif、11-14 mono、bold / oblique) |
   | `valence` | `pym:sticks` の `valbond_mode` (`type1` / `off`。lines は既定で多重結合を描く) |
-  | `cartoon_color` / `stick_color` / `sphere_color` / `surface_color` / `line_color` | `pym:cartoon` (と `pym:nucl`) / `pym:sticks` / `pym:spheres` / `pym:surface` / `pym:lines` の paint の先頭に `* -> 色`。`-1` / `default` / `unset` で `* -> $molcol` だけに戻す |
+  | `cartoon_color` / `stick_color` / `sphere_color` / `surface_color` / `line_color` | `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) / `pym:sticks` / `pym:spheres` / `pym:surface` / `pym:lines` の paint の先頭に `* -> 色`。`-1` / `default` / `unset` で `* -> $molcol` だけに戻す |
   | `cartoon_highlight_color` | `pym:cartoon` の `helix_backcol` / `sheet_sidecol` と `helix_usebackcol` / `sheet_usesidecol` (-1 で切る) |
-  | `cartoon_discrete_colors` | `pym:cartoon` (と `pym:nucl`) の `smoothcolor` (反転) |
-  | `cartoon_tube_radius` | `pym:nucl` の `section.width` (核酸の backbone の tube) |
+  | `cartoon_discrete_colors` | `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) の `smoothcolor` (反転) |
+  | `cartoon_tube_radius` | `pym:nucltube` の `section.width` (核酸の backbone の筒) |
   | `surface_type` | `pym:surface` の `drawmode` (0 fill / 1 point / 2 line) |
 
 - 表現ごとの設定 (表の `bg_rgb` / `orthoscopic` 以外) は object を指定すればその object の `pym:<rep>` に、指定しなければ全ての
@@ -472,7 +473,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   側鎖は cartoon の CA から出る。`sel` の文字列は書いたまま残るので、読むとき (`readShown`) はこの形を外して
   show / hide が組み立てた「表示する原子」に戻し、書くとき (`writeShown`) に付け直す。cartoon を show / hide /
   as で変えたとき、設定を変えたときは、その object の sticks / lines を書き直す (`refreshSideChainHelper`)。
-  値は scene ごとの global と object ごとのもので、session の間だけ (他の表現ごとの設定と同じ)。核酸 (`pym:nucl`)
+  値は scene ごとの global と object ごとのもので、session の間だけ (他の表現ごとの設定と同じ)。核酸 (`pym:nucltube` / `pym:nucl`)
   には効かない。
 - `set_bond name, value, sel1, sel2`: stick / line の設定だけ。CueMol は結合ごとに値を持たないので、sel1 の
   原子を含む object 全体に設定する (`all` なら scene の既定)。狭い selection なら warn。

@@ -338,7 +338,18 @@ export async function showMolColour(ctx: WorkerContext, cc: CmdContext, rendId: 
   // A renderer with no colouring (labels, measurements) fails here and is left as it is.
   if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint', styleName: null })).ok) return false
   await runOp(ctx, cc, 'clear_paint', target)
-  return (await runOp(ctx, cc, 'add_paint', { ...target, selection: '*', color: MOLCOL })).ok
+  if (!(await runOp(ctx, cc, 'add_paint', { ...target, selection: '*', color: MOLCOL })).ok) return false
+  // The rungs of the nucleic-acid ladder take their phosphate's colour (the
+  // pivot of `nucl`; the tube beside it draws the backbone): give the
+  // phosphates the base carbons' colour, as PyMOL draws the rungs.
+  const objId = ownerOf(ctx, cc.sceneId, rendId)
+  const isRungs = objId !== null && renderersOf(ctx, cc.sceneId, objId).some((r) => r.id === rendId && r.name === `${OWNED}nucl`)
+  if (isRungs) {
+    const read = await runOp(ctx, cc, 'get_atom_color', { objId, selection: 'nucleic and elem C' })
+    const color = read.ok ? (read.data as { color?: string | null } | undefined)?.color : null
+    if (color) await runOp(ctx, cc, 'add_paint', { ...target, selection: 'elem P', color })
+  }
+  return true
 }
 
 /**

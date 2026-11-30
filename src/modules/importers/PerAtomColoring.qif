@@ -28,6 +28,7 @@ runtime_class PerAtomColoring extends ColoringScheme
   void paint(object<MolCoord$> pMol, object<MolSelection$> pSel, object<AbstractColor$> pCol);
   void paintBy(object<MolCoord$> pMol, object<MolSelection$> pSel, string what, real min, real max, string colors, boolean perChain);
   integer getEntryCount(object<MolCoord$> pMol);
+  integer getColorCode(object<MolCoord$> pMol, object<MolSelection$> pSel);
 };
 
 #endif

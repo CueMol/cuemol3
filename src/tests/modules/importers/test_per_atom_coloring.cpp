@@ -119,4 +119,7 @@ TEST(PerAtomColoring, SameAtomsSameColoursAfterSaveAndRead)
     EXPECT_EQ(colourOf(col2, pMol2, "B", 3, "CA"), blue);
     EXPECT_EQ(colourOf(col2, pMol2, "A", 1, "N"), nitrogen);
     EXPECT_EQ(col2.getEntryCount(pMol2), col.getEntryCount(pMol));
+    // The first selected atom's colour, as an RGB code; -1 for no atom.
+    EXPECT_EQ(col2.getColorCode(pMol2, sel("chain A and resi 2")), 0xFF0000);
+    EXPECT_EQ(col2.getColorCode(pMol2, sel("chain C")), -1);
 }

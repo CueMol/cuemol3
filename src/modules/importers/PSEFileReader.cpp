@@ -529,14 +529,18 @@ namespace {
 
   /// The renderer draws the atoms' own colours (the molecule's PerAtomColoring,
   /// through $molcol), behind a colour for the whole representation when the
-  /// session sets one (`cartoon_color` and the like)
-  void setMolColPaint(molstr::MolRendererPtr pRend, bool bRepColor, unsigned int argb)
+  /// session sets one (`cartoon_color` and the like); `phosphate` (an RGB code,
+  /// -1 for none) colours the phosphorus atoms, which nucl draws the rungs with
+  void setMolColPaint(molstr::MolRendererPtr pRend, bool bRepColor, unsigned int argb, int phosphate = -1)
   {
     molvis::PaintColoring *pPaint = new molvis::PaintColoring();
     molstr::ColoringSchemePtr pCS(pPaint);
     if (bRepColor)
       pPaint->append(molstr::SelectionPtr(new molstr::SelCommand("*")),
                      gfx::ColorPtr(MB_NEW gfx::SolidColor(argb)));
+    if (phosphate >= 0)
+      pPaint->append(molstr::SelectionPtr(new molstr::SelCommand("elem P")),
+                     gfx::ColorPtr(MB_NEW gfx::SolidColor(0xFF000000U | (unsigned int)phosphate)));
     pPaint->append(molstr::SelectionPtr(new molstr::SelCommand("*")),
                    gfx::ColorPtr(MB_NEW gfx::MolColorRef()));
     pRend->setColSchm(pCS);
@@ -675,8 +679,8 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   pMol->calcBasePair(3.7, 30);
 
   // The atoms' colours: the molecule's own colouring, which every renderer shows
+  PerAtomColoring *pCols = new PerAtomColoring();
   {
-    PerAtomColoring *pCols = new PerAtomColoring();
     molstr::ColoringSchemePtr pCS(pCols);
     for (const auto &ac : atomCols)
       pCols->setAtomCode(pMol, ac.first, ac.second);
@@ -728,16 +732,24 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
 
   sel = nameSel(pMol, sCartoon);
   if (!sel.isEmpty()) {
-    // CueMol's ribbon draws no nucleic acid; nucl draws that part
+    // CueMol's ribbon draws no nucleic acid: a tube along the phosphates
+    // draws its backbone and nucl the rungs of PyMOL's ladder
     const bool bCol = settingColor(PSESC_cartoon_color, col);
-    const LString parts[2][3] = {{"ribbon", "DefaultRibbon", "cartoon"}, {"nucl", "DefaultNucl,PymNucl", "nucl"}};
-    for (int k = 0; k < 2; ++k) {
+    const LString parts[3][3] = {{"ribbon", "DefaultRibbon", "cartoon"},
+                                 {"tube", "PymNuclTube", "nucltube"},
+                                 {"nucl", "DefaultNucl,PymNucl", "nucl"}};
+    for (int k = 0; k < 3; ++k) {
       const LString psel = "(" + sel + ")" + (k == 0 ? " and not nucleic" : " and nucleic");
       molstr::SelectionPtr pTest(new molstr::SelCommand(psel));
       if (pMol->getAtomSize(pTest) == 0) continue;
       molstr::MolRendererPtr pRend = makeRend(pMol, parts[k][0], parts[k][1], psel, parts[k][2]);
       transparency(pRend, PSESC_cartoon_transparency);
-      setMolColPaint(pRend, bCol, col);
+      // A rung takes the colour of its phosphate (nucl's pivot): give the
+      // phosphates the base carbons' colour, as PyMOL draws the rungs
+      int rung = -1;
+      if (k == 2 && !bCol)
+        rung = pCols->getColorCode(pMol, molstr::SelectionPtr(new molstr::SelCommand("(" + psel + ") and elem C")));
+      setMolColPaint(pRend, bCol, col, rung);
     }
   }
 
