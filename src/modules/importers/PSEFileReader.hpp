@@ -14,6 +14,7 @@
 #include <qlib/LVarList.hpp>
 
 #include <map>
+#include <vector>
 
 
 namespace importers {
@@ -64,6 +65,10 @@ namespace importers {
     /// Get file extension
     const char *getFileExt() const override;
 
+    /// What the last read() left out (objects, states, settings), one line
+    /// per kind, separated by newlines; empty when everything was read
+    LString getWarnings() const;
+
   private:
 
     /// Settings table indexed by PyMOL setting ID (owns its entries)
@@ -78,6 +83,23 @@ namespace importers {
     /// The settings of the object being read (ObjectMolecule pData[0][8]),
     /// which override the global ones; by setting ID, not owned
     std::map<int, const qlib::LVariant *> m_objSet;
+
+    /// What was left out, by kind (`"map objects not read"`), with the names
+    /// of the objects or settings it concerns; see getWarnings()
+    std::map<LString, std::vector<LString>> m_skipped;
+
+    /// Record that `name` was left out, under `kind`
+    void noteSkipped(const LString &kind, const LString &name);
+
+    /// The object being read, for the warnings
+    LString m_curName;
+
+    /// Note the settings that change PyMOL's look and are not carried over:
+    /// the object's own (m_objSet) or, with bObject false, the global ones
+    void noteUnmappedSettings(bool bObject);
+
+    /// Note the per-atom settings (the session's "unique_settings")
+    void noteAtomSettings(qlib::LVarList *pUnique);
 
     /// A setting's value: the object's, else the global one, else null
     /// (a session stores only the settings that differ from PyMOL's defaults).

@@ -36,6 +36,8 @@ function makeFixture(opts: {
     viewUids?: string
     readerCreateFails?: boolean
     readFn?: () => void
+    /** What the reader's getWarnings returns; no getWarnings when absent (a .qsc reader). */
+    warnings?: string
 } = {}) {
     const calls: string[] = []
     const infoJson = opts.infoJson ?? JSON.stringify([
@@ -49,6 +51,7 @@ function makeFixture(opts: {
         attach: vi.fn((s: unknown) => calls.push(`attach(${s ? 'scene' : 'null'})`)),
         read: vi.fn(opts.readFn ?? (() => { calls.push('read'); cameras.add('__current') })),
         detach: vi.fn(() => calls.push('detach')),
+        ...(opts.warnings !== undefined ? { getWarnings: () => opts.warnings } : {}),
     }
 
     const views: number[] = []
@@ -244,6 +247,17 @@ describe('openSceneFile.service', () => {
         expect(destroyScene).not.toHaveBeenCalled()
         // A fresh scene needs no clearing.
         expect(scene.clearAllData).not.toHaveBeenCalled()
+    })
+
+    it('hands back what the reader left out, in both open paths', () => {
+        const fresh = makeFixture({ infoJson: JSON.stringify([{ name: 'pse', fext: '*.pse', category: SCEREADER_CATEGORY }]), warnings: 'map objects not read: m1\nsettings not carried over: label_size' })
+        const opened = openSceneFile(fresh.ctx, { filePath: '/dir/s.pse', dpr: 1 })
+        expect(opened.ok && opened.warnings).toEqual(['map objects not read: m1', 'settings not carried over: label_size'])
+
+        const inPlace = makeFixture({ infoJson: JSON.stringify([{ name: 'pse', fext: '*.pse', category: SCEREADER_CATEGORY }]), warnings: '' })
+        const loaded = loadScene(inPlace.ctx, { filePath: '/dir/s.pse', sceneId: 1 })
+        // Nothing left out: no warnings field at all.
+        expect(loaded).toEqual({ ok: true })
     })
 
     it('destroys the scene and creates no view when the read fails', () => {

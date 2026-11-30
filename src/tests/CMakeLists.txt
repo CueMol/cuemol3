@@ -342,6 +342,7 @@ add_executable(test_importers
   modules/importers/test_mmcif_struct_conn.cpp
   modules/importers/test_scene_load_errors.cpp
   modules/importers/test_per_atom_coloring.cpp
+  modules/importers/test_psefilereader.cpp
 )
 target_include_directories(test_importers PRIVATE
   ${CMAKE_SOURCE_DIR}/src

@@ -22,7 +22,7 @@ export interface SubmissionDeps {
   ensureActiveScene: () => Promise<{ scene_uid: number; view_id: number } | undefined>
   tabs: SceneTabs
   /** Open a scene file the way File > Open does (`load x.qsc`), without an alert; the reason when it failed. */
-  openScene: (filePath: string) => Promise<{ ok: true } | { ok: false; error?: string }>
+  openScene: (filePath: string) => Promise<{ ok: true; warnings?: string[] } | { ok: false; error?: string }>
 }
 
 export interface SubmissionArgs {
@@ -99,6 +99,7 @@ export async function runSubmission(deps: SubmissionDeps, args: SubmissionArgs):
     if (res.openScene) {
       const opened = await deps.openScene(res.openScene)
       if (!opened.ok) return failed(`Error: could not open ${res.openScene}${opened.error ? `: ${opened.error}` : ''}`)
+      for (const w of opened.warnings ?? []) entries.push({ kind: 'warning', text: w })
     }
     if (!res.sceneRequest) return { entries, aborted: false, interrupted: false, cwd }
 
