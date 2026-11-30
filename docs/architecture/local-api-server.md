@@ -107,7 +107,10 @@ listen していない状態への遷移 (close、終了、port が使用中で 
 - `outsideTxn` の op (`save_scene`、`.qsc` を開く `load_file`) は txn の外で実行する (scene の
   保存・読み込みは undo stack を作り直すため。agent の turn は全体が 1 txn なので、agent には出さない)。
   `load_file` の `.qsc` は worker が path を返し (`CallToolOutcome.openScene`)、`McpRoot` が
-  File > Open と同じ経路 (`CmdId.OpenSceneByPath`) で開いて `{ scene, sceneId }` を返す。
+  File > Open と同じ経路 (`CmdId.OpenSceneByPath`) で開いて `{ scene, sceneId }` を返す。console の
+  `load x.qsc` も同じ。どちらも `{ path, quiet: true }` で開き、失敗はエラーの alert を出さずに理由を返して
+  呼び出し元が報告する (alert は窓の前の人が閉じるまで待つので、`tritium_cli` や MCP client の呼び出しが
+  返らず、以後の呼び出しが busy で断られていた)。
 - **排他**: agent の turn、console の submit、MCP の call は `txnBusy()` (catalog の
   `runInTxn` が数える、開いている txn の数) を見て、busy なら待たずに `TXN_BUSY_MESSAGE` を返す。
   client の timeout と、agent の turn が LLM 待ちで数分続くことがあるため。

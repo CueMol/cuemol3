@@ -21,8 +21,8 @@ export interface SubmissionDeps {
   /** The scene and view to run in: the front molview, else the last one in front, else a new one. */
   ensureActiveScene: () => Promise<{ scene_uid: number; view_id: number } | undefined>
   tabs: SceneTabs
-  /** Open a scene file the way File > Open does (`load x.qsc`); false when it failed. */
-  openScene: (filePath: string) => Promise<boolean>
+  /** Open a scene file the way File > Open does (`load x.qsc`), without an alert; the reason when it failed. */
+  openScene: (filePath: string) => Promise<{ ok: true } | { ok: false; error?: string }>
 }
 
 export interface SubmissionArgs {
@@ -96,8 +96,9 @@ export async function runSubmission(deps: SubmissionDeps, args: SubmissionArgs):
     if (res.aborted) return { entries, aborted: true, interrupted: res.interrupted, cwd }
 
     // `load x.qsc`: always alone on its line, so nothing follows it.
-    if (res.openScene && !(await deps.openScene(res.openScene))) {
-      return failed(`Error: could not open ${res.openScene}`)
+    if (res.openScene) {
+      const opened = await deps.openScene(res.openScene)
+      if (!opened.ok) return failed(`Error: could not open ${res.openScene}${opened.error ? `: ${opened.error}` : ''}`)
     }
     if (!res.sceneRequest) return { entries, aborted: false, interrupted: false, cwd }
 

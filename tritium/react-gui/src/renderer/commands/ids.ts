@@ -9,7 +9,7 @@ export const CmdId = {
   // Scene operations
   SceneNew:           'scene.new',           // no args
   OpenObjByPath:      'scene.openObjFromPath',    // args: FileOpenedData
-  OpenSceneByPath:    'scene.openSceneFromPath',  // args: string (file path)
+  OpenSceneByPath:    'scene.openSceneFromPath',  // args: file path, or { path, quiet }
 
   // Dialog triggers
   UiOpenObjDialog:    'ui.openObjDialog',    // no args

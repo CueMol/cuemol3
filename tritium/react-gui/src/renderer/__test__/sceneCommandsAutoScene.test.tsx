@@ -303,6 +303,13 @@ describe('useSceneCommands - open scene into just-created scene', () => {
         message: expect.stringContaining('XML parse error'),
       }),
     )
+
+    // A quiet open (the console's) hands the reason back without the alert,
+    // which would hold a command line client until someone closed it.
+    showErrorAlert.mockClear()
+    const quiet = await h.result.dispatch(CmdId.OpenSceneByPath, { path: '/tmp/broken.qsc', quiet: true })
+    expect(quiet).toEqual({ loaded: false, error: 'XML parse error' })
+    expect(showErrorAlert).not.toHaveBeenCalled()
     h.unmount()
   })
 })

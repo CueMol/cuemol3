@@ -124,7 +124,18 @@ export function useSceneCommands({
     const showErrorAlert = useShowErrorAlert()
     const { notify } = useNotify()
 
-    const openNewScene = useCallback(async (filePath?: string): Promise<OpenResult> => {
+    const openNewScene = useCallback(async (filePath?: string, quiet = false): Promise<OpenResult> => {
+        // A quiet open (the console's `load x.qsc`) hands the reason back
+        // instead of an alert, which would hold a command line client until
+        // someone at the window closes it.
+        const openFailed = async (error: string): Promise<OpenResult> => {
+            if (quiet) return { loaded: false, error }
+            await showErrorAlert({
+                title: 'Open Scene failed',
+                message: `Failed to open:\n${filePath}\n\n${error}`,
+            })
+            return { loaded: false }
+        }
         if (!cm) return { loaded: false }
         // UXP openSceneImpl parity: opening a scene file into a "just created"
         // (empty & unmodified) current scene loads into it in place, without
@@ -137,13 +148,7 @@ export function useSceneCommands({
                 )
                 if (justCreated) {
                     const loaded = await cm.loadScene(filePath, active.scene_uid)
-                    if (!loaded.ok) {
-                        await showErrorAlert({
-                            title: 'Open Scene failed',
-                            message: `Failed to open:\n${filePath}\n\n${loaded.error}`,
-                        })
-                        return { loaded: false }
-                    }
+                    if (!loaded.ok) return openFailed(loaded.error)
                     addRecent(filePath, 'scene')
                     return { loaded: true, sceneId: active.scene_uid }
                 }
@@ -153,13 +158,7 @@ export function useSceneCommands({
             // Scene, read and view are created together in the worker, so a
             // file that cannot be read leaves no empty tab behind.
             const opened = await openSceneFile(filePath)
-            if (!opened.ok) {
-                await showErrorAlert({
-                    title: 'Open Scene failed',
-                    message: `Failed to open:\n${filePath}\n\n${opened.error}`,
-                })
-                return { loaded: false }
-            }
+            if (!opened.ok) return openFailed(opened.error)
             addRecent(filePath, 'scene')
             return { loaded: true, sceneId: opened.scene_uid }
         }
@@ -314,11 +313,13 @@ export function useSceneCommands({
 
     useRegisterCommand(
         CmdId.OpenSceneByPath,
-        (path: string | undefined): Promise<OpenResult> => {
+        (args: string | { path: string; quiet: true } | undefined): Promise<OpenResult> => {
+            const path = typeof args === 'string' ? args : args?.path
+            const quiet = typeof args === 'object'
             if (!path) return Promise.resolve({ loaded: false })
-            return openNewScene(path).catch((e: unknown) => {
+            return openNewScene(path, quiet).catch((e: unknown) => {
                 console.error('openNewScene failed:', e)
-                return { loaded: false }
+                return { loaded: false, error: e instanceof Error ? e.message : String(e) }
             })
         },
     )

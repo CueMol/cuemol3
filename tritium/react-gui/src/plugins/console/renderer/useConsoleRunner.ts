@@ -48,7 +48,7 @@ export function useConsoleRunner(): { runScript: ScriptRunner } {
   const tabs = useSceneTabs()
   const { running } = useConsoleSession()
   const openSceneFile = useOpenSceneFile()
-  const openScene = useCallback(async (filePath: string) => (await openSceneFile(filePath)).ok, [openSceneFile])
+  const openScene = openSceneFile
 
   // A transaction is open in the worker for the length of a submission;
   // undoing into it would land the scene somewhere nobody has seen.
