@@ -17,7 +17,8 @@ PixelBuffer::~PixelBuffer()
 
 PixelBuffer::PixelBuffer(const PixelBuffer &src)
     : m_nWidth(src.m_nWidth), m_nHeight(src.m_nHeight), m_nDepth(src.m_nDepth),
-      m_anchorX(src.m_anchorX), m_anchorY(src.m_anchorY)
+      m_anchorX(src.m_anchorX), m_anchorY(src.m_anchorY), m_boxX(src.m_boxX),
+      m_boxY(src.m_boxY), m_boxW(src.m_boxW), m_boxH(src.m_boxH)
 {
     // an unallocated source (TextImgBuf::clone() before any text) has no data
     m_pData = (src.m_pData != nullptr) ? new data_t(*src.m_pData) : nullptr;
@@ -37,6 +38,10 @@ PixelBuffer &PixelBuffer::operator=(const PixelBuffer &src)
     m_nDepth = src.m_nDepth;
     m_anchorX = src.m_anchorX;
     m_anchorY = src.m_anchorY;
+    m_boxX = src.m_boxX;
+    m_boxY = src.m_boxY;
+    m_boxW = src.m_boxW;
+    m_boxH = src.m_boxH;
     m_pData = (src.m_pData != nullptr) ? new data_t(*src.m_pData) : nullptr;
     m_pPixRep = nullptr;
     return *this;

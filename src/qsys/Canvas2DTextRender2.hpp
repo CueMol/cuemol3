@@ -11,7 +11,6 @@
 #include <gfx/TextRenderManager.hpp>
 #include <gfx/PixelBuffer.hpp>
 
-#include <boost/multi_array.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace qsys {
@@ -41,12 +40,22 @@ namespace qsys {
     /// font descr in CSS font property name
     LString m_strCSSFont;
 
+    gfx::TextStyle m_style;
+
   public:
     bool setupFont(double fontsize, const LString &fontname,
                    const LString &font_style,
                    const LString &font_wgt) override;
 
     LString getCSSFont() const { return m_strCSSFont; }
+
+    void setupStyle(const gfx::TextStyle &style) override;
+    const gfx::TextStyle &getStyle() const { return m_style; }
+
+    /// Copy the image the renderer returned (top-down, alpha mask or RGBA)
+    /// to buf (bottom-up), with the text box inside the margins pad.
+    static void copyImage(const gfx::PixelBuffer &src, const gfx::TextPad &pad,
+                          gfx::PixelBuffer &buf);
 
   }; //class Canvas2DTextRender2
 

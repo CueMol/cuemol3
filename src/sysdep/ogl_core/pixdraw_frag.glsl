@@ -46,16 +46,21 @@ void main()
     // pass (the probe bake, fog_inc.glsl isOccluderPass).
     if (isOccluderPass()) discard;
 
-    float alphaThreshold = 0.1;
+    // RGBA image: an alpha mask comes as white with its alpha and takes the
+    // colour; a coloured image comes with u_colorBias = (1,1,1).
+    vec4 c = texture(u_texture, v_texCoord) * vec4(u_colorBias, 1.0);
 
-    float alpha = texture(u_texture, v_texCoord).r;
-
-    // Alpha test
-    if (alpha <= alphaThreshold) {
+    // Keep the faint tail of a soft shadow; drop only the empty pixels
+    if (c.a <= 1.0 / 255.0) {
         discard;
     }
 
-    o_FragColor = fragFogColor(vec4(u_colorBias, alpha), frag_alpha, v_fogCoord);
-    o_Normal = vec4(0.0, 0.0, 0.0, 1.0);
+    o_FragColor = fragFogColor(c, frag_alpha, v_fogCoord);
+    // The glyphs (and a background box) mark their pixels with the sentinel
+    // normal so the AO leaves them unshaded. A faint pixel (a shadow, the
+    // edge of a glyph) writes alpha 0: where the normal target is blended
+    // (tritium) the surface under it keeps its normal, otherwise it is
+    // cleared like before.
+    o_Normal = vec4(0.0, 0.0, 0.0, c.a >= 0.5 ? 1.0 : 0.0);
     o_Material = vec4(0.0);
 }

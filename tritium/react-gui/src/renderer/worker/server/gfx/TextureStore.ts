@@ -62,9 +62,10 @@ export class TextureStore {
     }
 
     /**
-     * Create a single-channel (R8) 2D texture under `name` from `array_buf`,
-     * with clamp-to-edge wrapping and nearest filtering. Returns false if
-     * `name` is already taken.
+     * Create an RGBA8 2D texture under `name` from `array_buf` (a pixel
+     * image, e.g. a label: C++ expands an alpha mask to RGBA before it comes
+     * here), with clamp-to-edge wrapping and nearest filtering. Returns false
+     * if `name` is already taken.
      */
     createTexture(name: string, width: number, height: number, array_buf: any): boolean {
         if (name in this._tex_data) {
@@ -76,8 +77,8 @@ export class TextureStore {
         const tex = gl.createTexture()!;
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, width, height, 0,
-                      gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(array_buf));
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0,
+                      gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(array_buf));
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);

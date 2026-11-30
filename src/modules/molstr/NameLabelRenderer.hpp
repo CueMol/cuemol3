@@ -85,6 +85,24 @@ private:
   /// label pixbuf cache
   gfx::LabelCacheImpl m_pixCache;
 
+  /// Label effects (see the qif and gfx::LabelEffects)
+  gfx::ColorPtr m_outlineColor;
+  double m_dOutlineWidth;
+  bool m_bShadow;
+  gfx::ColorPtr m_shadowColor;
+  double m_dShadowAlpha;
+  double m_dShadowOffsetX;
+  double m_dShadowOffsetY;
+  double m_dShadowBlur;
+  bool m_bBg;
+  gfx::ColorPtr m_bgColor;
+  double m_dBgAlpha;
+  double m_dBgPadding;
+  double m_dBgRadius;
+
+  /// The label effects from the properties above
+  gfx::LabelEffects makeLabelEffects() const;
+
   //////////////////////////////////////////////////////
 
 public:
@@ -155,6 +173,11 @@ public:
   /// falls back to the renderer's default format.
   /// @throws qlib::IllegalArgumentException when `fmt` does not parse.
   bool setLabelFormat(int aid, const LString &fmt);
+
+  /// Drop every label's own format and text (a console's `label` format, a
+  /// PSE label's text), so all labels follow the renderer's format. Recorded
+  /// for undo. Returns false when no label had its own.
+  bool resetLabelFormats();
 
   /// The atom ids that have a label, in label order, as a JSON array
   /// (`[12,40]`). Labels whose atom is gone (aid < 0) are left out.

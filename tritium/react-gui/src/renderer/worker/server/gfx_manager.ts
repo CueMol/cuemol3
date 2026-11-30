@@ -340,6 +340,12 @@ export class GfxManager {
         glState.setDepthTestEnabled(this._context, enabled);
     }
 
+    /// API: toggle writing the depth (gl.depthMask). C++ enableDepthTest():
+    /// the labels are drawn without writing the depth.
+    setDepthMask(enabled: boolean): void {
+        this._context.depthMask(enabled);
+    }
+
     /// API: toggle color blending (GL_BLEND). Data-only fullscreen passes whose
     /// alpha carries data (SMAA edges/weights) must run with blending off.
     setBlendEnabled(enabled: boolean): void {

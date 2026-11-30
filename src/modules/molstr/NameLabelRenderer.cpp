@@ -15,6 +15,7 @@
 #include <gfx/PixelBuffer.hpp>
 //#include <gfx/TextRenderManager.hpp>
 #include <gfx/DisplayContext.hpp>
+#include <gfx/SolidColor.hpp>
 #include <qsys/SceneManager.hpp>
 #include <qsys/UndoManager.hpp>
 #include <qsys/EditInfo.hpp>
@@ -106,9 +107,28 @@ NameLabelRenderer::NameLabelRenderer()
 
   m_strFontStyle = "normal";
   m_strFontWgt = "normal";
+  // the built-in text (also the qif default; set here for a renderer
+  // created directly from C++, which does not go through resetAllProps)
+  m_strFormat = "{chain} {resn}{resi} {name}{altsfx}";
   m_bLabelOnTop = false;
   m_nHAlign = HALIGN_LEFT;
   m_nVAlign = VALIGN_BOTTOM;
+
+  // label effects: none by default (also set here, as a renderer created
+  // directly from C++ does not go through resetAllProps)
+  m_outlineColor = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  m_dOutlineWidth = 0.0;
+  m_bShadow = false;
+  m_shadowColor = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  m_dShadowAlpha = 0.5;
+  m_dShadowOffsetX = 2.0;
+  m_dShadowOffsetY = 2.0;
+  m_dShadowBlur = 2.0;
+  m_bBg = false;
+  m_bgColor = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  m_dBgAlpha = 0.7;
+  m_dBgPadding = 2.0;
+  m_dBgRadius = 3.0;
 
   // will be called by RendererFactory
   //resetAllProps();
@@ -117,6 +137,25 @@ NameLabelRenderer::NameLabelRenderer()
 NameLabelRenderer::~NameLabelRenderer()
 {
   delete m_pdata;
+}
+
+gfx::LabelEffects NameLabelRenderer::makeLabelEffects() const
+{
+  gfx::LabelEffects e;
+  e.outlineColor = m_outlineColor;
+  e.outlineWidth = m_dOutlineWidth;
+  e.shadow = m_bShadow;
+  e.shadowColor = m_shadowColor;
+  e.shadowAlpha = m_dShadowAlpha;
+  e.shadowOffsetX = m_dShadowOffsetX;
+  e.shadowOffsetY = m_dShadowOffsetY;
+  e.shadowBlur = m_dShadowBlur;
+  e.bg = m_bBg;
+  e.bgColor = m_bgColor;
+  e.bgAlpha = m_dBgAlpha;
+  e.bgPadding = m_dBgPadding;
+  e.bgRadius = m_dBgRadius;
+  return e;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -267,6 +306,7 @@ void NameLabelRenderer::render(DisplayContext *pdc)
   m_pixCache.setFont(m_dFontSize, m_strFontName, m_strFontStyle, m_strFontWgt);
   // HALIGN_* / VALIGN_* run 0, 1, 2 from left / bottom
   m_pixCache.setAnchor(0.5f * m_nHAlign, 0.5f * m_nVAlign);
+  m_pixCache.setEffects(makeLabelEffects());
   pdc->color(m_color);
   m_pixCache.draw(pdc);
 
@@ -378,6 +418,29 @@ bool NameLabelRenderer::setLabelFormat(int aid, const LString &fmtstr)
   if (!setLabelFormatImpl(aid, fmtstr))
     return false;
   recordLabelEdit(before);
+  return true;
+}
+
+bool NameLabelRenderer::resetLabelFormats()
+{
+  const NameLabelList before = *m_pdata;
+  bool bChanged = false;
+  BOOST_FOREACH(NameLabel &nlab, *m_pdata) {
+    if (nlab.fmt.isEmpty() && nlab.str.isEmpty())
+      continue;
+    nlab.fmt = LString();
+    nlab.str = LString();
+    bChanged = true;
+  }
+  if (!bChanged)
+    return false;
+
+  // the texts change: make the images again
+  invalidateAll();
+  recordLabelEdit(before);
+  qsys::ScenePtr pScene = getScene();
+  if (!pScene.isnull())
+    pScene->setUpdateFlag();
   return true;
 }
 

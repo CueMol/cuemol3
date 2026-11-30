@@ -92,8 +92,13 @@ void PixGpuPrim::draw(DisplayContext *pDC, const qlib::Vector4D &pos,
     const int w = pixbuf.getWidth();
     const int h = pixbuf.getHeight();
 
+    // An RGBA image has its colours drawn in (already colour-managed): it is
+    // not tinted, and white must not go through the colour management again
+    // (soft proofing turns it into the paper white). An alpha mask (8 bit)
+    // takes the colour.
     float r = 1.0f, g = 1.0f, b = 1.0f;
-    pDC->getDevRGBColor(pcol, r, g, b);
+    if (pixbuf.getDepth() != 32)
+        pDC->getDevRGBColor(pcol, r, g, b);
 
     float view_w = pView->convToBackingX(pView->getWidth());
     float view_h = pView->convToBackingY(pView->getHeight());

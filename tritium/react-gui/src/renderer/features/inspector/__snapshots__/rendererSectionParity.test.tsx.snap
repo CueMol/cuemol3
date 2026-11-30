@@ -2,6 +2,10 @@
 
 exports[`renderer Properties page > *namelabel / default 1`] = `
 {
+  "Background": {
+    "rows": [],
+    "writes": [],
+  },
   "Basic settings": {
     "rows": [
       "Name [text] value=""",
@@ -53,6 +57,14 @@ exports[`renderer Properties page > *namelabel / default 1`] = `
       "Offset X -> set dispx=1 (preview) + set dispx=1 (commit)",
       "Offset Y -> set dispy=1 (preview) + set dispy=1 (commit)",
     ],
+  },
+  "Outline": {
+    "rows": [],
+    "writes": [],
+  },
+  "Shadow": {
+    "rows": [],
+    "writes": [],
   },
 }
 `;
@@ -140,6 +152,10 @@ exports[`renderer Properties page > atomintr / caps-arrow 1`] = `
       "Arrow width -> set arrowwidth=2.1",
     ],
   },
+  "Background": {
+    "rows": [],
+    "writes": [],
+  },
   "Basic settings": {
     "rows": [
       "Name [text] value=""",
@@ -185,6 +201,14 @@ exports[`renderer Properties page > atomintr / caps-arrow 1`] = `
       "Color -> (nothing)",
       "Show label -> set showlabel=true",
     ],
+  },
+  "Outline": {
+    "rows": [],
+    "writes": [],
+  },
+  "Shadow": {
+    "rows": [],
+    "writes": [],
   },
   "Value label": {
     "rows": [
@@ -223,6 +247,10 @@ exports[`renderer Properties page > atomintr / default 1`] = `
       "Arrow width -> (nothing)",
     ],
   },
+  "Background": {
+    "rows": [],
+    "writes": [],
+  },
   "Basic settings": {
     "rows": [
       "Name [text] value=""",
@@ -269,6 +297,14 @@ exports[`renderer Properties page > atomintr / default 1`] = `
       "Show label -> set showlabel=true",
     ],
   },
+  "Outline": {
+    "rows": [],
+    "writes": [],
+  },
+  "Shadow": {
+    "rows": [],
+    "writes": [],
+  },
   "Value label": {
     "rows": [
       "Font size [drag-numeric] {resettable,disabled}",
@@ -305,6 +341,10 @@ exports[`renderer Properties page > atomintr / labels-on 1`] = `
       "Arrow height -> (nothing)",
       "Arrow width -> (nothing)",
     ],
+  },
+  "Background": {
+    "rows": [],
+    "writes": [],
   },
   "Basic settings": {
     "rows": [
@@ -352,6 +392,14 @@ exports[`renderer Properties page > atomintr / labels-on 1`] = `
       "Show label -> set showlabel=false",
     ],
   },
+  "Outline": {
+    "rows": [],
+    "writes": [],
+  },
+  "Shadow": {
+    "rows": [],
+    "writes": [],
+  },
   "Value label": {
     "rows": [
       "Font size [drag-numeric] {resettable}",
@@ -388,6 +436,10 @@ exports[`renderer Properties page > atomintr / mode-simple 1`] = `
       "Arrow height -> (nothing)",
       "Arrow width -> (nothing)",
     ],
+  },
+  "Background": {
+    "rows": [],
+    "writes": [],
   },
   "Basic settings": {
     "rows": [
@@ -434,6 +486,14 @@ exports[`renderer Properties page > atomintr / mode-simple 1`] = `
       "Color -> (nothing)",
       "Show label -> set showlabel=true",
     ],
+  },
+  "Outline": {
+    "rows": [],
+    "writes": [],
+  },
+  "Shadow": {
+    "rows": [],
+    "writes": [],
   },
   "Value label": {
     "rows": [

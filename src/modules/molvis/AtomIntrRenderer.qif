@@ -106,6 +106,41 @@ runtime_class AtomIntrRenderer extends Renderer
   default font_weight = "normal";
 
   /////////////////////////////////////
+  // label effects (outline, drop shadow, background box). Lengths in
+  // pixels; drawn into the label images (gfx::LabelEffects).
+
+  property object<AbstractColor$> outline_color => m_outlineColor;
+  default outline_color = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  /// width of the outline outside the glyphs (0: none)
+  property real outline_width => m_dOutlineWidth;
+  default outline_width = 0.0;
+
+  property boolean shadow => m_bShadow;
+  default shadow = false;
+  property object<AbstractColor$> shadow_color => m_shadowColor;
+  default shadow_color = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  property real shadow_alpha => m_dShadowAlpha;
+  default shadow_alpha = 0.5;
+  property real shadow_offset_x => m_dShadowOffsetX;
+  default shadow_offset_x = 2.0;
+  /// positive: down
+  property real shadow_offset_y => m_dShadowOffsetY;
+  default shadow_offset_y = 2.0;
+  property real shadow_blur => m_dShadowBlur;
+  default shadow_blur = 2.0;
+
+  property boolean bg => m_bBg;
+  default bg = false;
+  property object<AbstractColor$> bg_color => m_bgColor;
+  default bg_color = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  property real bg_alpha => m_dBgAlpha;
+  default bg_alpha = 0.7;
+  property real bg_padding => m_dBgPadding;
+  default bg_padding = 2.0;
+  property real bg_radius => m_dBgRadius;
+  default bg_radius = 3.0;
+
+  /////////////////////////////////////
   
   /// add new distance/label for atoms
   ///

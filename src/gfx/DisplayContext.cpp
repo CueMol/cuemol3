@@ -260,7 +260,16 @@ void DisplayContext::drawPixels(const Vector4D &pos,
 {
     PixRep *pRep = data.getRep();
     if (pRep == nullptr) {
-        pRep = createPixRep(data);
+        // The backends make RGBA textures only: an alpha mask (8 bit) goes
+        // as white with that alpha, so the colour multiplied on it in the
+        // shader gives the same picture as before.
+        if (data.getDepth() == 8) {
+            PixelBuffer rgba;
+            expandAlphaToRGBA(data, rgba);
+            pRep = createPixRep(rgba);
+        } else {
+            pRep = createPixRep(data);
+        }
         if (pRep == nullptr) return;
         data.setRep(pRep);
     }
@@ -270,6 +279,25 @@ void DisplayContext::drawPixels(const Vector4D &pos,
     }
     ColorPtr col = acol.isnull() ? getColor() : acol;
     m_pPixGpuPrim->draw(this, pos, data, col);
+}
+
+void DisplayContext::expandAlphaToRGBA(const PixelBuffer &src, PixelBuffer &dst)
+{
+    const int w = src.getWidth(), h = src.getHeight();
+    const size_t npix = size_t(w > 0 ? w : 0) * size_t(h > 0 ? h : 0);
+    dst.setWidth(w);
+    dst.setHeight(h);
+    dst.setDepth(32);
+    dst.resize(npix * 4);
+    const QUE_BYTE *ps = src.data();
+    QUE_BYTE *pd = dst.data();
+    if (ps == nullptr || src.size() < npix) return;
+    for (size_t i = 0; i < npix; ++i) {
+        pd[i * 4 + 0] = 255;
+        pd[i * 4 + 1] = 255;
+        pd[i * 4 + 2] = 255;
+        pd[i * 4 + 3] = ps[i];
+    }
 }
 
 /// Display unit sphere

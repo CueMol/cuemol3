@@ -21,6 +21,26 @@ runtime_class TextImgBuf
   property integer width => redirect(getWidth, setWidth);
   property integer height => redirect(getHeight, setHeight);
 
+  // Style of the text (see gfx::TextStyle), set by C++ for the renderer.
+  // Colours are CSS colour strings; an empty string turns the effect off.
+  property string color => redirect(getColor, setColor);
+  property string outline_color => redirect(getOutlineColor, setOutlineColor);
+  property real outline_width => redirect(getOutlineWidth, setOutlineWidth);
+  property string shadow_color => redirect(getShadowColor, setShadowColor);
+  property real shadow_offset_x => redirect(getShadowOffsetX, setShadowOffsetX);
+  property real shadow_offset_y => redirect(getShadowOffsetY, setShadowOffsetY);
+  property real shadow_blur => redirect(getShadowBlur, setShadowBlur);
+  property string bg_color => redirect(getBgColor, setBgColor);
+  property real bg_padding => redirect(getBgPadding, setBgPadding);
+  property real bg_radius => redirect(getBgRadius, setBgRadius);
+
+  // Margins around the text box (pixels; top = up), set by C++. An RGBA image
+  // is (text width + left + right) x (height + top + bottom).
+  property integer pad_left => redirect(getPadLeft, setPadLeft);
+  property integer pad_right => redirect(getPadRight, setPadRight);
+  property integer pad_top => redirect(getPadTop, setPadTop);
+  property integer pad_bottom => redirect(getPadBottom, setPadBottom);
+
   //////////
   
   void resize(integer nsize);
@@ -32,6 +52,9 @@ runtime_class TextImgBuf
   integer getAt2D(integer x, integer y);
 
   void setDataFromRGBA(object<ByteArray$> src);
+
+  // Store an RGBA image of width x height (resizes and sets the depth to 32)
+  void setDataRGBA(object<ByteArray$> src);
 
   // string toString();
 

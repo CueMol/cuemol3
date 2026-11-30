@@ -105,6 +105,22 @@ describe('setGenericProp', () => {
     expect(applyStyles.mock.invocationCallOrder[0]).toBeGreaterThan(setProp.mock.invocationCallOrder[0])
   })
 
+  it('a name label renderer\'s format relabels all its labels in the same txn', () => {
+    // A label with its own format (console `label`) or text (PSE) ignores the
+    // renderer's format; the GUI write drops those so the row takes effect.
+    const resetLabelFormats = vi.fn(() => true)
+    const rend = { setProp, resetProp, getPropsJSON: () => '[]', resetLabelFormats }
+    ;(resolvePropTarget as Mock).mockReturnValue({ scene, target: rend })
+
+    call({ propName: 'format', value: '{name}' })
+    expect(setProp).toHaveBeenCalledWith('format', '{name}')
+    expect(resetLabelFormats).toHaveBeenCalledTimes(1)
+    expect(withUndoTxnSpy).toHaveBeenCalledTimes(1)
+
+    call({ propName: 'font_size', valueType: 'real', value: 14 })
+    expect(resetLabelFormats).toHaveBeenCalledTimes(1)
+  })
+
   it('routes a scene name write through Scene.setName(), not setProp', () => {
     // Scene.name is a readonly C++ property; renaming goes via setName() so the
     // propChanged("name") event fires (tree + tab strip stay in sync).

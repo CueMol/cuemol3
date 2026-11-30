@@ -103,6 +103,21 @@ TEST_F(NameLabelTest, FormatRejectsUnknownFieldAndMismatchedSpec)
                  qlib::IllegalArgumentException);
 }
 
+// The renderer's default format spells the built-in text, so the GUI and the
+// console show (and edit) a real format: {altsfx} adds ":<alt>" only for an
+// alternate conformer, which a literal ":" before {alt} could not.
+TEST_F(NameLabelTest, DefaultFormatIsTheBuiltInText)
+{
+    NameLabelRenderer *labels = newLabels();
+    const LString fmt = labels->getFormat();
+    EXPECT_EQ(fmt, "{chain} {resn}{resi} {name}{altsfx}");
+
+    MolAtomPtr ca = m_mol->getAtom("A", 2, "CA");
+    EXPECT_EQ(LabelFormat(fmt).apply(ca), "A CYS2 CA");
+    ca->setConfID('B');
+    EXPECT_EQ(LabelFormat(fmt).apply(ca), "A CYS2 CA:B");
+}
+
 // setLabelFormat adds a label or replaces its format, and the format survives
 // writing and reading the renderer. A label with the built-in text is stored
 // exactly as before (no format attribute), so old files and output are unchanged.

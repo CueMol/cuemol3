@@ -12,12 +12,37 @@
 #include <qlib/Vector4D.hpp>
 #include "PixelBuffer.hpp"
 #include "TextRenderManager.hpp"
+#include "AbstractColor.hpp"
 
 namespace gfx {
 
   using qlib::LString;
   using qlib::Vector4D;
   class DisplayContext;
+
+  ///
+  /// Effects drawn around the label text (outline, drop shadow, background
+  /// box), as the label renderers' properties give them. Lengths are in
+  /// pixels at a pixel scale of 1.
+  ///
+  struct LabelEffects
+  {
+    ColorPtr outlineColor;
+    double outlineWidth = 0.0;
+
+    bool shadow = false;
+    ColorPtr shadowColor;
+    double shadowAlpha = 0.5;
+    double shadowOffsetX = 2.0;
+    double shadowOffsetY = 2.0;  ///< positive: down
+    double shadowBlur = 2.0;
+
+    bool bg = false;
+    ColorPtr bgColor;
+    double bgAlpha = 0.7;
+    double bgPadding = 2.0;
+    double bgRadius = 3.0;
+  };
 
   class GFX_API LabelCacheImpl
   {
@@ -46,9 +71,16 @@ namespace gfx {
 
     double m_dScaleFac;
 
-    /// Anchor given to every label image (see PixelBuffer::setAnchor)
+    /// Anchor given to every label image, as a point of the text box
+    /// (see PixelBuffer::setAnchorInTextBox)
     float m_anchorX = 0.0f;
     float m_anchorY = 0.0f;
+
+    LabelEffects m_effects;
+
+    /// Style the cached images were drawn with (at pixel scale 1)
+    TextStyle m_cacheStyle;
+    bool m_bCacheStyleSet = false;
     
   public:
     LabelCacheImpl() : m_nNextID(0), m_dScaleFac(-1.0)
@@ -62,13 +94,24 @@ namespace gfx {
 
     void setFont(double fs, const LString &fn, const LString &fsty, const LString &fw);
 
-    /// Point of each label placed at its position (0..1 of the image size,
+    /// Point of each label placed at its position (0..1 of the text box,
     /// (0,0) = bottom-left). It does not change the images, so the cache stays.
     void setAnchor(float x, float y)
     {
       m_anchorX = x;
       m_anchorY = y;
     }
+
+    /// Effects around the text. A change redraws the images at the next
+    /// draw (the style is part of the cache key).
+    void setEffects(const LabelEffects &eff)
+    {
+      m_effects = eff;
+    }
+
+    /// The style of the images for the current colour of pdc (colour-managed
+    /// for its scene) and the effects, at pixel scale 1
+    TextStyle makeStyle(DisplayContext *pdc) const;
 
     void setFontSize(double val);
     double getFontSize() const { return m_dFontSize; }
@@ -94,8 +137,9 @@ namespace gfx {
     /// Invalidate all pixel image data
     void invalidateAll();
 
-    /// Render the image data from texts
-    void render(double pixscl);
+  private:
+    /// Drop the cached images (keeping the labels)
+    void dropImages();
 
   };  
 

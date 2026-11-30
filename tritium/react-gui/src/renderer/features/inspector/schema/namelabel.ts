@@ -8,17 +8,19 @@
  * `NameLabelRenderer.qif`.
  *
  *   - `format` is a C++ `LabelFormat` string such as "{resn}{resi} {name}".
- *     It is the DEFAULT text: a label carrying its own format (the console's
- *     `label` command sets one per atom) or its own text (a PSE label) keeps
- *     it, so editing this row changes only the labels without one. Empty
- *     means the built-in text, which the placeholder spells as a format.
+ *     Editing this row relabels every label of the renderer: the write also
+ *     drops each label's own format (the console's `label` command sets one
+ *     per atom) or text (a PSE label), in the same undo step
+ *     (`props/write.ts`). The default spells the built-in text
+ *     (`{chain} {resn}{resi} {name}{altsfx}`), so the field shows it and
+ *     it is edited rather than retyped; an empty format also gives it.
  *   - `dispx` / `dispy` shift every label's anchor from its atom on screen,
  *     in pixels, so they preview while dragging. `halign` / `valign` choose
  *     which point of the label sits on that anchor (left / bottom by default,
  *     the placement before they existed).
  */
 
-import { FONT_STYLE_OPTIONS, FONT_WEIGHT_OPTIONS } from './labels'
+import { FONT_STYLE_OPTIONS, FONT_WEIGHT_OPTIONS, labelEffectSections } from './labels'
 import type { SchemaSectionDef } from './types'
 
 export const NAMELABEL_SECTIONS: SchemaSectionDef[] = [
@@ -27,7 +29,7 @@ export const NAMELABEL_SECTIONS: SchemaSectionDef[] = [
     title: 'Name label',
     defaultExpanded: true,
     rows: [
-      { kind: 'text', key: 'format', label: 'Format', placeholder: '{chain} {resn}{resi} {name}' },
+      { kind: 'text', key: 'format', label: 'Format', placeholder: '(built-in text)' },
       { kind: 'color', key: 'color', label: 'Color' },
       { kind: 'bool', key: 'label_on_top', label: 'Label on top' },
       { kind: 'numInput', key: 'maxlabel', label: 'Max labels', min: 1, max: 1000, step: 1 },
@@ -80,4 +82,5 @@ export const NAMELABEL_SECTIONS: SchemaSectionDef[] = [
       { kind: 'stringSelect', key: 'font_weight', label: 'Font weight', options: FONT_WEIGHT_OPTIONS },
     ],
   },
+  ...labelEffectSections('namelabel'),
 ]

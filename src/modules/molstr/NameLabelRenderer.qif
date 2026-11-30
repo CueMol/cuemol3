@@ -42,10 +42,11 @@ runtime_class NameLabelRenderer extends Renderer
   property string font_weight => redirect(getFontWgt, setFontWgt);
   default font_weight = "normal";
 
-  /// Default label format, e.g. "{resn}{resi} {name}" (see LabelFormat.hpp);
-  /// empty for the built-in text
+  /// Label format of the labels without their own, e.g. "{resn}{resi} {name}"
+  /// (see LabelFormat.hpp). The default spells the built-in text; an empty
+  /// format (an older scene) also gives it.
   property string format => redirect(getFormat, setFormat);
-  default format = "";
+  default format = "{chain} {resn}{resi} {name}{altsfx}";
 
   /// Draw the labels over all geometry (not hidden by objects in front)
   property boolean label_on_top => m_bLabelOnTop;
@@ -68,6 +69,41 @@ runtime_class NameLabelRenderer extends Renderer
   property enum valign => m_nVAlign;
   default valign = "bottom";
 
+  /////////////////////////////////////
+  // label effects (outline, drop shadow, background box). Lengths in
+  // pixels; drawn into the label images (gfx::LabelEffects).
+
+  property object<AbstractColor$> outline_color => m_outlineColor;
+  default outline_color = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  /// width of the outline outside the glyphs (0: none)
+  property real outline_width => m_dOutlineWidth;
+  default outline_width = 0.0;
+
+  property boolean shadow => m_bShadow;
+  default shadow = false;
+  property object<AbstractColor$> shadow_color => m_shadowColor;
+  default shadow_color = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  property real shadow_alpha => m_dShadowAlpha;
+  default shadow_alpha = 0.5;
+  property real shadow_offset_x => m_dShadowOffsetX;
+  default shadow_offset_x = 2.0;
+  /// positive: down
+  property real shadow_offset_y => m_dShadowOffsetY;
+  default shadow_offset_y = 2.0;
+  property real shadow_blur => m_dShadowBlur;
+  default shadow_blur = 2.0;
+
+  property boolean bg => m_bBg;
+  default bg = false;
+  property object<AbstractColor$> bg_color => m_bgColor;
+  default bg_color = gfx::SolidColor::createRGB(0.0, 0.0, 0.0);
+  property real bg_alpha => m_dBgAlpha;
+  default bg_alpha = 0.7;
+  property real bg_padding => m_dBgPadding;
+  default bg_padding = 2.0;
+  property real bg_radius => m_dBgRadius;
+  default bg_radius = 3.0;
+
   //////////
 
   // add new label for the atom
@@ -78,6 +114,10 @@ runtime_class NameLabelRenderer extends Renderer
 
   // label the atom with a format ("" = the renderer's format), or change it
   boolean setLabel(integer aid, string format) => setLabelFormat;
+
+  // drop every label's own format and text, so all labels follow the
+  // renderer's format (undoable); false when there was nothing to drop
+  boolean resetLabelFormats();
 
   // the atom ids that have a label, as a JSON array
   string getLabelAtomIDsJSON();

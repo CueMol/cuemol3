@@ -97,6 +97,24 @@ private:
 
   gfx::LabelCacheImpl m_pixCache;
 
+  /// Label effects (see the qif and gfx::LabelEffects)
+  gfx::ColorPtr m_outlineColor;
+  double m_dOutlineWidth;
+  bool m_bShadow;
+  gfx::ColorPtr m_shadowColor;
+  double m_dShadowAlpha;
+  double m_dShadowOffsetX;
+  double m_dShadowOffsetY;
+  double m_dShadowBlur;
+  bool m_bBg;
+  gfx::ColorPtr m_bgColor;
+  double m_dBgAlpha;
+  double m_dBgPadding;
+  double m_dBgRadius;
+
+  /// The label effects from the properties above
+  gfx::LabelEffects makeLabelEffects() const;
+
 public:
   /// end type ID
   enum {

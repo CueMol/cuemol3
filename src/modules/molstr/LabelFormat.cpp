@@ -109,6 +109,7 @@ LabelFormat::LabelFormat(const LString &fmtstr)
         else if (name == "bfac") { seg.id = BFAC; type = REAL; }
         else if (name == "occ") { seg.id = OCC; type = REAL; }
         else if (name == "alt") seg.id = ALT;
+        else if (name == "altsfx") seg.id = ALTSFX;
         else if (name == "aid") { seg.id = AID; type = INT; }
         else if (name == "molname") seg.id = MOLNAME;
         else if (name.rfind("aprop.", 0) == 0 && name.size() > 6) {
@@ -122,7 +123,7 @@ LabelFormat::LabelFormat(const LString &fmtstr)
         }
         else {
             fail(i, "unknown field '" + name +
-                        "' (name, resn, resi, chain, elem, bfac, occ, alt, aid, molname, "
+                        "' (name, resn, resi, chain, elem, bfac, occ, alt, altsfx, aid, molname, "
                         "aprop.<name>, rprop.<name>)");
         }
 
@@ -178,6 +179,13 @@ LString LabelFormat::apply(const MolAtomPtr &pAtom) const
                     const char c = pAtom->getConfID();
                     const std::string alt = (c == '\0' || c == ' ') ? "" : std::string(1, c);
                     out += formatOne(s.spec, alt).c_str();
+                    break;
+                }
+                case ALTSFX: {
+                    const char c = pAtom->getConfID();
+                    const std::string sfx =
+                        (c == '\0' || c == ' ') ? "" : std::string(":") + c;
+                    out += formatOne(s.spec, sfx).c_str();
                     break;
                 }
                 case AID:
