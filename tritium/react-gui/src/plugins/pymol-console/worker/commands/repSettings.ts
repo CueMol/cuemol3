@@ -49,9 +49,9 @@ export interface RepSetting {
   /**
    * For `custom`: the property writes a typed value means, or null when it
    * is not a valid value. `prop` / `alsoProps` are then what `unset` resets
-   * and `get` reads.
+   * and `get` reads. `pxPerAngstrom` is the active view's scale now.
    */
-  write?: (raw: string) => [string, string][] | null
+  write?: (raw: string, pxPerAngstrom: number) => [string, string][] | null
 }
 
 /**
@@ -150,6 +150,17 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
       return on === null ? null : [['smoothcolor', on ? 'false' : 'true']]
     },
   },
+  // A label's offset in angstroms; CueMol's is in pixels on the screen, so
+  // it is converted at the view's scale when set (a later zoom does not
+  // follow). z (towards the viewer) has no counterpart.
+  label_position: {
+    rep: 'labels', prop: 'dispx', alsoProps: ['dispy'], kind: 'custom',
+    write: (raw, pxPerAngstrom) => {
+      const v = raw.replace(/[()[\]\s]/g, '').split(',').map(Number)
+      if (v.length !== 3 || v.some((x) => !Number.isFinite(x))) return null
+      return [['dispx', String(v[0] * pxPerAngstrom)], ['dispy', String(-v[1] * pxPerAngstrom)]]
+    },
+  },
   // The nucleic-acid backbone tube, which CueMol draws with `nucl`.
   cartoon_tube_radius: { rep: 'nucl', prop: 'section.width', kind: 'positive' },
   // 0 solid, 1 dots, 2 mesh.
@@ -160,6 +171,17 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
       return mode === undefined ? null : [['drawmode', mode]]
     },
   },
+}
+
+/**
+ * Pixels per angstrom on the active view now: its height over the height of
+ * the scene it shows (the camera's zoom). 1 when there is no view.
+ */
+function pxPerAngstrom(ctx: WorkerContext, cc: CmdContext): number {
+  const v = ctx.sceMgr?.getView(cc.viewId) as unknown as { height?: number; zoom?: number } | null
+  const h = Number(v?.height)
+  const zoom = Number(v?.zoom)
+  return h > 0 && zoom > 0 ? h / zoom : 1
 }
 
 /** Every property a setting writes. */
@@ -180,8 +202,8 @@ function isDefaultColour(raw: string): boolean {
 }
 
 /** The property writes a typed value means, or null when it is not valid. */
-function writesOf(setting: RepSetting, raw: string): [string, string][] | null {
-  if (setting.kind === 'custom') return setting.write?.(raw) ?? null
+function writesOf(setting: RepSetting, raw: string, pxPerAngstrom = 1): [string, string][] | null {
+  if (setting.kind === 'custom') return setting.write?.(raw, pxPerAngstrom) ?? null
   // Written by paintRep, not as properties.
   if (setting.kind === 'paint') return isDefaultColour(raw) || colourValue(raw) !== null ? [] : null
   const value = toPropValue(setting, raw)
@@ -281,7 +303,7 @@ export async function setRepSetting(
   if (name === 'label_size' && (toNumber(raw) ?? 0) < 0) {
     return { ok: false, error: 'Error: label_size: a size in angstroms (negative) is not supported; give points', unsupported: true }
   }
-  const writes = writesOf(setting, raw)
+  const writes = writesOf(setting, raw, pxPerAngstrom(ctx, cc))
   if (writes === null) return { ok: false, error: `Error: "${raw}" is not a valid value for ${name}` }
   const found = consoleRenderers(ctx, cc, repsOf(setting), objectName)
   if (!found.ok) return found
@@ -364,7 +386,7 @@ export async function applyRememberedSettings(ctx: WorkerContext, cc: CmdContext
     const setting = REP_SETTINGS[name]
     if (!setting || !repsOf(setting).includes(rep)) continue
     if (setting.kind === 'paint') await paintRep(ctx, cc, rendId, raw)
-    for (const [prop, value] of writesOf(setting, raw) ?? []) await writeProp(ctx, cc, rendId, prop, value)
+    for (const [prop, value] of writesOf(setting, raw, pxPerAngstrom(ctx, cc)) ?? []) await writeProp(ctx, cc, rendId, prop, value)
   }
 }
 
