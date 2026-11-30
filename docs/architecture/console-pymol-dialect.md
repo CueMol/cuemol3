@@ -456,7 +456,7 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   | `label_size` / `label_color` | `pym:labels` の `font_size` (正の値だけ) / `color` |
   | `label_position` | `pym:labels` の `dispx` / `dispy`。PyMOL は Å、CueMol は画面の pixel なので、設定した時点の view の縮尺 (高さ / zoom) で換算する (後の zoom には追従しない)。z は無視。y は向きが逆 |
   | `label_font_id` | `pym:labels` の `font_name` / `font_weight` / `font_style` (5-8 sans、9-10 と 15-16 serif、11-14 mono、bold / oblique) |
-  | `valence` | `pym:sticks` の `valbond_mode` (`type1` / `off`。lines は既定で多重結合を描く) |
+  | `valence` | `pym:sticks` の `valbond_mode` (`type1` / `off`。PyMOL の既定の on に合わせ、sticks は作るときから `type1`。lines は既定で多重結合を描く) |
   | `cartoon_color` / `stick_color` / `sphere_color` / `surface_color` / `line_color` | `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) / `pym:sticks` / `pym:spheres` / `pym:surface` / `pym:lines` の paint の先頭に `* -> 色`。`-1` / `default` / `unset` で `* -> $molcol` だけに戻す |
   | `cartoon_highlight_color` | `pym:cartoon` の `helix_backcol` / `sheet_sidecol` と `helix_usebackcol` / `sheet_usesidecol` (-1 で切る) |
   | `cartoon_discrete_colors` | `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) の `smoothcolor` (反転) |
