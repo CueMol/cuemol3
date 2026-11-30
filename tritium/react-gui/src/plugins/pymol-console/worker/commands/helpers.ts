@@ -305,6 +305,28 @@ export function moleculeSelections(
 /** Prefix marking a renderer this console owns. */
 export const OWNED = 'pym:'
 
+/**
+ * The renderer property holding the atoms a console renderer draws. The
+ * surface (`pym:surface`, a dsurface) is built from a fixed set of atoms
+ * (`sel`, SURFACE_BASE) and draws the patches of `showsel`, so show / hide
+ * edit `showsel` and the shape stays that of the whole molecule, as in
+ * PyMOL. Every other one draws its `sel`.
+ */
+export function shownProp(rendName: string): 'sel' | 'showsel' {
+  return rendName === `${OWNED}surface` ? 'showsel' : 'sel'
+}
+
+/** What PyMOL computes a surface from: the polymer, not solvent, ligands or ions. */
+export const SURFACE_BASE = '(protein or nucleic)'
+
+/** Write the atoms a console renderer draws (see shownProp). */
+export async function writeShown(ctx: WorkerContext, cc: CmdContext, rendId: number, rendName: string, selStr: string): Promise<boolean> {
+  const res = shownProp(rendName) === 'showsel'
+    ? await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: rendId, prop: 'showsel', value: selStr })
+    : await runOp(ctx, cc, 'set_renderer_selection', { rendId, selection: selStr })
+  return res.ok
+}
+
 /** The renderers of one object, from the scene tree. */
 export function renderersOf(ctx: WorkerContext, sceneId: number, objId: number): SceneTreeNode[] {
   const obj = objectNodes(ctx, sceneId).find((c) => c.id === objId)

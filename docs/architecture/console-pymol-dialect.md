@@ -253,6 +253,11 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   - 引数無しは PyMOL の `_showhide` と同じ: `hide` = everything、`show` = `wire`。第 1 引数が `all` か
     `(` / `/` を含めば selection と読む。表現名は一意な前方一致 (`stick` `cart`)・空白区切りの複数指定・
     `everything` / `wire` / `licorice` を受け付ける
+  - `surface` (`pym:surface`) だけは表示する原子を `sel` ではなく `showsel` で持つ。`sel` (表面を計算する原子) は
+    作るときに `(protein or nucleic)` に固定し、show / hide / as / `hide surface` 全体 / `scene` の退避と復元は
+    `showsel` を編集する (`helpers.ts` の `shownProp` / `writeShown`)。PyMOL は分子全体から計算した表面の一部の
+    表示を外すだけなので、`hide surface, sel` で形は変わらない。PyMOL の表面は溶媒・リガンド・イオンを計算に
+    入れない (手元の PyMOL で、全原子と polymer だけの表面が同じ画像になることを確認)
   - `dots` は `dsurface` を点で描く (`surftype=vdw`、`drawmode=point`。PyMOL の等間隔の点ではなく表面メッシュの
     頂点)。`mesh` `volume` `slice` `cell` `ellipsoids` は理由付きで断る (map は `isomesh` を使う)
 - `cartoon type [, selection]`: `tube` と `putty` は `pym:cartoon` を tube renderer に描き直す (`set_renderer_type`。

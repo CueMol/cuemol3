@@ -17,7 +17,7 @@ import type { GUIView } from '@cuemol/core/src/wrappers/GUIView'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { ALL, OWNED, formatNameList, isDefaulted, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible, toNumber } from './helpers'
+import { ALL, OWNED, formatNameList, isDefaulted, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, runOp, setVisible, shownProp, toNumber, writeShown } from './helpers'
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { camToPymol, formatViewMatrix, matrixToQuat, parseViewMatrix, pymolToCam } from './viewMatrix'
@@ -513,7 +513,7 @@ function snapshotReps(ctx: WorkerContext, sceneId: number): RepSnapshot {
     for (const r of renderersOf(ctx, sceneId, mol.uid)) {
       if (!r.name.startsWith(OWNED)) continue
       const props = getGenericProps(ctx, { sceneId, nodeId: r.id, nodeType: 'renderer' })
-      const sel = props.ok ? props.entries.find((e) => e.key === 'sel') : undefined
+      const sel = props.ok ? props.entries.find((e) => e.key === shownProp(r.name)) : undefined
       if (sel !== undefined) snap.set(r.id, String(sel.value))
     }
   }
@@ -531,7 +531,7 @@ async function restoreReps(ctx: WorkerContext, cc: CmdContext, snap: RepSnapshot
       if (!r.name.startsWith(OWNED)) continue
       const sel = snap.get(r.id)
       if (sel === undefined) await setVisible(ctx, cc, r.id, 'renderer', false)
-      else await runOp(ctx, cc, 'set_renderer_selection', { rendId: r.id, selection: sel })
+      else await writeShown(ctx, cc, r.id, r.name, sel)
     }
   }
 }

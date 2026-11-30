@@ -38,6 +38,10 @@ vi.mock('./helpers', async (importOriginal) => ({
     if (name === 'save_camera') cameras.push(args.name as string)
     return { ok: true }
   },
+  writeShown: async (_ctx: unknown, _cc: unknown, rendId: number, _name: string, selection: string) => {
+    ops.push({ name: 'set_renderer_selection', args: { rendId, selection } })
+    return true
+  },
 }))
 vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
   getSceneOrNull: () => ({
