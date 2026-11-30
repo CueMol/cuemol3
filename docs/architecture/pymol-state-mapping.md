@@ -85,4 +85,6 @@ PyMOL の 18 要素の view (`get_view` / `set_view`、PSE の `"view"` は同�
 
 - `.pse` を開く `openSceneFile` は CueMol2 `.qsc` 互換のため CueMol3 の look (AO / AA、ribbon の幅) を入れない。
   pym-compare の PSE 列と PyM コンソール列の見た目の差のうち、陰影と ribbon の幅はこれによる。
-- PyMOL の分子ごとの state (multi-state)、map / mesh / CGO object は PSE からは読まない。
+- PyMOL の分子ごとの state (multi-state)、map / mesh / CGO object は PSE からは読まない。PyM コンソールは
+  最初の model だけを読み、`multiplex=1` / `split_states` で model ごとの object にする
+  ([console-pymol-dialect.md](console-pymol-dialect.md))。

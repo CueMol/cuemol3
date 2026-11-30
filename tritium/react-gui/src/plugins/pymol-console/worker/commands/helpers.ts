@@ -279,6 +279,11 @@ export function moleculeSelections(
   const targets = scope === null ? mols : mols.filter((m) => scope.has(m.uid))
   // How a name reads inside one molecule.
   const resolverFor = (obj: SceneObjectEntry) => (typed: string): string | undefined => {
+    // An object-name pattern (`1k4c_*`), as PyMOL takes one in a selection.
+    if (/[*?]/.test(typed) && !molNames.has(typed.toLowerCase())) {
+      const re = globToRegExp(typed)
+      if (mols.some((m) => re.test(m.name))) return re.test(obj.name) ? 'all' : 'none'
+    }
     const n = completeName(ctx, sceneId, typed, mols)
     if (molNames.has(n.toLowerCase())) return n.toLowerCase() === obj.name.toLowerCase() ? 'all' : 'none'
     const s = scoped.get(n) ?? scopedSelection(sceneId, n)
@@ -372,4 +377,33 @@ export async function setVisible(
 /** Set (or with '' clear) a molecule's current selection (`set_mol_selection`). */
 export async function setMolSelection(ctx: WorkerContext, cc: CmdContext, objId: number, selection: string): Promise<boolean> {
   return (await runOp(ctx, cc, 'set_mol_selection', { objId, selection })).ok
+}
+
+/**
+ * A copy of a whole object -- atoms, renderers and colours -- named `name`.
+ *
+ * @returns the new object, or null when it could not be made
+ */
+export async function duplicateObject(
+  ctx: WorkerContext,
+  cc: CmdContext,
+  obj: SceneObjectEntry,
+  name: string,
+): Promise<SceneObjectEntry | null> {
+  const copied = await runOp(ctx, cc, 'copy_node', { nodeId: obj.uid, nodeType: 'object' })
+  const data = copied.ok ? (copied.data as { form?: string; xml?: string } | undefined) : undefined
+  if (!data?.xml) return null
+  const before = new Set(molecules(ctx, cc.sceneId).map((m) => m.uid))
+  const pasted = await runOp(ctx, cc, 'paste_node', {
+    kind: 'object',
+    form: data.form ?? 'single',
+    xml: data.xml,
+    target: null,
+    targetType: null,
+    before: null,
+  })
+  const copy = molecules(ctx, cc.sceneId).find((m) => !before.has(m.uid))
+  if (!pasted.ok || !copy) return null
+  const renamed = await runOp(ctx, cc, 'rename_node', { nodeId: copy.uid, nodeType: 'object', name })
+  return renamed.ok ? { ...copy, name } : null
 }

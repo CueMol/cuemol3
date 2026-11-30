@@ -28,6 +28,7 @@ import { EDIT_COMMANDS } from './editCommands'
 import { UTIL_COMMANDS } from './utilCommands'
 import { PSEUDOATOM_COMMANDS } from './pseudoatomCommands'
 import { PRESET_COMMANDS } from './presetCommands'
+import { STATE_COMMANDS } from './modelStates'
 import { usageLine } from '@plugins/console/worker/dialect-api'
 import { lookupCommand } from '@plugins/console/worker/dialect-api'
 import { commandHelp, commandTable } from '@plugins/console/worker/dialect-api'
@@ -101,6 +102,7 @@ export const PYM_COMMANDS: readonly PymCommand[] = [
   ...UTIL_COMMANDS,
   ...PSEUDOATOM_COMMANDS,
   ...PRESET_COMMANDS,
+  ...STATE_COMMANDS,
   help,
 ].sort((a, b) => a.name.localeCompare(b.name))
 

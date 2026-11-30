@@ -390,6 +390,48 @@ export const moveAtoms = defineOp({
   },
 })
 
+/** The models of a molecule read with loadModel, and the chains each has. */
+export interface MoleculeModel {
+  /** Model number; 1 is the first model of the file. */
+  model: number
+  /** Chain names as the molecule has them (a later model's carry its number: `02_A`). */
+  chains: string[]
+  /** The same chains as the file names them (`A`). */
+  names: string[]
+}
+
+/** How a reader writes a later model's chain (C++ `MolCoord::encodeModelInChain`: `%02d_<chain>`). */
+const MODEL_CHAIN_RE = /^(\d{2,})_(.*)$/
+
+export const getModels = defineOp({
+  name: 'get_models',
+  description:
+    'The models of a MolCoord object read with every model of a multi-model file (loadModel), ' +
+    'each with its chains.',
+  params: { objId: objectId('Uid of the MolCoord object.', 'MolCoord') },
+  mutates: false,
+  describe: (_a, n) => `List the models of ${n('objId')}`,
+  expose: { tool: false, console: false },
+  group: 'molecule',
+  run(ctx, args, oc): OpOutcome {
+    const mol = getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId) as unknown as MolCoord | null
+    if (!mol || typeof (mol as unknown as { getChainsJSON?: unknown }).getChainsJSON !== 'function') {
+      return { ok: false, error: NO_OBJECT }
+    }
+    const byModel = new Map<number, MoleculeModel>()
+    for (const chain of JSON.parse(mol.getChainsJSON()) as string[]) {
+      const m = MODEL_CHAIN_RE.exec(chain)
+      const model = m ? Number(m[1]) : 1
+      const entry = byModel.get(model) ?? { model, chains: [], names: [] }
+      entry.chains.push(chain)
+      entry.names.push(m ? m[2] : chain)
+      byModel.set(model, entry)
+    }
+    const models = [...byModel.values()].sort((a, b) => a.model - b.model)
+    return { ok: true, data: { models } }
+  },
+})
+
 export const showUnitCell = defineOp({
   name: 'show_unit_cell',
   description: 'For a crystal structure or map: draw its unit cell box (no symmetry mates). Does nothing when it is drawn already.',
@@ -450,5 +492,6 @@ export const MOL_OPS = [
   createSymmetryCopy,
   getSymmetryMates,
   moveAtoms,
+  getModels,
   saveSelection,
 ]

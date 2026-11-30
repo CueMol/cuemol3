@@ -135,6 +135,7 @@ export const fetchUrl = defineOp({
     selection: optional(selection('Draw only this selection. Null draws everything.')),
     gzip: optional(boolean('The download is gzip-compressed (a .gz file). Null or false reads it as it is.')),
     ...FETCH_RENDERER_PARAMS,
+    loadModel: STRUCTURE_OPTIONS.loadModel,
   },
   mutates: true,
   describe: (a) => `Fetch ${a.name} from ${a.url}`,
@@ -142,7 +143,11 @@ export const fetchUrl = defineOp({
   group: 'files',
   async run(ctx, args, oc) {
     if (!/^https?:\/\//i.test(args.url.trim())) return { ok: false, error: `"${args.url}" is not an http or https URL.` }
-    return fetchInto(ctx, oc, args.url.trim(), args.reader, args.name.trim(), args, undefined, { gzip: args.gzip === true })
+    const { loadModel } = args
+    return fetchInto(ctx, oc, args.url.trim(), args.reader, args.name.trim(), args, (f) => {
+      if (f.kind === 'pdb' || f.kind === 'mmcif') return { ...f, options: withValues(f.options, { loadModel }) }
+      return f
+    }, { gzip: args.gzip === true })
   },
 })
 

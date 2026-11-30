@@ -14,6 +14,10 @@ import type { PymCommand } from './types'
 import { formatNameList, isDefaulted, resolveObjects, resolveRenderers, setVisible, toBoolean } from './helpers'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { matchNamedSelections, showNamedSelection } from './namedSelections'
+import { setScopedSelection } from './scopedSelections'
+
+/** sceneId -> group name -> member object uids (`group`). */
+const groups = new Map<number, Map<string, number[]>>()
 
 /** Build `enable` and `disable` from the one thing that differs. */
 function visibilityCommand(name: string, visible: boolean): PymCommand {
@@ -45,7 +49,10 @@ function visibilityCommand(name: string, visible: boolean): PymCommand {
         if (missing.length > 0) cc.warn(`${name}: nothing named ${missing.map((m) => `"${m}"`).join(', ')}`)
         return { ok: true }
       }
-      const hits = resolveObjects(ctx, cc.sceneId, args.name)
+      const members = groups.get(cc.sceneId)?.get(args.name.trim())
+      const hits = members
+        ? resolveObjects(ctx, cc.sceneId, 'all').filter((o) => members.includes(o.uid))
+        : resolveObjects(ctx, cc.sceneId, args.name)
       if (hits.length === 0) {
         // A renderer by name (an isomesh, a distance), as delete takes it,
         // then a named selection, whose atoms PyMOL shows or hides.
@@ -125,18 +132,41 @@ const getNames: PymCommand = {
 }
 
 /**
- * `group name, members`: PyMOL's tidy grouping of objects in its panel.
- * CueMol groups renderers inside one object, not objects, so the objects
- * stay as they are; the line is accepted so the script goes on.
+ * `group name, members`: PyMOL's grouping of objects, which scripts then name
+ * as one (`group 1k4c, 1k4c_*` and `zoom 1k4c`). CueMol does not group
+ * objects, so the objects stay as they are in the scene tree, and the name
+ * is kept by the console: in a selection it is every atom of the members (a
+ * scoped selection, `scopedSelections.ts`), and `enable` / `disable` show
+ * and hide the members. The members are the objects at the time of the
+ * `group`. Other actions (`open`, `close`, `ungroup`, ...) are skipped.
  */
 const group: PymCommand = {
   name: 'group',
   params: [{ name: 'name' }, { name: 'members', default: '' }, { name: 'action', default: 'auto' }, { name: 'quiet', default: '1' }],
   mode: 'strict',
   mutates: false,
-  summary: 'Accepted for scripts; CueMol does not group objects.',
-  run(_ctx, args, cc) {
-    cc.warn(`group: CueMol does not group objects; "${args.name.trim()}" was not made, the objects are left as they are`)
+  summary: 'Name a set of objects as one, for selections and enable / disable.',
+  run(ctx, args, cc) {
+    const name = args.name.trim()
+    const action = args.action.trim()
+    if (action !== 'auto' && action !== 'add') {
+      cc.warn(`group: ${action} is skipped (not supported)`)
+      return { ok: true }
+    }
+    const words = args.members.trim().split(/\s+/).filter((w) => w !== '')
+    const found = words.flatMap((w) => resolveObjects(ctx, cc.sceneId, w)).filter((o) => o.name !== name)
+    let table = groups.get(cc.sceneId)
+    if (!table) {
+      table = new Map()
+      groups.set(cc.sceneId, table)
+    }
+    const uids = [...new Set([...(action === 'add' ? table.get(name) ?? [] : []), ...found.map((o) => o.uid)])]
+    if (uids.length === 0) {
+      cc.warn(`group: no object matches "${args.members.trim()}"; "${name}" was not made`)
+      return { ok: true }
+    }
+    table.set(name, uids)
+    setScopedSelection(cc.sceneId, name, new Map(uids.map((uid) => [uid, '*'])))
     return { ok: true }
   },
 }
