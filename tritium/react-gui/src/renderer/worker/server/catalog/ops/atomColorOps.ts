@@ -33,6 +33,7 @@ interface PerAtomColoringObj {
   copyFrom(mol: MolCoord, src: PerAtomColoringObj): void
   paint(mol: MolCoord, sel: unknown, col: unknown): void
   paintBy(mol: MolCoord, sel: unknown, what: string, min: number, max: number, colors: string, perChain: boolean): void
+  getColorCode(mol: MolCoord, sel: unknown): number
 }
 
 /**
@@ -131,4 +132,25 @@ const setAtomColorsBy = defineOp({
   },
 })
 
-export const ATOM_COLOR_OPS = [setAtomColors, setAtomColorsBy]
+const getAtomColor = defineOp({
+  name: 'get_atom_color',
+  description: "The colour the molecule's own colouring gives the first atom a selection matches (#RRGGBB), or null when it matches none.",
+  params: {
+    objId: objectId('The molecule.', 'MolCoord'),
+    selection: selection('Which atom: the first one matched.'),
+  },
+  mutates: false,
+  describe: (a, n) => `Read the colour of ${a.selection} in ${n('objId')}`,
+  expose: { tool: false, console: false },
+  group: 'coloring',
+  run(ctx, args, oc): OpOutcome {
+    const t = target(ctx, oc, args.objId, args.selection)
+    if (!t.ok) return t
+    // A table made from the current colouring when the molecule has none yet (not set on it).
+    const code = newAtomTable(ctx, t.mol).getColorCode(t.mol, t.sel)
+    const color = code < 0 ? null : `#${code.toString(16).padStart(6, '0').toUpperCase()}`
+    return { ok: true, data: { color } }
+  },
+})
+
+export const ATOM_COLOR_OPS = [setAtomColors, setAtomColorsBy, getAtomColor]

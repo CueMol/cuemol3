@@ -134,7 +134,8 @@ interface Companion {
  * acid, each drawing what the other already does.
  */
 const COMPANIONS: Readonly<Record<string, readonly Companion[]>> = {
-  cartoon: [{ rep: 'nucl', scope: 'nucleic' }],
+  // The nucleic acid: its backbone tube (`tube`) and the rungs of the ladder (`nucl`).
+  cartoon: [{ rep: 'nucltube', scope: 'nucleic' }, { rep: 'nucl', scope: 'nucleic' }],
 }
 
 /**
@@ -146,6 +147,7 @@ const PRESET_MEMBER_REPS: Readonly<Record<string, string>> = {
   ballstick: 'sticks',
   cpk: 'spheres',
   simple: 'lines',
+  tube: 'nucltube',
 }
 
 /** The console's renderer of this type on this object, if it made one. */

@@ -295,6 +295,17 @@ void PerAtomColoring::setAtomCode(const MolCoordPtr &pMol, int aid, qlib::quint3
   setCode(aid, argb | 0xFF000000U);
 }
 
+int PerAtomColoring::getColorCode(const MolCoordPtr &pMol, const SelectionPtr &pSel)
+{
+  ensureResolved(pMol);
+  AtomIterator iter(pMol, pSel);
+  for (iter.first(); iter.hasMore(); iter.next()) {
+    ColorPtr pCol;
+    if (getAtomColor(iter.get(), pCol) && !pCol.isnull()) return int(pCol->getCode() & 0xFFFFFFU);
+  }
+  return -1;
+}
+
 int PerAtomColoring::getEntryCount(const MolCoordPtr &pMol)
 {
   ensureResolved(pMol);

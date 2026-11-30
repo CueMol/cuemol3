@@ -21,7 +21,7 @@ renderer は object x 表現ごとに 1 つで、名前は `pym:<rep>`。PSE で
 |---|---|---|
 | sticks | `ballstick` + `StickBallStick` (`pym:sticks`) | 球と円柱が同じ半径なので円柱の断面が出ない (PyMOL の stick) |
 | spheres / nb_spheres | `cpk` (`pym:spheres`) | nb_spheres は結合の無い原子だけ |
-| cartoon | `ribbon` (`pym:cartoon`) と `nucl` (`pym:nucl`) | CueMol の ribbon は核酸を描かないので核酸は `nucl`。style `DefaultNucl,PymNucl` (`cuemol3_style.xml`: 丸い筒 `section.tuber=1` と塩基対ごとの細い棒 `base_size` / `base_thick` 0.25) で PyMOL の梯子に寄せる。色は PyMOL と違い棒も 1 色 |
+| cartoon | `ribbon` (`pym:cartoon`)、核酸は `tube` (`pym:nucltube`) と `nucl` (`pym:nucl`) | CueMol の ribbon は核酸を描かない。PyMOL の核酸の cartoon (P を通る筒と、塩基対ごとの梯子の横木) を 2 つで描く: 筒は `tube` (style `PymNuclTube`: pivot P、丸い断面)、横木は筒を描かない `nucl` (`DefaultNucl,PymNucl`: `show_tube=false`、細い棒 `base_size` / `base_thick` 0.25)。`nucl` は横木を pivot (P) の色で塗るので、`pym:nucl` の paint だけ `elem P -> 塩基の炭素の色` を前に足す (筒は P の色、横木は炭素の色で、PyMOL の既定と同じ)。炭素の色は作るときに読む (`PerAtomColoring::getColorCode`、op `get_atom_color`) ので、後で塩基を塗り直しても横木は変わらない。横木は 1 本 1 色 (PyMOL は原子の色のグラデーション) |
 | ribbon | `tracestick` (`pym:ribbon`) | CA を直線でつなぐ trace |
 | lines / nonbonded | `simple` (`pym:lines`) | lines は結合のある原子、nonbonded は結合の無い原子 |
 | surface | `dsurface` (`pym:surface`) | 下記 |
@@ -48,7 +48,7 @@ PyMOL の色は原子のもので、どの表現も同じ色を描く。CueMol �
 - 色番号: PyMOL の色表 (`PSE_colors`)、`0x40RRGGBB` の直接色、PSE の `"colors"` リスト (`set_color` の色)。
   負の番号 (ramp など) は白。
 - 表現ごとの色設定 (`cartoon_color`、`stick_color`、`sphere_color`、`surface_color`、`line_color`) は、その
-  renderer の paint の先頭に `* -> 色` を入れる (`cartoon_color` は `nucl` にも)。`-1` (default) は入れない。
+  renderer の paint の先頭に `* -> 色` を入れる (`cartoon_color` は `nucltube` と `nucl` にも)。`-1` (default) は入れない。
 
 ## 設定
 
@@ -59,7 +59,7 @@ PyMOL の設定は全体の値と object ごとの値を持ち、表現を描く
 | PyMOL | CueMol |
 |---|---|
 | `stick_radius` | `pym:sticks` の `bondw` と `sphr` |
-| `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
+| `stick_transparency` / `sphere_transparency` / `cartoon_transparency` / `transparency` | `pym:sticks` / `pym:spheres` / `pym:cartoon` (と `pym:nucltube`、`pym:nucl`) / `pym:surface` の `alpha` (= 1 - transparency) |
 | `line_width` | `pym:lines` の `width` |
 | `solvent_radius` | `pym:surface` の `proberad` |
 | `bg_rgb` | scene の背景色 (PSE に無ければ PyMOL の既定の黒) |

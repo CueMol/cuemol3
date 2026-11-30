@@ -109,6 +109,10 @@ namespace importers {
     /// Number of atoms with an entry (for tests and the console's checks)
     int getEntryCount(const MolCoordPtr &pMol);
 
+    /// RGB code (0xRRGGBB) of the first atom pSel selects, as this coloring
+    /// gives it (element colour without an entry); -1 when none is selected
+    int getColorCode(const MolCoordPtr &pMol, const SelectionPtr &pSel);
+
     //////////
     // Serialization
 

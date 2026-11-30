@@ -17,17 +17,22 @@
        (console / MCP / agent). -->
   <style id="DefaultPymRendPreset" type="MolCoord-rendpreset" desc="PyMOL-like preset">
     <renderer type="ribbon" sel="protein" style="DefaultRibbon,DefaultHSCPaint"/>
+    <renderer type="tube" sel="nucleic" style="PymNuclTube"/>
     <renderer type="nucl" sel="nucleic" style="DefaultNucl,PymNucl"/>
     <renderer type="ballstick" sel="ligand&amp;(byres (ligand&amp;elem C))" style="StickBallStick,DefaultCPKColoring"/>
     <renderer type="cpk" sel="ligand&amp;!(byres (ligand&amp;elem C))" style="DefaultCPK,DefaultCPKColoring"/>
     <renderer type="simple" sel="water" style="DefaultSimple,DefaultCPKColoring"/>
   </style>
 
-  <!-- PyMOL's nucleic-acid cartoon: a round backbone tube and one thin rod
-       per base pair (its ladder), over DefaultNucl. -->
-  <style id="PymNucl" type="renderer" base_size="0.25" base_thick="0.25">
-    <section tuber="1"/>
+  <!-- PyMOL's nucleic-acid cartoon: a round tube along the phosphates
+       (PymNuclTube, a tube renderer) and one thin rod per base pair, its
+       ladder (PymNucl over DefaultNucl, a nucl renderer drawing no tube). -->
+  <style id="PymNuclTube" type="renderer"
+    pivotatom="P" axialdetail="8" defaultcolor="$molcol">
+    <coloring type="SolidColoring"/>
+    <section width="0.5" tuber="1"/>
   </style>
+  <style id="PymNucl" type="renderer" show_tube="false" base_size="0.25" base_thick="0.25"/>
 
   <!-- Palette themes for the default painting of a loaded molecule, as
        <theme>_<n> named colors. The n-th molecule loaded into a scene takes
