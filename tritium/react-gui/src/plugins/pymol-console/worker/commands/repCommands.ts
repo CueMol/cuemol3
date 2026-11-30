@@ -36,10 +36,6 @@ import { removeConsoleLabels, setConsoleLabelsVisible } from './labelCommands'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
 import { toCueMolColor } from './pymolColors'
 import { applyRememberedSettings } from './repSettings'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { getObjectColoringClassName } from '@renderer/worker/server/services/coloring/colorTargets'
-import { PER_ATOM_COLORING } from '@renderer/worker/server/catalog/ops/atomColorOps'
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord'
 import { applySceneLook } from './sceneSettings'
 
 
@@ -679,13 +675,11 @@ export async function paintSelection(
 
 /**
  * Give the molecule its per-atom colour table (`set_atom_colors` with no
- * colour), made from its current colouring, unless it has one: a molecule
- * the console did not load (GUI, another console) gets it here.
+ * colour, which leaves a table already there alone), made from its current
+ * colouring: a molecule the console did not load (GUI, another console)
+ * gets it here.
  */
 export async function ensureAtomColours(ctx: WorkerContext, cc: CmdContext, molId: number): Promise<void> {
-  const scene = getSceneOrNull(ctx, cc.sceneId)
-  const mol = scene?.getObject(molId) as unknown as MolCoord | null
-  if (!mol || getObjectColoringClassName(mol) === PER_ATOM_COLORING) return
   await runOp(ctx, cc, 'set_atom_colors', { objId: molId, selection: '', color: null })
 }
 

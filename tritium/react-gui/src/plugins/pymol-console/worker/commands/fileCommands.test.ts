@@ -70,8 +70,6 @@ vi.mock('@renderer/worker/server/services/scene/listSceneObjects', () => ({
   listSceneObjects: (...a: unknown[]) => services.listSceneObjects(...a),
 }))
 
-vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({ getSceneOrNull: () => ({ getObject: () => ({}) }) }))
-vi.mock('@renderer/worker/server/services/coloring/colorTargets', () => ({ getObjectColoringClassName: () => 'PaintColoring' }))
 import { FILE_COMMANDS, parseFetchCode } from './fileCommands'
 import type { CmdContext } from './types'
 

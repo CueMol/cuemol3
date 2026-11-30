@@ -81,7 +81,7 @@ const setAtomColors = defineOp({
   params: {
     objId: objectId('The molecule.', 'MolCoord'),
     selection: selection('Which atoms. Empty for all.'),
-    color: optional(color('Colour as hex ("#FF0000") or a CueMol colour name; null only makes the table, from the current colouring.')),
+    color: optional(color('Colour as hex ("#FF0000") or a CueMol colour name; null only makes the table (from the current colouring) when the molecule has none.')),
   },
   mutates: true,
   describe: (a, n) => `Colour ${a.selection || 'all'} of ${n('objId')} ${a.color ?? 'per atom'}`,
@@ -90,6 +90,8 @@ const setAtomColors = defineOp({
   run(ctx, args, oc): OpOutcome {
     const t = target(ctx, oc, args.objId, args.selection)
     if (!t.ok) return t
+    // No colour: only make sure the molecule has a table.
+    if (args.color === null && getObjectColoringClassName(t.mol) === PER_ATOM_COLORING) return { ok: true }
     const table = newAtomTable(ctx, t.mol)
     if (args.color !== null) {
       const col = makeColor(ctx, args.color, oc.sceneId)

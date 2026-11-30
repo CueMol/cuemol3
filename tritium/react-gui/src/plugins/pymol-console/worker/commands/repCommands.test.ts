@@ -58,8 +58,6 @@ vi.mock('@renderer/worker/server/services/rend/getNewRendererOptions', () => ({
   collectRendPresetTypes: vi.fn(),
 }))
 
-vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({ getSceneOrNull: () => ({ getObject: () => ({}) }) }))
-vi.mock('@renderer/worker/server/services/coloring/colorTargets', () => ({ getObjectColoringClassName: () => 'PaintColoring' }))
 import { REP_COMMANDS } from './repCommands'
 import type { CmdContext } from './types'
 
