@@ -18,12 +18,12 @@ vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
 vi.mock('@renderer/worker/server/catalog', async (importOriginal) => {
   const real = await importOriginal<typeof import('@renderer/worker/server/catalog')>()
   const op = { name: 'paint', description: 'stub', mutates: true, expose: { tool: 'core' } }
-  // Stands for load_file of a .qsc: MCP-only, outside any transaction.
+  // Stands for load_file of a .qsc: outside any transaction.
   const open = {
     name: 'open',
     description: 'stub',
     mutates: false,
-    expose: { tool: false, console: true, mcp: true },
+    expose: { tool: 'files', console: true },
     outsideTxn: (args: Record<string, unknown>) => String(args.path).endsWith('.qsc'),
   }
   return {

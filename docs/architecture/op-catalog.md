@@ -157,7 +157,7 @@ defineOp({
   toolset は 1 つ 10 本前後に保ち、大きくなるものは一緒に使う単位で分ける (`view` と `camera`、
   `anim` と `anim_edit`、`style` と `style_sets` など)。toolset 側は有効にしたときだけ見えるので、
   dialog 由来の重い操作 (Tools 系・アニメーション編集・形式ごとの load) も toolset に入れて agent に出す。
-  `tool: false, mcp: true` (console と MCP だけ) は、txn の外で走る `save_scene` / `clear_undo` だけ。
+  txn の外で走る `save_scene` / `clear_undo` も toolset に入る (agent の turn は txn を区切って実行する)。
 - console には toolset に関係なく全ての op が出る (`expose.console`)。例外は `capture_view`
   (画像はモデルに見せるもので、console には出す場所が無い)。
 
@@ -174,8 +174,7 @@ defineOp({
 ## 4.1 MCP への公開
 
 - `expose.tool !== false` の op を全て MCP の tool として公開する (toolset の段階なし)。
-  `expose.mcp: true` は agent には出さず MCP にだけ出す: `outsideTxn` の op (`save_scene` /
-  `clear_undo`。agent の turn は全体が 1 txn なので実行できない)。
+  agent に出る op と同じ (agent は toolset を有効にした後で見える)。
   1 call = 1 undo txn (`MCP: <name>`)、`fileAccess: 'any'`。
 - agent の turn・console の submit・MCP の call は `txnBusy()` で排他し、busy なら待たずに断る。
 - 詳細は [local-api-server.md](local-api-server.md)。

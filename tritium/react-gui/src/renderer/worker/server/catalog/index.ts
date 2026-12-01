@@ -37,7 +37,7 @@ import type { ToolsetId } from './toolsets'
 
 export type { AnyOp, Op, OpContext, OpImage, OpOutcome, OpAlias, OpTable } from './op'
 export { defineOp, toolDescription } from './op'
-export { invokeOp, runExclusive, runInTxn, TXN_BUSY_MESSAGE, txnBusy, txnLabel } from './opRuntime'
+export { invokeOp, runExclusive, runInTxn, TXN_BUSY_MESSAGE, TxnSegments, txnBusy, txnLabel } from './opRuntime'
 export { MAX_ARRAY_ITEMS, MAX_OUTPUT_CHARS, serializeToolOutput } from './toolOutput'
 export { paramsSchema, readToolArgs, toolSchema } from './toolSchema'
 export type { StrictObjectSchema } from './toolSchema'
@@ -133,11 +133,11 @@ export function toolsetOps(id: ToolsetId): readonly AnyOp[] {
 
 /**
  * The ops an MCP client is offered: every op a tool caller may use, toolsets
- * included (a client picks from all its servers' tools itself), and the
- * MCP-only ones.
+ * included (a client picks from all its servers' tools itself). The same ops
+ * as the agent's, which offers the toolsets only once switched on.
  */
 export function isMcpOp(op: AnyOp): boolean {
-  return op.expose.tool !== false || op.expose.mcp === true
+  return op.expose.tool !== false
 }
 
 /** The ops `isMcpOp` offers, in catalogue order. */

@@ -10,8 +10,9 @@
  * runs.
  *
  * The transaction rule is shared for the same reason. A caller opens one
- * transaction for a unit the user thinks of as one action (an agent turn, a
- * console submission) and:
+ * transaction for a unit the user thinks of as one action (a console
+ * submission, an MCP call; an agent turn opens a run of them, `TxnSegments`)
+ * and:
  *
  * - commits it when anything changed, even when a later op failed or the run
  *   was stopped. C++ `rollbackTxn` really reverts, so rolling back would undo
@@ -193,6 +194,61 @@ export async function runExclusive<T>(body: () => Promise<T>): Promise<T> {
     return await body()
   } finally {
     openTxns--
+  }
+}
+
+/**
+ * One action's undo transactions, opened when an op needs one and closed at
+ * a break: an agent turn.
+ *
+ * A turn cannot be one transaction from start to end, because some ops must
+ * run outside any (`outsideTxn`: saving a scene, clearing the undo data).
+ * So the caller opens a transaction before each other op unless one is open
+ * (`open`), and closes it before such an op and when the action ends
+ * (`close`). Each one closes by the rule above. The ops that force a break
+ * empty the undo stack anyway, so the user loses no step they could have
+ * undone; between breaks, Cmd+Z still undoes the whole request.
+ *
+ * Holds no busy lock of its own: between two transactions none is open, so
+ * the caller holds `runExclusive` for the whole action.
+ */
+export class TxnSegments {
+  private sceneId: number | null = null
+  private scene: Scene | null = null
+  private changed = false
+
+  constructor(
+    private readonly label: string,
+    private readonly source: ActionSource,
+  ) {}
+
+  /** Open a transaction on `scene` unless one is already open on it. */
+  open(scene: Scene): void {
+    if (this.sceneId === scene.uid) return
+    this.close()
+    scene.startUndoTxn(this.label)
+    txnBegin(scene, this.label, this.source)
+    openTxns++
+    this.scene = scene
+    this.sceneId = scene.uid
+    this.changed = false
+  }
+
+  /** The open transaction changed something, so it is to be committed. */
+  markMutated(): void {
+    this.changed = true
+  }
+
+  /** Close the open transaction, if any: commit if it changed something, else roll back. */
+  close(): void {
+    const scene = this.scene
+    if (scene === null) return
+    this.scene = null
+    this.sceneId = null
+    openTxns--
+    if (this.changed) scene.commitUndoTxn()
+    else scene.rollbackUndoTxn()
+    txnEnd(scene, this.changed)
   }
 }
 

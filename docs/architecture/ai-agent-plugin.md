@@ -32,7 +32,7 @@ renderer                                       Web Worker                       
 |   - agentProgress.subscribe            | <---------------------- |   modelProvider -> OpenAI  |
 |   - useSuppressUndoRedo(running)       |   [plugin-channel.      |     / Anthropic / Google   |
 |   - parseModelSpec(model) -> provider  |    agent.progress, u]   |   -> tools/* = 既存 service |
-|   - agentApiKeys[provider].get() -- IPC|                         |  1 turn = 1 undo txn       |
+|   - agentApiKeys[provider].get() -- IPC|                         |  1 turn = undo txn (区切り) |
 |   - usePluginPrefs('agent')            |                         | plugin.agent.cancelTurn    |
 | agentSessionStore (module singleton)   |                         | plugin.agent.listModels    |
 | AgentModelPicker (pane 最上段)          |                         +----------------------------+
@@ -58,21 +58,31 @@ renderer                                       Web Worker                       
 
 ## 3. 設計判断
 
-### 3.1 1 turn = 1 undo txn、そして「変更したら必ず commit」
+### 3.1 1 turn = 1 undo txn (保存などで区切る)、そして「変更したら必ず commit」
 
 ```
-scene.startUndoTxn(`AI: <指示の先頭 40 字>`)
-try { LLM loop -- mutating tool が成功したら turn.mutated = true }
-finally { turn.mutated ? commitUndoTxn() : rollbackUndoTxn() }
+runExclusive(turn 全体)            -- 他の turn / console / MCP は txnBusy() で断られる
+  tool を呼ぶたびに (runQueued):
+    outsideTxn の tool なら  turn.txn.close()        -- 開いている txn を閉じてから txn の外で実行
+    それ以外なら             turn.txn.open(scene)    -- 開いていなければ `AI: <指示の先頭 40 字>` で開く
+  turn の終わりに turn.txn.close()
+close(): その txn で変更があれば commit、無ければ rollback
 ```
 
-Cmd+Z 一回で「AI に頼んだこと」が丸ごと戻るのが狙い。ツール内部の `undoTxnResult` /
+Cmd+Z 一回で「AI に頼んだこと」が丸ごと戻るのが狙い。txn の外で走らなければならない op
+(`outsideTxn`: `save_scene`、`clear_undo`) を呼んだときだけ、その前で txn を閉じ、次の tool で
+新しい txn を開く (`TxnSegments`、`catalog/opRuntime.ts`)。保存も undo data の消去も undo stack を
+空にするので、区切っても戻せたはずの step は減らない。区切りの間も turn は `runExclusive` を持つ
+ので、MCP call や console の入力が割り込むことは無い。txn は tool ごとに開く (`mutates` で分け
+ない): `mutates: false` でも条件次第で変更する op があり (`load_camera` など)、`replay` op の
+action log への記録も txn が開いているときだけ行われるため。ツール内部の `undoTxnResult` /
 `withUndoTxn` は C++ 側が入れ子を最外側に吸収するのでそのまま使える。
 
 **mutating tool が 1 つでも成功していれば、cancel でも API エラーでも commit する。**
 C++ の `rollbackTxn` は pending の編集を実際に revert するので、途中で止めた turn を
 rollback すると**ユーザーが既に見た変更が巻き戻る**。read-only だけの turn は逆に
-rollback する (空 txn の commit は redo スタックを消すため)。
+rollback する (空 txn の commit は redo スタックを消すため)。区切った txn もそれぞれこの規則で
+閉じる。
 
 **実行中は Undo / Redo を止める** (`useSuppressUndoRedo`)。外側の txn が開いている間に
 undo を走らせると、ユーザーが見ていない中途半端な状態に戻ってしまう。
@@ -333,7 +343,7 @@ sceneId / viewId は `TurnContext` から補うのでモデルには見せない
 agent が書くファイルは**ディレクトリを含まない名前だけ**を受け付け、デスクトップ
 (`os.homedir()/Desktop`) に置く (`catalog/outputFile.ts`)。結果には絶対パスを返し、説明文で
 ユーザーに full path を伝えるよう指示している。console (`fileAccess: 'any'`) は任意のパスに書ける。
-scene の保存 (`save_scene`) は console と MCP だけ (`tool: false, mcp: true`。agent の turn の txn の中では走らせられない)。
+scene の保存 (`save_scene`) は toolset `files`。txn の外で走る (§3.1)。
 
 **toolset `render`**
 
@@ -406,8 +416,8 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 | `anim` (上の表に加えて) | `set_frame` `list_anims` |
 | `anim_edit` | `add_anim` `remove_anim` `move_anim` `set_anim_time` `set_anim_prop` `list_anim_props` `set_anim_generic_prop` `reset_anim_prop` `set_anim_options` |
 
-MCP に出る op のうち agent に出ないのは、txn の外で走る `save_scene` / `clear_undo` だけ
-(agent の turn は全体が 1 undo txn のため)。
+MCP に出る op はすべて agent にも出る (`tools/index.test.ts` が pin)。`save_scene` は `files`、
+`clear_undo` は `scene` に入る。
 
 core は 21 件。OpenAI の推奨 20 本を意図的に 1 本超えている。`tools/index.test.ts` の `MAX_TOOLS`
 が core の 21 を pin しており、新しい op は使用頻度が低ければ toolset に入れる。toolset は 1 つ
