@@ -30,7 +30,6 @@ import type { OpOutcome } from '../op'
 import { callerPath, outputPath } from '../outputFile'
 import { boolean, color, optional, path, string } from '../params'
 
-const EXPOSE = { tool: false, console: true, mcp: true } as const
 const STYLE_SET = 'Name of the style set (the scene\'s own before a global one).'
 
 /** The set `name` names, or why there is none. */
@@ -44,7 +43,7 @@ export const createStyleSetOp = defineOp({
   params: { name: string('Name of the new set; not one the scene has.') },
   mutates: true,
   describe: (a) => `Create style set ${a.name}`,
-  expose: EXPOSE,
+  expose: { tool: 'style_sets', console: true },
   group: 'styles',
   run(ctx, args, oc) {
     return normalizeServiceResult(createStyleSet(ctx, { sceneId: oc.sceneId, name: args.name }), `The style set "${args.name}" could not be created (is the name taken?).`)
@@ -57,7 +56,7 @@ export const deleteStyleSet = defineOp({
   params: { styleSet: string(STYLE_SET) },
   mutates: true,
   describe: (a) => `Delete style set ${a.styleSet}`,
-  expose: EXPOSE,
+  expose: { tool: 'style_sets', console: true },
   group: 'styles',
   run(ctx, args, oc) {
     const set = setNamed(ctx, oc.sceneId, args.styleSet)
@@ -72,7 +71,7 @@ export const setStyleReadonly = defineOp({
   params: { styleSet: string(STYLE_SET), readonly: boolean('True makes it read only.') },
   mutates: true,
   describe: (a) => `Make style set ${a.styleSet} ${a.readonly ? 'read only' : 'writable'}`,
-  expose: EXPOSE,
+  expose: { tool: 'style_sets', console: true },
   group: 'styles',
   run(ctx, args, oc) {
     const set = setNamed(ctx, oc.sceneId, args.styleSet)
@@ -92,7 +91,7 @@ export const loadStyleFile = defineOp({
   params: { path: path('The style file (.xml).') },
   mutates: true,
   describe: (a) => `Load style file ${a.path}`,
-  expose: EXPOSE,
+  expose: { tool: 'style_sets', console: true },
   group: 'styles',
   run(ctx, args, oc) {
     return normalizeServiceResult(loadStyleSetFromFile(ctx, { sceneId: oc.sceneId, path: callerPath(args.path) }), `${args.path} could not be loaded as a style file.`)
@@ -105,7 +104,7 @@ export const saveStyleFile = defineOp({
   params: { styleSet: string(STYLE_SET), path: optional(path('Where to write it (.xml). Null uses its source file.')) },
   mutates: true,
   describe: (a) => `Save style set ${a.styleSet}${a.path === null ? '' : ` to ${a.path}`}`,
-  expose: EXPOSE,
+  expose: { tool: 'style_sets', console: true },
   group: 'styles',
   run(ctx, args, oc): OpOutcome {
     const set = setNamed(ctx, oc.sceneId, args.styleSet)
@@ -131,7 +130,7 @@ export const defineColor = defineOp({
   },
   mutates: true,
   describe: (a) => `Define colour ${a.name} ${a.color}`,
-  expose: EXPOSE,
+  expose: { tool: 'style_sets', console: true },
   group: 'styles',
   run(ctx, args, oc): OpOutcome {
     const scene = getSceneOrNull(ctx, oc.sceneId)
@@ -151,14 +150,14 @@ export const defineColor = defineOp({
 })
 
 /** An op that removes one named entry of a style set. */
-function removeOp(name: string, what: string, remove: typeof removeStyleSetColor) {
+function removeOp(name: string, what: string, toolset: 'style_sets' | 'selection' | 'style', remove: typeof removeStyleSetColor) {
   return defineOp({
     name,
     description: `Remove a ${what} from a style set (the Style Editor).`,
     params: { styleSet: string(STYLE_SET), name: string(`The ${what}'s name.`) },
     mutates: true,
     describe: (a) => `Remove ${what} ${a.name} from ${a.styleSet}`,
-    expose: EXPOSE,
+    expose: { tool: toolset, console: true },
     group: 'styles',
     run(ctx, args, oc) {
       const set = setNamed(ctx, oc.sceneId, args.styleSet)
@@ -171,9 +170,9 @@ function removeOp(name: string, what: string, remove: typeof removeStyleSetColor
   })
 }
 
-export const removeColor = removeOp('remove_color', 'colour', removeStyleSetColor)
-export const removeSelection = removeOp('remove_selection', 'named selection', removeStyleSetSelection)
-export const removeStyle = removeOp('remove_style', 'style', removeStyleSetStyle)
+export const removeColor = removeOp('remove_color', 'colour', 'style_sets', removeStyleSetColor)
+export const removeSelection = removeOp('remove_selection', 'named selection', 'selection', removeStyleSetSelection)
+export const removeStyle = removeOp('remove_style', 'style', 'style', removeStyleSetStyle)
 
 export const STYLE_OPS = [
   createStyleSetOp,

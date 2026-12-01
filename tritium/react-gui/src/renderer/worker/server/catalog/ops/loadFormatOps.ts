@@ -26,7 +26,7 @@ import { LOAD_RENDERER_PARAMS, NULL_RENDERER_DOC, loadObjectFile, readerTarget }
 import { callerPath } from '../outputFile'
 import { boolean, enumOf, integer, optional, path, real, rendererType, selection, string } from '../params'
 
-const EXPOSE = { tool: false, console: true, mcp: true } as const
+const EXPOSE = { tool: 'formats', console: true } as const
 
 /** The arguments every format's load op starts with; `readerName` reads the file. */
 const common = (readerName: string) => ({

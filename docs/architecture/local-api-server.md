@@ -98,10 +98,9 @@ listen していない状態への遷移 (close、終了、port が使用中で 
 
 ### tool と 1 call の扱い (`plugins/mcp/worker/mcp.service.ts`)
 
-- 公開するのは `isMcpOp` (`catalog/index.ts`、一覧は `MCP_OPS`): `expose.tool !== false` の op 全部 (core + 全 toolset) と、`expose.mcp: true` の op
-  (agent には出さない MCP 専用。`save_scene`、Tools 系の `calc_elepot` / `cut_surface` / `morph_*`、
-  アニメーション編集の `list_anims` / `add_anim` など)。MCP client は全 server の tool を一覧して自分で
-  選ぶので、agent の `enable_toolsets` の段階は無い。
+- 公開するのは `isMcpOp` (`catalog/index.ts`、一覧は `MCP_OPS`): `expose.tool !== false` の op 全部 (core + 全 toolset。agent と同じ op) と、`expose.mcp: true` の op
+  (agent には出さない MCP 専用。txn の外で走る `save_scene` / `clear_undo`)。MCP client は全 server の
+  tool を一覧して自分で選ぶので、agent の `enable_toolsets` の段階は無い。
 - 1 call = 1 undo transaction (label `MCP: <tool 名>`)。Cmd+Z 1 回で 1 call が戻る。
   何も変えなかった call は rollback (空 commit で redo を消さないため)。
 - 対象はアクティブなタブの scene / view。タブが無ければ (console と同じく) 新しい scene を作る。

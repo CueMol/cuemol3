@@ -176,7 +176,7 @@ export const measureSelections = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Measure ${a.selections} in ${n('objId')}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'analysis', console: true },
   group: 'analysis',
   run(ctx, args, oc): OpOutcome {
     const sels = args.selections.split(';').map((t) => t.trim()).filter((t) => t !== '')

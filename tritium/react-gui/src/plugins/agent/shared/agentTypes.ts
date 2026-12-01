@@ -24,27 +24,26 @@ export const AGENT_PLUGIN_ID = 'agent'
  * installation that stored a bare id before this plugin had more than one
  * provider keeps working (see `modelSpec.ts`).
  */
-export const DEFAULT_AGENT_MODEL = 'openai:gpt-5.6'
+export const DEFAULT_AGENT_MODEL = 'openai:gpt-6.2-sol'
 
 /**
  * The models worth offering, with what each is for.
  *
- * Suggestions, not a closed set: the Settings row still takes any id typed
- * into it. The catalogue moves faster than this app ships, and the API gives
- * no way to narrow a live list to the models that can actually run a turn --
- * `models.list()` returns ids with no capability metadata, mixed in with the
- * embedding, audio and image models. So naming the known-good ones here is
- * what makes the field answerable, and free text is what keeps it from going
- * stale.
+ * Suggestions, not a closed set: the panel's picker also offers the other
+ * recent chat models on the provider's list (`otherChoices` in
+ * `modelCatalog.ts`), and the Settings row takes any id typed into it. These
+ * only put a label on the known-good ones; a new model shows up in the picker
+ * without a change here.
  */
 export const AGENT_MODEL_SUGGESTIONS = [
-  { value: 'openai:gpt-6-astra', label: 'OpenAI, most capable' },
-  { value: 'openai:gpt-5.6', label: 'OpenAI, flagship' },
-  { value: 'openai:gpt-5.6-terra', label: 'OpenAI, balanced' },
-  { value: 'openai:gpt-5.6-luna', label: 'OpenAI, lowest cost' },
-  { value: 'anthropic:claude-opus-5', label: 'Anthropic, most capable' },
-  { value: 'anthropic:claude-sonnet-5', label: 'Anthropic, balanced' },
-  { value: 'anthropic:claude-haiku-4-5', label: 'Anthropic, lowest cost' },
+  { value: 'openai:gpt-6.2-astra', label: 'OpenAI, most capable' },
+  { value: 'openai:gpt-6.2-sol', label: 'OpenAI, balanced' },
+  { value: 'openai:gpt-6.1-terra', label: 'OpenAI, fast' },
+  { value: 'openai:gpt-6-luna', label: 'OpenAI, lowest cost' },
+  { value: 'anthropic:claude-fable-5-2', label: 'Anthropic, most capable' },
+  { value: 'anthropic:claude-opus-5-5', label: 'Anthropic, flagship' },
+  { value: 'anthropic:claude-sonnet-5-5', label: 'Anthropic, balanced' },
+  { value: 'anthropic:claude-haiku-5-5', label: 'Anthropic, lowest cost' },
   // Google's moving aliases rather than dated ids: the Gemini catalogue
   // renames its previews often enough that a pinned id would go stale first.
   { value: 'google:gemini-pro-latest', label: 'Google, most capable' },
@@ -134,6 +133,16 @@ export type AgentProgressUpdate =
 export const AGENT_PROGRESS_CHANNEL = pluginChannelName(AGENT_PLUGIN_ID, 'progress')
 
 /** One provider's model list, for the panel's model picker. */
+/** One model on a provider's list. */
+export interface ListedModel {
+  /** The bare id a request takes. */
+  id: string
+  /** When it was made (epoch ms), where the list says. */
+  created: number | null
+  /** Whether it can chat, where the list says; null when it does not say. */
+  chat: boolean | null
+}
+
 export interface AgentListModelsArgs {
   provider: Provider
   /** Read at call time and passed straight through, as for a turn. */

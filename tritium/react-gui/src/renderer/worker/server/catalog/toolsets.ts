@@ -14,15 +14,21 @@
 export type ToolsetId =
   | 'analysis'
   | 'files'
+  | 'formats'
   | 'coloring'
   | 'view'
+  | 'camera'
   | 'map'
   | 'molops'
   | 'xtal'
   | 'style'
+  | 'style_sets'
   | 'selection'
+  | 'scene'
+  | 'tools'
   | 'render'
   | 'anim'
+  | 'anim_edit'
   | 'md'
 
 export interface Toolset {
@@ -36,61 +42,103 @@ export const TOOLSETS: readonly Toolset[] = [
   {
     id: 'analysis',
     description:
-      'Measuring and analysing: distances, angles and torsions between named atoms, ' +
-      'close contacts around a selection, and listing the residues of a chain.',
+      'Measuring and analysing: distances, angles and torsions between named atoms or ' +
+      'between selections, close contacts around a selection and the list of them, atom labels, ' +
+      'and listing the residues of a chain.',
   },
   {
     id: 'files',
     description:
-      'Files on this computer: opening a structure file the user named, and saving a PNG ' +
-      'of the view to the desktop. Also downloading from other structure databases: PDBe, ' +
-      'PDBj, PDB-REDO, AlphaFold DB (by UniProt accession) and PubChem. (Downloading from the ' +
-      'RCSB PDB is always available.)',
+      'Files on this computer: opening a structure file the user named, saving a PNG ' +
+      'of the view, a molecule, or the scene in another format (VRML, POV-Ray, ...). Also ' +
+      'downloading from other structure databases: PDBe, PDBj, PDB-REDO, AlphaFold DB (by ' +
+      'UniProt accession) and PubChem, or from any URL. (Downloading from the RCSB PDB is ' +
+      'always available.)',
+  },
+  {
+    id: 'formats',
+    description:
+      'Opening a file with one named reader and its options: PDB, mmCIF, MTZ (map columns), ' +
+      'CCP4 / MRC maps (scaling), MSMS surfaces, PSF and AMBER topologies with coordinates.',
   },
   {
     id: 'coloring',
     description:
-      'More colouring: the named styles set_renderer_coloring accepts, clearing painted ' +
-      'regions, and a painted renderer\'s base colour.',
+      'More colouring: the named styles set_renderer_coloring accepts, a painted renderer\'s ' +
+      'paint entries (list, change, add at a position, reorder, remove, clear), multi-gradient ' +
+      'colours, and a painted renderer\'s base colour.',
   },
   {
     id: 'view',
     description:
-      'Camera: saving and restoring named views, perspective or orthographic projection, ' +
-      'sliding the view, fitting it to one object or renderer, and fitting or orienting it on a ' +
-      "selection without changing the object's selection.",
+      'View: perspective or orthographic projection, sliding the view, fitting it to one ' +
+      "object or renderer, and fitting or orienting it on a selection without changing the object's " +
+      'selection.',
+  },
+  {
+    id: 'camera',
+    description:
+      'Saved cameras (named views): listing, saving, restoring, renaming, reordering and ' +
+      'deleting them, which renderers each one shows, and camera files.',
   },
   {
     id: 'map',
-    description: 'Electron density maps: fetching a PDB entry\'s map, and setting contour level, extent and colour.',
+    description:
+      'Electron density maps: fetching a PDB entry\'s map, setting contour level, extent and ' +
+      'colour, re-centring a map, and a surface made from a map.',
   },
   {
     id: 'molops',
     description:
       'Changing MolCoord objects: superposing one onto another, molecular surfaces, deleting atoms, ' +
-      'renaming chains, merging MolCoord objects, and secondary structure.',
+      'renaming chains, renumbering residues, adding and removing bonds, merging MolCoord objects, ' +
+      'and secondary structure.',
   },
   {
     id: 'xtal',
-    description: 'Crystal structures: symmetry mates and the unit cell.',
+    description:
+      'Crystal structures: symmetry mates, copies of them as molecules, the unit cell, and ' +
+      'setting the cell and space group.',
   },
   {
     id: 'style',
-    description: 'Named renderer styles (preset looks and outlines).',
+    description: 'Named renderer styles (preset looks and outlines), and removing a style from a style set.',
+  },
+  {
+    id: 'style_sets',
+    description:
+      'Style sets (the Style Editor): making, deleting and locking them, loading and saving style ' +
+      'files, and named colours.',
   },
   {
     id: 'selection',
-    description: 'Naming a selection expression for later use.',
+    description: 'Naming a selection expression for later use, and removing a named one.',
+  },
+  {
+    id: 'scene',
+    description:
+      'The scene tree: moving, copying and pasting objects and renderers, renderer groups, and ' +
+      'resetting properties to their defaults.',
+  },
+  {
+    id: 'tools',
+    description:
+      'The Tools menu: electrostatic potential (APBS) and colouring by it, cutting and ' +
+      'recalculating molecular surfaces, and morphing between structures.',
   },
   {
     id: 'render',
     description:
       'High-quality rendering: ray-traced images with global illumination or a hatched ' +
-      'illustration style, saved as PNG (like PyMOL ray).',
+      'illustration style, saved as PNG (like PyMOL ray), and the scene\'s render settings.',
   },
   {
     id: 'anim',
-    description: 'Playing the scene\'s animation.',
+    description: 'Playing the scene\'s animation, and listing its steps.',
+  },
+  {
+    id: 'anim_edit',
+    description: 'Editing the scene\'s animation: adding, removing, reordering and timing its steps, and their properties.',
   },
   {
     id: 'md',

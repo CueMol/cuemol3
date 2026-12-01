@@ -101,8 +101,8 @@ transport が worker を破棄する) なので、**全ての await を try の�
 
 `createModel` が DI の継ぎ目で、テストは `MockLanguageModelV4` を渡して turn 全体を回せる。
 
-**モデル文字列が provider を決める**: Settings の Model は `openai:gpt-5.6` /
-`anthropic:claude-opus-5` / `google:gemini-flash-latest` の `provider:model`。prefix は
+**モデル文字列が provider を決める**: Settings の Model は `openai:gpt-6.2-sol` /
+`anthropic:claude-opus-5-5` / `google:gemini-flash-latest` の `provider:model`。prefix は
 `gemini` ではなく `google` -- `providerOptions` のキーと同じ名前でないと `sanitizeHistory` が効かない。prefix 無しは OpenAI と読む (この plugin が
 1 provider だった頃に保存された値を壊さないため)。provider 用の select を別に作らないのは、
 モデルと provider が食い違う状態を作れてしまうから。
@@ -135,6 +135,17 @@ content、Anthropic の thinking signature、Gemini の thought signature) を `
 part を落とす**。text と tool 呼び出しは残るので、会話は続く。Gemini 3 は tool call に thought
 signature を要求するが、他 provider 由来の tool call には SDK が `skip_thought_signature_validator`
 を自動で入れるので 400 にはならない。
+
+**tool 一覧が変わった後の Anthropic の thinking**: Anthropic は thinking block を、それを作った
+ときの tool 一覧に結び付け、一覧が変わった後でその block を送ると request 全体を拒否する
+("Invalid `signature` in `thinking` block ... The `tools` list differs")。一覧は会話の途中で変わる
+(`enable_toolsets` で次の step から tool が増える、更新で説明が変わる) ので、Anthropic への request
+には `thinking.block_binding.prefix_mismatch_behavior: 'drop_block'` (beta
+`thinking-binding-controls-2026-08-01`) を付け、結び付かない block は API 側で捨てさせる。失うのは
+その step の推論だけで、回答と tool 呼び出しは残る。`providerOptions.anthropic.thinking` で
+指定すると SDK がモデル別の thinking 設定を選ばなくなる (§3.2) ので、`createAnthropic` に渡す
+`fetch` (`dropMismatchedThinking`) で request body の `thinking` に足す。
+
 ### 3.3 ツールは core の op catalog から生成する
 
 tool は agent の中では宣言しない。core の op catalog (`renderer/worker/server/catalog/`、
@@ -322,7 +333,7 @@ sceneId / viewId は `TurnContext` から補うのでモデルには見せない
 agent が書くファイルは**ディレクトリを含まない名前だけ**を受け付け、デスクトップ
 (`os.homedir()/Desktop`) に置く (`catalog/outputFile.ts`)。結果には絶対パスを返し、説明文で
 ユーザーに full path を伝えるよう指示している。console (`fileAccess: 'any'`) は任意のパスに書ける。
-scene の保存 (`save_scene`) は console 専用 (`tool: false`)。
+scene の保存 (`save_scene`) は console と MCP だけ (`tool: false, mcp: true`。agent の turn の txn の中では走らせられない)。
 
 **toolset `render`**
 
@@ -345,7 +356,6 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 
 | tool | mutates | 呼ぶ service |
 |---|---|---|
-| `list_cameras` / `save_camera` / `apply_camera` / `delete_camera` | save / delete のみ yes | `listCameras` / `cameraOps` (名前付きの視点) |
 | `set_projection` | no | `getViewProjection` / `setViewProjection` |
 | `pan_view` | no | `translateView` |
 | `focus_node` | no | `focusOnNode` |
@@ -375,9 +385,33 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 | `list_renderer_styles` / `apply_renderer_style` / `set_renderer_styles` | style | apply と set のみ yes | `rendererStyle` |
 | `animate` | anim | no | `anim/transport` (`play` / `stop` / `goTime`) |
 
+**ほかの toolset の op** (console / MCP と共通の op。中身は [op-catalog.md](op-catalog.md))
+
+| toolset | op |
+|---|---|
+| `analysis` (上の表に加えて) | `measure_selections` `list_interactions` `remove_interaction` `set_atom_label` `set_atom_labels` |
+| `files` (上の表に加えて) | `fetch_url` `export_scene` |
+| `formats` | `load_pdb` `load_mmcif` `load_mtz` `load_ccp4` `load_msms` `load_psf` `load_amber` (reader と option を指定して読む) |
+| `coloring` (上の表に加えて) | `set_coloring_prop` `list_paint` `set_paint` `add_paint_at` `set_multigrad_nodes` `remove_paint` `move_paint` |
+| `camera` | `list_cameras` `save_camera` `apply_camera` `delete_camera` `rename_camera` `move_camera` `set_camera_visibility` `clear_camera_visibility` `load_camera_file` `save_camera_file` `reload_camera` |
+| `map` (上の表に加えて) | `fetch_map_url` `create_surface_from_map` `recenter_map` |
+| `molops` (上の表に加えて) | `renumber_residues` `add_bond` `remove_bond` |
+| `xtal` (上の表に加えて) | `create_symmetry_copy` `show_unit_cell` `set_symmetry` |
+| `style` (上の表に加えて) | `create_preset_renderer` `remove_style` |
+| `style_sets` | `create_style_set` `delete_style_set` `set_style_readonly` `load_style_file` `save_style_file` `define_color` `remove_color` |
+| `selection` (上の表に加えて) | `remove_selection` |
+| `scene` | `move_node` `copy_node` `paste_node` `create_group` `reset_prop` |
+| `tools` | `calc_elepot` `set_elepot_coloring` `cut_surface` `recalc_surface` `list_morph_frames` `add_morph_frame` `remove_morph_frame` `convert_to_morph` |
+| `render` (上の表に加えて) | `set_render_settings` |
+| `anim` (上の表に加えて) | `set_frame` `list_anims` |
+| `anim_edit` | `add_anim` `remove_anim` `move_anim` `set_anim_time` `set_anim_prop` `list_anim_props` `set_anim_generic_prop` `reset_anim_prop` `set_anim_options` |
+
+MCP に出る op のうち agent に出ないのは、txn の外で走る `save_scene` / `clear_undo` だけ
+(agent の turn は全体が 1 undo txn のため)。
+
 core は 21 件。OpenAI の推奨 20 本を意図的に 1 本超えている。`tools/index.test.ts` の `MAX_TOOLS`
-が core の 21 を pin しており、新しい op は使用頻度が低ければ toolset に入れる (toolset 側は本数を
-縛らず、説明で選ばせる)。core に足すときは、使用頻度の低い core を toolset に移して枠を空ける
+が core の 21 を pin しており、新しい op は使用頻度が低ければ toolset に入れる。toolset は 1 つ
+10 本前後に保ち、有効にしたときに見える tool が一度に増えすぎないようにする (説明で選ばせる)。core に足すときは、使用頻度の低い core を toolset に移して枠を空ける
 (何を op にし、どこに置くかは [op-catalog.md](op-catalog.md) §3.1)。
 
 ### 5.1 表示を画像で見せる (`capture_view`)
@@ -465,14 +499,14 @@ Settings > Plugins > AI Agent に 6 行:
 
 | 設定 | kind | 既定 | 保存先 |
 |---|---|---|---|
-| Model | `combo` (3 provider の候補 10 件 + 自由入力、`provider:model`) | `openai:gpt-5.6` | `UiState.pluginPrefs.agent.model` |
+| Model | `combo` (3 provider の候補 11 件 + 自由入力、`provider:model`) | `openai:gpt-6.2-sol` | `UiState.pluginPrefs.agent.model` |
 | Reasoning effort | `select` (`default`/`low`/`medium`/`high`) | `low` | `UiState.pluginPrefs.agent.reasoningEffort` |
 | Pressing Enter | `select` (`start a new line` / `send the message`) | `start a new line` | `UiState.pluginPrefs.agent.enterKey` |
 | OpenAI API key | `secret` | -- | OS キーチェーン (`safeStorage`)、`OPENAI_API_KEY` fallback |
 | Anthropic API key | `secret` | -- | 同上、`ANTHROPIC_API_KEY` fallback |
 | Google AI API key | `secret` | -- | 同上、`GEMINI_API_KEY` fallback (Google AI Studio の表記。SDK 既定の `GOOGLE_GENERATIVE_AI_API_KEY` は読まない) |
 
-モデル id は候補リスト付きの自由入力 (`AGENT_MODEL_SUGGESTIONS`: OpenAI 4 件 + Anthropic 3 件 +
+モデル id は候補リスト付きの自由入力 (`AGENT_MODEL_SUGGESTIONS`: OpenAI 4 件 + Anthropic 4 件 +
 Google 3 件、それぞれ provider と用途を label に添える)。既定は `DEFAULT_AGENT_MODEL` 1 箇所。
 Google は `gemini-pro-latest` / `gemini-flash-latest` / `gemini-flash-lite-latest` の alias を使う
 (preview の改名が頻繁で、日付付き id はすぐ古くなるため)。存在しない id は 404 として panel に
@@ -486,23 +520,41 @@ Google は `gemini-pro-latest` / `gemini-flash-latest` / `gemini-flash-lite-late
 ### 6.1 panel の model picker
 
 panel 最上段の `Model` select (`AgentModelPicker`) は Settings の Model と**同じ pref を読み書き**
-する (source of truth は pref。どちらで変えても揃う)。出すのは「今のキーで使える候補」だけで、
+する (source of truth は pref。どちらで変えても揃う)。出すのは「今のキーで使えるモデル」だけで、
 2 段で絞る (`useAvailableModels`):
 
 1. **キーの無い provider を落とす**。`PluginSecret.status()` (source と末尾 4 文字だけ) で判定し、
    値は読まず通信もしない。
-2. **キーのある provider は model list API に聞き、手書き候補との積を出す**
-   (`plugin.agent.listModels` -> `worker/modelList.ts`、照合は `shared/modelCatalog.ts`)。
-   OpenAI `/v1/models`、Anthropic `/v1/models` (ページ送り)、Gemini `v1beta/models`
-   (`models/` prefix を外す、ページ送り)。一致は id 完全一致か日付付き snapshot
-   (`<id>-YYYYMMDD`) のみ -- prefix 一致だと `claude-opus-5-5` を `claude-opus-5` の証拠と取り違える。
+2. **キーのある provider は model list API に聞く** (`plugin.agent.listModels` ->
+   `worker/modelList.ts`、選び方は `shared/modelCatalog.ts`)。OpenAI `/v1/models`、Anthropic
+   `/v1/models` (ページ送り)、Gemini `v1beta/models` (`models/` prefix を外す、ページ送り)。
+   各モデルの id、作られた日時 (OpenAI `created`、Anthropic `created_at`。Gemini は無し)、chat が
+   できるか (Gemini は `supportedGenerationMethods` に `generateContent` があるか。Anthropic は全部。
+   OpenAI は情報が無い) を返す。
 
-**API の一覧をそのまま出さないのは**、そのキーで「呼べる」ことは分かっても「turn を回せる」
-ことは分からないため。OpenAI の一覧は能力メタデータを持たず、どの provider も embedding・画像・
-音声モデルが混ざる。「turn を回せる」を手書き候補が、「呼べる」を API が保証し、積を取る。
+provider ごとに 2 つの group で出す:
+
+- **候補** (`AGENT_MODEL_SUGGESTIONS`、用途の label 付き) のうち一覧にあるもの (`availableChoices`)。
+  一致は id 完全一致か日付付き snapshot (`<id>-YYYYMMDD` / `<id>-YYYY-MM-DD`) のみ -- prefix
+  一致だと `claude-opus-5-5` を `claude-opus-5` の証拠と取り違える。
+- **「<provider>: other models」**: 一覧にあるほかの chat モデルを新しい順に (`otherChoices`)。
+  新しいモデルが出た日から、コードを変えずに選べるようにするため (候補だけだと、候補を書き換える
+  まで新しいモデルが出なかった)。残すのは chat のモデル系列 (`CHAT_FAMILY_RE`: OpenAI は `gpt-` /
+  `o<数字>`、Anthropic は `claude-`、Google は `gemini-`) で、一覧が chat できないと言わないもの。
+  一覧には別の種類が混ざり、OpenAI の一覧は種類を言わず、Gemini の一覧は画像・音楽・世界モデル
+  (`nano-banana`・`lyria`・`genie`) まで `generateContent` 可としているため、除外の名前を並べるの
+  ではなく系列で残す (新しい種類が新しい名前で紛れ込まない)。そのうえで除くもの: 系列の中の別の
+  種類 (`NOT_CHAT_RE`: embedding・TTS・画像・音声・realtime・`nano-banana`・`omni` など)、候補と
+  その snapshot、ほかの一覧 id の snapshot、作られて 1 年を超えたもの (`OTHER_MODEL_MAX_AGE_MS`)。
+  Gemini の一覧には日時が無いので、1 年の代わりに版で絞る: 一覧にある最新の major 版とその 1 つ前
+  だけを残す。日時の無いものは日時のあるものの後に id の降順で並べる。それでも chat のできない
+  モデルを選ぶと、turn がエラーになって panel に出る。
+
+候補は「どれを選べばよいか」の目安 (label) を付けるためのもので、古くなっても新しいモデルは
+other models に出る。
 
 - 一覧の取得に失敗したら (オフライン等) その provider の候補を**全部出す** (キーはあるので、
-  隠すほうが悪い推測)。失敗は cache せず次の refresh で再試行。
+  隠すほうが悪い推測)。other models は出ない。失敗は cache せず次の refresh で再試行。
 - 取得結果はキーの fingerprint (source + 末尾 4 文字) ごとに session 中 cache する。pane は
   activity 切替で unmount されるが、再 mount では status IPC だけで済む。
 - Settings でキーを保存・削除すると `onPluginSecretChanged` で取り直す。

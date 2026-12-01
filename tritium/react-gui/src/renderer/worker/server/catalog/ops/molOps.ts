@@ -295,7 +295,7 @@ export const createSymmetryCopy = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Copy ${n('objId')} as ${a.name}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'xtal', console: true },
   group: 'molecule',
   run(ctx, args, oc) {
     const matrix = matrixOf(ctx, args.matrix)
@@ -438,7 +438,7 @@ export const showUnitCell = defineOp({
   params: { objId: objectId('Uid of the object (it must carry crystal information).') },
   mutates: true,
   describe: (_a, n) => `Show the unit cell of ${n('objId')}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'xtal', console: true },
   group: 'molecule',
   run(ctx, args, oc) {
     return normalizeServiceResult(showUnitCellRenderer(ctx, { sceneId: oc.sceneId, objId: args.objId }), 'The unit cell could not be drawn.')

@@ -160,7 +160,7 @@ export const moveNode = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Move ${n('nodeId')} ${moveText(a)}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'scene', console: true },
   group: 'nodes',
   run(ctx, args, oc) {
     const res = moveNodeTo(ctx, { sceneId: oc.sceneId, nodeId: args.nodeId, nodeType: args.nodeType, dest: args })
@@ -184,7 +184,7 @@ export const pasteNodeOp = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Paste ${a.kind}${a.target === null ? '' : ` into ${n('target')}`}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'scene', console: true },
   group: 'nodes',
   format: () => [],
   run(ctx, args, oc) {
@@ -221,7 +221,7 @@ export const copyNodeOp = defineOp({
   },
   mutates: false,
   describe: (_a, n) => `Copy ${n('nodeId')}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'scene', console: true },
   group: 'nodes',
   run(ctx, args, oc) {
     const res = copyNode(ctx, { sceneId: oc.sceneId, nodeId: args.nodeId, nodeType: args.nodeType })
