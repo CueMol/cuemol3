@@ -138,7 +138,7 @@ export const setRenderSettings = defineOp({
   params: { settings: string('The settings, e.g. "width=1600; height=1200".') },
   mutates: true,
   describe: (a) => `Set render settings ${a.settings}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'render', console: true },
   group: 'files',
   run(ctx, args, oc) {
     const values = parseRenderSettings(args.settings)

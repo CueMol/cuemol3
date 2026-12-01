@@ -43,7 +43,7 @@ export const calcElepot = defineOp({
   },
   mutates: true,
   describe: (_a, n) => `Calculate electrostatic potential of ${n('objId')}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'tools', console: true },
   group: 'surfaces',
   async run(ctx, args, oc) {
     const defaults = apbsDefaults()

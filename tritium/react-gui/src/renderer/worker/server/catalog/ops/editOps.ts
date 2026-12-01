@@ -6,8 +6,9 @@
  * symmetry and electrostatic surface colouring.
  *
  * Each runs the service its dialog, context menu or panel commits through,
- * so a command leaves the same undo steps as the GUI. Console and MCP only
- * (`tool: false, mcp: true`): the agent's short tool list leaves them out.
+ * so a command leaves the same undo steps as the GUI. The agent gets them
+ * through its toolsets; `clear_undo` is console and MCP only, since it cannot
+ * run inside an agent turn's transaction.
  * Lists are numbered from 1, as the console's other lists are.
  */
 
@@ -48,7 +49,8 @@ import type { AtomSpec } from '../params'
 import { outputPath } from '../outputFile'
 import { atomList } from '../cmlFormat'
 
-const EXPOSE = { tool: false, console: true, mcp: true } as const
+// Clearing the undo data cannot run inside an agent turn's transaction.
+const OUTSIDE_TXN_EXPOSE = { tool: false, console: true, mcp: true } as const
 
 // --- Properties and undo ---
 
@@ -63,7 +65,7 @@ export const resetProp = defineOp({
   coalesce: 'last',
   coalesceKey: ['path'],
   describe: (a) => `Reset ${a.path}`,
-  expose: EXPOSE,
+  expose: { tool: 'scene', console: true },
   group: 'properties',
   format: () => [],
   run(ctx, args, oc) {
@@ -93,7 +95,7 @@ export const clearUndo = defineOp({
   description: 'Forget the scene\'s undo and redo history (Edit > Clear undo data). Cannot be undone.',
   params: {},
   mutates: false,
-  expose: EXPOSE,
+  expose: OUTSIDE_TXN_EXPOSE,
   group: 'edit',
   // It empties the undo stack, which cannot happen inside a transaction.
   outsideTxn: () => true,
@@ -120,7 +122,7 @@ export const changeResid = defineOp({
   },
   mutates: true,
   describe: (a, n) => (a.mode === 'shift' ? `Shift residue numbers of ${n('objId')} by ${a.value}` : `Number residues of ${n('objId')} from ${a.value}`),
-  expose: EXPOSE,
+  expose: { tool: 'molops', console: true },
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
@@ -173,7 +175,7 @@ export const setAtomLabelOp = defineOp({
   },
   mutates: true,
   describe: (a, n) => `${a.on ? 'Label' : 'Unlabel'} ${atomList(a.atoms, ' ')} in ${n('objId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'analysis', console: true },
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
@@ -203,7 +205,7 @@ export const setAtomLabelsOp = defineOp({
   },
   mutates: true,
   describe: (a, n) => `${a.format === null ? 'Unlabel' : 'Label'} ${a.selection} in ${n('objId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'analysis', console: true },
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
@@ -220,7 +222,7 @@ export const addBond = defineOp({
   params: { objId: objectId('Uid of the MolCoord object.', 'MolCoord'), atoms: atoms(BOND_ATOMS) },
   mutates: true,
   describe: (a, n) => `Add bond ${atomList(a.atoms, ' - ')} in ${n('objId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'molops', console: true },
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
@@ -242,7 +244,7 @@ export const removeBond = defineOp({
   params: { objId: objectId('Uid of the MolCoord object.', 'MolCoord'), atoms: atoms(BOND_ATOMS) },
   mutates: true,
   describe: (a, n) => `Remove bond ${atomList(a.atoms, ' - ')} in ${n('objId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'molops', console: true },
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
@@ -273,7 +275,7 @@ export const setSymmetry = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Set symmetry of ${n('objId')}${a.spaceGroup !== null ? `: space group ${a.spaceGroup}` : ''}`,
-  expose: EXPOSE,
+  expose: { tool: 'xtal', console: true },
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
@@ -299,7 +301,7 @@ export const createGroup = defineOp({
   },
   mutates: true,
   describe: (a, n) => `New group${a.name !== null ? ` ${a.name}` : ''} in ${n('objId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'scene', console: true },
   group: 'renderers',
   run(ctx, args, oc) {
     const res = createRendererGroup(ctx, { sceneId: oc.sceneId, objId: args.objId, name: args.name ?? undefined })
@@ -314,7 +316,7 @@ export const genSurfaceObj = defineOp({
   params: { rendId: rendererId('Uid of the isosurf renderer.') },
   mutates: true,
   describe: (_a, n) => `Make a surface object from ${n('rendId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'map', console: true },
   group: 'maps',
   run(ctx, args, oc) {
     const res = generateRendererSurfObj(ctx, { sceneId: oc.sceneId, rendId: args.rendId })
@@ -333,7 +335,7 @@ export const regenSurface = defineOp({
   },
   mutates: true,
   describe: (_a, n) => `Recompute surface ${n('surfId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'tools', console: true },
   group: 'surfaces',
   format: () => [],
   run(ctx, args, oc) {
@@ -360,7 +362,7 @@ export const listInteractions = defineOp({
   description: 'List the distances, angles and torsions an interaction renderer draws, numbered from 1.',
   params: { rendId: rendererId('Uid of the interaction renderer.') },
   mutates: false,
-  expose: EXPOSE,
+  expose: { tool: 'analysis', console: true },
   group: 'analysis',
   format: (data) => (data as { entries: { number: number; mode: string; atoms: string[] }[] }).entries.map((e) => `${e.number}  ${e.mode}  ${e.atoms.join('  ')}`),
   run(ctx, args, oc) {
@@ -379,7 +381,7 @@ export const removeInteraction = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Remove interaction ${a.number} from ${n('rendId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'analysis', console: true },
   group: 'analysis',
   format: () => [],
   run(ctx, args, oc) {
@@ -420,7 +422,7 @@ export const listPaint = defineOp({
   description: 'List the paint entries (selection and colour) of a renderer or an object, numbered from 1. An atom takes the colour of the first entry that matches it.',
   params: coloringTarget('whose paint to list'),
   mutates: false,
-  expose: EXPOSE,
+  expose: { tool: 'coloring', console: true },
   group: 'coloring',
   format: (data) => (data as { entries: { number: number; selStr: string; colorValue: string }[] }).entries.map((e) => `${e.number}  ${e.colorValue}  ${e.selStr}`),
   run(ctx, args, oc) {
@@ -451,7 +453,7 @@ export const updatePaint = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Change paint entry ${a.number} of ${n('nodeId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'coloring', console: true },
   group: 'coloring',
   format: () => [],
   run(ctx, args, oc) {
@@ -482,7 +484,7 @@ export const addPaintAt = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Insert paint ${a.selection} ${a.color} in ${n('nodeId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'coloring', console: true },
   group: 'coloring',
   format: () => [],
   run(ctx, args, oc) {
@@ -516,7 +518,7 @@ export const setMultiGradNodesOp = defineOp({
   },
   mutates: true,
   describe: (_a, n) => `Set the gradient of ${n('rendId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'coloring', console: true },
   group: 'coloring',
   format: () => [],
   run(ctx, args, oc) {
@@ -536,7 +538,7 @@ export const removePaint = defineOp({
   params: { ...coloringTarget('the entry belongs to'), number: integer(PAINT_NUMBER) },
   mutates: true,
   describe: (a, n) => `Remove paint entry ${a.number} of ${n('nodeId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'coloring', console: true },
   group: 'coloring',
   format: () => [],
   run(ctx, args, oc) {
@@ -560,7 +562,7 @@ export const movePaint = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Move paint entry ${a.number} ${moveText(a)} on ${n('nodeId')}`,
-  expose: EXPOSE,
+  expose: { tool: 'coloring', console: true },
   group: 'coloring',
   format: () => [],
   run(ctx, args, oc) {
@@ -589,7 +591,7 @@ export const colorByElepot = defineOp({
   },
   mutates: true,
   describe: (_a, n) => `Colour ${n('rendId')} by potential`,
-  expose: EXPOSE,
+  expose: { tool: 'tools', console: true },
   group: 'coloring',
   format: () => [],
   run(ctx, args, oc) {
@@ -617,7 +619,7 @@ export const recenterMap = defineOp({
   description: 'Redraw a density map\'s contour around the centre of the view (Re-centre in the map pane).',
   params: { rendId: rendererId('Uid of the map renderer.') },
   mutates: true,
-  expose: EXPOSE,
+  expose: { tool: 'map', console: true },
   group: 'maps',
   format: () => [],
   run(ctx, args, oc) {
@@ -651,7 +653,7 @@ export const exportSceneOp = defineOp({
     selection: optional(boolean('png: draw the selection highlight. Null is true, as the view shows it.')),
   },
   mutates: false,
-  expose: EXPOSE,
+  expose: { tool: 'files', console: true },
   group: 'files',
   run(ctx, args, oc): OpOutcome {
     const ext = args.path.trim().toLowerCase().match(/\.(png|pov|stl|mqo)$/)?.[1] as keyof typeof EXPORT_EXT | undefined

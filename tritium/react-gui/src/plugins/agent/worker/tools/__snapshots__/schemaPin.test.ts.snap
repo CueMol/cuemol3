@@ -3,10 +3,34 @@
 exports[`the tool list sent to the model > is unchanged 1`] = `
 [
   {
+    "description": "Add an element to the animation: spin (rotate the view), rock (swing the view: rock, nutate or wobble, set by pattern), camera (move to a camera), show / hide (a renderer), slidein / slideout, mol (morphing), wait (does nothing for a time). It follows the element before it; set what it acts on with set_anim_prop.",
+    "mutates": true,
+    "name": "add_anim",
+    "parameters": "{"type":"object","properties":{"type":{"type":"string","enum":["spin","rock","camera","show","hide","slidein","slideout","mol","wait"],"description":"What kind of element."},"name":{"type":["string","null"],"description":"Its name. Null picks one."},"before":{"type":["string","null"],"description":"Insert before this element. Null appends. The element: its number in list_anims (from 1), #uid, or its name."}},"required":["type","name","before"],"additionalProperties":false}",
+  },
+  {
+    "description": "Add a bond between two atoms of a MolCoord object (the Add bond tool).",
+    "mutates": true,
+    "name": "add_bond",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"atoms":{"type":"array","description":"The two atoms, chain.resid.atom each, e.g. A.20.SG A.45.SG.","items":{"type":"object","description":"One atom, named the way the PDB file names it.","properties":{"chain":{"type":"string","description":"Chain name, for example A."},"resid":{"type":"string","description":"Residue index as a string, because it may carry an insertion code (for example \\"20\\" or \\"20A\\")."},"atomName":{"type":"string","description":"Atom name, for example CA."}},"required":["chain","resid","atomName"],"additionalProperties":false}}},"required":["objId","atoms"],"additionalProperties":false}",
+  },
+  {
+    "description": "Add a frame (another conformation of the same object) to a morphing animation, from a PDB file or from another MolCoord object in the scene. A plain MolCoord object is first turned into a morphing one, which gives it a new uid (returned). Play it with a Mol morphing element in the Animation panel.",
+    "mutates": true,
+    "name": "add_morph_frame",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object to morph."},"file":{"type":["string","null"],"description":"PDB file (.pdb, .ent, optionally .gz) to add. Null uses fromObjId."},"fromObjId":{"type":["integer","null"],"description":"Uid of a MolCoord object whose coordinates to add. Null uses file."},"before":{"type":["integer","null"],"description":"Insert before this frame, by its number in list_morph_frames (from 1). Null appends."}},"required":["objId","file","fromObjId","before"],"additionalProperties":false}",
+  },
+  {
     "description": "Colour part of what one renderer (or every renderer of an object that follows its colouring) draws, leaving the rest as it is. Use this for "make chain A red" or "colour the ligand yellow" -- set_renderer_coloring replaces the whole renderer's colouring instead. Painting the same renderer again adds another colour on top, so several regions can be coloured one call at a time.",
     "mutates": true,
     "name": "add_paint",
     "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object to paint."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."},"selection":{"type":"string","description":"Which atoms to colour. Check it with count_selection first."},"color":{"type":"string","description":"Colour as hex (\\"#FF0000\\"), a CueMol colour name (\\"red\\"), or hsb(h,s,b). Hex is the safest."}},"required":["nodeId","nodeType","selection","color"],"additionalProperties":false}",
+  },
+  {
+    "description": "Insert one paint entry at a position (the paint deck's Add and Paste). Unlike add_paint, it leaves the object's current selection as it is.",
+    "mutates": true,
+    "name": "add_paint_at",
+    "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object to paint."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."},"selection":{"type":"string","description":"Which atoms the entry colours."},"color":{"type":"string","description":"Colour of the entry."},"at":{"type":["integer","null"],"description":"Insert before this entry of list_paint (from 1). Null appends at the end."}},"required":["nodeId","nodeType","selection","color","at"],"additionalProperties":false}",
   },
   {
     "description": "Find close contacts around a selection and draw them as labelled dashed lines. Use it for hydrogen bonds and for what a ligand touches; by default only polar atoms (no carbon) are paired. This adds labels to the scene.",
@@ -33,6 +57,12 @@ exports[`the tool list sent to the model > is unchanged 1`] = `
     "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the renderer."},"style":{"type":"string","description":"Style name, from list_renderer_styles."}},"required":["rendId","style"],"additionalProperties":false}",
   },
   {
+    "description": "Calculate the electrostatic potential of a MolCoord object with APBS, as a new potential map object (to colour a surface by). Charges and radii come from pdb2pqr with a force field, or from CueMol itself (internal). Takes seconds to minutes. Returns the new object's uid.",
+    "mutates": true,
+    "name": "calc_elepot",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"selection":{"type":["string","null"],"description":"Only these atoms. Null uses the whole object."},"name":{"type":["string","null"],"description":"Name for the map object. Null picks pot_<object>."},"method":{"type":["string","null"],"enum":["pdb2pqr","internal",null],"description":"Charge assignment. Null is pdb2pqr."},"forceField":{"type":["string","null"],"enum":["charmm","amber","tyl06","peoepb","swanson",null],"description":"pdb2pqr force field. Null uses the one in Settings."},"gridSpacing":{"type":["number","null"],"description":"Target grid spacing in angstroms. Null uses 1."},"nonLinear":{"type":["boolean","null"],"description":"Solve the non-linear Poisson-Boltzmann equation. Null is false (linear)."},"useHydrogen":{"type":["boolean","null"],"description":"Keep the hydrogen atoms of the object. Null is false (they are added or ignored by the charge method)."},"temperature":{"type":["number","null"],"description":"Temperature in kelvin. Null uses 298.15."},"waterDielec":{"type":["number","null"],"description":"Dielectric constant of the solvent. Null uses 78.54."},"protDielec":{"type":["number","null"],"description":"Dielectric constant of the molecule. Null uses 2."}},"required":["objId","selection","name","method","forceField","gridSpacing","nonLinear","useHydrogen","temperature","waterDielec","protDielec"],"additionalProperties":false}",
+  },
+  {
     "description": "Look at the current view: returns a picture of what the user sees. Use it to check that a change looks the way you intended, or when the user refers to something on screen.
 
 - Each picture costs about a thousand tokens, so capture once a change is done rather than after every step.
@@ -43,16 +73,40 @@ exports[`the tool list sent to the model > is unchanged 1`] = `
     "parameters": "{"type":"object","properties":{"longSide":{"type":["integer","null"],"description":"Pixels on the longer side. Null uses 1024, which suits almost every check; clamped to 256-1568."}},"required":["longSide"],"additionalProperties":false}",
   },
   {
+    "description": "Forget the visibility flags a camera keeps.",
+    "mutates": true,
+    "name": "clear_camera_visibility",
+    "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the camera, from list_cameras."}},"required":["name"],"additionalProperties":false}",
+  },
+  {
     "description": "Remove every region painted with add_paint on one renderer or object.",
     "mutates": true,
     "name": "clear_paint",
     "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object to clear."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."}},"required":["nodeId","nodeType"],"additionalProperties":false}",
   },
   {
+    "description": "Turn a MolCoord object into a MorphMol (a morphing animation), its current coordinates the first frame. add_morph_frame does this by itself when it is needed.",
+    "mutates": true,
+    "name": "convert_to_morph",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."}},"required":["objId"],"additionalProperties":false}",
+  },
+  {
+    "description": "The CueMol XML of an object, renderer or renderer group (what Copy puts on the clipboard), with the kind and form paste_node takes back. Copy then paste to duplicate a renderer onto another object. Changes nothing.",
+    "mutates": false,
+    "name": "copy_node",
+    "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the object, renderer or renderer group."},"nodeType":{"type":"string","enum":["object","renderer","rendGroup"],"description":"What nodeId refers to."}},"required":["nodeId","nodeType"],"additionalProperties":false}",
+  },
+  {
     "description": "Compile a selection expression and count the atoms it matches in one MolCoord object. Do this before using an expression anywhere else: an expression can be valid and still match nothing, which looks like a renderer that did not work.",
     "mutates": false,
     "name": "count_selection",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object to count against."},"selection":{"type":"string","description":"The selection expression to check."}},"required":["objId","selection"],"additionalProperties":false}",
+  },
+  {
+    "description": "Make an empty renderer group on an object, to gather its renderers (New Group in the scene tree).",
+    "mutates": true,
+    "name": "create_group",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the object."},"name":{"type":["string","null"],"description":"Name of the group. Null picks group1, group2, ..."}},"required":["objId","name"],"additionalProperties":false}",
   },
   {
     "description": "Draw an object with a renderer preset: a renderer group whose renderers, selections and styles the preset (a style) defines. The preset must be one list_renderer_types listed for that object. Returns the group's uid.",
@@ -67,10 +121,40 @@ exports[`the tool list sent to the model > is unchanged 1`] = `
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the object to draw."},"rendererType":{"type":"string","description":"Renderer type, from list_renderer_types."},"name":{"type":["string","null"],"description":"Name for the renderer. Null picks an unused default."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws the whole object. Check it with count_selection first."},"centerView":{"type":["boolean","null"],"description":"True also centres the view on the new renderer (MolCoord objects only). Null or false leaves the view."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map renderer: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map, auto picks by the map kind. Null leaves the view and the map centre as they are."}},"required":["objId","rendererType","name","selection","centerView","mapCenterPolicy"],"additionalProperties":false}",
   },
   {
+    "description": "Create an empty style set in the scene (scene tree > Styles > New).",
+    "mutates": true,
+    "name": "create_style_set",
+    "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the new set; not one the scene has."}},"required":["name"],"additionalProperties":false}",
+  },
+  {
     "description": "Compute the molecular (solvent excluded) surface of a MolCoord object, or of a selection of it, as a new surface object with a renderer. Returns the new object's uid.",
     "mutates": true,
     "name": "create_surface",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"selection":{"type":["string","null"],"description":"Only these atoms. Null uses the whole object."},"name":{"type":["string","null"],"description":"Name for the surface object. Null picks an unused one."},"probeRadius":{"type":["number","null"],"description":"Probe radius in angstroms. Null uses 1.4."},"density":{"type":["number","null"],"description":"Points per angstrom. Null uses 2; higher is finer and slower."},"backend":{"type":["string","null"],"enum":["auto","meshms","ball",null],"description":"Surface algorithm. Null or auto lets CueMol choose."}},"required":["objId","selection","name","probeRadius","density","backend"],"additionalProperties":false}",
+  },
+  {
+    "description": "Turn the contour surface of a density map (an isosurf renderer) into a surface object of its own (Generate surface obj).",
+    "mutates": true,
+    "name": "create_surface_from_map",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the isosurf renderer."}},"required":["rendId"],"additionalProperties":false}",
+  },
+  {
+    "description": "Copy a MolCoord object as a new object moved by a 4x4 matrix (a symmetry mate made a real object, from the 3D view's Create SYMM mol), drawn with one renderer.",
+    "mutates": true,
+    "name": "create_symmetry_copy",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object to copy."},"matrix":{"type":"string","description":"The 4x4 transform, 16 numbers row by row."},"name":{"type":"string","description":"Name of the new object."},"rendererType":{"type":["string","null"],"description":"Renderer to draw it with. Null uses simple."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"True centres the view on the new object. Null or false leaves the view."}},"required":["objId","matrix","name","rendererType","selection","rendererName","preset","centerView"],"additionalProperties":false}",
+  },
+  {
+    "description": "Cut a molecular surface object by the front clipping (slab) plane of the current view, as Tools > Mol surface cutter does. full keeps the surface and closes the cut with a cross section; separate puts the cross section in an object of its own; sect keeps only the cross section; body keeps the surface without one. Adjust the slab first (slab).",
+    "mutates": true,
+    "name": "cut_surface",
+    "parameters": "{"type":"object","properties":{"surfId":{"type":"integer","description":"Uid of the surface object."},"mode":{"type":["string","null"],"enum":["full","separate","sect","body",null],"description":"What to keep. Null is full."},"density":{"type":["number","null"],"description":"Cross-section mesh density per angstrom. Null uses 5."}},"required":["surfId","mode","density"],"additionalProperties":false}",
+  },
+  {
+    "description": "Give a colour a name in a style set (the Style Editor's Colors tab), usable wherever a colour is.",
+    "mutates": true,
+    "name": "define_color",
+    "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"The colour's name."},"color":{"type":"string","description":"The colour: hex (\\"#FF0000\\"), a colour name, or hsb(h,s,b)."},"styleSet":{"type":["string","null"],"description":"The style set to keep it in (the scene's own before a global one; made in the scene when there is none). Null uses the set named \\"default\\"."}},"required":["name","color","styleSet"],"additionalProperties":false}",
   },
   {
     "description": "Give a selection expression a name, usable in any later selection (and listed by get_scene_state). The name stands for the expression, re-evaluated each time it is used.",
@@ -97,10 +181,16 @@ exports[`the tool list sent to the model > is unchanged 1`] = `
     "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the object, renderer, or renderer group."},"nodeType":{"type":"string","enum":["object","renderer","rendGroup"],"description":"What nodeId refers to. Must match what get_scene_state reported."}},"required":["nodeId","nodeType"],"additionalProperties":false}",
   },
   {
-    "description": "Switch on more tools for this conversation. The tools below are always available; these groups add more once switched on, from your next step: "analysis" -- Measuring and analysing: distances, angles and torsions between named atoms, close contacts around a selection, and listing the residues of a chain. "files" -- Files on this computer: opening a structure file the user named, and saving a PNG of the view to the desktop. Also downloading from other structure databases: PDBe, PDBj, PDB-REDO, AlphaFold DB (by UniProt accession) and PubChem. (Downloading from the RCSB PDB is always available.) "coloring" -- More colouring: the named styles set_renderer_coloring accepts, clearing painted regions, and a painted renderer's base colour. "view" -- Camera: saving and restoring named views, perspective or orthographic projection, sliding the view, fitting it to one object or renderer, and fitting or orienting it on a selection without changing the object's selection. "map" -- Electron density maps: fetching a PDB entry's map, and setting contour level, extent and colour. "molops" -- Changing MolCoord objects: superposing one onto another, molecular surfaces, deleting atoms, renaming chains, merging MolCoord objects, and secondary structure. "xtal" -- Crystal structures: symmetry mates and the unit cell. "style" -- Named renderer styles (preset looks and outlines). "selection" -- Naming a selection expression for later use. "render" -- High-quality rendering: ray-traced images with global illumination or a hatched illustration style, saved as PNG (like PyMOL ray). "anim" -- Playing the scene's animation. "md" -- MD trajectories: opening a topology with its trajectory files, adding trajectory files to a molecule or trajectory, and removing or reordering its blocks of frames. Switch a group on only when the request needs it.",
+    "description": "Delete a style set.",
+    "mutates": true,
+    "name": "delete_style_set",
+    "parameters": "{"type":"object","properties":{"styleSet":{"type":"string","description":"Name of the style set (the scene's own before a global one)."}},"required":["styleSet"],"additionalProperties":false}",
+  },
+  {
+    "description": "Switch on more tools for this conversation. The tools below are always available; these groups add more once switched on, from your next step: "analysis" -- Measuring and analysing: distances, angles and torsions between named atoms or between selections, close contacts around a selection and the list of them, atom labels, and listing the residues of a chain. "files" -- Files on this computer: opening a structure file the user named, saving a PNG of the view, a molecule, or the scene in another format (VRML, POV-Ray, ...). Also downloading from other structure databases: PDBe, PDBj, PDB-REDO, AlphaFold DB (by UniProt accession) and PubChem, or from any URL. (Downloading from the RCSB PDB is always available.) "formats" -- Opening a file with one named reader and its options: PDB, mmCIF, MTZ (map columns), CCP4 / MRC maps (scaling), MSMS surfaces, PSF and AMBER topologies with coordinates. "coloring" -- More colouring: the named styles set_renderer_coloring accepts, a painted renderer's paint entries (list, change, add at a position, reorder, remove, clear), multi-gradient colours, and a painted renderer's base colour. "view" -- View: perspective or orthographic projection, sliding the view, fitting it to one object or renderer, and fitting or orienting it on a selection without changing the object's selection. "camera" -- Saved cameras (named views): listing, saving, restoring, renaming, reordering and deleting them, which renderers each one shows, and camera files. "map" -- Electron density maps: fetching a PDB entry's map, setting contour level, extent and colour, re-centring a map, and a surface made from a map. "molops" -- Changing MolCoord objects: superposing one onto another, molecular surfaces, deleting atoms, renaming chains, renumbering residues, adding and removing bonds, merging MolCoord objects, and secondary structure. "xtal" -- Crystal structures: symmetry mates, copies of them as molecules, the unit cell, and setting the cell and space group. "style" -- Named renderer styles (preset looks and outlines), and removing a style from a style set. "style_sets" -- Style sets (the Style Editor): making, deleting and locking them, loading and saving style files, and named colours. "selection" -- Naming a selection expression for later use, and removing a named one. "scene" -- The scene tree: moving, copying and pasting objects and renderers, renderer groups, and resetting properties to their defaults. "tools" -- The Tools menu: electrostatic potential (APBS) and colouring by it, cutting and recalculating molecular surfaces, and morphing between structures. "render" -- High-quality rendering: ray-traced images with global illumination or a hatched illustration style, saved as PNG (like PyMOL ray), and the scene's render settings. "anim" -- Playing the scene's animation, and listing its steps. "anim_edit" -- Editing the scene's animation: adding, removing, reordering and timing its steps, and their properties. "md" -- MD trajectories: opening a topology with its trajectory files, adding trajectory files to a molecule or trajectory, and removing or reordering its blocks of frames. Switch a group on only when the request needs it.",
     "mutates": false,
     "name": "enable_toolsets",
-    "parameters": "{"type":"object","properties":{"toolsets":{"type":"array","description":"The groups to switch on.","items":{"type":"string","enum":["analysis","files","coloring","view","map","molops","xtal","style","selection","render","anim","md"]}}},"required":["toolsets"],"additionalProperties":false}",
+    "parameters": "{"type":"object","properties":{"toolsets":{"type":"array","description":"The groups to switch on.","items":{"type":"string","enum":["analysis","files","formats","coloring","view","camera","map","molops","xtal","style","style_sets","selection","scene","tools","render","anim","anim_edit","md"]}}},"required":["toolsets"],"additionalProperties":false}",
   },
   {
     "description": "Save a PNG of the current view to a file, only when the user asks for a file. Give a plain file name, which is saved to the desktop, or an absolute path where the caller allows one; the full path is reported back -- tell the user where it went.
@@ -109,6 +199,12 @@ To look at the view yourself, use capture_view, which saves nothing.",
     "mutates": false,
     "name": "export_image",
     "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file, e.g. overview.png."},"width":{"type":["integer","null"],"description":"Image width in pixels. Null uses the size of the view on screen."},"height":{"type":["integer","null"],"description":"Image height in pixels. Null uses the size of the view on screen."}},"required":["path","width","height"],"additionalProperties":false}",
+  },
+  {
+    "description": "Export the view or the scene to a file (File > Export): png (with transparency and a DPI if asked), pov (POV-Ray scene), stl or mqo (3D models).",
+    "mutates": false,
+    "name": "export_scene",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file to write."},"format":{"type":["string","null"],"enum":["png","pov","stl","mqo",null],"description":"Null takes it from the file extension, else png."},"width":{"type":["integer","null"],"description":"Width in pixels. Null uses the view's size."},"height":{"type":["integer","null"],"description":"Height in pixels. Null uses the view's size."},"transparent":{"type":["boolean","null"],"description":"png: a transparent background. Null is false."},"dpi":{"type":["integer","null"],"description":"png: the resolution written in the file. Null leaves it out."},"selection":{"type":["boolean","null"],"description":"png: draw the selection highlight. Null is true, as the view shows it."}},"required":["path","format","width","height","transparent","dpi","selection"],"additionalProperties":false}",
   },
   {
     "description": "Download a cryo-EM map from EMDB and add it to the scene as an isosurface at the authors' recommended contour level. Give the EMDB code (EMD-11638), or the PDB ID of a cryo-EM entry to fetch the map its model was built into. Maps are large (tens to hundreds of MB), so this can take a while. Fetch the model itself with fetch_pdb.",
@@ -141,6 +237,12 @@ To look at the view yourself, use capture_view, which saves nothing.",
     "parameters": "{"type":"object","properties":{"pdbId":{"type":"string","description":"Four-character PDB accession code, for example 1CRN."},"format":{"type":"string","enum":["mmcif","pdb"],"description":"Which file to fetch. Prefer mmcif."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it, for example cartoon. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the accession code."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"loadModel":{"type":["boolean","null"],"description":"Read every model of a multi-model file (NMR), not only the first."},"loadAnisou":{"type":["boolean","null"],"description":"Read the anisotropic B-factors (ANISOU)."},"loadAltConf":{"type":["boolean","null"],"description":"Read the alternative conformations."},"loadSegid":{"type":["boolean","null"],"description":"Read the segment ids (format pdb only)."},"build2ndry":{"type":["boolean","null"],"description":"Compute the secondary structure instead of reading it from the file."},"autoTopology":{"type":["boolean","null"],"description":"Build the bonds of residues the topology does not know."}},"required":["pdbId","format","rendererType","selection","name","rendererName","preset","centerView","loadModel","loadAnisou","loadAltConf","loadSegid","build2ndry","autoTopology"],"additionalProperties":false}",
   },
   {
+    "description": "Download a structure file from a URL and add it to the scene, read with the given reader (pdb, mmcif, ...). For an entry of the RCSB PDB, fetch_pdb is simpler.",
+    "mutates": true,
+    "name": "fetch_url",
+    "parameters": "{"type":"object","properties":{"url":{"type":"string","description":"The URL (http or https)."},"reader":{"type":"string","description":"Reader to read it with, for example pdb or mmcif."},"name":{"type":"string","description":"Name of the new object."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"gzip":{"type":["boolean","null"],"description":"The download is gzip-compressed (a .gz file). Null or false reads it as it is."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"loadModel":{"type":["boolean","null"],"description":"Read every model of a multi-model file (NMR), not only the first."}},"required":["url","reader","name","rendererType","selection","gzip","rendererName","preset","centerView","loadModel"],"additionalProperties":false}",
+  },
+  {
     "description": "Fit the view to one object or renderer (what double-clicking it in the scene tree does).",
     "mutates": false,
     "name": "focus_node",
@@ -165,6 +267,18 @@ To look at the view yourself, use capture_view, which saves nothing.",
     "parameters": "{"type":"object","properties":{},"required":[],"additionalProperties":false}",
   },
   {
+    "description": "List the properties of an animation element under the names set_anim_prop takes, with their current values (startMs / endMs are relative to the element it follows; set them with set_anim_time).",
+    "mutates": false,
+    "name": "list_anim_props",
+    "parameters": "{"type":"object","properties":{"element":{"type":"string","description":"The element: its number in list_anims (from 1), #uid, or its name."}},"required":["element"],"additionalProperties":false}",
+  },
+  {
+    "description": "List the scene's animation: its length and settings, then each element with its type and times.",
+    "mutates": false,
+    "name": "list_anims",
+    "parameters": "{"type":"object","properties":{},"required":[],"additionalProperties":false}",
+  },
+  {
     "description": "List the named cameras (saved views) of the scene, in display order.",
     "mutates": false,
     "name": "list_cameras",
@@ -183,16 +297,34 @@ To look at the view yourself, use capture_view, which saves nothing.",
     "parameters": "{"type":"object","properties":{},"required":[],"additionalProperties":false}",
   },
   {
+    "description": "List the distances, angles and torsions an interaction renderer draws, numbered from 1.",
+    "mutates": false,
+    "name": "list_interactions",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the interaction renderer."}},"required":["rendId"],"additionalProperties":false}",
+  },
+  {
     "description": "List the contour renderers drawn from density maps, with their current level.",
     "mutates": false,
     "name": "list_map_contours",
     "parameters": "{"type":"object","properties":{},"required":[],"additionalProperties":false}",
   },
   {
+    "description": "List the frames of a morphing MolCoord object (made by add_morph_frame), in order.",
+    "mutates": false,
+    "name": "list_morph_frames",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."}},"required":["objId"],"additionalProperties":false}",
+  },
+  {
     "description": "List the writable properties of one node with their current values and, for enumerated ones, the allowed values. The node may be a renderer, an object, the scene itself -- where the background colour, ambient occlusion, anti-aliasing and colour proofing live -- or the view (stereo, centre mark, mouse speeds). Read this before set_node_prop.",
     "mutates": false,
     "name": "list_node_props",
     "parameters": "{"type":"object","properties":{"nodeType":{"type":"string","enum":["scene","view","object","renderer"],"description":"What kind of node to address. \\"scene\\" is the scene as a whole; \\"view\\" is the current view; \\"renderer\\" also covers a renderer group."},"nodeId":{"type":["integer","null"],"description":"Uid of the object or renderer, from get_scene_state. Null for the scene and the view, which have no id of their own."}},"required":["nodeType","nodeId"],"additionalProperties":false}",
+  },
+  {
+    "description": "List the paint entries (selection and colour) of a renderer or an object, numbered from 1. An atom takes the colour of the first entry that matches it.",
+    "mutates": false,
+    "name": "list_paint",
+    "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object whose paint to list."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."}},"required":["nodeId","nodeType"],"additionalProperties":false}",
   },
   {
     "description": "List the named styles one renderer can take: type styles (a whole look, e.g. a ribbon width preset) and edge styles (outlines). Apply one with apply_renderer_style.",
@@ -213,10 +345,64 @@ To look at the view yourself, use capture_view, which saves nothing.",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"chain":{"type":"string","description":"Chain name, from list_chains."},"offset":{"type":["integer","null"],"description":"Skip this many residues. Null starts at the beginning."}},"required":["objId","chain","offset"],"additionalProperties":false}",
   },
   {
+    "description": "Open an AMBER topology (prmtop), with a coordinate file (inpcrd / rst7) for its atoms.",
+    "mutates": true,
+    "name": "load_amber",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file to open."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the file name."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map. Null or auto picks by the map kind."},"coordFile":{"type":["string","null"],"description":"The coordinate file. Null puts every atom at the origin."}},"required":["path","rendererType","selection","name","rendererName","preset","centerView","mapCenterPolicy","coordFile"],"additionalProperties":false}",
+  },
+  {
+    "description": "Load a camera file as a new camera, and apply it to the view (with its visibility flags, if it keeps any).",
+    "mutates": true,
+    "name": "load_camera_file",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The camera file (.xml)."}},"required":["path"],"additionalProperties":false}",
+  },
+  {
+    "description": "Open a CCP4 / MRC density map, with how its values are scaled and cut. Giving truncateMin or truncateMax also turns that truncation on. Each option left null keeps the reader's default.",
+    "mutates": true,
+    "name": "load_ccp4",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file to open."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the file name."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map. Null or auto picks by the map kind."},"normalize":{"type":["boolean","null"],"description":"Normalise the values (in sigma)."},"truncateMin":{"type":["number","null"],"description":"Cut the values below this."},"truncateMax":{"type":["number","null"],"description":"Cut the values above this."},"mapType":{"type":["string","null"],"enum":["auto","xtal","em",null],"description":"What kind of map: auto (from the header), xtal (crystallographic) or em."},"subsample":{"type":["integer","null"],"description":"Keep every n-th grid point on each axis."}},"required":["path","rendererType","selection","name","rendererName","preset","centerView","mapCenterPolicy","normalize","truncateMin","truncateMax","mapType","subsample"],"additionalProperties":false}",
+  },
+  {
     "description": "Open a structure file already on this computer and add it to the scene. Only use a path the user gave you. The reader is picked as File > Open picks it (by extension, or by the content when the extension is ambiguous or unknown) and uses its default options. Creates a new object AND a default renderer, so call get_scene_state afterwards to learn their ids.",
     "mutates": true,
     "name": "load_file",
     "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"Absolute path of the file to open."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the file name."},"reader":{"type":["string","null"],"description":"Reader name to read it with, skipping the extension and content lookup (for a file that lookup gets wrong). Null picks it as File > Open does."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map. Null or auto picks by the map kind."}},"required":["path","rendererType","selection","name","reader","rendererName","preset","centerView","mapCenterPolicy"],"additionalProperties":false}",
+  },
+  {
+    "description": "Open an mmCIF coordinate model with the reader options of the File Open dialog. Each option left null keeps the reader's default. Not for a structure-factor CIF: load_file or fetch_map reads that as a map.",
+    "mutates": true,
+    "name": "load_mmcif",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file to open."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the file name."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map. Null or auto picks by the map kind."},"loadModel":{"type":["boolean","null"],"description":"Read every model of a multi-model file (NMR), not only the first."},"loadAnisou":{"type":["boolean","null"],"description":"Read the anisotropic B-factors (ANISOU)."},"loadAltConf":{"type":["boolean","null"],"description":"Read the alternative conformations."},"build2ndry":{"type":["boolean","null"],"description":"Compute the secondary structure instead of reading it from the file."},"autoTopology":{"type":["boolean","null"],"description":"Build the bonds of residues the topology does not know."}},"required":["path","rendererType","selection","name","rendererName","preset","centerView","mapCenterPolicy","loadModel","loadAnisou","loadAltConf","build2ndry","autoTopology"],"additionalProperties":false}",
+  },
+  {
+    "description": "Open an MSMS surface: its .face file, and the .vert file beside it.",
+    "mutates": true,
+    "name": "load_msms",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file to open."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the file name."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map. Null or auto picks by the map kind."},"vertFile":{"type":["string","null"],"description":"The .vert file. Null takes the one beside the .face file."}},"required":["path","rendererType","selection","name","rendererName","preset","centerView","mapCenterPolicy","vertFile"],"additionalProperties":false}",
+  },
+  {
+    "description": "Open an MTZ file as a density map, choosing its columns and grid. Giving columnPhi or columnWeight also uses that column. Each option left null keeps the reader's default.",
+    "mutates": true,
+    "name": "load_mtz",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file to open."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the file name."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map. Null or auto picks by the map kind."},"columnF":{"type":["string","null"],"description":"The amplitude column, e.g. FWT or 2FOFCWT."},"columnPhi":{"type":["string","null"],"description":"The phase column, e.g. PHWT. Giving it uses phases."},"columnWeight":{"type":["string","null"],"description":"The weight column, e.g. FOM. Giving it uses weights."},"resolutionLimit":{"type":["number","null"],"description":"High resolution limit, in angstroms."},"gridSpacing":{"type":["number","null"],"description":"Grid spacing, in angstroms."}},"required":["path","rendererType","selection","name","rendererName","preset","centerView","mapCenterPolicy","columnF","columnPhi","columnWeight","resolutionLimit","gridSpacing"],"additionalProperties":false}",
+  },
+  {
+    "description": "Open a PDB file with the reader options of the File Open dialog. Each option left null keeps the reader's default. load_file opens one with all the defaults.",
+    "mutates": true,
+    "name": "load_pdb",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file to open."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the file name."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map. Null or auto picks by the map kind."},"loadModel":{"type":["boolean","null"],"description":"Read every model of a multi-model file (NMR), not only the first."},"loadAnisou":{"type":["boolean","null"],"description":"Read the anisotropic B-factors (ANISOU)."},"loadAltConf":{"type":["boolean","null"],"description":"Read the alternative conformations."},"loadSegid":{"type":["boolean","null"],"description":"Read the segment ids."},"build2ndry":{"type":["boolean","null"],"description":"Compute the secondary structure instead of reading it from the file."},"autoTopology":{"type":["boolean","null"],"description":"Build the bonds of residues the topology does not know."}},"required":["path","rendererType","selection","name","rendererName","preset","centerView","mapCenterPolicy","loadModel","loadAnisou","loadAltConf","loadSegid","build2ndry","autoTopology"],"additionalProperties":false}",
+  },
+  {
+    "description": "Open a CHARMM/NAMD topology (.psf), with a NAMD coordinate file (.coor) for its atoms.",
+    "mutates": true,
+    "name": "load_psf",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The file to open."},"rendererType":{"type":["string","null"],"description":"Renderer to create for it. Null draws a molecule with the PyMOL-like preset DefaultPymRendPreset (cartoon, ligand sticks, ion spheres, water lines) when no selection is given, and anything else with its own default renderer."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"name":{"type":["string","null"],"description":"Name of the new object. Null uses the file name."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"False leaves the view where it is. Null or true centres it on the new object."},"mapCenterPolicy":{"type":["string","null"],"enum":["auto","setMapCenter","moveViewCenter",null],"description":"For a map: setMapCenter draws it around the view centre, moveViewCenter moves the view to the map. Null or auto picks by the map kind."},"coordFile":{"type":["string","null"],"description":"The coordinate file. Null puts every atom at the origin."}},"required":["path","rendererType","selection","name","rendererName","preset","centerView","mapCenterPolicy","coordFile"],"additionalProperties":false}",
+  },
+  {
+    "description": "Load a style file into the scene as a read-only style set.",
+    "mutates": true,
+    "name": "load_style_file",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The style file (.xml)."}},"required":["path"],"additionalProperties":false}",
   },
   {
     "description": "Measure between named atoms and return the number.
@@ -229,10 +415,40 @@ To look at the view yourself, use capture_view, which saves nothing.",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object the atoms belong to."},"atoms":{"type":"array","description":"Two, three or four atoms, in order. Two give a distance, three the angle at the second atom, four the torsion about the second-to-third bond. Any other number is an error.","items":{"type":"object","description":"One atom, named the way the PDB file names it.","properties":{"chain":{"type":"string","description":"Chain name, for example A."},"resid":{"type":"string","description":"Residue index as a string, because it may carry an insertion code (for example \\"20\\" or \\"20A\\")."},"atomName":{"type":"string","description":"Atom name, for example CA."}},"required":["chain","resid","atomName"],"additionalProperties":false}},"draw":{"type":"boolean","description":"True also draws the labelled measurement in the 3D view; false only returns the number."},"label":{"type":"string","description":"Name of the label set to draw into. Use \\"measure\\" unless the user asked for another."},"atomObjects":{"type":["string","null"],"description":"For a measurement across objects: the object of each atom after the first, by name, space separated. Null keeps every atom in objId."}},"required":["objId","atoms","draw","label","atomObjects"],"additionalProperties":false}",
   },
   {
+    "description": "Measure between whole selections of one MolCoord object, each one point (the centre of what it matches), and draw it: two give a distance, three an angle, four a torsion.",
+    "mutates": true,
+    "name": "measure_selections",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"selections":{"type":"string","description":"Two, three or four selections, separated by \\";\\", e.g. \\"chain A; chain B\\"."},"label":{"type":"string","description":"Name of the label set to draw into. Use \\"measure\\" unless the user asked for another."}},"required":["objId","selections","label"],"additionalProperties":false}",
+  },
+  {
     "description": "Move (or copy) the atoms a selection matches from one MolCoord object into another, e.g. a ligand into the protein it binds.",
     "mutates": true,
     "name": "merge_molecules",
     "parameters": "{"type":"object","properties":{"fromId":{"type":"integer","description":"Uid of the MolCoord object the atoms come from."},"toId":{"type":"integer","description":"Uid of the MolCoord object they go into."},"selection":{"type":["string","null"],"description":"Which atoms. Null takes all of them."},"copy":{"type":["boolean","null"],"description":"True copies and leaves the source as it is; false (default) moves."}},"required":["fromId","toId","selection","copy"],"additionalProperties":false}",
+  },
+  {
+    "description": "Move an element to another place in the list (its number in list_anims, from 1).",
+    "mutates": true,
+    "name": "move_anim",
+    "parameters": "{"type":"object","properties":{"element":{"type":"string","description":"The element: its number in list_anims (from 1), #uid, or its name."},"by":{"type":["integer","null"],"description":"Places to move from where it is now: negative is up, positive down. Stops at either end."},"to":{"type":["integer","null"],"description":"The number it should have, from 1."},"end":{"type":["string","null"],"enum":["top","bottom",null],"description":"Move it to the top or the bottom of the list."}},"required":["element","by","to","end"],"additionalProperties":false}",
+  },
+  {
+    "description": "Move a camera to another place in the camera list (its number in list_cameras, from 1).",
+    "mutates": true,
+    "name": "move_camera",
+    "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the camera, from list_cameras."},"by":{"type":["integer","null"],"description":"Places to move from where it is now: negative is up, positive down. Stops at either end."},"to":{"type":["integer","null"],"description":"The number it should have, from 1."},"end":{"type":["string","null"],"enum":["top","bottom",null],"description":"Move it to the top or the bottom of the list."}},"required":["name","by","to","end"],"additionalProperties":false}",
+  },
+  {
+    "description": "Move an object to a place in the scene tree, or a renderer (or renderer group) to a place among the renderers of its object. Places count from 1, top first.",
+    "mutates": true,
+    "name": "move_node",
+    "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the object, renderer, or renderer group."},"nodeType":{"type":"string","enum":["object","renderer"],"description":"What nodeId refers to (a renderer group is a renderer here)."},"by":{"type":["integer","null"],"description":"Places to move from where it is now: negative is up, positive down. Stops at either end."},"to":{"type":["integer","null"],"description":"The number it should have, from 1."},"end":{"type":["string","null"],"enum":["top","bottom",null],"description":"Move it to the top or the bottom of the list."}},"required":["nodeId","nodeType","by","to","end"],"additionalProperties":false}",
+  },
+  {
+    "description": "Move a paint entry to another number in the list (an atom takes the colour of the first entry that matches it).",
+    "mutates": true,
+    "name": "move_paint",
+    "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object the entry belongs to."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."},"number":{"type":"integer","description":"The entry's number in list_paint (from 1)."},"by":{"type":["integer","null"],"description":"Places to move from where it is now: negative is up, positive down. Stops at either end."},"to":{"type":["integer","null"],"description":"The number it should have, from 1."},"end":{"type":["string","null"],"enum":["top","bottom",null],"description":"Move it to the top or the bottom of the list."}},"required":["nodeId","nodeType","number","by","to","end"],"additionalProperties":false}",
   },
   {
     "description": "Turn the camera so the principal axes of the atoms a selection matches lie along the screen axes, then fit the view to them. The object's current selection is left as it is.",
@@ -245,6 +461,84 @@ To look at the view yourself, use capture_view, which saves nothing.",
     "mutates": false,
     "name": "pan_view",
     "parameters": "{"type":"object","properties":{"dx":{"type":"number","description":"Shift along screen x."},"dy":{"type":"number","description":"Shift along screen y."},"dz":{"type":["number","null"],"description":"Shift along the line of sight. Null leaves the depth."}},"required":["dx","dy","dz"],"additionalProperties":false}",
+  },
+  {
+    "description": "Add an object, renderer, style set, camera or animation element from its CueMol XML (what Copy puts on the clipboard), renamed when its name is taken. A renderer goes onto the target object or group. An animation element keeps its length and follows the element before it.",
+    "mutates": true,
+    "name": "paste_node",
+    "parameters": "{"type":"object","properties":{"kind":{"type":"string","enum":["object","renderer","style","camera","anim"],"description":"What the XML holds."},"form":{"type":"string","enum":["single","rendArray"],"description":"single: one node; rendArray: a renderer group with its renderers."},"xml":{"type":"string","description":"The XML."},"target":{"type":["integer","null"],"description":"For a renderer: the object or renderer group to add it to."},"targetType":{"type":["string","null"],"enum":["object","rendGroup",null],"description":"What target refers to."},"before":{"type":["string","null"],"description":"For an animation element: insert before this element (its number in list_anims, #uid, or its name). Null appends."}},"required":["kind","form","xml","target","targetType","before"],"additionalProperties":false}",
+  },
+  {
+    "description": "Compute a molecular surface object again from its molecule, optionally at another density.",
+    "mutates": true,
+    "name": "recalc_surface",
+    "parameters": "{"type":"object","properties":{"surfId":{"type":"integer","description":"Uid of the surface object."},"density":{"type":["number","null"],"description":"Points per angstrom. Null keeps the current density."},"backend":{"type":["string","null"],"enum":["auto","meshms","ball",null],"description":"Surface algorithm. Null or auto lets CueMol choose."}},"required":["surfId","density","backend"],"additionalProperties":false}",
+  },
+  {
+    "description": "Redraw a density map's contour around the centre of the view (Re-centre in the map pane).",
+    "mutates": true,
+    "name": "recenter_map",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the map renderer."}},"required":["rendId"],"additionalProperties":false}",
+  },
+  {
+    "description": "Read a camera again from the file it came from.",
+    "mutates": true,
+    "name": "reload_camera",
+    "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the camera, from list_cameras."}},"required":["name"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove an element from the animation.",
+    "mutates": true,
+    "name": "remove_anim",
+    "parameters": "{"type":"object","properties":{"element":{"type":"string","description":"The element: its number in list_anims (from 1), #uid, or its name."}},"required":["element"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove the bond between two atoms of a MolCoord object.",
+    "mutates": true,
+    "name": "remove_bond",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"atoms":{"type":"array","description":"The two atoms, chain.resid.atom each, e.g. A.20.SG A.45.SG.","items":{"type":"object","description":"One atom, named the way the PDB file names it.","properties":{"chain":{"type":"string","description":"Chain name, for example A."},"resid":{"type":"string","description":"Residue index as a string, because it may carry an insertion code (for example \\"20\\" or \\"20A\\")."},"atomName":{"type":"string","description":"Atom name, for example CA."}},"required":["chain","resid","atomName"],"additionalProperties":false}}},"required":["objId","atoms"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove a colour from a style set (the Style Editor).",
+    "mutates": true,
+    "name": "remove_color",
+    "parameters": "{"type":"object","properties":{"styleSet":{"type":"string","description":"Name of the style set (the scene's own before a global one)."},"name":{"type":"string","description":"The colour's name."}},"required":["styleSet","name"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove one distance, angle or torsion from an interaction renderer, by its number in list_interactions.",
+    "mutates": true,
+    "name": "remove_interaction",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the interaction renderer."},"number":{"type":"integer","description":"Its number in list_interactions (from 1)."}},"required":["rendId","number"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove one frame from a morphing MolCoord object, by its number in list_morph_frames (from 1). The base frame, (this), cannot be removed.",
+    "mutates": true,
+    "name": "remove_morph_frame",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the morphing MolCoord object."},"frame":{"type":"integer","description":"The frame's number in list_morph_frames (from 1)."}},"required":["objId","frame"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove one paint entry.",
+    "mutates": true,
+    "name": "remove_paint",
+    "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object the entry belongs to."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."},"number":{"type":"integer","description":"The entry's number in list_paint (from 1)."}},"required":["nodeId","nodeType","number"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove a named selection from a style set (the Style Editor).",
+    "mutates": true,
+    "name": "remove_selection",
+    "parameters": "{"type":"object","properties":{"styleSet":{"type":"string","description":"Name of the style set (the scene's own before a global one)."},"name":{"type":"string","description":"The named selection's name."}},"required":["styleSet","name"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove a style from a style set (the Style Editor).",
+    "mutates": true,
+    "name": "remove_style",
+    "parameters": "{"type":"object","properties":{"styleSet":{"type":"string","description":"Name of the style set (the scene's own before a global one)."},"name":{"type":"string","description":"The style's name."}},"required":["styleSet","name"],"additionalProperties":false}",
+  },
+  {
+    "description": "Rename a camera.",
+    "mutates": true,
+    "name": "rename_camera",
+    "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the camera, from list_cameras."},"newName":{"type":"string","description":"Its new name."}},"required":["name","newName"],"additionalProperties":false}",
   },
   {
     "description": "Change the chain name of the atoms a selection matches (e.g. a whole chain).",
@@ -271,6 +565,24 @@ Use \`capture_view\` to look at the view quickly instead.",
     "parameters": "{"type":"object","properties":{"fileName":{"type":"string","description":"PNG file to write. A bare name is saved to the desktop."},"width":{"type":["integer","null"],"description":"Width in pixels. Null keeps the scene's render size."},"height":{"type":["integer","null"],"description":"Height in pixels. Null keeps the scene's render size."},"style":{"type":["string","null"],"enum":["gi","npr",null],"description":"gi (default): photorealistic lighting; npr: hatched illustration."}},"required":["fileName","width","height","style"],"additionalProperties":false}",
   },
   {
+    "description": "Change residue numbers of a MolCoord object (Edit > Change residue number): shift them by a value, or number them from a value. renumber numbers consecutively instead of keeping the gaps.",
+    "mutates": true,
+    "name": "renumber_residues",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"mode":{"type":"string","enum":["shift","start"],"description":"shift: add value to each number; start: the first becomes value."},"value":{"type":"integer","description":"The shift, or the first number."},"selection":{"type":["string","null"],"description":"Only these residues. Null changes them all."},"renumber":{"type":["boolean","null"],"description":"Number consecutively, closing gaps. Null is false."}},"required":["objId","mode","value","selection","renumber"],"additionalProperties":false}",
+  },
+  {
+    "description": "Reset properties of an element to their defaults.",
+    "mutates": true,
+    "name": "reset_anim_prop",
+    "parameters": "{"type":"object","properties":{"element":{"type":"string","description":"The element: its number in list_anims (from 1), #uid, or its name."},"props":{"type":"string","description":"The property names (C++ names, as the generic tab lists them), comma separated."}},"required":["element","props"],"additionalProperties":false}",
+  },
+  {
+    "description": "Put a property back to its default, named by its path as set_prop takes it (1crn/cartoon1.width, bgcolor). End the path in .* to reset every changed property of the node at once (Reset all in the inspector).",
+    "mutates": true,
+    "name": "reset_prop",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"The property, or node.* for all of them."}},"required":["path"],"additionalProperties":false}",
+  },
+  {
     "description": "Turn the view about a screen axis: x runs left to right, y bottom to top, z out of the screen toward the viewer. Use it to show the structure from another side.
 
 capture_view tells you which way it went.",
@@ -285,10 +597,64 @@ capture_view tells you which way it went.",
     "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the camera."},"withVisibility":{"type":["boolean","null"],"description":"Also remember which objects and renderers are shown. Null is false."}},"required":["name","withVisibility"],"additionalProperties":false}",
   },
   {
+    "description": "Save a camera to a file. Null path writes it back to the file it came from.",
+    "mutates": false,
+    "name": "save_camera_file",
+    "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the camera, from list_cameras."},"path":{"type":["string","null"],"description":"Where to write it (.xml). Null uses its source file."}},"required":["name","path"],"additionalProperties":false}",
+  },
+  {
     "description": "Write one object to a file in the format its extension names (for a MolCoord object e.g. .pdb or .cif), or the format given. With a selection only those atoms are written. A whole-object write makes the file the object's source (as Save as does) unless link is false; a partial one never does. Give a plain file name, which is saved to the desktop, or an absolute path where the caller allows one; the full path is reported back -- tell the user where it went.",
     "mutates": false,
     "name": "save_object",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the object."},"fileName":{"type":"string","description":"The file, e.g. model.pdb."},"selection":{"type":["string","null"],"description":"Write only these atoms (a MolCoord object). Null writes the whole object."},"format":{"type":["string","null"],"description":"Writer name, from the formats the object can be written as. Null picks it by the extension."},"link":{"type":["boolean","null"],"description":"False keeps the object's source as it is. Null or true points it at the new file (whole-object writes only)."}},"required":["objId","fileName","selection","format","link"],"additionalProperties":false}",
+  },
+  {
+    "description": "Save a style set to a file. Null path writes it back to the file it came from.",
+    "mutates": true,
+    "name": "save_style_file",
+    "parameters": "{"type":"object","properties":{"styleSet":{"type":"string","description":"Name of the style set (the scene's own before a global one)."},"path":{"type":["string","null"],"description":"Where to write it (.xml). Null uses its source file."}},"required":["styleSet","path"],"additionalProperties":false}",
+  },
+  {
+    "description": "Set any property of an element by its C++ name, as the inspector's generic tab does (set_anim_prop covers the usual ones by friendlier names).",
+    "mutates": true,
+    "name": "set_anim_generic_prop",
+    "parameters": "{"type":"object","properties":{"element":{"type":"string","description":"The element: its number in list_anims (from 1), #uid, or its name."},"prop":{"type":"string","description":"The property name, e.g. axis or tgt_alpha."},"value":{"type":"string","description":"The new value, as text (a vector as \\"x y z\\")."}},"required":["element","prop","value"],"additionalProperties":false}",
+  },
+  {
+    "description": "Set whether the animation loops, and the camera it starts from (empty for none).",
+    "mutates": true,
+    "name": "set_anim_options",
+    "parameters": "{"type":"object","properties":{"loop":{"type":["boolean","null"],"description":"Play it in a loop. Null leaves it."},"startCamera":{"type":["string","null"],"description":"The camera it starts from; empty for none. Null leaves it."}},"required":["loop","startCamera"],"additionalProperties":false}",
+  },
+  {
+    "description": "Set one property of an element, as the inspector does: name, timeRefName (the element it follows; empty for none), disabled, quadric (easing); spin: angle, axis ("0 1 0"); rock: pattern (rock / nutate / wobble; resets aspect to the pattern's own), angle (the full swing), axis, cycles, phase (degrees), aspect, envelope (none / grow / shrink); camera: endcam and ignorerotate / ignorecenter / ignorezoom / ignoreslab; show / hide / slide: rend (the renderer), hide, fade, tgtAlpha, direction, distance; mol: mol, startValue, endValue.",
+    "mutates": true,
+    "name": "set_anim_prop",
+    "parameters": "{"type":"object","properties":{"element":{"type":"string","description":"The element: its number in list_anims (from 1), #uid, or its name."},"prop":{"type":"string","enum":["name","timeRefName","endcam","rend","mol","disabled","ignorerotate","ignorecenter","ignorezoom","ignoreslab","hide","fade","quadric","angle","tgtAlpha","direction","distance","startValue","endValue","cycles","phase","aspect","axis","pattern","envelope"],"description":"The property."},"value":{"type":"string","description":"The new value, as text."}},"required":["element","prop","value"],"additionalProperties":false}",
+  },
+  {
+    "description": "Set when an element runs, in milliseconds, relative to the end of the element it follows (or to the start of the animation when it follows none).",
+    "mutates": true,
+    "name": "set_anim_time",
+    "parameters": "{"type":"object","properties":{"element":{"type":"string","description":"The element: its number in list_anims (from 1), #uid, or its name."},"startMs":{"type":"number","description":"Start, in milliseconds."},"endMs":{"type":"number","description":"End, in milliseconds; after the start."}},"required":["element","startMs","endMs"],"additionalProperties":false}",
+  },
+  {
+    "description": "Show or hide the name label of one atom (a click with the navigate tool).",
+    "mutates": true,
+    "name": "set_atom_label",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"atoms":{"type":"array","description":"The atom, chain.resid.atom, e.g. A.20.CA.","items":{"type":"object","description":"One atom, named the way the PDB file names it.","properties":{"chain":{"type":"string","description":"Chain name, for example A."},"resid":{"type":"string","description":"Residue index as a string, because it may carry an insertion code (for example \\"20\\" or \\"20A\\")."},"atomName":{"type":"string","description":"Atom name, for example CA."}},"required":["chain","resid","atomName"],"additionalProperties":false}},"on":{"type":"boolean","description":"True shows the label, false hides it."}},"required":["objId","atoms","on"],"additionalProperties":false}",
+  },
+  {
+    "description": "Label every atom of a selection with a format, or take their labels off (PyMOL's label).",
+    "mutates": true,
+    "name": "set_atom_labels",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"selection":{"type":"string","description":"The atoms to label."},"format":{"type":["string","null"],"description":"Label format, e.g. \\"{resn}{resi}\\"; \\"\\" uses the renderer's default. Null takes the labels off."},"rendererName":{"type":["string","null"],"description":"Name of the name label renderer; made when the object has none. Null is the unnamed one the navigate tool uses."}},"required":["objId","selection","format","rendererName"],"additionalProperties":false}",
+  },
+  {
+    "description": "Set which objects and renderers a camera shows or hides when applied with its visibility (the camera's Edit visibility flags). Nodes left out are not touched by the camera.",
+    "mutates": true,
+    "name": "set_camera_visibility",
+    "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the camera, from list_cameras."},"entries":{"type":"string","description":"The nodes and their visibility, e.g. \\"on 1crn; off 1crn/cartoon1\\". Empty clears them."}},"required":["name","entries"],"additionalProperties":false}",
   },
   {
     "description": "Set one property of the colouring a renderer or an object uses (what the CPK, Rainbow and B-factor sections of the Coloring panel change), e.g. col_C, start / end hue, mode, lowcol. A colouring still shared from a style is given its own copy first, so only this one changes.",
@@ -301,6 +667,12 @@ capture_view tells you which way it went.",
     "mutates": true,
     "name": "set_default_color",
     "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object to set it on."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."},"color":{"type":"string","description":"The colour, e.g. white or #c0c0c0."}},"required":["nodeId","nodeType","color"],"additionalProperties":false}",
+  },
+  {
+    "description": "Colour a molecular surface renderer by an electrostatic potential map (made by calc_elepot): red for negative, blue for positive, white between, as in the Coloring panel.",
+    "mutates": true,
+    "name": "set_elepot_coloring",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the surface renderer."},"map":{"type":["string","null"],"description":"Name of the potential map object. Null uses the one already set, or the first in the scene."},"low":{"type":["number","null"],"description":"Potential (kT/e) drawn in the low colour. Null keeps it."},"high":{"type":["number","null"],"description":"Potential (kT/e) drawn in the high colour. Null keeps it."}},"required":["rendId","map","low","high"],"additionalProperties":false}",
   },
   {
     "description": "Show one frame of an object that has several (a morph or an MD trajectory). Frames count from 0. Like playing the animation, this is not an undo step.",
@@ -321,6 +693,12 @@ capture_view tells you which way it went.",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"selection":{"type":"string","description":"Selection expression. Empty string clears the selection."}},"required":["objId","selection"],"additionalProperties":false}",
   },
   {
+    "description": "Set a whole multi-colour gradient: each node a value and the colour at it, as "value colour; value colour; ...". Either the gradient of a map or surface renderer coloured by multigrad (the default), or, with gradient "coloring", that of a B-factor coloring (bfac mode; on a renderer, or with nodeType "object" on an object), whose values are B-factors (pLDDT for an AlphaFold model). An empty nodes clears the gradient (a B-factor coloring then uses its two colours).",
+    "mutates": true,
+    "name": "set_multigrad_nodes",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the renderer, or of the object when nodeType is \\"object\\"."},"nodes":{"type":"string","description":"The nodes, e.g. \\"-1 blue; 0 white; 1 red\\". Empty clears the gradient."},"nodeType":{"type":["string","null"],"enum":["renderer","object",null],"description":"What rendId refers to. Null is a renderer."},"gradient":{"type":["string","null"],"enum":["renderer","coloring",null],"description":"Which gradient: the renderer's own (map / surface colouring), or its B-factor coloring's. Null is the renderer's own."}},"required":["rendId","nodes","nodeType","gradient"],"additionalProperties":false}",
+  },
+  {
     "description": "Set one property of one node.
 
 - On the scene: the background colour (\`bgcolor\`), ambient occlusion (\`aoEnabled\`, \`aoRadius\`, \`aoIntensity\`, \`aoSteps\`), anti-aliasing (\`aa_method\`, \`aaJitterLevel\`), and CMYK colour proofing (\`use_colproof\`, \`icc_filename\`).
@@ -333,10 +711,22 @@ Call \`list_node_props\` first: the property name, its type, and the allowed val
     "parameters": "{"type":"object","properties":{"nodeType":{"type":"string","enum":["scene","view","object","renderer"],"description":"What kind of node to address. \\"scene\\" is the scene as a whole; \\"view\\" is the current view; \\"renderer\\" also covers a renderer group."},"nodeId":{"type":["integer","null"],"description":"Uid of the object or renderer, from get_scene_state. Null for the scene and the view, which have no id of their own."},"prop":{"type":"string","description":"Property name, exactly as list_node_props reported it."},"value":{"type":"string","description":"New value, written as text; it is converted to the property type. A colour is a name such as \\"white\\" or a hex code such as \\"#204080\\"."}},"required":["nodeType","nodeId","prop","value"],"additionalProperties":false}",
   },
   {
+    "description": "Change the selection or the colour of one paint entry.",
+    "mutates": true,
+    "name": "set_paint",
+    "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object the entry belongs to."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."},"number":{"type":"integer","description":"The entry's number in list_paint (from 1)."},"selection":{"type":["string","null"],"description":"New selection. Null keeps it."},"color":{"type":["string","null"],"description":"New colour. Null keeps it."}},"required":["nodeId","nodeType","number","selection","color"],"additionalProperties":false}",
+  },
+  {
     "description": "Switch the view between perspective and orthographic projection. With nothing given it reports which one is in use.",
     "mutates": false,
     "name": "set_projection",
     "parameters": "{"type":"object","properties":{"perspective":{"type":["boolean","null"],"description":"True for perspective, false for orthographic. Null only reports."}},"required":["perspective"],"additionalProperties":false}",
+  },
+  {
+    "description": "Change render settings the scene keeps (the Rendering window's settings, which render_image uses), as "key=value; key=value". Keys are those of the Rendering window, a block's with its prefix (e.g. "width=1600; height=1200").",
+    "mutates": true,
+    "name": "set_render_settings",
+    "parameters": "{"type":"object","properties":{"settings":{"type":"string","description":"The settings, e.g. \\"width=1600; height=1200\\"."}},"required":["settings"],"additionalProperties":false}",
   },
   {
     "description": "Colour one renderer, or an object (the colouring its renderers take by default; style names are for renderers only). Either give a mode -- cpk (by element), rainbow (along the chain), bfac (by B-factor), solid (one colour), resetdef (back to the default), paint (a paint table by secondary structure, to add_paint to; paintColor picks its main colour), multigrad (a map or surface renderer coloured by a map through a gradient) -- or a style name from list_coloring_styles.",
@@ -369,6 +759,18 @@ Call \`list_node_props\` first: the property name, its type, and the allowed val
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"selection":{"type":["string","null"],"description":"Residues to assign. Null recomputes the whole object."},"type":{"type":["string","null"],"enum":["coil","strand","helix","helix310","helixpi",null],"description":"With a selection: the type to assign."},"ignoreBulge":{"type":["boolean","null"],"description":"Recomputing: ignore beta bulges. Null is false."},"helixGapAngle":{"type":["number","null"],"description":"Recomputing: fill gaps in a helix up to this angle in degrees (the dialog offers 120). Null or 0 does not fill."}},"required":["objId","selection","type","ignoreBulge","helixGapAngle"],"additionalProperties":false}",
   },
   {
+    "description": "Make a scene's style set read only, or writable again. A changed set cannot be made read only.",
+    "mutates": true,
+    "name": "set_style_readonly",
+    "parameters": "{"type":"object","properties":{"styleSet":{"type":"string","description":"Name of the style set (the scene's own before a global one)."},"readonly":{"type":"boolean","description":"True makes it read only."}},"required":["styleSet","readonly"],"additionalProperties":false}",
+  },
+  {
+    "description": "Set the crystal symmetry of a MolCoord object: the unit cell and the space group number.",
+    "mutates": true,
+    "name": "set_symmetry",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"a":{"type":"number","description":"Cell a, in angstroms."},"b":{"type":"number","description":"Cell b, in angstroms."},"c":{"type":"number","description":"Cell c, in angstroms."},"alpha":{"type":"number","description":"Cell alpha, in degrees."},"beta":{"type":"number","description":"Cell beta, in degrees."},"gamma":{"type":"number","description":"Cell gamma, in degrees."},"spaceGroup":{"type":"integer","description":"Space group number, e.g. 19 for P 21 21 21."}},"required":["objId","a","b","c","alpha","beta","gamma","spaceGroup"],"additionalProperties":false}",
+  },
+  {
     "description": "Read or change the camera without moving to a selection.
 
 - \`zoom\`: the height of the view, in angstroms.
@@ -392,6 +794,12 @@ Give only what should change; with nothing given it just reports the current val
     "mutates": true,
     "name": "show_symmetry",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object (it must carry crystal information)."},"extent":{"type":["number","null"],"description":"Draw mates within this many angstroms. Null fills the unit cell."},"unitCell":{"type":["boolean","null"],"description":"True also draws the unit cell box."}},"required":["objId","extent","unitCell"],"additionalProperties":false}",
+  },
+  {
+    "description": "For a crystal structure or map: draw its unit cell box (no symmetry mates). Does nothing when it is drawn already.",
+    "mutates": true,
+    "name": "show_unit_cell",
+    "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the object (it must carry crystal information)."}},"required":["objId"],"additionalProperties":false}",
   },
   {
     "description": "Move one MolCoord object onto another by superposing selected atoms. USalign (the default) finds the structural alignment itself and handles proteins and nucleic acids (RNA/DNA); SSM matches by secondary structure (proteins only); LSQ fits the selected atoms in order, so the two selections must pair up atom for atom (e.g. the same residues' CA atoms). The moving object's coordinates change. Returns the fit: RMSD, the aligned residues (atoms for LSQ), the rotation and, for USalign, the TM-scores.",

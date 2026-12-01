@@ -322,7 +322,7 @@ sceneId / viewId は `TurnContext` から補うのでモデルには見せない
 agent が書くファイルは**ディレクトリを含まない名前だけ**を受け付け、デスクトップ
 (`os.homedir()/Desktop`) に置く (`catalog/outputFile.ts`)。結果には絶対パスを返し、説明文で
 ユーザーに full path を伝えるよう指示している。console (`fileAccess: 'any'`) は任意のパスに書ける。
-scene の保存 (`save_scene`) は console 専用 (`tool: false`)。
+scene の保存 (`save_scene`) は console と MCP だけ (`tool: false, mcp: true`。agent の turn の txn の中では走らせられない)。
 
 **toolset `render`**
 
@@ -345,7 +345,6 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 
 | tool | mutates | 呼ぶ service |
 |---|---|---|
-| `list_cameras` / `save_camera` / `apply_camera` / `delete_camera` | save / delete のみ yes | `listCameras` / `cameraOps` (名前付きの視点) |
 | `set_projection` | no | `getViewProjection` / `setViewProjection` |
 | `pan_view` | no | `translateView` |
 | `focus_node` | no | `focusOnNode` |
@@ -375,9 +374,33 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 | `list_renderer_styles` / `apply_renderer_style` / `set_renderer_styles` | style | apply と set のみ yes | `rendererStyle` |
 | `animate` | anim | no | `anim/transport` (`play` / `stop` / `goTime`) |
 
+**ほかの toolset の op** (console / MCP と共通の op。中身は [op-catalog.md](op-catalog.md))
+
+| toolset | op |
+|---|---|
+| `analysis` (上の表に加えて) | `measure_selections` `list_interactions` `remove_interaction` `set_atom_label` `set_atom_labels` |
+| `files` (上の表に加えて) | `fetch_url` `export_scene` |
+| `formats` | `load_pdb` `load_mmcif` `load_mtz` `load_ccp4` `load_msms` `load_psf` `load_amber` (reader と option を指定して読む) |
+| `coloring` (上の表に加えて) | `set_coloring_prop` `list_paint` `set_paint` `add_paint_at` `set_multigrad_nodes` `remove_paint` `move_paint` |
+| `camera` | `list_cameras` `save_camera` `apply_camera` `delete_camera` `rename_camera` `move_camera` `set_camera_visibility` `clear_camera_visibility` `load_camera_file` `save_camera_file` `reload_camera` |
+| `map` (上の表に加えて) | `fetch_map_url` `create_surface_from_map` `recenter_map` |
+| `molops` (上の表に加えて) | `renumber_residues` `add_bond` `remove_bond` |
+| `xtal` (上の表に加えて) | `create_symmetry_copy` `show_unit_cell` `set_symmetry` |
+| `style` (上の表に加えて) | `create_preset_renderer` `remove_style` |
+| `style_sets` | `create_style_set` `delete_style_set` `set_style_readonly` `load_style_file` `save_style_file` `define_color` `remove_color` |
+| `selection` (上の表に加えて) | `remove_selection` |
+| `scene` | `move_node` `copy_node` `paste_node` `create_group` `reset_prop` |
+| `tools` | `calc_elepot` `set_elepot_coloring` `cut_surface` `recalc_surface` `list_morph_frames` `add_morph_frame` `remove_morph_frame` `convert_to_morph` |
+| `render` (上の表に加えて) | `set_render_settings` |
+| `anim` (上の表に加えて) | `set_frame` `list_anims` |
+| `anim_edit` | `add_anim` `remove_anim` `move_anim` `set_anim_time` `set_anim_prop` `list_anim_props` `set_anim_generic_prop` `reset_anim_prop` `set_anim_options` |
+
+MCP に出る op のうち agent に出ないのは、txn の外で走る `save_scene` / `clear_undo` だけ
+(agent の turn は全体が 1 undo txn のため)。
+
 core は 21 件。OpenAI の推奨 20 本を意図的に 1 本超えている。`tools/index.test.ts` の `MAX_TOOLS`
-が core の 21 を pin しており、新しい op は使用頻度が低ければ toolset に入れる (toolset 側は本数を
-縛らず、説明で選ばせる)。core に足すときは、使用頻度の低い core を toolset に移して枠を空ける
+が core の 21 を pin しており、新しい op は使用頻度が低ければ toolset に入れる。toolset は 1 つ
+10 本前後に保ち、有効にしたときに見える tool が一度に増えすぎないようにする (説明で選ばせる)。core に足すときは、使用頻度の低い core を toolset に移して枠を空ける
 (何を op にし、どこに置くかは [op-catalog.md](op-catalog.md) §3.1)。
 
 ### 5.1 表示を画像で見せる (`capture_view`)

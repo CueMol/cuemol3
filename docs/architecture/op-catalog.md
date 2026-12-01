@@ -154,8 +154,10 @@ defineOp({
 - **置き場所** (agent): 頻繁に使い、無いと別の tool で代用されるもの (slab だけ変えたいのに
   `focus_selection` で中心とズームまで変える、など) は `core`。それ以外は toolset。`core` が上限
   (`MAX_TOOLS`) に当たっているときは、使用頻度の低い `core` を toolset に移してから足す。
-  dialog 由来の重い操作 (Tools 系・アニメーション編集・形式ごとの load) は agent に出さず、
-  `tool: false, mcp: true` で console と MCP にだけ出す。
+  toolset は 1 つ 10 本前後に保ち、大きくなるものは一緒に使う単位で分ける (`view` と `camera`、
+  `anim` と `anim_edit`、`style` と `style_sets` など)。toolset 側は有効にしたときだけ見えるので、
+  dialog 由来の重い操作 (Tools 系・アニメーション編集・形式ごとの load) も toolset に入れて agent に出す。
+  `tool: false, mcp: true` (console と MCP だけ) は、txn の外で走る `save_scene` / `clear_undo` だけ。
 - console には toolset に関係なく全ての op が出る (`expose.console`)。例外は `capture_view`
   (画像はモデルに見せるもので、console には出す場所が無い)。
 
@@ -172,9 +174,8 @@ defineOp({
 ## 4.1 MCP への公開
 
 - `expose.tool !== false` の op を全て MCP の tool として公開する (toolset の段階なし)。
-  `expose.mcp: true` は agent には出さず MCP にだけ出す: `outsideTxn` の op (agent の turn は全体が
-  1 txn なので実行できない) と、console で使える Tools 系・アニメーション編集の op (agent の tool 一覧は
-  短く保つが、MCP client は自分で選ぶ)。
+  `expose.mcp: true` は agent には出さず MCP にだけ出す: `outsideTxn` の op (`save_scene` /
+  `clear_undo`。agent の turn は全体が 1 txn なので実行できない)。
   1 call = 1 undo txn (`MCP: <name>`)、`fileAccess: 'any'`。
 - agent の turn・console の submit・MCP の call は `txnBusy()` で排他し、busy なら待たずに断る。
 - 詳細は [local-api-server.md](local-api-server.md)。
@@ -257,9 +258,9 @@ terminal からは thin client `tritium_cli` で同じ runtime を使える (作
   `count`、`delete` / `rename` / `retype`、`render` (ray tracing / GI。Stop で中断)、
   `save` / `write`、`save_view` / `restore_view` / `cameras`、`projection` / `pan` / `focus`、
   `contour`、`define`、`style`。
-- console と MCP にだけ出す op (`tool: false, mcp: true`。agent には出さない): Tools メニューの dialog に当たる
-  `calc_elepot`・`cut_surface`・`list_morph_frames` / `add_morph_frame` / `remove_morph_frame`、
-  アニメーション編集の `list_anims` / `add_anim` / `set_anim_prop` など。
+- Tools メニューの dialog に当たる `calc_elepot`・`cut_surface`・`list_morph_frames` /
+  `add_morph_frame` / `remove_morph_frame`、アニメーション編集の `list_anims` / `add_anim` /
+  `set_anim_prop` などは、agent では toolset `tools` / `anim_edit` に入る。
 - `show` / `hide` は `set_visible` の alias。CueMol では renderer が表現なので、PyMOL の `show`
   (表現を足す) と意味が衝突しない。
 - console 自前の builtin: `cd` / `pwd` / `ls` / `run` / `open_log` / `close_log` / `log` /
@@ -529,7 +530,7 @@ set は名前で指す。同じ名前があれば scene の set を global (syst
     `1EMA could not be downloaded:` を付ける。
     PyMOL との差: organic の nb_spheres、50 原子未満 / 50 万原子超の特例、炭素の object 色は無い。
     GUI の File Open は対象外 (履歴の無いときの初期値は `simple` のまま)。
-  - オプションを変えるときは形式ごとの op (console / MCP、agent には出さない)。引数名は `fileOpenTypes.ts` の
+  - オプションを変えるときは形式ごとの op (agent では toolset `formats`)。引数名は `fileOpenTypes.ts` の
     option 型と同じで、null は reader の既定値。
   - 形式ごとの op は 1 op = 1 reader で、上の選び方 (sniff) を使わずにその reader で読む (`fileLoad.ts` の
     `readerTarget`)。読めなければ reader の例外で失敗する (`load_ccp4 f.pdb` → Invalid file format)。

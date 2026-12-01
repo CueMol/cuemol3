@@ -40,7 +40,7 @@ export const cutSurface = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Cut ${n('surfId')} by the slab plane (${a.mode})`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'tools', console: true },
   group: 'surfaces',
   run(ctx, args, oc) {
     return normalizeServiceResult(
@@ -66,7 +66,7 @@ export const morphFrames = defineOp({
   description: 'List the frames of a morphing MolCoord object (made by add_morph_frame), in order.',
   params: { objId: objectId('Uid of the MolCoord object.', 'MolCoord') },
   mutates: false,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'tools', console: true },
   group: 'animation',
   format: (data) => frameLines((data as { frames: MorphFrameInfo[] }).frames),
   run(ctx, args, oc) {
@@ -92,7 +92,7 @@ export const morphAdd = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Add morph frame to ${n('objId')} from ${a.file ?? n('fromObjId')}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'tools', console: true },
   group: 'animation',
   run(ctx, args, oc) {
     if ((args.file === null) === (args.fromObjId === null)) {
@@ -131,7 +131,7 @@ export const morphRemove = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Remove morph frame ${a.frame} of ${n('objId')}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'tools', console: true },
   group: 'animation',
   run(ctx, args, oc) {
     const frames = getMorphFrames(ctx, { sceneId: oc.sceneId, objId: args.objId })
@@ -153,7 +153,7 @@ export const morphConvert = defineOp({
   params: { objId: objectId('Uid of the MolCoord object.', 'MolCoord') },
   mutates: true,
   describe: (_a, n) => `Convert ${n('objId')} to MorphMol`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'tools', console: true },
   group: 'animation',
   run(ctx, args, oc) {
     const res = convertToMorphMol(ctx, { sceneId: oc.sceneId, objId: args.objId })

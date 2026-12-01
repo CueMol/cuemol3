@@ -36,7 +36,7 @@ export const listCameras = defineOp({
   description: 'List the named cameras (saved views) of the scene, in display order.',
   params: {},
   mutates: false,
-  expose: { tool: 'view', console: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   aliases: [{ name: 'cameras', summary: 'List the saved views.' }],
   format: (data) => (data as { cameras: { number: number; name: string }[] }).cameras.map((c) => `${c.number}  ${c.name}`),
@@ -58,7 +58,7 @@ export const saveCamera = defineOp({
   },
   mutates: true,
   describe: (a) => `Save camera ${a.name}`,
-  expose: { tool: 'view', console: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   aliases: [{ name: 'save_view', summary: 'Save the current view under a name: save_view front' }],
   run(ctx, args, oc) {
@@ -83,7 +83,7 @@ export const applyCamera = defineOp({
   mutates: false,
   describe: (a) => `Go to camera ${a.name}`,
   replay: true,
-  expose: { tool: 'view', console: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   aliases: [{ name: 'restore_view', summary: 'Go to a saved view: restore_view front' }],
   run(ctx, args, oc) {
@@ -102,7 +102,7 @@ export const deleteCamera = defineOp({
   },
   mutates: true,
   describe: (a) => `Delete camera ${a.name}`,
-  expose: { tool: 'view', console: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   run(ctx, args, oc) {
     const res = destroyCamera(ctx, { sceneId: oc.sceneId, name: args.name })
@@ -165,7 +165,7 @@ export const renameCameraOp = defineOp({
   },
   mutates: true,
   describe: (a) => `Rename camera ${a.name} to ${a.newName}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc) {
@@ -185,7 +185,7 @@ export const moveCamera = defineOp({
   },
   mutates: true,
   describe: (a) => `Move camera ${a.name} ${moveText(a)}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc) {
@@ -229,7 +229,7 @@ export const setCameraVisibility = defineOp({
   },
   mutates: true,
   describe: (a) => `Set the visibility flags of camera ${a.name}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc) {
@@ -245,7 +245,7 @@ export const clearCameraVisibility = defineOp({
   params: { name: string('Name of the camera, from list_cameras.') },
   mutates: true,
   describe: (a) => `Clear the visibility flags of camera ${a.name}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc) {
@@ -259,7 +259,7 @@ export const loadCameraFile = defineOp({
   params: { path: path('The camera file (.xml).') },
   mutates: true,
   describe: (a) => `Load camera file ${a.path}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   format: (r) => [`camera ${String((r as { name?: string }).name ?? '')}`],
   run(ctx, args, oc): OpOutcome {
@@ -279,7 +279,7 @@ export const saveCameraFile = defineOp({
   // writing "__current" changes nothing in the scene and is not recorded.
   mutates: false,
   describe: (a) => `Save camera ${a.name}${a.path === null ? '' : ` to ${a.path}`}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc): OpOutcome {
@@ -303,7 +303,7 @@ export const reloadCamera = defineOp({
   params: { name: string('Name of the camera, from list_cameras.') },
   mutates: true,
   describe: (a) => `Reload camera ${a.name}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'camera', console: true },
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc) {

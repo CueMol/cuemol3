@@ -103,7 +103,7 @@ export const animList = defineOp({
   description: 'List the scene\'s animation: its length and settings, then each element with its type and times.',
   params: {},
   mutates: false,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim', console: true },
   group: 'animation',
   format: (data) => timelineLines(data as Parameters<typeof timelineLines>[0]),
   run(ctx, _args, oc) {
@@ -135,7 +135,7 @@ export const animAdd = defineOp({
   },
   mutates: true,
   describe: (a) => `Add ${a.type} animation${a.name !== null ? ` ${a.name}` : ''}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   format(data) {
     const d = data as { uid: number; number: number; name: string }
@@ -165,7 +165,7 @@ export const animRemove = defineOp({
   params: { element: string(ELEMENT_DESC) },
   mutates: true,
   describe: (a) => `Remove animation ${a.element}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   format: () => [],
   run(ctx, args, oc) {
@@ -184,7 +184,7 @@ export const animMove = defineOp({
   },
   mutates: true,
   describe: (a) => `Move animation ${a.element} ${moveText(a)}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   format: () => [],
   run(ctx, args, oc) {
@@ -208,7 +208,7 @@ export const animTime = defineOp({
   },
   mutates: true,
   describe: (a) => `Retime animation ${a.element}: ${a.startMs}-${a.endMs} ms`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   format: () => [],
   run(ctx, args, oc) {
@@ -261,7 +261,7 @@ export const animSet = defineOp({
   },
   mutates: true,
   describe: (a) => `Set ${a.prop} of animation ${a.element}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   format: () => [],
   run(ctx, args, oc) {
@@ -322,7 +322,7 @@ export const animProps = defineOp({
     'current values (startMs / endMs are relative to the element it follows; set them with set_anim_time).',
   params: { element: string(ELEMENT_DESC) },
   mutates: false,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   aliases: [{ name: 'anim_props', summary: 'List the properties of an animation element: anim_props spin1' }],
   table(data) {
@@ -361,7 +361,7 @@ export const animGenericSet = defineOp({
   },
   mutates: true,
   describe: (a) => `Set ${a.prop} of animation ${a.element}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   format: () => [],
   run(ctx, args, oc) {
@@ -383,7 +383,7 @@ export const animReset = defineOp({
   },
   mutates: true,
   describe: (a) => `Reset ${a.props} of animation ${a.element}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   format: () => [],
   run(ctx, args, oc) {
@@ -402,7 +402,7 @@ export const animOptions = defineOp({
     startCamera: optional(string('The camera it starts from; empty for none. Null leaves it.')),
   },
   mutates: true,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'anim_edit', console: true },
   group: 'animation',
   format: () => [],
   run(ctx, args, oc) {

@@ -139,7 +139,7 @@ export const fetchUrl = defineOp({
   },
   mutates: true,
   describe: (a) => `Fetch ${a.name} from ${a.url}`,
-  expose: { tool: false, console: true, mcp: true },
+  expose: { tool: 'files', console: true },
   group: 'files',
   async run(ctx, args, oc) {
     if (!/^https?:\/\//i.test(args.url.trim())) return { ok: false, error: `"${args.url}" is not an http or https URL.` }
