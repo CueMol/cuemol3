@@ -157,10 +157,10 @@ export const saveSceneOp = defineOp({
     base64: optional(boolean('True writes the embedded data as base64 text (QDF1 only).')),
   },
   mutates: false,
-  // Saving resets the undo stack, which cannot happen inside an agent turn's
-  // transaction: the console runs it alone on its line, an MCP call outside
-  // any transaction.
-  expose: { tool: false, console: true, mcp: true },
+  // Saving resets the undo stack, so it runs outside any transaction: alone
+  // on its line at the console, outside the call's at MCP, between the
+  // transactions of an agent turn (`TxnSegments`).
+  expose: { tool: 'files', console: true },
   group: 'files',
   outsideTxn: () => true,
   deferAtEnd: true,

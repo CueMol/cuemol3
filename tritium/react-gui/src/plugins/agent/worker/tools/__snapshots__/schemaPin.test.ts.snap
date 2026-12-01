@@ -85,6 +85,12 @@ exports[`the tool list sent to the model > is unchanged 1`] = `
     "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object to clear."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."}},"required":["nodeId","nodeType"],"additionalProperties":false}",
   },
   {
+    "description": "Forget the scene's undo and redo history (Edit > Clear undo data). Cannot be undone.",
+    "mutates": false,
+    "name": "clear_undo",
+    "parameters": "{"type":"object","properties":{},"required":[],"additionalProperties":false}",
+  },
+  {
     "description": "Turn a MolCoord object into a MorphMol (a morphing animation), its current coordinates the first frame. add_morph_frame does this by itself when it is needed.",
     "mutates": true,
     "name": "convert_to_morph",
@@ -607,6 +613,12 @@ capture_view tells you which way it went.",
     "mutates": false,
     "name": "save_object",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the object."},"fileName":{"type":"string","description":"The file, e.g. model.pdb."},"selection":{"type":["string","null"],"description":"Write only these atoms (a MolCoord object). Null writes the whole object."},"format":{"type":["string","null"],"description":"Writer name, from the formats the object can be written as. Null picks it by the extension."},"link":{"type":["boolean","null"],"description":"False keeps the object's source as it is. Null or true points it at the new file (whole-object writes only)."}},"required":["objId","fileName","selection","format","link"],"additionalProperties":false}",
+  },
+  {
+    "description": "Save the whole scene to a .qsc file. The format options are those of the Save As dialog; null keeps the writer default for each.",
+    "mutates": false,
+    "name": "save_scene",
+    "parameters": "{"type":"object","properties":{"path":{"type":"string","description":"Where to write the .qsc file."},"embedAll":{"type":["boolean","null"],"description":"True embeds the data of every object in the file instead of linking to its source file."},"version":{"type":["string","null"],"enum":["QDF1","QDF0",null],"description":"File format version. QDF0 (the old format) has no compression or base64. Null keeps the default, or QDF1 when compress or base64 is given."},"compress":{"type":["string","null"],"enum":["xzip","gzip","none",null],"description":"Compression of the embedded data (QDF1 only)."},"base64":{"type":["boolean","null"],"description":"True writes the embedded data as base64 text (QDF1 only)."}},"required":["path","embedAll","version","compress","base64"],"additionalProperties":false}",
   },
   {
     "description": "Save a style set to a file. Null path writes it back to the file it came from.",

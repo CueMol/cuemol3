@@ -11,7 +11,7 @@
  */
 
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import type { OpImage, OpOutcome, StrictObjectSchema } from '@renderer/worker/server/catalog'
+import type { OpImage, OpOutcome, StrictObjectSchema, TxnSegments } from '@renderer/worker/server/catalog'
 import { paramsSchema } from '@renderer/worker/server/catalog'
 
 export type { StrictObjectSchema } from '@renderer/worker/server/catalog'
@@ -30,8 +30,14 @@ export interface TurnContext {
   turnId: string
   sceneId: number
   viewId: number
-  /** Set by the loop when a mutating tool succeeds; decides commit vs rollback. */
+  /** Set when a tool changed the scene; what the turn reports. */
   mutated: boolean
+  /**
+   * The turn's undo transactions: an op opens one before it runs and an
+   * `outsideTxn` op closes it first (`TxnSegments`). Shared by reference, so
+   * the per-call copies of this context all reach the same one.
+   */
+  txn: TxnSegments
   /**
    * The toolsets switched on in this conversation (`enable_toolsets`). Their
    * tools are offered from the next step on.
@@ -89,6 +95,12 @@ export interface AgentTool {
    * which would clear the user's redo stack.
    */
   mutates: boolean
+  /**
+   * Whether this call has to run outside any undo transaction (an op's
+   * `outsideTxn`: saving a scene, clearing the undo data). The turn closes
+   * its open transaction before such a call instead of running it inside one.
+   */
+  outsideTxn?: (input: Record<string, unknown>) => boolean
   run(
     ctx: WorkerContext,
     input: Record<string, unknown>,

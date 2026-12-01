@@ -7,8 +7,7 @@
  *
  * Each runs the service its dialog, context menu or panel commits through,
  * so a command leaves the same undo steps as the GUI. The agent gets them
- * through its toolsets; `clear_undo` is console and MCP only, since it cannot
- * run inside an agent turn's transaction.
+ * through its toolsets.
  * Lists are numbered from 1, as the console's other lists are.
  */
 
@@ -49,8 +48,7 @@ import type { AtomSpec } from '../params'
 import { outputPath } from '../outputFile'
 import { atomList } from '../cmlFormat'
 
-// Clearing the undo data cannot run inside an agent turn's transaction.
-const OUTSIDE_TXN_EXPOSE = { tool: false, console: true, mcp: true } as const
+
 
 // --- Properties and undo ---
 
@@ -95,7 +93,7 @@ export const clearUndo = defineOp({
   description: 'Forget the scene\'s undo and redo history (Edit > Clear undo data). Cannot be undone.',
   params: {},
   mutates: false,
-  expose: OUTSIDE_TXN_EXPOSE,
+  expose: { tool: 'scene', console: true },
   group: 'edit',
   // It empties the undo stack, which cannot happen inside a transaction.
   outsideTxn: () => true,

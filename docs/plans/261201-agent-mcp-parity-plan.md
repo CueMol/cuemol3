@@ -8,60 +8,19 @@ MCP server と AI agent は、どちらも core の op catalog を tool とし�
 
 | 差 | MCP | agent | 原因 |
 |---|---|---|---|
-| `expose: { tool: false, mcp: true }` の `save_scene` / `clear_undo` | ○ | × | undo stack を触るので、turn 全体を包む 1 undo txn の中では走らせられない |
 | scene (タブ) の `list_scenes` / `create_scene` / `switch_scene` / `close_scene` | ○ | × | MCP plugin が renderer 側で答えている (`plugins/mcp/renderer/sceneTools.ts`)。agent の loop は worker にあり、renderer に頼む道が無い |
 | `.qsc` を開く (`load_file` に scene file) | ○ | × (File > Open を案内) | 同上。`OpContext.openScene` を MCP と console だけが渡している |
 | ファイルの書き出し先 | 指定どおり (`fileAccess: 'any'`) | ファイル名だけ、desktop に書く (`'desktop'`) | モデルが決めた path はユーザーが選んだ path ではない、という判断 |
 
-ほかの MCP だけの op は agent の toolset に入れた (toolset の一覧は
-`docs/architecture/ai-agent-plugin.md` §5、大きさの規則は `op-catalog.md` §3)。
-
-残りの制限も外せる: 「1 回の依頼を Cmd+Z 1 回で戻す」は、turn 全体を 1 txn にしなくても、txn を
-必要なところで区切れば保てる。
+MCP だけだった op は agent の toolset に入れ、turn の undo txn は保存などで区切るようにした
+(`docs/architecture/ai-agent-plugin.md` §3.1 / §5)。
 
 ## 方針
 
-- **agent に出す op と MCP に出す op を同じにする**。`expose.mcp` を廃止し、MCP も agent も
-  `expose.tool !== false` で決める。
-- **undo は「区切られた turn txn」にする** (1)。
 - **window 側で答える操作 (scene タブ、`.qsc` を開く) を agent からも使えるようにする** (3)。
+  scene の切り替えでも、turn の txn を区切る (`TxnSegments` は scene が変われば閉じて開き直す)。
+- **agent は依頼文に書かれた path にファイルを書ける** (4)。
 - core (常に見える tool) の選び方を見直す (2.1)。
-
-## 1. undo: 区切られた turn txn
-
-今: `runInTxn(scene, 'AI: ...')` が turn 全体を包む。
-
-変更後は、turn が txn を**区切りで閉じ、次の op の前にまた開く**:
-
-- txn の外で走る op (`outsideTxn`: `save_scene`、`clear_undo`、`.qsc` を開く) と scene タブの op
-  (3) 以外の op を呼ぶ直前に、txn が開いていなければ、その時の対象 scene で開く
-  (`AI: <依頼の先頭>`)。op が `mutates` かどうかでは分けない: `mutates: false` でも条件次第で
-  `markMutated()` する op がある (`load_camera`、`save_camera_file`)。turn の最初の op から txn の
-  中に入るので、`replay` op が action log から抜けることも無い (`opRuntime.ts` は txn が開いて
-  いるときだけ記録する)。
-- 次のとき、開いている txn を閉じる。閉じ方は今と同じ: 変更があれば commit、無ければ rollback
-  (空 txn の commit は redo stack を消すため)。
-  - `outsideTxn` の op の直前。その op は MCP と同じく txn の外で走らせる。
-  - scene タブの op (`create_scene` / `switch_scene` / `close_scene`) の**直前**。特に
-    `close_scene` は、閉じた後では commit する scene が無い。
-  - turn の終わり (cancel / エラーでも、変更があれば commit。今の規則のまま)。
-
-結果として、Cmd+Z 1 回で戻る範囲は「依頼 1 回のうち、保存や scene の切り替えで区切られた
-ひとまとまり」になる。保存・scene を開く・`clear_undo` はもともと undo stack を空にするので、
-そこで区切っても、戻せたはずの範囲は減らない。
-
-**排他**: 今は「txn が開いていること」が他の turn / MCP call / console 入力を断る印
-(`txnBusy`) を兼ねている。txn を区切ると、区切りの間に MCP call が割り込める。そこで turn の
-間は txn とは別の lock (`turnBusy`、catalog の `opRuntime.ts`) を持ち、`txnBusy()` はそれも見る。
-`runExclusive` (outsideTxn の op) は、自分の turn が持つ lock なら通す。
-
-turn 中の Undo / Redo の停止 (`useSuppressUndoRedo`) と、turn の途中で手で行った編集が txn に
-吸収される既知の制約は、今のまま。
-
-## 2. `save_scene` / `clear_undo` を agent へ
-
-1 の後、`save_scene` は toolset `files`、`clear_undo` は toolset `scene` に入れる。`expose.mcp` を
-型から消し、「MCP に出す op の集合 == agent に出す op の集合」を catalog の test で pin する。
 
 ### 2.1 core の選び方
 
@@ -170,30 +129,20 @@ agent はファイル名だけを受け付け desktop に書き、ディレク�
 
 ## 5. 実装の範囲と段階
 
-- `renderer/worker/server/catalog/opRuntime.ts`: `turnBusy` lock、区切り txn の helper。
-- `plugins/agent/worker/turnLoop.ts` / `tools/index.ts`: 区切り txn、`OpContext.window`、
-  scene 切り替え後の対象の更新、依頼文の path。
-- `renderer/worker/server/catalog/op.ts` / `index.ts` / `outputFile.ts`: `expose.mcp` 廃止、
-  `needsScene`、`'requested'`。
-- `save_scene` (`moreOps`) と `clear_undo` (`editOps`) の `expose`。
+- `plugins/agent/worker/turnLoop.ts` / `tools/index.ts`: `OpContext.window`、scene 切り替え後の
+  対象の更新 (scene タブの op の直前に `turn.txn.close()`)、依頼文の path。
+- `renderer/worker/server/catalog/op.ts` / `outputFile.ts`: `needsScene`、`'requested'`。
 - window に頼む口 (core の worker と `plugin-host`)、scene タブの op。`plugins/mcp/renderer/
   sceneTools.ts` を削除。
-- `docs/architecture/ai-agent-plugin.md` (§3.1 undo、§3.3 / §5 tool 一覧)、`op-catalog.md`
-  (§3 / §4.1)、`local-api-server.md`。
+- `docs/architecture/ai-agent-plugin.md`、`op-catalog.md`、`local-api-server.md`。
 
-段階は 3 つ (それぞれ 1 PR、順に merge):
-1. 1 の区切り txn と `turnBusy`。2 の `save_scene` / `clear_undo` を agent へ。`expose.mcp` の廃止と、
-   MCP と agent の op の集合が等しいことの test。
-2. 3 の window に頼む口と scene タブの op、agent からの `.qsc`。4 のファイルの書き出し先。
-3. 2.1 の core の見直し (典型的な依頼を流して決める)。provider の tool search は、その後
+段階は 2 つ (それぞれ 1 PR、順に merge):
+1. 3 の window に頼む口と scene タブの op、agent からの `.qsc`。4 のファイルの書き出し先。
+2. 2.1 の core の見直し (典型的な依頼を流して決める)。provider の tool search は、その後
    必要になったら。
 
 ## 6. テスト (最小)
 
-- catalog: MCP に出る op の集合 == agent に出る op の集合 (core + 全 toolset)。
-- turn: 変更 op -> `save_scene` -> 変更 op で、txn が 2 つ commit され、`save_scene` は txn の外で
-  走る。変更の無い区切りは rollback される。
-- 排他: turn の区切りの間に来た MCP call は busy で断られる。
 - window の口: worker の要求に renderer が答え、`switch_scene` の後の op が新しい scene に効く。
   MCP でタブが 0 のときの `list_scenes` はタブを作らない。
 - 書き出し先: 依頼文にある path (`~` 付き、拡張子なしでモデルが拡張子を補ったものを含む) には
@@ -208,4 +157,4 @@ agent はファイル名だけを受け付け desktop に書き、ディレク�
 
 ## 決めること
 
-- core の入れ替え候補 (2.1 の 1)。典型的な依頼を流して確かめてから決める。
+- core の入れ替え候補 (2.1)。典型的な依頼を流して確かめてから決める。

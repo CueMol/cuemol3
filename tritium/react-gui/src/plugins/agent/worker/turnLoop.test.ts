@@ -29,6 +29,7 @@ vi.mock('@renderer/worker/server/catalog/ops/sceneSnapshot', () => ({
 
 import { fakeScene, fakeView, makeWorkerCtx } from '@renderer/worker/testing'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { txnBusy } from '@renderer/worker/server/catalog'
 import { runTurn } from './turnLoop'
 import type { TurnDeps } from './turnLoop'
 import { emptySchema } from './tools/types'
@@ -168,6 +169,34 @@ describe('an agent turn', () => {
     // changed nothing.
     expect(scene.undo.committed).toEqual([])
     expect(scene.undo.rolledBack).toEqual(['AI: show chain A'])
+  })
+
+  it('closes its transaction around an op that must run outside one, and stays busy', async () => {
+    const { scene, ctx } = setup()
+    const atSave: { committed: string[]; busy: boolean }[] = []
+    const save: AgentTool = {
+      ...fakeTool('save_stub', false, () => ({ ok: true })),
+      outsideTxn: () => true,
+      run: () => {
+        atSave.push({ committed: [...scene.undo.committed], busy: txnBusy() })
+        return { ok: true }
+      },
+    }
+    const model = mockModel([
+      callsTool(MUTATING, 'c1'),
+      callsTool('save_stub', 'c2'),
+      callsTool(MUTATING, 'c3'),
+      answers('Saved.'),
+    ])
+
+    const result = await runTurn(ctx, ARGS, { ...deps(model), tools: [...deps(model).tools!, save] })
+
+    expect(result.ok).toBe(true)
+    // The edit before the save is committed before it runs, and another
+    // action is still refused while it runs with no transaction open.
+    expect(atSave).toEqual([{ committed: ['AI: show chain A'], busy: true }])
+    expect(scene.undo.committed).toEqual(['AI: show chain A', 'AI: show chain A'])
+    expect(txnBusy()).toBe(false)
   })
 
   it('still commits what a failing turn already changed', async () => {

@@ -98,14 +98,13 @@ listen していない状態への遷移 (close、終了、port が使用中で 
 
 ### tool と 1 call の扱い (`plugins/mcp/worker/mcp.service.ts`)
 
-- 公開するのは `isMcpOp` (`catalog/index.ts`、一覧は `MCP_OPS`): `expose.tool !== false` の op 全部 (core + 全 toolset。agent と同じ op) と、`expose.mcp: true` の op
-  (agent には出さない MCP 専用。txn の外で走る `save_scene` / `clear_undo`)。MCP client は全 server の
+- 公開するのは `isMcpOp` (`catalog/index.ts`、一覧は `MCP_OPS`): `expose.tool !== false` の op 全部 (core + 全 toolset。agent と同じ op)。MCP client は全 server の
   tool を一覧して自分で選ぶので、agent の `enable_toolsets` の段階は無い。
 - 1 call = 1 undo transaction (label `MCP: <tool 名>`)。Cmd+Z 1 回で 1 call が戻る。
   何も変えなかった call は rollback (空 commit で redo を消さないため)。
 - 対象はアクティブなタブの scene / view。タブが無ければ (console と同じく) 新しい scene を作る。
 - `outsideTxn` の op (`save_scene`、`.qsc` を開く `load_file`) は txn の外で実行する (scene の
-  保存・読み込みは undo stack を作り直すため。agent の turn は全体が 1 txn なので、agent には出さない)。
+  保存・読み込みは undo stack を作り直すため。agent の turn は txn を区切ってその間で実行する)。
   `load_file` の `.qsc` は worker が path を返し (`CallToolOutcome.openScene`)、`McpRoot` が
   File > Open と同じ経路 (`CmdId.OpenSceneByPath`) で開いて `{ scene, sceneId }` を返す。console の
   `load x.qsc` も同じ。どちらも `{ path, quiet: true }` で開き、失敗はエラーの alert を出さずに理由を返して

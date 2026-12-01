@@ -17,6 +17,7 @@ import { agentTools, allAgentTools, activeToolNames, buildAiSdkTools, findTool, 
 import type { TurnContext } from './types'
 import type { StrictObjectSchema } from './types'
 import { SYSTEM_PROMPT } from '../prompt/systemPrompt'
+import { mcpOps } from '@renderer/worker/server/catalog'
 import {
   CHEAT_SHEET_KEYWORDS,
   CHEAT_SHEET_NAMED_SELECTIONS,
@@ -109,6 +110,13 @@ describe('the tool catalogue', () => {
       if (n.items) walk(n.items, `${where}[]`)
     }
     for (const tool of allAgentTools()) walk(tool.parameters, tool.name)
+  })
+
+  it('offers the agent every op an MCP client gets', () => {
+    // Both sit on the same catalogue and differ only in where the caller is;
+    // an op left out of the agent is a gap a user of the panel runs into.
+    const agent = allAgentTools().map((t) => t.name).filter((n) => n !== 'enable_toolsets')
+    expect(agent.sort()).toEqual(mcpOps().map((op) => op.name).sort())
   })
 
   it('hands the whole catalogue to the model, strict or not', () => {

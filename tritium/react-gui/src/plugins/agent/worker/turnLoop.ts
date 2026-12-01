@@ -5,19 +5,25 @@
  *
  * Runs in the Web Worker so that a tool call is a direct function call into
  * the existing services rather than a round trip through the renderer, and so
- * that every mutation of one turn can sit inside a single undo transaction.
+ * that the mutations of one turn can sit inside its undo transactions.
  *
  * The loop itself is the AI SDK's (`streamText` + `stopWhen`); this file owns
- * the undo transaction around it, the progress it streams to the panel, and
+ * the undo transactions around it, the progress it streams to the panel, and
  * cancellation. Nothing here names a provider -- `modelProvider.ts` turns the
  * user's model setting into a model and a bag of options, and the same code
  * drives OpenAI, Anthropic and Google.
  *
- * The undo transaction is committed, not rolled back, as soon as any mutating
- * tool has succeeded -- even when the turn is then cancelled or fails. C++
+ * A turn is one undo transaction, so one Cmd+Z undoes the request, except
+ * where an op has to run outside any (saving a scene, clearing the undo
+ * data): the transaction is closed before it and a new one opened for the
+ * next op (`TxnSegments`). Those ops empty the undo stack anyway, so no step
+ * that could have been undone is lost.
+ *
+ * Each transaction is committed, not rolled back, as soon as a mutating tool
+ * in it has succeeded -- even when the turn is then cancelled or fails. C++
  * `rollbackTxn` actually reverts the pending edits, so rolling back a
  * half-finished turn would undo changes the user has already watched appear.
- * A turn that only read is rolled back instead, because committing an empty
+ * One that only read is rolled back instead, because committing an empty
  * transaction clears the redo stack.
  */
 
@@ -44,7 +50,7 @@ import {
   usesStrictTools,
 } from './modelProvider'
 import type { CreateModel } from './modelProvider'
-import { runInTxn, TXN_BUSY_MESSAGE, txnBusy, txnLabel } from '@renderer/worker/server/catalog'
+import { runExclusive, TXN_BUSY_MESSAGE, TxnSegments, txnBusy, txnLabel } from '@renderer/worker/server/catalog'
 import { buildSceneSnapshot, formatSceneSnapshot } from '@renderer/worker/server/catalog/ops/sceneSnapshot'
 import { SYSTEM_PROMPT } from './prompt/systemPrompt'
 import { allAgentTools, activeToolNames, buildAiSdkTools, toolsetsEnabledIn } from './tools/index'
@@ -158,6 +164,7 @@ export async function runTurn(
     sceneId: args.sceneId,
     viewId: args.viewId,
     mutated: false,
+    txn: new TxnSegments(txnLabel('AI: ', args.userText), 'ai'),
     toolsets: toolsetsEnabledIn(args.history),
     callId: '',
     noteStream: (reqId: string) => { noteStream(args.turnId, reqId) },
@@ -174,12 +181,17 @@ export async function runTurn(
   ])
 
   try {
-    // Committed whenever the scene was actually changed, including on a
-    // cancel: rolling back would revert edits the user has already seen.
-    return await runInTxn(scene, txnLabel('AI: ', args.userText), () => turn.mutated, () =>
-      streamTurn({ ctx, args, deps, spec, turn, controller, messages, userItem }),
-      'ai',
-    )
+    // Busy for the whole turn, since between its transactions none is open.
+    // The last one is closed when the turn ends, committed whenever the scene
+    // was actually changed, including on a cancel: rolling back would revert
+    // edits the user has already seen.
+    return await runExclusive(async () => {
+      try {
+        return await streamTurn({ ctx, args, deps, spec, turn, controller, messages, userItem })
+      } finally {
+        turn.txn.close()
+      }
+    })
   } finally {
     activeTurns.delete(args.turnId)
     turnStreams.delete(args.turnId)
@@ -199,8 +211,8 @@ interface TurnRun {
 }
 
 /**
- * Drive the model until it stops asking for tools, inside the turn's undo
- * transaction (opened by `runTurn`).
+ * Drive the model until it stops asking for tools. The tools open the turn's
+ * undo transactions; `runTurn` closes the last one.
  */
 async function streamTurn(run: TurnRun): Promise<AgentRunTurnResult> {
   const { ctx, args, deps, spec, turn, controller, messages, userItem } = run

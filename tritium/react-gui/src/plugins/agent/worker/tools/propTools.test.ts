@@ -45,7 +45,7 @@ function setup() {
     },
   })
   const { ctx } = makeWorkerCtx({ scenes: [scene] })
-  const turn = { sceneId: scene.uid, viewId: 7 } as unknown as TurnContext
+  const turn = { sceneId: scene.uid, viewId: 7, txn: { markMutated: () => undefined } } as unknown as TurnContext
   return { scene, ctx: ctx as WorkerContext, turn, written }
 }
 

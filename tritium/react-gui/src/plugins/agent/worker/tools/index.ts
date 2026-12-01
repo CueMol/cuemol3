@@ -13,6 +13,7 @@
 import { jsonSchema, tool } from 'ai'
 import type { ToolSet } from 'ai'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import type { ModelMessage } from 'ai'
 import {
   allOps,
@@ -35,7 +36,10 @@ function opContextOf(turn: TurnContext): OpContext {
     sceneId: turn.sceneId,
     viewId: turn.viewId,
     callId: turn.callId,
-    markMutated: () => { turn.mutated = true },
+    markMutated: () => {
+      turn.mutated = true
+      turn.txn.markMutated()
+    },
     noteStream: turn.noteStream,
     // Unique per tag within the call, as OpContext promises; `cancelTurn`
     // finds each one by what noteStream recorded.
@@ -53,6 +57,12 @@ function opTool(op: AnyOp): AgentTool {
     description: toolDescription(op),
     parameters: toolSchema(op),
     mutates: op.mutates,
+    ...(op.outsideTxn && {
+      outsideTxn: (input: Record<string, unknown>) => {
+        const args = readToolArgs(op, input, { nullString: true })
+        return typeof args !== 'string' && (op.outsideTxn?.(args) ?? false)
+      },
+    }),
     run(ctx, input, turn): Promise<ToolOutcome> | ToolOutcome {
       const args = readToolArgs(op, input, { nullString: true })
       if (typeof args === 'string') return { ok: false, error: args }
@@ -227,7 +237,7 @@ export function buildAiSdkTools(
  *
  * The SDK runs a step's calls concurrently. Serialising them keeps the scene
  * edits in the order the model asked for, which is what the transcript and
- * the single undo transaction both describe.
+ * the undo transactions both describe.
  *
  * @returns the serialized outcome, which is what the model reads, with the
  *   outcome's picture beside it when it has one. A failure
@@ -245,6 +255,14 @@ function runQueued(
   const run = turn.queue.then(async (): Promise<ToolRunOutput> => {
     let outcome: ToolOutcome
     try {
+      // Saving a scene or clearing the undo data runs between the turn's
+      // transactions; any other call inside one, opened if none is.
+      if (t.outsideTxn?.(input)) {
+        turn.txn.close()
+      } else {
+        const scene = getSceneOrNull(ctx, turn.sceneId)
+        if (scene) turn.txn.open(scene)
+      }
       outcome = await t.run(ctx, input, { ...turn, callId: toolCallId })
     } catch (e) {
       outcome = normalizeServiceResult(
@@ -252,9 +270,12 @@ function runQueued(
         e instanceof Error ? e.message : `${t.name} failed.`,
       )
     }
-    // The one place a turn is marked as having changed the scene, which is
-    // what decides commit against rollback when it ends.
-    if (t.mutates && outcome.ok) turn.mutated = true
+    // A mutating tool that succeeded changed the scene: the turn reports it,
+    // and the transaction it ran in is committed rather than rolled back.
+    if (t.mutates && outcome.ok) {
+      turn.mutated = true
+      turn.txn.markMutated()
+    }
     turn.outcomes.set(toolCallId, outcome)
     const text = serializeToolOutput(outcome)
     return outcome.ok && outcome.image ? { text, image: outcome.image } : text
