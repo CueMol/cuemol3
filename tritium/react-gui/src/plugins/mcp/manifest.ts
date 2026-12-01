@@ -8,7 +8,7 @@
 
 import type { PluginManifest } from '@renderer/plugin-host/api'
 import { DEFAULT_LOCAL_API_PORT } from '@shared/types/localApi'
-import { MCP_PLUGIN_ID, MCP_PREF_KEYS } from './shared/mcpTypes'
+import { MCP_CLIENTS_ROW, MCP_PLUGIN_ID, MCP_PREF_KEYS, MCP_TOKEN_ROW } from './shared/mcpTypes'
 
 export const mcpManifest: PluginManifest = {
   id: MCP_PLUGIN_ID,
@@ -35,13 +35,29 @@ export const mcpManifest: PluginManifest = {
         default: true,
       },
       {
+        key: MCP_CLIENTS_ROW,
+        label: 'Clients',
+        description:
+          'The command or settings that connect Claude Code, Codex, Antigravity or another ' +
+          'MCP client, with the token filled in.',
+        control: { kind: 'custom', wide: true },
+      },
+      {
         key: MCP_PREF_KEYS.port,
         label: 'Port',
         description:
-          'The port on 127.0.0.1 the server listens on. After changing it, register the ' +
-          'client again (the status bar item copies the command).',
+          'The port on 127.0.0.1 the server listens on. After changing it, set the clients ' +
+          'up again (Connect a client...).',
         control: { kind: 'custom', wide: true },
         default: DEFAULT_LOCAL_API_PORT,
+      },
+      {
+        key: MCP_TOKEN_ROW,
+        label: 'Token',
+        description:
+          'The token clients send is made on the first run and kept. Make a new one only if it ' +
+          'leaked; every client must then be set up again.',
+        control: { kind: 'custom', wide: true },
       },
     ],
   },

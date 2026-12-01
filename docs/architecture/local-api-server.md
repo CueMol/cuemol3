@@ -51,7 +51,8 @@ tritium_cli     --POST /console/*-----+--> main: localApi/server.ts (127.0.0.1:<
 - bind は `127.0.0.1` のみ。
 - `Authorization: Bearer <token>` が一致しなければ 401 (`timingSafeEqual`)。token は
   userData の `local-api-token` (権限 0600) に保存し、無ければ `randomBytes(32)` で作る。
-  popover の「Regenerate」で作り直せる。`safeStorage` (Keychain) は使わない: 同じ token を
+  Settings > MCP Server の「Token」行の「New token...」で作り直せる (確認の後、新しい token の
+  入った Connect a client dialog を開く)。`safeStorage` (Keychain) は使わない: 同じ token を
   情報ファイル (下記、0600) に平文で書くので暗号化しても守るものが無く、起動のたびの
   Keychain 読み出しが、ad-hoc 署名の app では更新のたびにパスワードダイアログを出していた。
 - `Origin` が付いていて loopback 以外なら 403、`Host` が loopback 以外でも 403
@@ -130,7 +131,11 @@ scene は `discardChanges: true` が無いと閉じない (説明文で「捨て
 ## 4. UI (plugin `mcp`)
 
 - **Settings > Plugins > MCP Server** を on にすると plugin が有効になる (既定 off)。
-  ページの行は「Accept connections」(`serverEnabled`、既定 on) と「Port」(既定 27182)。
+  ページの行は「Accept connections」(`serverEnabled`、既定 on)、「Clients」、「Port」(既定 27182)、
+  「Token」。Clients は「Connect a client...」ボタンで下の dialog を開く (`McpClientsSettingRow`)。
+  Token は「New token...」(`McpTokenSettingRow`): 確認の後 `regenerateToken` を呼び、成功したら
+  dialog を「新しい token を作った」旨の callout 付きで開く。めったに使わないので popover や
+  dialog には置かない。token は初回起動時に main が自動で作るので、最初に作る操作は要らない。
   Port は数値の text 欄 (`McpPortSettingRow`) で、Enter / blur のときだけ反映する
   (入力の途中で server を開き直さない)。1024-65535 以外は反映せずに赤字で示し、下の行に
   実際の状態 (Listening / ほかのプログラムが使用中などのエラー / endpoint が無く閉じている) を出す。
@@ -138,11 +143,20 @@ scene は `discardChanges: true` が無いと閉じない (説明文で「捨て
   port は入力が止まって 0.8 秒後に適用する。
 - **status bar のアイコン** (`contributes.statusBar`): off は灰、待機中は緑、実行中は黄で
   tool 名、port が使用中などのエラーは赤。クリックで popover:
-  on/off スイッチ (Settings の行と同じ値)、状態、「Clients: Set up...」、「Token: Regenerate」、
-  歯車 (Settings のページを開く)。
-- **Connect a client dialog**: Claude Code (コマンド) / Codex (`~/.codex/config.toml`) /
-  Antigravity (`~/.gemini/config/mcp_config.json`) / Other の設定を表示し、Copy で token を
-  埋めてコピーする (画面上は `<token>`)。中身は `plugins/mcp/renderer/clientSetup.ts`。
+  on/off スイッチ (Settings の行と同じ値)、状態、全幅の primary ボタン「Connect a client...」
+  (popover を閉じて dialog を開く)、歯車 (Settings のページを開く)。
+- **Connect a client dialog** (`McpConnectDialog`): Claude Code (コマンド) / Codex
+  (`~/.codex/config.toml`) / Antigravity (`~/.gemini/config/mcp_config.json`) / Other の設定を、
+  **実際の token を入れて**表示する。見出し行右端のボタン (Claude Code は「Copy command」、
+  ほかは「Copy settings」) は表示と同じ文字列をコピーし、欄を選択してコピーしても同じものが
+  貼れる。その下の Token 行は token だけを表示し「Copy token」でコピーする (一覧に無い client や
+  手で設定を書く人向け)。server が listen していなければ警告を出す (error があればその内容)。
+  開閉は module store (`connectDialogStore.ts`) が持ち、`McpRoot` が 1 つだけ mount する
+  (popover と Settings の両方から開くため)。中身は `plugins/mcp/renderer/clientSetup.ts`。
+  - token を伏せない理由: 以前は画面上を `<token>` にしていたが、欄をコピーすると `<token>` の
+    まま貼られ、token をどこで得るか分からないという issue になった。server は `127.0.0.1` の
+    みで待ち受け、同じ token は情報ファイル (0600) に平文であるので、画面で伏せても守れるものが
+    無い。写真や画面共有に写る点は、dialog の注記で「他の人に見せない、漏れたら作り直す」と知らせる。
   Codex は tool の timeout が既定 60 秒なので `tool_timeout_sec = 1800` を入れている。
 
 ## 5. console endpoint と `tritium_cli`

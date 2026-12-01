@@ -13,6 +13,8 @@ export interface McpClientSetup {
   label: string
   /** Where the snippet goes, shown above it. */
   where: string
+  /** The copy button's label: says whether a command or settings are copied. */
+  copyLabel: string
   /** Anything else worth knowing for this client, shown under it. */
   note?: string
   snippet(url: string, token: string): string
@@ -23,6 +25,7 @@ export const MCP_CLIENTS: readonly McpClientSetup[] = [
     id: 'claude',
     label: 'Claude Code',
     where: 'Run this in a terminal:',
+    copyLabel: 'Copy command',
     snippet: (url, token) =>
       `claude mcp add --transport http cuemol ${url} --header "Authorization: Bearer ${token}"`,
   },
@@ -30,6 +33,7 @@ export const MCP_CLIENTS: readonly McpClientSetup[] = [
     id: 'codex',
     label: 'Codex',
     where: 'Add this to ~/.codex/config.toml:',
+    copyLabel: 'Copy settings',
     note:
       'Codex stops a tool after 60 seconds unless told otherwise; tool_timeout_sec lets a long ' +
       'render finish.',
@@ -45,6 +49,7 @@ export const MCP_CLIENTS: readonly McpClientSetup[] = [
     id: 'antigravity',
     label: 'Antigravity',
     where: 'Add this to ~/.gemini/config/mcp_config.json:',
+    copyLabel: 'Copy settings',
     note: 'If the file already lists other servers, add the "cuemol" entry to its mcpServers.',
     snippet: (url, token) =>
       JSON.stringify(
@@ -57,10 +62,8 @@ export const MCP_CLIENTS: readonly McpClientSetup[] = [
     id: 'other',
     label: 'Other',
     where: 'Any MCP client that speaks Streamable HTTP and can send a header:',
+    copyLabel: 'Copy settings',
     snippet: (url, token) =>
       [`URL:       ${url}`, 'Transport: Streamable HTTP', `Header:    Authorization: Bearer ${token}`].join('\n'),
   },
 ]
-
-/** Shown in place of the token, which is filled in only when copied. */
-export const TOKEN_PLACEHOLDER = '<token>'

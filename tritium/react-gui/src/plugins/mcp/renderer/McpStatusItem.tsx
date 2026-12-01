@@ -5,23 +5,23 @@
  * The icon says at a glance whether the server is off, waiting, running a
  * call, or failed to open its port. Clicking it opens the controls used
  * often enough not to belong in Settings: the on/off switch (the same value
- * as the Settings row), the dialog that shows how to connect each client, and
- * a new token -- laid out as a header and label / value rows, the
- * way an editor's status bar popover reads. Everything else is on the plugin's Settings page.
+ * as the Settings row) and, as the one prominent button, the dialog that
+ * connects a client (`McpConnectDialog`, which also holds the token) -- laid
+ * out as a header and label / value rows, the way an editor's status bar
+ * popover reads. Everything else is on the plugin's Settings page.
  */
 
 import React, { useState } from 'react'
 import { Button, Popover } from '@blueprintjs/core'
 import {
-  controlLocalApi,
   useLocalApiStatus,
   useOpenPluginSettings,
 } from '@renderer/plugin-host/api'
 import type { LocalApiStatus } from '@renderer/plugin-host/api'
 import { AppIcon, useDarkPortalClass } from '@renderer/h3-kit/primitives'
-import { SwitchField } from '@renderer/h3-kit/form'
+import { FormButton, SwitchField } from '@renderer/h3-kit/form'
 import { MCP_PLUGIN_ID } from '../shared/mcpTypes'
-import { McpConnectDialog } from './McpConnectDialog'
+import { openMcpConnectDialog } from './connectDialogStore'
 import { useMcpActivity } from './mcpActivity'
 import type { McpActivity } from './mcpActivity'
 import { useMcpPrefs } from './useMcpPrefs'
@@ -66,7 +66,6 @@ export const McpStatusItem: React.FC = () => {
   const openSettings = useOpenPluginSettings(MCP_PLUGIN_ID)
   const portalClassName = useDarkPortalClass()
   const [open, setOpen] = useState(false)
-  const [connectOpen, setConnectOpen] = useState(false)
 
   const state = mcpState(serverEnabled, status, activity)
   const text = describeState(state, status, activity)
@@ -100,44 +99,22 @@ export const McpStatusItem: React.FC = () => {
       </div>
 
       <div className="status-pop-section">
-        <div className="status-pop-row">
-          <span className="type-label">Clients</span>
-          <button
-            type="button"
-            className="status-pop-link type-body"
-            disabled={!status}
-            onClick={() => {
-              setOpen(false)
-              setConnectOpen(true)
-            }}
-          >
-            Set up...
-          </button>
-        </div>
+        <FormButton
+          intent="primary"
+          fill
+          onClick={() => {
+            setOpen(false)
+            openMcpConnectDialog()
+          }}
+        >
+          Connect a client...
+        </FormButton>
         <span className="type-caption status-pop-detail">Claude Code, Codex, Antigravity and others.</span>
-      </div>
-
-      <div className="status-pop-section">
-        <div className="status-pop-row">
-          <span className="type-label">Token</span>
-          <button
-            type="button"
-            className="status-pop-link type-body"
-            disabled={!status}
-            onClick={() => { void controlLocalApi({ action: 'regenerateToken' }) }}
-          >
-            Regenerate
-          </button>
-        </div>
-        <span className="type-caption status-pop-detail">
-          Clients registered with the old token must be registered again.
-        </span>
       </div>
     </div>
   )
 
   return (
-    <>
     <Popover
       isOpen={open}
       onClose={() => setOpen(false)}
@@ -158,15 +135,6 @@ export const McpStatusItem: React.FC = () => {
         </button>
       )}
     />
-    {status && (
-      <McpConnectDialog
-        visible={connectOpen}
-        onClose={() => setConnectOpen(false)}
-        port={status.port}
-        token={status.token}
-      />
-    )}
-    </>
   )
 }
 McpStatusItem.displayName = 'McpStatusItem'
