@@ -101,8 +101,8 @@ transport が worker を破棄する) なので、**全ての await を try の�
 
 `createModel` が DI の継ぎ目で、テストは `MockLanguageModelV4` を渡して turn 全体を回せる。
 
-**モデル文字列が provider を決める**: Settings の Model は `openai:gpt-5.6` /
-`anthropic:claude-opus-5` / `google:gemini-flash-latest` の `provider:model`。prefix は
+**モデル文字列が provider を決める**: Settings の Model は `openai:gpt-6.2-sol` /
+`anthropic:claude-opus-5-5` / `google:gemini-flash-latest` の `provider:model`。prefix は
 `gemini` ではなく `google` -- `providerOptions` のキーと同じ名前でないと `sanitizeHistory` が効かない。prefix 無しは OpenAI と読む (この plugin が
 1 provider だった頃に保存された値を壊さないため)。provider 用の select を別に作らないのは、
 モデルと provider が食い違う状態を作れてしまうから。
@@ -488,14 +488,14 @@ Settings > Plugins > AI Agent に 6 行:
 
 | 設定 | kind | 既定 | 保存先 |
 |---|---|---|---|
-| Model | `combo` (3 provider の候補 10 件 + 自由入力、`provider:model`) | `openai:gpt-5.6` | `UiState.pluginPrefs.agent.model` |
+| Model | `combo` (3 provider の候補 11 件 + 自由入力、`provider:model`) | `openai:gpt-6.2-sol` | `UiState.pluginPrefs.agent.model` |
 | Reasoning effort | `select` (`default`/`low`/`medium`/`high`) | `low` | `UiState.pluginPrefs.agent.reasoningEffort` |
 | Pressing Enter | `select` (`start a new line` / `send the message`) | `start a new line` | `UiState.pluginPrefs.agent.enterKey` |
 | OpenAI API key | `secret` | -- | OS キーチェーン (`safeStorage`)、`OPENAI_API_KEY` fallback |
 | Anthropic API key | `secret` | -- | 同上、`ANTHROPIC_API_KEY` fallback |
 | Google AI API key | `secret` | -- | 同上、`GEMINI_API_KEY` fallback (Google AI Studio の表記。SDK 既定の `GOOGLE_GENERATIVE_AI_API_KEY` は読まない) |
 
-モデル id は候補リスト付きの自由入力 (`AGENT_MODEL_SUGGESTIONS`: OpenAI 4 件 + Anthropic 3 件 +
+モデル id は候補リスト付きの自由入力 (`AGENT_MODEL_SUGGESTIONS`: OpenAI 4 件 + Anthropic 4 件 +
 Google 3 件、それぞれ provider と用途を label に添える)。既定は `DEFAULT_AGENT_MODEL` 1 箇所。
 Google は `gemini-pro-latest` / `gemini-flash-latest` / `gemini-flash-lite-latest` の alias を使う
 (preview の改名が頻繁で、日付付き id はすぐ古くなるため)。存在しない id は 404 として panel に
@@ -509,23 +509,41 @@ Google は `gemini-pro-latest` / `gemini-flash-latest` / `gemini-flash-lite-late
 ### 6.1 panel の model picker
 
 panel 最上段の `Model` select (`AgentModelPicker`) は Settings の Model と**同じ pref を読み書き**
-する (source of truth は pref。どちらで変えても揃う)。出すのは「今のキーで使える候補」だけで、
+する (source of truth は pref。どちらで変えても揃う)。出すのは「今のキーで使えるモデル」だけで、
 2 段で絞る (`useAvailableModels`):
 
 1. **キーの無い provider を落とす**。`PluginSecret.status()` (source と末尾 4 文字だけ) で判定し、
    値は読まず通信もしない。
-2. **キーのある provider は model list API に聞き、手書き候補との積を出す**
-   (`plugin.agent.listModels` -> `worker/modelList.ts`、照合は `shared/modelCatalog.ts`)。
-   OpenAI `/v1/models`、Anthropic `/v1/models` (ページ送り)、Gemini `v1beta/models`
-   (`models/` prefix を外す、ページ送り)。一致は id 完全一致か日付付き snapshot
-   (`<id>-YYYYMMDD`) のみ -- prefix 一致だと `claude-opus-5-5` を `claude-opus-5` の証拠と取り違える。
+2. **キーのある provider は model list API に聞く** (`plugin.agent.listModels` ->
+   `worker/modelList.ts`、選び方は `shared/modelCatalog.ts`)。OpenAI `/v1/models`、Anthropic
+   `/v1/models` (ページ送り)、Gemini `v1beta/models` (`models/` prefix を外す、ページ送り)。
+   各モデルの id、作られた日時 (OpenAI `created`、Anthropic `created_at`。Gemini は無し)、chat が
+   できるか (Gemini は `supportedGenerationMethods` に `generateContent` があるか。Anthropic は全部。
+   OpenAI は情報が無い) を返す。
 
-**API の一覧をそのまま出さないのは**、そのキーで「呼べる」ことは分かっても「turn を回せる」
-ことは分からないため。OpenAI の一覧は能力メタデータを持たず、どの provider も embedding・画像・
-音声モデルが混ざる。「turn を回せる」を手書き候補が、「呼べる」を API が保証し、積を取る。
+provider ごとに 2 つの group で出す:
+
+- **候補** (`AGENT_MODEL_SUGGESTIONS`、用途の label 付き) のうち一覧にあるもの (`availableChoices`)。
+  一致は id 完全一致か日付付き snapshot (`<id>-YYYYMMDD` / `<id>-YYYY-MM-DD`) のみ -- prefix
+  一致だと `claude-opus-5-5` を `claude-opus-5` の証拠と取り違える。
+- **「<provider>: other models」**: 一覧にあるほかの chat モデルを新しい順に (`otherChoices`)。
+  新しいモデルが出た日から、コードを変えずに選べるようにするため (候補だけだと、候補を書き換える
+  まで新しいモデルが出なかった)。残すのは chat のモデル系列 (`CHAT_FAMILY_RE`: OpenAI は `gpt-` /
+  `o<数字>`、Anthropic は `claude-`、Google は `gemini-`) で、一覧が chat できないと言わないもの。
+  一覧には別の種類が混ざり、OpenAI の一覧は種類を言わず、Gemini の一覧は画像・音楽・世界モデル
+  (`nano-banana`・`lyria`・`genie`) まで `generateContent` 可としているため、除外の名前を並べるの
+  ではなく系列で残す (新しい種類が新しい名前で紛れ込まない)。そのうえで除くもの: 系列の中の別の
+  種類 (`NOT_CHAT_RE`: embedding・TTS・画像・音声・realtime・`nano-banana`・`omni` など)、候補と
+  その snapshot、ほかの一覧 id の snapshot、作られて 1 年を超えたもの (`OTHER_MODEL_MAX_AGE_MS`)。
+  Gemini の一覧には日時が無いので、1 年の代わりに版で絞る: 一覧にある最新の major 版とその 1 つ前
+  だけを残す。日時の無いものは日時のあるものの後に id の降順で並べる。それでも chat のできない
+  モデルを選ぶと、turn がエラーになって panel に出る。
+
+候補は「どれを選べばよいか」の目安 (label) を付けるためのもので、古くなっても新しいモデルは
+other models に出る。
 
 - 一覧の取得に失敗したら (オフライン等) その provider の候補を**全部出す** (キーはあるので、
-  隠すほうが悪い推測)。失敗は cache せず次の refresh で再試行。
+  隠すほうが悪い推測)。other models は出ない。失敗は cache せず次の refresh で再試行。
 - 取得結果はキーの fingerprint (source + 末尾 4 文字) ごとに session 中 cache する。pane は
   activity 切替で unmount されるが、再 mount では status IPC だけで済む。
 - Settings でキーを保存・削除すると `onPluginSecretChanged` で取り直す。

@@ -4,8 +4,9 @@
  *
  * Only a real request would show a wrong header or a missed page, so the
  * wire shape is pinned here: the key goes in the provider's own header, the
- * list is followed to its last page, and Gemini's `models/` prefix is dropped
- * so the ids compare with the ones a turn is sent with.
+ * list is followed to its last page, Gemini's `models/` prefix is dropped
+ * so the ids compare with the ones a turn is sent with, and whether a Gemini
+ * model can chat is read from its generation methods.
  */
 
 import { describe, it, expect, vi } from 'vitest'
@@ -22,12 +23,21 @@ function reply(body: unknown, status = 200): Response {
 describe('listing the models a key may call', () => {
   it('follows Gemini pages, with the key in its header, and strips the prefix', async () => {
     const doFetch = vi.fn<Fetch>()
-      .mockResolvedValueOnce(reply({ models: [{ name: 'models/gemini-a' }], nextPageToken: 'p2' }))
-      .mockResolvedValueOnce(reply({ models: [{ name: 'models/gemini-b' }] }))
+      .mockResolvedValueOnce(reply({
+        models: [{ name: 'models/gemini-a', supportedGenerationMethods: ['generateContent'] }],
+        nextPageToken: 'p2',
+      }))
+      .mockResolvedValueOnce(reply({ models: [{ name: 'models/gemini-b', supportedGenerationMethods: ['embedContent'] }] }))
 
     const res = await listModels(ctx, { provider: 'google', apiKey: 'k' }, doFetch)
 
-    expect(res).toEqual({ ok: true, ids: ['gemini-a', 'gemini-b'] })
+    expect(res).toEqual({
+      ok: true,
+      models: [
+        { id: 'gemini-a', created: null, chat: true },
+        { id: 'gemini-b', created: null, chat: false },
+      ],
+    })
     expect(doFetch.mock.calls[1][0]).toContain('pageToken=p2')
     expect(doFetch.mock.calls[0][1].headers).toEqual({ 'x-goog-api-key': 'k' })
   })

@@ -1,11 +1,12 @@
 /**
  * @file plugins/agent/renderer/useAvailableModels.ts
- * @description The suggested models the keys that are set can run.
+ * @description The models the keys that are set can run.
  *
  * Two filters, cheapest first. A provider with no key is dropped from the
  * key's status alone, which reveals nothing and needs no network. A provider
- * with a key is asked for its model list, and only the suggestions on it are
- * kept (`availableChoices`).
+ * with a key is asked for its model list: the suggestions on it are kept
+ * (`availableChoices`), followed by its other recent chat models
+ * (`otherChoices`).
  *
  * A list that cannot be fetched -- offline, a proxy, a provider outage --
  * falls back to all of that provider's suggestions: the key is set, so hiding
@@ -21,19 +22,26 @@ import { onPluginSecretChanged, useCueMol } from '@renderer/plugin-host/api'
 import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard'
 import { agentApiKeys, agentServices } from '../calls'
 import { AGENT_PLUGIN_ID } from '../shared/agentTypes'
-import { MODEL_CHOICES, availableChoices } from '../shared/modelCatalog'
+import { MODEL_CHOICES, availableChoices, otherChoices } from '../shared/modelCatalog'
+import type { ListedModel } from '../shared/agentTypes'
 import type { ModelChoice } from '../shared/modelCatalog'
 import { PROVIDERS } from '../shared/modelSpec'
 import type { Provider } from '../shared/modelSpec'
 
 /**
- * Listed ids per provider, under the key they were fetched with.
+ * Listed models per provider, under the key they were fetched with.
  *
  * The fingerprint is the key's source and last four characters -- what the
  * status call already exposes -- so the key itself is never held here. Only
  * successful lists are kept: a failure is retried on the next refresh.
  */
-const listedCache = new Map<Provider, { fingerprint: string; ids: string[] }>()
+const listedCache = new Map<Provider, { fingerprint: string; models: ListedModel[] }>()
+
+/** The suggestions on the list, then the other recent chat models on it. */
+function fromList(provider: Provider, models: readonly ListedModel[]): ModelChoice[] {
+  const suggested = availableChoices(MODEL_CHOICES[provider], models.map((m) => m.id))
+  return [...suggested, ...otherChoices(provider, MODEL_CHOICES[provider], models, Date.now())]
+}
 
 /** What one provider contributes to the picker. */
 async function choicesFor(
@@ -46,7 +54,7 @@ async function choicesFor(
   const fingerprint = `${status.source}:${status.last4 ?? ''}`
   const cached = listedCache.get(provider)
   if (cached?.fingerprint === fingerprint) {
-    return availableChoices(MODEL_CHOICES[provider], cached.ids)
+    return fromList(provider, cached.models)
   }
 
   const key = await agentApiKeys[provider].get()
@@ -62,8 +70,8 @@ async function choicesFor(
     console.warn(`agent listModels(${provider}):`, res.error)
     return MODEL_CHOICES[provider]
   }
-  listedCache.set(provider, { fingerprint, ids: res.ids })
-  return availableChoices(MODEL_CHOICES[provider], res.ids)
+  listedCache.set(provider, { fingerprint, models: res.models })
+  return fromList(provider, res.models)
 }
 
 /**

@@ -21,6 +21,7 @@ import type { Result } from '@renderer/worker/shared/result'
 import { AGENT_PLUGIN_ID, AGENT_SECRETS } from './shared/agentTypes'
 import type {
   AgentListModelsArgs,
+  ListedModel,
   AgentProgressUpdate,
   AgentRunTurnArgs,
   AgentRunTurnResult,
@@ -32,7 +33,7 @@ import type { PluginSecret } from '@renderer/plugin-host/api'
 export type AgentCalls = {
   runTurn: { args: AgentRunTurnArgs; result: AgentRunTurnResult }
   cancelTurn: { args: { turnId: string }; result: Result }
-  listModels: { args: AgentListModelsArgs; result: Result<{ ids: string[] }> }
+  listModels: { args: AgentListModelsArgs; result: Result<{ models: ListedModel[] }> }
 }
 
 /** Checked against what the worker actually registers by plugins/index.test.ts. */

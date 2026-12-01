@@ -23,10 +23,19 @@ export const AgentModelPicker: React.FC<{ disabled?: boolean }> = ({ disabled })
 
   const groups = useMemo(
     () =>
-      PROVIDERS.map((provider) => ({
-        provider,
-        choices: choices.filter((c) => c.provider === provider),
-      })).filter((g) => g.choices.length > 0),
+      // Each provider's suggestions, then its other listed models in a group of their own.
+      PROVIDERS.flatMap((provider) => [
+        {
+          key: provider,
+          label: PROVIDER_LABELS[provider],
+          choices: choices.filter((c) => c.provider === provider && c.suggested),
+        },
+        {
+          key: `${provider}-other`,
+          label: `${PROVIDER_LABELS[provider]}: other models`,
+          choices: choices.filter((c) => c.provider === provider && !c.suggested),
+        },
+      ]).filter((g) => g.choices.length > 0),
     [choices],
   )
 
@@ -45,7 +54,7 @@ export const AgentModelPicker: React.FC<{ disabled?: boolean }> = ({ disabled })
         >
           {!currentListed && <option value={current}>{current}</option>}
           {groups.map((g) => (
-            <optgroup key={g.provider} label={PROVIDER_LABELS[g.provider]}>
+            <optgroup key={g.key} label={g.label}>
               {g.choices.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.modelId}
