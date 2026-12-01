@@ -135,6 +135,17 @@ content、Anthropic の thinking signature、Gemini の thought signature) を `
 part を落とす**。text と tool 呼び出しは残るので、会話は続く。Gemini 3 は tool call に thought
 signature を要求するが、他 provider 由来の tool call には SDK が `skip_thought_signature_validator`
 を自動で入れるので 400 にはならない。
+
+**tool 一覧が変わった後の Anthropic の thinking**: Anthropic は thinking block を、それを作った
+ときの tool 一覧に結び付け、一覧が変わった後でその block を送ると request 全体を拒否する
+("Invalid `signature` in `thinking` block ... The `tools` list differs")。一覧は会話の途中で変わる
+(`enable_toolsets` で次の step から tool が増える、更新で説明が変わる) ので、Anthropic への request
+には `thinking.block_binding.prefix_mismatch_behavior: 'drop_block'` (beta
+`thinking-binding-controls-2026-08-01`) を付け、結び付かない block は API 側で捨てさせる。失うのは
+その step の推論だけで、回答と tool 呼び出しは残る。`providerOptions.anthropic.thinking` で
+指定すると SDK がモデル別の thinking 設定を選ばなくなる (§3.2) ので、`createAnthropic` に渡す
+`fetch` (`dropMismatchedThinking`) で request body の `thinking` に足す。
+
 ### 3.3 ツールは core の op catalog から生成する
 
 tool は agent の中では宣言しない。core の op catalog (`renderer/worker/server/catalog/`、

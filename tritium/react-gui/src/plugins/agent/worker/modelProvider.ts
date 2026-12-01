@@ -46,12 +46,51 @@ export function createModel(spec: ModelSpec, apiKey: string): LanguageModel {
       // The provider does not set this itself, and Anthropic refuses a
       // browser-origin request without it. The worker is such an origin.
       headers: { 'anthropic-dangerous-direct-browser-access': 'true' },
+      fetch: dropMismatchedThinking,
     })(spec.modelId)
   }
   if (spec.provider === 'google') {
     return createGoogleGenerativeAI({ apiKey })(spec.modelId)
   }
   return createOpenAI({ apiKey })(spec.modelId)
+}
+
+/** The beta that lets a request say what to do with a thinking block it cannot bind. */
+const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01'
+
+/**
+ * Anthropic's fetch, asking the API to drop an earlier thinking block that
+ * no longer binds rather than refuse the request.
+ *
+ * A thinking block is bound to the tool list it was made with, and the list
+ * changes within a conversation -- `enable_toolsets` adds tools from the next
+ * step, and an update can change their descriptions -- after which the API
+ * refuses every request that replays the block ("Invalid `signature` in
+ * `thinking` block"). Dropping it loses that step's reasoning, not its
+ * answer or tool calls, as `sanitizeHistory` does across providers.
+ *
+ * Done on the request body rather than through `providerOptions`: setting
+ * `thinking` there makes the SDK skip the thinking configuration it would
+ * derive for the model (see `providerOptionsFor`). The body's `thinking`,
+ * whatever the SDK chose, gets `block_binding` added; with none, the field is
+ * sent with `block_binding` alone, which the API takes as the model default.
+ */
+export const dropMismatchedThinking: typeof fetch = (input, init) => {
+  if (typeof init?.body !== 'string') return fetch(input, init)
+  let body: Record<string, unknown>
+  try {
+    body = JSON.parse(init.body) as Record<string, unknown>
+  } catch {
+    return fetch(input, init)
+  }
+  const thinking = (body.thinking ?? {}) as Record<string, unknown>
+  body.thinking = { ...thinking, block_binding: { prefix_mismatch_behavior: 'drop_block' } }
+  const headers = new Headers(init.headers)
+  const betas = headers.get('anthropic-beta')
+  if (!betas?.split(',').map((b) => b.trim()).includes(THINKING_BINDING_BETA)) {
+    headers.set('anthropic-beta', betas ? `${betas},${THINKING_BINDING_BETA}` : THINKING_BINDING_BETA)
+  }
+  return fetch(input, { ...init, headers, body: JSON.stringify(body) })
 }
 
 /** How `turnLoop` obtains its model. Overridden in tests. */

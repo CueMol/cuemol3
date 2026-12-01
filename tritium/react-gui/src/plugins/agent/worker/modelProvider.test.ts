@@ -10,13 +10,19 @@
  * adaptive is how every request to Claude Haiku 4.5 failed with "adaptive
  * thinking is not supported on this model".
  *
+ * The same holds for the thinking-block binding: it is added to the request
+ * body, keeping whatever `thinking` the SDK chose, and its beta joins the
+ * SDK's own rather than replacing them. A thinking block bound to an earlier
+ * tool list (`enable_toolsets` changes it mid-conversation) otherwise fails
+ * every later request.
+ *
  * None of this is visible without making a real request, which is why it is
  * pinned here.
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { APICallError } from 'ai'
-import { describeApiError, providerOptionsFor, usesStrictTools } from './modelProvider'
+import { describeApiError, dropMismatchedThinking, providerOptionsFor, usesStrictTools } from './modelProvider'
 
 describe('the per-provider request options', () => {
   it('leaves Anthropic reasoning entirely to the SDK', () => {
@@ -59,5 +65,25 @@ describe('reporting a failed request', () => {
     })
     expect(describeApiError(error, { provider: 'google', modelId: 'gemini-flash-latest' }))
       .toMatch(/^Invalid Google API key \(400\)/)
+  })
+})
+
+describe('the Anthropic request', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('asks to drop an unbindable thinking block, keeping the SDK thinking and betas', async () => {
+    const sent = vi.fn((_url: unknown, _init: RequestInit) => Promise.resolve(new Response('{}')))
+    vi.stubGlobal('fetch', sent)
+    await dropMismatchedThinking('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'anthropic-beta': 'other-beta' },
+      body: JSON.stringify({ model: 'm', thinking: { type: 'adaptive' } }),
+    })
+    const init = sent.mock.calls[0][1]
+    expect(JSON.parse(init.body as string).thinking).toEqual({
+      type: 'adaptive',
+      block_binding: { prefix_mismatch_behavior: 'drop_block' },
+    })
+    expect(new Headers(init.headers).get('anthropic-beta')).toBe('other-beta,thinking-binding-controls-2026-08-01')
   })
 })
