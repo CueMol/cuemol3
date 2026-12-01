@@ -8,9 +8,13 @@
  * `marine`, `smudge`, the element colours) and it also REDEFINES some CSS
  * names: its `aquamarine` is (0.5, 1, 1), not CSS's #7FFFD4.
  *
- * So every name PyMOL defines literally is tabled here and wins, and anything
- * not in the table is handed to `ColCompiler` unchanged -- which keeps CSS
- * names PyMOL never defined working.
+ * So every name PyMOL defines literally is tabled here. A name the console
+ * uses is handed to CueMol as the name, and is defined in the scene's `pym`
+ * style set from this table the first time it is used there (helpers.ts
+ * `runOp`); a scene's own style is looked up before the global ones, so the
+ * PyMOL value wins over a CSS name, and `set_color` redefines it in the same
+ * set. Anything not in the table is handed to `ColCompiler` unchanged --
+ * which keeps CSS names PyMOL never defined working.
  *
  * Generated from `layer1/Color.cpp` `reg_named_color()` calls, rounded to 8
  * bits per channel. The generated ramps in that file are handled separately:
@@ -216,15 +220,14 @@ const GREY_RE = /^gr[ae]y(\d\d)$/
 const SPECTRUM_RE = /^[srcwo]\d\d\d$/
 
 /**
- * A PyMOL colour name as something CueMol's `ColCompiler` will accept.
+ * The value PyMOL gives a colour name.
  *
- * @returns the colour, or null when the name is one PyMOL has and this
- *   console does not. A name neither side defines is passed through, so
- *   `#204080` and CSS names still reach C++.
+ * @returns `#rrggbb`; null for a name PyMOL has and this console does not
+ *   (the spectrum ramps); undefined for a name PyMOL does not define.
  */
-export function toCueMolColor(name: string): string | null {
+export function pymolColourValue(name: string): string | null | undefined {
   const key = name.trim().toLowerCase()
-  if (key === '') return null
+  if (key === '') return undefined
   const known = PYMOL_COLORS[key]
   if (known !== undefined) return known
   const grey = GREY_RE.exec(key)
@@ -235,5 +238,21 @@ export function toCueMolColor(name: string): string | null {
     return `#${hh}${hh}${hh}`
   }
   if (SPECTRUM_RE.test(key)) return null
-  return name.trim()
+  return undefined
+}
+
+/**
+ * A PyMOL colour name as something CueMol's `ColCompiler` will accept.
+ *
+ * @returns the name in lower case when PyMOL defines it (its value is put in
+ *   the scene's style before an op uses it: helpers.ts `runOp`), null when
+ *   the name is one PyMOL has and this console does not. A name neither
+ *   side defines is passed through, so `#204080` and CSS names still reach C++.
+ */
+export function toCueMolColor(name: string): string | null {
+  const value = pymolColourValue(name)
+  if (value === null) return null
+  if (value !== undefined) return name.trim().toLowerCase()
+  const raw = name.trim()
+  return raw === '' ? null : raw
 }
