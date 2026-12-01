@@ -26,6 +26,7 @@ import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { runOp as runConsoleOp } from '@plugins/console/worker/dialect-api'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
+import { pymolColourValue } from './pymolColors'
 
 /** PyMOL's name for every object at once. */
 export const ALL = 'all'
@@ -497,8 +498,45 @@ export function renderersOf(ctx: WorkerContext, sceneId: number, objId: number):
  * through one (docs/architecture/console-pymol-dialect.md section 1), so it is
  * checked, logged and undone the way the native console's is.
  */
-export function runOp(ctx: WorkerContext, cc: CmdContext, name: string, args: Record<string, unknown>): Promise<OpRun> {
+export async function runOp(ctx: WorkerContext, cc: CmdContext, name: string, args: Record<string, unknown>): Promise<OpRun> {
+  const colourArg = COLOUR_ARGS[name]
+  const colour = colourArg === undefined ? undefined : args[colourArg]
+  if (typeof colour === 'string') await definePymolColour(ctx, cc, colour)
   return runConsoleOp(ctx, cc, 'pym', name, args)
+}
+
+/** The scene-local style set PyMOL's colour names are defined in (and `set_color` writes). */
+export const PYM_STYLE_SET = 'pym'
+
+/** The argument of each op the console hands a colour name to. */
+const COLOUR_ARGS: Readonly<Record<string, string>> = {
+  set_node_prop: 'value',
+  add_paint: 'color',
+  set_atom_colors: 'color',
+}
+
+/**
+ * Define a PyMOL colour name in the scene's `pym` style set, from PyMOL's
+ * table, unless a style set of the scene already has it (so a `set_color`
+ * redefinition, also one read back from a saved scene, is kept). Anything
+ * that is not a PyMOL name is left alone.
+ */
+async function definePymolColour(ctx: WorkerContext, cc: CmdContext, name: string): Promise<void> {
+  const value = pymolColourValue(name)
+  if (typeof value !== 'string') return
+  const key = name.trim().toLowerCase()
+  if (sceneColourNames(ctx, cc.sceneId).has(key)) return
+  await runConsoleOp(ctx, cc, 'pym', 'define_color', { name: key, color: value, styleSet: PYM_STYLE_SET })
+}
+
+/** The colour names the scene's own style sets define, in lower case. */
+export function sceneColourNames(ctx: WorkerContext, sceneId: number): Set<string> {
+  try {
+    const names = JSON.parse(ctx.styleMgr.getColorDefsJSON(sceneId) || '[]') as string[]
+    return new Set(names.map((n) => n.toLowerCase()))
+  } catch {
+    return new Set()
+  }
 }
 
 /** Show or hide one object or renderer (`set_visible`). */

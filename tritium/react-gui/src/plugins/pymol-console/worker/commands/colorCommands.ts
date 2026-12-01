@@ -14,13 +14,11 @@
 
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, moleculeSelections, runOp, toNumber } from './helpers'
+import { isDefaulted, moleculeSelections, PYM_STYLE_SET, runOp, toNumber } from './helpers'
 import type { MoleculeSelection } from './helpers'
-import { PYMOL_COLORS, toCueMolColor } from './pymolColors'
+import { PYMOL_COLORS, pymolColourValue } from './pymolColors'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 
-/** The scene-local style set `set_color` writes into. */
-const PYM_STYLE_SET = 'pym'
 
 /** Two-digit hex of a 0..1 channel. */
 function hex2(v: number): string {
@@ -66,11 +64,8 @@ const setColor: PymCommand = {
       return { ok: false, error: 'Error: give the colour as [r, g, b] (0-1 or 0-255) or #rrggbb' }
     }
     if (!isDefaulted(args.mode, '0')) cc.warn('set_color: mode is ignored')
-    // The console reads PyMOL's own names from its table first, so a
-    // redefinition would be stored but never used.
-    if (PYMOL_COLORS[name.toLowerCase()] !== undefined) {
-      cc.warn(`"${name}" is a built-in PyMOL colour; color keeps using the built-in value`)
-    }
+    // A built-in name is redefined in the same set its table value would
+    // be put in when first used (helpers.ts `runOp`), so it is used from here on.
 
     // define_color makes the scene's `pym` set when it has none.
     const res = await runOp(ctx, cc, 'define_color', { name, color: colour, styleSet: PYM_STYLE_SET })
@@ -123,7 +118,8 @@ export function planSpectrum(expression: string, palette: string): SpectrumPlan 
   }
   const named = pal.includes(' ') ? pal : (PALETTE_COLORS[pal] ?? pal.replace(/_/g, ' '))
   const parts = named.split(/\s+/).filter((p) => p !== '')
-  const colors = parts.map((p) => (PYMOL_COLORS[p] === undefined ? null : toCueMolColor(p)))
+  // The values themselves: the C++ side spreads them over the atoms.
+  const colors = parts.map((p) => (PYMOL_COLORS[p] === undefined ? null : (pymolColourValue(p) ?? null)))
   if (parts.length < 2 || colors.some((c) => c === null)) {
     return {
       error:

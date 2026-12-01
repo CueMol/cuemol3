@@ -263,11 +263,21 @@ describe('a colour given before the representation is shown', () => {
     // PyMOL colours atoms, so `color` before `show` is not an error.
     sceneWith([])
     expect(await command('color').run(ctx, { color: 'red', selection: 'chain A' }, cc)).toEqual({ ok: true })
-    expect(opArgs('set_atom_colors')).toEqual([{ objId: 10, selection: 'chain A', color: '#ff0000' }])
+    // By name, defined first in the scene's style from PyMOL's table.
+    expect(opArgs('set_atom_colors')).toEqual([{ objId: 10, selection: 'chain A', color: 'red' }])
+    expect(opArgs('define_color')).toEqual([{ name: 'red', color: '#ff0000', styleSet: 'pym' }])
 
     await command('show').run(ctx, { representation: 'sticks', selection: 'chain A' }, cc)
     const names = ops.map((o) => o.name)
     expect(names.indexOf('add_paint')).toBeGreaterThan(names.indexOf('create_renderer'))
     expect(opArgs('add_paint')).toEqual([{ nodeId: 99, nodeType: 'renderer', selection: '*', color: '$molcol' }])
+  })
+
+  it('keeps a PyMOL name the scene already defines (set_color, or read back from a saved scene)', async () => {
+    sceneWith([])
+    const withStyle = { styleMgr: { getColorDefsJSON: () => '["Red"]' } } as unknown as WorkerContext
+    await command('color').run(withStyle, { color: 'red', selection: 'chain A' }, cc)
+    expect(opArgs('define_color')).toEqual([])
+    expect(opArgs('set_atom_colors')).toEqual([{ objId: 10, selection: 'chain A', color: 'red' }])
   })
 })

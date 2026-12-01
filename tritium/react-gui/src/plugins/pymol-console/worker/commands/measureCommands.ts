@@ -5,19 +5,18 @@
  * Both programs take a selection per point, and differ in what a selection
  * that matches many atoms means.
  *
- * PyMOL loops over every combination: `distance` pairs each atom of the
- * first selection with each of the second and draws one label per pair
- * within `cutoff`, and `angle` / `dihedral` do the same over triples and
- * quadruples. `dihedral` is the one that bites, because unlike `distance` it
- * has no cutoff -- only `mode=1` restricts it to bonded atoms, and the
- * default is `mode=0`, so four selections of a hundred atoms is fifty
- * million labels.
+ * PyMOL's `distance` pairs each atom of the first selection with each of the
+ * second, across objects too, and draws one label per pair -- every pair by
+ * default, those within `cutoff` when one is given. That is followed here:
+ * the pairs are drawn one by one through measure_geometry, at most
+ * MAX_CONTACT_LABELS of them, so a large selection cannot flood the scene.
+ * PyMOL's mode 4 (between the centroids) is CueMol's own reading of a
+ * selection (C++ `AtomIntrElem::AI_SEL`).
  *
- * CueMol reads a selection as its centroid (C++ `AtomIntrElem::AI_SEL`), so
- * one command draws one label whatever it matches. That is the behaviour
- * kept here: `distance d, chain A, chain B` measures between the two chains'
- * centres of mass. It is the useful reading of a group measurement, and it
- * cannot explode.
+ * `angle` and `dihedral` loop over triples and quadruples in PyMOL, with no
+ * cutoff: four selections of a hundred atoms is a hundred million labels.
+ * Here they take each selection as its centroid, so one command draws one
+ * label whatever it matches.
  *
  * The label is drawn by `helpers/atomintr`, so one typed here and one picked
  * with the mouse land in the same label set. The number is printed too,
@@ -92,10 +91,9 @@ function within(maxDist: number): string {
 const MAX_CONTACT_LABELS = 100
 
 /**
- * PyMOL's default: one distance between the two selections, which for two
- * atoms is the same thing as a centroid here. Modes 0 and 3 (all pairs
- * within the cutoff) and 2 (polar contacts), or a cutoff on its own, list
- * contacts instead. Modes CueMol has nothing for are refused.
+ * PyMOL's default and modes 0 / 3 measure every atom pair (within the cutoff
+ * when one is given), mode 2 lists polar contacts, and mode 4 measures
+ * between the two centroids. Modes CueMol has nothing for are refused.
  */
 export function contactMode(modeArg: string, cutoffArg: string): ContactMode | { error: string } {
   const mode = modeArg.trim()
@@ -103,12 +101,9 @@ export function contactMode(modeArg: string, cutoffArg: string): ContactMode | {
   if (cutoffArg.trim() !== '' && (cutoff === null || cutoff <= 0)) {
     return { error: 'Error: distance: cutoff must be a positive number' }
   }
-  if (mode === '' || mode === '4') {
-    if (cutoff === null) return { kind: 'centroid' }
-    return { kind: 'contacts', maxDist: cutoff, hbondOnly: false }
-  }
-  // Without a cutoff PyMOL's mode 0 / 3 measures every pair, however far apart.
-  if (mode === '0' || mode === '3') return { kind: 'contacts', maxDist: cutoff ?? Infinity, hbondOnly: false }
+  if (mode === '4') return { kind: 'centroid' }
+  // Without a cutoff PyMOL measures every pair, however far apart.
+  if (mode === '' || mode === '0' || mode === '3') return { kind: 'contacts', maxDist: cutoff ?? Infinity, hbondOnly: false }
   // PyMOL's polar-contact cutoff (h_bond_cutoff_edge) is about 3.6 A.
   if (mode === '2') return { kind: 'contacts', maxDist: cutoff ?? 3.6, hbondOnly: true }
   return { error: `Error: distance: mode ${mode} is not available (0, 2, 3 or 4)` }
@@ -157,6 +152,7 @@ async function distanceContacts(
     if (a.length * b.length <= MAX_PAIRS_CHECKED) {
       const d2 = mode.maxDist * mode.maxDist
       let count = 0
+      let value = 0
       for (const [i, p] of a.entries()) {
         for (const [j, q] of b.entries()) {
           if (same ? j <= i : p.objUid === q.objUid && p.key === q.key) continue
@@ -171,11 +167,15 @@ async function distanceContacts(
             label,
             atomObjects: p.objUid === q.objUid ? null : `#${q.objUid}`,
           })
-          if (res.ok) count += 1
+          if (!res.ok) continue
+          count += 1
+          value = (res.data as { exactValue?: number } | undefined)?.exactValue ?? 0
         }
       }
       await applyDashLook(ctx, cc)
-      cc.print(` distance: ${count} contacts ${within(mode.maxDist)}`)
+      // One pair is the common case of naming two atoms: the number is the answer.
+      if (count === 1) cc.print(` distance: ${value.toFixed(2)} angstroms`)
+      else cc.print(` distance: ${count} contacts ${within(mode.maxDist)}`)
       return { ok: true }
     }
   }
@@ -318,8 +318,8 @@ function measureCommand(name: 'distance' | 'angle' | 'dihedral', mode: MeasureMo
     ],
     async run(ctx, given, cc) {
       const args = name === 'distance' ? shiftUnnamedDistance(given) : given
-      // distance with a cutoff or an all-pairs mode draws one label per
-      // contact, through the interaction analysis the GUI uses.
+      // distance draws one label per atom pair unless mode 4 asks for the
+      // centroids, which take the path angle and dihedral take below.
       if (name === 'distance') {
         const contacts = contactMode(args.mode, args.cutoff)
         if ('error' in contacts) return { ok: false, error: contacts.error }

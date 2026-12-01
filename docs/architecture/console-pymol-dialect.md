@@ -50,11 +50,11 @@ runtime (1 submit = 1 txn、Stop、script、log)、引数パーサ、補完、he
   変わらない)、`save_scene`、`export_scene`。`png` -> `export_scene`。
 - `isomesh` / `isosurface` -> `create_renderer` (`mapCenterPolicy: setMapCenter`)、`recenter_map`、
   `set_map_contour`、carve は `set_node_prop` (`bndry_*`)。`isolevel` -> `set_map_contour`。
-- `distance` / `angle` / `dihedral` -> `measure_selections` (別 object の 1 原子どうしは `measure_geometry` の
-  `atomObjects`)、cutoff / mode 付きの `distance` -> mode 0 / 3 (cutoff 以内の全原子の組) は組の数が多すぎなければ
-  組を求めて 1 本ずつ `measure_geometry` (CueMol の相互作用解析は極性原子と炭素しか見ないため、O と H の組を
-  落とす)、mode 2 と大きな組は 2 つの selection が一致する分子の組ごとに (分子内 / 分子間)
-  `analyze_interactions`。`align` / `super` / `pair_fit` -> `superpose` (RMSD の表示は読み取り)。
+- `angle` / `dihedral` と `distance mode=4` -> `measure_selections` (別 object の 1 原子どうしは
+  `measure_geometry` の `atomObjects`)。`distance` の既定と mode 0 / 3 (全原子の組、cutoff があればその以内) は
+  組の数が多すぎなければ組を求めて 1 本ずつ `measure_geometry` (別 object の原子は `atomObjects`。CueMol の
+  相互作用解析は極性原子と炭素しか見ないため、O と H の組を落とす)、mode 2 と大きな組は 2 つの selection が
+  一致する分子の組ごとに (分子内 / 分子間) `analyze_interactions`。`align` / `super` / `pair_fit` -> `superpose` (RMSD の表示は読み取り)。
 - 視点: `zoom` / `center` / `orient` / `reset` / `set_view` -> `set_view` (`zoom` 系は複数 object をまとめた
   fit を `services/view/framing.ts` で求める。object の選択は変えない。`set_view` は投影方式を
   `set_projection` でも戻す)、`turn` -> `rotate_view`、`move` -> `pan_view`、`view` -> `save_camera` /
@@ -174,7 +174,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 1 分子しか扱えないコマンド (`save` / `align` 系 / map の carve) は `resolveMolSelection` で対象を決める:
 式が名指しした分子。2 つ名指ししたら断る。名指しが無ければ式が原子に一致する分子 (1 つならそれ、複数なら
-最初のものを使い `using "<名前>" only` と warn。`all` は分子が 1 つのときだけ)。計測は、全 selection が
+最初のものを使い `using "<名前>" only` と warn。`all` は分子が 1 つのときだけ)。`distance` は原子の組ごとに
+測るので分子をまたいでよい。重心で測る計測 (`angle` / `dihedral` / `distance mode=4`) は、全 selection が
 一致する分子があればその中で重心どうし、無ければ各 selection が 1 原子のときに限り object をまたいで測る。
 `zoom` / `center` / `orient` は複数分子をまとめて扱う (view の節)。
 
@@ -314,8 +315,14 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   - 表はメモリ上は原子 id で引き、保存 (`writeTo2`) では原子を名前で書く (chain・残基番号・原子名・altloc。
     全原子が同じ色の残基は連続する残基の範囲にまとめる)。QDF は読み直すと原子 id を振り直すため。読んだ表は
     最初に使うときに分子の原子へ解決する。`create` / `extract` の複製は QDF を通るので色も付いていく。
-- `color color, selection`: 色は PyMOL の色名表 (`layer1/Color.cpp` 由来。PyMOL が再定義した CSS 名も
-  PyMOL の値を優先、`greyNN` は計算、表に無い名前は `ColCompiler` に渡す)。分子ごとに selection の原子の色を
+- `color color, selection`: 色は PyMOL の色名表 (`pymolColors.ts`、`layer1/Color.cpp` 由来、`greyNN` は計算)。
+  表にある名前は、scene の style にまだその名前が無ければ、op を流す前に表の値で scene local の style set
+  `pym` に定義し (`runOp` の `definePymolColour`)、名前のまま C++ に渡す。global style の CSS 名 (`green` など、
+  PyMOL と値が違う) より scene の定義が先に引かれるので PyMOL の色になり、`set_color` で定義し直した名前
+  (`oxygen` など) もその値で塗られる。表を全部最初から定義しないのは、style が膨れるのを避けるため。
+  定義済みかは毎回 scene の style を見て決めるので、`.qsc` を開き直しても `set_color` の定義を上書きしない。
+  塗った後で定義し直しても、塗った原子の色は変わらない (`PerAtomColoring` は塗るときに色を解決する。PyMOL
+  とは違う)。表に無い名前は `ColCompiler` に渡す。分子ごとに selection の原子の色を
   書く (`set_atom_colors`)。表現がまだ無くても後で出す表現が同じ色になる (`color red, lig` の後の
   `show sticks, lig` が赤い)。一致する原子が無い分子は塗らない (PyMOL と同じくエラーにしない)。
   selection が object 名でなく renderer の名前 (計測の `hbond_a`、isomesh の `mesh1`、glob 可) なら、その
@@ -339,15 +346,18 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 
 ### 計測 (`measureCommands.ts`)
 
-- `distance` / `angle` / `dihedral name, sel1, sel2[, ...]`: **各 selection を重心 1 点**として label を
-  1 本 (C++ `AtomIntrElem::AI_SEL`、`AtomIntrRenderer` の `appendAngle` / `appendTorsion` / `getValue`)。
-  PyMOL の全組み合わせ (特に `dihedral` は絞りが無く組数が爆発する) は移さない。値は C++ の `getValue` を
-  小数 1 桁 (PyMOL の既定。`label_distance_digits` / `label_digits` で変わる) で表示する。label はマウスの計測と同じ label set (`helpers/atomintr`) に入る。centroid の計測は
-  1 分子の中だけ (分子をまたぐと断る)。
-- `distance` の `cutoff` / `mode`: `mode` 無し・`4` で cutoff 無しは重心。cutoff だけ、`mode=0` / `3`
-  (cutoff が無ければ距離の上限なし。PyMOL も全組を測る)、`mode=2` (極性、既定 3.6 A) は `analyzeInteractions`
-  で原子の組ごとの label (最大 100、分子をまたいでも可)。`mode=1` / `5`-`8` は断る。`angle` / `dihedral` の
-  `mode` は warn して無視。
+- `distance name, sel1, sel2`: PyMOL と同じく、2 つの selection の**原子の全ての組**を、分子をまたぐ組も含めて
+  1 本ずつ測る (`cutoff` があればその以内、無ければ距離の上限なし。PyMOL で 3 原子と 24 原子なら 72 本、最長
+  69 A)。label は最大 100 本。組が 1 つなら距離の値を、そうでなければ組の数を表示する。`mode=0` / `3` は既定と
+  同じ、`mode=2` (極性、既定 3.6 A) は `analyzeInteractions`、`mode=4` は重心どうしを 1 本 (下)。`mode=1` /
+  `5`-`8` は断る。
+- `angle` / `dihedral` と `distance mode=4`: **各 selection を重心 1 点**として label を 1 本 (C++
+  `AtomIntrElem::AI_SEL`、`AtomIntrRenderer` の `appendAngle` / `appendTorsion` / `getValue`)。PyMOL の
+  全組み合わせ (`dihedral` は絞りが無く、100 原子の selection 4 つで 1 億本) は移さない。値は C++ の `getValue`
+  を表示する。重心の計測は 1 分子の中だけ (複数の分子に当たれば最初の分子で測って warn)。`angle` /
+  `dihedral` の `mode` は warn して無視。
+- label は小数 1 桁 (PyMOL の既定。`label_distance_digits` / `label_digits` で変わる) で、マウスの計測と同じ
+  label set (`helpers/atomintr`) に入る。
 - selection が原子に 1 つも当たらない計測は、PyMOL と同じく何も測らずに続ける (warn。PyMOL は空の計測 object を
   作る)。
 - 名前の無い `distance sel1, sel2`: PyMOL と同じく、最初の引数が `(` で始まるか空白か `/` を含めば selection と
@@ -366,7 +376,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
 ### 色 (`colorCommands.ts`)
 
 - `set_color name, [r, g, b]` (PyMOL と同じ `legacy` mode なので `set_color dblue= [0, 0, 1]` も読む): scene local の style set `pym` (無ければ作る) に色を定義する。0..1 か
-  0..255 (どれかが 1 を超えたら)、`#rrggbb` / `0xrrggbb`。以後 `color name, sel` で使える。
+  0..255 (どれかが 1 を超えたら)、`#rrggbb` / `0xrrggbb`。以後 `color name, sel` で使える。PyMOL の組み込みの
+  名前 (`oxygen` など) も同じ set に定義し直すので、`util.cba*` / `color atomic` の元素の色にも効く。
 - `spectrum expr [, palette, selection, minimum, maximum]`: selection の原子の色を値で塗る (`set_atom_colors_by`)。
   palette は名前 (`blue_red`、PyMOL の名前付き palette `rainbow` などは `viewing.py` の `palette_colors_dict` の色)
   か色の並び (`blue red`) で、PyMOL の `spectrumany` と同じく色を範囲に等間隔に並べて RGB で補間する。`b` / `q`
