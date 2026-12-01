@@ -9,6 +9,31 @@
   gap: var(--space-3);
 }
 
+/* The line above the snippet: where it goes, and its Copy at the far end. */
+.mcp-connect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* The token's read-only field and its buttons. */
+.mcp-connect-token {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mcp-connect-token > .h3-form-btn {
+  flex: 0 0 auto;
+}
+
+.mcp-connect-token > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .mcp-connect-note {
   color: var(--text-secondary);
 }

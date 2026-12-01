@@ -16,6 +16,12 @@ export const MCP_PREF_KEYS = {
   port: 'port',
 } as const
 
+/** The Settings row that opens the connect dialog (a custom row, nothing stored). */
+export const MCP_CLIENTS_ROW = 'clients'
+
+/** The Settings row that makes a new token (a custom row, nothing stored). */
+export const MCP_TOKEN_ROW = 'token'
+
 /** One tool as `tools/list` describes it. */
 export interface McpToolDecl {
   name: string

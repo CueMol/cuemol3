@@ -2,12 +2,15 @@
  * @file plugins/mcp/renderer/McpRoot.tsx
  * @description The plugin's mount point: it owns the `mcp` endpoint.
  *
- * Renders nothing. Mounted while the plugin is enabled; the endpoint is
+ * Mounted while the plugin is enabled; the endpoint is
  * open while the "MCP server" setting is on as well. Each request is answered
  * by the worker; this only adds what the worker cannot know -- which tab is
  * active -- and records the running calls for the status bar. The exceptions
  * are the window's own: the scene tools (`sceneTools.ts`) are answered here,
  * and a .qsc that `load_file` names is opened here, into a tab.
+ *
+ * The one thing it does draw is the "Connect a client" dialog, opened from
+ * the status bar popover and from Settings (`connectDialogStore.ts`).
  */
 
 import React, { useEffect } from 'react'
@@ -17,12 +20,15 @@ import {
   useEnsureActiveScene,
   useCliAccessGranted,
   useLocalApiEndpoint,
+  useLocalApiStatus,
   useOpenSceneFile,
   useTrackedEndpointCalls,
 } from '@renderer/plugin-host/api'
 import { mcpErrorResult, mcpOkResult } from '@shared/mcpResult'
 import { mcpServices } from '../calls'
 import type { McpCallResult } from '../shared/mcpTypes'
+import { closeMcpConnectDialog, useMcpConnectDialog } from './connectDialogStore'
+import { McpConnectDialog } from './McpConnectDialog'
 import { beginMcpCall } from './mcpActivity'
 import { SCENE_TOOLS, useSceneTools } from './sceneTools'
 import { useMcpPrefs } from './useMcpPrefs'
@@ -37,6 +43,8 @@ export const McpRoot: React.FC = () => {
   const calls = useTrackedEndpointCalls()
   const sceneTools = useSceneTools()
   const openFile = useOpenSceneFile()
+  const status = useLocalApiStatus()
+  const connect = useMcpConnectDialog()
 
   /** `load_file` of a .qsc: opened the way File > Open does, into a tab. */
   const openSceneFile = async (filePath: string): Promise<McpCallResult> => {
@@ -107,6 +115,14 @@ export const McpRoot: React.FC = () => {
     },
   })
 
-  return null
+  if (!status) return null
+  return (
+    <McpConnectDialog
+      visible={connect.open}
+      onClose={closeMcpConnectDialog}
+      status={status}
+      newToken={connect.newToken}
+    />
+  )
 }
 McpRoot.displayName = 'McpRoot'
