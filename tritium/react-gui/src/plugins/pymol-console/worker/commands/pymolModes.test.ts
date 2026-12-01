@@ -37,13 +37,10 @@ describe('fetch type', () => {
 
 describe('distance mode', () => {
   it.each([
-    // PyMOL's default: one distance; the centroid here.
-    ['', '', { kind: 'centroid' }],
-    ['4', '', { kind: 'centroid' }],
-    // A cutoff alone, or an all-pairs mode, lists contacts.
+    // PyMOL's default: every pair, however far apart (it drew 72 up to 69 A).
+    ['', '', { kind: 'contacts', maxDist: Infinity, hbondOnly: false }],
     ['', '3.2', { kind: 'contacts', maxDist: 3.2, hbondOnly: false }],
-    // All pairs without a cutoff, however far apart (PyMOL measured 19.8 A).
-    ['0', '', { kind: 'contacts', maxDist: Infinity, hbondOnly: false }],
+    ['4', '', { kind: 'centroid' }],
     ['2', '', { kind: 'contacts', maxDist: 3.6, hbondOnly: true }],
   ])('mode %s cutoff %s', (mode, cutoff, expected) => {
     expect(contactMode(mode, cutoff)).toEqual(expected)

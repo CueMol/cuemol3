@@ -1,16 +1,15 @@
 /**
  * @file plugins/pymol-console/worker/commands/measureCommands.test.ts
- * @description That a measurement means one label between centroids.
+ * @description What a selection that matches many atoms measures.
  *
- * The contract worth pinning is the deliberate divergence from PyMOL, which
- * loops over every combination of atoms and would draw fifty million labels
- * for four hundred-atom selections. Here each selection reaches C++ as one
- * expression and one label comes back, so the two things that must hold are
+ * `distance` follows PyMOL: one label per atom pair, across objects too, and
+ * the value printed when that is one pair. `angle`, `dihedral` and
+ * `distance mode=4` take each selection as its centroid, so they reach C++
+ * as one expression per selection and one label comes back -- PyMOL would
+ * draw a label per triple or quadruple of atoms. What must hold there is
  * that the translated expressions are what gets passed and that the value
- * printed is the one C++ measured -- not a number recomputed on this side,
- * which could disagree with the label on screen. Between single atoms of
- * different objects (a ligand extracted into its own object) the
- * measurement is taken across them rather than refused.
+ * printed is the one C++ measured, not a number recomputed on this side,
+ * which could disagree with the label on screen.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -144,7 +143,7 @@ describe('a measurement between selections', () => {
       name: '',
       selection1: 'resi 1-10',
       selection2: 'name CA+CB',
-      mode: '',
+      mode: '4',
       cutoff: '',
     })
     expect(passedSelections()).toEqual(['resi 1:10', 'name CA,CB'])
@@ -167,7 +166,7 @@ describe('a measurement between selections', () => {
       name: '',
       selection1: 'chain A',
       selection2: 'chain Z',
-      mode: '',
+      mode: '4',
       cutoff: '',
     })
     expect(out.ok).toBe(false)
@@ -175,8 +174,8 @@ describe('a measurement between selections', () => {
   })
 })
 
-describe('a measurement across objects', () => {
-  it('measures single atoms in different objects with measure_geometry', async () => {
+describe('distance between atoms', () => {
+  it('measures each atom pair, across objects too, whatever the atoms are', async () => {
     services.listSceneObjects.mockReturnValue({
       objects: [{ uid: 10, name: 'mol', className: 'MolCoord' }, { uid: 11, name: 'lig', className: 'MolCoord' }],
     })
@@ -185,25 +184,11 @@ describe('a measurement across objects', () => {
     ops.answer = { ok: true, data: { exactValue: 2.9 } }
     const out = await run('distance', { name: 'd', selection1: 'name NZ', selection2: 'name O1', mode: '', cutoff: '' })
     expect(out).toEqual({ ok: true })
+    // Not the interaction search, which skips pairs such as an O and an H.
+    expect(ops.calls.filter((o) => o.name === 'analyze_interactions')).toEqual([])
     expect(ops.calls.filter((o) => o.name === 'measure_geometry').map((o) => o.args)).toEqual([
       expect.objectContaining({ objId: 10, atomObjects: '#11', label: 'd', draw: true }),
     ])
     expect(cc.print).toHaveBeenCalledWith(' distance: 2.90 angstroms')
-  })
-})
-
-describe('distance mode 0', () => {
-  it('draws every pair within the cutoff, whatever the atoms are (an O and an H too)', async () => {
-    services.listSceneObjects.mockReturnValue({
-      objects: [{ uid: 10, name: 'mol', className: 'MolCoord' }, { uid: 11, name: 'lig', className: 'MolCoord' }],
-    })
-    hits.fn = (molId, sel) => ((molId === 10) === sel.includes('NZ') ? 1 : 0)
-    ops.answer = { ok: true }
-    const out = await run('distance', { name: 'hb', selection1: 'name NZ', selection2: 'name O1', mode: '0', cutoff: '' })
-    expect(out).toEqual({ ok: true })
-    expect(ops.calls.filter((o) => o.name === 'analyze_interactions')).toEqual([])
-    expect(ops.calls.filter((o) => o.name === 'measure_geometry').map((o) => o.args)).toEqual([
-      expect.objectContaining({ objId: 10, atomObjects: '#11', label: 'hb' }),
-    ])
   })
 })
