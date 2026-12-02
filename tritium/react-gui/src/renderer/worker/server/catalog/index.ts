@@ -33,10 +33,14 @@ import { MOL_OPS } from './ops/molOps'
 import { MORE_OPS } from './ops/moreOps'
 import { RENDER_OPS } from './ops/renderOps'
 import { STYLE_OPS } from './ops/styleOps'
+import { SCENE_TAB_OPS } from './ops/sceneTabOps'
 import type { ToolsetId } from './toolsets'
 
 export type { AnyOp, Op, OpContext, OpImage, OpOutcome, OpAlias, OpTable } from './op'
 export { defineOp, toolDescription } from './op'
+export type { WindowHost } from './windowHost'
+export { windowHost } from './windowHost'
+export { pathsInText } from './outputFile'
 export { invokeOp, runExclusive, runInTxn, TXN_BUSY_MESSAGE, TxnSegments, txnBusy, txnLabel } from './opRuntime'
 export { MAX_ARRAY_ITEMS, MAX_OUTPUT_CHARS, serializeToolOutput } from './toolOutput'
 export { paramsSchema, readToolArgs, toolSchema } from './toolSchema'
@@ -70,6 +74,7 @@ const CORE_OPS: readonly AnyOp[] = [
   ...ANIM_OPS,
   ...EDIT_OPS,
   ...LOAD_FORMAT_OPS,
+  ...SCENE_TAB_OPS,
 ]
 
 /** The lists made from the catalogue, rebuilt only when a plugin adds ops. */

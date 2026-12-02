@@ -23,6 +23,8 @@ import type {
 import type { RenderUpdate } from '@renderer/worker/shared/renderTypes';
 import { RENDER_PROGRESS_CHANNEL } from '@renderer/worker/shared/renderTypes';
 import { ACTIONS_CHANGED_CHANNEL } from '@renderer/worker/shared/actionTypes';
+import { WINDOW_REQUEST_CHANNEL } from '@renderer/worker/shared/windowTypes';
+import type { WindowRequest } from '@renderer/worker/shared/windowTypes';
 import type { ApbsUpdate } from '@renderer/worker/shared/apbsTypes';
 import { APBS_PROGRESS_CHANNEL } from '@renderer/worker/shared/apbsTypes';
 import type { AnimProgressUpdate } from '@renderer/worker/shared/animTypes';
@@ -173,6 +175,7 @@ export class WorkerTransport {
     private _animProgressListeners = new Set<AnimProgressListener>();
     private _renderProgressListeners: Set<RenderProgressListener> = new Set();
     private _actionsChangedListeners: Set<(sceneId: number) => void> = new Set();
+    private _windowRequestListeners: Set<(req: WindowRequest) => void> = new Set();
     private _apbsProgressListeners: Set<ApbsProgressListener> = new Set();
     /** Plugin push channels, by wire name. Created on first subscribe. */
     private _pluginChannelListeners = new Map<string, Set<PluginChannelListener>>();
@@ -274,6 +277,15 @@ export class WorkerTransport {
                 return;
             }
 
+            if (method === WINDOW_REQUEST_CHANNEL) {
+                // event.data shape: ['window-request', WindowRequest]
+                const [req] = event.data.slice(1) as [WindowRequest];
+                for (const cb of this._windowRequestListeners) {
+                    try { cb(req); } catch (e) { log.warn('window-request listener:', e); }
+                }
+                return;
+            }
+
             if (method === ACTIONS_CHANGED_CHANNEL) {
                 // event.data shape: ['actions-changed', sceneId]
                 const [sceneId] = event.data.slice(1) as [number];
@@ -370,6 +382,17 @@ export class WorkerTransport {
     subscribeActionsChanged(cb: (sceneId: number) => void): () => void {
         this._actionsChangedListeners.add(cb);
         return () => { this._actionsChangedListeners.delete(cb); };
+    }
+
+    /**
+     * Subscribe to `window-request` push messages: an op asking the window to
+     * manage the scene tabs or open a scene file.
+     *
+     * @returns An unsubscribe function.
+     */
+    subscribeWindowRequests(cb: (req: WindowRequest) => void): () => void {
+        this._windowRequestListeners.add(cb);
+        return () => { this._windowRequestListeners.delete(cb); };
     }
 
     /**

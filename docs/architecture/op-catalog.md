@@ -104,10 +104,11 @@ module の評価時に固定しない (後から登録された op が入らな�
 defineOp({
   name, description, params, mutates,
   toolNote?,                   // モデルにだけ見せる文 (tool と MCP の説明で description の後に足す)
-  expose: { tool: 'core' | ToolsetId | false, console: boolean, mcp?: boolean },
+  expose: { tool: 'core' | ToolsetId | false, console: boolean },
   aliases?: [{ name, fixed?, defaults?, order?, summary?, group? }],
   group,                       // help の分類 (OP_GROUPS)
   outsideTxn?(args): boolean,  // txn の外で走らせる (例: .qsc の load)。console の文字列でも JSON の値でも呼ばれる
+  needsScene?: false,          // scene が無くても走る (scene タブの op)。呼び出し元は scene を作らず txn も開かない
   format?(data): string[],     // console での表示 (無ければ汎用の key: value 表示)
   run(ctx, args, oc: OpContext),
 })
@@ -120,7 +121,15 @@ defineOp({
   省くと op の `group`。
 - `OpContext` は `sceneId` / `viewId` / `callId` / `markMutated` / `noteStream` / `streamId` と、
   UI を持つ呼び出し元だけが渡す `openScene`、中断を伝える `cancelled()`、書き込み先の制限
-  `fileAccess` (`'any'` = console、既定は desktop のみ。`catalog/outputFile.ts`)。
+  `fileAccess` (`'any'` = console と MCP、`'requested'` = agent で `requestedPaths` (依頼文に書かれた
+  path) と desktop、既定は desktop のみ。`catalog/outputFile.ts`)。
+- window に頼む口 `window` (`catalog/windowHost.ts`): scene タブの一覧・作成・切り替え・閉じる、と
+  `.qsc` を開く。worker が `WINDOW_REQUEST_CHANNEL` で要求を push し、core の `WindowHostResponder`
+  (`plugin-host/`、`App` に 1 つ) が `useSceneTabs` / `useOpenSceneFile` で処理して `windowReply`
+  service で返す。reqId ごとの promise で待つ。scene タブの op (`catalog/ops/sceneTabOps.ts`、
+  toolset `scene`、`console: false`) がこれを使い、作成・切り替えの後は `retarget(sceneId, viewId)` で
+  呼び出し元に以後の対象を伝える (agent は turn の対象を移す。MCP は call ごとにアクティブなタブを
+  見るので要らない)。console は同名の builtin を持つ (§5) ので、これらの op は出さない。
 - `invokeOp` が唯一の実行入口: selection 引数を実行前に検査し (どの呼び出し元でも同じ)、throw を
   失敗に変え、成功した `mutates` op で `markMutated` を呼ぶ。
 - 引数の読み方: console は文字列を、MCP と agent は JSON を、それぞれ型に読んでから同じ `checkArg`

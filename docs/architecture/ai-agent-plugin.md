@@ -65,6 +65,7 @@ runExclusive(turn 全体)            -- 他の turn / console / MCP は txnBusy(
   tool を呼ぶたびに (runQueued):
     outsideTxn の tool なら  turn.txn.close()        -- 開いている txn を閉じてから txn の外で実行
     それ以外なら             turn.txn.open(scene)    -- 開いていなければ `AI: <指示の先頭 40 字>` で開く
+                                                      (scene が前と違えば、前の txn を閉じてから開く)
   turn の終わりに turn.txn.close()
 close(): その txn で変更があれば commit、無ければ rollback
 ```
@@ -83,6 +84,11 @@ C++ の `rollbackTxn` は pending の編集を実際に revert するので、�
 rollback すると**ユーザーが既に見た変更が巻き戻る**。read-only だけの turn は逆に
 rollback する (空 txn の commit は redo スタックを消すため)。区切った txn もそれぞれこの規則で
 閉じる。
+
+**turn の対象の scene は途中で変わりうる**。`create_scene` / `switch_scene` と、`load_file` で `.qsc`
+を開いたときは、返った sceneId / viewId を turn の対象にする (`TurnContext.retarget`)。これらの op は
+`outsideTxn` なので前の scene の txn はその前に閉じ、次の tool が新しい scene で txn を開く。Undo は
+scene ごとに 1 step ずつになる。
 
 **実行中は Undo / Redo を止める** (`useSuppressUndoRedo`)。外側の txn が開いている間に
 undo を走らせると、ユーザーが見ていない中途半端な状態に戻ってしまう。
@@ -285,6 +291,7 @@ turn 実行中は無効 (先に Stop する)。
 | 汎用 secrets IPC (`definePluginSecret` / `main/secretStore.ts`) | API キーを設定ファイルに置かないため。`safeStorage` の利用は初 |
 | secret 変更通知 (`onPluginSecretChanged`) | Settings でキーを変えたら panel の model picker を取り直すため。書き手 (Settings 行と `PluginSecret.set/clear`) が同じ renderer にいるので main からの push は要らない |
 | undo/redo lock (`useSuppressUndoRedo`) | §3.1 |
+| window に頼む口 (`catalog/windowHost.ts` と `plugin-host/WindowHostResponder.tsx`) | scene タブの操作と `.qsc` を開くのは window の仕事で、worker の turn から頼む道が無かった。MCP とも共有するので、どちらかの plugin ではなく core に 1 つだけ置く ([local-api-server.md](local-api-server.md) §3) |
 
 ついでに shared へ移したもの: `worker/shared/pdbUrls.ts` (RCSB の座標 URL。getpdb plugin の
 renderer にあり worker から import できなかった)、`worker/shared/fileOpenDefaults.ts`
@@ -336,13 +343,21 @@ sceneId / viewId は `TurnContext` から補うのでモデルには見せない
 
 | tool | mutates | 呼ぶ service |
 |---|---|---|
-| `load_file` | yes | `getCompatibleRendererNames` -> `loadObject` (`.qsc` は開けない旨を返す) |
+| `load_file` | yes | `getCompatibleRendererNames` -> `loadObject` (`.qsc` は window が File > Open と同じ経路で開き、turn の対象をその scene に移す) |
 | `export_image` | no (シーン不変。ファイルは書く) | `getSceneExportInfo` -> `exportScene` |
 | `save_object` | no (ファイルは書く) | `getObjectSaveInfo` -> `saveObjectToFile` (writer は拡張子で選ぶ) |
 
-agent が書くファイルは**ディレクトリを含まない名前だけ**を受け付け、デスクトップ
-(`os.homedir()/Desktop`) に置く (`catalog/outputFile.ts`)。結果には絶対パスを返し、説明文で
-ユーザーに full path を伝えるよう指示している。console (`fileAccess: 'any'`) は任意のパスに書ける。
+agent が書けるのは (`fileAccess: 'requested'`、`catalog/outputFile.ts`):
+- **ユーザーがその turn の依頼文に書いた path**。turn の始めに依頼文から path らしい文字列を抜き出し
+  (`pathsInText`: `~/` `/` `./` `../` かドライブ名で始まり、空白か非 ASCII 文字までの並び、または
+  引用符で囲んだもの)、`callerPath` と同じく正規化した集合を作る。モデルが渡した path を同じく
+  正規化して比べ、拡張子の無い path が書かれていれば拡張子を補ったものも通す (「~/work/fig1 に」 ->
+  `~/work/fig1.png`)。日本語を含む path は引用符で囲んだときだけ拾う。
+- **ディレクトリを含まない名前**。デスクトップ (`os.homedir()/Desktop`) に置く。
+
+それ以外のディレクトリ付きの path は断る (モデルが自分で選んだ場所には書かない)。結果には絶対パスを
+返し、説明文でユーザーに full path を伝えるよう指示している。console と MCP (`fileAccess: 'any'`) は
+任意のパスに書ける。
 scene の保存 (`save_scene`) は toolset `files`。txn の外で走る (§3.1)。
 
 **toolset `render`**
@@ -410,7 +425,7 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 | `style` (上の表に加えて) | `create_preset_renderer` `remove_style` |
 | `style_sets` | `create_style_set` `delete_style_set` `set_style_readonly` `load_style_file` `save_style_file` `define_color` `remove_color` |
 | `selection` (上の表に加えて) | `remove_selection` |
-| `scene` | `move_node` `copy_node` `paste_node` `create_group` `reset_prop` |
+| `scene` | `list_scenes` `create_scene` `switch_scene` `close_scene` (scene タブ。§3.1 で turn の対象を移す) `move_node` `copy_node` `paste_node` `create_group` `reset_prop` |
 | `tools` | `calc_elepot` `set_elepot_coloring` `cut_surface` `recalc_surface` `list_morph_frames` `add_morph_frame` `remove_morph_frame` `convert_to_morph` |
 | `render` (上の表に加えて) | `set_render_settings` |
 | `anim` (上の表に加えて) | `set_frame` `list_anims` |

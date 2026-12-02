@@ -9,6 +9,7 @@
  * does the work in one round-trip rather than calling many methods here
  * in sequence.
  */
+import type { WindowRequest } from '@renderer/worker/shared/windowTypes';
 import type { ElectronFileFilter } from '@shared/types/fileDialog';
 import type { FileOpenOptions } from '@renderer/worker/shared/fileOpenTypes';
 import type { HistoryStepResult } from '@renderer/worker/server/services/undo/historyStep';
@@ -102,6 +103,11 @@ export class AsyncCueMol {
     /** Subscribe to `actions-changed`: a scene's undo steps changed (payload: its uid). */
     subscribeActionsChanged(cb: (sceneId: number) => void): () => void {
         return this._transport.subscribeActionsChanged(cb);
+    }
+
+    /** Subscribe to `window-request`: an op asking the window for a scene tab action. */
+    subscribeWindowRequests(cb: (req: WindowRequest) => void): () => void {
+        return this._transport.subscribeWindowRequests(cb);
     }
 
     /** Subscribe to `apbs-progress` push messages from `calcApbsPot`. */

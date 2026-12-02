@@ -10,7 +10,7 @@
  */
 
 import React from 'react'
-import { PluginRoots } from '@renderer/plugin-host'
+import { PluginRoots, WindowHostResponder } from '@renderer/plugin-host'
 import { AppBoot, AppCommands, AppShell, E2eBridge, RenderWindowBridge } from './shell'
 import { UpdateBridge } from './features/update/UpdateBridge'
 
@@ -24,6 +24,9 @@ const App: React.FC = () => (
     {/* The enabled plugins' roots: their command handlers and dialogs, which
         go away with the plugin when it is switched off. */}
     <PluginRoots />
+    {/* Answers the worker's scene tab requests (list / make / switch / close
+        a scene, open a scene file), for the agent and MCP alike. */}
+    <WindowHostResponder />
     <RenderWindowBridge />
     {/* The app update status from main, as notifications and dialogs. */}
     <UpdateBridge />
