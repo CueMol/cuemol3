@@ -80,7 +80,7 @@ function isRequested(target: string, requested: readonly string[]): boolean {
  * drive letter) where a word starts (not the `/` inside `a/b` or a URL) and
  * goes on to a space or a non-ASCII character.
  * Unquoted, a path ends at the first non-ASCII character so that one written
- * straight into Japanese text (`~/work/fig.pngに保存`) does not take the
+ * straight into Japanese text (`~/work/fig.png` followed by Japanese) does not take the
  * words after it; a path with non-ASCII in it is written in quotes.
  */
 const PATH_RE = /["'`\u201c\u300c]([^"'`\u201d\u300d\n]+)["'`\u201d\u300d]|(?<![\x21-\x7e])((?:~|\.{1,2})?\/[\x21-\x7e]+|[A-Za-z]:\\[\x21-\x7e]+)/g
