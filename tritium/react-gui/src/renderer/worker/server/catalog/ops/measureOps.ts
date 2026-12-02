@@ -69,7 +69,7 @@ export const measureGeometry = defineOp({
   // then rolled back would take the label with it.
   mutates: true,
   describe: (a, n) => `Measure ${atomList(a.atoms, ' - ')} in ${n('objId')}`,
-  expose: { tool: 'analysis', console: true },
+  expose: { tool: 'core', console: true },
   group: 'analysis',
   run(ctx, args, oc): OpOutcome {
     const specs = args.atoms

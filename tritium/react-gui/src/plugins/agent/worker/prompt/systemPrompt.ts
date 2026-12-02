@@ -32,7 +32,6 @@ Working rules:
 - Some tools come in groups that are off until you switch them on with
   enable_toolsets: ${TOOLSETS.map((ts) => ts.id).join(', ')}. Switch one on when
   the request needs it; its tools are there from your next step and stay on.
-  measure_geometry is in the "analysis" group.
 - The <scene_state> block names a few of the scene's own properties already.
 ${TOOL_RULES.join('\n')}
 - Finish with one to three sentences saying what you did, in the user's

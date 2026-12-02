@@ -94,7 +94,7 @@ export const exportImage = defineOp({
   },
   // The scene is unchanged: this writes a file, which no undo can take back.
   mutates: false,
-  expose: { tool: 'files', console: true },
+  expose: { tool: 'core', console: true },
   group: 'files',
   run(ctx, args, oc) {
     const target = outputPath(oc, args.path, '.png')

@@ -160,7 +160,7 @@ export const saveSceneOp = defineOp({
   // Saving resets the undo stack, so it runs outside any transaction: alone
   // on its line at the console, outside the call's at MCP, between the
   // transactions of an agent turn (`TxnSegments`).
-  expose: { tool: 'files', console: true },
+  expose: { tool: 'core', console: true },
   group: 'files',
   outsideTxn: () => true,
   deferAtEnd: true,

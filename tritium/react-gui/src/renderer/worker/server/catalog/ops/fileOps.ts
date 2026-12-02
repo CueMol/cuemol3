@@ -203,7 +203,7 @@ export const loadFile = defineOp({
   },
   mutates: true,
   describe: (a) => `Open ${a.path.split(/[\\/]/).pop() ?? a.path}`,
-  expose: { tool: 'files', console: true },
+  expose: { tool: 'core', console: true },
   group: 'files',
   aliases: [{ name: 'load', summary: 'Open a structure file, or a .qsc scene.' }],
   outsideTxn: (args) => typeof args.path === 'string' && SCENE_FILE_RE.test(args.path.trim()),

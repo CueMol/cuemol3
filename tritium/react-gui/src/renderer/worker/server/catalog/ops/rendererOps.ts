@@ -52,7 +52,7 @@ export const getRendererTypes = defineOp({
     objId: objectId('Uid of the object, from get_scene_state.'),
   },
   mutates: false,
-  expose: { tool: 'core', console: true },
+  expose: { tool: 'style', console: true },
   group: 'renderers',
   run(ctx, args, oc) {
     const result = getNewRendererOptions(ctx, {
@@ -106,10 +106,12 @@ export const createRenderer = defineOp({
   name: 'create_renderer',
   description:
     'Draw an object a new way: create a renderer of the given type on it. Returns the new ' +
-    "renderer's uid. The type must be one list_renderer_types listed for that object.",
+    "renderer's uid. Molecules take types such as simple (lines), ballstick, cartoon, ribbon, " +
+    'nucl (nucleic acids) and dsurface (molecular surface); a type the object cannot take is ' +
+    'answered with the list of those it can.',
   params: {
     objId: objectId('Uid of the object to draw.'),
-    rendererType: rendererType('Renderer type, from list_renderer_types.'),
+    rendererType: rendererType('Renderer type. A wrong one is answered with the list.'),
     name: optional(string('Name for the renderer. Null picks an unused default.')),
     selection: optional(
       selection('Draw only this selection. Null draws the whole object. Check it with count_selection first.'),
@@ -446,7 +448,7 @@ export const changeRendererType = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Change ${n('rendId')} to ${a.rendererType}`,
-  expose: { tool: 'core', console: true },
+  expose: { tool: 'style', console: true },
   group: 'renderers',
   aliases: [{ name: 'retype', summary: 'Redraw a renderer as another type: retype 1crn/cartoon1, ribbon' }],
   run(ctx, args, oc) {

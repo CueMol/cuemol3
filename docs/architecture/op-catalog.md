@@ -160,19 +160,19 @@ defineOp({
 - `undo` / `redo` は op にしない。console では builtin、agent では turn 単位の txn と衝突する。
 - console 自身の機能 (`cd` / `pwd` / `ls` / `run` / log / `help`) も op にせず native dialect の
   builtin にする (agent / MCP は使わない)。
-- **置き場所** (agent): 頻繁に使い、無いと別の tool で代用されるもの (slab だけ変えたいのに
+- **置き場所** (agent): よくある依頼の最初の step で要るもの、頻繁に使い無いと別の tool で代用されるもの (slab だけ変えたいのに
   `focus_selection` で中心とズームまで変える、など) は `core`。それ以外は toolset。`core` が上限
   (`MAX_TOOLS`) に当たっているときは、使用頻度の低い `core` を toolset に移してから足す。
   toolset は 1 つ 10 本前後に保ち、大きくなるものは一緒に使う単位で分ける (`view` と `camera`、
   `anim` と `anim_edit`、`style` と `style_sets` など)。toolset 側は有効にしたときだけ見えるので、
   dialog 由来の重い操作 (Tools 系・アニメーション編集・形式ごとの load) も toolset に入れて agent に出す。
-  txn の外で走る `save_scene` / `clear_undo` も toolset に入る (agent の turn は txn を区切って実行する)。
+  txn の外で走る op (`save_scene` は core、`clear_undo` は toolset) も agent に出る (agent の turn は txn を区切って実行する)。
 - console には toolset に関係なく全ての op が出る (`expose.console`)。例外は `capture_view`
   (画像はモデルに見せるもので、console には出す場所が無い)。
 
 ## 4. AI agent への公開
 
-- `expose.tool: 'core'` は常に渡す (上限 21、`MAX_TOOLS`)。
+- `expose.tool: 'core'` は常に渡す (上限 22、`MAX_TOOLS`。選び方は [ai-agent-plugin.md](ai-agent-plugin.md) §5)。
 - toolset に属する op は、モデルが `enable_toolsets` で有効にした次の step から渡す
   (`prepareStep` / `activeTools`)。有効化は会話の間続き、履歴から復元する。
 - 詳細は [ai-agent-plugin.md](ai-agent-plugin.md) §3.3 / §5。
