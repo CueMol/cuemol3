@@ -135,7 +135,7 @@ element を足すとき (`ensureStartCam`)、開始カメラがまだ無けれ�
   `last` は長さにだけ使う。`last` が負なら今の timeline の長さに置き換え、timeline が空なら `last` の
   指定を求める。`loop` 引数は使わない。
 - `shift` は PyMOL と同じくラジアンで受け取る。pi/2 と違えば warning (固定値のため)。
-- `sweep_*` の setting には対応しない (PyMOL console の setting に保存先が無い)。
+- `sweep_*` の setting には対応しない (PyM console の setting に保存先が無い)。
 - `mstop` も、console が始めた rock の loop を元に戻す。
 - 名前は `movie.roll 1, 120` のように空白区切りで書く。`movie.roll(1, 120)` の Python 風の書き方は無い。
 
