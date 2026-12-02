@@ -42,18 +42,17 @@ export const TOOLSETS: readonly Toolset[] = [
   {
     id: 'analysis',
     description:
-      'Measuring and analysing: distances, angles and torsions between named atoms or ' +
-      'between selections, close contacts around a selection and the list of them, atom labels, ' +
-      'and listing the residues of a chain.',
+      'More measuring and analysing: distances between selections, close contacts around a ' +
+      'selection and the list of them, atom labels, and listing the residues of a chain. ' +
+      '(Distances, angles and torsions between named atoms, measure_geometry, are always available.)',
   },
   {
     id: 'files',
     description:
-      'Files on this computer: opening a structure file the user named, saving a PNG ' +
-      'of the view, a molecule, or the scene in another format (VRML, POV-Ray, ...). Also ' +
+      'More files: saving a molecule, or the scene in another format (VRML, POV-Ray, ...), and ' +
       'downloading from other structure databases: PDBe, PDBj, PDB-REDO, AlphaFold DB (by ' +
-      'UniProt accession) and PubChem, or from any URL. (Downloading from the RCSB PDB is ' +
-      'always available.)',
+      'UniProt accession) and PubChem, or from any URL. (Opening a file, saving a PNG of the ' +
+      'view, saving the scene and downloading from the RCSB PDB are always available.)',
   },
   {
     id: 'formats',
@@ -102,7 +101,10 @@ export const TOOLSETS: readonly Toolset[] = [
   },
   {
     id: 'style',
-    description: 'Named renderer styles (preset looks and outlines), and removing a style from a style set.',
+    description:
+      'Renderer types and styles: the types and presets an object can take, redrawing a ' +
+      'renderer as another type (cartoon to ribbon, keeping its selection and colours), named ' +
+      'renderer styles (preset looks and outlines), and removing a style from a style set.',
   },
   {
     id: 'style_sets',
@@ -118,8 +120,8 @@ export const TOOLSETS: readonly Toolset[] = [
     id: 'scene',
     description:
       'Scenes as tabs: listing the open scenes, making a new scene, switching to another one and ' +
-      'closing one. Also the scene tree: moving, copying and pasting objects and renderers, ' +
-      'renderer groups, and resetting properties to their defaults.',
+      'closing one. Also the scene tree: renaming, moving, copying and pasting objects and ' +
+      'renderers, renderer groups, and resetting properties to their defaults.',
   },
   {
     id: 'tools',

@@ -220,7 +220,11 @@ toolset (`catalog/toolsets.ts`) に属し、モデルが `enable_toolsets` で�
 AI SDK の `prepareStep` / `activeTools` で渡す (3 provider 共通に効く)。有効化は会話の間持続し、
 次の turn では履歴中の `enable_toolsets` 呼び出しから復元する (`toolsetsEnabledIn`)。tool 一覧は
 prompt cache の prefix に含まれるので、変わるのは toolset を有効にした時だけにしている。
-provider 側の tool search (`deferLoading`、Anthropic / OpenAI のみ) は将来の最適化として残す。
+provider 側の tool search (Anthropic の `defer_loading`、OpenAI の namespace 単位の tool search) は
+将来の最適化として残す。モデルはその探し方を学習しているので選び方は良くなる見込みがあるが、provider
+ごとのコードが増え、Gemini には無いので `enable_toolsets` は fallback として残る。選び間違いが実際に
+問題になったら着手する。使っていない toolset を会話の途中で外すこともしない (履歴からの復元に、何を
+いつ外したかの計算が要る割に、1 つの会話で多くの toolset を有効にすることは少ない)。
 
 ### 3.4 プロンプト
 
@@ -312,16 +316,13 @@ sceneId / viewId は `TurnContext` から補うのでモデルには見せない
 | `get_scene_state` | no | `getSceneTree` + `getSelDefs` + scene 設定の読み取り |
 | `set_visible` | yes | `setNodeVisible` |
 | `delete_node` | yes | `deleteNode` (object / renderer / group。隠すだけなら `set_visible`) |
-| `rename_node` | yes | `renameNode` |
 | `list_chains` | no | `getMolChains` |
 | `count_selection` | no | `validateSelection` + `getSelHitCount` |
 | `set_mol_selection` | yes | `applyMolSelString` |
 | `focus_selection` | no (view は undo 対象外) | `focusMolSelection` |
 | `rotate_view` | no (view は undo 対象外) | `rotateView` |
 | `set_view` | no | `getViewXform` / `setViewXform` (zoom / slab / distance / center を個別に。`fitSlab` は中心とズームを保って slab を全分子に合わせる) |
-| `list_renderer_types` | no | `getNewRendererOptions` |
 | `create_renderer` | yes | `createRendererOnObject` (名前省略時は `unusedRendererName(type)`) |
-| `set_renderer_type` | yes | `getRendererChangeTypes` で検査 -> `changeRendererType` (uid が変わるので新 uid を返す) |
 | `set_renderer_selection` | yes | `setGenericProp` (`propName: 'sel'`) |
 | `list_node_props` | no | `getGenericProps` (scene / object / renderer) |
 | `set_node_prop` | yes | `getGenericProps` -> `setGenericProp` |
@@ -329,13 +330,16 @@ sceneId / viewId は `TurnContext` から補うのでモデルには見せない
 | `add_paint` | yes | `applyMolSelString` -> `setRendererColoring('paint-type-paint')` -> `paintRendererSelection` (object が対象なら `paintObjectSelection`) |
 | `fetch_pdb` | yes (async) | `streamLoadFromUrl` |
 | `capture_view` | no | `getSceneExportInfo` -> `exportScene` (一時ファイル) -> 画像を tool 結果に添付 |
+| `measure_geometry` | yes | `MolCoord.getAtom` + `helpers/atomintr` の `appendMeasureLabel` |
+| `load_file` | yes | `getCompatibleRendererNames` -> `loadObject` (`.qsc` は window が File > Open と同じ経路で開き、turn の対象をその scene に移す) |
+| `export_image` | no (シーン不変。ファイルは書く) | `getSceneExportInfo` -> `exportScene` |
+| `save_scene` | no (ファイルは書く) | `saveScene` (txn の外で走る。§3.1) |
 | `enable_toolsets` | no | (agent 側の meta tool。turn の `toolsets` に追加) |
 
 **toolset `analysis`**
 
 | tool | mutates | 呼ぶ service |
 |---|---|---|
-| `measure_geometry` | yes | `MolCoord.getAtom` + `helpers/atomintr` の `appendMeasureLabel` |
 | `analyze_interactions` | yes | `analyzeInteractions` (既定は炭素を含む接触を除く。`includeCarbon` で含める) |
 | `list_residues` | no | `getMolResidues` (200 件 cap + `total` / `truncated`) |
 
@@ -343,8 +347,6 @@ sceneId / viewId は `TurnContext` から補うのでモデルには見せない
 
 | tool | mutates | 呼ぶ service |
 |---|---|---|
-| `load_file` | yes | `getCompatibleRendererNames` -> `loadObject` (`.qsc` は window が File > Open と同じ経路で開き、turn の対象をその scene に移す) |
-| `export_image` | no (シーン不変。ファイルは書く) | `getSceneExportInfo` -> `exportScene` |
 | `save_object` | no (ファイルは書く) | `getObjectSaveInfo` -> `saveObjectToFile` (writer は拡張子で選ぶ) |
 
 agent が書けるのは (`fileAccess: 'requested'`、`catalog/outputFile.ts`):
@@ -358,7 +360,6 @@ agent が書けるのは (`fileAccess: 'requested'`、`catalog/outputFile.ts`):
 それ以外のディレクトリ付きの path は断る (モデルが自分で選んだ場所には書かない)。結果には絶対パスを
 返し、説明文でユーザーに full path を伝えるよう指示している。console と MCP (`fileAccess: 'any'`) は
 任意のパスに書ける。
-scene の保存 (`save_scene`) は toolset `files`。txn の外で走る (§3.1)。
 
 **toolset `render`**
 
@@ -408,6 +409,9 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 | `show_symmetry` | xtal | yes | `showSymmRenderer` / `showUnitCellRenderer` |
 | `define_selection` | selection | yes | `saveSelDef` |
 | `list_renderer_styles` / `apply_renderer_style` / `set_renderer_styles` | style | apply と set のみ yes | `rendererStyle` |
+| `list_renderer_types` | style | no | `getNewRendererOptions` |
+| `set_renderer_type` | style | yes | `getRendererChangeTypes` で検査 -> `changeRendererType` (uid が変わるので新 uid を返す) |
+| `rename_node` | scene | yes | `renameNode` |
 | `animate` | anim | no | `anim/transport` (`play` / `stop` / `goTime`) |
 
 **ほかの toolset の op** (console / MCP と共通の op。中身は [op-catalog.md](op-catalog.md))
@@ -431,11 +435,19 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 | `anim` (上の表に加えて) | `set_frame` `list_anims` |
 | `anim_edit` | `add_anim` `remove_anim` `move_anim` `set_anim_time` `set_anim_prop` `list_anim_props` `set_anim_generic_prop` `reset_anim_prop` `set_anim_options` |
 
-MCP に出る op はすべて agent にも出る (`tools/index.test.ts` が pin)。`save_scene` は `files`、
-`clear_undo` は `scene` に入る。
+MCP に出る op はすべて agent にも出る (`tools/index.test.ts` が pin)。`clear_undo` は `scene` に入る。
 
-core は 21 件。OpenAI の推奨 20 本を意図的に 1 本超えている。`tools/index.test.ts` の `MAX_TOOLS`
-が core の 21 を pin しており、新しい op は使用頻度が低ければ toolset に入れる。toolset は 1 つ
+core は 22 件 (`enable_toolsets` を含む)。OpenAI の目安 (turn の始めに見える function は 20 本未満) の前後に
+保つ。`tools/index.test.ts` の `MAX_TOOLS` が上限を pin しており、新しい op は使用頻度が低ければ toolset に入れる。
+
+core は本数ではなく「よくある依頼の最初の step で要るか」で選んだ。典型的な依頼 15 件 (開く・表示を
+変える・色・測る・画像とシーンの保存・レイトレース・カメラ・新しいシーン・アニメーション) を agent panel で
+流し、`enable_toolsets` を最初に呼ばせた toolset の tool のうち、開く・保存・測る (`load_file` /
+`export_image` / `save_scene` / `measure_geometry`) を core に入れ、どの依頼でも呼ばれなかった
+`rename_node` / `set_renderer_type` / `list_renderer_types` を toolset に出した。`create_renderer` は
+使えない type に使える type の一覧を返すので、`list_renderer_types` を先に呼ばなくてよい。
+toolset の説明は、モデルが有効にする前に読める唯一の手がかりなので、そこにある操作を全部書く
+(scene タブの op を `scene` に入れたとき、説明に書くまでモデルは「新しいシーンを作る tool は無い」と答えた)。toolset は 1 つ
 10 本前後に保ち、有効にしたときに見える tool が一度に増えすぎないようにする (説明で選ばせる)。core に足すときは、使用頻度の低い core を toolset に移して枠を空ける
 (何を op にし、どこに置くかは [op-catalog.md](op-catalog.md) §3.1)。
 
@@ -511,7 +523,7 @@ description に必ず書いている曖昧点:
 - `focus_selection` は視点だけを動かし、選択は変えない (変えるのは `set_mol_selection`)
 - `set_renderer_coloring` の style 名は `list_coloring_styles` のものだけ有効
 - `fetch_pdb` / `load_file` は新しい object と既定 renderer を作る
-- `export_image` はディスクにファイルを書く (agent からは Desktop に basename だけで書く。console / MCP はパスを指定できる。`outputPath`)
+- `export_image` はディスクにファイルを書く (agent は依頼文に書かれた path か、名前だけなら Desktop。console / MCP はパスを指定できる。`outputPath`)
 
 `set_renderer_selection` が `setRendererSelection` ではなく `setGenericProp` を使うのは、
 前者が定型の 6 種 (`all` / `visible` / ...) しか受け付けず任意の選択式を書けないため。

@@ -130,7 +130,7 @@ export const renameNode = defineOp({
   },
   mutates: true,
   describe: (a, n) => `Rename ${n('nodeId')} to ${a.name}`,
-  expose: { tool: 'core', console: true },
+  expose: { tool: 'scene', console: true },
   group: 'nodes',
   aliases: [{ name: 'rename', summary: 'Rename an object, renderer or renderer group: rename 1crn, mol1' }],
   run(ctx, args, oc) {

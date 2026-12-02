@@ -45,19 +45,17 @@ const ALLOWED_SCHEMA_KEYWORDS = new Set([
 ])
 
 /**
- * The ceiling on one turn's function list: OpenAI's guidance of 20, plus
- * capture_view.
- *
- * A soft limit about selection accuracy rather than an API one -- past it a
- * model starts picking the wrong tool. capture_view was let past it
- * deliberately, being the one tool no other can stand in for, and the
- * catalogue sits exactly on the raised ceiling. A new capability that maps onto a C++ property belongs in
- * `list_node_props` / `set_node_prop`, which reach the scene, an object and a
- * renderer through one pair; that is how the scene-wide settings arrived
- * without costing a slot. Something genuinely new has to fold a tool first,
- * and the candidates are the ones another tool can stand in for.
+ * The ceiling on the tools a turn starts with (core plus enable_toolsets),
+ * around OpenAI's guidance of 20. Core holds what common requests need at
+ * their first step -- picked by running typical requests and moving into core
+ * the toolset ops they switched a toolset on for (opening and saving files,
+ * measuring), and out of core the ones none of them called. A new capability
+ * that maps onto a C++ property belongs in `list_node_props` / `set_node_prop`,
+ * which reach the scene, an object and a renderer through one pair. Something
+ * else that common requests need first has to move a less used core tool out
+ * to a toolset.
  */
-const MAX_TOOLS = 21
+const MAX_TOOLS = 22
 
 /**
  * Every object schema reachable from the root, including the ones inside
@@ -138,12 +136,12 @@ describe('toolsets', () => {
   it('offers a toolset only once it is switched on, and keeps it on across turns', async () => {
     const off = activeToolNames(allAgentTools(), new Set())
     expect(off).toContain('enable_toolsets')
-    expect(off).not.toContain('measure_geometry')
+    expect(off).not.toContain('measure_selections')
 
     const turn = { toolsets: new Set<string>() } as unknown as TurnContext
     const res = await findTool('enable_toolsets')!.run({} as never, { toolsets: ['analysis'] }, turn)
     expect(res.ok).toBe(true)
-    expect(activeToolNames(allAgentTools(), turn.toolsets)).toContain('measure_geometry')
+    expect(activeToolNames(allAgentTools(), turn.toolsets)).toContain('measure_selections')
 
     // The next turn reads the switch back from the conversation.
     const history = [
