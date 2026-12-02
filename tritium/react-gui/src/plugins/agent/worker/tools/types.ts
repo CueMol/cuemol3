@@ -39,6 +39,14 @@ export interface TurnContext {
    */
   txn: TxnSegments
   /**
+   * Work on another scene from now on: one a tool made active
+   * (`switch_scene`, `create_scene`, opening a scene file). Changes this
+   * turn's `sceneId` / `viewId`, which the later calls read.
+   */
+  retarget(target: { sceneId: number; viewId: number }): void
+  /** The paths the user wrote in this turn's request, where a tool may write a file. */
+  requestedPaths: readonly string[]
+  /**
    * The toolsets switched on in this conversation (`enable_toolsets`). Their
    * tools are offered from the next step on.
    */

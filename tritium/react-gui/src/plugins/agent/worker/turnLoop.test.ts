@@ -199,6 +199,42 @@ describe('an agent turn', () => {
     expect(txnBusy()).toBe(false)
   })
 
+  it('moves its later edits to the scene a tool switched to', async () => {
+    const first = fakeScene({ uid: 1, views: [fakeView({ uid: 2 })] })
+    const other = fakeScene({ uid: 3, views: [fakeView({ uid: 4 })] })
+    const { ctx } = makeWorkerCtx({ scenes: [first, other], extra: { svc: { pushMessage: vi.fn() } } })
+    const sceneSeen: number[] = []
+    const switcher: AgentTool = {
+      ...fakeTool('switch_stub', false, () => ({ ok: true })),
+      outsideTxn: () => true,
+      run: (_ctx, _input, turn) => {
+        turn.retarget({ sceneId: 3, viewId: 4 })
+        return { ok: true }
+      },
+    }
+    const edit: AgentTool = {
+      ...fakeTool(MUTATING, true, () => ({ ok: true })),
+      run: (_ctx, _input, turn) => {
+        sceneSeen.push(turn.sceneId)
+        return { ok: true }
+      },
+    }
+    const model = mockModel([
+      callsTool(MUTATING, 'c1'),
+      callsTool('switch_stub', 'c2'),
+      callsTool(MUTATING, 'c3'),
+      answers('Done.'),
+    ])
+
+    const result = await runTurn(ctx as unknown as WorkerContext, ARGS, { createModel: () => model, tools: [edit, switcher] })
+
+    expect(result.ok).toBe(true)
+    expect(sceneSeen).toEqual([1, 3])
+    // One undo step in each scene, each with its own edit.
+    expect(first.undo.committed).toEqual(['AI: show chain A'])
+    expect(other.undo.committed).toEqual(['AI: show chain A'])
+  })
+
   it('still commits what a failing turn already changed', async () => {
     const { scene, ctx } = setup()
     // One step, then the provider goes away. Whether that surfaces as a

@@ -10,6 +10,7 @@
  * where its arguments came from.
  */
 
+import type { WindowHost } from './windowHost'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { ArgsOf, ParamMap } from './params'
 import type { ToolsetId } from './toolsets'
@@ -65,16 +66,37 @@ export interface OpContext {
    */
   openScene?(filePath: string): void
   /**
+   * Ask the window to manage the scene tabs or open a scene file
+   * (`windowHost.ts`). Offered by a caller that waits for the answer in the
+   * middle of its run (the agent, MCP); an op must say it cannot do the job
+   * when it is absent.
+   */
+  window?: WindowHost
+  /**
+   * The scene and view the caller should work on from now on, after an op
+   * made another scene active (`switch_scene`, `create_scene`). A caller that
+   * runs several ops (an agent turn) moves its later ops there; one that
+   * reads the active tab for each call (MCP) need not offer it.
+   */
+  retarget?(target: { sceneId: number; viewId: number }): void
+  /**
    * Whether the caller has been stopped (a cancelled agent turn, the
    * console's Stop), for an op that waits on something it can cancel.
    */
   cancelled?(): boolean
   /**
    * Where the op may write a file. `any`: the path as given (a person at a
-   * prompt chose it). Otherwise only a bare file name, written to the desktop
-   * -- a model has no file picker, and a path it chose is not the user's.
+   * prompt chose it). Otherwise a bare file name, written to the desktop --
+   * a model has no file picker, and a path it chose is not the user's --
+   * or, for `requested`, also a path the user wrote in the request
+   * (`requestedPaths`).
    */
-  fileAccess?: 'any' | 'desktop'
+  fileAccess?: 'any' | 'desktop' | 'requested'
+  /**
+   * The paths the user wrote in the request, for `fileAccess: 'requested'`
+   * (`pathsInText`).
+   */
+  requestedPaths?: readonly string[]
 }
 
 /**
@@ -178,6 +200,12 @@ export interface Op<P extends ParamMap = ParamMap> {
    * reads only what both carry the same way (a path string).
    */
   outsideTxn?(args: Readonly<Record<string, unknown>>): boolean
+  /**
+   * False for an op that works on the scene tabs rather than in a scene
+   * (`list_scenes`): it runs with no scene open, and a caller must not make
+   * one for it.
+   */
+  needsScene?: false
   /**
    * An `outsideTxn` op a console script may end with: it is held until the
    * script's transaction has committed and then run (`save_scene`, so a

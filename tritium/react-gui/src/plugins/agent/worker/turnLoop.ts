@@ -50,7 +50,7 @@ import {
   usesStrictTools,
 } from './modelProvider'
 import type { CreateModel } from './modelProvider'
-import { runExclusive, TXN_BUSY_MESSAGE, TxnSegments, txnBusy, txnLabel } from '@renderer/worker/server/catalog'
+import { pathsInText, runExclusive, TXN_BUSY_MESSAGE, TxnSegments, txnBusy, txnLabel } from '@renderer/worker/server/catalog'
 import { buildSceneSnapshot, formatSceneSnapshot } from '@renderer/worker/server/catalog/ops/sceneSnapshot'
 import { SYSTEM_PROMPT } from './prompt/systemPrompt'
 import { allAgentTools, activeToolNames, buildAiSdkTools, toolsetsEnabledIn } from './tools/index'
@@ -172,6 +172,11 @@ export async function runTurn(
     outcomes: new Map(),
     inflight: new Set(),
     queue: Promise.resolve(),
+    requestedPaths: pathsInText(args.userText),
+    retarget: (target) => {
+      turn.sceneId = target.sceneId
+      turn.viewId = target.viewId
+    },
   }
 
   const userItem = buildUserItem(ctx, args)

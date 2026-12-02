@@ -117,8 +117,9 @@ export const TOOLSETS: readonly Toolset[] = [
   {
     id: 'scene',
     description:
-      'The scene tree: moving, copying and pasting objects and renderers, renderer groups, and ' +
-      'resetting properties to their defaults.',
+      'Scenes as tabs: listing the open scenes, making a new scene, switching to another one and ' +
+      'closing one. Also the scene tree: moving, copying and pasting objects and renderers, ' +
+      'renderer groups, and resetting properties to their defaults.',
   },
   {
     id: 'tools',

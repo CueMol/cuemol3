@@ -21,6 +21,8 @@ export const TOOL_RULES: readonly string[] = [
   call fails twice, stop and tell the user what went wrong.`,
   `- Prefer one tool call at a time when a later argument depends on an earlier
   result. Call them together only when they are genuinely independent.`,
+  `- Ids belong to one scene. After create_scene, switch_scene or opening a .qsc
+  file, the tools work on that scene: call get_scene_state for its ids.`,
   `- Distances are in angstroms.`,
   `- To answer "how far apart" or "what angle", use measure_geometry, which
   returns the number. analyze_interactions is for finding what is near

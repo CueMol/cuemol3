@@ -5,7 +5,9 @@
  * The contract a client relies on: one call is one undo step labelled after
  * the tool, a picture comes back as MCP image content, and a call made while
  * another action holds a transaction is refused rather than run inside it --
- * except an op that has to run outside one (saving or opening a scene).
+ * except an op that has to run outside one (saving or opening a scene). With
+ * no tab open, a call that needs a scene answers not-found so the window
+ * makes one and asks again, and one on the tabs runs without any.
  *
  * The op is stubbed; the transaction bookkeeping is the real one.
  */
@@ -26,11 +28,14 @@ vi.mock('@renderer/worker/server/catalog', async (importOriginal) => {
     expose: { tool: 'files', console: true },
     outsideTxn: (args: Record<string, unknown>) => String(args.path).endsWith('.qsc'),
   }
+  // Stands for list_scenes: works on the tabs, with no scene open.
+  const tabs = { name: 'tabs', description: 'stub', mutates: false, needsScene: false, expose: { tool: 'scene', console: false } }
   return {
     ...real,
-    findOp: (name: string) => [op, open].find((o) => o.name === name),
+    findOp: (name: string) => [op, open, tabs].find((o) => o.name === name),
     readToolArgs: (_op: unknown, input: Record<string, unknown>) => input,
     invokeOp: async (o: { name: string }, _ctx: unknown, _input: unknown, oc: { markMutated(): void; openScene?(p: string): void }) => {
+      if (o.name === 'tabs') return { ok: true, data: [] }
       if (o.name === 'open') {
         oc.openScene?.('/w/a.qsc')
         return { ok: true, data: {} }
@@ -82,5 +87,14 @@ describe('an MCP tool call', () => {
     expect(res.ok && res.isError).toBe(true)
     expect(res.ok && res.content[0]).toEqual({ type: 'text', text: JSON.stringify({ ok: false, error: TXN_BUSY_MESSAGE }) })
     expect(scene.undo.committed).toEqual([])
+  })
+
+  it('runs a tab op with no scene, and answers not-found for one that needs a scene', async () => {
+    const { scene, ctx } = setup()
+    const tabs = await services.callTool(ctx, { ...CALL, name: 'tabs', sceneId: 0, viewId: 0 })
+    expect(tabs.ok && tabs.isError).toBe(false)
+    const paint = await services.callTool(ctx, { ...CALL, sceneId: 0, viewId: 0 })
+    expect(paint).toMatchObject({ ok: false, code: 'not-found' })
+    expect(scene.undo.started).toEqual([])
   })
 })

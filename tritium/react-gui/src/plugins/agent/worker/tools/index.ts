@@ -24,6 +24,7 @@ import {
   toolDescription,
   toolSchema,
   toolsetOps,
+  windowHost,
 } from '@renderer/worker/server/catalog'
 import type { AnyOp, OpContext } from '@renderer/worker/server/catalog'
 import { normalizeServiceResult, serializeToolOutput, toolModelOutput } from '../toolOutput'
@@ -31,7 +32,7 @@ import type { ToolRunOutput } from '../toolOutput'
 import type { AgentTool, ToolOutcome, TurnContext } from './types'
 
 /** What an op needs from the turn it runs in. */
-function opContextOf(turn: TurnContext): OpContext {
+function opContextOf(ctx: WorkerContext, turn: TurnContext, openScene: (path: string) => void): OpContext {
   return {
     sceneId: turn.sceneId,
     viewId: turn.viewId,
@@ -45,9 +46,22 @@ function opContextOf(turn: TurnContext): OpContext {
     // finds each one by what noteStream recorded.
     streamId: (tag) => `${turn.turnId}:${turn.callId}:${tag}`,
     cancelled: () => turn.aborted?.() ?? false,
-    // A model names a file, never a place: what it writes goes to the desktop.
-    fileAccess: 'desktop',
+    // A model names a file, never a place: what it writes goes to the
+    // desktop, unless the user wrote the path in the request.
+    fileAccess: 'requested',
+    requestedPaths: turn.requestedPaths,
+    window: windowHost(ctx),
+    retarget: turn.retarget,
+    openScene,
   }
+}
+
+/** Open a scene file through the window and move the turn to its scene. */
+async function openSceneFile(ctx: WorkerContext, turn: TurnContext, path: string): Promise<ToolOutcome> {
+  const res = await windowHost(ctx)('openSceneFile', { path })
+  if (!res.ok) return res
+  turn.retarget({ sceneId: res.data.sceneId, viewId: res.data.viewId })
+  return { ok: true, data: { scene: path, sceneId: res.data.sceneId, active: true, ...(res.data.warnings ? { warnings: res.data.warnings } : {}) } }
 }
 
 /** One op as the model sees it. */
@@ -63,10 +77,15 @@ function opTool(op: AnyOp): AgentTool {
         return typeof args !== 'string' && (op.outsideTxn?.(args) ?? false)
       },
     }),
-    run(ctx, input, turn): Promise<ToolOutcome> | ToolOutcome {
+    async run(ctx, input, turn): Promise<ToolOutcome> {
       const args = readToolArgs(op, input, { nullString: true })
       if (typeof args === 'string') return { ok: false, error: args }
-      return invokeOp(op, ctx, args, opContextOf(turn))
+      let sceneFile: string | null = null
+      const outcome = await invokeOp(op, ctx, args, opContextOf(ctx, turn, (path) => { sceneFile = path }))
+      // A scene file (load_file of a .qsc) is opened by the window, the way
+      // File > Open does, and the turn goes on in the scene it opened into.
+      if (!outcome.ok || sceneFile === null) return outcome
+      return openSceneFile(ctx, turn, sceneFile)
     },
   }
 }

@@ -102,7 +102,9 @@ listen していない状態への遷移 (close、終了、port が使用中で 
   tool を一覧して自分で選ぶので、agent の `enable_toolsets` の段階は無い。
 - 1 call = 1 undo transaction (label `MCP: <tool 名>`)。Cmd+Z 1 回で 1 call が戻る。
   何も変えなかった call は rollback (空 commit で redo を消さないため)。
-- 対象はアクティブなタブの scene / view。タブが無ければ (console と同じく) 新しい scene を作る。
+- 対象はアクティブなタブの scene / view。タブが無いとき、`McpRoot` はまず sceneId 0 で worker を
+  呼ぶ。`needsScene: false` の op (scene タブの op) はそのまま走り、それ以外は `not-found` で返るので、
+  新しい scene を作って (`ensureActiveScene`) 送り直す (console の `runSubmission` と同じ形)。
 - `outsideTxn` の op (`save_scene`、`.qsc` を開く `load_file`) は txn の外で実行する (scene の
   保存・読み込みは undo stack を作り直すため。agent の turn は txn を区切ってその間で実行する)。
   `load_file` の `.qsc` は worker が path を返し (`CallToolOutcome.openScene`)、`McpRoot` が
@@ -118,12 +120,15 @@ listen していない状態への遷移 (close、終了、port が使用中で 
 - ファイルを書く op (`export_image` / `render_image` / `save_object`) の説明と共有の規則に
   「ユーザが頼んだときだけ書く。見るだけなら `capture_view`」と書いてある。
 
-### scene (タブ) の tool (`plugins/mcp/renderer/sceneTools.ts`)
+### scene (タブ) の tool (`catalog/ops/sceneTabOps.ts`)
 
 `list_scenes` / `create_scene {name}` / `switch_scene {sceneId}` / `close_scene {sceneId, discardChanges}`。
-タブは window のものなので worker には行かず、`McpRoot` が `useSceneTabs()` で答える (結果は op と
-同じ `{ ok, result }` の JSON)。console の scene コマンド (§5.2) と同じく保存確認は出さず、未保存の
-scene は `discardChanges: true` が無いと閉じない (説明文で「捨てる前にユーザに聞く」よう指示)。
+catalog の op (toolset `scene`) で、agent と同じもの。タブは window のものなので、op は worker から
+window に頼む (`OpContext.window`、[op-catalog.md](op-catalog.md) §3)。答えるのは core の
+`WindowHostResponder` で、MCP plugin と agent plugin のどちらが on でも動く。scene が無くても走り
+(`needsScene: false`)、作成・切り替え・閉じるは txn の外 (`outsideTxn`)。console の scene コマンド
+(§5.2) と同じく保存確認は出さず、未保存の scene は `discardChanges: true` が無いと閉じない (説明文で
+「捨てる前にユーザに聞く」よう指示)。
 `MCP_INSTRUCTIONS` にも scene が複数あり得ることと、これらの tool を書いた。
 
 ## 4. UI (plugin `mcp`)
@@ -290,7 +295,7 @@ ES module `dist/tritium_cli.mjs` に bundle する (`task build_tritium` に含�
 undo txn は scene ごとに分かれる。
 
 - タブの操作そのもの (scene の解決、一覧、作成、切り替え、閉じる) は plugin host の `sceneTabOps.ts`
-  にあり、MCP の scene tool (`plugins/mcp/renderer/sceneTools.ts`) と共有する。各 front end は結果を
+  にあり、scene タブの op が使う `WindowHostResponder` (`plugin-host/`) と共有する。各 front end は結果を
   行 (console) か JSON (MCP) に整形するだけ。タブ操作は plugin API `useSceneTabs()` (各操作は
   tab strip に反映されてから resolve する)。
 - 保存確認の dialog は出さない (terminal から操作中に GUI で止まるため): 未保存の scene は

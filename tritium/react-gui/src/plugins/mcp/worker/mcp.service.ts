@@ -30,13 +30,14 @@ import {
   TXN_BUSY_MESSAGE,
   txnBusy,
   txnLabel,
+  windowHost,
 } from '@renderer/worker/server/catalog'
 import type { OpContext, OpOutcome } from '@renderer/worker/server/catalog'
 import { MCP_INSTRUCTIONS } from '@renderer/worker/server/catalog/guide'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { cancelStream } from '@renderer/worker/server/services/helpers/streamFetchToReader'
 import { mcpErrorResult } from '@shared/mcpResult'
-import { ok } from '@renderer/worker/shared/result'
+import { fail, ok } from '@renderer/worker/shared/result'
 import type { Result } from '@renderer/worker/shared/result'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type {
@@ -83,7 +84,9 @@ async function callTool(ctx: WorkerContext, args: CallToolArgs): Promise<Result<
   const op = findOp(args.name)
   if (!op || !isMcpOp(op)) return ok(mcpErrorResult(`There is no tool named ${args.name}.`))
   const scene = args.sceneId > 0 ? getSceneOrNull(ctx, args.sceneId) : null
-  if (!scene) return ok(mcpErrorResult('No scene is open in CueMol. Open a scene (a tab) first.'))
+  // Asked without a scene: the window makes one for an op that needs it and
+  // asks again, and leaves the tabs alone for one that does not (list_scenes).
+  if (!scene && op.needsScene !== false) return fail('No scene is open in CueMol.', 'not-found')
   if (txnBusy()) return ok(mcpErrorResult(TXN_BUSY_MESSAGE))
   const input = readToolArgs(op, args.arguments ?? {}, { nullString: true })
   if (typeof input === 'string') return ok(mcpErrorResult(input))
@@ -102,11 +105,13 @@ async function callTool(ctx: WorkerContext, args: CallToolArgs): Promise<Result<
     cancelled: () => state.cancelled,
     fileAccess: 'any',
     openScene: (filePath) => { openScene = filePath },
+    window: windowHost(ctx),
   }
   try {
     // Saving or opening a scene resets its undo stack, so it runs outside a
-    // transaction, as it does alone on a console line.
-    const outcome = op.outsideTxn?.(input)
+    // transaction, as it does alone on a console line; so does an op on the
+    // scene tabs, which belongs to no one scene.
+    const outcome = op.outsideTxn?.(input) || !scene
       ? await runExclusive(() => invokeOp(op, ctx, input, oc))
       : await runInTxn(scene, txnLabel('MCP: ', op.name), () => mutated, () => invokeOp(op, ctx, input, oc), 'mcp')
     const result = toMcpResult(outcome)
