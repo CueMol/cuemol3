@@ -29,8 +29,13 @@ SET INSTPATH=%BASEDIR%\cuemol2
 
 REM Install workspace deps without lifecycle scripts (core's "install" hook runs
 REM cmake-js build; we run it explicitly below).
+REM Copy files from the pnpm store instead of hard-linking them. Jest resolves
+REM a module's real path, and on Windows the real path of a hard-linked file
+REM can come back as the store's own name (D:\.pnpm-store\v10\files\...), where
+REM the module's relative requires do not resolve: ts-jest's jest-preset.js then
+REM fails with "Cannot find module './presets'" on some runs.
 pushd %TOP_DIR%\tritium
-call pnpm install --ignore-scripts
+call pnpm install --ignore-scripts --package-import-method=copy
 if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
 popd
 
