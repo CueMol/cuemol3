@@ -16,6 +16,8 @@
 #include <gfx/SolidColor.hpp>
 
 #include <qsys/Scene.hpp>
+#include <qsys/style/StyleSheet.hpp>
+#include <qlib/LPropEvent.hpp>
 #include <modules/molstr/AtomIterator.hpp>
 
 using namespace xtal;
@@ -654,6 +656,84 @@ qsys::ObjectPtr MapRenderer::getColorMapObj() const
       return pobj;
   }
   return qsys::ObjectPtr();
+}
+
+///////////////////////////////////////////////////
+// defaultcolor: alias of color
+
+namespace {
+  /// True for the two names of the color value
+  bool isColorName(const LString &propnm)
+  {
+    return propnm.equals("color") || propnm.equals("defaultcolor");
+  }
+
+  /// The property name that owns the default flag
+  LString flagName(const LString &propnm)
+  {
+    if (propnm.equals("defaultcolor"))
+      return LString("color");
+    return propnm;
+  }
+}
+
+bool MapRenderer::isPropDefault(const LString &propnm) const
+{
+  return super_t::isPropDefault(flagName(propnm));
+}
+
+bool MapRenderer::hasPropDefault(const LString &propnm) const
+{
+  return super_t::hasPropDefault(flagName(propnm));
+}
+
+void MapRenderer::setDefaultPropFlag(const LString &propnm, bool bflag)
+{
+  super_t::setDefaultPropFlag(flagName(propnm), bflag);
+}
+
+bool MapRenderer::getPropDefault(const LString &propnm, qlib::LVariant &value)
+{
+  if (!isColorName(propnm))
+    return super_t::getPropDefault(propnm, value);
+
+  // A style names the color by either name; the alias wins (it is what
+  // applyStyle sets last). Then the class default of color.
+  if (qsys::StyleSheet::resolve3("defaultcolor", this, value))
+    return true;
+  return super_t::getPropDefault("color", value);
+}
+
+bool MapRenderer::resetProperty(const LString &propnm)
+{
+  if (!isColorName(propnm))
+    return super_t::resetProperty(propnm);
+
+  if (isPropDefault(propnm))
+    return true;
+
+  // Not delegated under the other name: the event (and the undo record made
+  // from it) has to keep the name the caller used, as listeners filter on it.
+  qlib::LPropEvent ev(propnm);
+  {
+    qlib::LVariant oldvalue;
+    if (getPropertyImpl(propnm, oldvalue))
+      ev.setOldValue(oldvalue);
+  }
+  ev.setNewDefault(true);
+
+  setDefaultPropFlag(propnm, true);
+
+  qlib::LVariant styleval;
+  bool res;
+  if (qsys::StyleSheet::resolve3("defaultcolor", this, styleval) ||
+      qsys::StyleSheet::resolve3("color", this, styleval))
+    res = setPropertyImpl("color", styleval);
+  else
+    res = resetPropertyImpl("color");
+
+  nodePropChgImpl(ev);
+  return res;
 }
 
 void MapRenderer::propChanged(qlib::LPropEvent &ev)

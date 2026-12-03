@@ -409,6 +409,19 @@ namespace xtal {
 
     void propChanged(qlib::LPropEvent &ev) override;
 
+    //////////
+    // The nopersist `defaultcolor` property is an alias of `color` (one
+    // stored value), so both names share one default flag and one reset
+    // target. Without this a write through the alias leaves `color` flagged
+    // default and the value is dropped when the scene is saved.
+
+    bool isPropDefault(const LString &propnm) const override;
+    bool hasPropDefault(const LString &propnm) const override;
+    void setDefaultPropFlag(const LString &propnm, bool bflag) override;
+
+    bool resetProperty(const LString &propnm) override;
+    bool getPropDefault(const LString &propnm, qlib::LVariant &value) override;
+
     /// object-changed event handler (map_type changes of the client map)
     void objectChanged(qsys::ObjectEvent &ev) override;
 

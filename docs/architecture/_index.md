@@ -355,6 +355,9 @@ architecture, it belongs here.
   `MapRenderer.region_mode` (box / full) の 2 層モデル、PBC 適格条件の一本化、MRC2014 ORIGIN、
   full モードの budget 由来 stride (ChimeraX `limit_voxels` 流) とノード整列、却下案とロードマップ
   (chunk メモリ、reader streaming、zoom 連動 refine)。
+- [map renderer の `defaultcolor` (`color` の別名) と default フラグ](map-renderer-color-alias.md) (日本語) --
+  nopersist の別名 `defaultcolor` と本体 `color` で default フラグと reset 先を共有する仕組み。別名だけ書くと
+  qsc に色が保存されず、スタイルの `$molcol` も map renderer に入らなかった問題とその直し方、互換性。
 - [地図の等値面の小さな破片を隠す (surface dust)](map-surface-dust.md) (日本語) --
   `isosurf` の `dust_size` / `dust_metric`。格子の辺の key で頂点を同一視して連結成分に分け、size / area / volume
   (開いた破片は中心への扇形で閉じる) で測る。mesh cache を破片の大きい順に並べて表示を先頭に絞り、`dust_size`

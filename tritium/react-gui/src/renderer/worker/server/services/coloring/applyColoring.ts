@@ -109,6 +109,9 @@ const COLORING_STYLE_RE = /(Paint|Coloring)$/;
  *   3. on molsurf / isosurf, force colormode = "molecule" (the surface
  *      ignores coloring when colormode != "molecule"),
  *   4. resetProp("coloring") so the new style's coloring takes effect,
+ *      and resetProp("defaultcolor") for the same reason: a style may carry
+ *      the color itself (`DefaultHSCPaint`: defaultcolor="$molcol"), which
+ *      applyStyles skips while a color the user picked earlier is in place,
  *   5. applyStyles(newStyle).
  */
 function applyStyleColoring(scene: Scene, rend: Renderer, styleName: string): void {
@@ -118,6 +121,7 @@ function applyStyleColoring(scene: Scene, rend: Renderer, styleName: string): vo
 
     forceMoleculeColormode(scene, rend);
     rend.resetProp('coloring');
+    rend.resetProp('defaultcolor');
     rend.applyStyles(newStyle);
 }
 
