@@ -203,7 +203,7 @@ export const ColorPane: React.FC<ColorPaneProps> = ({ collapsed, onToggleCollaps
     // group -- it routes through the coloring-class decks like molsurf.
     const isMapRenderer = multiGradCapable && !hasColoring
     // MOLFANC (molecule colormode): the renderer colors by its reference
-    // molecule (`target` property); show the "Coloring mol" selector.
+    // molecule (`target` property); show the "Mol" selector.
     const molFancTarget = state?.molFancTarget
     const isMolFancActive =
         molFancTarget !== undefined && state?.colormode === 'molecule'
@@ -217,7 +217,7 @@ export const ColorPane: React.FC<ColorPaneProps> = ({ collapsed, onToggleCollaps
         enabled: isElepotActive,
     })
 
-    // Molecule list for the "Coloring mol" selector; fetched only while a
+    // Molecule list for the "Mol" selector; fetched only while a
     // molecule-colormode renderer is selected (same gating as Elepot).
     const { objects: molObjects } = useMolCoordObjects({
         cm,
@@ -321,7 +321,7 @@ export const ColorPane: React.FC<ColorPaneProps> = ({ collapsed, onToggleCollaps
         // it above the deck. Same sentinel-option shape as the Elepot
         // "Potential" selector so a stale / removed target stays visible.
         const molFancSelector = isMolFancActive ? (
-            <Field label="Coloring mol" inline>
+            <Field label="Mol" inline>
                 <SelectField
                     value={molFancTarget}
                     disabled={molObjects.length === 0}
