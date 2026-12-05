@@ -298,11 +298,11 @@ export const SETTINGS: SettingDef[] = [
   // --- General > Updates ---
   {
     key: 'updates.check',
-    label: 'Check for Updates at Startup',
+    label: 'Check for Updates Automatically',
     description:
-      'Look for a newer CueMol3 release on GitHub shortly after the app starts, and offer it ' +
-      'in a notification. Off, no check is made; Check for Updates below, or the ' +
-      'Check for Updates menu item, still works.',
+      'Look for a newer CueMol3 release on GitHub shortly after the app starts and once a day ' +
+      'while it runs, and offer it in a notification. Off, no check is made; Check for Updates ' +
+      'below, or the Check for Updates menu item, still works.',
     category: 'general.updates',
     control: { kind: 'toggle' },
   },

@@ -56,12 +56,20 @@ export interface CreateDialogHookOptions<TArgs, TResult> {
 export interface DialogHookHandle<TArgs, TResult> {
   Provider: React.FC<{ children: React.ReactNode }>
   useShow: () => (args: TArgs) => Promise<TResult>
+  /**
+   * A function that closes the dialog from outside, for when what it asks
+   * about stopped being true while it was open. The waiting caller gets
+   * `supersededResult` (a confirm/cancel dialog's cancel). Does nothing when
+   * the dialog is not open.
+   */
+  useDismiss: () => () => void
 }
 
 export function createDialogHook<TArgs, TResult>(
   options: CreateDialogHookOptions<TArgs, TResult>,
 ): DialogHookHandle<TArgs, TResult> {
   const Context = createContext<((args: TArgs) => Promise<TResult>) | null>(null)
+  const DismissContext = createContext<(() => void) | null>(null)
   const displayName = options.name ?? 'Dialog'
   Context.displayName = `${displayName}Context`
 
@@ -95,10 +103,16 @@ export function createDialogHook<TArgs, TResult>(
       r?.(result)
     }, [])
 
+    const dismiss = useCallback(() => {
+      if (resolveRef.current) handleResolve(options.supersededResult as TResult)
+    }, [handleResolve])
+
     return (
       <Context.Provider value={show}>
-        {children}
-        {options.render({ visible: state.visible, args: state.args, resolve: handleResolve })}
+        <DismissContext.Provider value={dismiss}>
+          {children}
+          {options.render({ visible: state.visible, args: state.args, resolve: handleResolve })}
+        </DismissContext.Provider>
       </Context.Provider>
     )
   }
@@ -112,7 +126,15 @@ export function createDialogHook<TArgs, TResult>(
     return ctx
   }
 
-  return { Provider, useShow }
+  function useDismiss(): () => void {
+    const ctx = useContext(DismissContext)
+    if (!ctx) {
+      throw new Error(`use${displayName}: must be used inside <${displayName}Provider>.`)
+    }
+    return ctx
+  }
+
+  return { Provider, useShow, useDismiss }
 }
 
 /**

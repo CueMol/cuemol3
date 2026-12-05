@@ -61,8 +61,10 @@ describe('update status -> surface', () => {
   let push: (s: UpdateStatus) => void
   let api: Record<string, any>
   let shown = 0
+  let items: { toast: boolean; unread: boolean }[] = []
   const Probe: React.FC = () => {
-    shown = useNotifications().items.length
+    items = useNotifications().items
+    shown = items.length
     return null
   }
 
@@ -101,7 +103,7 @@ describe('update status -> surface', () => {
   it('driven from Settings: no notification, and the restart follows the unpack', async () => {
     const t = mount()
     await flushPromises()
-    setUpdateOrigin('settings')
+    act(() => setUpdateOrigin('settings'))
     for (const state of [
       { phase: 'available', release: RELEASE },
       { phase: 'downloading', release: RELEASE, received: 5, total: 10 },
@@ -113,6 +115,28 @@ describe('update status -> surface', () => {
     }
     expect(shown).toBe(0)
     expect(api.invoke.mock.calls.map((c: unknown[]) => c[0])).toContain(IPC.UPDATE_RESTART)
+    t.unmount()
+  })
+
+  it('back from Settings: a pending update goes to the center without a toast, a seen result does not', async () => {
+    // Pins a bug that shipped: once the Settings row had been used, the
+    // origin stayed 'settings' and no later update was ever announced.
+    const t = mount()
+    await flushPromises()
+    act(() => setUpdateOrigin('settings'))
+    act(() => push({ ...base, state: { phase: 'upToDate', manual: true } }))
+    act(() => setUpdateOrigin('notification'))
+    expect(shown).toBe(0)
+
+    act(() => setUpdateOrigin('settings'))
+    act(() => push({ ...base, state: { phase: 'available', release: RELEASE } }))
+    expect(shown).toBe(0)
+    act(() => setUpdateOrigin('notification'))
+    expect(items).toMatchObject([{ toast: false, unread: true }])
+
+    // A newer release replacing it is announced again.
+    act(() => push({ ...base, state: { phase: 'available', release: { ...RELEASE, version: '2.3.23.551' } } }))
+    expect(items).toMatchObject([{ toast: true }])
     t.unmount()
   })
 })
