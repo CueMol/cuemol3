@@ -31,7 +31,8 @@
  *
  * `CUEMOL_UPDATE_FEED` replaces the GitHub releases URL, for trying the flow
  * against a local server; `CUEMOL_UPDATE_RECHECK_SEC` replaces the one-day
- * interval (and shortens the hourly look to match).
+ * interval (and shortens the hourly look, and the minimum age for the
+ * Settings check, to match).
  */
 
 import { app, shell } from 'electron'
@@ -338,7 +339,12 @@ export function registerUpdaterHandlers(): void {
     // that needs a status to arrive.
     push()
   })
-  handleInvoke(IPC.UPDATE_REFRESH, () => autoCheck('settings', SETTINGS_RECHECK_MIN_AGE_MS))
+  handleInvoke(IPC.UPDATE_REFRESH, () => {
+    // A tenth of the interval at most, so a shortened interval (for a trial
+    // against a local feed) leaves a window in which this check is the one
+    // that finds the new release; with the real interval it is ten minutes.
+    autoCheck('settings', Math.min(SETTINGS_RECHECK_MIN_AGE_MS, recheckIntervalMs() / 10))
+  })
   handleInvoke(IPC.UPDATE_DOWNLOAD, () => {
     // Resolves at once; progress and the outcome arrive as status pushes.
     void controller?.download()

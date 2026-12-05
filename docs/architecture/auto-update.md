@@ -249,7 +249,9 @@ backup を戻して `failed` を書き、旧 app を起動する。backup から
 - `tritium/packaging/package.sh` が electron-builder に `--config.extraMetadata.cuemolVersion="$QM_VERSION"` を渡す。
   main は `app.getAppPath()` の `package.json` から 4 桁版を読む。無ければ updater は無効。
 - `CM_VERSION_OVERRIDE`: package.sh が別の版を名乗るビルドを作る。
-- `CUEMOL_UPDATE_RECHECK_SEC`: 自動の確認の間隔 (既定 1 日) を秒で置き換える。経過を見る間隔もそれに合わせて縮む。
+- `CUEMOL_UPDATE_RECHECK_SEC`: 自動の確認の間隔 (既定 1 日) を秒で置き換える。経過を見る間隔もそれに合わせて縮み、
+  Settings の行を開いたときの省略 (10 分) も間隔の 1/10 までに縮む (例: 300 なら定期確認は 5 分ごと、
+  行を開いたときの確認は前回から 30 秒たっていれば走る)。
   `CUEMOL_UPDATE_FEED` と合わせ、起動したまま偽の release JSON の版を上げて、offer が切り替わるのを見る。
 - `CUEMOL_UPDATE_FEED`: releases API の代わりに読む URL。ローカルの http server に偽の release JSON
   (`tag_name`、`html_url`、`assets[{name, browser_download_url, size, digest}]`) を置いて試す。
