@@ -31,6 +31,7 @@ const SOURCE = 'CueMol3 Update'
 type UpdateChannel =
   | typeof IPC.UPDATE_DOWNLOAD | typeof IPC.UPDATE_CANCEL | typeof IPC.UPDATE_INSTALL
   | typeof IPC.UPDATE_RESTART | typeof IPC.UPDATE_OPEN_RELEASE | typeof IPC.UPDATE_DISMISS_RESULT
+  | typeof IPC.UPDATE_SHOW_LOG
 
 function send(channel: UpdateChannel): void {
   void window.electronAPI?.invoke(channel)
@@ -47,11 +48,21 @@ function mb(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1)
 }
 
+/**
+ * `detail` followed by where the updater's log is. Added wherever an update
+ * could not be offered or did not go through: the log is what a user sends
+ * with a problem report, so its path has to be readable (and copyable) there.
+ */
+export function withLogPath(detail: string, logPath: string | undefined): string {
+  return logPath ? `${detail} Log: ${logPath}`.trim() : detail
+}
+
 /** The notification for a status, or null for none. */
 export function updateNotification(status: UpdateStatus, act: UpdateActions): NotificationInput | null {
   const s: UpdatePhase = status.state
   const run = (channel: UpdateChannel) => () => act.send(channel)
   const releasePage = { label: 'Release Page', run: run(IPC.UPDATE_OPEN_RELEASE) }
+  const showLog = status.logPath ? [{ label: 'Show Log', run: run(IPC.UPDATE_SHOW_LOG) }] : []
   switch (s.phase) {
     case 'available':
       return {
@@ -60,11 +71,15 @@ export function updateNotification(status: UpdateStatus, act: UpdateActions): No
         message: `CueMol3 ${s.release.version} is available.`,
         detail: status.canInstall
           ? `You have ${status.current}.`
-          : `You have ${status.current}. ${status.reason ?? ''} Download it from the release page.`,
+          : withLogPath(
+              `You have ${status.current}. This copy cannot update itself: ${status.reason ?? ''} ` +
+                'Download the new version from the release page.',
+              status.logPath,
+            ),
         source: SOURCE,
         actions: status.canInstall
           ? [releasePage, { label: 'Update', primary: true, run: run(IPC.UPDATE_DOWNLOAD) }]
-          : [releasePage],
+          : [...showLog, releasePage],
       }
     case 'downloading':
       return {
@@ -108,10 +123,10 @@ export function updateNotification(status: UpdateStatus, act: UpdateActions): No
         severity: 'error',
         persistent: !!s.release,
         message: s.release ? `Updating to CueMol3 ${s.release.version} failed.` : 'Could not check for updates.',
-        detail: s.message,
+        detail: s.release ? withLogPath(s.message, status.logPath) : s.message,
         source: SOURCE,
         actions: s.release
-          ? [releasePage, { label: 'Retry', primary: true, run: run(IPC.UPDATE_DOWNLOAD) }]
+          ? [...showLog, releasePage, { label: 'Retry', primary: true, run: run(IPC.UPDATE_DOWNLOAD) }]
           : [releasePage],
       }
     case 'idle':
@@ -121,8 +136,9 @@ export function updateNotification(status: UpdateStatus, act: UpdateActions): No
 }
 
 /** The notification reporting the previous update's outcome. */
-export function resultNotification(r: UpdateSwapResult, act: UpdateActions): NotificationInput {
+export function resultNotification(r: UpdateSwapResult, act: UpdateActions, logPath?: string): NotificationInput {
   const releasePage = { label: 'Release Page', run: () => act.send(IPC.UPDATE_OPEN_RELEASE) }
+  const showLog = logPath ? [{ label: 'Show Log', run: () => act.send(IPC.UPDATE_SHOW_LOG) }] : []
   switch (r.outcome) {
     case 'ok':
       return { severity: 'info', message: `CueMol3 has been updated to ${r.to}.`, source: SOURCE }
@@ -130,17 +146,17 @@ export function resultNotification(r: UpdateSwapResult, act: UpdateActions): Not
       return {
         severity: 'warning',
         message: `CueMol3 ${r.to} did not start, so ${r.from} was restored.`,
-        detail: 'Install the new version by hand from the release page, or report the problem.',
+        detail: withLogPath('Install the new version by hand from the release page, or report the problem.', logPath),
         source: SOURCE,
-        actions: [releasePage],
+        actions: [...showLog, releasePage],
       }
     default:
       return {
         severity: 'warning',
         message: `The update to CueMol3 ${r.to} was not installed.`,
-        detail: r.detail,
+        detail: withLogPath(r.detail, logPath),
         source: SOURCE,
-        actions: [releasePage],
+        actions: [...showLog, releasePage],
       }
   }
 }
@@ -216,7 +232,7 @@ export const UpdateBridge: React.FC = () => {
     if (!r || reported.current) return
     reported.current = true
     const act: UpdateActions = dev ? { send: () => {}, confirmInstall: () => {} } : { send, confirmInstall: () => {} }
-    notifyApi.notify({ ...resultNotification(r, act), onClose: () => act.send(IPC.UPDATE_DISMISS_RESULT) })
+    notifyApi.notify({ ...resultNotification(r, act, status?.logPath), onClose: () => act.send(IPC.UPDATE_DISMISS_RESULT) })
   }, [status, dev, notifyApi])
 
   // --- Commands ---

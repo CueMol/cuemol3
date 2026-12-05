@@ -58,4 +58,9 @@ export interface UpdateStatus {
   state: UpdatePhase
   /** The previous update's outcome, until the renderer dismisses it. */
   lastResult?: UpdateSwapResult | null
+  /**
+   * The updater's log file, shown wherever an update could not be offered
+   * or did not go through, so a user can attach it to a problem report.
+   */
+  logPath?: string
 }

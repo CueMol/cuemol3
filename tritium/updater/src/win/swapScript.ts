@@ -130,8 +130,9 @@ try {
 
 $s = Wait-Signal @('installed', 'install-failed', 'broken') ${p.installTimeout}
 if ($s -ne 'installed') {
+  if ($null -eq $s) { Log 'the installer did not finish in time' }
+  else { Log ('the launcher reported ' + $s) }
   if ($s -eq 'install-failed') { Start-Process -FilePath $Exe }
-  elseif ($null -eq $s) { Log 'the installer did not finish in time' }
   exit 1
 }
 
@@ -147,7 +148,9 @@ while (-not (Test-Path -LiteralPath $Marker)) {
     $kill = [Diagnostics.Stopwatch]::StartNew()
     while ((App-Processes) -and $kill.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 200 }
     Signal 'confirm-fail'
-    if ((Wait-Signal @('restored', 'broken') ${p.restoreTimeout}) -eq 'restored') { Start-Process -FilePath $Exe }
+    $r = Wait-Signal @('restored', 'broken') ${p.restoreTimeout}
+    Log ('rollback: ' + $(if ($null -eq $r) { 'no answer from the launcher' } else { $r }))
+    if ($r -eq 'restored') { Start-Process -FilePath $Exe }
     exit 1
   }
   Start-Sleep -Milliseconds 200

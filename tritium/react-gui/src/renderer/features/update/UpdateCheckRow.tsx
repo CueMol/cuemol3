@@ -23,6 +23,7 @@ import { setUpdateOrigin } from './updateOrigin'
 type RowChannel =
   | typeof IPC.UPDATE_CHECK | typeof IPC.UPDATE_DOWNLOAD | typeof IPC.UPDATE_CANCEL
   | typeof IPC.UPDATE_INSTALL | typeof IPC.UPDATE_RESTART | typeof IPC.UPDATE_OPEN_RELEASE
+  | typeof IPC.UPDATE_SHOW_LOG
 
 /** Act on the update from this row, which then shows the flow itself. */
 function send(channel: RowChannel): void {
@@ -53,7 +54,8 @@ function describe(status: UpdateStatus): string | null {
     case 'available':
       return status.canInstall
         ? `CueMol3 ${s.release.version} is available.`
-        : `CueMol3 ${s.release.version} is available. ${status.reason ?? ''} Download it from the release page.`
+        : `CueMol3 ${s.release.version} is available, but this copy cannot update itself: ${status.reason ?? ''} ` +
+            'Download the new version from the release page.'
     case 'downloading':
       return `Downloading CueMol3 ${s.release.version}... ${mb(s.received)} / ${mb(s.total)} MB`
     case 'downloaded':
@@ -72,6 +74,10 @@ export const UpdateCheckRow: React.FC = () => {
   const status = useUpdateStatus()
   if (!status) return null
   const s = status.state
+  // Where an update cannot be offered or failed, say where the log is: it is
+  // what a problem report needs.
+  const problem = (s.phase === 'available' && !status.canInstall) || (s.phase === 'error' && !!s.release)
+  const logPath = problem ? status.logPath : undefined
 
   let buttons: React.ReactNode
   switch (s.phase) {
@@ -103,6 +109,7 @@ export const UpdateCheckRow: React.FC = () => {
           <FormButton disabled={!status.supported || s.phase === 'checking'} onClick={() => send(IPC.UPDATE_CHECK)}>
             Check Now
           </FormButton>
+          {logPath && <FormButton onClick={() => send(IPC.UPDATE_SHOW_LOG)}>Show Log</FormButton>}
           <FormButton disabled={!hasRelease} onClick={() => send(IPC.UPDATE_OPEN_RELEASE)}>
             Release Page
           </FormButton>
@@ -120,6 +127,9 @@ export const UpdateCheckRow: React.FC = () => {
         <div className="update-check-version type-body">Current version: {status.current}</div>
       )}
       {describe(status) && <div className="update-check-status type-body">{describe(status)}</div>}
+      {logPath && (
+        <div className="update-check-log type-body">Log: {logPath}</div>
+      )}
       {s.phase === 'downloading' && (
         <ProgressBar intent="primary" value={s.total ? s.received / s.total : undefined} />
       )}

@@ -22,10 +22,10 @@
 
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type { Installer, InstallStep } from '../controller'
-import { handoffPaths, writePending } from '../handoff'
+import { appendLog, handoffPaths, writePending } from '../handoff'
 import { buildSwapPs1 } from './swapScript'
 
 /**
@@ -43,18 +43,45 @@ const UNINSTALLER = 'Uninstall CueMol3.exe'
 /** The UTF-8 byte order mark, as a string. */
 const BOM = String.fromCharCode(0xfeff)
 
-/** The InstallLocation the installer recorded, or null. */
-function readInstallLocation(): string | null {
-  try {
-    const out = execFileSync('reg.exe', ['query', `HKLM\\Software\\${WIN_APP_GUID}`, '/v', 'InstallLocation', '/reg:64'], {
-      encoding: 'utf8',
-      windowsHide: true,
-    })
-    const m = /InstallLocation\s+REG_\w+\s+(.+?)\s*$/m.exec(out)
-    return m ? m[1] : null
-  } catch {
-    return null
+/** What `reg query <key>` gave: its exit status and output, or why it did not run. */
+export interface RegQuery {
+  /** Exit status; null when reg.exe could not be started. */
+  status: number | null
+  stdout: string
+  /** Why reg.exe could not be started. */
+  error?: string
+}
+
+/** All values of an HKLM key, read in the 64-bit view like the installer writes them. */
+function queryKey(key: string): RegQuery {
+  const r = spawnSync('reg.exe', ['query', `HKLM\\${key}`, '/reg:64'], { encoding: 'utf8', windowsHide: true })
+  return { status: r.status, stdout: r.stdout ?? '', ...(r.error ? { error: r.error.message } : {}) }
+}
+
+/**
+ * Whether the installer's record (the app key's `reg query` output) says
+ * that the copy in `appDir` is the installed one. The three ways it can
+ * fail get a reason of their own: they have different causes and fixes.
+ */
+export function checkInstallRecord(appDir: string, q: RegQuery): { ok: true } | { ok: false; reason: string } {
+  if (q.error !== undefined) {
+    return { ok: false, reason: `The registry could not be read to find where CueMol3 is installed (${q.error}).` }
   }
+  const loc = q.status === 0 ? /^\s*InstallLocation\s+REG_\w+\s+(.+?)\s*$/m.exec(q.stdout)?.[1] : undefined
+  if (!loc) {
+    return {
+      ok: false,
+      reason:
+        'The registry has no record of this installation, as after an install or update that did not finish. ' +
+        'Running the installer again repairs it.',
+    }
+  }
+  // The silent installer goes to the recorded location; replacing the
+  // running copy needs the two to be the same directory.
+  if (path.win32.resolve(loc).toLowerCase() !== path.win32.resolve(appDir).toLowerCase()) {
+    return { ok: false, reason: `The installer recorded ${loc} as the install location, but this copy runs from ${appDir}.` }
+  }
+  return { ok: true }
 }
 
 /** SHA-256 of a file, in lowercase hex. */
@@ -116,19 +143,26 @@ export class WinInstaller implements Installer {
    * asks on every change.
    */
   private probe(): { ok: true } | { ok: false; reason: string } {
+    const log = (m: string) => appendLog(this.opts.workDir, m)
     if (!existsSync(path.join(this.appDir, UNINSTALLER))) {
+      log(`no "${UNINSTALLER}" in ${this.appDir}`)
       return { ok: false, reason: 'The app was not installed with the CueMol3 installer.' }
     }
     if (!existsSync(this.opts.launcherPath)) {
+      log(`no launcher at ${this.opts.launcherPath}`)
       return { ok: false, reason: 'The updater launcher is missing from this build.' }
     }
-    // The silent installer goes to the recorded location; replacing the
-    // running copy needs the two to be the same directory.
-    const loc = readInstallLocation()
-    if (!loc || path.resolve(loc).toLowerCase() !== path.resolve(this.appDir).toLowerCase()) {
-      return { ok: false, reason: `The installed copy is not the one running from ${this.appDir}.` }
+    const q = queryKey(`Software\\${WIN_APP_GUID}`)
+    const can = checkInstallRecord(this.appDir, q)
+    if (!can.ok) {
+      // Everything a report needs to tell the cases apart: both of the
+      // installer's keys as they are now.
+      const u = queryKey(`Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${WIN_APP_GUID}`)
+      log(`install record check failed for ${this.appDir}: ${can.reason}`)
+      log(`app key: exit ${q.status}${q.error ? ` (${q.error})` : ''} ${q.stdout.trim()}`)
+      log(`uninstall key: exit ${u.status}${u.error ? ` (${u.error})` : ''} ${u.stdout.trim()}`)
     }
-    return { ok: true }
+    return can
   }
 
   canInstall(): { ok: true } | { ok: false; reason: string } {
@@ -156,6 +190,7 @@ export class WinInstaller implements Installer {
     if (!this.stagedDigest) return
     const p = this.paths
     const h = handoffPaths(this.opts.workDir)
+    appendLog(this.opts.workDir, `handing over ${from} -> ${to} (installer sha256 ${this.stagedDigest})`)
     writePending(this.opts.workDir, from, to)
     rmSync(p.signals, { recursive: true, force: true })
     mkdirSync(p.signals, { recursive: true })

@@ -21,7 +21,7 @@ import {
 import { NotificationProvider, useNotifications } from '@renderer/shell/notifications'
 import { CommandProvider } from '@renderer/commands/CommandRegistry'
 import { UpdateConfirmDialogProvider } from '@renderer/features/update/UpdateConfirmDialog'
-import { UpdateBridge } from '@renderer/features/update/UpdateBridge'
+import { UpdateBridge, updateNotification } from '@renderer/features/update/UpdateBridge'
 import { setUpdateOrigin } from '@renderer/features/update/updateOrigin'
 import { flushPromises, mountTree, setupElectronAPI, teardownElectronAPI } from './helpers/testHarness'
 
@@ -114,5 +114,27 @@ describe('update status -> surface', () => {
     expect(shown).toBe(0)
     expect(api.invoke.mock.calls.map((c: unknown[]) => c[0])).toContain(IPC.UPDATE_RESTART)
     t.unmount()
+  })
+})
+
+describe('an update this copy cannot install', () => {
+  it('says why, where the log is, and offers to show it', () => {
+    // What a user needs for a problem report: without the reason and the log
+    // path the notification only said "download it from the release page".
+    const send = vi.fn()
+    const n = updateNotification(
+      {
+        ...base,
+        canInstall: false,
+        reason: 'The registry has no record of this installation.',
+        logPath: 'C:\\Users\\u\\AppData\\Roaming\\CueMol3\\updater\\swap.log',
+        state: { phase: 'available', release: RELEASE },
+      },
+      { send, confirmInstall: () => undefined },
+    )
+    expect(n?.detail).toContain('The registry has no record of this installation.')
+    expect(n?.detail).toContain('updater\\swap.log')
+    n?.actions?.find((a) => a.label === 'Show Log')?.run()
+    expect(send).toHaveBeenCalledWith(IPC.UPDATE_SHOW_LOG)
   })
 })

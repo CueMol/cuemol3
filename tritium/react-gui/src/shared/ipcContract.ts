@@ -135,6 +135,7 @@ export interface InvokeChannels {
   [IPC.UPDATE_RESTART]:        { req: void; res: void }
   [IPC.UPDATE_OPEN_RELEASE]:   { req: void; res: void }
   [IPC.UPDATE_DISMISS_RESULT]: { req: void; res: void }
+  [IPC.UPDATE_SHOW_LOG]:       { req: void; res: void }
   /**
    * Archive a finished render's PNG under its result id (main window -> main).
    * `workDir` is the job's temp directory when it is one the app should clean

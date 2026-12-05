@@ -31,7 +31,7 @@ tritium (CueMol3) が GitHub Releases から新しい版を見つけ、自分で
   asset が無い、または `digest` が無ければ「更新なし」
 - `download.ts`: Node の `http` / `https` で取得し (リダイレクトを追う)、SHA-256 を API の `digest` と照合する
 - `controller.ts`: 状態遷移 (§3)。OS 固有の処理は `Installer` interface
-- `handoff.ts`: 旧 app・ヘルパー・新 app の間で受け渡すファイル
+- `handoff.ts`: 旧 app・ヘルパー・新 app の間で受け渡すファイルと、診断ログ (§7.1)
 - `mac/installerMac.ts`、`mac/swapScript.ts`: DMG の展開とヘルパー sh
 - `win/installerWin.ts`、`win/swapScript.ts`: Setup.exe の staging と、非昇格側のヘルパー `swap.ps1`
 
@@ -74,6 +74,12 @@ invoke channel: `update:get-status` / `check` / `download` / `cancel` / `install
   GUID (`5b87087f-...`) は electron-builder が appId から UUID v5 で作るもので、`WIN_APP_GUID` に持つ。
   appId が変わればこの照合が外れて in-place 更新が止まるだけ (壊れはしない)。
   `resources/CueMol3 Updater.exe` が無いビルドも不可。
+  照合が外れた理由は 3 通りに分けて出す (`checkInstallRecord`): レジストリに記録が無い
+  (インストールや更新が途中で止まった跡。electron-builder の NSIS は旧 uninstaller が先にキーを消し、
+  ファイルの展開が終わってから書き直すので、その間に止まるとファイルだけが残る)、
+  記録が別のディレクトリを指している、`reg.exe` を実行できない。
+  記録が無いのに「実行中の場所と違う」と表示していた時期があり、正しい場所から起動している
+  ユーザーには原因が読み取れなかった。
 - **Setup.exe の引数は `/S --updated` だけ**: `/D=<dir>` は渡さない。`Start-Process` 経由では空白で切れ、
   `C:\Program Files\CueMol3` のつもりが `C:\Program` に入った。`/D` が無ければ NSIS は記録済みの
   InstallLocation に入れ、ショートカット・Open with (`build/installer.nsh`) も保たれる。
@@ -157,6 +163,29 @@ backup を戻して `failed` を書き、旧 app を起動する。backup から
 - **展開中** (`installing`): modal の進捗 dialog だけを出す (通知には出さない)。
 - **前回の結果**: 次の起動 (更新直後はその起動中) に通知。`ok` は「X に更新しました」、
   `rolledBack` は警告と Release Page。
+- **中断された更新**: 起動時に `result.json` が無く、30 分より古い `pending.json` が残っていれば
+  (`takeInterrupted`)、ヘルパーかインストーラが途中で止められたとみなし、`failed`
+  (「The update was interrupted before it finished.」) として 1 回だけ通知する。30 分以内は
+  ヘルパーがまだ動いている可能性があるので判定しない (ログには残る)。
+- **問題があるときのログの案内**: in-place 更新できない (`canInstall` が false)、更新のエラー、
+  前回の結果が `ok` 以外、のいずれでも、理由に続けてログのパス (`UpdateStatus.logPath`) を表示し、
+  Show Log (`IPC.UPDATE_SHOW_LOG`、ファイルマネージャでログを選択表示) を出す。Settings の行も同じ。
+
+### 7.1 診断ログ
+
+`userData/updater/swap.log` の 1 ファイルに、app (`[app]`)、ヘルパー (`[swap]`)、Windows の
+ランチャー (`[install]`) が追記する。ユーザーが不具合報告に添付するのはこのファイルだけでよい。
+
+- app が書くもの (`main/updater/index.ts` の `log`、`appendLog`): 起動時の版と `process.execPath`、
+  作業ディレクトリに残っているもの (前回の更新の残骸)、前回の結果または中断、`canInstall` とその理由、
+  phase の変化 (エラーは message 付き。ダウンロードの進捗は書かない)、handover。
+- Windows で照合が外れたときは、installer の 2 つのキー (`HKLM\Software\<GUID>` と Uninstall キー) の
+  `reg query` の終了コードと出力をそのまま書く。
+- ランチャーが書くもの: 読んだ InstallLocation、Setup.exe の終了コード、install 後の InstallLocation、
+  `reg export` / `reg import` の失敗、ロールバックの判定。
+- Setup.exe が 0 で終わっても InstallLocation が書かれていなければ、完走していないとみなして
+  backup から戻す (`failed`)。
+- 起動時に 512 KB を超えていたら後ろ半分だけ残す (`trimLog`)。ログの書き込み失敗は無視する。
 
 ## 8. バージョンとテスト用の仕掛け
 
