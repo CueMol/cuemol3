@@ -27,6 +27,7 @@ export function sampleUpdateStatus(state: string): UpdateStatus {
         ...base,
         canInstall: false,
         reason: 'No permission to replace /Applications/CueMol3.app.',
+        logPath: '/Users/someone/Library/Application Support/CueMol3/updater/swap.log',
         state: { phase: 'available', release: RELEASE },
       }
     case 'downloading':

@@ -35,3 +35,11 @@
 .update-check-status {
   color: var(--text-primary);
 }
+
+/* The updater's log path, shown with a problem. A path has no spaces to
+   break at, so it may break anywhere rather than widen the row. */
+.update-check-log {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  user-select: text;
+}

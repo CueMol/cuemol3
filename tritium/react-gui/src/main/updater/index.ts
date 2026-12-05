@@ -15,7 +15,12 @@
  *     unless Settings turned it off (`UiState.updateCheck`).
  *   - `UPDATE_RESTART` quits through the normal save prompts (`quitApp`);
  *     'will-quit' then starts the swap helper (`swapOnQuit`).
- *   - The next start reports the helper's outcome (`lastResult`).
+ *   - The next start reports the helper's outcome (`lastResult`), or that
+ *     an update was interrupted before any outcome was written.
+ *
+ * Every step is also written to `userData/updater/swap.log` (the same file
+ * the helpers write), whose path the status carries (`logPath`) for the UI
+ * to show next to a problem.
  *
  * `CUEMOL_UPDATE_FEED` replaces the GitHub releases URL, for trying the flow
  * against a local server.
@@ -29,10 +34,14 @@ import {
   MacInstaller,
   UpdateController,
   WinInstaller,
+  appendLog,
+  handoffPaths,
   handoverInProgress,
   markLaunched,
   parseVersion,
+  takeInterrupted,
   takeSwapResult,
+  trimLog,
   type Installer,
   type UpdatePlatform,
   type UpdateStatus as ControllerStatus,
@@ -59,6 +68,9 @@ const RELEASES_PAGE = 'https://github.com/CueMol/cuemol3/releases/latest'
  */
 const HANDOVER_MAX_AGE_MS = 30 * 60_000
 
+/** Size past which the log is cut to its last half at start-up. */
+const LOG_MAX_BYTES = 512 * 1024
+
 let controller: UpdateController | null = null
 let installer: (Installer & { cleanup(): void }) | null = null
 let workDir = ''
@@ -67,6 +79,36 @@ let lastResult: UpdateSwapResult | null = null
 /** Whether the check in flight (or last finished) came from the menu. */
 let manualCheck = false
 let startupCheckScheduled = false
+/** The last phase written to the log, to log each change once. */
+let loggedPhase = 'idle'
+
+/** Write a line to the updater's log file (and the console). */
+function log(message: string): void {
+  console.log(`[Updater] ${message}`)
+  appendLog(workDir, message)
+}
+
+/** What is in the work directory, as one line: what an earlier update left behind. */
+function listWorkDir(): string {
+  const names = (dir: string): string[] => {
+    try {
+      return fs.readdirSync(dir)
+    } catch {
+      return []
+    }
+  }
+  const signals = names(path.join(workDir, 'signals'))
+  return names(workDir).join(', ') + (signals.length ? ` (signals: ${signals.join(', ')})` : '')
+}
+
+/** Log a change of phase; download progress repeats one phase and is skipped. */
+function logPhase(s: ControllerStatus): void {
+  const st = s.state
+  if (st.phase === loggedPhase) return
+  loggedPhase = st.phase
+  const version = 'release' in st && st.release ? ` ${st.release.version}` : ''
+  log(`${st.phase}${version}${st.phase === 'error' ? `: ${st.message}` : ''}`)
+}
 
 /** The work directory under userData, shared by the old and the new app. */
 function updaterDir(): string {
@@ -107,7 +149,7 @@ function present(s: ControllerStatus): UpdateStatus {
     if (state.phase === 'error' && !state.release) state = { phase: 'idle' }
     if (state.phase === 'available' && state.release.version === readRolledBack()) state = { phase: 'idle' }
   }
-  return { supported: true, ...s, state, lastResult }
+  return { supported: true, ...s, state, lastResult, logPath: handoffPaths(workDir).log }
 }
 
 /** The status now, for the window's first read. */
@@ -145,11 +187,24 @@ export function initUpdater(): void {
   workDir = updaterDir()
   fs.mkdirSync(workDir, { recursive: true })
 
+  trimLog(workDir, LOG_MAX_BYTES)
+  log(`start: version ${version}, ${process.execPath}`)
+  log(`work directory: ${listWorkDir()}`)
+
   const result = takeSwapResult(workDir)
   if (result) {
     lastResult = result
-    console.log(`[Updater] last update: ${result.outcome} ${result.from} -> ${result.to} ${result.detail}`)
+    log(`last update: ${result.outcome} ${result.from} -> ${result.to} ${result.detail}`)
     if (result.outcome === 'rolledBack') fs.writeFileSync(rolledBackFile(), result.to)
+  } else {
+    // A handover with no outcome, and too old for its helper to be still
+    // at work: the helper or the installer was stopped part-way (a sign-out,
+    // a restart, a killed process), which can leave the install incomplete.
+    const cut = takeInterrupted(workDir, HANDOVER_MAX_AGE_MS)
+    if (cut) {
+      log(`the update ${cut.from} -> ${cut.to} was interrupted: no outcome was written`)
+      lastResult = { outcome: 'failed', ...cut, detail: 'The update was interrupted before it finished.' }
+    }
   }
 
   const opts = { execPath: process.execPath, workDir, pid: process.pid }
@@ -170,9 +225,13 @@ export function initUpdater(): void {
     fetchFn: fetch,
     workDir,
     installer,
-    onStatus: () => push(),
+    onStatus: (s) => {
+      logPhase(s)
+      push()
+    },
   })
-  console.log(`[Updater] ready (version ${version}, can install: ${installer.canInstall().ok})`)
+  const can = installer.canInstall()
+  log(`ready, can install: ${can.ok ? 'yes' : `no (${can.reason})`}`)
 }
 
 /**
@@ -182,7 +241,7 @@ export function initUpdater(): void {
 export function noteMainWindowRevealed(byFallback: boolean): void {
   if (!controller || byFallback) return
   if (markLaunched(workDir, current)) {
-    console.log(`[Updater] reported a successful start of ${current}`)
+    log(`reported a successful start of ${current}`)
     awaitSwapResult()
   }
   if (startupCheckScheduled) return
@@ -207,14 +266,14 @@ function awaitSwapResult(): void {
     if (result || ++tries >= RESULT_POLL_TRIES) clearInterval(timer)
     if (!result) return
     lastResult = result
-    console.log(`[Updater] update finished: ${result.outcome} ${result.from} -> ${result.to}`)
+    log(`update finished: ${result.outcome} ${result.from} -> ${result.to} ${result.detail}`)
     push()
   }, RESULT_POLL_MS)
 }
 
 /** From 'will-quit': start the swap helper when an update is staged. */
 export function swapOnQuit(): void {
-  if (controller?.swapOnQuit()) console.log('[Updater] swap helper started')
+  if (controller?.swapOnQuit()) log('swap helper started')
 }
 
 /** Register the `UPDATE_*` invoke channels. */
@@ -245,5 +304,8 @@ export function registerUpdaterHandlers(): void {
   })
   handleInvoke(IPC.UPDATE_DISMISS_RESULT, () => {
     lastResult = null
+  })
+  handleInvoke(IPC.UPDATE_SHOW_LOG, () => {
+    if (workDir) shell.showItemInFolder(handoffPaths(workDir).log)
   })
 }

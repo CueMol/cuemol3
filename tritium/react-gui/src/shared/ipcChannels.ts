@@ -190,6 +190,7 @@ export const IPC = {
   UPDATE_RESTART:        'update:restart',        // invoke: main window -> main (quit and swap)
   UPDATE_OPEN_RELEASE:   'update:open-release',   // invoke: main window -> main
   UPDATE_DISMISS_RESULT: 'update:dismiss-result', // invoke: main window -> main
+  UPDATE_SHOW_LOG:       'update:show-log',       // invoke: main window -> main (reveal the log file)
   UPDATE_STATUS:         'update:status',         // push:   main -> main window
   MENU_CHECK_UPDATES:    'menu:check-updates',
 

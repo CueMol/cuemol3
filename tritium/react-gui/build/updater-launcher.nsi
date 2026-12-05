@@ -127,15 +127,18 @@ Function Restore
   !insertmacro Reg 'delete "HKLM\${UNINSTALL_KEY}" /f'
   !insertmacro Reg 'import "$Backup\key0.reg"'
   ${If} $0 != 0
+    !insertmacro Log "restore: importing the uninstall key failed (reg exit $0)"
     StrCpy $0 0
     Return
   ${EndIf}
   !insertmacro Reg 'delete "HKLM\${APP_KEY}" /f'
   !insertmacro Reg 'import "$Backup\key1.reg"'
   ${If} $0 != 0
+    !insertmacro Log "restore: importing the app key failed (reg exit $0)"
     StrCpy $0 0
     Return
   ${EndIf}
+  !insertmacro Log "restore: the previous version is back in $AppDir"
   StrCpy $0 1
 FunctionEnd
 
@@ -213,6 +216,7 @@ Section
   ReadINIStr $R0 "$Work\install.ini" install sha256
 
   ReadRegStr $AppDir HKLM "${APP_KEY}" InstallLocation
+  !insertmacro Log "launcher: $From -> $To, recorded install location '$AppDir'"
   ${If} $AppDir == ""
     !insertmacro FailBeforeInstall "the install location is not recorded"
   ${EndIf}
@@ -232,10 +236,12 @@ Section
   ${EndIf}
   !insertmacro Reg 'export "HKLM\${UNINSTALL_KEY}" "$Backup\key0.reg" /y'
   ${If} $0 != 0
+    !insertmacro Log "exporting the uninstall key failed (reg exit $0)"
     !insertmacro FailBeforeInstall "could not back up the installed version"
   ${EndIf}
   !insertmacro Reg 'export "HKLM\${APP_KEY}" "$Backup\key1.reg" /y'
   ${If} $0 != 0
+    !insertmacro Log "exporting the app key failed (reg exit $0)"
     !insertmacro FailBeforeInstall "could not back up the installed version"
   ${EndIf}
 
@@ -246,7 +252,18 @@ Section
   ClearErrors
   ExecWait '"$Setup" /S --updated' $R1
   ${If} ${Errors}
-  ${OrIf} $R1 != 0
+    StrCpy $R1 "not started"
+  ${EndIf}
+  !insertmacro Log "installer exit: $R1"
+  ; The installer deletes its registry keys first and writes them again
+  ; last, so the record it leaves says whether it ran to the end.
+  ReadRegStr $R2 HKLM "${APP_KEY}" InstallLocation
+  !insertmacro Log "install location recorded after the install: '$R2'"
+  ${If} $R1 == 0
+  ${AndIf} $R2 == ""
+    StrCpy $R1 "0, but it left no install record"
+  ${EndIf}
+  ${If} $R1 != 0
     Call Restore
     ${If} $0 == 1
       !insertmacro FailBeforeInstall "the installer failed (exit $R1)"
@@ -266,7 +283,7 @@ Section
     Quit
   ${EndIf}
 
-  !insertmacro Log "rolling back"
+  !insertmacro Log "rolling back (verdict: '$0')"
   Call Restore
   ${If} $0 == 1
     !insertmacro Result rolledBack "the new version did not start"
