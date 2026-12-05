@@ -57,7 +57,11 @@ export interface UpdateConfirmArgs {
   notes: string
 }
 
-export const { Provider: UpdateConfirmDialogProvider, useShow: useShowUpdateConfirmDialog } =
+export const {
+  Provider: UpdateConfirmDialogProvider,
+  useShow: useShowUpdateConfirmDialog,
+  useDismiss: useDismissUpdateConfirmDialog,
+} =
   createConfirmCancelDialog<UpdateConfirmArgs, true>({
     name: 'UpdateConfirmDialog',
     component: UpdateConfirmDialog,

@@ -9,21 +9,27 @@
  * unpacked, and starts the restart once it is staged. The previous update's
  * outcome gets a notification of its own.
  *
+ * While the user drives the update from the Settings row (updateOrigin.ts)
+ * nothing is raised here. When that row goes away, an update still pending
+ * is put into the notification center, unread but not as a toast; a result
+ * the row already showed and that needs nothing more (up to date, a failed
+ * check) is not.
+ *
  * In a dev build `dev.updateSample` feeds made-up statuses instead, so the
  * UI can be inspected without a release (task inspect_tritium_ui).
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { IPC } from '@shared/ipcChannels'
 import type { UpdatePhase, UpdateStatus, UpdateSwapResult } from '@shared/types/update'
 import { useRegisterCommand } from '@renderer/commands/CommandRegistry'
 import { CmdId } from '@renderer/commands/ids'
 import { useNotify, type NotificationInput } from '@renderer/shell/notifications'
-import { useShowUpdateConfirmDialog } from './UpdateConfirmDialog'
+import { useDismissUpdateConfirmDialog, useShowUpdateConfirmDialog } from './UpdateConfirmDialog'
 import { UpdateProgressDialog } from './UpdateProgressDialog'
 import { sampleUpdateStatus } from './updateSamples'
 import { useUpdateStatus } from './useUpdateStatus'
-import { getUpdateOrigin, setUpdateOrigin } from './updateOrigin'
+import { getUpdateOrigin, setUpdateOrigin, subscribeUpdateOrigin } from './updateOrigin'
 
 const SOURCE = 'CueMol3 Update'
 
@@ -165,6 +171,8 @@ export function resultNotification(r: UpdateSwapResult, act: UpdateActions, logP
 export const UpdateBridge: React.FC = () => {
   const notifyApi = useNotify()
   const showConfirm = useShowUpdateConfirmDialog()
+  const dismissConfirm = useDismissUpdateConfirmDialog()
+  const origin = useSyncExternalStore(subscribeUpdateOrigin, getUpdateOrigin)
   const real = useUpdateStatus()
   const [sample, setSample] = useState<UpdateStatus | null>(null)
   const status = sample ?? real
@@ -180,6 +188,8 @@ export const UpdateBridge: React.FC = () => {
   // --- The flow notification: one, updated in place ---
   const noteId = useRef<number | null>(null)
   const prevPhase = useRef<string>('idle')
+  const prevVersion = useRef('')
+  const prevOrigin = useRef(origin)
   // Set by Help > Check for Updates: show the notification again even when
   // the phase did not change (the update was already on offer, hidden).
   const forceToast = useRef(false)
@@ -194,12 +204,26 @@ export const UpdateBridge: React.FC = () => {
         }
     // Driven from the Settings row: that row shows every step, so no
     // notification at all (and an earlier one is taken down).
-    const fromSettings = getUpdateOrigin() === 'settings'
-    const input = fromSettings ? null : updateNotification(status, act)
-    const phaseChanged = phase !== prevPhase.current || forceToast.current
+    const fromSettings = origin === 'settings'
+    // The Settings row just went away with this status already shown there.
+    const returning = prevOrigin.current === 'settings' && !fromSettings
+    prevOrigin.current = origin
+    let input = fromSettings ? null : updateNotification(status, act)
+    // On that return only what is still pending is worth a notification.
+    if (returning && input && !input.persistent && !input.progress) input = null
+    // A newer release replacing the one on offer keeps the phase, and must
+    // be announced like a new one.
+    const version = 'release' in status.state && status.state.release ? status.state.release.version : ''
+    const phaseChanged = phase !== prevPhase.current || version !== prevVersion.current || forceToast.current
     if (phase !== 'checking') forceToast.current = false
     const fromPhase = prevPhase.current
     prevPhase.current = phase
+    prevVersion.current = version
+
+    // "Restart and update now?" is about the downloaded release: once that
+    // is gone (a newer one took its place) OK would do nothing. Not for a
+    // dev sample, which opens the dialog over an idle real status.
+    if (!dev && phase !== 'downloaded') dismissConfirm()
 
     // Steps of the flow itself, whichever surface shows it -- before the
     // notification part, which has nothing to do for the Settings row.
@@ -221,9 +245,15 @@ export const UpdateBridge: React.FC = () => {
     const full: NotificationInput = {
       detail: undefined, progress: undefined, actions: undefined, persistent: undefined, ...input,
     }
-    if (noteId.current === null) noteId.current = notifyApi.notify(full)
-    else notifyApi.update(noteId.current, full, phaseChanged)
-  }, [status, dev, notifyApi, confirmInstall])
+    if (noteId.current === null) {
+      noteId.current = notifyApi.notify(full)
+      // Back from Settings: in the center, unread, but no toast for what the
+      // user has just seen. A running download keeps its toast.
+      if (returning && !full.progress) notifyApi.hide(noteId.current)
+    } else {
+      notifyApi.update(noteId.current, full, phaseChanged)
+    }
+  }, [status, dev, origin, notifyApi, confirmInstall, dismissConfirm])
 
   // --- The previous update's outcome ---
   const reported = useRef(false)

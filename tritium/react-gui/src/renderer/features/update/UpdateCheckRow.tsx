@@ -9,9 +9,14 @@
  * and no notification is raised for any of them (updateOrigin.ts). Pressing
  * Restart and Update is the confirmation, so the confirm dialog of the
  * notification route is not shown; the modal unpack progress still is.
+ *
+ * Showing the row asks main for a quiet check (when automatic checks are on
+ * and the last one is not minutes old), so the version it names is the
+ * latest one, not the one found when the app started. When the row goes
+ * away the flow returns to the notifications (updateOrigin.ts).
  */
 
-import React from 'react'
+import React, { useEffect } from 'react'
 import { ProgressBar } from '@blueprintjs/core'
 import { IPC } from '@shared/ipcChannels'
 import type { UpdateStatus } from '@shared/types/update'
@@ -72,6 +77,10 @@ function describe(status: UpdateStatus): string | null {
 /** See the file header. */
 export const UpdateCheckRow: React.FC = () => {
   const status = useUpdateStatus()
+  useEffect(() => {
+    void window.electronAPI?.invoke(IPC.UPDATE_REFRESH)
+    return () => setUpdateOrigin('notification')
+  }, [])
   if (!status) return null
   const s = status.state
   // Where an update cannot be offered or failed, say where the log is: it is

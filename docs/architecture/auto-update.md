@@ -42,9 +42,55 @@ tritium (CueMol3) が GitHub Releases から新しい版を見つけ、自分で
 (型は `shared/types/update.ts`、`@cuemol/updater` の `UpdateStatus` と同じ形で、main で代入して tsc が照合する)。
 `installing` の最初の step は installer が決める (`Installer.firstStep`。mac は `mount`、Windows は `stage`)。
 
-invoke channel: `update:get-status` / `check` / `download` / `cancel` / `install` (staging への展開) /
+invoke channel: `update:get-status` / `check` (手動の確認) / `refresh` (自動の確認の依頼、§3.1) /
+`download` / `cancel` / `install` (staging への展開) /
 `restart` (`quitApp(false)` で保存確認を通して終了) / `open-release` (main が知っている `html_url` だけを開く) /
-`dismiss-result`。
+`dismiss-result` / `show-log`。
+
+### 3.1 確認の 2 種類
+
+**手動の確認** (Settings の Check Now、メニューの Check for Updates) は `checking` を表示し、
+見つけたものをそのまま報告する (更新なし、エラーも)。
+
+**自動の確認**は静か (`UpdateController` の quiet check): phase を `checking` に変えず、裏で問い合わせる。
+規則は 1 つで、**今持っている版より新しい版が取れたときだけ状態を変える**。同じ版、古い版、
+`findUpdate` が null (tag の直後で、この OS の installer がまだ付いていない)、通信エラーでは、何も変えず
+push もしない。案内中の更新、取得済みのファイル、ログの案内つきのエラーが、ユーザーの見ている前で
+消えることはない。例外は `idle` で新しい版が無かったときだけで、`upToDate` にする
+(通知は出ず、Settings の行に「This is the latest version.」が出る)。
+
+| phase | 「より新しい」の基準 | 新しい版が取れたとき |
+|---|---|---|
+| `idle` / `upToDate` / `error` (release なし) | 起動中の版 | `available` |
+| `available` / `error` (release あり) | その release の版 (`compareVersions`) | `available` (新しい版) に置き換える |
+| `downloaded` / `readyToRestart` | 同上 | `download/` と staging (`Installer.discard()`) を捨てて `available` (新しい版) |
+| `checking` / `downloading` / `installing` | - | 何もしない |
+
+- 古い版を取得済みのまま新しい版が出たら、古い方は入れさせない。捨てている間は
+  `download` / `install` / `swapOnQuit` / `check` を受け付けない。
+- 終了の途中では捨てない (`ControllerDeps.mayReplace`)。Restart to Update は保存確認を経て終了するので、
+  その間に staging を捨てると `will-quit` の `swapOnQuit()` が何もせず、更新せずに終了してしまう。
+  main は `update:restart` の間 `restarting` を立てる (`isAppQuitting()` は保存確認が済むまで立たないので使えない)。
+- ロールバックした版 (`rolled-back`) は、自動の確認では勧めない (`ControllerDeps.ignoredForAuto`)。手動では出す。
+- 手動の確認も、`downloaded` / `readyToRestart` では静かな経路で動く (持っている版を失わないため)。
+- 問い合わせの間にユーザーの操作で状態が変わっていたら、結果は捨てる。静かな確認は同時に 1 つ。
+- 取り下げられたリリース (案内中の版が消えた) には追従しない。その版の取得がエラーになり、
+  手動の確認か再起動で直る。
+
+自動の確認のきっかけ (`main/updater/index.ts` の `autoCheck`)。3 つとも
+`UiState.updateCheck` が off なら通信しない:
+
+- main window の reveal の 10 秒後。
+- 最後に feed が応えてから 24 時間たったとき。1 時間ごとに経過を見る (24 時間のタイマー 1 本だと、
+  スリープ中に止まって間隔が延びる)。経過は `Date.now()` で測り、時刻は確認が**成功したとき**だけ更新する
+  (手動の成功も含む)。オフラインで起動した app は、ネット復帰後 1 時間以内に拾う。
+  タイマーは設定に関わらず登録し、発火時に設定を読むので、あとから on にしても再起動は要らない。
+- Settings の Updates の行が表示されたとき (`UpdateCheckRow` の mount -> `update:refresh`)。
+  最後に feed が応えてから 10 分以内なら省く (GitHub の未認証 API は IP あたり 60 回 / 時。
+  行は Settings の検索に `update` と打っただけでも mount する)。
+
+自動の確認は全て静かなので、そのエラーもロールバックした版も controller の state に現れない。
+main は state を書き換えずにそのまま renderer に渡す。
 
 ## 4. 取得と置換 (macOS)
 
@@ -148,18 +194,29 @@ backup を戻して `failed` を書き、旧 app を起動する。backup から
 
 ## 7. UI
 
-- **起動時の確認**: main window の reveal の 10 秒後に 1 回。Settings の
-  「Check for Updates at Startup」(`UiState.updateCheck`、既定 on) で止められる。止めると確認そのものをしない。
-  自動確認のエラー (オフラインなど) は表示しない。
+- **自動の確認** (§3.1): 起動の 10 秒後、その後は 1 日ごと、Settings の Updates の行を開いたとき。Settings の
+  「Check for Updates Automatically」(`UiState.updateCheck`、既定 on) で止められる。止めると 3 つとも通信しない。
+  自動の確認のエラー (オフラインなど) は表示しない。
 - **通知の経路** (起動時の確認、メニューの Check for Updates。Windows は Help メニュー): 通知に Release Page / Update。
   ダウンロード中は通知に進捗、終わると確認 dialog、OK で展開の modal 進捗、終わると自動で再起動。
   保留中の更新を表す通知は `persistent` (× なし、隠すだけ) で、bell から開く center に残る。
-  メニューの Check for Updates は、隠した更新の通知を toast に戻す。
+  メニューの Check for Updates は、隠した更新の通知を toast に戻す (手動の確認の終わりに main が現状を
+  1 回 push するので、取得済みで版が変わらなかったときも戻る)。
+  案内中の版がより新しい版に置き換わったときも、phase は同じだが toast し直す。
 - **Settings の経路** (General > Updates の Check for Updates 行): 現在の版、状態、Check Now /
   Release Page / Update。ダウンロードの進捗、Restart and Update、再起動待ちまで行の中で進み、
   **通知は一切出さない**。Restart and Update を押すことを確認とし、確認 dialog は出さない。
   展開の modal 進捗は同じ。どちらの経路で進めているかは `features/update/updateOrigin.ts`
   (最後に操作した側)。
+  - `'settings'` は行が表示されている間だけで、行が消える (unmount) と `'notification'` に戻る。
+    戻らなかった時期は、Settings で一度操作すると、その後に見つかった更新がどこにも出なかった。
+  - 戻ったとき、保留中の状態 (`available`、取得中、取得済み、再起動待ち、release つきのエラー) は
+    通知 center に出す。toast にはせず未読として残す (取得中の進捗だけは toast)。行で見たばかりの
+    一過性の結果 (最新です、確認のエラー) は出さない。
+  - 行を開いただけ (自動の確認の依頼) では `'settings'` にしない。そこで新しい版が見つかれば、
+    行の表示が変わり、通知も出る。
+- **確認 dialog**: 表示中に取得済みの版が捨てられたら (より新しい版に置き換わった)、dialog を閉じる
+  (`createDialogHook` の `useDismiss`)。開いたままだと OK を押しても何も起きない。
 - **展開中** (`installing`): modal の進捗 dialog だけを出す (通知には出さない)。
 - **前回の結果**: 次の起動 (更新直後はその起動中) に通知。`ok` は「X に更新しました」、
   `rolledBack` は警告と Release Page。
@@ -192,6 +249,8 @@ backup を戻して `failed` を書き、旧 app を起動する。backup から
 - `tritium/packaging/package.sh` が electron-builder に `--config.extraMetadata.cuemolVersion="$QM_VERSION"` を渡す。
   main は `app.getAppPath()` の `package.json` から 4 桁版を読む。無ければ updater は無効。
 - `CM_VERSION_OVERRIDE`: package.sh が別の版を名乗るビルドを作る。
+- `CUEMOL_UPDATE_RECHECK_SEC`: 自動の確認の間隔 (既定 1 日) を秒で置き換える。経過を見る間隔もそれに合わせて縮む。
+  `CUEMOL_UPDATE_FEED` と合わせ、起動したまま偽の release JSON の版を上げて、offer が切り替わるのを見る。
 - `CUEMOL_UPDATE_FEED`: releases API の代わりに読む URL。ローカルの http server に偽の release JSON
   (`tag_name`、`html_url`、`assets[{name, browser_download_url, size, digest}]`) を置いて試す。
   Windows ではスタートメニューから起動した app にも届くよう、ユーザー環境変数に入れる。

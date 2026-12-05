@@ -22,8 +22,16 @@
  * the helpers write), whose path the status carries (`logPath`) for the UI
  * to show next to a problem.
  *
+ * Checks: a manual one (Settings' Check Now, the menu) shows its progress and
+ * result. The automatic ones are quiet (UpdateController): shortly after the
+ * window appears, then whenever the last successful one is a day old (looked
+ * at once an hour, so a sleeping machine catches up on waking), and when
+ * Settings shows its Updates row. All three are off with
+ * `UiState.updateCheck`.
+ *
  * `CUEMOL_UPDATE_FEED` replaces the GitHub releases URL, for trying the flow
- * against a local server.
+ * against a local server; `CUEMOL_UPDATE_RECHECK_SEC` replaces the one-day
+ * interval (and shortens the hourly look to match).
  */
 
 import { app, shell } from 'electron'
@@ -56,6 +64,18 @@ import { loadUi } from '../stateStore'
 /** Delay between the main window appearing and the startup check. */
 const STARTUP_CHECK_DELAY_MS = 10_000
 
+/** An automatic check is due once the last successful one is this old. */
+const RECHECK_INTERVAL_MS = 24 * 60 * 60_000
+
+/** How often to look whether one is due. */
+const RECHECK_TICK_MS = 60 * 60_000
+
+/**
+ * Settings showing its Updates row asks for a check; one this recent is
+ * enough (GitHub allows an address 60 unauthenticated requests an hour).
+ */
+const SETTINGS_RECHECK_MIN_AGE_MS = 10 * 60_000
+
 /** How often, and how many times, to look for the helper's outcome after the launch marker. */
 const RESULT_POLL_MS = 250
 const RESULT_POLL_TRIES = 40
@@ -76,9 +96,20 @@ let installer: (Installer & { cleanup(): void }) | null = null
 let workDir = ''
 let current = ''
 let lastResult: UpdateSwapResult | null = null
-/** Whether the check in flight (or last finished) came from the menu. */
-let manualCheck = false
 let startupCheckScheduled = false
+/**
+ * When the feed last answered (`Date.now()`, wall clock: time asleep must
+ * count). Only a successful check sets it, so an app started offline looks
+ * again within the hour instead of a day later.
+ */
+let lastCheckedAt = 0
+/**
+ * Restart to Update is on its way through the save prompts. The staged
+ * update must not be replaced now: 'will-quit' would find nothing to swap in
+ * and the app would just quit. (`isAppQuitting()` turns true only once the
+ * prompts are answered, which is too late.)
+ */
+let restarting = false
 /** The last phase written to the log, to log each change once. */
 let loggedPhase = 'idle'
 
@@ -104,9 +135,11 @@ function listWorkDir(): string {
 /** Log a change of phase; download progress repeats one phase and is skipped. */
 function logPhase(s: ControllerStatus): void {
   const st = s.state
-  if (st.phase === loggedPhase) return
-  loggedPhase = st.phase
   const version = 'release' in st && st.release ? ` ${st.release.version}` : ''
+  // The version is part of it: a newer release replacing the one on offer
+  // keeps the phase.
+  if (st.phase + version === loggedPhase) return
+  loggedPhase = st.phase + version
   log(`${st.phase}${version}${st.phase === 'error' ? `: ${st.message}` : ''}`)
 }
 
@@ -139,17 +172,31 @@ function readRolledBack(): string | null {
 }
 
 /**
- * The status as the window should see it. A startup check stays silent
- * unless it finds something to offer: its errors (offline) and a version that
- * already failed to start are shown as idle.
+ * The status as the window sees it: the controller's, as it is. Automatic
+ * checks are quiet, so their errors and a version that already failed to
+ * start never reach the state, and nothing has to be hidden here.
  */
 function present(s: ControllerStatus): UpdateStatus {
-  let state = s.state
-  if (!manualCheck) {
-    if (state.phase === 'error' && !state.release) state = { phase: 'idle' }
-    if (state.phase === 'available' && state.release.version === readRolledBack()) state = { phase: 'idle' }
-  }
-  return { supported: true, ...s, state, lastResult, logPath: handoffPaths(workDir).log }
+  return { supported: true, ...s, lastResult, logPath: handoffPaths(workDir).log }
+}
+
+/** The one-day interval, or what `CUEMOL_UPDATE_RECHECK_SEC` makes of it. */
+function recheckIntervalMs(): number {
+  const sec = Number(process.env.CUEMOL_UPDATE_RECHECK_SEC)
+  return Number.isFinite(sec) && sec > 0 ? sec * 1000 : RECHECK_INTERVAL_MS
+}
+
+/**
+ * Run a quiet check unless the user turned automatic checks off or the
+ * feed answered less than `minAgeMs` ago.
+ *
+ * @param why - for the log
+ */
+function autoCheck(why: string, minAgeMs: number): void {
+  if (!controller || loadUi().updateCheck === false) return
+  if (Date.now() - lastCheckedAt < minAgeMs) return
+  log(`automatic check (${why})`)
+  void controller.check(false)
 }
 
 /** The status now, for the window's first read. */
@@ -229,6 +276,11 @@ export function initUpdater(): void {
       logPhase(s)
       push()
     },
+    onChecked: () => {
+      lastCheckedAt = Date.now()
+    },
+    ignoredForAuto: readRolledBack,
+    mayReplace: () => !restarting,
   })
   const can = installer.canInstall()
   log(`ready, can install: ${can.ok ? 'yes' : `no (${can.reason})`}`)
@@ -246,12 +298,11 @@ export function noteMainWindowRevealed(byFallback: boolean): void {
   }
   if (startupCheckScheduled) return
   startupCheckScheduled = true
-  if (loadUi().updateCheck === false) return
-  setTimeout(() => {
-    if (loadUi().updateCheck === false) return
-    manualCheck = false
-    void controller?.check(false)
-  }, STARTUP_CHECK_DELAY_MS)
+  // Both timers run whatever the setting is now: it is read when they fire,
+  // so turning automatic checks on later takes effect without a restart.
+  setTimeout(() => autoCheck('startup', 0), STARTUP_CHECK_DELAY_MS)
+  const interval = recheckIntervalMs()
+  setInterval(() => autoCheck('periodic', interval), Math.min(RECHECK_TICK_MS, interval)).unref()
 }
 
 /**
@@ -281,9 +332,13 @@ export function registerUpdaterHandlers(): void {
   handleInvoke(IPC.UPDATE_GET_STATUS, () => getUpdateStatus())
   handleInvoke(IPC.UPDATE_CHECK, async () => {
     if (!controller) return
-    manualCheck = true
     await controller.check(true)
+    // Also when nothing changed (a check with an update already downloaded
+    // is quiet): the menu's check brings a hidden notification back, and
+    // that needs a status to arrive.
+    push()
   })
+  handleInvoke(IPC.UPDATE_REFRESH, () => autoCheck('settings', SETTINGS_RECHECK_MIN_AGE_MS))
   handleInvoke(IPC.UPDATE_DOWNLOAD, () => {
     // Resolves at once; progress and the outcome arrive as status pushes.
     void controller?.download()
@@ -295,7 +350,8 @@ export function registerUpdaterHandlers(): void {
   handleInvoke(IPC.UPDATE_RESTART, async () => {
     if (controller?.status().state.phase !== 'readyToRestart') return
     // A cancelled save prompt keeps the app (and the staged update) as it was.
-    await quitApp(false)
+    restarting = true
+    if ((await quitApp(false)) !== 'quit') restarting = false
   })
   handleInvoke(IPC.UPDATE_OPEN_RELEASE, () => {
     const s = controller?.status().state
