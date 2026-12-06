@@ -43,7 +43,7 @@
 | [261111-chx-nucl-base-none-plan.md](261111-chx-nucl-base-none-plan.md) | ChX console の `nucleotides` を、inspector の nucl Base type の None (`basepair` + `base_size = 0`) に合わせる: `baseMode` で None を `atoms` と判定し、slab / ladder にするとき太さを既定値に戻す | **未実装** (None 自体は実装済み。`../architecture/tube-gpu-mesh.md`) |
 | [261108-chx-surface-per-chain-speed-plan.md](261108-chx-surface-per-chain-speed-plan.md) | ChX の `surface` が chain ごとに流す処理を軽くする (色は chain ごとに 1 色、作った直後の `showsel` の空書きをやめる) | **未実装** (plugin で完結) |
 | [261108-clip-planes-and-caps-plan.md](261108-clip-planes-and-caps-plan.md) | ChimeraX と同等の clipping plane (near / far / front / back、renderer ごとの切り替え) と、切った表面の断面の蓋。シェーダーの `discard`、蓋は [261206](261206-slab-surface-cap-plan.md) の stencil の方法、外部レンダラー (umbreon の front / back) | **未実装 / 着手の条件あり** (libcuemol2 の変更) |
-| [261206-slab-surface-cap-plan.md](261206-slab-surface-cap-plan.md) | slab の手前の面で切れた表面の蓋の残り: 開いた mesh の手当て (`isosurf` の箱の蓋・負の level・dust・鞍型セル、`dsurface` の `showsel`)、表面と同じ塗り方の蓋 (面の上の格子)、`molsurf`・透明・pick・GUI・ChX、umbreon の蓋 | **一部が未実装**。stencil で数える描き方と `isosurf` / `dsurface` の 1 色の蓋は実装済み (`../architecture/slab-surface-cap.md`)。[261108](261108-clip-planes-and-caps-plan.md) (向きの自由な clip 面) の蓋もこの方法で、こちらが先 |
+| [261206-slab-surface-cap-plan.md](261206-slab-surface-cap-plan.md) | slab の手前の面で切れた表面の蓋の残り: 開いた mesh の手当ての残り (`isosurf` の dust と数える用の箱の蓋、表示される箱の蓋と負の level)、表面と同じ塗り方の蓋 (面の上の格子)、`molsurf`・透明・pick・GUI・ChX、umbreon の蓋 | **一部が未実装**。stencil で数える描き方と `isosurf` / `dsurface` の 1 色の蓋は実装済み (`../architecture/slab-surface-cap.md`)。[261108](261108-clip-planes-and-caps-plan.md) (向きの自由な clip 面) の蓋もこの方法で、こちらが先 |
 
 ## 実装済み (旧ルールで残っているもの)
 

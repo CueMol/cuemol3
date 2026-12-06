@@ -4,7 +4,7 @@
 平らな面で塞いで、中身の詰まった立体の断面に見せる。蓋の形は、表面を stencil に描いて pixel ごとに数えて決める
 (mesh を切らない、切り口を三角形に分けない)。UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (`molsurf`、表面と同じ塗り方の蓋、開いた mesh の手当て、透明・pick、GUI、umbreon) は
+未実装の部分 (`molsurf`、表面と同じ塗り方の蓋、透明・pick、GUI、umbreon) は
 [plan](../plans/261206-slab-surface-cap-plan.md)。関連: [map-surface-dust](map-surface-dust.md)、
 [direct-surface-renderer](direct-surface-renderer.md)、[gtao-screen-space-ao](gtao-screen-space-ao.md)、
 [fastgi-ambient-occlusion](fastgi-ambient-occlusion.md)。
@@ -89,22 +89,50 @@ AO と key light の影に掛ける (`gtao_frag.glsl`)。蓋の点は立体の�
   `m_trigGpuPrim.draw()` の前に呼ぶ。数えるパスは culling を止めたままにするので、その後で renderer の `cullface` を
   設定し直す。
 
-## 蓋が付かない場合
+## 閉じた mesh を数える
 
-数える mesh が閉じていないと、穴を通る視線の pixel で偶奇が狂い、筋や染みになる。今は、閉じていると言えない
-場合は蓋を描かない (plan の「閉じた mesh を渡す手当て」が入るまで)。
+数える mesh が閉じていないと、穴を通る視線の pixel で偶奇が狂い、筋や染みになる。表示している mesh が開く
+場合は、数えるパスにだけ、閉じた mesh を別に渡す。数える用のデータは、蓋が有効になって初めて `display()` の
+中で作る (scene の `clip_cap` を後から on にしても、off の間に作った cache が使い回されないようにする)。蓋が
+off の間は作らないので、費用もメモリも変わらない。
+
+### `isosurf`: 数える用の箱の蓋
+
+範囲の境界に蓋が表示されない場合 (box 表示で `cap_mode = auto`、または `cap_mode = off`) は、箱の面で mesh が
+開く。蓋が有効なら、marching cubes で箱の蓋も作り (`m_bCountCaps`)、表示用の mesh cache とは別に持って
+(`m_countCapPos`、GPU では `m_countCapPrim`)、数えるパスでだけ描く。表示は今までどおり (箱の面は描かない)。
+切り口が箱の面まで達していれば、蓋は箱の断面の形になる。
+
+- **負の level**: 数える用の箱の蓋は、等値面が囲む側を塞ぐ: 正の level では値が level より大きい側、負の level
+  (差フーリエ図の負の peak) では小さい側 (`iSolidOut`)。逆の側を塞ぐと、周りの空洞を立体として数えて蓋が
+  反転する。
+- **表示される箱の蓋は、今までどおり level より大きい側**を塞ぐ (level の符号に依らない。`generateSurfObj` の
+  出力も変えていない)。そのため、箱の蓋を表示していて level が負のときは、数えると反転するので蓋を描かない。
+- **境界の鞍型の面** (面の 4 隅が内・外・内・外): 以前は蓋の三角形を出さず、小さな穴が残っていた。今は
+  `bdr_saddle_tris` で塞ぐ。面の切り方は 2 通りあり (内側の 2 隅を別々に切り落とす / 外側の 2 隅を切り落として
+  内側が六角形でつながる)、そのセルの marching cubes の三角形 (`triangleConnectionTable`) が面の上に持つ線分に
+  合わせて選ぶ。合わせないと閉じない。これは表示される蓋と `generateSurfObj` にも効く (穴が塞がる)。
+- marching cubes の中 (セルどうしの面) には穴は無い。白色ノイズの地図で、どの辺も偶数の三角形に属することを
+  確かめた。
+
+### `dsurface`: `showsel` で絞ったとき
+
+`showsel` が三角形を隠していると、表示用の GPU mesh (表示する頂点だけを詰めてある) は開いている。蓋が有効なら、
+表面全体を位置だけで持つ `m_countPrim` を作り、数えるパスではこちらを描く。蓋は**立体全体の断面**になり、表面を
+隠した所にも断面が出る。`showsel` の切り口は平面ではないので、絞った表面だけを塞ぐ蓋は作れない。
+
+3 つのアルゴリズムの mesh は、どれも描画の上で閉じている (1CRN と RNA 2 つで確かめた)。`meshms` は同じ位置に
+index の違う頂点が重なった継ぎ目があり、index で数えると開いて見えるが、位置で数えると閉じている。
+
+### 蓋を描かない場合
 
 | renderer | 蓋を描かない条件 | 理由 |
 |---|---|---|
 | 共通 | scene の `clip_cap` が off、`clip_cap_mode = off`、fill 以外の drawmode、透明 (alpha < 1) | 透明は veil のパスで描くので未対応 |
-| `isosurf` | 範囲の境界に蓋が無い (box 表示で `cap_mode = auto`、または `cap_mode = off`) | 箱の面で mesh が開く |
 | `isosurf` | `bndry_*` の zone が有効 | zone の切り口が開く |
-| `isosurf` | level が負 | 箱の蓋は level より大きい側を塞ぐ。負の level の等値面が囲むのは小さい側で、数えると蓋が反転する |
-| `dsurface` | `showsel` が三角形を隠している (`m_bGpuMeshWhole` が false) | 隠した三角形の分だけ mesh が開く |
+| `isosurf` | 箱の蓋を表示していて (full 表示、または `cap_mode = on`)、level が負 | 表示される箱の蓋が level より大きい側を塞ぐので、数えると反転する |
+| `isosurf` | 箱の蓋を表示しておらず、dust が有効 | 隠した破片の箱の蓋を、破片ごとに数えから外す処理が無い |
 | `molsurf` | 常に | 未対応 |
-
-既知の残り: `isosurf` の full 表示でも、境界の鞍型セル (`bdr_tris[5]` / `[10]`) は三角形を出さないので、そこに
-小さな穴が残る。穴を通る視線の pixel に筋が出うる (plan で直す)。
 
 ## 作り方の比較 (この方法を選んだ理由)
 
@@ -112,7 +140,7 @@ AO と key light の影に掛ける (`gtao_frag.glsl`)。蓋の点は立体の�
 |---|---|---|---|
 | 仕組み | 三角形と面の交わりを輪につなぎ、多角形を三角形に分ける | 表面を stencil にだけ描いて「near 面の点が立体の内側か」を pixel ごとに求め、内側の pixel を near 面の位置に塗る | 面の上の 2D 格子で場を sample し、等値線の内側を三角形で埋める (marching squares) |
 | 三角形の質への依存 | **大きい**。頂点の共有と多様体が要る。MC の細い三角形・重なった頂点で輪が壊れる | **無い**。数えるのは pixel を覆う面の枚数だけ。向き (巻き) にも依らない方法がある (上の「描き方」) | 無い (mesh を見ない) |
-| 閉じていない mesh | その輪だけ蓋が出ない | pixel の筋・染みとして現れる。閉じた mesh を渡す手当てが要る (下の「蓋が付かない場合」と plan) | 影響無し |
+| 閉じていない mesh | その輪だけ蓋が出ない | pixel の筋・染みとして現れる。閉じた mesh を渡す手当てが要る (下の「閉じた mesh を数える」) | 影響無し |
 | 速さ | 300 万頂点で数百 ms の見込み。**毎フレームは無理** (止まったときだけ作り直す) | mesh を 1 回余分に描くだけ (色無し・depth 無し)。毎フレームで問題無い | 面の格子 (数百 x 数百) の sample なので速い |
 | 対象 | 閉じた共有頂点の mesh だけ。`isosurf` は実質不可 | 3 つとも同じ仕組み | 場が残っている `isosurf` だけ。`dsurface` (`meshms`) と `molsurf` は不可 |
 | 色 | 頂点ごと (原子の色、地図の値) | 1 色。場所ごとの色は 3D texture が要る (plan) | 頂点ごと |
@@ -130,7 +158,7 @@ AO と key light の影に掛ける (`gtao_frag.glsl`)。蓋の点は立体の�
 
 **B では切り口の triangulation をしない**。蓋の形は stencil が pixel 単位で決め、塗るための三角形は、入力の表面に
 依らない自明なもの (1 色は画面全体の四角 1 枚、表面と同じ塗り方は規則的な格子) だけ。代わりに引き受ける制約:
-- 数える mesh が閉じている必要がある (下の「蓋が付かない場合」と plan)。
+- 数える mesh が閉じている必要がある (下の「閉じた mesh を数える」)。
 - **蓋は mesh として存在しない** (画面の上にだけある)。
   - ray trace の画像には、umbreon に同じ数え方を別に実装して出す (plan)。
   - **形を書き出す形式 (STL、MQO) には蓋が出ない**。蓋ごと形が要る用途 (3D プリントなど) は、この plan の対象外。
@@ -145,7 +173,12 @@ stencil も追加の描画も要らないが、蓋の depth が「奥の裏面�
 
 - C++ `src/tests/modules/xtal/test_mapsurf_clipcap.cpp`: 数えるパスの投影が near 面を動かさず、far 面で切らない
   こと (正射影と透視の両方)。scene の `clip_cap` と renderer の `clip_cap_mode` / `clip_cap_color` が既定のままで、
-  書いた値が読み戻せること。
+  書いた値が読み戻せること。白色ノイズの地図 (境界の鞍型の面を含む) で、数える mesh のどの辺も偶数の
+  三角形に属すること (表示される箱の蓋、数える用の箱の蓋、負の level)。負の level で、数える用の箱の蓋が
+  等値面の囲む側に付くこと (`MapSurfRenderer::countMeshEdges` で数える)。
+- C++ `test_dsurf_detail_calib.cpp` の `DISABLED_ClosedMeshPerAlgorithm` (必要なときに走らせる診断): `dsurface` の
+  3 つのアルゴリズムの mesh の、辺ごとの面の数 (index と位置の両方)。
 - tritium `gfxManagerDrawState.test.ts`: `setClipCapPass` が、数えるパスで stencil を clear して色と depth を止め、
   塗るパスで bit を test し、0 で通常に戻すこと。`gfxManagerContract.test.ts`: peer の method 名。
-- 見た目は目視で確かめた (`isosurf` の full 表示、`dsurface` の `meshms` / `distfield` / `edtsurf`、Fast GI あり)。
+- 見た目は目視で確かめた (`isosurf` の full 表示と box 表示、`dsurface` の `meshms` / `distfield` / `edtsurf` と
+  `showsel` で絞った場合、Fast GI あり、240³ の入り組んだ等値面)。

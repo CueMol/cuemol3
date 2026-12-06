@@ -63,8 +63,8 @@ static const int bdr_verts[6][8] =
 
 /// Border triangles table
 /// +4 means edge ptr that crosses the iso-surface
-/// (rows 5 and 10 -- the ambiguous saddle cases -- are unimplemented and
-/// intentionally emit no cap triangles)
+/// (rows 5 and 10 -- the ambiguous saddle cases -- are empty here: which
+/// way the face is cut depends on the whole cell, see bdr_saddle_tris)
 static const int bdr_tris[16][3*3] =
 {
   // 0 (0000 = 2-tri)
@@ -114,6 +114,26 @@ static const int bdr_tris[16][3*3] =
 
   // 15 (0-tri)
   {-1, -1, -1,  -1, -1, -1,  -1, -1, -1},
+};
+
+/// Border triangles of the saddle faces (face flag 5: corners 0 and 2
+/// outside; 10: corners 1 and 3 outside), indexed [flag==10][connected].
+/// Not connected: the two inside corners are cut off separately (two
+/// triangles). Connected: the two outside corners are cut off and the inside
+/// is a hexagon through the face center (four triangles). The marching-cubes
+/// triangles of the cell decide which (MapSurfRenderer::marchCubeCell).
+static const int bdr_saddle_tris[2][2][4*3] =
+{
+  // 5 (0101): inside corners 1 and 3
+  {
+    {1, 1+4, 0+4,  3, 3+4, 2+4,  -1, -1, -1,  -1, -1, -1},
+    {0+4, 1, 1+4,  0+4, 1+4, 2+4,  0+4, 2+4, 3,  0+4, 3, 3+4},
+  },
+  // 10 (1010): inside corners 0 and 2
+  {
+    {0, 0+4, 3+4,  2, 2+4, 1+4,  -1, -1, -1,  -1, -1, -1},
+    {0, 0+4, 1+4,  0, 1+4, 2,  0, 2, 2+4,  0, 2+4, 3+4},
+  },
 };
 
 #endif  // XTAL_MAP_SURF_RENDERER_CONSTS_HPP_INCLUDED

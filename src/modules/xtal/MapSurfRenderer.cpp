@@ -66,6 +66,7 @@ MapSurfRenderer::MapSurfRenderer()
   m_bColorDirty = false;
 
   m_nClipCapMode = gfx::ClipCapPrim::MODE_SOLID;
+  m_bCountCaps = false;
   m_dDustSize = 0.0;
   m_nDustMetric = DUST_SIZE;
   m_nDustVerts = 0;
@@ -697,8 +698,23 @@ void MapSurfRenderer::runMarchingCubes(bool bGenSurf,
   //              qlib::parallel_max_concurrency(), nslabs, (int) nrec);
 }
 
+bool MapSurfRenderer::wantCountCaps() const
+{
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || isTransp())
+    return false;
+  qsys::ScenePtr pScene = getScene();
+  if (pScene.isnull() || !pScene->isClipCap())
+    return false;
+  // Not with dust: the caps of the hidden pieces would have to be left out
+  // of the count, piece by piece. Not with a molecule boundary: its cut
+  // stays open anyway.
+  return !isCapEnabled(false) && !isDustActive() && !isUseMolBndry();
+}
+
 void MapSurfRenderer::buildMeshCache()
 {
+  m_bCountCaps = wantCountCaps();
+
   std::vector<MCVertBuf> slabs;
   runMarchingCubes(false, slabs);
 
@@ -718,6 +734,7 @@ void MapSurfRenderer::buildMeshCache()
     return cv;
   };
 
+  m_countCapPos.clear();
   m_meshCache.clear();
   m_dustComps.clear();
   m_bDustCompValid = false;
@@ -758,10 +775,19 @@ void MapSurfRenderer::buildMeshCache()
     applyDustCut();
   }
   else {
+    // The border caps made only for the slab cap's parity count
+    // (m_bCountCaps, while cap_mode does not display them) are kept apart.
+    const bool bCountOnly = m_bCountCaps && !isCapEnabled(false);
     m_meshCache.reserve(nrec);
     for (size_t si=0; si<slabs.size(); ++si) {
       const MCVertBuf &buf = slabs[si];
       for (MCVertBuf::const_iterator it = buf.begin(); it != buf.end(); ++it) {
+        if (bCountOnly && it->cap) {
+          m_countCapPos.push_back((float) it->pos.x());
+          m_countCapPos.push_back((float) it->pos.y());
+          m_countCapPos.push_back((float) it->pos.z());
+          continue;
+        }
         m_meshCache.push_back(toCached(*it));
         m_meshBox.merge(it->pos);
       }
@@ -979,6 +1005,7 @@ void MapSurfRenderer::invalidateMeshCache()
 
 void MapSurfRenderer::invalidateGpuMesh()
 {
+  m_countCapPrim.invalidate();
   m_trigGpuPrim.invalidate();
 }
 
@@ -1050,13 +1077,26 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
   Vector4D norms[8];
   bool edgeBinFlags[12];
 
-  // Find which vertices are inside (0) of the surface and which are outside (1)
+  // Find which vertices are above the level (0) and which are not (1)
   iFlagIndex = gfx::mc::cornerFlags(values, m_dLevel);
 
-  // If the cube is entirely inside or outside of the surface, then there will be no intersections
+  // Border caps close the surface at the range boundary. The policy is
+  // the cap_mode property; CAP_AUTO keeps the historical coupling to the
+  // region mode and the gen-surf path. m_bCountCaps: the caps are also made
+  // for the slab cap's parity count when they are not displayed
+  // (buildMeshCache() keeps them apart).
+  const bool bCapShown = isCapEnabled(bGenSurf);
+  const bool bCap = bCapShown || m_bCountCaps;
 
-  if(iFlagIndex == 255) {
-    // outside of the iso-surface
+  // The corners outside of what the caps fill. The displayed caps fill the
+  // side above the level, whatever its sign (the historical behavior). The
+  // caps made for the count alone fill the solid the surface encloses: the
+  // side below a negative level (the negative peaks of a difference map).
+  const int iSolidOut = (!bCapShown && m_dLevel<0) ? (~iFlagIndex & 255) : iFlagIndex;
+
+  // If the cube is entirely on one side of the surface, there are no
+  // intersections; it only has border caps when it is on the filled side.
+  if(iFlagIndex == 255 && !(bCap && iSolidOut == 0)) {
     return;
   }
 
@@ -1075,12 +1115,7 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
   if (m_nActSec<=fz+m_nStep)
     border_flag |= 1<<5;
 
-  // Border caps close the surface at the range boundary. The policy is
-  // the cap_mode property; CAP_AUTO keeps the historical coupling to the
-  // region mode and the gen-surf path.
-  const bool bCap = isCapEnabled(bGenSurf);
-
-  if(iFlagIndex == 0 && bCap) {
+  if(iSolidOut == 0 && bCap) {
     // Fill the border of the extent
     // inside of the iso-surface
     int nx, ny, nz, dx, dy, dz, dx2, dy2, dz2;
@@ -1111,7 +1146,7 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
           dz2 =  border_plane[k][(3+2-i/2)%3] * m_nStep;
           const int gx = fx+dx+dx2, gy = fy+dy+dy2, gz = fz+dz+dz2;
           out.push_back(MCVert{Vector4D(gx, gy, gz), Vector4D(nx, ny, nz),
-                               dust::packKey(gx, gy, gz, dust::KEY_NODE)});
+                               dust::packKey(gx, gy, gz, dust::KEY_NODE), true});
         }
       }
     }
@@ -1262,12 +1297,40 @@ void MapSurfRenderer::marchCubeCell(int fx, int fy, int fz,
         Vector4D norm(border_normal[iBorder][0], border_normal[iBorder][1], border_normal[iBorder][2]);
         
         const int *iverts = bdr_verts[iBorder]; //{0, 4, 7, 3};
-        int ivf4 = getVertFlag4(iFlagIndex, iverts);
+        int ivf4 = getVertFlag4(iSolidOut, iverts);
 
-        for (int j=0; j<3*3; ++j) {
-          int iv = bdr_tris[ivf4][j];
+        const int *tris = bdr_tris[ivf4];
+        int ntris = 3;
+        if (ivf4==5 || ivf4==10) {
+          // Saddle face: all four edges are crossed, and the surface cuts
+          // the face along two segments, either (edge 0 - edge 1, edge 2 -
+          // edge 3) or (edge 3 - edge 0, edge 1 - edge 2). The cap has to
+          // end on the segments the triangles of this cell actually have,
+          // or the mesh is left open here.
+          const int e0 = iverts[4] - 8, e1 = iverts[5] - 8;
+          bool bSeg01 = false;
+          for (int it=0; it<5 && !bSeg01; ++it) {
+            const int *t = &mct::triangleConnectionTable[iFlagIndex][3*it];
+            if (t[0]<0) break;
+            for (int c=0; c<3; ++c) {
+              const int a = t[c], b = t[(c+1)%3];
+              if ((a==e0 && b==e1) || (a==e1 && b==e0)) {
+                bSeg01 = true;
+                break;
+              }
+            }
+          }
+          // flag 5: the segment 0-1 cuts off the inside corner 1 (not
+          // connected); flag 10: it cuts off the outside corner 1 (connected)
+          const bool bConn = (ivf4==5) ? !bSeg01 : bSeg01;
+          tris = bdr_saddle_tris[ivf4==10 ? 1 : 0][bConn ? 1 : 0];
+          ntris = 4;
+        }
+
+        for (int j=0; j<ntris*3; ++j) {
+          int iv = tris[j];
           if (iv<0) break;
-          out.push_back(MCVert{v[iverts[iv]], norm, vkey[iverts[iv]]});
+          out.push_back(MCVert{v[iverts[iv]], norm, vkey[iverts[iv]], true});
         }
       }
     }
@@ -1304,6 +1367,11 @@ void MapSurfRenderer::display(DisplayContext *pdc)
   if (pMap==NULL)
     return;
   m_pCMap = pMap;
+
+  // The slab cap was switched on after the mesh was built: the border caps
+  // its count needs are not there yet, so build the mesh again with them.
+  if (m_bMeshCacheValid && !m_bCountCaps && wantCountCaps())
+    m_bMeshCacheValid = false;
 
   const bool bNeedBuild =
       !m_bMeshCacheValid || !m_trigGpuPrim.isValid() || m_bColorDirty ||
@@ -1377,17 +1445,18 @@ bool MapSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
     return false;
 
   // The parity count needs a closed mesh around the displayed solid:
-  // - the region boundary has to be capped (not in the box region mode with
-  //   cap_mode auto, nor with cap_mode off),
   // - a molecule boundary (zone) cut stays open,
-  // - at a negative level the border caps close the wrong side (they fill
-  //   the values above the level, the surface encloses those below).
-  if (!isCapEnabled(false) || isUseMolBndry())
+  // - the region boundary has to be capped: by the displayed border caps,
+  //   or by those made for the count alone (m_bCountCaps; not with dust,
+  //   see wantCountCaps()),
+  // - the displayed border caps fill the side above the level; at a
+  //   negative level that is not the solid the surface encloses, and the
+  //   count would come out inverted.
+  if (isUseMolBndry())
     return false;
-  if (m_pCMap==NULL || resolveLevel(m_pCMap)<0.0)
-    return false;
-
-  return true;
+  if (isCapEnabled(false))
+    return m_pCMap!=NULL && resolveLevel(m_pCMap)>=0.0;
+  return m_bCountCaps;
 }
 
 void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
@@ -1397,6 +1466,8 @@ void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
   setupXformMat(pdc);
   m_trigGpuPrim.setEdgeLineType(DisplayContext::ELT_NONE);
   m_trigGpuPrim.draw(pdc);
+  if (m_countCapPrim.isValid())
+    m_countCapPrim.draw(pdc);
   pdc->popMatrix();
   m_clipCap.endCount(pdc);
 
@@ -1406,6 +1477,54 @@ void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
 
   // the count pass leaves face culling off
   pdc->setCullFace(m_bCullFace);
+}
+
+size_t MapSurfRenderer::countMeshEdges(size_t &nOdd, size_t &nMulti, bool bCountCaps)
+{
+  nOdd = nMulti = 0;
+  size_t ntris = 0;
+  m_pCMap = getScalarObj();
+  if (m_pCMap==NULL)
+    return 0;
+  setupMolBndry();
+  makerange();
+  setupColorEnv();
+
+  const bool bSaved = m_bCountCaps;
+  m_bCountCaps = bCountCaps;
+  std::vector<MCVertBuf> slabs;
+  runMarchingCubes(false, slabs);
+  m_bCountCaps = bSaved;
+  cleanupColorEnv();
+  m_pCMap = NULL;
+
+  typedef std::pair<qlib::quint64, qlib::quint64> Edge;
+  std::vector<Edge> edges;
+  for (const MCVertBuf &buf : slabs) {
+    const size_t n = buf.size() - buf.size()%3;
+    ntris += n/3;
+    for (size_t i=0; i<n; i+=3) {
+      for (int k=0; k<3; ++k) {
+        const qlib::quint64 a = buf[i+k].key;
+        const qlib::quint64 b = buf[i+(k+1)%3].key;
+        if (a!=b)
+          edges.push_back(a<b ? Edge(a, b) : Edge(b, a));
+      }
+    }
+  }
+  std::sort(edges.begin(), edges.end());
+  for (size_t i=0; i<edges.size(); ) {
+    size_t j = i;
+    while (j<edges.size() && edges[j]==edges[i])
+      ++j;
+    const size_t cnt = j - i;
+    if (cnt%2==1)
+      ++nOdd;
+    else if (cnt>2)
+      ++nMulti;
+    i = j;
+  }
+  return ntris;
 }
 
 void MapSurfRenderer::setClipCapMode(int n)
@@ -1499,6 +1618,23 @@ void MapSurfRenderer::buildGpuMesh(DisplayContext *pdc)
   for (int i=0; i<nfaces; ++i)
     m_trigGpuPrim.setFace(i, i*3, i*3+1, i*3+2);
   m_trigGpuPrim.setUpdated(true);
+
+  // the border caps of the slab cap's count (drawn into the stencil only)
+  const int ncv = (int) (m_countCapPos.size()/3);
+  if (ncv>0 && m_countCapPrim.init(pdc)) {
+    m_countCapPrim.setPolygonMode(DisplayContext::POLY_FILL);
+    m_countCapPrim.alloc(pdc, ncv, ncv/3);
+    for (int i=0; i<ncv; ++i) {
+      m_countCapPrim.setVertex(i, Vector4D(m_countCapPos[i*3], m_countCapPos[i*3+1],
+                                           m_countCapPos[i*3+2]));
+      m_countCapPrim.setNormal(i, Vector4D(0.0, 0.0, 1.0));
+      m_countCapPrim.setColor(i, 0xFFFFFFFF);
+    }
+    for (int i=0; i<ncv/3; ++i)
+      m_countCapPrim.setFace(i, i*3, i*3+1, i*3+2);
+    m_countCapPrim.setEdgeLineType(DisplayContext::ELT_NONE);
+    m_countCapPrim.setUpdated(true);
+  }
 
   // benchmark timing (uncomment when profiling):
   // LOG_DPRINTLN("MapSurfRend> gpu fill %.2f ms (%d verts)", fill_ms, nverts);

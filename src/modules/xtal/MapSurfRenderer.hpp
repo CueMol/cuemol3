@@ -434,6 +434,22 @@ namespace xtal {
 
     gfx::ClipCapPrim m_clipCap;
 
+    /// The marching cubes also make the border caps where cap_mode does not
+    /// display them, for the parity count alone (set by buildMeshCache()
+    /// from wantCountCaps(), read by marchCubeCell())
+    bool m_bCountCaps;
+
+    /// Positions (3 floats per vertex, cell-grid coordinates) of the border
+    /// cap triangles made for the count alone
+    std::vector<float> m_countCapPos;
+
+    /// m_countCapPos on the GPU (drawn in the count pass only)
+    gfx::TrigGpuPrim m_countCapPrim;
+
+    /// The slab cap is on and the displayed mesh is open at the range
+    /// boundary: the count needs border caps of its own
+    bool wantCountCaps() const;
+
     /// The cap is drawn in this draw: the scene switch and the mode are on,
     /// and the displayed mesh is one the parity count works on
     bool isClipCapDraw(DisplayContext *pdc) const;
@@ -442,6 +458,16 @@ namespace xtal {
     void drawClipCap(DisplayContext *pdc);
 
   public:
+    /// Diagnostic (tests): count the edges of the display mesh (the
+    /// marching-cubes output of the current range, with the border caps of
+    /// cap_mode) by the number of triangles sharing them. nOdd: edges of an
+    /// odd number of triangles (a hole: the slab cap parity breaks there);
+    /// nMulti: edges of an even number above two. Vertices are identified
+    /// by their lattice keys. bCountCaps adds the border caps the slab cap
+    /// counts with where cap_mode does not display them. Returns the number
+    /// of triangles.
+    size_t countMeshEdges(size_t &nOdd, size_t &nMulti, bool bCountCaps = false);
+
     int getClipCapMode() const { return m_nClipCapMode; }
     void setClipCapMode(int n);
     gfx::ColorPtr getClipCapColor() const { return m_pClipCapColor; }

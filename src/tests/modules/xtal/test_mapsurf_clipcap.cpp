@@ -6,6 +6,9 @@
 
 #include "../surface/atom_color_test_util.hpp"
 
+#include <cmath>
+#include <random>
+
 #include <gfx/ClipCapPrim.hpp>
 #include <gfx/DisplayContext.hpp>
 #include <qlib/LDOM2Tree.hpp>
@@ -100,4 +103,90 @@ TEST_F(ClipCapPropTest, DefaultsAreNotStoredAndValuesRoundTrip)
     xtal::MapSurfRenderer *pReread = addRend("b");
     pReread->readFrom2(&node);
     EXPECT_EQ(pReread->getClipCapMode(), ClipCapPrim::MODE_OFF);
+}
+
+namespace {
+
+/// Full-region isosurf renderer of an n^3 map (1 A grid)
+xtal::MapSurfRenderer *addMapRend(qsys::ScenePtr pScene, const char *name,
+                                  const std::vector<float> &data, int n)
+{
+    xtal::DensityMap *pMap = MB_NEW xtal::DensityMap();
+    pMap->setMapFloatArray(data.data(), n, n, n, 0, 1, 2);
+    pMap->setMapParams(0, 0, 0, n, n, n);
+    pMap->setXtalParams(n, n, n, 90.0, 90.0, 90.0);
+    qsys::ObjectPtr pObj(pMap);
+    pObj->setName(name);
+    pScene->addObject(pObj);
+
+    xtal::MapSurfRenderer *pMSR = MB_NEW xtal::MapSurfRenderer();
+    qsys::RendererPtr pRend(pMSR);
+    pMSR->resetAllProps();
+    pObj->attachRenderer(pRend);
+    pMSR->setUsePBC(false);
+    pMSR->setRegionMode(xtal::MapRenderer::REGION_FULL);
+    pMSR->setLod(1);
+    pMSR->setUseAbsLev(true);
+    return pMSR;
+}
+
+}  // namespace
+
+// The slab cap counts the mesh by parity, so every edge has to belong to an
+// even number of triangles. White noise crossing the box faces has every
+// marching-cubes configuration, the saddle faces on the border included
+// (which used to get no cap triangles and left holes). Closed with the
+// displayed border caps, and, where cap_mode shows none, with the caps made
+// for the count alone, at a positive and at a negative level.
+TEST_F(ClipCapPropTest, CountedMeshIsClosed)
+{
+    const int n = 32;
+    std::mt19937 rng(7);
+    std::normal_distribution<float> gauss(0.0f, 1.0f);
+    std::vector<float> noise(n * n * n);
+    for (float &v : noise) v = gauss(rng);
+    xtal::MapSurfRenderer *pMSR = addMapRend(m_pScene, "noise", noise, n);
+
+    size_t nOdd = 0, nMulti = 0;
+    pMSR->setLevel(0.3);
+    ASSERT_GT(pMSR->countMeshEdges(nOdd, nMulti), 0u);
+    EXPECT_EQ(nOdd, 0u) << "displayed border caps";
+
+    pMSR->setCapMode(xtal::MapSurfRenderer::CAP_OFF);
+    pMSR->countMeshEdges(nOdd, nMulti);
+    EXPECT_GT(nOdd, 0u) << "open without caps (the test would prove nothing otherwise)";
+    pMSR->countMeshEdges(nOdd, nMulti, true);
+    EXPECT_EQ(nOdd, 0u) << "count caps";
+
+    pMSR->setLevel(-0.3);
+    pMSR->countMeshEdges(nOdd, nMulti, true);
+    EXPECT_EQ(nOdd, 0u) << "count caps, negative level";
+}
+
+// At a negative level the surface encloses the values below it, so the caps
+// made for the count have to fill that side: for one negative blob on a box
+// face, the section of the blob, not the rest of the six faces (which would
+// invert the slab cap).
+TEST_F(ClipCapPropTest, CountCapsFillTheSolidAtANegativeLevel)
+{
+    const int n = 32;
+    std::vector<float> data(n * n * n, 0.0f);
+    for (int k = 0; k < n; ++k)
+        for (int j = 0; j < n; ++j)
+            for (int i = 0; i < n; ++i) {
+                const double d2 = i * i + (j - 16.0) * (j - 16.0) + (k - 16.0) * (k - 16.0);
+                data[i + (j + k * n) * n] = float(-std::exp(-d2 / (2.0 * 16.0)));
+            }
+    xtal::MapSurfRenderer *pMSR = addMapRend(m_pScene, "negblob", data, n);
+    pMSR->setCapMode(xtal::MapSurfRenderer::CAP_OFF);
+    pMSR->setLevel(-0.5);
+
+    size_t nOdd = 0, nMulti = 0;
+    const size_t nSurf = pMSR->countMeshEdges(nOdd, nMulti);
+    const size_t nAll = pMSR->countMeshEdges(nOdd, nMulti, true);
+    EXPECT_EQ(nOdd, 0u);
+    // the blob's section is a disc of radius ~4.7 cells (~70 cells); one
+    // whole face alone would be 31 * 31 * 2 triangles
+    EXPECT_GT(nAll, nSurf);
+    EXPECT_LT(nAll - nSurf, 400u);
 }

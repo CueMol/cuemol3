@@ -178,6 +178,17 @@ namespace surface {
     /// so it is the closed mesh the parity count needs
     bool m_bGpuMeshWhole;
 
+    /// The whole surface (every face, positions only) for the count pass
+    /// while showsel hides faces of the displayed GPU mesh. Built when the
+    /// cap is first drawn in that state.
+    gfx::TrigGpuPrim m_countPrim;
+
+    /// The slab cap is on for this renderer (scene switch, mode, opaque)
+    bool isClipCapOn() const;
+
+    /// Fill m_countPrim from m_verts / m_faces
+    void buildCountMesh(DisplayContext *pdc);
+
     /// The cap is drawn in this draw
     bool isClipCapDraw(DisplayContext *pdc) const;
 
