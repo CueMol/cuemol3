@@ -30,6 +30,7 @@ CylinderIdxGpuPrim.cpp
 LineIdxGpuPrim.cpp
 LineValIdxGpuPrim.cpp
 TrigGpuPrim.cpp
+ClipCapPrim.cpp
 LineGpuPrim.cpp
 PixGpuPrim.cpp
 PostProcGpuPrim.cpp
@@ -61,6 +62,7 @@ SphereIdxGpuPrim.hpp
 CylinderGpuPrim.hpp
 CylinderIdxGpuPrim.hpp
 TrigGpuPrim.hpp
+ClipCapPrim.hpp
 LineGpuPrim.hpp
 LineIdxGpuPrim.hpp
 LineValIdxGpuPrim.hpp

@@ -163,6 +163,7 @@ Scene::Scene()
   m_bUseColProof = false;
 
   m_bAOEnabled = false;
+  m_bClipCap = false;
   m_fAORadius = 10.0;
   m_fAOIntensity = 2.2;
   m_nAOSlices = 8;

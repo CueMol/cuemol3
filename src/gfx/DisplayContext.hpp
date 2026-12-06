@@ -85,6 +85,7 @@ private:
     float m_fLightSpecular = 0.16f;
     bool m_bLightNoClamp = false;
     bool m_bOccluderPass = false;
+    bool m_bEdgeSection = false;
     float m_lightDir[3] = {1.0f, 1.0f, 1.5f};
     float m_fLightShininess = 32.0f;
     // metalness, toon, Fresnel rim, toonPov (setLightMaterialExtra)
@@ -322,6 +323,11 @@ public:
     void setOccluderPass(bool b) { m_bOccluderPass = b; }
     bool isOccluderPass() const { return m_bOccluderPass; }
 
+    /// True between startEdgeSection() and endEdgeSection(): the extra
+    /// display() call Scene makes for the edge lines of a renderer, before
+    /// the one that draws the renderer itself.
+    bool isEdgeSection() const { return m_bEdgeSection; }
+
     // Screen-space ambient occlusion (GTAO)
     virtual void enableAO(bool b);
     bool isAOEnabled() const
@@ -442,6 +448,25 @@ public:
     /// coverage 1 - T) weighs the colour and adds to the coverage of the
     /// background. false restores the default over-blend.
     virtual void setBlendModeVeil(bool) {}
+
+    /// Passes of the slab cap of a surface (ClipCapPrim)
+    enum {
+      /// normal drawing
+      CAP_NONE = 0,
+      /// clear the stencil, then draw into it only (no colour, no depth,
+      /// no depth test, no culling), inverting one bit per fragment
+      CAP_COUNT = 1,
+      /// normal colour / depth drawing, where the stencil bit is set
+      CAP_PAINT = 2,
+    };
+    /// Set the GL state of a slab cap pass (CAP_*). Leaves face culling off
+    /// after CAP_COUNT.
+    virtual void setClipCapPass(int) {}
+    /// This context implements setClipCapPass() (it draws into targets with
+    /// a stencil buffer). Without it the cap passes must not run: the count
+    /// pass would draw the surface in colour and the paint pass would cover
+    /// the screen.
+    virtual bool hasClipCapPass() const { return false; }
 
     ////////////////
     // Geometry construction

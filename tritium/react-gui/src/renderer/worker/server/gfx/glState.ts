@@ -77,6 +77,42 @@ export function setBlendModeAdd(gl: GL, add: boolean): void {
 }
 
 /**
+ * GL state of the slab cap passes of a surface (gfx::ClipCapPrim; the modes
+ * are DisplayContext::CAP_*).
+ * 1 = count: clear the stencil, write neither colour nor depth, no depth
+ *     test / culling, invert the stencil bit under every fragment. The
+ *     stencil is cleared here, per renderer, so no bit of an earlier cap
+ *     (left where its paint pass failed the depth test) is carried over.
+ * 2 = paint: normal colour / depth, pass only where the stencil bit is set.
+ * 0 = back to normal drawing (face culling stays off; the caller sets it).
+ */
+export function setClipCapPass(gl: GL, mode: number): void {
+    if (mode === 1) {
+        gl.enable(gl.STENCIL_TEST);
+        gl.stencilMask(0xff);
+        gl.clearStencil(0);
+        gl.clear(gl.STENCIL_BUFFER_BIT);
+        gl.colorMask(false, false, false, false);
+        gl.depthMask(false);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+        gl.stencilFunc(gl.ALWAYS, 0, 0xff);
+        gl.stencilOp(gl.KEEP, gl.INVERT, gl.INVERT);
+    } else if (mode === 2) {
+        gl.colorMask(true, true, true, true);
+        gl.depthMask(true);
+        gl.enable(gl.DEPTH_TEST);
+        gl.stencilFunc(gl.NOTEQUAL, 0, 0x01);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    } else {
+        gl.colorMask(true, true, true, true);
+        gl.depthMask(true);
+        gl.enable(gl.DEPTH_TEST);
+        gl.disable(gl.STENCIL_TEST);
+    }
+}
+
+/**
  * Select the veil composite blend (true): colour SRC_ALPHA /
  * ONE_MINUS_SRC_ALPHA, alpha ONE / ONE_MINUS_SRC_ALPHA, so the source alpha
  * (the veil coverage 1 - T) weighs the colour and adds to the background's

@@ -9,6 +9,7 @@
 #include "DirectSurfRendererBase.hpp"
 
 #include <gfx/TrigGpuPrim.hpp>
+#include <gfx/ClipCapPrim.hpp>
 
 #include <vector>
 
@@ -162,6 +163,32 @@ namespace surface {
     bool m_bUseShader;
     /// True when only colours changed: refresh GPU colours in place, keep geom.
     bool m_bColorDirty;
+
+    ////////////////////////////////
+    // Cap at the slab front plane (gfx::ClipCapPrim)
+
+    /// clip_cap_mode property (gfx::ClipCapPrim::MODE_*)
+    int m_nClipCapMode;
+    /// clip_cap_color property
+    gfx::ColorPtr m_pClipCapColor;
+
+    gfx::ClipCapPrim m_clipCap;
+
+    /// The GPU mesh holds every face of the surface (showsel hides none),
+    /// so it is the closed mesh the parity count needs
+    bool m_bGpuMeshWhole;
+
+    /// The cap is drawn in this draw
+    bool isClipCapDraw(DisplayContext *pdc) const;
+
+    /// Count the mesh and paint the cap (before the surface is drawn)
+    void drawClipCap(DisplayContext *pdc);
+
+  public:
+    int getClipCapMode() const { return m_nClipCapMode; }
+    void setClipCapMode(int n);
+    gfx::ColorPtr getClipCapColor() const { return m_pClipCapColor; }
+    void setClipCapColor(const gfx::ColorPtr &pcol);
 
   };
 

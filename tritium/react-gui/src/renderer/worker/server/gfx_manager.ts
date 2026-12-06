@@ -367,6 +367,12 @@ export class GfxManager {
         glState.setBlendModeVeil(this._context, veil);
     }
 
+    /// API: set the GL state of a slab cap pass (DisplayContext::CAP_*: 0 normal,
+    /// 1 count into the stencil, 2 paint where the stencil bit is set).
+    setClipCapPass(mode: number): void {
+        glState.setClipCapPass(this._context, mode);
+    }
+
     //////////
     // Buffer
 

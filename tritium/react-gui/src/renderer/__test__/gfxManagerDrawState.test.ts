@@ -129,3 +129,60 @@ describe('GfxManager draw-state methods', () => {
         expect(gl.blendFunc).toHaveBeenCalledWith(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA)
     })
 })
+
+/**
+ * The slab cap of a surface (gfx::ClipCapPrim) counts the surface in the
+ * stencil buffer. The count pass must start from a cleared stencil (a bit
+ * left by an earlier cap would flip the parity), write neither colour nor
+ * depth and ignore the depth test; the paint pass must draw only where the
+ * bit is set; mode 0 must hand back normal drawing.
+ */
+describe('GfxManager.setClipCapPass', () => {
+    const C = {
+        STENCIL_TEST: 0xb90,
+        DEPTH_TEST: 0xb71,
+        CULL_FACE: 0xb44,
+        STENCIL_BUFFER_BIT: 0x400,
+        ALWAYS: 0x207,
+        NOTEQUAL: 0x205,
+        KEEP: 0x1e00,
+        INVERT: 0x150a,
+    }
+    const makeCapGl = () => ({
+        ...C,
+        enable: vi.fn(),
+        disable: vi.fn(),
+        stencilMask: vi.fn(),
+        clearStencil: vi.fn(),
+        clear: vi.fn(),
+        colorMask: vi.fn(),
+        depthMask: vi.fn(),
+        stencilFunc: vi.fn(),
+        stencilOp: vi.fn(),
+    })
+
+    it('count clears and inverts the stencil only; paint tests it; 0 restores', () => {
+        const gl = makeCapGl()
+        const gfx = new GfxManager({ getService: vi.fn(() => ({})) })
+        ;(gfx as unknown as { _context: unknown })._context = gl
+
+        gfx.setClipCapPass(1)
+        expect(gl.enable).toHaveBeenCalledWith(C.STENCIL_TEST)
+        expect(gl.clear).toHaveBeenCalledWith(C.STENCIL_BUFFER_BIT)
+        expect(gl.colorMask).toHaveBeenLastCalledWith(false, false, false, false)
+        expect(gl.depthMask).toHaveBeenLastCalledWith(false)
+        expect(gl.disable).toHaveBeenCalledWith(C.DEPTH_TEST)
+        expect(gl.disable).toHaveBeenCalledWith(C.CULL_FACE)
+        expect(gl.stencilOp).toHaveBeenLastCalledWith(C.KEEP, C.INVERT, C.INVERT)
+
+        gfx.setClipCapPass(2)
+        expect(gl.colorMask).toHaveBeenLastCalledWith(true, true, true, true)
+        expect(gl.depthMask).toHaveBeenLastCalledWith(true)
+        expect(gl.enable).toHaveBeenLastCalledWith(C.DEPTH_TEST)
+        expect(gl.stencilFunc).toHaveBeenLastCalledWith(C.NOTEQUAL, 0, 0x01)
+        expect(gl.stencilOp).toHaveBeenLastCalledWith(C.KEEP, C.KEEP, C.KEEP)
+
+        gfx.setClipCapPass(0)
+        expect(gl.disable).toHaveBeenLastCalledWith(C.STENCIL_TEST)
+    })
+})

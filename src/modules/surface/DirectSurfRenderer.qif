@@ -27,6 +27,20 @@ runtime_class DirectSurfRenderer extends DirectSurfRendererBase
   property enum surfalgor => redirect(getSurfAlgor, setSurfAlgor);
   default surfalgor = "meshms";
 
+  /// How the cap at the slab front plane is painted while the scene's
+  /// clip_cap is on: solid (one colour) or off (no cap on this renderer)
+  enumdef clip_cap_mode {
+    solid = gfx::ClipCapPrim::MODE_SOLID;
+    off = gfx::ClipCapPrim::MODE_OFF;
+  }
+  property enum clip_cap_mode => redirect(getClipCapMode, setClipCapMode);
+  default clip_cap_mode = "solid";
+
+  /// Cap colour of the solid mode; while left at its default, the cap takes
+  /// the renderer's defaultcolor
+  property object<AbstractColor$> clip_cap_color => redirect(getClipCapColor, setClipCapColor);
+  default clip_cap_color = gfx::SolidColor::createRGB(1.0, 1.0, 1.0);
+
 };
 
 #endif

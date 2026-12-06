@@ -62,6 +62,7 @@ const EXPECTED_PEER_API = [
     'setBlendEnabled',
     'setBlendModeAdd',
     'setBlendModeVeil',
+    'setClipCapPass',
     'setCullFace',
     'setDepthMask',
     'setDepthTestEnabled',

@@ -65,6 +65,7 @@ MapSurfRenderer::MapSurfRenderer()
   m_bAidValid = false;
   m_bColorDirty = false;
 
+  m_nClipCapMode = gfx::ClipCapPrim::MODE_SOLID;
   m_dDustSize = 0.0;
   m_nDustMetric = DUST_SIZE;
   m_nDustVerts = 0;
@@ -1349,6 +1350,8 @@ void MapSurfRenderer::display(DisplayContext *pdc)
   }
 
   preRender(pdc);
+  if (isClipCapDraw(pdc))
+    drawClipCap(pdc);
   pdc->pushMatrix();
   // Apply the same map transform the DL path bakes into its vertices; the
   // cached records stay in cell-grid coordinates.
@@ -1361,8 +1364,66 @@ void MapSurfRenderer::display(DisplayContext *pdc)
   m_pCMap = NULL;
 }
 
+bool MapSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
+{
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || !gfx::ClipCapPrim::isCapDraw(pdc))
+    return false;
+  qsys::ScenePtr pScene = getScene();
+  if (pScene.isnull() || !pScene->isClipCap())
+    return false;
+
+  // Opaque surfaces only (a translucent one is drawn in the veil pass)
+  if (isTransp())
+    return false;
+
+  // The parity count needs a closed mesh around the displayed solid:
+  // - the region boundary has to be capped (not in the box region mode with
+  //   cap_mode auto, nor with cap_mode off),
+  // - a molecule boundary (zone) cut stays open,
+  // - at a negative level the border caps close the wrong side (they fill
+  //   the values above the level, the surface encloses those below).
+  if (!isCapEnabled(false) || isUseMolBndry())
+    return false;
+  if (m_pCMap==NULL || resolveLevel(m_pCMap)<0.0)
+    return false;
+
+  return true;
+}
+
+void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
+{
+  m_clipCap.beginCount(pdc);
+  pdc->pushMatrix();
+  setupXformMat(pdc);
+  m_trigGpuPrim.setEdgeLineType(DisplayContext::ELT_NONE);
+  m_trigGpuPrim.draw(pdc);
+  pdc->popMatrix();
+  m_clipCap.endCount(pdc);
+
+  // the surface colour unless a cap colour was given
+  const gfx::ColorPtr pcol = isPropDefault("clip_cap_color") ? getColor() : m_pClipCapColor;
+  m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
+
+  // the count pass leaves face culling off
+  pdc->setCullFace(m_bCullFace);
+}
+
+void MapSurfRenderer::setClipCapMode(int n)
+{
+  m_nClipCapMode = n;
+  // no geometry change: only redraw
+  super_t::invalidateDisplayCache();
+}
+
+void MapSurfRenderer::setClipCapColor(const gfx::ColorPtr &pcol)
+{
+  m_pClipCapColor = pcol;
+  super_t::invalidateDisplayCache();
+}
+
 void MapSurfRenderer::unloading()
 {
+  m_clipCap.invalidate();
   m_trigGpuPrim.invalidate();
   super_t::unloading();
 }

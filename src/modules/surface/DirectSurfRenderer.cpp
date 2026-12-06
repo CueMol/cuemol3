@@ -6,6 +6,8 @@
 #include <common.h>
 
 #include "DirectSurfRenderer.hpp"
+
+#include <qsys/Scene.hpp>
 #include "DistFieldSurfBuilder.hpp"
 
 #include <qlib/parallel.hpp>
@@ -146,6 +148,8 @@ DirectSurfRenderer::DirectSurfRenderer()
   m_bCheckShaderOK = false;
   m_bUseShader = false;
   m_bColorDirty = false;
+  m_nClipCapMode = gfx::ClipCapPrim::MODE_SOLID;
+  m_bGpuMeshWhole = false;
 }
 
 DirectSurfRenderer::~DirectSurfRenderer()
@@ -732,9 +736,60 @@ void DirectSurfRenderer::display(DisplayContext *pdc)
   }
 
   preRender(pdc);
+  if (isClipCapDraw(pdc))
+    drawClipCap(pdc);
   m_trigGpuPrim.setEdgeLineType(pdc->getEdgeLineType());
   m_trigGpuPrim.draw(pdc);
   postRender(pdc);
+}
+
+bool DirectSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
+{
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || !gfx::ClipCapPrim::isCapDraw(pdc))
+    return false;
+  qsys::ScenePtr pScene = getScene();
+  if (pScene.isnull() || !pScene->isClipCap())
+    return false;
+
+  // Opaque surfaces only (a translucent one is drawn in the veil pass)
+  if (isTransp())
+    return false;
+
+  // The parity count needs a closed mesh: not while showsel hides faces
+  return m_bGpuMeshWhole;
+}
+
+void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
+{
+  m_clipCap.beginCount(pdc);
+  m_trigGpuPrim.setEdgeLineType(DisplayContext::ELT_NONE);
+  m_trigGpuPrim.draw(pdc);
+  m_clipCap.endCount(pdc);
+
+  // the renderer's default colour unless a cap colour was given
+  const gfx::ColorPtr pcol =
+      isPropDefault("clip_cap_color") ? getDefaultColor() : m_pClipCapColor;
+  m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
+
+  // the count pass leaves face culling off
+  pdc->setCullFace(isCullFace());
+}
+
+void DirectSurfRenderer::setClipCapMode(int n)
+{
+  m_nClipCapMode = n;
+  // no geometry change: only redraw
+  qsys::ScenePtr pScene = getScene();
+  if (!pScene.isnull())
+    pScene->setUpdateFlag();
+}
+
+void DirectSurfRenderer::setClipCapColor(const gfx::ColorPtr &pcol)
+{
+  m_pClipCapColor = pcol;
+  qsys::ScenePtr pScene = getScene();
+  if (!pScene.isnull())
+    pScene->setUpdateFlag();
 }
 
 void DirectSurfRenderer::invalidateDisplayCache()
@@ -748,6 +803,7 @@ void DirectSurfRenderer::invalidateDisplayCache()
 
 void DirectSurfRenderer::unloading()
 {
+  m_clipCap.invalidate();
   m_trigGpuPrim.invalidate();
   super_t::unloading();
 }
@@ -808,6 +864,8 @@ void DirectSurfRenderer::buildGpuMesh(DisplayContext *pdc)
 
   if (nv2==0||nf2==0)
     return;
+
+  m_bGpuMeshWhole = (nv2==nverts && nf2==nfaces);
 
   // Fill the GPU primitive directly (no gfx::Mesh / GrowMesh intermediates).
   m_trigGpuPrim.alloc(pdc, nv2, nf2);
