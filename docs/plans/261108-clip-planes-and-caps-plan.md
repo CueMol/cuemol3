@@ -105,8 +105,8 @@ surface cap true|false [offset d] [subdivision s] [mesh true|false]
   - `MapSurfRenderer` の `cap_mode`: 地図の**格子の箱の面**に蓋をする (marching cubes のセルの中で作る)。軸に沿った
     箱の面だけなので、任意の面には流用できない。
   - `MolSurfObj::cutByPlane2`: 分子表面を平面で切り、切り口の輪を CGAL の制約付き Delaunay で三角形に分ける
-    (`src/modules/surface/CutByPlane2*.cpp`、`Boundary.*`)。輪を追う処理と多角形を三角形に分ける処理は、蓋の生成に
-    使える。
+    (`src/modules/surface/CutByPlane2*.cpp`、`Boundary.*`)。頂点を共有した閉じた mesh が前提で、object を
+    書き換える。蓋には使わない (3.3)。
 - **ChX console**: `clip` は ChimeraX のコマンド名の一覧にあるだけで、「not supported yet」になる。
 
 ## 3. 方針
@@ -151,45 +151,32 @@ ChimeraX の 2 種類の面に合わせて、置き場所を分ける。
 - **CPU の当たり判定**: `hitTestImpl`、`hitTestRect`、`hitTestPolygon` でも、候補の点を面で落とす。
 - 面が 1 枚も無いときは、今と同じシェーダーの経路で、余計な計算をしない (uniform の枚数が 0 で即座に抜ける)。
 
-### 3.3 蓋 (CPU で作る)
+### 3.3 蓋 (stencil で数える)
 
-GPU の stencil で蓋を描く方法もあるが、CPU で蓋の形 (三角形) を作る。理由:
-- ChimeraX と同じ作り方で、蓋の色を場所ごとに変えられる (原子ごとの色、地図の値)。stencil では 1 色になる。
-- 蓋が普通のメッシュになるので、PNG の保存だけでなく、POV-Ray や umbreon への書き出しにもそのまま乗る。
-- stencil は、デスクトップの off-screen の描画先に stencil が無い (`OcRenderTarget.cpp:118`) など、経路ごとの手当てが
-  要る。
+蓋は [261206-slab-surface-cap-plan.md](261206-slab-surface-cap-plan.md) の方法 (stencil で数えて形を決め、1 色か
+面の上の格子で塗る) で描く。CPU で mesh を切って蓋を作る案 (`CutByPlane2` の輪の処理と CGAL の制約付き Delaunay の
+流用) は採らない: 入力の mesh の質で失敗し (`isosurf` の三角形の列では輪を作れない)、面が動くたびに作り直すには
+遅い。設定 (scene の `clip_cap`、既定 off。renderer の `clip_cap_mode` / `clip_cap_color` / `clip_cap_grid`)、
+閉じた mesh を渡す手当て、対象の renderer (`dsurface`、`molsurf`、`isosurf`。mesh 表示・ribbon・球・棒には付けない) は、
+その plan のものをそのまま使う。先にその plan (slab の手前の面の蓋) が入っている前提で、この plan で足すのは次だけ。
 
-作り方:
-- **共通の部品**: 「三角形のメッシュと平面 → 蓋の三角形」を作る部品を 1 つ作る。
-  - 平面と三角形の交わりの線分を集め、端点を同一視して閉じた輪につなぐ。
-  - 輪の包含関係から外周と穴を決め、穴のある多角形を三角形に分ける。`CutByPlane2` の輪の処理と CGAL の制約付き
-    Delaunay を流用・一般化する (CGAL は既に依存にある)。
-  - 輪が閉じない (表面が閉じていない) 所は、その輪を捨てる (ChimeraX と同じく、蓋が出ないだけにする)。
-  - ChimeraX の `capper.cpp` は LGPL なので、写さずに参考にとどめる。
-- **対象**: 表面の renderer だけ。
-  - `dsurface` (`DirectSurfRenderer`)、`molsurf` (MSMS など、MolSurfObj の renderer)、地図の `isosurf`
-    (`MapSurfRenderer`)。
-  - 地図の `contour` (mesh) は既定では付けない (ChimeraX の `mesh false`)。
-  - ribbon、球・棒、tube は対象にしない (ChimeraX と同じ)。
-- **置き場所**: 蓋は renderer が持つ追加の GpuPrim として描き、その renderer の色・透明度・`clip_by_planes` に従う。
-  蓋は自分を作った面からは切らない (他の面では切る)。面から `offset` だけ手前にずらす。
-- **色**: 蓋の頂点ごとに、その表面と同じ塗り方で色を決める。
-  - 原子の色で塗る表面 (`dsurface` の既定) は、蓋の頂点に一番近い原子の色 (既存の `AtomColorMemo` の引き方)。
-    切り口の縁の色と蓋の色がつながる。
-  - 1 色の表面はその色。地図の値で塗る表面は、蓋の頂点での地図の値で塗る。
-  - 色が場所で変わるときだけ、蓋の三角形を細かくする (`subdivision` に当たる)。
-- **作り直す時**:
-  - シーンの面 (front / back) は、面を動かしたとき、表面を作り直したときだけ。回転では変わらない。
-  - カメラの面 (near / far) は、視点を回すたびに切り口が変わる。回転中は作らず (蓋を隠す)、止まったら作り直す。
-    大きな表面 (300 万頂点) で 1 回が数百 ms になる見込みなので、毎フレームは作らない (時間は段階 2 の最初に測る)。
-- **全体の設定**: `Scene` のプロパティ `clip_cap` (boolean、既定 true) と `clip_cap_offset` (既定 0.01 Å)。
-  ChimeraX と同じく全体に 1 つ。`.qsc` に保存する。
+- **カメラの面 (near / far)**: near は slab の手前の面と同じ扱い (視線に垂直な面の、すぐ奥に塗る)。far は向きが
+  逆なだけで、同じ手順を far の面について行う。
+- **シーンの面 (front / back)**: 面ごとに、次の順で描く。
+  1. 数える: その面の `discard` (3.2) をかけた表面を stencil にだけ描く (偶奇)。ほかの面の `discard` はかけない。
+  2. 塗る: 画面全体の四角の代わりに、**その面の上の大きな四角** (renderer の箱を覆う大きさ) を、通常の depth
+     test で描く。stencil の bit が立っている pixel だけ通す。蓋は、自分を作った面では切らず、ほかの面では切る。
+  - 表面と同じ塗り方 (`surface`) のときは、その面の上の格子に色を付けて描く。
+  - シーンの面は視線に垂直でないので、蓋の depth と法線は面のもの (視点を向いた平面ではない)。
+- **蓋の位置のずらし (`offset`)**: 蓋は面の上の四角として描き、自分の面の `discard` をかけないので、ずらさなくて
+  よい。ChimeraX の `offset` は受け取って無視する。
+- 蓋は mesh として存在しないので、外部レンダラーには 3.4 の対応が要る。
 
 ### 3.4 外部レンダラー (後の段階)
 
 - PNG の保存は WebGL の経路なので、3.2 と 3.3 でそのまま効く。
 - POV-Ray: 球・円柱は `clipped_by { plane }` を面ごとに足す。メッシュは `calcMeshClip` を任意の面に一般化する。
-  蓋は 3.3 のメッシュとして出る。
+  蓋は、閉じたメッシュに `inside_vector` を付けて `intersection` で塞ぐ (261206 の plan §6)。
 - umbreon (`/Users/user1/proj64/umbreon`、98f5438 で確認):
   - 今あるのは視線方向の `Scene::clipNear` / `clipFar` だけ (`src/umbreon/scene.hpp:454-469`)。一次光線の t の範囲を
     `[clipNear/cosr, clipFar/cosr]` に詰めて切る (`shading/transparency.hpp` の `clipRangeT`)。影・AO・GI の光線は
@@ -209,8 +196,9 @@ GPU の stencil で蓋を描く方法もあるが、CPU で蓋の形 (三角形)
       は二次光線も切る (切った物は無いものとして扱う) のを推す。
   - cuemol2 側で形を CPU で切って渡す案 (メッシュは切り、球・円柱は面に掛かるものだけメッシュにする) は、umbreon を
     変えずに済むが、球・円柱の解析的な形を捨てることになり、絵と速さが落ちるので推さない。
-  - 段階 4 で umbreon に入るまでは、「umbreon は front / back を無視する」と render のダイアログで伝える。蓋は
-    3.3 のメッシュとして渡るので、その時点でも umbreon に出る (ただし切られていない本体の中に埋もれる)。
+  - 段階 4 で umbreon に入るまでは、「umbreon は front / back を無視する」と render のダイアログで伝える。
+  - 蓋は umbreon の側で同じ数え方をして描く (261206 の plan §6 が near の面について入れるもの)。front / back の
+    面を umbreon に足すときに、その面についても数えて塗れるようにする。
 - render setting の `clipPlane` (slab の near で切るか) はそのまま残し、front / back と near / far の面は常に効かせる。
 
 ### 3.5 op と GUI
@@ -218,7 +206,7 @@ GPU の stencil で蓋を描く方法もあるが、CPU で蓋の形 (三角形)
 - **op** (op catalog と action log に行を足す。1 回の op = 1 回の undo):
   - `set_clip_plane {name, enabled, normal?, point?, offset?}`: front / back / near / far を作る・動かす・消す。
   - `clear_clip_planes`、`list_clip_planes`。
-  - renderer の `clip_by_planes` と scene の `clip_cap` / `clip_cap_offset` は、既存の `set_node_prop` で書く。
+  - renderer の `clip_by_planes` と scene の `clip_cap` は、既存の `set_node_prop` で書く。
 - **GUI**:
   - View pane に「Clipping」の項目: front / back の有効、今の視線の向きで置き直すボタン、位置の数値 (中心からの差)、
     near / far の有効と数値、「Cap surfaces」のスイッチ。form-kit の既存部品 (`SwitchField`、`DragNumericField`、
@@ -236,9 +224,9 @@ GPU の stencil で蓋を描く方法もあるが、CPU で蓋の形 (三角形)
   - `off` (面ごと、全体)、`~clip`、引数無し (`clip front 0`)、`clip list` (再現するコマンドを出す)。
   - `clip model <spec> on|off`: spec が指す renderer の `clip_by_planes` を書く。ChX で表面がどの model 番号に
     当たるか (ChimeraX の `#1.1`) は、今の ChX の model の数え方に合わせる。
-- **`surface cap true|false [offset d] [subdivision s] [mesh true|false]`**: scene の `clip_cap` /
-  `clip_cap_offset` を書く。`subdivision` は「CueMol は色に合わせて自動で決める」と warn して無視する。
-  `mesh true` は「mesh の地図には蓋を付けない」と warn する。
+- **`surface cap true|false [offset d] [subdivision s] [mesh true|false]`**: scene の `clip_cap` を書く
+  (261206 の plan で入る)。`offset` と `subdivision` は warn して無視する。`mesh true` は「mesh の地図には蓋を
+  付けない」と warn する。
 - これで trimmings の `symclip`、`centersel`、`caps_on` / `caps_off`、`cootmode_white` の `clip` と `surface cap` の
   部分が通る。
 
@@ -246,7 +234,7 @@ GPU の stencil で蓋を描く方法もあるが、CPU で蓋の形 (三角形)
 
 1. **面と切る処理**: 3.1、3.2 (pick と CPU の当たり判定を含む)、op、ChX の `clip`。これだけで、蓋の無い ChimeraX の
    `clip` と同じ見た目になる。
-2. **蓋**: 3.3、ChX の `surface cap`。
+2. **蓋**: 3.3 (261206 の plan の蓋を、この plan の面に広げる)。
 3. **GUI**: 3.5 の View pane とプロパティ。
 4. **外部レンダラー**: 3.4。
 
@@ -257,8 +245,6 @@ GPU の stencil で蓋を描く方法もあるが、CPU で蓋の形 (三角形)
 - **C++ (gtest)**:
   - 面の保存と読み込み: シーンの面、カメラの面、renderer の `clip_by_planes`、`clip_cap` が `.qsc` の往復で残り、
     既定値は書かれないこと。
-  - 蓋の部品: 穴のある切り口になるメッシュ (中空の立方体など) を平面で切り、蓋の面積が期待値に合い、穴の部分に
-    三角形が無いこと。閉じていない輪は捨てること。
 - **tritium**:
   - ChX の `clip near -10 far 10 position <点>`、`clip front 0 axis x`、`clip model #1 off`、`clip list` が出す op の
     列と、`clip list` の出力をそのまま流すと同じ面になること (1 件にまとめる)。
@@ -271,6 +257,6 @@ GPU の stencil で蓋を描く方法もあるが、CPU で蓋の形 (三角形)
 2. renderer ごとの `clip_by_planes` でよいか (ChimeraX は model ごと)。
 3. impostor の球・円柱を切ったときに、内側の面を描く (ChimeraX と同じ見た目) か、切った部分を単に消すか。前者は
    シェーダーで奥の交点を求める分だけ手間が増える。
-4. 蓋の色: 原子の色で塗る表面で、蓋の頂点に一番近い原子の色を使うことでよいか。
+4. (決定済み) 蓋は 261206 の plan の方法で描く。色は renderer ごとの `clip_cap_mode` (1 色 / 表面と同じ塗り方)。
 5. umbreon の front / back を umbreon 側に足すこと (3.4 の推し) でよいか。そのとき、切った部分の影・AO も消すか
    (推しは消す。near / far は今どおり消さない)。段階 4 で決めてもよい。
