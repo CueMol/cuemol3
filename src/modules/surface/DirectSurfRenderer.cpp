@@ -750,8 +750,7 @@ void DirectSurfRenderer::display(DisplayContext *pdc)
 
 bool DirectSurfRenderer::isClipCapOn() const
 {
-  // Opaque surfaces only (a translucent one is drawn in the veil pass)
-  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || isTransp())
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF)
     return false;
   qsys::ScenePtr pScene = getScene();
   return !pScene.isnull() && pScene->isClipCap();
@@ -759,7 +758,8 @@ bool DirectSurfRenderer::isClipCapOn() const
 
 bool DirectSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
 {
-  return gfx::ClipCapPrim::isCapDraw(pdc) && isClipCapOn();
+  // dsurface takes part in the pick: its cap is drawn there too
+  return gfx::ClipCapPrim::isCapDraw(pdc, true) && isClipCapOn();
 }
 
 void DirectSurfRenderer::buildCountMesh(DisplayContext *pdc)
@@ -797,9 +797,15 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
   }
 
   m_clipCap.beginCount(pdc);
-  pCount->setEdgeLineType(DisplayContext::ELT_NONE);
-  pCount->draw(pdc);
+  gfx::ClipCapPrim::drawCount(pdc, *pCount);
   m_clipCap.endCount(pdc);
+
+  if (pdc->isPickDraw()) {
+    // the pick only needs the cap to hide what is inside
+    m_clipCap.paintSolid(pdc, 0);
+    pdc->setCullFace(isCullFace());
+    return;
+  }
 
   if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE &&
       (getColorMode()==DS_MOLFANC || scaMode()!=SCM_NONE)) {

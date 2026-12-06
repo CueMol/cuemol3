@@ -701,7 +701,7 @@ void MapSurfRenderer::runMarchingCubes(bool bGenSurf,
 
 bool MapSurfRenderer::wantCountCaps() const
 {
-  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || isTransp())
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF)
     return false;
   qsys::ScenePtr pScene = getScene();
   if (pScene.isnull() || !pScene->isClipCap())
@@ -1445,10 +1445,6 @@ bool MapSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
   if (pScene.isnull() || !pScene->isClipCap())
     return false;
 
-  // Opaque surfaces only (a translucent one is drawn in the veil pass)
-  if (isTransp())
-    return false;
-
   // The parity count needs a closed mesh around the displayed solid:
   // - a molecule boundary (zone) cut stays open,
   // - the region boundary has to be capped: by the displayed border caps,
@@ -1469,10 +1465,9 @@ void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
   m_clipCap.beginCount(pdc);
   pdc->pushMatrix();
   setupXformMat(pdc);
-  m_trigGpuPrim.setEdgeLineType(DisplayContext::ELT_NONE);
-  m_trigGpuPrim.draw(pdc);
+  gfx::ClipCapPrim::drawCount(pdc, m_trigGpuPrim);
   if (m_countCapPrim.isValid())
-    m_countCapPrim.draw(pdc);
+    gfx::ClipCapPrim::drawCount(pdc, m_countCapPrim);
   pdc->popMatrix();
   m_clipCap.endCount(pdc);
 

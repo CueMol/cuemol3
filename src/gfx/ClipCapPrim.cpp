@@ -16,10 +16,21 @@ namespace gfx {
 using qlib::Matrix4D;
 using qlib::Vector4D;
 
-bool ClipCapPrim::isCapDraw(DisplayContext *pdc)
+bool ClipCapPrim::isCapDraw(DisplayContext *pdc, bool bPick)
 {
-    return pdc->hasClipCapPass() && !pdc->isFile() && !pdc->isPickDraw() &&
+    return pdc->hasClipCapPass() && !pdc->isFile() && (bPick || !pdc->isPickDraw()) &&
            !pdc->isOccluderPass() && !pdc->isEdgeSection();
+}
+
+void ClipCapPrim::drawCount(DisplayContext *pdc, TrigGpuPrim &prim)
+{
+    const int nElt = prim.getEdgeLineType();
+    const bool bOccl = prim.isPickOccluder();
+    prim.setEdgeLineType(DisplayContext::ELT_NONE);
+    prim.setPickOccluder(true);
+    prim.draw(pdc);
+    prim.setPickOccluder(bOccl);
+    prim.setEdgeLineType(nElt);
 }
 
 Matrix4D ClipCapPrim::countProjMat(const Matrix4D &proj)
@@ -60,6 +71,7 @@ void ClipCapPrim::paintSolid(DisplayContext *pdc, quint32 devcode)
             return;
         }
         m_quad.setPolygonMode(DisplayContext::POLY_FILL);
+        m_quad.setPickOccluder(true);
         m_quad.alloc(pdc, 4, 2);
         m_quad.setFace(0, 0, 1, 2);
         m_quad.setFace(1, 0, 2, 3);
@@ -159,6 +171,7 @@ void ClipCapPrim::paintGrid(DisplayContext *pdc, double spacing, const qlib::Box
                 return;
             }
             m_grid.setPolygonMode(DisplayContext::POLY_FILL);
+            m_grid.setPickOccluder(true);
             m_grid.alloc(pdc, nx * ny, (nx - 1) * (ny - 1) * 2);
         }
 

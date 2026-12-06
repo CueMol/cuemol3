@@ -1,10 +1,10 @@
 # slab の手前の面で切れた表面の蓋 (clip cap) (日本語)
 
-表面 (`dsurface`) と地図の等値面 (`isosurf`) が、view の slab の手前の面 (投影の near 面) で切れたとき、切り口を
+表面 (`dsurface`、`molsurf`) と地図の等値面 (`isosurf`) が、view の slab の手前の面 (投影の near 面) で切れたとき、切り口を
 平らな面で塞いで、中身の詰まった立体の断面に見せる。蓋の形は、表面を stencil に描いて pixel ごとに数えて決める
 (mesh を切らない、切り口を三角形に分けない)。UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (`molsurf`、透明・pick、GUI、umbreon) は
+未実装の部分 (GUI、ChX、umbreon) は
 [plan](../plans/261206-slab-surface-cap-plan.md)。関連: [map-surface-dust](map-surface-dust.md)、
 [direct-surface-renderer](direct-surface-renderer.md)、[gtao-screen-space-ao](gtao-screen-space-ao.md)、
 [fastgi-ambient-occlusion](fastgi-ambient-occlusion.md)。
@@ -16,9 +16,9 @@
 | 置き場所 | プロパティ | 既定 | 意味 |
 |---|---|---|---|
 | scene | `clip_cap` (boolean) | `false` | 蓋を付けるかどうかの、全体のスイッチ |
-| `isosurf` / `dsurface` | `clip_cap_mode` (enum) | `solid` | `solid` (1 色) / `surface` (表面と同じ塗り方、下の「表面と同じ塗り方の蓋」) / `off` (この表面だけ蓋を付けない)。scene のスイッチが on のときだけ効く |
-| `isosurf` / `dsurface` | `clip_cap_color` (color) | (表面の色) | `solid` の蓋の色。既定のままなら表面の色に従う: `isosurf` は `color`、`dsurface` は `defaultcolor` |
-| `isosurf` / `dsurface` | `clip_cap_grid` (real、Å) | 1 | `surface` の蓋の、色を求める格子の間隔。0.1 以上 (それより小さい値は書き込みを断る) |
+| `isosurf` / `dsurface` / `molsurf` | `clip_cap_mode` (enum) | `solid` | `solid` (1 色) / `surface` (表面と同じ塗り方、下の「表面と同じ塗り方の蓋」) / `off` (この表面だけ蓋を付けない)。scene のスイッチが on のときだけ効く |
+| `isosurf` / `dsurface` / `molsurf` | `clip_cap_color` (color) | (表面の色) | `solid` の蓋の色。既定のままなら表面の色に従う: `isosurf` は `color`、`dsurface` と `molsurf` は `defaultcolor` |
+| `isosurf` / `dsurface` / `molsurf` | `clip_cap_grid` (real、Å) | 1 | `surface` の蓋の、色を求める格子の間隔。0.1 以上 (それより小さい値は書き込みを断る) |
 
 - 既定値は `.qsc` に書かれないので、この機能より前の `.qsc` は scene のスイッチが off のまま読まれ、見た目は
   変わらない。renderer の既定が `solid` でも、スイッチが off なら蓋は付かない。
@@ -61,6 +61,8 @@
 見ておらず、蓋が有効な renderer は毎フレーム 1 と 2 を行う (交わらなければ、どの pixel も偶数で何も塗られない)。
 
 1 と 2 を**走らせない経路**:
+- **pick のパス** (`pdc->isPickDraw()`): pick に参加していない renderer (`isosurf`、`molsurf`) は描かない。
+  参加している `dsurface` は描く (下の「pick」)。
 - **probe を焼くパス** (`pdc->isOccluderPass()`): Fast GI の `AmbientProbeVolume::update` は 64 方向から
   `Scene::display` を呼ぶ。ここで蓋を描くと、probe の depth に蓋が写る。
 - **輪郭線のための `display()`** (`pdc->isEdgeSection()`): `Scene::displayRendImpl` は、輪郭線付きの renderer の
@@ -90,6 +92,36 @@ AO と key light の影に掛ける (`gtao_frag.glsl`)。蓋の点は立体の�
 - renderer の側 (`MapSurfRenderer::drawClipCap`、`DirectSurfRenderer::drawClipCap`): `preRender` の後、本体の
   `m_trigGpuPrim.draw()` の前に呼ぶ。数えるパスは culling を止めたままにするので、その後で renderer の `cullface` を
   設定し直す。
+
+## renderer ごとの描き方
+
+- `isosurf` と `dsurface` は GPU の mesh (`TrigGpuPrim`) で表面を描くので、その mesh をそのまま数える。
+- `molsurf` は display list で描く (`DispListRenderer`)。数えるパス用に、表面 object の全部の面を、display list と
+  同じ座標 (`getXformVertAt`) で持つ GPU の mesh (`m_countPrim`) を作り、`display()` で蓋を描いてから display list
+  を再生する。`showsel` は数える mesh に効かない (`dsurface` と同じく立体全体の断面)。表面の色が変わったときも
+  作り直す (`invalidateDisplayCache` で捨てる)。
+- 数えるパスは `ClipCapPrim::drawCount()` で描く: 輪郭線を付けず、pick のパスでは名前の無い面も捨てない program
+  (下の「pick」) で描く。名前の無い面を捨てる通常の pick の program で数えると、stencil も更新されず偶奇が狂う。
+
+### 透明な表面
+
+透明な表面 (alpha < 1) は veil のパス (alpha ごとに別の描画先へ不透明に描き、後で重ねる) で描かれる。蓋も同じ
+`display()` の中で描くので、veil の描画先に描かれ、表面と同じ alpha で重なる。veil の描画先も stencil を持つ
+(`DEPTH24_STENCIL8`)。蓋を通して、立体の中の物 (ribbon など) が透けて見える。
+
+### pick
+
+pick に参加しているのは 3 つのうち `dsurface` だけ (`isPickSupported()`)。`dsurface` は pick のパスでも蓋を描く。
+描かないと、蓋をクリックしたときに、切り口から見えている表面の裏側 (その頂点の原子の名前を持つ) が選ばれる。
+
+- 蓋は「名前の無い面」として描く: renderer の番号と名前 0 を書く (`trig_pick_occl_frag.glsl`、
+  `TrigGpuPrim::setPickOccluder`)。名前 0 は pick の解釈で miss になるので、蓋をクリックしても何も選ばれず、
+  奥の物も選ばれない。
+- 通常の pick の program (`trig_pick_frag.glsl`) は、名前 0 の面を捨てる (名前の無い形は奥の物を隠さない、という
+  規則)。蓋はこの規則の例外: 見えている不透明な面で、その奥に見えていない物を pick させないため。
+- pick のパスでは、塗り方 (`surface`) に依らず四角を 1 枚描く (色は要らない)。
+- `isosurf` と `molsurf` は今も pick に参加せず、表面越しに中の原子を pick できる。蓋が付いてもこの挙動は
+  変えない。
 
 ## 表面と同じ塗り方の蓋 (`clip_cap_mode = surface`)
 
@@ -124,6 +156,8 @@ AO と key light の影に掛ける (`gtao_frag.glsl`)。蓋の点は立体の�
     (`AtomPosMap2::searchNearestAtoms`) の色。
   - `isosurf` の地図の値の色 (`multigrad`): その点の地図の値を `MultiGradient` に通す。自分の地図で塗れば、
     密度で塗った断面になる。
+  - `molsurf`: 表面の頂点と同じく、`target` の分子の中心までの距離で一番近い原子の色 (`molecule`)、または
+    値の色 (`potential` / `multigrad`)。原子は `showsel` ではなく `sel` の全体から引く。
   - 単色の表面 (`isosurf` の `simple`、`dsurface` の原子でも値でもない色) は、格子を作らずに表面の色で
     `paintSolid` する。
 - **作り直す時**: 視点 (model-view)、蓋の面の位置、格子の間隔が変わったとき、表面の色や形が変わったとき
@@ -171,11 +205,10 @@ index の違う頂点が重なった継ぎ目があり、index で数えると�
 
 | renderer | 蓋を描かない条件 | 理由 |
 |---|---|---|
-| 共通 | scene の `clip_cap` が off、`clip_cap_mode = off`、fill 以外の drawmode、透明 (alpha < 1) | 透明は veil のパスで描くので未対応 |
+| 共通 | scene の `clip_cap` が off、`clip_cap_mode = off`、fill 以外の drawmode | |
 | `isosurf` | `bndry_*` の zone が有効 | zone の切り口が開く |
 | `isosurf` | 箱の蓋を表示していて (full 表示、または `cap_mode = on`)、level が負 | 表示される箱の蓋が level より大きい側を塞ぐので、数えると反転する |
 | `isosurf` | 箱の蓋を表示しておらず、dust が有効 | 隠した破片の箱の蓋を、破片ごとに数えから外す処理が無い |
-| `molsurf` | 常に | 未対応 |
 
 ## 作り方の比較 (この方法を選んだ理由)
 
@@ -226,4 +259,5 @@ stencil も追加の描画も要らないが、蓋の depth が「奥の裏面�
 - tritium `gfxManagerDrawState.test.ts`: `setClipCapPass` が、数えるパスで stencil を clear して色と depth を止め、
   塗るパスで bit を test し、0 で通常に戻すこと。`gfxManagerContract.test.ts`: peer の method 名。
 - 見た目は目視で確かめた (`isosurf` の full 表示と box 表示、`dsurface` の `meshms` / `distfield` / `edtsurf` と
-  `showsel` で絞った場合、Fast GI あり、240³ の入り組んだ等値面)。
+  `showsel` で絞った場合、`molsurf` (MeshMS の SES) の 1 色と表面と同じ塗り方、透明な `molsurf`、Fast GI あり、
+  240³ の入り組んだ等値面)。

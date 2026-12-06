@@ -250,6 +250,14 @@ public:
 
     /** When true, depth testing is disabled during drawing. */
     void setNoDepth(bool f) { m_bNoDepth = f; }
+
+    /// In the pick pass, draw every fragment as an occluder with no name
+    /// (the renderer index and the name 0, a miss), rather than writing the
+    /// vertex hit names and discarding the nameless fragments. For the slab
+    /// cap of a surface: the cap hides what is behind it, and its stencil
+    /// count must see every fragment of the counted mesh.
+    void setPickOccluder(bool f) { m_bPickOccluder = f; }
+    bool isPickOccluder() const { return m_bPickOccluder; }
     /** Returns true if depth testing is disabled. */
     bool isNoDepth() const { return m_bNoDepth; }
 
@@ -316,6 +324,10 @@ private:
     gfx::ShaderObject *m_pPO;       ///< Main shading program
     gfx::ShaderObject *m_pEdgePO;   ///< Edge/silhouette program
     gfx::ShaderObject *m_pPickPO;   ///< ID-buffer pick program (lazy)
+    /// Pick program that does not discard nameless fragments (lazy)
+    gfx::ShaderObject *m_pPickOcclPO = nullptr;
+    /// Draw the pick pass with m_pPickOcclPO
+    bool m_bPickOccluder = false;
     TrigMesh *m_pDrawElems;         ///< storage in LAYOUT_INTERLEAVED
     PackedMesh *m_pPackedElems;     ///< storage in LAYOUT_PACKED
     int m_nLayout;
