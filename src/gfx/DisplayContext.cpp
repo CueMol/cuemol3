@@ -479,8 +479,8 @@ void DisplayContext::endSection() {}
 
 //////////
 
-void DisplayContext::startEdgeSection() {}
-void DisplayContext::endEdgeSection() {}
+void DisplayContext::startEdgeSection() { m_bEdgeSection = true; }
+void DisplayContext::endEdgeSection() { m_bEdgeSection = false; }
 
 void DisplayContext::cleanup()
 {

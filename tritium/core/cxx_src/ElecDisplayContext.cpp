@@ -98,6 +98,20 @@ void ElecDisplayContext::setBlendModeVeil(bool b)
     }
 }
 
+void ElecDisplayContext::setClipCapPass(int mode)
+{
+    if (!m_pView || !m_pView->isBound()) return;
+    auto peer = m_pView->getPeerObj();
+    auto env = peer.Env();
+    auto method = peer.Get("setClipCapPass").As<Napi::Function>();
+    try {
+        method.Call(peer, {Napi::Number::New(env, mode)});
+    } catch (const Napi::Error &e) {
+        MB_DPRINTLN("ElecDisplayContext::setClipCapPass> Error: %s",
+                    e.Message().c_str());
+    }
+}
+
 void ElecDisplayContext::setCullFace(bool f)
 {
     if (!m_pView || !m_pView->isBound()) return;

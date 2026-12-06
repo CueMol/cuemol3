@@ -108,6 +108,7 @@ namespace qsys {
 
     /// Screen-space ambient occlusion (GTAO) enable flag
     bool m_bAOEnabled;
+    bool m_bClipCap;
 
     /// GTAO occlusion sphere radius in view-space (world) units
     double m_fAORadius;
@@ -219,6 +220,13 @@ namespace qsys {
     void setBgColor(const gfx::ColorPtr &r) {
       setUpdateFlag();
       m_pBgColor = r;
+    }
+
+    /// Cap the surfaces cut by the slab front plane (the clip_cap property)
+    bool isClipCap() const { return m_bClipCap; }
+    void setClipCap(bool b) {
+      setUpdateFlag();
+      m_bClipCap = b;
     }
 
     /// Screen-space ambient occlusion (GTAO) enable flag
@@ -493,12 +501,13 @@ namespace qsys {
     }
 
     /// True when the scene requires the off-screen frame pipeline (AO,
-    /// spatial post-AA, temporal jitter, or a translucent renderer, whose
-    /// veil the pipeline composites); false = direct rendering suffices. Any
-    /// one of them routes the frame through the pipeline.
+    /// spatial post-AA, temporal jitter, a translucent renderer, whose veil
+    /// the pipeline composites, or the slab caps, which count in the stencil
+    /// buffer only the pipeline targets have); false = direct rendering
+    /// suffices. Any one of them routes the frame through the pipeline.
     bool requiresFramePipeline() const {
       return m_bAOEnabled || m_nAAMethod != AA_NONE || m_nAAJitterLevel > 0 ||
-             !getVeilAlphas().empty();
+             m_bClipCap || !getVeilAlphas().empty();
     }
 
     /// get source path of this scene

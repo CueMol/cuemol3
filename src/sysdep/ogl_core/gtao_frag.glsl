@@ -661,7 +661,12 @@ void main()
         o_Bounce = vec4(bounce, 1.0);
         // Linear visibility, as Blender stores it (saturate(result), no power).
         vis = clamp(vis, 0.0, 1.0);
-        if (u_hasProbe != 0) {
+        // A slab cap pixel (gfx::ClipCapPrim) lies just behind the near
+        // plane, inside the solid: the probes, baked from the uncut scene,
+        // would darken it by the shell cut away in front. The cap is drawn
+        // at NDC z = -1 + 1e-4 (ClipCapPrim::NDC_OFFSET), depth 5e-5.
+        bool isSlabCap = rawDepth < 6.0e-5;
+        if (u_hasProbe != 0 && !isSlabCap) {
             // Distant visibility from the probes (tricubic B-spline lookup,
             // smooth when zoomed in; see probeMomentVisibility). Both terms
             // estimate the same sky visibility, so take the smaller one:

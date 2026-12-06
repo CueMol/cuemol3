@@ -18,6 +18,7 @@
 #include <modules/molstr/ColoringScheme.hpp>
 #include <modules/surface/MolSurfObj.hpp>
 #include <gfx/TrigGpuPrim.hpp>
+#include <gfx/ClipCapPrim.hpp>
 #include <qlib/Box3D.hpp>
 
 class MapSurfRenderer_wrap;
@@ -422,6 +423,31 @@ namespace xtal {
 
     /// Triangle-mesh GPU primitive (fill-mode interactive rendering)
     gfx::TrigGpuPrim m_trigGpuPrim;
+
+    ////////////////////////////////
+    // Cap at the slab front plane (gfx::ClipCapPrim)
+
+    /// clip_cap_mode property (gfx::ClipCapPrim::MODE_*)
+    int m_nClipCapMode;
+    /// clip_cap_color property
+    gfx::ColorPtr m_pClipCapColor;
+
+    gfx::ClipCapPrim m_clipCap;
+
+    /// The cap is drawn in this draw: the scene switch and the mode are on,
+    /// and the displayed mesh is one the parity count works on
+    bool isClipCapDraw(DisplayContext *pdc) const;
+
+    /// Count the mesh and paint the cap (before the surface is drawn)
+    void drawClipCap(DisplayContext *pdc);
+
+  public:
+    int getClipCapMode() const { return m_nClipCapMode; }
+    void setClipCapMode(int n);
+    gfx::ColorPtr getClipCapColor() const { return m_pClipCapColor; }
+    void setClipCapColor(const gfx::ColorPtr &pcol);
+
+  private:
 
     /// Shader availability probed (one-shot)
     bool m_bCheckShaderOK;

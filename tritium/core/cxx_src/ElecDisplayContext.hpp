@@ -43,6 +43,8 @@ public:
     /// temporal-jitter accumulation step.
     virtual void setBlendModeAdd(bool b) override;
     virtual void setBlendModeVeil(bool b) override;
+    virtual void setClipCapPass(int mode) override;
+    virtual bool hasClipCapPass() const override { return true; }
 
     virtual void setCullFace(bool f = true) override;
 

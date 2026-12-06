@@ -35,6 +35,20 @@ runtime_class MapSurfRenderer extends MapRenderer
   property boolean cullface => redirect(isCullFace, setCullFace);
   default cullface = false;
 
+  /// How the cap at the slab front plane is painted while the scene's
+  /// clip_cap is on: solid (one colour) or off (no cap on this renderer)
+  enumdef clip_cap_mode {
+    solid = gfx::ClipCapPrim::MODE_SOLID;
+    off = gfx::ClipCapPrim::MODE_OFF;
+  }
+  property enum clip_cap_mode => redirect(getClipCapMode, setClipCapMode);
+  default clip_cap_mode = "solid";
+
+  /// Cap colour of the solid mode; while left at its default, the cap takes
+  /// the colour of the surface (the color property)
+  property object<AbstractColor$> clip_cap_color => redirect(getClipCapColor, setClipCapColor);
+  default clip_cap_color = gfx::SolidColor::createRGB(1.0, 1.0, 1.0);
+
   /// Mesh drawing mode
   enumdef drawmode {
     fill = xtal::MapSurfRenderer::MSRDRAW_FILL;

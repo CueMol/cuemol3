@@ -44,6 +44,11 @@ runtime_class Scene
   property boolean aoEnabled => redirect(isAOEnabled, setAOEnabled);
   default aoEnabled = false;
 
+  /// Cap the surfaces cut by the slab front plane (each surface renderer
+  /// chooses how with its clip_cap_mode)
+  property boolean clip_cap => redirect(isClipCap, setClipCap);
+  default clip_cap = false;
+
   /// AO occlusion sphere radius / search distance (view-space / world units)
   property real aoRadius => redirect(getAORadius, setAORadius);
   default aoRadius = 10.0;
