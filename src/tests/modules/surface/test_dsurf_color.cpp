@@ -28,6 +28,7 @@
 #include "molstr/ElemSym.hpp"
 #include "molstr/ResidIndex.hpp"
 
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -730,4 +731,55 @@ TEST_F(DsurfPathsFixture, GpuMeshCarriesAtomIdsAsHitNames)
 
     m_pProbe->setDrawMode(DirectSurfRenderer::SFDRAW_LINE);
     EXPECT_FALSE(m_pProbe->isPickSupported());
+}
+
+namespace {
+
+/// Exposes the atom grid of the surface mode slab cap
+class ProbeCapGrid : public DirectSurfRenderer
+{
+public:
+    using DirectSurfRenderer::CapAtomGrid;
+    using DirectSurfRenderer::SurfAtom;
+};
+
+}  // namespace
+
+// The surface mode slab cap colours a point by the atom the surface builders
+// would name its owner: the least |p - c| - r, not the nearest centre. The
+// cell grid search must find the same atom as a search over every atom, for
+// points inside, near and beyond the atoms, and give none beyond maxd.
+TEST(DsurfCapAtomGrid, NearestMatchesBruteForce)
+{
+    std::mt19937 rng(11);
+    std::uniform_real_distribution<double> upos(-15.0, 15.0), urad(1.0, 2.2);
+    std::vector<ProbeCapGrid::SurfAtom> atoms(300);
+    for (int i = 0; i < (int) atoms.size(); ++i) {
+        atoms[i].pos = Vector4D(upos(rng), upos(rng), upos(rng));
+        atoms[i].rad = urad(rng);
+        atoms[i].radIdx = 0;
+        atoms[i].aid = 1000 + i;
+    }
+    const std::vector<ProbeCapGrid::SurfAtom> all(atoms);
+    ProbeCapGrid::CapAtomGrid grid;
+    grid.build(std::move(atoms));
+
+    const double maxd = 6.0;
+    std::uniform_real_distribution<double> uq(-25.0, 25.0);
+    int nFound = 0;
+    for (int k = 0; k < 2000; ++k) {
+        const Vector4D p(uq(rng), uq(rng), uq(rng));
+        double best = maxd;
+        int want = -1;
+        for (const auto &a : all) {
+            const double d = (p - a.pos).length() - a.rad;
+            if (d < best) {
+                best = d;
+                want = a.aid;
+            }
+        }
+        ASSERT_EQ(grid.nearest(p, maxd), want) << "at " << p.x() << " " << p.y() << " " << p.z();
+        if (want >= 0) ++nFound;
+    }
+    EXPECT_GT(nFound, 500);
 }

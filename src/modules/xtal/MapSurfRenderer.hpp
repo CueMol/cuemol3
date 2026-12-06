@@ -432,6 +432,13 @@ namespace xtal {
     /// clip_cap_color property
     gfx::ColorPtr m_pClipCapColor;
 
+    /// clip_cap_grid property (angstrom)
+    double m_dClipCapGrid;
+
+    /// Colours of the grid points of the surface mode cap (pts in the
+    /// coordinates the map transform maps into, as the vertex colours)
+    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols);
+
     gfx::ClipCapPrim m_clipCap;
 
     /// The marching cubes also make the border caps where cap_mode does not
@@ -442,6 +449,9 @@ namespace xtal {
     /// Positions (3 floats per vertex, cell-grid coordinates) of the border
     /// cap triangles made for the count alone
     std::vector<float> m_countCapPos;
+
+    /// Box of m_countCapPos (cell-grid coordinates)
+    qlib::Box3D m_countCapBox;
 
     /// m_countCapPos on the GPU (drawn in the count pass only)
     gfx::TrigGpuPrim m_countCapPrim;
@@ -472,6 +482,8 @@ namespace xtal {
     void setClipCapMode(int n);
     gfx::ColorPtr getClipCapColor() const { return m_pClipCapColor; }
     void setClipCapColor(const gfx::ColorPtr &pcol);
+    double getClipCapGrid() const { return m_dClipCapGrid; }
+    void setClipCapGrid(double d);
 
   private:
 
