@@ -22,6 +22,7 @@ SET(OGL_CORE_SHADER_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/linew_frag.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/trig_pick_vert.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/trig_pick_frag.glsl
+  ${CMAKE_CURRENT_LIST_DIR}/ogl_core/trig_pick_occl_frag.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/linew2_pick_vert.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/linew_pick_frag.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/linew2idx_pick_vert.glsl

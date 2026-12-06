@@ -379,6 +379,19 @@ void TrigGpuPrim::drawEdges(DisplayContext *pDC)
 
 bool TrigGpuPrim::initPick(DisplayContext *pDC)
 {
+    if (m_bPickOccluder) {
+        if (m_pPickOcclPO != nullptr) return true;
+        m_pPickOcclPO = pDC->loadShaderObject("gpu_trig_pick_occl",
+                                              "%%CONFDIR%%/data/shaders/trig_pick_vert.glsl",
+                                              "%%CONFDIR%%/data/shaders/trig_pick_occl_frag.glsl");
+        if (m_pPickOcclPO == nullptr) {
+            LOG_DPRINTLN("TrigGpuPrim> ERROR: cannot load the occluder pick shader.");
+            return false;
+        }
+        m_pPickOcclPO->initDrawParamsUBO(sizeof(PickDrawParams));
+        return true;
+    }
+
     if (m_pPickPO != nullptr) return true;
 
     m_pPickPO = pDC->loadShaderObject("gpu_trig_pick",
@@ -403,12 +416,13 @@ void TrigGpuPrim::drawPick(DisplayContext *pDC)
     ubo.u_rend_idx   = pDC->getHitRendIndex();
     ubo.u_outer_name = encodeHitName(pDC->getOuterName());
 
-    m_pPickPO->enable();
-    m_pPickPO->setupMat(pDC);
-    m_pPickPO->updateDrawParamsUBO(&ubo, sizeof(ubo));
+    gfx::ShaderObject *pPO = m_bPickOccluder ? m_pPickOcclPO : m_pPickPO;
+    pPO->enable();
+    pPO->setupMat(pDC);
+    pPO->updateDrawParamsUBO(&ubo, sizeof(ubo));
 
     pDC->drawElem(*attrs());
-    m_pPickPO->disable();
+    pPO->disable();
 }
 
 void TrigGpuPrim::invalidate()

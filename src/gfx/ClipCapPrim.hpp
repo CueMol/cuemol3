@@ -77,11 +77,18 @@ public:
     static constexpr double NDC_OFFSET = 1.0e-4;
 
     /// True when the cap passes run in this draw: the context has the cap
-    /// passes (a stencil buffer), and it is not the pick pass (an
-    /// integer target), the probe bake (the cap would be baked in as an
-    /// occluder), the edge pass (display() runs a second time for the
-    /// surface itself) or a file context.
-    static bool isCapDraw(DisplayContext *pdc);
+    /// passes (a stencil buffer), and it is not the probe bake (the cap
+    /// would be baked in as an occluder), the edge pass (display() runs a
+    /// second time for the surface itself) or a file context. The pick pass
+    /// counts only when bPick: a renderer that takes part in the pick draws
+    /// its cap there too (TrigGpuPrim::setPickOccluder), so that a click on
+    /// the cap does not pick what lies inside the solid.
+    static bool isCapDraw(DisplayContext *pdc, bool bPick = false);
+
+    /// Draw prim (the counted mesh) in the count pass, between beginCount()
+    /// and endCount(): no edge lines, and in the pick pass with the occluder
+    /// program, which discards no fragment.
+    static void drawCount(DisplayContext *pdc, TrigGpuPrim &prim);
 
     /// Projection for the count pass: the far plane pushed away while the
     /// near plane and the x / y mapping stay. A solid reaching beyond the

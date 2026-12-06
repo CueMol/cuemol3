@@ -27,6 +27,28 @@ runtime_class MolSurfRenderer extends Renderer
   property boolean cullface => redirect(isCullFace, setCullFace);
   default cullface = false;
 
+  /// How the cap at the slab front plane is painted while the scene's
+  /// clip_cap is on: solid (one colour), surface (coloured like the surface)
+  /// or off (no cap on this renderer)
+  enumdef clip_cap_mode {
+    solid = gfx::ClipCapPrim::MODE_SOLID;
+    surface = gfx::ClipCapPrim::MODE_SURFACE;
+    off = gfx::ClipCapPrim::MODE_OFF;
+  }
+  property enum clip_cap_mode => redirect(getClipCapMode, setClipCapMode);
+  default clip_cap_mode = "solid";
+
+  /// Cap colour of the solid mode; while left at its default, the cap takes
+  /// the renderer's defaultcolor
+  property object<AbstractColor$> clip_cap_color => redirect(getClipCapColor, setClipCapColor);
+  default clip_cap_color = gfx::SolidColor::createRGB(1.0, 1.0, 1.0);
+
+  /// Spacing (angstrom) of the colour grid of the surface mode: the cap
+  /// takes a colour per grid point and blends between them. At least 0.1;
+  /// on the screen it is not drawn finer than 2 pixels (it would not show).
+  property real clip_cap_grid => redirect(getClipCapGrid, setClipCapGrid);
+  default clip_cap_grid = 1.0;
+
   // property boolean wireframe => redirect(isWireFrame, setWireFrame);
   // default wireframe = false;
   // property boolean dot => redirect(isDotSurf, setDotSurf);

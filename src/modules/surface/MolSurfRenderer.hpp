@@ -13,6 +13,8 @@
 // #include <qlib/Vector4D.hpp>
 
 #include <qsys/DispListRenderer.hpp>
+#include <gfx/ClipCapPrim.hpp>
+#include <gfx/TrigGpuPrim.hpp>
 #include <qlib/Box3D.hpp>
 #include <gfx/SolidColor.hpp>
 #include <qsys/MultiGradient.hpp>
@@ -259,6 +261,49 @@ namespace surface {
   protected:
     /// ScalarColorSupport hook: redraw when a scalar colour mode is active
     void scalarColorPropChanged() override;
+
+    ////////////////////////////////
+    // Cap at the slab front plane (gfx::ClipCapPrim)
+
+  public:
+    /// Counts and paints the cap before the display list is drawn
+    void display(DisplayContext *pdc) override;
+
+    /// Also drops the cap's count mesh and colour grid
+    void invalidateDisplayCache() override;
+
+    void unloading() override;
+
+    int getClipCapMode() const { return m_nClipCapMode; }
+    void setClipCapMode(int n);
+    ColorPtr getClipCapColor() const { return m_pClipCapColor; }
+    void setClipCapColor(const ColorPtr &pcol);
+    double getClipCapGrid() const { return m_dClipCapGrid; }
+    void setClipCapGrid(double d);
+
+  private:
+    /// clip_cap_mode property (gfx::ClipCapPrim::MODE_*)
+    int m_nClipCapMode;
+    /// clip_cap_color property
+    ColorPtr m_pClipCapColor;
+    /// clip_cap_grid property (angstrom)
+    double m_dClipCapGrid;
+
+    gfx::ClipCapPrim m_clipCap;
+
+    /// The whole surface (every face, the transformed vertices the display
+    /// list draws) for the count pass; showsel does not hide faces here
+    gfx::TrigGpuPrim m_countPrim;
+
+    /// Bounds of m_countPrim (empty: not built)
+    qlib::Box3D m_capBox;
+
+    bool isClipCapDraw(DisplayContext *pdc) const;
+    void drawClipCap(DisplayContext *pdc);
+    void buildCountMesh(DisplayContext *pdc);
+
+    /// Colours of the grid points of the surface mode cap
+    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols);
 
   private:
 

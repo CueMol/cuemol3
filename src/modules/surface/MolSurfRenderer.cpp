@@ -43,6 +43,9 @@ MolSurfRenderer::MolSurfRenderer()
 
   m_nTgtMolID = qlib::invalid_uid;
 
+  m_nClipCapMode = gfx::ClipCapPrim::MODE_SOLID;
+  m_dClipCapGrid = 1.0;
+
   // multi_grad is a nested property; its changes reach propChanged() with
   // parent name "multi_grad" only after this registration.
   super_t::setupParentData("multi_grad");
@@ -554,6 +557,179 @@ void MolSurfRenderer::sceneChanged(qsys::SceneEvent &ev)
 qsys::ObjectPtr MolSurfRenderer::getColorMapObj() const
 {
   return getColorMapObjImpl(getScene());
+}
+
+///////////////////////////////////////////
+// Cap at the slab front plane
+
+bool MolSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
+{
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || m_nDrawMode!=SFDRAW_FILL)
+    return false;
+  if (!gfx::ClipCapPrim::isCapDraw(pdc))
+    return false;
+  qsys::ScenePtr pScene = getScene();
+  return !pScene.isnull() && pScene->isClipCap();
+}
+
+void MolSurfRenderer::buildCountMesh(DisplayContext *pdc)
+{
+  MolSurfObj *pSurf = dynamic_cast<MolSurfObj *>(getClientObj().get());
+  if (pSurf==NULL)
+    return;
+  const int nverts = pSurf->getVertSize();
+  const int nfaces = pSurf->getFaceSize();
+  if (nverts==0 || nfaces==0 || !m_countPrim.init(pdc))
+    return;
+
+  m_countPrim.setPolygonMode(DisplayContext::POLY_FILL);
+  m_countPrim.alloc(pdc, nverts, nfaces);
+  m_capBox.setEmpty();
+  for (int i=0; i<nverts; ++i) {
+    const MSVert v = pSurf->getXformVertAt(i);
+    m_countPrim.setVertex(i, v.v3d());
+    m_countPrim.setNormal(i, v.n3d());
+    m_countPrim.setColor(i, 0xFFFFFFFF);
+    m_capBox.merge(v.v3d());
+  }
+  for (int i=0; i<nfaces; ++i) {
+    const MSFace &f = pSurf->getFaceAt(i);
+    m_countPrim.setFace(i, f.id1, f.id2, f.id3);
+  }
+  m_countPrim.setUpdated(true);
+}
+
+void MolSurfRenderer::drawClipCap(DisplayContext *pdc)
+{
+  if (!m_countPrim.isValid())
+    buildCountMesh(pdc);
+  if (!m_countPrim.isValid())
+    return;
+
+  m_clipCap.beginCount(pdc);
+  gfx::ClipCapPrim::drawCount(pdc, m_countPrim);
+  m_clipCap.endCount(pdc);
+
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE && m_nMode!=SFREND_SIMPLE) {
+    m_clipCap.paintGrid(pdc, m_dClipCapGrid, m_capBox,
+                        [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+                          capGridColors(pts, cols);
+                        });
+  }
+  else {
+    const ColorPtr pcol =
+        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE || isPropDefault("clip_cap_color"))
+            ? getDefaultColor()
+            : m_pClipCapColor;
+    m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
+  }
+
+  // the count pass leaves face culling off
+  pdc->setCullFace(m_bCullFace);
+}
+
+void MolSurfRenderer::display(DisplayContext *pdc)
+{
+  if (isClipCapDraw(pdc))
+    drawClipCap(pdc);
+  super_t::display(pdc);
+}
+
+void MolSurfRenderer::capGridColors(const std::vector<Vector4D> &pts,
+                                    std::vector<quint32> &cols)
+{
+  // the same colouring as the surface vertices (render()), over every atom:
+  // the cap is the section of the whole solid, also where showsel hides it
+  const qlib::uid_t nSceneID = getSceneID();
+  quint32 defDev = 0xFFFFFFFF;
+  {
+    const ColorPtr pdef = getDefaultColor();
+    if (!pdef.isnull())
+      defDev = pdef->getDevCode(nSceneID);
+  }
+  cols.assign(pts.size(), defDev);
+
+  if (m_nMode==SFREND_MOLFANC) {
+    if (m_nTgtMolID==qlib::invalid_uid)
+      return;
+    MolCoordPtr pMol(SceneManager::getObjectS(m_nTgtMolID), qlib::no_throw_tag());
+    if (pMol.isnull())
+      return;
+    AtomPosMap2 amap;
+    amap.setTarget(pMol);
+    amap.generate(m_pMolSel);
+    amap.ensureBuilt();
+    std::vector<int> aids;
+    amap.searchNearestAtoms(pts.size(), [&pts](size_t i) { return pts[i]; }, aids);
+
+    startColoring(pMol, this);
+    molstr::AtomColorMemo atoms(pMol, this, SelectionPtr(), nSceneID, true);
+    for (size_t i=0; i<pts.size(); ++i) {
+      const molstr::AtomColorMemo::Entry &e = atoms.get(aids[i]);
+      if (e.bAtom && !e.pCol.isnull())
+        cols[i] = e.nDevCode;
+    }
+    endColoring(pMol);
+    return;
+  }
+
+  const ScalarMode mode = scaMode();
+  if (mode==SCM_NONE)
+    return;
+  qsys::ScalarObject *pSca = resolveScalarObj(getScene(), mode);
+  if (pSca==NULL && m_nTgtMolID!=qlib::invalid_uid) {
+    // the "target" property (old version compat), as render()
+    qsys::ObjectPtr pobj = SceneManager::getObjectS(m_nTgtMolID);
+    pSca = dynamic_cast<qsys::ScalarObject*>(pobj.get());
+  }
+  if (pSca==NULL)
+    return;
+  ColorPtr pcol;
+  // at the cut itself: no offset along a normal (ramp_above)
+  const Vector4D zero(0.0, 0.0, 0.0);
+  for (size_t i=0; i<pts.size(); ++i) {
+    if (getScalarColor(pSca, pts[i], zero, mode, pcol))
+      cols[i] = pcol->getDevCode(nSceneID);
+  }
+}
+
+void MolSurfRenderer::invalidateDisplayCache()
+{
+  m_countPrim.invalidate();
+  m_capBox.setEmpty();
+  m_clipCap.invalidateGrid();
+  super_t::invalidateDisplayCache();
+}
+
+void MolSurfRenderer::unloading()
+{
+  m_clipCap.invalidate();
+  m_countPrim.invalidate();
+  super_t::unloading();
+}
+
+void MolSurfRenderer::setClipCapMode(int n)
+{
+  m_nClipCapMode = n;
+  super_t::invalidateDisplayCache();
+}
+
+void MolSurfRenderer::setClipCapColor(const ColorPtr &pcol)
+{
+  m_pClipCapColor = pcol;
+  super_t::invalidateDisplayCache();
+}
+
+void MolSurfRenderer::setClipCapGrid(double d)
+{
+  if (!(d >= gfx::ClipCapPrim::GRID_MIN_SPACING)) {
+    MB_THROW(qlib::IllegalArgumentException,
+             LString::format("clip_cap_grid must be at least %g (angstrom); %g given",
+                             gfx::ClipCapPrim::GRID_MIN_SPACING, d));
+  }
+  m_dClipCapGrid = d;
+  m_clipCap.invalidateGrid();
+  super_t::invalidateDisplayCache();
 }
 
 void MolSurfRenderer::scalarColorPropChanged()
