@@ -4918,6 +4918,43 @@
    "depth": 0
   },
   {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#C0C0FF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_grid",
+   "type": "real",
+   "value": 1.0,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 1.0,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "solid",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "solid",
+   "enumdef": [
+    "off",
+    "solid",
+    "surface"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "color_mapname",
    "type": "string",
    "value": "",
@@ -5331,6 +5368,43 @@
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#FFFFFF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_grid",
+   "type": "real",
+   "value": 1.0,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 1.0,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "solid",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "solid",
+   "enumdef": [
+    "off",
+    "solid",
+    "surface"
+   ],
    "isContainer": false,
    "depth": 0
   },
@@ -7161,6 +7235,43 @@
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#0000FF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_grid",
+   "type": "real",
+   "value": 1.0,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 1.0,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "solid",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "solid",
+   "enumdef": [
+    "off",
+    "solid",
+    "surface"
+   ],
    "isContainer": false,
    "depth": 0
   },

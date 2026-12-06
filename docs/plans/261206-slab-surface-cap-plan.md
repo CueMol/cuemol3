@@ -93,29 +93,19 @@ Status: **一部が未実装**。表面 (`molsurf` / `dsurface`) と地図の等
 - **`molsurf` の生成元の閉じ具合**: MSMS / PLY / `isosurf` の `generateSurfObj` (頂点を共有しない三角形の列で、
   隣り合う三角形の頂点の位置が最後の bit で違うことがある) は未確認。筋が出るようなら、直すか対象から外す。
 
-## 4. GUI と console
-
-- **View pane**: Slab の行のそばに `Cap surfaces` のスイッチ (scene の `clip_cap`)。form-kit の `SwitchField`。
-- **renderer の inspector** (`molsurf` / `dsurface` / `isosurf` の section): `Clip cap` (Solid color / Same as surface /
-  Off)、`Cap color` (Solid color のときだけ)、`Cap grid` (Same as surface のときだけ)。form-kit の既存部品
-  (`SelectField`、`ColorField`、`NumericField`) で組む。scene のスイッチが off の間も編集できる (効くのは on の間)。
-- **ChX console** の `surface cap true|false`: scene の `clip_cap` を書く。`subdivision` は「renderer ごとの
-  `clip_cap_grid` で決める」と warn して無視する。`offset` / `mesh` も warn して無視する。
-- 新しい op は足さない (scene も renderer も既存のプロパティの op で書ける)。
-
 ## 5. 段階
 
 済んだ分 (試作での確認、描画の基盤、scene のスイッチ、`isosurf` / `dsurface` / `molsurf` の 1 色の蓋と表面と同じ
-塗り方の蓋、閉じた mesh を数える手当ての大半、透明な表面、`dsurface` の pick) は architecture に移した。
+塗り方の蓋、閉じた mesh を数える手当ての大半、透明な表面、`dsurface` の pick、GUI、ChX の `surface cap`) は
+architecture に移した。
 残りを、この順で進める。段階ごとに PR を分け、1 つマージしてから次に進む。
 
 1. **閉じた mesh を渡す手当ての残り** (§3.3): dust と数える用の箱の蓋。表示される箱の蓋と負の level (決めてから)。
    - 確かめること (残り): 実際の電顕の地図・大きな分子での見た目、Windows (D3D) での動作。フレーム時間は、
      240³ の入り組んだ等値面の PNG の書き出しで、蓋があると約 4 割増えた (1 フレームあたりの値は未測定)。
 2. **表面と同じ塗り方の蓋の残り** (§3.5): 回転の間の費用の測定、`isosurf` の原子の色の確認。
-3. **GUI、ChX**: §4。
-4. **umbreon**: §6。umbreon の repo の変更と、cuemol2 の書き出しの変更。
-5. **残り (要るものだけ)**: §6 の zone と POV-Ray。数えるパス用の、位置だけの最小のシェーダー (今は表面の
+3. **umbreon**: §6。umbreon の repo の変更と、cuemol2 の書き出しの変更。
+4. **残り (要るものだけ)**: §6 の zone と POV-Ray。数えるパス用の、位置だけの最小のシェーダー (今は表面の
    通常のシェーダーを color mask で止めて使っている。フレーム時間の測定で要ると分かったら)。表面の箱が near 面と交わらない
    フレームで数えるパスを飛ばすこと (今は毎フレーム行う)。
 

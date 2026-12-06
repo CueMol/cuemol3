@@ -825,9 +825,7 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
     // the renderer's default colour, unless a cap colour was given (solid
     // mode)
     const gfx::ColorPtr pcol =
-        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE || isPropDefault("clip_cap_color"))
-            ? getDefaultColor()
-            : m_pClipCapColor;
+        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE) ? getDefaultColor() : getClipCapColor();
     m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
   }
 

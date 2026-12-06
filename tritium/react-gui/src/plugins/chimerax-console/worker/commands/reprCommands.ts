@@ -1,7 +1,7 @@
 /**
  * @file plugins/chimerax-console/worker/commands/reprCommands.ts
  * @description `surface` (with `hidePatches` / `close` / `dust` / `undust` /
- * `zone` / `unzone`, `~surface`),
+ * `zone` / `unzone` / `cap`, `~surface`),
  * `transparency`, and `label` (with `delete`, `~label`).
  *
  * Surfaces are the per-chain `dsurface` renderers of `surface.ts`.
@@ -202,6 +202,32 @@ const surfaceDust = chxCommand({
   async run(ctx, args, cc) {
     if (args.update === 'false') cc.warn('surface dust: CueMol always hides the dust again when the surface changes; update false ignored')
     return forDustTargets(ctx, cc, 'surface dust', args.surfaces, args.metric, (rends) => setMapDust(ctx, cc, rends, args.size, args.metric))
+  },
+})
+
+/**
+ * `surface cap true|false [offset d] [subdivision s] [mesh true|false]`:
+ * close the surfaces where the front clipping plane cuts them. ChimeraX has one
+ * setting for every surface, as CueMol has the scene's `clip_cap`; how each
+ * surface paints its cap stays its own `clip_cap_mode`. CueMol draws the cap on
+ * the plane itself (no `offset`), takes the colour grid from each renderer's
+ * `clip_cap_grid` (no `subdivision`) and caps no mesh.
+ */
+const surfaceCap = chxCommand({
+  words: ['surface', 'cap'],
+  args: [
+    { name: 'enable', type: BoolArg, role: 'required' },
+    { name: 'offset', type: FloatArg, role: 'keyword' },
+    { name: 'subdivision', type: FloatArg, role: 'keyword' },
+    { name: 'mesh', type: BoolArg, role: 'keyword' },
+  ],
+  mutates: true,
+  summary: 'Close the surfaces where the front clipping plane cuts them.',
+  async run(ctx, args, cc) {
+    if (args.offset !== '') cc.warn('surface cap: CueMol draws the cap on the clipping plane itself; offset ignored')
+    if (args.subdivision !== '') cc.warn('surface cap: the colour grid of a cap is each surface\'s clip_cap_grid; subdivision ignored')
+    if (args.mesh === 'true') cc.warn('surface cap: CueMol caps no mesh; mesh true ignored')
+    return runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', nodeId: null, prop: 'clip_cap', value: args.enable })
   },
 })
 
@@ -621,6 +647,7 @@ export const REPR_COMMANDS: Record<string, ChxCommand> = {
   surfaceClose,
   surfaceDust,
   surfaceUndust,
+  surfaceCap,
   surfaceZone,
   surfaceUnzone,
   unsurface: hidePatchesCommand(['~surface']),
