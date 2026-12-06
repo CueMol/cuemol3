@@ -230,3 +230,11 @@ describe('surface dust', () => {
     expect(cc.warn).not.toHaveBeenCalled()
   })
 })
+
+describe('surface cap', () => {
+  it('writes the scene switch, as ChimeraX has one setting for every surface', async () => {
+    state.ops.length = 0
+    expect((await run(REPR_COMMANDS.surfaceCap, { enable: 'true' })).ok).toBe(true)
+    expect(opsNamed('set_node_prop')).toEqual([{ nodeType: 'scene', nodeId: null, prop: 'clip_cap', value: 'true' }])
+  })
+})

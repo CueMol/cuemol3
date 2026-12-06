@@ -138,7 +138,10 @@ describe('ViewPane', () => {
     })
 
     it('routes the Perspective toggle to the view.perspective command', () => {
-        const sw = view.container.querySelector('.h3-form-switch input') as HTMLInputElement
+        // the Projection section's switch (Zoom / Slab has the cap switch before it)
+        const rows = Array.from(view.container.querySelectorAll('.h3-form-grid-row'))
+        const row = rows.find((r) => r.textContent?.includes('Perspective'))
+        const sw = (row ?? view.container).querySelector('.h3-form-switch input') as HTMLInputElement
         act(() => sw.click())
         expect(dispatch).toHaveBeenCalledWith('view.perspective')
     })

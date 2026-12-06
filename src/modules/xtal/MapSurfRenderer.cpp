@@ -1500,9 +1500,7 @@ void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
   else {
     // the surface colour, unless a cap colour was given (solid mode)
     const gfx::ColorPtr pcol =
-        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE || isPropDefault("clip_cap_color"))
-            ? getColor()
-            : m_pClipCapColor;
+        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE) ? getColor() : getClipCapColor();
     m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
   }
 

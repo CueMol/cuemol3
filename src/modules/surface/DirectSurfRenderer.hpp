@@ -233,7 +233,12 @@ namespace surface {
   public:
     int getClipCapMode() const { return m_nClipCapMode; }
     void setClipCapMode(int n);
-    gfx::ColorPtr getClipCapColor() const { return m_pClipCapColor; }
+    /// clip_cap_color: while left at its default, the colour the cap is
+    /// painted in (the surface colour), not the stored placeholder
+    gfx::ColorPtr getClipCapColor() const
+    {
+      return isPropDefault("clip_cap_color") ? getDefaultColor() : m_pClipCapColor;
+    }
     void setClipCapColor(const gfx::ColorPtr &pcol);
     double getClipCapGrid() const { return m_dClipCapGrid; }
     void setClipCapGrid(double d);

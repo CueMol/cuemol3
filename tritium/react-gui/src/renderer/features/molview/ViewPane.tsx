@@ -4,7 +4,10 @@
  *
  * Three transform sections -- Rotation, Translation, Zoom/Slab -- plus a
  * Projection section for the View display attributes that already have menu
- * commands (perspective, center mark). Background colour is a Scene property,
+ * commands (perspective, center mark). The Zoom/Slab section also carries the
+ * scene's slab cap switch (`clip_cap`, see `useSceneClipCap`): whether to close
+ * the surfaces where the slab front plane cuts them, which one looks for
+ * right after narrowing the slab. Background colour is a Scene property,
  * not a View property, so it is intentionally not surfaced here.
  *
  * The fake-dial rotary UX is reproduced with `DragNumericField` used WITHOUT
@@ -30,6 +33,7 @@ import { FieldSection, FieldGrid, FieldGridRow, DragNumericField, SwitchField, S
 import type { DragNumericFieldHandle } from '@renderer/h3-kit/form'
 import type { ViewCenterMark } from '@shared/types/menuState'
 import { useViewXform, type CenterAxis } from './useViewXform'
+import { useSceneClipCap } from './useSceneClipCap'
 import { useActiveViewValues } from '@renderer/state/activeView'
 import { useCommands } from '@renderer/commands/CommandRegistry'
 import { CmdId } from '@renderer/commands/ids'
@@ -179,6 +183,7 @@ export const ViewPane: React.FC<ViewPaneProps> = ({ collapsed, onToggleCollapse 
         dispatch(cmd).catch((err: unknown) => console.warn('set center mark failed:', err))
     }, [dispatch])
     const xform = useViewXform({ cm, sceneId: activeSceneId, viewId: activeMolViewId })
+    const clipCap = useSceneClipCap(cm, activeSceneId)
     const st = xform.state
     const noView = !st
     const begin = xform.beginInteraction
@@ -291,6 +296,13 @@ export const ViewPane: React.FC<ViewPaneProps> = ({ collapsed, onToggleCollapse 
                                     onChange={xform.setSlab}
                                     onRelease={end}
                                     onDragCancel={end}
+                                />
+                            </FieldGridRow>
+                            <FieldGridRow label="Cap surfaces">
+                                <SwitchField
+                                    checked={clipCap.on === true}
+                                    disabled={clipCap.on === null}
+                                    onChange={clipCap.setOn}
                                 />
                             </FieldGridRow>
                             <FieldGridRow label="Dist">

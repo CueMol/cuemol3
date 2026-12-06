@@ -4,7 +4,7 @@
 平らな面で塞いで、中身の詰まった立体の断面に見せる。蓋の形は、表面を stencil に描いて pixel ごとに数えて決める
 (mesh を切らない、切り口を三角形に分けない)。UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (GUI、ChX、umbreon) は
+未実装の部分 (umbreon など) は
 [plan](../plans/261206-slab-surface-cap-plan.md)。関連: [map-surface-dust](map-surface-dust.md)、
 [direct-surface-renderer](direct-surface-renderer.md)、[gtao-screen-space-ao](gtao-screen-space-ao.md)、
 [fastgi-ambient-occlusion](fastgi-ambient-occlusion.md)。
@@ -17,18 +17,29 @@
 |---|---|---|---|
 | scene | `clip_cap` (boolean) | `false` | 蓋を付けるかどうかの、全体のスイッチ |
 | `isosurf` / `dsurface` / `molsurf` | `clip_cap_mode` (enum) | `solid` | `solid` (1 色) / `surface` (表面と同じ塗り方、下の「表面と同じ塗り方の蓋」) / `off` (この表面だけ蓋を付けない)。scene のスイッチが on のときだけ効く |
-| `isosurf` / `dsurface` / `molsurf` | `clip_cap_color` (color) | (表面の色) | `solid` の蓋の色。既定のままなら表面の色に従う: `isosurf` は `color`、`dsurface` と `molsurf` は `defaultcolor` |
+| `isosurf` / `dsurface` / `molsurf` | `clip_cap_color` (color) | (表面の色) | `solid` の蓋の色。既定のままなら表面の色に従う: `isosurf` は `color`、`dsurface` と `molsurf` は `defaultcolor`。既定のままの間は、読むと塗っている色 (表面の色) が返る |
 | `isosurf` / `dsurface` / `molsurf` | `clip_cap_grid` (real、Å) | 1 | `surface` の蓋の、色を求める格子の間隔。0.1 以上 (それより小さい値は書き込みを断る) |
 
 - 既定値は `.qsc` に書かれないので、この機能より前の `.qsc` は scene のスイッチが off のまま読まれ、見た目は
   変わらない。renderer の既定が `solid` でも、スイッチが off なら蓋は付かない。
 - 「表面の色に従う」は、`clip_cap_color` が既定のまま (`isPropDefault`) かどうかで決める。色を書けばその色になる。
+  既定のままの間は getter が表面の色を返す (qif の既定値の白は置き場所にすぎず、inspector や `props` に白と
+  出ると、塗っている色と食い違うため)。
 - style は「蓋を付けるか」ではなく「どう塗るか」を持てる (`clip_cap_mode`、`clip_cap_color` を style に書く)。
   既存の style は変えていない。
 - scene のスイッチが on の間は、frame pipeline を必ず通す (`Scene::requiresFramePipeline`)。stencil があるのは
   pipeline の描画先 (`DEPTH24_STENCIL8`) だけで、既定の framebuffer には無いため。
 - 新しく作る renderer は `solid` (`surface` は視点が動くたびに格子の色を求め直すので、その分高い)。
-- GUI はまだ無い。console から `set clip_cap, true`、`set <obj>/<rend>.clip_cap_mode, surface` のように書く。
+- **GUI**:
+  - View pane の Zoom / Slab に `Cap surfaces` のスイッチ (scene の `clip_cap`、`features/molview/useSceneClipCap`)。
+    slab を狭めて切り口が見えたときに探す場所なので、Slab の行の下に置く。scene の `clip_cap` の変更 (undo や
+    console) を event で拾って表示を合わせる。書き込みは 1 回の undo。
+  - 3 つの renderer の inspector の主な section (`dsurface` の Surface、`molsurf` の MolSurf、`isosurf` の Isosurf) に、
+    蓋の行を足す (`schema/shared/clipCap.ts` の `clipCapRows`): `Clip cap` (Solid color / Same as surface / Off)、
+    `Cap color` (Solid color のときだけ)、`Cap grid` (Same as surface のときだけ、0.1〜10 Å)。scene のスイッチが
+    off の間も編集できる (効くのは on の間)。
+- **ChX console**: `surface cap true|false [offset d] [subdivision s] [mesh true|false]` が scene の `clip_cap` を書く
+  ([console-chimerax-dialect](console-chimerax-dialect.md))。
 
 ## 描き方 (renderer 1 つ分、`gfx::ClipCapPrim`)
 
@@ -252,6 +263,8 @@ stencil も追加の描画も要らないが、蓋の depth が「奥の裏面�
   書いた値が読み戻せること。白色ノイズの地図 (境界の鞍型の面を含む) で、数える mesh のどの辺も偶数の
   三角形に属すること (表示される箱の蓋、数える用の箱の蓋、負の level)。負の level で、数える用の箱の蓋が
   等値面の囲む側に付くこと (`MapSurfRenderer::countMeshEdges` で数える)。
+- tritium `reprCommands.test.ts`: ChX の `surface cap true` が scene の `clip_cap` を書くこと。inspector の
+  蓋の行は `rendererSectionParity` の snapshot。
 - C++ `test_dsurf_color.cpp` の `DsurfCapAtomGrid.NearestMatchesBruteForce`: `CapAtomGrid` が、全部の原子を
   調べた場合と同じ原子 (`|p - c| - r` が最小) を返し、`maxd` より遠ければ返さないこと。
 - C++ `test_dsurf_detail_calib.cpp` の `DISABLED_ClosedMeshPerAlgorithm` (必要なときに走らせる診断): `dsurface` の
