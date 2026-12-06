@@ -9,6 +9,7 @@
 #include "DensityMap.hpp"
 #include "MapLod.hpp"
 
+#include <algorithm>
 #include <vector>
 #include <gfx/DisplayContext.hpp>
 
@@ -17,7 +18,6 @@
 #include <qsys/View.hpp>
 
 #define SCALE 0x1000
-//#define DBG_DRAW_AXIS 0
 
 using namespace xtal;
 using qlib::Matrix4D;
@@ -42,6 +42,10 @@ MapMeshRenderer::MapMeshRenderer()
   m_nStep = 1;
   m_nActCol = m_nActRow = m_nActSec = 0;
   m_nStCol = m_nStRow = m_nStSec = 0;
+  m_dDustSize = 0.0;
+  m_nDustMetric = DUST_SIZE;
+  m_bSegCacheValid = false;
+  m_nDustSegs = 0;
 
   //resetAllProps();
 
@@ -526,10 +530,124 @@ void MapMeshRenderer::preRender(DisplayContext *pdc)
   pdc->setLighting(false);
 }
 
+template <typename Sink>
+void MapMeshRenderer::forEachSegment(Sink &&sink) const
+{
+  const int ncol = m_nActCol;
+  const int nrow = m_nActRow;
+  const int nsec = m_nActSec;
+
+  // the crossing on the grid edge of axis ax that starts at node (i,j,k)
+  struct EdgeRef { int ax, i, j, k; };
+
+  const qlib::ByteMap *crsmap[3] = {m_pXCrsLst, m_pYCrsLst, m_pZCrsLst};
+
+  // segments of a cell face by the mask of its crossed edges (bit n: edge
+  // n, in the order around the face): -1 terminated end-point pairs
+  static const int segtab[16][4] = {
+    {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1},
+    {0, 1, -1, -1},  // 0 and 1
+    {-1, -1, -1, -1},
+    {0, 2, -1, -1},  // 0 and 2
+    {1, 2, -1, -1},  // 1 and 2
+    {-1, -1, -1, -1}, {-1, -1, -1, -1},
+    {0, 3, -1, -1},  // 3 and 0
+    {3, 1, -1, -1},  // 1 and 3
+    {-1, -1, -1, -1},
+    {2, 3, -1, -1},  // 2 and 3
+    {-1, -1, -1, -1}, {-1, -1, -1, -1},
+    {0, 1, 2, 3},    // saddle point
+  };
+
+  auto face = [&](const EdgeRef e[4]) {
+    unsigned char s[4];
+    int mask = 0;
+    for (int n=0; n<4; ++n) {
+      s[n] = crsmap[e[n].ax]->at(e[n].i, e[n].j, e[n].k);
+      if (s[n]!=0)
+        mask |= 1<<n;
+    }
+    const int *seg = segtab[mask];
+    for (int m=0; m<4 && seg[m]>=0; m+=2) {
+      float p[2][3];
+      qlib::quint64 key[2];
+      for (int n=0; n<2; ++n) {
+        const EdgeRef &r = e[seg[m+n]];
+        p[n][0] = float(r.i);
+        p[n][1] = float(r.j);
+        p[n][2] = float(r.k);
+        p[n][r.ax] += float(s[seg[m+n]]-1)/254.0f;
+        key[n] = dust::packKey(r.i, r.j, r.k, r.ax);
+      }
+      sink(p[0], p[1], key[0], key[1]);
+    }
+  };
+
+  // X-Y plane contour lines
+  for (int k=0; k<nsec-1; k++)
+    for (int j=0; j<nrow-1; j++)
+      for (int i=0; i<ncol-1; i++) {
+        const EdgeRef e[4] = {{0,i,j,k}, {1,i+1,j,k}, {0,i,j+1,k}, {1,i,j,k}};
+        face(e);
+      }
+
+  // Y-Z plane contour lines (X is the slow axis)
+  for (int i=0; i<ncol-1; i++)
+    for (int k=0; k<nsec-1; k++)
+      for (int j=0; j<nrow-1; j++) {
+        const EdgeRef e[4] = {{1,i,j,k}, {2,i,j+1,k}, {1,i,j,k+1}, {2,i,j,k}};
+        face(e);
+      }
+
+  // Z-X plane contour lines (Y is the slow axis)
+  for (int j=0; j<nrow-1; j++)
+    for (int i=0; i<ncol-1; i++)
+      for (int k=0; k<nsec-1; k++) {
+        const EdgeRef e[4] = {{2,i,j,k}, {0,i,j,k+1}, {2,i+1,j,k}, {0,i,j,k}};
+        face(e);
+      }
+}
+
+Matrix4D MapMeshRenderer::calcXformMat(ScalarObject *pMap) const
+{
+  DensityMap *pXtal = dynamic_cast<DensityMap *>(pMap);
+
+  Matrix4D xf = pMap->getXformMatrix();
+
+  // map origin (MRC ORIGIN for DensityMap; zero for crystallographic maps)
+  const Vector4D vorig = pMap->getOrigin();
+  if (pXtal==NULL || !vorig.isZero3D())
+    xf.matprod( Matrix4D::makeTransMat(vorig) );
+
+  // frac-->orth matrix
+  if (pXtal!=NULL) {
+    Matrix3D orthmat = pXtal->getXtalInfo().getOrthMat();
+    xf.matprod( Matrix4D(orthmat) );
+  }
+
+  Vector4D vtmp;
+  if (pXtal!=NULL)
+    vtmp = Vector4D(1.0/double(pXtal->getColInterval()),
+                    1.0/double(pXtal->getRowInterval()),
+                    1.0/double(pXtal->getSecInterval()));
+  else
+    vtmp = Vector4D(pMap->getColGridSize(),
+                    pMap->getRowGridSize(),
+                    pMap->getSecGridSize());
+  xf.matprod( Matrix4D::makeScaleMat(vtmp) );
+
+  xf.matprod( Matrix4D::makeTransMat(Vector4D(m_nStCol, m_nStRow, m_nStSec)) );
+
+  // strided samples: one buffer cell spans m_nStep grid nodes
+  if (m_nStep>1)
+    xf.matprod( Matrix4D::makeScaleMat(Vector4D(m_nStep, m_nStep, m_nStep)) );
+
+  return xf;
+}
+
 // generate display list
 void MapMeshRenderer::render(DisplayContext *pdl)
 {
-  // pdl->color(getColor());
   if (m_pXCrsLst==NULL ||
       m_pYCrsLst==NULL ||
       m_pZCrsLst==NULL)
@@ -538,349 +656,126 @@ void MapMeshRenderer::render(DisplayContext *pdl)
   ScalarObject *pMap = getScalarObj();
   DensityMap *pXtal = dynamic_cast<DensityMap *>(pMap);
 
-  if (!generate(pMap, pXtal))
-    return;
-
-  //
-  //  setup frac-->orth matrix
-  //
-
-  int ncol = m_nActCol; //m_nColCrs;
-  int nrow = m_nActRow; //m_nRowCrs;
-  int nsec = m_nActSec; //m_nSecCrs;
+  // A valid segment cache means that only the dust cut has moved since the
+  // last build: the crossings (and the range they cover) are still current.
+  const bool bDust = isDustActive();
+  if (!(bDust && m_bSegCacheValid)) {
+    if (!generate(pMap, pXtal))
+      return;
+    if (bDust)
+      buildSegCache(pMap);
+  }
 
   pdl->pushMatrix();
-
-  const Matrix4D &xfm = pMap->getXformMatrix();
-  if (!xfm.isIdent()) {
-    pdl->multMatrix(xfm);
-  }
-
-  // map origin (MRC ORIGIN for DensityMap; zero for crystallographic maps)
-  const Vector4D vorig = pMap->getOrigin();
-  if (pXtal==NULL || !vorig.isZero3D())
-    pdl->translate(vorig);
-
-  if (pXtal!=NULL) {
-    Matrix3D orthmat = pXtal->getXtalInfo().getOrthMat();
-    pdl->multMatrix(Matrix4D(orthmat));
-  }
-
-#ifdef DBG_DRAW_AXIS
-  pdl->startLines();
-//  pdl->color(1,1,0);
-  pdl->vertex(0,0,0);
-  pdl->vertex(1,0,0);
-  pdl->vertex(0,0,0);
-  pdl->vertex(0,1,0);
-  pdl->vertex(0,0,0);
-  pdl->vertex(0,0,1);
-  pdl->end();
-#endif
-
-  {  
-    Vector4D vtmp;
-    if (pXtal!=NULL)
-      vtmp = Vector4D(1.0/double(pXtal->getColInterval()),
-                      1.0/double(pXtal->getRowInterval()),
-                      1.0/double(pXtal->getSecInterval()));
-    else
-      vtmp = Vector4D(pMap->getColGridSize(),
-                      pMap->getRowGridSize(),
-                      pMap->getSecGridSize());
-
-    pdl->scale(vtmp);
-
-    vtmp = Vector4D(m_nStCol, m_nStRow, m_nStSec);
-    pdl->translate(vtmp);
-
-    // strided samples: one buffer cell spans m_nStep grid nodes
-    if (m_nStep>1)
-      pdl->scale(Vector4D(m_nStep, m_nStep, m_nStep));
-  }
-
-  MB_DPRINTLN("MapMeshRenderer Rendereing...\n");
+  pdl->multMatrix(calcXformMat(pMap));
 
   pdl->startLines();
-  // generate X-Y plane contour lines
-  for (int k=0; k<nsec-1; k++)
-    for (int j=0; j<nrow-1; j++) {
-      for (int i=0; i<ncol-1; i++){
-	unsigned char s0, s1, s2, s3;
-	s0 = m_pXCrsLst->at(i,j,k);
-	s1 = m_pYCrsLst->at(i+1,j,k);
-	s2 = m_pXCrsLst->at(i,j+1,k);
-	s3 = m_pYCrsLst->at(i,j,k);
-	if (s0==0&&s1==0&&s2==0&&s3==0)
-	  continue;
-	if (s0!=0&&s1!=0&&s2!=0&&s3!=0) {
-	  // saddle point
-	  float rt0, rt1, rt2, rt3;
-	  rt0 = float(s0-1)/254.0f;
-	  rt1 = float(s1-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   float(i)+rt0,(float)j,(float)k,
-		   (float)i+1,float(j)+rt1,(float)k);
-	  drawline(pdl,
-		   float(i)+rt2,(float)j+1,(float)k,
-		   (float)i,float(j)+rt3,(float)k);
-	  continue;
-	}
-	if (s0!=0&&s1==0&&s2!=0&&s3==0) {
-	  // s0-->s2 line
-	  float rt0, rt2;
-	  rt0 = float(s0-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  drawline(pdl,
-		   float(i)+rt0,(float)j, (float) k,
-		   float(i)+rt2,(float)j+1,(float)k);
-	  continue;
-	}
-	if (s0==0&&s1!=0&&s2==0&&s3!=0) {
-	  // s1-->s3 line
-	  float rt1, rt3;
-	  rt1 = float(s1-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   (float)i,  float(j)+rt3,(float)k,
-		   (float)i+1,float(j)+rt1,(float)k);
-	  continue;
-	}
-	if (s0!=0&&s1!=0&&s2==0&&s3==0) {
-	  // s0-->s1 line
-	  float rt0, rt1;
-	  rt0 = float(s0-1)/254.0f;
-	  rt1 = float(s1-1)/254.0f;
-	  drawline(pdl,
-		   float(i)+rt0,(float)j,  (float)k,
-		   (float)i+1,float(j)+rt1,(float)k);
-	  continue;
-	}
-	if (s0==0&&s1!=0&&s2!=0&&s3==0) {
-	  // s1-->s2 line
-	  float rt1, rt2;
-	  rt1 = float(s1-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  drawline(pdl,
-		   i+1,float(j)+rt1,k,
-		   float(i)+rt2,j+1,k);
-	  continue;
-	}
-	if (s0==0&&s1==0&&s2!=0&&s3!=0) {
-	  // s2-->s3 line
-	  float rt2, rt3;
-	  rt2 = float(s2-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   float(i)+rt2,(float)j+1,(float)k,
-		   (float)i,float(j)+rt3,  (float)k);
-	  continue;
-	}
-	if (s0!=0&&s1==0&&s2==0&&s3!=0) {
-	  // s3-->s0 line
-	  float rt0, rt3;
-	  rt0 = float(s0-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   float(i)+rt0,(float)j,(float)k,
-		   (float)i,float(j)+rt3,(float)k);
-	  continue;
-	}
-
-      }
-    }  
-
-
-  // generate Y-Z (or j-k) plane contour lines
-  //  --> X(i) is slow axis!
-  for (int i=0; i<ncol-1; i++)
-    for (int k=0; k<nsec-1; k++){
-      for (int j=0; j<nrow-1; j++) {
-	unsigned char s0, s1, s2, s3;
-	s0 = m_pYCrsLst->at(i,j,k);
-	s1 = m_pZCrsLst->at(i,j+1,k);
-	s2 = m_pYCrsLst->at(i,j,k+1);
-	s3 = m_pZCrsLst->at(i,j,k);
-	if (s0==0&&s1==0&&s2==0&&s3==0)
-	  continue;
-	if (s0!=0&&s1!=0&&s2!=0&&s3!=0) {
-	  // saddle point
-	  float rt0, rt1, rt2, rt3;
-	  rt0 = float(s0-1)/254.0f;
-	  rt1 = float(s1-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   (float)i,float(j)+rt0,(float)k,
-		   (float)i,(float)j+1,float(k)+rt1);
-	  drawline(pdl,
-		   (float)i,float(j)+rt2,(float)k+1,
-		   (float)i,(float)j,float(k)+rt3);
-	  continue;
-	}
-	if (s0!=0&&s1==0&&s2!=0&&s3==0) {
-	  // s0-->s2 line
-	  float rt0, rt2;
-	  rt0 = float(s0-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  drawline(pdl,
-		   (float)i,float(j)+rt0,(float)k,
-		   (float)i,float(j)+rt2,(float)k+1);
-	  continue;
-	}
-	if (s0==0&&s1!=0&&s2==0&&s3!=0) {
-	  // s1-->s3 line
-	  float rt1, rt3;
-	  rt1 = float(s1-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   (float)i,(float)j,  float(k)+rt3,
-		   (float)i,(float)j+1,float(k)+rt1);
-	  continue;
-	}
-	if (s0!=0&&s1!=0&&s2==0&&s3==0) {
-	  // s0-->s1 line
-	  float rt0, rt1;
-	  rt0 = float(s0-1)/254.0f;
-	  rt1 = float(s1-1)/254.0f;
-	  drawline(pdl,
-		   (float)i,float(j)+rt0,(float)k,
-		   (float)i,(float)j+1,float(k)+rt1);
-	  continue;
-	}
-	if (s0==0&&s1!=0&&s2!=0&&s3==0) {
-	  // s1-->s2 line
-	  float rt1, rt2;
-	  rt1 = float(s1-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  drawline(pdl,
-		   (float)i,(float)j+1,float(k)+rt1,
-		   (float)i,float(j)+rt2,(float)k+1);
-	  continue;
-	}
-	if (s0==0&&s1==0&&s2!=0&&s3!=0) {
-	  // s2-->s3 line
-	  float rt2, rt3;
-	  rt2 = float(s2-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   (float)i,float(j)+rt2,(float)k+1,
-		   (float)i,(float)j,float(k)+rt3);
-	  continue;
-	}
-	if (s0!=0&&s1==0&&s2==0&&s3!=0) {
-	  // s3-->s0 line
-	  float rt0, rt3;
-	  rt0 = float(s0-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   (float)i,float(j)+rt0,(float)k,
-		   (float)i,(float)j,float(k)+rt3);
-	  continue;
-	}
-
-      }
-    }  
-
-
-    // generate Z-X (or k-i) plane contour lines
-  //  --> Y(j) is slow axis!
-  for (int j=0; j<nrow-1; j++)
-    for (int i=0; i<ncol-1; i++){
-      for (int k=0; k<nsec-1; k++){
-	unsigned char s0, s1, s2, s3;
-	s0 = m_pZCrsLst->at(i,j,k);
-	s1 = m_pXCrsLst->at(i,j,k+1);
-	s2 = m_pZCrsLst->at(i+1,j,k);
-	s3 = m_pXCrsLst->at(i,j,k);
-	if (s0==0&&s1==0&&s2==0&&s3==0)
-	  continue;
-	if (s0!=0&&s1!=0&&s2!=0&&s3!=0) {
-	  // saddle point
-	  float rt0, rt1, rt2, rt3;
-	  rt0 = float(s0-1)/254.0f;
-	  rt1 = float(s1-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   i,j,float(k)+rt0,
-		   float(i)+rt1,j,k+1);
-	  drawline(pdl,
-		   i+1,j,float(k)+rt2,
-		   float(i)+rt3,j,k);
-	  continue;
-	}
-	if (s0!=0&&s1==0&&s2!=0&&s3==0) {
-	  // s0-->s2 line
-	  float rt0, rt2;
-	  rt0 = float(s0-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  drawline(pdl,
-		   i,j,float(k)+rt0,
-		   i+1,j,float(k)+rt2);
-	  continue;
-	}
-	if (s0==0&&s1!=0&&s2==0&&s3!=0) {
-	  // s1-->s3 line
-	  float rt1, rt3;
-	  rt1 = float(s1-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   float(i)+rt3,j,k,  
-		   float(i)+rt1,j,k+1);
-	  continue;
-	}
-	if (s0!=0&&s1!=0&&s2==0&&s3==0) {
-	  // s0-->s1 line
-	  float rt0, rt1;
-	  rt0 = float(s0-1)/254.0f;
-	  rt1 = float(s1-1)/254.0f;
-	  drawline(pdl,
-		   i,j,float(k)+rt0,
-		   float(i)+rt1,j,k+1);
-	  continue;
-	}
-	if (s0==0&&s1!=0&&s2!=0&&s3==0) {
-	  // s1-->s2 line
-	  float rt1, rt2;
-	  rt1 = float(s1-1)/254.0f;
-	  rt2 = float(s2-1)/254.0f;
-	  drawline(pdl,
-		   float(i)+rt1,j,k+1,
-		   i+1,j,float(k)+rt2);
-	  continue;
-	}
-	if (s0==0&&s1==0&&s2!=0&&s3!=0) {
-	  // s2-->s3 line
-	  float rt2, rt3;
-	  rt2 = float(s2-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   i+1,j,float(k)+rt2,
-		   float(i)+rt3,j,k);
-	  continue;
-	}
-	if (s0!=0&&s1==0&&s2==0&&s3!=0) {
-	  // s3-->s0 line
-	  float rt0, rt3;
-	  rt0 = float(s0-1)/254.0f;
-	  rt3 = float(s3-1)/254.0f;
-	  drawline(pdl,
-		   i,j,float(k)+rt0,
-		   float(i)+rt3,j,k);
-	  continue;
-	}
-
-      }
-    }  
-
+  if (bDust) {
+    // the displayed prefix only (the rest are hidden dust pieces)
+    const float *p = m_segCache.data();
+    for (size_t i=0; i<m_nDustSegs; ++i, p+=6)
+      drawline(pdl, p[0], p[1], p[2], p[3], p[4], p[5]);
+  }
+  else {
+    forEachSegment([&](const float *p0, const float *p1, qlib::quint64, qlib::quint64) {
+      drawline(pdl, p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+    });
+  }
   pdl->end();
 
   pdl->popMatrix();
+}
 
-  MB_DPRINTLN("MapMeshRenderer Rendereing OK\n");
+void MapMeshRenderer::buildSegCache(ScalarObject *pMap)
+{
+  std::vector<float> pos;
+  std::vector<qlib::quint64> keys;
+  forEachSegment([&](const float *p0, const float *p1, qlib::quint64 k0, qlib::quint64 k1) {
+    pos.insert(pos.end(), p0, p0+3);
+    pos.insert(pos.end(), p1, p1+3);
+    keys.push_back(k0);
+    keys.push_back(k1);
+  });
+
+  // Label the connected pieces, and lay the cache out piece by piece,
+  // largest first: the displayed part is then a prefix. Both metrics order
+  // the pieces by size, so a metric change moves the cut only, too.
+  std::vector<int> segComp;
+  std::vector<dust::Comp> comps;
+  dust::labelLineComponents(keys, pos, calcXformMat(pMap), segComp, comps);
+
+  std::vector<int> order;
+  dust::sortComps(comps, m_nDustMetric, order);
+
+  std::vector<size_t> start(comps.size());
+  m_dustComps.resize(comps.size());
+  size_t off = 0;
+  for (size_t r=0; r<order.size(); ++r) {
+    m_dustComps[r] = comps[order[r]];
+    start[order[r]] = off;
+    off += comps[order[r]].nverts/2;
+  }
+
+  m_segCache.resize(pos.size());
+  for (size_t i=0; i<segComp.size(); ++i) {
+    const size_t dst = start[segComp[i]]++;
+    std::copy(pos.begin()+i*6, pos.begin()+i*6+6, m_segCache.begin()+dst*6);
+  }
+
+  m_bSegCacheValid = true;
+  applyDustCut();
+}
+
+void MapMeshRenderer::applyDustCut()
+{
+  std::vector<int> order(m_dustComps.size());
+  for (size_t i=0; i<order.size(); ++i)
+    order[i] = int(i);
+  const int k = dust::keepCount(m_dustComps, order, m_nDustMetric, m_dDustSize);
+
+  m_nDustSegs = 0;
+  for (int i=0; i<k; ++i)
+    m_nDustSegs += m_dustComps[i].nverts/2;
+}
+
+void MapMeshRenderer::invalidateDisplayCache()
+{
+  m_bSegCacheValid = false;
+  std::vector<float>().swap(m_segCache);
+  std::vector<dust::Comp>().swap(m_dustComps);
+  m_nDustSegs = 0;
+  super_t::invalidateDisplayCache();
+}
+
+void MapMeshRenderer::dustChanged()
+{
+  if (m_bSegCacheValid && isDustActive()) {
+    // the pieces of the current mesh are known: only move the cut and
+    // redraw from the cache
+    applyDustCut();
+    super_t::invalidateDisplayCache();
+  }
+  else {
+    invalidateDisplayCache();
+  }
+}
+
+void MapMeshRenderer::setDustSize(double d)
+{
+  if (d == m_dDustSize)
+    return;
+  m_dDustSize = d;
+  dustChanged();
+}
+
+void MapMeshRenderer::setDustMetric(int n)
+{
+  if (n == m_nDustMetric)
+    return;
+  m_nDustMetric = n;
+  // no effect on the mesh while dust is off
+  if (isDustActive())
+    dustChanged();
 }
 
 double MapMeshRenderer::getMaxExtent() const

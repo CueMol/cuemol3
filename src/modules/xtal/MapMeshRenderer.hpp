@@ -9,6 +9,7 @@
 
 #include "xtal.hpp"
 #include "MapRenderer.hpp"
+#include "MapSurfDust.hpp"
 
 #include <qlib/ByteMap.hpp>
 #include <qsys/ViewEvent.hpp>
@@ -53,6 +54,30 @@ namespace xtal {
     int getBufSize() const { return m_nBufSize; }
     void setBufSize(int nsize);
 
+  public:
+    /// Dust metrics (dust_metric property values)
+    enum {
+      DUST_SIZE = dust::METRIC_SIZE,
+      DUST_SIZE_RANK = dust::METRIC_SIZE_RANK,
+    };
+
+  private:
+    /// Dust limit (0 or less: disabled); see the dust_size property
+    double m_dDustSize;
+
+    /// Dust metric (DUST_*)
+    int m_nDustMetric;
+
+  public:
+    double getDustSize() const { return m_dDustSize; }
+    void setDustSize(double d);
+
+    int getDustMetric() const { return m_nDustMetric; }
+    void setDustMetric(int n);
+
+    /// Dust filtering is in effect
+    bool isDustActive() const { return m_dDustSize > 0.0; }
+
   private:
     /// Periodic boundary flag
     /// (default: false; set true, if map contains the entire of unit cell)
@@ -96,6 +121,39 @@ namespace xtal {
     /// delta
     double m_delta;
 
+    /// Line segments of the contour mesh (6 floats, two cell-grid points,
+    /// per segment), laid out piece by piece, largest first. Only built
+    /// while dust is active; a dust_size / dust_metric change then moves
+    /// the cut without regenerating the crossings.
+    std::vector<float> m_segCache;
+
+    /// Pieces of m_segCache, in its order
+    std::vector<dust::Comp> m_dustComps;
+
+    /// m_segCache / m_dustComps hold the mesh of the current properties
+    bool m_bSegCacheValid;
+
+    /// Number of leading segments of m_segCache to draw
+    size_t m_nDustSegs;
+
+    /// Build m_segCache / m_dustComps from the crossing buffers
+    void buildSegCache(ScalarObject *pMap);
+
+    /// Recompute m_nDustSegs from m_dustComps
+    void applyDustCut();
+
+    /// Apply a dust property change: move the cut on a valid cache
+    void dustChanged();
+
+    /// Visit the line segments of the crossing buffers:
+    /// sink(const float *p0, const float *p1, quint64 key0, quint64 key1)
+    /// with the end points in buffer cell coordinates and their lattice
+    /// keys (dust::packKey)
+    template <typename Sink> void forEachSegment(Sink &&sink) const;
+
+    /// Buffer cell coordinates -> world
+    qlib::Matrix4D calcXformMat(ScalarObject *pMap) const;
+
   public:
 
     ///////////////////////////////////////////
@@ -121,6 +179,13 @@ namespace xtal {
     void render(DisplayContext *pdl) override;
     void preRender(DisplayContext *pdc) override;
     void postRender(DisplayContext *pdc) override {}
+
+    /// Also drops the segment cache: any change other than the dust
+    /// properties may change the mesh
+    void invalidateDisplayCache() override;
+
+    /// Segment cache state (tests check that dust changes keep the cache)
+    bool isSegCacheValid() const { return m_bSegCacheValid; }
 
     bool isTransp() const override { return true; }
 
@@ -204,8 +269,6 @@ namespace xtal {
     }
 
     void drawline(DisplayContext *pdl, float x1, float y1, float z1, float x2, float y2, float z2);
-
-
 
   };
 

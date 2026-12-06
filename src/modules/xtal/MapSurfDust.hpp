@@ -81,6 +81,17 @@ namespace xtal {
                          std::vector<int> &triComp,
                          std::vector<Comp> &comps);
 
+    /// Line version, for the contour mesh (MapMeshRenderer): label the line
+    /// segments by connected component (segments sharing an end-point key
+    /// are connected) and measure each component's size. keys holds 2
+    /// entries and pos 6 floats (two cell-grid points) per segment. Lines
+    /// have no faces: area and volume stay 0, nverts counts 2 per segment.
+    void labelLineComponents(const std::vector<qlib::quint64> &keys,
+                             const std::vector<float> &pos,
+                             const qlib::Matrix4D &xf,
+                             std::vector<int> &segComp,
+                             std::vector<Comp> &comps);
+
     /// Metric value of a component (the rank metrics use their base metric)
     double metricValue(const Comp &c, int metric);
 

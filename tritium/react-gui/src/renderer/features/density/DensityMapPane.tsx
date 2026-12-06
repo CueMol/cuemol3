@@ -465,7 +465,7 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                             onWidthChange={levelHisto.setWidthPx}
                             onFit={levelHisto.fit}
                         />
-                        {/* Hide dust (isosurf only): tuned together with the
+                        {/* Hide dust (isosurf and contour): tuned together with the
                           * level, so it sits right under it. One row: a switch
                           * over dust_size (0 is off; on writes the ChimeraX
                           * default size), then the size, edited only while on.

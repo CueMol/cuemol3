@@ -53,6 +53,51 @@ namespace {
     std::vector<qlib::quint32> m_parent;
   };
 
+  /// (vertex key, primitive index)
+  typedef std::pair<qlib::quint64, qlib::quint32> KeyRec;
+
+  /// Connect the primitives sharing a key (sort the records and unite the
+  /// runs of equal keys) and give them dense component labels in the order
+  /// of each component's first primitive. Returns the component count.
+  int labelByKeys(std::vector<KeyRec> &keys, size_t nprims,
+                  std::vector<int> &primComp)
+  {
+    std::sort(keys.begin(), keys.end());
+
+    UnionFind uf(nprims);
+    for (size_t i = 1; i < keys.size(); ++i) {
+      if (keys[i].first == keys[i - 1].first)
+        uf.unite(keys[i].second, keys[i - 1].second);
+    }
+
+    int ncomps = 0;
+    primComp.assign(nprims, -1);
+    std::vector<int> rootLabel(nprims, -1);
+    for (size_t t = 0; t < nprims; ++t) {
+      const qlib::quint32 r = uf.find(qlib::quint32(t));
+      if (rootLabel[r] < 0)
+        rootLabel[r] = ncomps++;
+      primComp[t] = rootLabel[r];
+    }
+    return ncomps;
+  }
+
+  Comp emptyComp()
+  {
+    Comp c;
+    c.size = c.area = c.volume = 0.0;
+    c.box.setEmpty();
+    c.nverts = 0;
+    return c;
+  }
+
+  /// Longest side of a box
+  double longestSide(const qlib::Box3D &b)
+  {
+    const qlib::Vector4D d = b.vend - b.vstart;
+    return std::max(d.x(), std::max(d.y(), d.z()));
+  }
+
 }  // namespace
 
 void labelComponents(const std::vector<MCVertBuf> &slabs,
@@ -81,35 +126,15 @@ void labelComponents(const std::vector<MCVertBuf> &slabs,
   }
   const size_t nrecs = recs.size();
 
-  // 1. connect the triangles sharing a vertex key: sort (key, triangle)
-  //    and unite the runs of equal keys
-  std::vector<std::pair<qlib::quint64, qlib::quint32>> keys(nrecs);
+  // 1. connect the triangles sharing a vertex key
+  std::vector<KeyRec> keys(nrecs);
   for (size_t i = 0; i < nrecs; ++i)
     keys[i] = std::make_pair(recs[i]->key, qlib::quint32(i / 3));
-  std::sort(keys.begin(), keys.end());
-
-  UnionFind uf(ntris);
-  for (size_t i = 1; i < nrecs; ++i) {
-    if (keys[i].first == keys[i - 1].first)
-      uf.unite(keys[i].second, keys[i - 1].second);
-  }
-  std::vector<std::pair<qlib::quint64, qlib::quint32>>().swap(keys);
 
   // 2. dense component labels in the order of the first triangle
-  triComp.assign(ntris, -1);
-  std::vector<int> rootLabel(ntris, -1);
-  for (size_t t = 0; t < ntris; ++t) {
-    const qlib::quint32 r = uf.find(qlib::quint32(t));
-    if (rootLabel[r] < 0) {
-      rootLabel[r] = int(comps.size());
-      Comp c;
-      c.size = c.area = c.volume = 0.0;
-      c.box.setEmpty();
-      c.nverts = 0;
-      comps.push_back(c);
-    }
-    triComp[t] = rootLabel[r];
-  }
+  const int ncomps = labelByKeys(keys, ntris, triComp);
+  std::vector<KeyRec>().swap(keys);
+  comps.assign(ncomps, emptyComp());
 
   // 3. world positions, boxes and areas
   std::vector<qlib::Box3D> wbox(comps.size());
@@ -141,10 +166,8 @@ void labelComponents(const std::vector<MCVertBuf> &slabs,
     c.nverts += 3;
   }
 
-  for (size_t ci = 0; ci < comps.size(); ++ci) {
-    const qlib::Vector4D d = wbox[ci].vend - wbox[ci].vstart;
-    comps[ci].size = std::max(d.x(), std::max(d.y(), d.z()));
-  }
+  for (size_t ci = 0; ci < comps.size(); ++ci)
+    comps[ci].size = longestSide(wbox[ci]);
 
   // 4. volumes: signed volume relative to the component's box center p0.
   //    Exact for a closed component; an open one counts as closed by a fan
@@ -163,6 +186,44 @@ void labelComponents(const std::vector<MCVertBuf> &slabs,
   }
   for (size_t ci = 0; ci < comps.size(); ++ci)
     comps[ci].volume = std::fabs(comps[ci].volume);
+}
+
+void labelLineComponents(const std::vector<qlib::quint64> &keys,
+                         const std::vector<float> &pos,
+                         const qlib::Matrix4D &xf, std::vector<int> &segComp,
+                         std::vector<Comp> &comps)
+{
+  segComp.clear();
+  comps.clear();
+
+  const size_t nsegs = keys.size() / 2;
+  if (nsegs == 0)
+    return;
+
+  std::vector<KeyRec> recs(nsegs * 2);
+  for (size_t i = 0; i < nsegs * 2; ++i)
+    recs[i] = std::make_pair(keys[i], qlib::quint32(i / 2));
+  const int ncomps = labelByKeys(recs, nsegs, segComp);
+  std::vector<KeyRec>().swap(recs);
+  comps.assign(ncomps, emptyComp());
+
+  std::vector<qlib::Box3D> wbox(comps.size());
+  for (size_t i = 0; i < wbox.size(); ++i)
+    wbox[i].setEmpty();
+
+  for (size_t i = 0; i < nsegs * 2; ++i) {
+    const int ci = segComp[i / 2];
+    qlib::Vector4D v(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+    comps[ci].box.merge(v);
+    v.w() = 1.0;
+    xf.xform4D(v);
+    v.w() = 0.0;
+    wbox[ci].merge(v);
+    comps[ci].nverts++;
+  }
+
+  for (size_t ci = 0; ci < comps.size(); ++ci)
+    comps[ci].size = longestSide(wbox[ci]);
 }
 
 double metricValue(const Comp &c, int metric)
