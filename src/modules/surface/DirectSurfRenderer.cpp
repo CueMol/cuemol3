@@ -179,6 +179,7 @@ void DirectSurfRenderer::onShowSelChanged()
 
 void DirectSurfRenderer::invalidateGpuMesh()
 {
+  m_countPrim.invalidate();
   m_trigGpuPrim.invalidate();
   m_bColorDirty = false;
 }
@@ -743,27 +744,57 @@ void DirectSurfRenderer::display(DisplayContext *pdc)
   postRender(pdc);
 }
 
-bool DirectSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
+bool DirectSurfRenderer::isClipCapOn() const
 {
-  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || !gfx::ClipCapPrim::isCapDraw(pdc))
+  // Opaque surfaces only (a translucent one is drawn in the veil pass)
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || isTransp())
     return false;
   qsys::ScenePtr pScene = getScene();
-  if (pScene.isnull() || !pScene->isClipCap())
-    return false;
+  return !pScene.isnull() && pScene->isClipCap();
+}
 
-  // Opaque surfaces only (a translucent one is drawn in the veil pass)
-  if (isTransp())
-    return false;
+bool DirectSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
+{
+  return gfx::ClipCapPrim::isCapDraw(pdc) && isClipCapOn();
+}
 
-  // The parity count needs a closed mesh: not while showsel hides faces
-  return m_bGpuMeshWhole;
+void DirectSurfRenderer::buildCountMesh(DisplayContext *pdc)
+{
+  const int nverts = (int) m_verts.size();
+  const int nfaces = (int) m_faces.size();
+  if (nverts==0 || nfaces==0 || !m_countPrim.init(pdc))
+    return;
+  m_countPrim.setPolygonMode(DisplayContext::POLY_FILL);
+  m_countPrim.alloc(pdc, nverts, nfaces);
+  for (int i=0; i<nverts; ++i) {
+    m_countPrim.setVertex(i, m_verts[i].v3d());
+    m_countPrim.setNormal(i, m_verts[i].n3d());
+    m_countPrim.setColor(i, 0xFFFFFFFF);
+  }
+  for (int i=0; i<nfaces; ++i)
+    m_countPrim.setFace(i, m_faces[i].id1, m_faces[i].id2, m_faces[i].id3);
+  m_countPrim.setEdgeLineType(DisplayContext::ELT_NONE);
+  m_countPrim.setUpdated(true);
 }
 
 void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
 {
+  // The parity count needs the closed mesh. While showsel hides faces, the
+  // displayed GPU mesh is open, so the whole surface is counted instead:
+  // the cap is the section of the whole solid, also where its surface is
+  // hidden.
+  gfx::TrigGpuPrim *pCount = &m_trigGpuPrim;
+  if (!m_bGpuMeshWhole) {
+    if (!m_countPrim.isValid())
+      buildCountMesh(pdc);
+    if (!m_countPrim.isValid())
+      return;
+    pCount = &m_countPrim;
+  }
+
   m_clipCap.beginCount(pdc);
-  m_trigGpuPrim.setEdgeLineType(DisplayContext::ELT_NONE);
-  m_trigGpuPrim.draw(pdc);
+  pCount->setEdgeLineType(DisplayContext::ELT_NONE);
+  pCount->draw(pdc);
   m_clipCap.endCount(pdc);
 
   // the renderer's default colour unless a cap colour was given
@@ -804,6 +835,7 @@ void DirectSurfRenderer::invalidateDisplayCache()
 void DirectSurfRenderer::unloading()
 {
   m_clipCap.invalidate();
+  m_countPrim.invalidate();
   m_trigGpuPrim.invalidate();
   super_t::unloading();
 }

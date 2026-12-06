@@ -26,6 +26,9 @@ namespace xtal {
     qlib::Vector4D pos;
     qlib::Vector4D norm;
     qlib::quint64 key;
+    /// The record belongs to a border cap (the flat faces closing the
+    /// surface at the range boundary), not to the isosurface itself
+    bool cap = false;
   };
   typedef std::vector<MCVert> MCVertBuf;
 

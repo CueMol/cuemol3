@@ -31,7 +31,10 @@
 #include "molstr/ElemSym.hpp"
 #include "molstr/ResidIndex.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <map>
+#include <tuple>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -248,4 +251,89 @@ TEST(DsurfDetailCalib, DISABLED_LargeMoleculeCost)
     pSrc = molstr::MolCoordPtr();
     pScene = qsys::ScenePtr();
     qsys::SceneManager::getInstance()->destroyScene(uid);
+}
+
+// Diagnostic for the slab cap (gfx::ClipCapPrim): it counts the surface by
+// parity, so the mesh has to be closed. Prints, per algorithm and molecule,
+// the edges not shared by exactly two faces (by vertex index): odd = an odd
+// number of faces (a hole), multi = an even number above two.
+//
+//   test_surface --gtest_also_run_disabled_tests --gtest_filter='*ClosedMesh*'
+TEST(DsurfDetailCalib, DISABLED_ClosedMeshPerAlgorithm)
+{
+    qsys::ScenePtr pScene = qsys::SceneManager::getInstance()->createScene();
+    const char *files[] = {"/1CRN.pdb", "/1ehz_rna.pdb", "/3cw5_rna.pdb"};
+
+    for (const char *fname : files) {
+        const std::string path = std::string(CUEMOL2_TEST_DATA_DIR) + fname;
+        molstr::MolCoordPtr pMol = loadPdbAtoms(path.c_str());
+        ASSERT_FALSE(pMol.isnull()) << "cannot read " << path;
+        pMol->setName(fname + 1);
+        pScene->addObject(pMol);
+
+        for (int a = 0; a < 3; ++a) {
+            ProbeCalib *pProbe = MB_NEW ProbeCalib();
+            qsys::RendererPtr pRend(pProbe);
+            pProbe->resetAllProps();
+            pMol->attachRenderer(pRend);
+            pRend->setPropStr("surfalgor", ALGOS[a]);
+            pProbe->ensureMeshCache();
+
+            typedef std::pair<int, int> Edge;
+            std::vector<Edge> edges;
+            const int nf = (int) pProbe->m_faces.size();
+            for (int i = 0; i < nf; ++i) {
+                const int v[3] = {(int) pProbe->m_faces[i].id1, (int) pProbe->m_faces[i].id2,
+                                  (int) pProbe->m_faces[i].id3};
+                for (int k = 0; k < 3; ++k) {
+                    const int p = v[k], q = v[(k + 1) % 3];
+                    if (p != q) edges.push_back(p < q ? Edge(p, q) : Edge(q, p));
+                }
+            }
+            std::sort(edges.begin(), edges.end());
+            size_t nOdd = 0, nMulti = 0;
+            for (size_t i = 0; i < edges.size();) {
+                size_t j = i;
+                while (j < edges.size() && edges[j] == edges[i]) ++j;
+                if ((j - i) % 2 == 1) ++nOdd;
+                else if (j - i > 2) ++nMulti;
+                i = j;
+            }
+            // The same count with the vertices identified by their exact
+            // position: a seam of duplicated vertices (same position, two
+            // indices) is open by index but rasterizes watertight.
+            std::map<std::tuple<float, float, float>, int> posid;
+            std::vector<int> pid(pProbe->m_verts.size());
+            for (size_t i = 0; i < pProbe->m_verts.size(); ++i) {
+                const auto key = std::make_tuple(pProbe->m_verts[i].x, pProbe->m_verts[i].y,
+                                                 pProbe->m_verts[i].z);
+                pid[i] = posid.emplace(key, (int) posid.size()).first->second;
+            }
+            std::vector<Edge> pedges;
+            for (int i = 0; i < nf; ++i) {
+                const int v[3] = {pid[pProbe->m_faces[i].id1], pid[pProbe->m_faces[i].id2],
+                                  pid[pProbe->m_faces[i].id3]};
+                for (int k = 0; k < 3; ++k) {
+                    const int p = v[k], q = v[(k + 1) % 3];
+                    if (p != q) pedges.push_back(p < q ? Edge(p, q) : Edge(q, p));
+                }
+            }
+            std::sort(pedges.begin(), pedges.end());
+            size_t nOddPos = 0;
+            for (size_t i = 0; i < pedges.size();) {
+                size_t j = i;
+                while (j < pedges.size() && pedges[j] == pedges[i]) ++j;
+                if ((j - i) % 2 == 1) ++nOddPos;
+                i = j;
+            }
+
+            std::printf("  %-14s %-10s %8d verts %8d faces, odd edges %6zu (by position %6zu, %zu "
+                        "distinct positions), multi edges %6zu\n",
+                        fname + 1, ALGOS[a], (int) pProbe->m_verts.size(), nf, nOdd, nOddPos,
+                        posid.size(), nMulti);
+
+            pMol->destroyRenderer(pRend->getUID());
+        }
+    }
+    qsys::SceneManager::getInstance()->destroyScene(pScene->getUID());
 }
