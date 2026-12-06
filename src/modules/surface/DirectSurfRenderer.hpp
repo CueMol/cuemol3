@@ -109,7 +109,7 @@ namespace surface {
     /// The GPU primitive the fill draw mode uploads (tests read its hit names).
     const gfx::TrigGpuPrim &getTrigGpuPrim() const { return m_trigGpuPrim; }
 
-  private:
+  protected:
     /// One atom handed to the mesh builders.
     struct SurfAtom
     {
@@ -121,6 +121,7 @@ namespace surface {
       int aid;
     };
 
+  private:
     /// Collect the drawn atoms of the client molecule.
     void collectAtoms(std::vector<SurfAtom> &atoms) const;
 
@@ -172,6 +173,40 @@ namespace surface {
     /// clip_cap_color property
     gfx::ColorPtr m_pClipCapColor;
 
+    /// clip_cap_grid property (angstrom)
+    double m_dClipCapGrid;
+
+  protected:
+    /// Atoms of the surface in a uniform cell grid, for the atom of a cap
+    /// grid point (built when the surface mode cap is first coloured)
+    struct CapAtomGrid
+    {
+      std::vector<SurfAtom> atoms;
+      Vector4D org;
+      double h = 1.0;
+      double rmax = 0.0;
+      Vector4D bmin, bmax;
+      int n[3] = {0, 0, 0};
+      /// atoms of cell c: idx[start[c] .. start[c+1])
+      std::vector<int> start, idx;
+      bool valid = false;
+
+      void build(std::vector<SurfAtom> &&src);
+      /// Id of the atom with the least |p - c| - r (the measure the surface
+      /// builders name the owner of a vertex by), or -1 when none is within
+      /// maxd
+      int nearest(const Vector4D &p, double maxd) const;
+    };
+  private:
+    CapAtomGrid m_capAtoms;
+
+    /// Bounds of the whole surface, for the grid of the surface mode cap
+    /// (empty: compute again)
+    qlib::Box3D m_capBox;
+
+    /// Colours of the grid points of the surface mode cap
+    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols);
+
     gfx::ClipCapPrim m_clipCap;
 
     /// The GPU mesh holds every face of the surface (showsel hides none),
@@ -200,6 +235,8 @@ namespace surface {
     void setClipCapMode(int n);
     gfx::ColorPtr getClipCapColor() const { return m_pClipCapColor; }
     void setClipCapColor(const gfx::ColorPtr &pcol);
+    double getClipCapGrid() const { return m_dClipCapGrid; }
+    void setClipCapGrid(double d);
 
   };
 

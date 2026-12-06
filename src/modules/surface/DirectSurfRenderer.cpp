@@ -149,6 +149,7 @@ DirectSurfRenderer::DirectSurfRenderer()
   m_bUseShader = false;
   m_bColorDirty = false;
   m_nClipCapMode = gfx::ClipCapPrim::MODE_SOLID;
+  m_dClipCapGrid = 1.0;
   m_bGpuMeshWhole = false;
 }
 
@@ -179,6 +180,9 @@ void DirectSurfRenderer::onShowSelChanged()
 
 void DirectSurfRenderer::invalidateGpuMesh()
 {
+  m_capAtoms.valid = false;
+  m_capBox.setEmpty();
+  m_clipCap.invalidateGrid();
   m_countPrim.invalidate();
   m_trigGpuPrim.invalidate();
   m_bColorDirty = false;
@@ -797,13 +801,197 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
   pCount->draw(pdc);
   m_clipCap.endCount(pdc);
 
-  // the renderer's default colour unless a cap colour was given
-  const gfx::ColorPtr pcol =
-      isPropDefault("clip_cap_color") ? getDefaultColor() : m_pClipCapColor;
-  m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE &&
+      (getColorMode()==DS_MOLFANC || scaMode()!=SCM_NONE)) {
+    // coloured like the surface: the colours at the points of a grid
+    // the bounds of the whole surface (the counted mesh)
+    if (m_capBox.isEmpty()) {
+      const int nv = (int) m_verts.size();
+      for (int i=0; i<nv; ++i)
+        m_capBox.merge(m_verts[i].v3d());
+    }
+    m_clipCap.paintGrid(pdc, m_dClipCapGrid, m_capBox,
+                        [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+                          capGridColors(pts, cols);
+                        });
+  }
+  else {
+    // the renderer's default colour, unless a cap colour was given (solid
+    // mode)
+    const gfx::ColorPtr pcol =
+        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE || isPropDefault("clip_cap_color"))
+            ? getDefaultColor()
+            : m_pClipCapColor;
+    m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
+  }
 
   // the count pass leaves face culling off
   pdc->setCullFace(isCullFace());
+}
+
+void DirectSurfRenderer::CapAtomGrid::build(std::vector<SurfAtom> &&src)
+{
+  atoms = std::move(src);
+  valid = true;
+  start.clear();
+  idx.clear();
+  n[0] = n[1] = n[2] = 0;
+  if (atoms.empty())
+    return;
+
+  rmax = 0.0;
+  bmin = bmax = atoms[0].pos;
+  for (const SurfAtom &a : atoms) {
+    rmax = std::max(rmax, a.rad);
+    for (int d=0; d<3; ++d) {
+      bmin.ai(d+1) = std::min(bmin.ai(d+1), a.pos.ai(d+1));
+      bmax.ai(d+1) = std::max(bmax.ai(d+1), a.pos.ai(d+1));
+    }
+  }
+
+  // cells of about an atom diameter, at most 64 per axis
+  h = std::max(3.0, 2.0*rmax);
+  for (int d=0; d<3; ++d)
+    h = std::max(h, (bmax.ai(d+1) - bmin.ai(d+1)) / 63.0);
+  org = bmin;
+  for (int d=0; d<3; ++d)
+    n[d] = int((bmax.ai(d+1) - bmin.ai(d+1)) / h) + 1;
+
+  const size_t ncell = size_t(n[0])*n[1]*n[2];
+  std::vector<int> cell(atoms.size());
+  start.assign(ncell+1, 0);
+  for (size_t i=0; i<atoms.size(); ++i) {
+    int c[3];
+    for (int d=0; d<3; ++d)
+      c[d] = std::min(n[d]-1, int((atoms[i].pos.ai(d+1) - org.ai(d+1)) / h));
+    cell[i] = (c[2]*n[1] + c[1])*n[0] + c[0];
+    ++start[cell[i]+1];
+  }
+  for (size_t c=0; c<ncell; ++c)
+    start[c+1] += start[c];
+  idx.resize(atoms.size());
+  std::vector<int> fill(start.begin(), start.end()-1);
+  for (size_t i=0; i<atoms.size(); ++i)
+    idx[fill[cell[i]]++] = int(i);
+}
+
+int DirectSurfRenderer::CapAtomGrid::nearest(const Vector4D &p, double maxd) const
+{
+  if (atoms.empty())
+    return -1;
+  // far outside the atoms: nothing within maxd
+  for (int d=0; d<3; ++d) {
+    const double x = p.ai(d+1);
+    if (x < bmin.ai(d+1) - maxd - rmax || x > bmax.ai(d+1) + maxd + rmax)
+      return -1;
+  }
+
+  int c[3];
+  for (int d=0; d<3; ++d)
+    c[d] = int(std::floor((p.ai(d+1) - org.ai(d+1)) / h));
+
+  // rings of cells around p's cell, until no farther atom can be nearer:
+  // the atoms beyond ring k lie at least k*h away from p
+  double best = maxd;
+  int ibest = -1;
+  const int kmax = int(std::ceil((maxd + rmax) / h)) + 1;
+  for (int k=0; k<=kmax; ++k) {
+    for (int z=c[2]-k; z<=c[2]+k; ++z) {
+      if (z<0 || z>=n[2]) continue;
+      for (int y=c[1]-k; y<=c[1]+k; ++y) {
+        if (y<0 || y>=n[1]) continue;
+        for (int x=c[0]-k; x<=c[0]+k; ++x) {
+          if (x<0 || x>=n[0]) continue;
+          if (std::max(std::abs(x-c[0]), std::max(std::abs(y-c[1]), std::abs(z-c[2]))) != k)
+            continue;
+          const int cc = (z*n[1] + y)*n[0] + x;
+          for (int j=start[cc]; j<start[cc+1]; ++j) {
+            const SurfAtom &a = atoms[idx[j]];
+            const double dd = (p - a.pos).length() - a.rad;
+            if (dd < best) {
+              best = dd;
+              ibest = idx[j];
+            }
+          }
+        }
+      }
+    }
+    if (best <= k*h - rmax)
+      break;
+  }
+  return ibest<0 ? -1 : atoms[ibest].aid;
+}
+
+void DirectSurfRenderer::capGridColors(const std::vector<Vector4D> &pts,
+                                       std::vector<quint32> &cols)
+{
+  // the same colouring as the surface vertices (resolveShownDevCode), but
+  // over every atom of the surface: the cap is the section of the whole
+  // solid, also where showsel hides the surface
+  const qlib::uid_t nSceneID = getSceneID();
+  quint32 defDev = 0xFFFFFFFF;
+  {
+    const ColorPtr pdef = getDefaultColor();
+    if (!pdef.isnull())
+      defDev = pdef->getDevCode(nSceneID);
+  }
+  cols.assign(pts.size(), defDev);
+
+  if (getColorMode()==DS_MOLFANC) {
+    MolCoordPtr pMol = getClientMol();
+    if (pMol.isnull())
+      return;
+    if (!m_capAtoms.valid) {
+      std::vector<SurfAtom> atoms;
+      collectAtoms(atoms);
+      m_capAtoms.build(std::move(atoms));
+    }
+
+    // owner atoms (in parallel: the grid is read only), then the colours
+    // (the memo is not thread safe)
+    const double maxd = m_capAtoms.rmax + 2.0*getProbeRadius() + 2.0*m_dClipCapGrid + 1.0;
+    std::vector<int> aids(pts.size(), -1);
+    const CapAtomGrid &grid = m_capAtoms;
+    qlib::parallel_for(0, pts.size(), [&](std::size_t i) {
+      aids[i] = grid.nearest(pts[i], maxd);
+    });
+
+    startColoring(pMol, this);
+    molstr::AtomColorMemo atoms(pMol, this, SelectionPtr(), nSceneID, true);
+    for (size_t i=0; i<pts.size(); ++i) {
+      const molstr::AtomColorMemo::Entry &e = atoms.get(aids[i]);
+      if (e.bAtom && !e.pCol.isnull())
+        cols[i] = e.nDevCode;
+    }
+    endColoring(pMol);
+    return;
+  }
+
+  const ScalarMode mode = scaMode();
+  qsys::ScalarObject *pSca = resolveScalarObj(getScene(), mode);
+  if (mode==SCM_NONE || pSca==NULL)
+    return;
+  ColorPtr pcol;
+  // at the cut itself: no offset along a normal (ramp_above)
+  const Vector4D zero(0.0, 0.0, 0.0);
+  for (size_t i=0; i<pts.size(); ++i) {
+    if (getScalarColor(pSca, pts[i], zero, mode, pcol))
+      cols[i] = pcol->getDevCode(nSceneID);
+  }
+}
+
+void DirectSurfRenderer::setClipCapGrid(double d)
+{
+  if (!(d >= gfx::ClipCapPrim::GRID_MIN_SPACING)) {
+    MB_THROW(qlib::IllegalArgumentException,
+             LString::format("clip_cap_grid must be at least %g (angstrom); %g given",
+                             gfx::ClipCapPrim::GRID_MIN_SPACING, d));
+  }
+  m_dClipCapGrid = d;
+  m_clipCap.invalidateGrid();
+  qsys::ScenePtr pScene = getScene();
+  if (!pScene.isnull())
+    pScene->setUpdateFlag();
 }
 
 void DirectSurfRenderer::setClipCapMode(int n)
@@ -829,6 +1017,7 @@ void DirectSurfRenderer::invalidateDisplayCache()
   // vertex colors in place on the next draw. Geometry changes drop the
   // primitive via invalidateMeshCache(); visibility via setShowSel().
   m_bColorDirty = true;
+  m_clipCap.invalidateGrid();
   super_t::invalidateDisplayCache();
 }
 

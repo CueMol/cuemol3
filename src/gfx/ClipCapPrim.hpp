@@ -11,7 +11,11 @@
 #include "gfx.hpp"
 #include "TrigGpuPrim.hpp"
 
+#include <qlib/Box3D.hpp>
 #include <qlib/Matrix4D.hpp>
+
+#include <functional>
+#include <vector>
 
 namespace gfx {
 
@@ -45,7 +49,28 @@ public:
       MODE_SOLID = 0,
       /// no cap on this renderer
       MODE_OFF = 1,
+      /// coloured like the surface (paintGrid())
+      MODE_SURFACE = 2,
     };
+
+    /// Colours of the grid points of paintGrid(): cols[i] is the device
+    /// colour code at pts[i], given in the coordinates the caller draws its
+    /// mesh in (the model-view matrix at the paintGrid() call).
+    typedef std::function<void (const std::vector<qlib::Vector4D> &pts,
+                                std::vector<quint32> &cols)> GridColorFn;
+
+    /// Least grid spacing a renderer accepts (angstrom); a smaller value is
+    /// refused when it is set (clip_cap_grid)
+    static constexpr double GRID_MIN_SPACING = 0.1;
+
+    /// The grid is never finer than this many pixels: a finer grid looks the
+    /// same and only costs time, so the spacing is raised to it
+    static constexpr double GRID_MIN_PIXELS = 2.0;
+
+    /// Most grid points per side, a safeguard for very large images (an
+    /// image over about 2000 pixels wide whose surface fills it); the
+    /// spacing grows to stay within it
+    static constexpr int GRID_MAX = 1024;
 
     /// NDC depth offset of the cap behind the near plane. gtao_frag.glsl
     /// recognizes a cap pixel by this depth (CAP_DEPTH_MAX there).
@@ -73,11 +98,40 @@ public:
     /// restores its own face culling afterwards.
     void paintSolid(DisplayContext *pdc, quint32 devcode);
 
-    void invalidate() { m_quad.invalidate(); }
+    /// Paint the cap like the surface and return to normal drawing: a
+    /// regular grid on the cap plane (spacing in angstrom) with a colour per
+    /// grid point from fn. The grid covers the part of the screen where box
+    /// (the bounds of the counted mesh, in the coordinates of the caller's
+    /// mesh) meets the cap plane; nothing is drawn when the box does not
+    /// reach the plane. The cap shape is still the stencil's; the grid does
+    /// not follow it. The spacing is raised to GRID_MIN_PIXELS on the screen
+    /// (finer would not show). The points sit at multiples of the spacing in
+    /// eye coordinates, so the AA jitter of the projection does not move
+    /// them, and the grid is kept until the view or the spacing changes or
+    /// invalidateGrid() is called.
+    void paintGrid(DisplayContext *pdc, double spacing, const qlib::Box3D &box,
+                   const GridColorFn &fn);
+
+    /// The colours of the surface changed: compute the grid again
+    void invalidateGrid() { m_bGridValid = false; }
+
+    void invalidate()
+    {
+        m_quad.invalidate();
+        m_grid.invalidate();
+        m_bGridValid = false;
+    }
 
 private:
     TrigGpuPrim m_quad;
     qlib::Matrix4D m_proj;
+
+    /// grid of paintGrid() and what it was computed for
+    TrigGpuPrim m_grid;
+    bool m_bGridValid = false;
+    qlib::Matrix4D m_gridMV;
+    double m_gridZ = 0.0, m_gridSp = 0.0;
+    int m_gridI0 = 0, m_gridJ0 = 0, m_gridNx = 0, m_gridNy = 0;
 };
 
 }  // namespace gfx

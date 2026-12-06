@@ -59,6 +59,18 @@ function propTxn(scene: Scene, nodeType: string, label: string, body: () => void
     withUndoTxn(scene, label, body);
 }
 
+/**
+ * The reason a C++ property setter gave for refusing a value, or null. The
+ * binding reports it as "Exception occured in setProp for <name>: <message>
+ * @ <function> in <file>:<line>"; only the message is for the user.
+ */
+export function propSetterReason(e: unknown): string | null {
+    const text = e instanceof Error ? e.message : typeof e === 'string' ? e : '';
+    const m = /^Exception occured in setProp for [^:]*: ([\s\S]*?)(?: @ [^@]* in [^@]*:\d+)?$/.exec(text);
+    const msg = m ? m[1].trim() : '';
+    return msg !== '' ? msg : null;
+}
+
 export function setGenericProp(
     ctx: WorkerContext,
     args: SetGenericPropArgs,
@@ -225,7 +237,8 @@ export function setGenericProp(
         });
     } catch (e) {
         console.warn('setGenericProp failed:', e);
-        return fail;
+        const reason = propSetterReason(e);
+        return reason ? { ...fail, error: reason } : fail;
     }
 
     // Re-dump so the renderer sees normalised values (C++ may clamp /

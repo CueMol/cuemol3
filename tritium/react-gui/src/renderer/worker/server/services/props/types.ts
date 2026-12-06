@@ -85,6 +85,8 @@ export interface SetGenericPropResult {
     ok: boolean;
     /** Fresh full property list after the write; empty on failure. */
     entries: GenericPropEntry[];
+    /** Why the write failed, when C++ refused the value with a reason. */
+    error?: string;
 }
 
 export interface ResetGenericPropsArgs {

@@ -4,7 +4,7 @@
 平らな面で塞いで、中身の詰まった立体の断面に見せる。蓋の形は、表面を stencil に描いて pixel ごとに数えて決める
 (mesh を切らない、切り口を三角形に分けない)。UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (`molsurf`、表面と同じ塗り方の蓋、透明・pick、GUI、umbreon) は
+未実装の部分 (`molsurf`、透明・pick、GUI、umbreon) は
 [plan](../plans/261206-slab-surface-cap-plan.md)。関連: [map-surface-dust](map-surface-dust.md)、
 [direct-surface-renderer](direct-surface-renderer.md)、[gtao-screen-space-ao](gtao-screen-space-ao.md)、
 [fastgi-ambient-occlusion](fastgi-ambient-occlusion.md)。
@@ -16,8 +16,9 @@
 | 置き場所 | プロパティ | 既定 | 意味 |
 |---|---|---|---|
 | scene | `clip_cap` (boolean) | `false` | 蓋を付けるかどうかの、全体のスイッチ |
-| `isosurf` / `dsurface` | `clip_cap_mode` (enum) | `solid` | `solid` (1 色) / `off` (この表面だけ蓋を付けない)。scene のスイッチが on のときだけ効く |
-| `isosurf` / `dsurface` | `clip_cap_color` (color) | (表面の色) | 蓋の色。既定のままなら表面の色に従う: `isosurf` は `color`、`dsurface` は `defaultcolor` |
+| `isosurf` / `dsurface` | `clip_cap_mode` (enum) | `solid` | `solid` (1 色) / `surface` (表面と同じ塗り方、下の「表面と同じ塗り方の蓋」) / `off` (この表面だけ蓋を付けない)。scene のスイッチが on のときだけ効く |
+| `isosurf` / `dsurface` | `clip_cap_color` (color) | (表面の色) | `solid` の蓋の色。既定のままなら表面の色に従う: `isosurf` は `color`、`dsurface` は `defaultcolor` |
+| `isosurf` / `dsurface` | `clip_cap_grid` (real、Å) | 1 | `surface` の蓋の、色を求める格子の間隔。0.1 以上 (それより小さい値は書き込みを断る) |
 
 - 既定値は `.qsc` に書かれないので、この機能より前の `.qsc` は scene のスイッチが off のまま読まれ、見た目は
   変わらない。renderer の既定が `solid` でも、スイッチが off なら蓋は付かない。
@@ -26,7 +27,8 @@
   既存の style は変えていない。
 - scene のスイッチが on の間は、frame pipeline を必ず通す (`Scene::requiresFramePipeline`)。stencil があるのは
   pipeline の描画先 (`DEPTH24_STENCIL8`) だけで、既定の framebuffer には無いため。
-- GUI はまだ無い。console から `set clip_cap, true`、`set <obj>/<rend>.clip_cap_mode, off` のように書く。
+- 新しく作る renderer は `solid` (`surface` は視点が動くたびに格子の色を求め直すので、その分高い)。
+- GUI はまだ無い。console から `set clip_cap, true`、`set <obj>/<rend>.clip_cap_mode, surface` のように書く。
 
 ## 描き方 (renderer 1 つ分、`gfx::ClipCapPrim`)
 
@@ -88,6 +90,47 @@ AO と key light の影に掛ける (`gtao_frag.glsl`)。蓋の点は立体の�
 - renderer の側 (`MapSurfRenderer::drawClipCap`、`DirectSurfRenderer::drawClipCap`): `preRender` の後、本体の
   `m_trigGpuPrim.draw()` の前に呼ぶ。数えるパスは culling を止めたままにするので、その後で renderer の `cullface` を
   設定し直す。
+
+## 表面と同じ塗り方の蓋 (`clip_cap_mode = surface`)
+
+蓋の**形**は stencil が決めるので、塗る mesh は切り口の形に合わせない。画面全体の四角の代わりに、蓋の面の上の
+**規則的な格子**を描き、格子の点ごとに色を付ける (`ClipCapPrim::paintGrid`)。切り口の輪を追う処理も、多角形の
+三角形分割も無い。
+
+- **格子**: 蓋の面 (near 面のすぐ奥) の上で、画面と、数える mesh の箱 (`isosurf` は mesh cache と数える用の
+  箱の蓋の箱、`dsurface` は表面全体の箱) が蓋の面と交わる範囲の重なりを覆う長方形を、`clip_cap_grid` の間隔で
+  分ける。箱が蓋の面に届かなければ何も描かない。点は eye 座標で間隔の整数倍の位置に置き、外側に 1 マスの余白を
+  付ける。AA の jitter で画面の長方形が少し動いても、前の格子がまだ覆っていれば作り直さない。
+- **間隔の下限**:
+  - `clip_cap_grid` は 0.1 Å 以上 (`ClipCapPrim::GRID_MIN_SPACING`)。それより小さい値は、setter が理由を付けて
+    断り (`IllegalArgumentException`)、値は変わらない。console には理由がそのまま出る (worker の
+    `setGenericProp` が binding の例外の文から setter の message を取り出して返す、`propSetterReason`)。
+  - 描くときは、画面の上で 2 pixel (`GRID_MIN_PIXELS`) より細かくしない。それより細かくしても見た目は同じで、
+    時間だけかかるため。この切り上げは見えないので、指定した間隔が黙って守られていない、とは見えない。
+  - 1 辺の点は最大 1024 (`GRID_MAX`)。超えるのは、2000 pixel 程度より大きな画像で表面が画面いっぱいに写る
+    場合だけで、そのときは間隔を広げる (1 マスが 2 pixel を少し超える)。
+- **点の色**: 格子の点を、renderer が mesh を描くのと同じ座標に戻し (`paintGrid` を呼んだときの model-view の
+  逆行列)、表面の頂点と同じ関数で色を求める (renderer の `capGridColors`)。色が求まらない点は表面と同じ既定の色。
+  - `dsurface` の原子の色 (`molecule`): 点の「持ち主」の原子の色。表面の頂点の持ち主は、表面を作るときに
+    `|p - c| - r` (原子の半径を引いた距離) が最小の原子として付いているので、蓋も同じ尺度で引く
+    (`CapAtomGrid`: 表面を作った原子を一様な cell の格子に入れ、p の cell から外へ cell の環を広げて探す。
+    中心までの距離で引く `AtomPosMap2` では、切り口の縁で表面と色がずれる)。探索の対象は `showsel` ではなく、
+    表面を作った原子 (`sel`) の全体で、`showsel` で隠した原子の色も蓋には出る (蓋は立体全体の断面なので)。
+    原子から `rmax + 2 * proberad + 2 * clip_cap_grid + 1` Å より遠い点は、既定の色にする (立体の外の点で、
+    stencil で落ちる)。探索は並列 (`qlib::parallel_for`)、色の memo (`AtomColorMemo`) は直列。
+  - `dsurface` の値の色 (`potential` / `multigrad`): その点の値を `getScalarColor` に通す。法線は 0 を渡す
+    (`ramp_above` は法線の向きにずらして sample するが、蓋では切断面の上の値を引く)。
+  - `isosurf` の原子の色 (`molecule`): 表面の頂点と同じく、中心までの距離で一番近い原子
+    (`AtomPosMap2::searchNearestAtoms`) の色。
+  - `isosurf` の地図の値の色 (`multigrad`): その点の地図の値を `MultiGradient` に通す。自分の地図で塗れば、
+    密度で塗った断面になる。
+  - 単色の表面 (`isosurf` の `simple`、`dsurface` の原子でも値でもない色) は、格子を作らずに表面の色で
+    `paintSolid` する。
+- **作り直す時**: 視点 (model-view)、蓋の面の位置、格子の間隔が変わったとき、表面の色や形が変わったとき
+  (`invalidateGrid()`: `isosurf` は `invalidateDisplayCache` / `invalidateMeshCache` / `invalidateAtomPosMap`、
+  `dsurface` は `invalidateDisplayCache` / `invalidateGpuMesh`)。回転の間は毎フレーム作り直す。
+- **見え方**: 色は格子の点の間で補間されるので、原子の色の境目は格子の間隔ほどの階段とぼけになる (表面の
+  頂点の色と同じ程度)。点は立体の内側にあるので、表面に出ない埋もれた原子の色も出る (断面として正しい)。
 
 ## 閉じた mesh を数える
 
@@ -176,6 +219,8 @@ stencil も追加の描画も要らないが、蓋の depth が「奥の裏面�
   書いた値が読み戻せること。白色ノイズの地図 (境界の鞍型の面を含む) で、数える mesh のどの辺も偶数の
   三角形に属すること (表示される箱の蓋、数える用の箱の蓋、負の level)。負の level で、数える用の箱の蓋が
   等値面の囲む側に付くこと (`MapSurfRenderer::countMeshEdges` で数える)。
+- C++ `test_dsurf_color.cpp` の `DsurfCapAtomGrid.NearestMatchesBruteForce`: `CapAtomGrid` が、全部の原子を
+  調べた場合と同じ原子 (`|p - c| - r` が最小) を返し、`maxd` より遠ければ返さないこと。
 - C++ `test_dsurf_detail_calib.cpp` の `DISABLED_ClosedMeshPerAlgorithm` (必要なときに走らせる診断): `dsurface` の
   3 つのアルゴリズムの mesh の、辺ごとの面の数 (index と位置の両方)。
 - tritium `gfxManagerDrawState.test.ts`: `setClipCapPass` が、数えるパスで stencil を clear して色と depth を止め、
