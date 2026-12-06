@@ -30,7 +30,7 @@ import { isMolecule, numberedObjects } from '../models'
 import type { Target } from '../display'
 import { closeSurfaces, encloseSurface, hideSurfaces, showSurfaces, surfacesOn, unzoneSurfaces, zoneSurfaces } from '../surface'
 import { unsupported, warnIgnored } from './warn'
-import { DUST_METRICS, isMeshOnlyMap, isosurfRenderersOf, mapObjectsOf, resetMapDust, setMapDust, unzoneMaps, zoneMaps } from './mapCommands'
+import { DUST_METRICS, dustRefusal, dustRenderersOf, mapObjectsOf, resetMapDust, setMapDust, unzoneMaps, zoneMaps } from './mapCommands'
 
 // --- surface ---
 
@@ -134,21 +134,18 @@ const surfaceClose = chxCommand({
 })
 
 /**
- * The surfaces `surface dust` / `undust` reach: the isosurface renderers of
- * the maps the specification names as whole models, and a reason for each
- * surface it names that has no dust to hide (a map drawn as a mesh, a
- * molecular surface, a surface object).
+ * The surfaces `surface dust` / `undust` reach: the isosurface and contour
+ * mesh renderers of the maps the specification names as whole models, and a
+ * reason for each surface it names that has no dust to hide under `metric`
+ * (a mesh measured by area or volume, a molecular surface, a surface object).
  */
-function dustTargets(ctx: WorkerContext, sceneId: number, spec: string): { ok: true; rends: number[]; refused: string[] } | { ok: false; error: string; unsupported?: true } {
+function dustTargets(ctx: WorkerContext, sceneId: number, spec: string, metric: string): { ok: true; rends: number[]; refused: string[] } | { ok: false; error: string; unsupported?: true } {
   const maps = wholeMapsOf(ctx, sceneId, spec)
-  const rends = isosurfRenderersOf(ctx, sceneId, maps)
+  const rends = dustRenderersOf(ctx, sceneId, maps, metric)
   const refused: string[] = []
   for (const m of maps) {
-    if (isMeshOnlyMap(ctx, sceneId, m.uid)) {
-      refused.push(`#${m.model} is drawn as a mesh, which has no surface pieces (volume #${m.model} style surface draws it as a surface)`)
-    } else if (isosurfRenderersOf(ctx, sceneId, [m]).length === 0) {
-      refused.push(`#${m.model} is not a map surface`)
-    }
+    const why = dustRefusal(ctx, sceneId, m, metric)
+    if (why !== null) refused.push(why)
   }
   const found = targetsOf(ctx, sceneId, spec)
   if (!found.ok) {
@@ -156,7 +153,7 @@ function dustTargets(ctx: WorkerContext, sceneId: number, spec: string): { ok: t
   } else {
     for (const t of found.targets) {
       if (surfacesOn(ctx, sceneId, t.obj.uid).length > 0) {
-        refused.push(`#${t.obj.model} has molecular surfaces, which are not split into dust pieces (map surfaces only)`)
+        refused.push(`#${t.obj.model} has molecular surfaces, which are not split into dust pieces (maps only)`)
       }
     }
   }
@@ -164,7 +161,7 @@ function dustTargets(ctx: WorkerContext, sceneId: number, spec: string): { ok: t
 }
 
 /**
- * Act on the isosurfaces of `dustTargets`: the surfaces it refuses are
+ * Act on the renderers of `dustTargets`: the surfaces it refuses are
  * warned about when some were acted on, and refused (the script runs on)
  * when none were; nothing named at all is an error.
  */
@@ -173,9 +170,10 @@ async function forDustTargets(
   cc: CmdContext,
   cmd: string,
   spec: string,
+  metric: string,
   act: (rends: number[]) => Promise<CmdOutcome>,
 ): Promise<CmdOutcome> {
-  const found = dustTargets(ctx, cc.sceneId, spec)
+  const found = dustTargets(ctx, cc.sceneId, spec, metric)
   if (!found.ok) return found
   if (found.rends.length === 0) {
     if (found.refused.length > 0) return unsupported(`Error: ${cmd}: ${found.refused.join('; ')}`)
@@ -187,8 +185,9 @@ async function forDustTargets(
 
 /**
  * `surface dust [surfaces] [size s] [metric m] [update b]`: hide the small
- * connected pieces of map surfaces (the isosurface renderer's `dust_size` /
- * `dust_metric`, which C++ applies again whenever the surface is rebuilt).
+ * connected pieces of map surfaces and meshes (the map renderer's `dust_size`
+ * / `dust_metric`, which C++ applies again whenever the surface is rebuilt).
+ * A mesh takes the metrics by size only.
  */
 const surfaceDust = chxCommand({
   words: ['surface', 'dust'],
@@ -202,7 +201,7 @@ const surfaceDust = chxCommand({
   summary: 'Hide the small connected pieces of map surfaces.',
   async run(ctx, args, cc) {
     if (args.update === 'false') cc.warn('surface dust: CueMol always hides the dust again when the surface changes; update false ignored')
-    return forDustTargets(ctx, cc, 'surface dust', args.surfaces, (rends) => setMapDust(ctx, cc, rends, args.size, args.metric))
+    return forDustTargets(ctx, cc, 'surface dust', args.surfaces, args.metric, (rends) => setMapDust(ctx, cc, rends, args.size, args.metric))
   },
 })
 
@@ -213,7 +212,7 @@ const surfaceUndust = chxCommand({
   mutates: true,
   summary: 'Show the pieces surface dust hid.',
   async run(ctx, args, cc) {
-    return forDustTargets(ctx, cc, 'surface undust', args.surfaces, (rends) => resetMapDust(ctx, cc, rends))
+    return forDustTargets(ctx, cc, 'surface undust', args.surfaces, 'size', (rends) => resetMapDust(ctx, cc, rends))
   },
 })
 
@@ -221,10 +220,10 @@ const surfaceUndust = chxCommand({
  * `surface zone <surfaces> nearAtoms <atoms> [distance d] [maxComponents n]`:
  * show only the surface patches near the atoms. On a map surface the zone
  * replaces the dust (ChimeraX's zone mask does), and `maxComponents n` keeps
- * the n largest pieces left, which is the isosurface's dust by `size_rank`
- * (ChimeraX's `show_only_largest_blobs`). A mesh or a molecular surface has
- * no pieces: there `maxComponents` is warned about and the zone by distance
- * is still applied.
+ * the n largest pieces left, which is the map renderer's dust by `size_rank`
+ * (ChimeraX's `show_only_largest_blobs`). A molecular surface (and the GPU
+ * mesh of a map) has no pieces: there `maxComponents` is warned about and the
+ * zone by distance is still applied.
  */
 const surfaceZone = chxCommand({
   words: ['surface', 'zone'],
@@ -247,12 +246,12 @@ const surfaceZone = chxCommand({
     if (maps.length > 0) {
       const zoned = await zoneMaps(ctx, cc, 'surface zone', maps, args.nearAtoms, args.distance)
       if (!zoned.ok) return zoned
-      const iso = isosurfRenderersOf(ctx, cc.sceneId, maps)
+      const rends = dustRenderersOf(ctx, cc.sceneId, maps, 'size rank')
       const dusted = args.maxComponents !== ''
-        ? await setMapDust(ctx, cc, iso, args.maxComponents, 'size rank')
-        : await resetMapDust(ctx, cc, iso)
+        ? await setMapDust(ctx, cc, rends, args.maxComponents, 'size rank')
+        : await resetMapDust(ctx, cc, rends)
       if (!dusted.ok) return dusted
-      piecesMissed = maps.some((m) => isMeshOnlyMap(ctx, cc.sceneId, m.uid))
+      piecesMissed = maps.some((m) => dustRefusal(ctx, cc.sceneId, m, 'size rank') !== null)
     }
     const near = targetsOf(ctx, cc.sceneId, args.nearAtoms)
     if (!near.ok) return near
@@ -270,7 +269,7 @@ const surfaceZone = chxCommand({
     }
     if (surfaces === 0) return { ok: false, error: 'Error: surface zone: no surfaces specified' }
     if (args.maxComponents !== '' && piecesMissed) {
-      cc.warn('surface zone: maxComponents works on map surfaces only (meshes and molecular surfaces keep their small separate patches)')
+      cc.warn('surface zone: maxComponents works on maps only (molecular surfaces keep their small separate patches)')
     }
     return { ok: true }
   },
@@ -290,7 +289,7 @@ const surfaceUnzone = chxCommand({
       if (!r.ok) return r
     }
     const maps = mapObjectsOf(ctx, cc.sceneId, args.surfaces)
-    const dust = await resetMapDust(ctx, cc, isosurfRenderersOf(ctx, cc.sceneId, maps))
+    const dust = await resetMapDust(ctx, cc, dustRenderersOf(ctx, cc.sceneId, maps))
     if (!dust.ok) return dust
     return unzoneMaps(ctx, cc, maps)
   },

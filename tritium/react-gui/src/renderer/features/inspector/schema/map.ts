@@ -139,6 +139,9 @@ const contourRows = (): PropRowDef[] => [
     max: 200,
     step: 10,
   },
+  // Hide the small connected pieces of the mesh (see ISOSURF_SECTIONS). The
+  // block draws nothing for the GPU version, which has no dust_* props.
+  { kind: 'custom', key: 'hide-dust', Component: HideDustRows },
   { kind: 'bool', key: 'use_pbc', label: 'Use periodic boundary', visibleWhen: isBoxRegion },
   LIMIT_ROW,
 ]

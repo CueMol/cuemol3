@@ -359,7 +359,7 @@ architecture, it belongs here.
   nopersist の別名 `defaultcolor` と本体 `color` で default フラグと reset 先を共有する仕組み。別名だけ書くと
   qsc に色が保存されず、スタイルの `$molcol` も map renderer に入らなかった問題とその直し方、互換性。
 - [地図の等値面の小さな破片を隠す (surface dust)](map-surface-dust.md) (日本語) --
-  `isosurf` の `dust_size` / `dust_metric`。格子の辺の key で頂点を同一視して連結成分に分け、size / area / volume
+  `isosurf` と `contour` の `dust_size` / `dust_metric` (contour は線の網を同じ key でつなぎ、`size` だけで測る)。格子の辺の key で頂点を同一視して連結成分に分け、size / area / volume
   (開いた破片は中心への扇形で閉じる) で測る。mesh cache を破片の大きい順に並べて表示を先頭に絞り、`dust_size`
   の変更では marching cubes をしない。inspector の `Hide dust` block、Density map pane の `Dust` の行、ChX の
   `surface dust` / `undust` と `surface zone maxComponents`。

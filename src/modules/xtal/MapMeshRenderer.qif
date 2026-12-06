@@ -31,6 +31,21 @@ runtime_class MapMeshRenderer extends MapRenderer
   property integer lod_budget => redirect(getLodBudget, setLodBudget);
   default lod_budget = 2;
 
+  /// Hide the connected pieces of the contour mesh ("dust") whose longest
+  /// box side is at most dust_size (angstrom); for the size_rank metric,
+  /// keep the dust_size largest pieces. 0 (or less) disables.
+  property real dust_size => redirect(getDustSize, setDustSize);
+  default dust_size = 0.0;
+
+  /// Dust metric. The mesh is made of lines, so there are no area / volume
+  /// metrics (the isosurface has them).
+  enumdef dust_metric {
+    size = xtal::MapMeshRenderer::DUST_SIZE;
+    size_rank = xtal::MapMeshRenderer::DUST_SIZE_RANK;
+  }
+  property enum dust_metric => redirect(getDustMetric, setDustMetric);
+  default dust_metric = "size";
+
   /// Automatically update the map center as view center (only in mouseUp event)
   property boolean autoupdate => m_bAutoUpdate;
   default autoupdate = true;

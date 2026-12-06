@@ -1,14 +1,15 @@
 # 地図の等値面の小さな破片を隠す (surface dust) (日本語)
 
 電顕の地図を等値面で描くと、本体の周りにノイズの小さな破片 (dust) が浮く。`isosurf` (`MapSurfRenderer`) は、
-等値面をつながった破片に分けて大きさを測り、小さな破片を隠せる。ChimeraX の `surface dust` に当たる機能で、
+等値面をつながった破片に分けて大きさを測り、小さな破片を隠せる。`contour` (`MapMeshRenderer`) の mesh も、同じ
+仕組みで線のつながりごとに隠せる (下の「contour の mesh」)。ChimeraX の `surface dust` に当たる機能で、
 GUI (renderer の inspector と Density map pane) と ChX console (`surface dust` / `surface undust`、`surface zone` の
 `maxComponents`) から使う。UXP には無かった機能なので migration ADR ではなくここに置く。
 
 関連: [cryo-em-map-mode](cryo-em-map-mode.md) (full 表示と LoD。この機能が主に効く場面)、
 [console-chimerax-dialect](console-chimerax-dialect.md) §6 (ChX のコマンド)。
 
-## プロパティ (`MapSurfRenderer.qif`)
+## プロパティ (`MapSurfRenderer.qif`、`MapMeshRenderer.qif`)
 
 | プロパティ | 型 | 既定 | 意味 |
 |---|---|---|---|
@@ -16,8 +17,10 @@ GUI (renderer の inspector と Density map pane) と ChX console (`surface dust
 | `dust_metric` | enum | `size` | `size` (破片の頂点を囲む箱の一番長い辺、Å)、`area` (面積、Å²)、`volume` (体積、Å³)、`size_rank` / `area_rank` / `volume_rank` |
 
 - 既定値は `.qsc` に書かれないので、この機能より前のファイルの見え方は変わらない。
-- `MapRenderer` ではなく `MapSurfRenderer` に置く。`contour` / `gpu_mapmesh` (`MapMeshRenderer`) は断面ごとの
-  等高線で三角形の面を持たず、破片という単位が無いため。
+- `contour` の `dust_metric` は `size` と `size_rank` だけ (線には面積も体積も無い)。
+- `MapRenderer` ではなく `MapSurfRenderer` と `MapMeshRenderer` のそれぞれに置く。metric の集合が違い、
+  `gpu_mapmesh` (`GLSLMapMeshRenderer2`、legacy) は線を GPU の shader で作るので CPU 側に破片の情報が無く、
+  対応しないため。
 - dust は表面 object への変換 (`generateSurfObj()`) にもかかる。見えているとおりの表面が書き出される。
 
 ## 破片の求め方 (`MapSurfDust.{hpp,cpp}`)
@@ -83,6 +86,25 @@ probe の範囲) は、先頭 K 個の破片の cell-grid の箱 (`Comp::box`) �
 - MOLFANC (分子の色) の近傍原子は、隠れた頂点も含めて全部解決する (`resolveAidCache()`)。`aid` は頂点と一緒に
   並べ替わるので、後で破片が表に出ても色が付いている。
 
+## contour の mesh (`MapMeshRenderer`)
+
+`contour` の mesh は、格子の 3 方向の断面 (XY / YZ / ZX) それぞれの等高線を線分で描いたもの。線分の端点は必ず
+格子の辺の上の交点 (`m_pXCrsLst` / `m_pYCrsLst` / `m_pZCrsLst` の 1 要素) で、1 つの交点は 2 方向の断面から
+共有される (X 方向の辺の交点は XY の断面と ZX の断面の線が通る)。そこで端点に等値面と同じ key
+(`dust::packKey(i, j, k, 辺の軸)`、buffer の index) を付け、key を共有する線分をつなぐと、3 方向の線の網が
+等値面の破片と同じ単位にまとまる (`dust::labelLineComponents`)。
+
+- 測るのは `size` (破片の端点を囲む world 座標の箱の一番長い辺) だけ。`Comp::area` / `volume` は 0 のまま。
+- 線分の列挙は `forEachSegment()` の 1 か所 (断面の 1 マスの 4 辺の交点の有無から線分を引く表)。dust が無効な
+  ときは今までどおり display list に直接描き、追加のメモリも計算も無い。
+- dust が有効なときは、線分を破片ごとに大きい順に並べた `m_segCache` (1 線分 = float 6 個) を作り、先頭
+  `m_nDustSegs` 本だけ描く。`size` と `size_rank` はどちらも大きさの順なので、並べ替えは作るときの 1 回だけ。
+- `dust_size` / `dust_metric` の変更は、cache があれば切る位置を求め直して display list を作り直すだけ
+  (`dustChanged()`。交点の buffer を作り直す `generate()` は走らない)。ほかの変更は全て
+  `invalidateDisplayCache()` の override を通り、cache を捨てる (線の太さだけは mesh を変えないので捨てない)。
+- 範囲の端の扱いは等値面と同じ (box 表示では box で切れた密度が小さな破片に見えることがある)。`bndry_*` の
+  zone で消えた交点は線を引かないので、zone の後の mesh を測る。
+
 ## 合わせて直した不具合
 
 角がすべて内側の境界のセル (`iFlagIndex == 0 && bCap`) の cap は、`border_plane` の `dx2, dy2, dz2` に `m_nStep` を
@@ -110,8 +132,8 @@ probe の範囲) は、先頭 K 個の破片の cell-grid の箱 (`Comp::box`) �
   (`.qsc` に書かれない状態)。大きさと metric は on のときだけ編集できる。`Dust size` の単位は metric で変わる
   (Å / Å² / Å³、rank は単位なしで 1 刻み)。上限は `1e9` (`NumericField` は手入力も上限で切り詰めるため、
   `volume` の Å³ で足りる大きさにする)。
-- **Density map pane** (`features/density/DensityMapPane.tsx`): isosurf の renderer を選んでいるときだけ、Level の
-  下に `Dust` の 1 行を出す。ラベルのすぐ右にスイッチ (`FieldGridRow` の `labelAddon`)、その右に大きさの
+- **Density map pane** (`features/density/DensityMapPane.tsx`): isosurf か contour の renderer を選んでいるとき
+  だけ、Level の下に `Dust` の 1 行を出す。ラベルのすぐ右にスイッチ (`FieldGridRow` の `labelAddon`)、その右に大きさの
   `DragRow`。dust は level と組で調整するので、level のすぐ下に置く。
   - スイッチの off は 0 を書く (undo できる。inspector と違って既定値には戻さない)。
   - `DragRow` には `max={Infinity}` を渡す。上限を有限にすると、手入力や console で入れた値も触ったときに
@@ -121,7 +143,9 @@ probe の範囲) は、先頭 K 個の破片の cell-grid の箱 (`Comp::box`) �
   - worker の `getMapRendererState` は `dust: { size, metric } | null` (dust を持たない renderer では null) と
     `defaults.dust_size` を返し、`setMapRendererProp` は `dust_size` を他の数値プロパティと同じ preview / commit /
     abort の経路で書く。
-- `contour` 用の代替は無い。
+- `contour` の inspector (`CONTOUR_SECTIONS`) にも同じ `HideDustRows` の block を置く。`Dust metric` の選択肢は
+  プロパティの enumdef にあるものだけになるので、contour では `Size` と `Largest N by size` の 2 つ。
+  `gpu_mapmesh` は `dust_*` を持たないので block は何も描かない。
 
 ## テスト
 
@@ -129,5 +153,9 @@ probe の範囲) は、先頭 K 個の破片の cell-grid の箱 (`Comp::box`) �
   球だけを隠し、残りが大きい球の頂点そのものであること (key の同一視が壊れて大きい球が割れると気付く)。表示の
   経路で `dust_size` / `dust_metric` を変えても、描き直す前に mesh cache が有効なままで、表示する頂点数だけが
   変わること。既定値が保存されず、書いた値が読み戻せること。
-- tritium: ChX の `surface dust` が isosurf にだけ書き、mesh の地図を断り、`surface zone ... maxComponents` が
-  `size_rank` を書くこと (`reprCommands.test.ts`)。inspector の block は `rendererSectionParity` の snapshot。
+- C++ `src/tests/modules/xtal/test_mapmesh_dust.cpp`: 同じ 2 つの球の地図の contour で、`size` と `size_rank` が
+  小さい球の線だけを隠すこと (3 方向の線が key でつながらないと大きい球が輪に割れて気付く)。`dust_size` /
+  `dust_metric` を変えても線分の cache が有効なままで、level を変えると捨てられること。
+- tritium: ChX の `surface dust` が isosurf と、大きさの metric では mesh にも書き、面積の metric の mesh を断り、
+  `surface zone ... maxComponents` が `size_rank` を書くこと (`reprCommands.test.ts`)。inspector の block は
+  `rendererSectionParity` の snapshot (contour は選択肢が 2 つ)。

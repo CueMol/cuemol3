@@ -370,21 +370,34 @@ export async function colorMaps(ctx: WorkerContext, cc: CmdContext, maps: readon
 /** ChimeraX's `surface dust` metrics, as typed (`dust.py` `metrics`). */
 export const DUST_METRICS = ['size', 'area', 'volume', 'size rank', 'area rank', 'volume rank'] as const
 
+/** The metrics a mesh has: its pieces are lines, with a size but no area or volume. */
+const MESH_DUST_METRICS: ReadonlySet<string> = new Set(['size', 'size rank'])
+
+/** Whether a map renderer type hides dust under `metric` (`gpu_mapmesh` has no `dust_*`). */
+function takesDust(type: string, metric: string): boolean {
+  return type === 'isosurf' || (type === 'contour' && MESH_DUST_METRICS.has(metric))
+}
+
 /**
- * The isosurface renderers of maps, which alone carry `dust_size` /
- * `dust_metric` (a mesh, `contour` / `gpu_mapmesh`, has no surface pieces).
+ * The renderers of maps that carry `dust_size` / `dust_metric` and take
+ * `metric`: the isosurface, and the contour mesh for the metrics by size.
  */
-export function isosurfRenderersOf(ctx: WorkerContext, sceneId: number, maps: readonly NumberedObject[]): number[] {
-  return maps.flatMap((m) => mapRenderers(ctx, sceneId, m.uid).filter((r) => r.type === 'isosurf').map((r) => r.id))
+export function dustRenderersOf(ctx: WorkerContext, sceneId: number, maps: readonly NumberedObject[], metric = 'size'): number[] {
+  return maps.flatMap((m) => mapRenderers(ctx, sceneId, m.uid).filter((r) => takesDust(r.type, metric)).map((r) => r.id))
 }
 
-/** Whether an object has map renderers but none that draws a surface. */
-export function isMeshOnlyMap(ctx: WorkerContext, sceneId: number, objUid: number): boolean {
-  const rends = mapRenderers(ctx, sceneId, objUid)
-  return rends.length > 0 && rends.every((r) => r.type !== 'isosurf')
+/** Why some of a map's dust under `metric` is not hidden, or null when all its renderers take it. */
+export function dustRefusal(ctx: WorkerContext, sceneId: number, map: NumberedObject, metric = 'size'): string | null {
+  const rends = mapRenderers(ctx, sceneId, map.uid)
+  if (rends.length === 0) return `#${map.model} is not a map surface`
+  if (rends.every((r) => takesDust(r.type, metric))) return null
+  if (rends.some((r) => r.type === 'contour' && !takesDust(r.type, metric))) {
+    return `#${map.model} is drawn as a mesh, whose pieces have no area or volume (metric size or "size rank" hides its dust)`
+  }
+  return `#${map.model} is drawn by the GPU mesh, which hides no dust (volume #${map.model} style mesh or surface draws it with a renderer that does)`
 }
 
-/** Hide the dust of isosurface renderers: `metric` as ChimeraX spells it ("size rank" -> `size_rank`). */
+/** Hide the dust of map renderers (`dustRenderersOf`): `metric` as ChimeraX spells it ("size rank" -> `size_rank`). */
 export async function setMapDust(ctx: WorkerContext, cc: CmdContext, rendIds: readonly number[], size: string, metric: string): Promise<CmdOutcome> {
   for (const id of rendIds) {
     for (const [prop, value] of [['dust_metric', metric.replace(' ', '_')], ['dust_size', size]] as const) {

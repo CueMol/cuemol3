@@ -98,9 +98,9 @@ export interface MapRendererState {
      */
     mapType: string;
     /**
-     * Dust filtering of an isosurface renderer (`dust_size` and the
-     * `dust_metric` enum id, e.g. "size" or "size_rank"); null for the
-     * renderers that have no such props (contour / gpu_mapmesh).
+     * Dust filtering of an isosurface or contour renderer (`dust_size` and
+     * the `dust_metric` enum id, e.g. "size" or "size_rank"); null for the
+     * renderer that has no such props (gpu_mapmesh).
      */
     dust: { size: number; metric: string } | null;
     /**

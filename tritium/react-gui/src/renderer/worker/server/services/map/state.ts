@@ -79,7 +79,7 @@ export function getMapRendererState(
 
     const defaults = readDefaultFlags(rend);
 
-    // Only MapSurfRenderer has the dust props; the others throw on access.
+    // gpu_mapmesh has no dust props and throws on access.
     const dust = safeRead<MapRendererState['dust']>(() => {
         const size = r.dust_size as unknown;
         const metric = r.dust_metric as unknown;

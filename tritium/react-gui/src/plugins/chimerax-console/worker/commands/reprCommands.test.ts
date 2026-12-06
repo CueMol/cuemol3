@@ -12,10 +12,10 @@
  * surface that does not take the cartoon's colours (ChimeraX colours a new
  * surface from the ribbon), or fails on a molecule the console did not style.
  * `label` with no atoms must make no label: it changes the labels there are
- * (their own formats), as ChimeraX does. `surface dust` must reach only a
- * map's isosurface (a mesh has no `dust_*` and the write would fail), with
- * the metric as the C++ enum id, and `maxComponents` on a map is the dust's
- * size rank.
+ * (their own formats), as ChimeraX does. `surface dust` must reach only the
+ * map renderers that take the metric (a mesh has no area or volume, and the
+ * write would fail), with the metric as the C++ enum id, and `maxComponents`
+ * on a map is the dust's size rank.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,7 +61,8 @@ vi.mock('../display', async (importOriginal) => ({
   },
 }))
 // `#2` is a map drawn as an isosurface (renderer 21), `#3` one drawn as a
-// mesh only; a map's zone is the map renderers' boundary (mapCommands.ts).
+// mesh only (renderer 31, dust by size only); a map's zone is the map
+// renderers' boundary (mapCommands.ts).
 const { zoned, MAPS } = vi.hoisted(() => ({
   zoned: [] as unknown[][],
   MAPS: [
@@ -71,8 +72,10 @@ const { zoned, MAPS } = vi.hoisted(() => ({
 }))
 vi.mock('./mapCommands', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  isosurfRenderersOf: (_ctx: unknown, _s: number, maps: { uid: number }[]) => maps.filter((m) => m.uid === 20).map(() => 21),
-  isMeshOnlyMap: (_ctx: unknown, _s: number, uid: number) => uid === 30,
+  dustRenderersOf: (_ctx: unknown, _s: number, maps: { uid: number }[], metric = 'size') =>
+    maps.filter((m) => m.uid === 20 || metric.startsWith('size')).map((m) => m.uid + 1),
+  dustRefusal: (_ctx: unknown, _s: number, m: { uid: number }, metric = 'size') =>
+    (m.uid === 30 && !metric.startsWith('size') ? 'a mesh has no area' : null),
   mapObjectsOf: (_ctx: unknown, _s: number, spec: string) => MAPS.filter((m) => `#${m.model}` === spec),
   zoneMaps: async (_ctx: unknown, _cc: unknown, cmd: string, maps: { uid: number }[], near: string, range: string) => {
     zoned.push([cmd, maps.map((m) => m.uid), near, range])
@@ -207,12 +210,16 @@ describe('surface zone', () => {
 describe('surface dust', () => {
   const dustWrites = () => opsNamed('set_node_prop').map((a) => [a.nodeId, a.prop, a.value])
 
-  it('writes the isosurface\'s dust, refuses a mesh, and keeps the largest pieces for maxComponents', async () => {
+  it('writes the dust of a surface and of a mesh by size, refuses a mesh by area, and keeps the largest pieces for maxComponents', async () => {
     expect((await run(REPR_COMMANDS.surfaceDust, { surfaces: '#2', size: '20', metric: 'size rank' })).ok).toBe(true)
     expect(dustWrites()).toEqual([[21, 'dust_metric', 'size_rank'], [21, 'dust_size', '20']])
 
     state.ops.length = 0
-    const mesh = await run(REPR_COMMANDS.surfaceDust, { surfaces: '#3' })
+    expect((await run(REPR_COMMANDS.surfaceDust, { surfaces: '#3' })).ok).toBe(true)
+    expect(dustWrites()).toEqual([[31, 'dust_metric', 'size'], [31, 'dust_size', '5']])
+
+    state.ops.length = 0
+    const mesh = await run(REPR_COMMANDS.surfaceDust, { surfaces: '#3', metric: 'area' })
     expect(mesh).toMatchObject({ ok: false, unsupported: true })
     expect(state.ops).toEqual([])
 

@@ -1,6 +1,8 @@
 /**
  * @file features/inspector/rows/HideDustRows.tsx
- * @description The isosurf renderer's "Hide dust" block.
+ * @description The "Hide dust" block of the isosurf and contour renderers
+ * (the contour's `dust_metric` enum has the two metrics by size only, and
+ * the metric row offers what the enum has).
  *
  * A block rather than rows because its switch is not a property: dust is on
  * while `dust_size` is above 0 (the C++ "off" value). Turning it on writes

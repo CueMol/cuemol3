@@ -266,6 +266,7 @@ gtest_discover_tests(test_surface PROPERTIES LABELS "test_surface")
 add_executable(test_xtal
   modules/xtal/test_mapsurf_cap.cpp
   modules/xtal/test_mapsurf_dust.cpp
+  modules/xtal/test_mapmesh_dust.cpp
   modules/xtal/test_map_uniform.cpp
   modules/xtal/test_main.cpp
   modules/xtal/test_atomposmap2.cpp
