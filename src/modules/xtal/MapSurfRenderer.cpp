@@ -1353,6 +1353,8 @@ void MapSurfRenderer::display(DisplayContext *pdc)
   // (line/point) use the legacy display-list path (render()).
   if (pdc->isFile() || m_nDrawMode!=MSRDRAW_FILL) {
     super_t::display(pdc);
+    if (m_nDrawMode==MSRDRAW_FILL && pdc->hasClipCapSolid())
+      exportClipCap(pdc);
     return;
   }
 
@@ -1439,7 +1441,12 @@ void MapSurfRenderer::display(DisplayContext *pdc)
 
 bool MapSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
 {
-  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || !gfx::ClipCapPrim::isCapDraw(pdc))
+  return gfx::ClipCapPrim::isCapDraw(pdc) && isClipCapSolid();
+}
+
+bool MapSurfRenderer::isClipCapSolid() const
+{
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF)
     return false;
   qsys::ScenePtr pScene = getScene();
   if (pScene.isnull() || !pScene->isClipCap())
@@ -1494,7 +1501,7 @@ void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
     }
     m_clipCap.paintGrid(pdc, m_dClipCapGrid, wbox,
                         [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
-                          capGridColors(pts, cols);
+                          capGridColors(pts, cols, getSceneID());
                         });
   }
   else {
@@ -1506,6 +1513,65 @@ void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
 
   // the count pass leaves face culling off
   pdc->setCullFace(m_bCullFace);
+}
+
+void MapSurfRenderer::exportClipCap(DisplayContext *pdc)
+{
+  ScalarObject *pMap = getScalarObj();
+  if (pMap==NULL || m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF)
+    return;
+  m_pCMap = pMap;
+
+  // The mesh cache of the GL path, built here when the file export comes
+  // first (with the border caps the count needs, as display() does)
+  if (m_bMeshCacheValid && !m_bCountCaps && wantCountCaps())
+    m_bMeshCacheValid = false;
+  if (!m_bMeshCacheValid) {
+    setupMolBndry();
+    makerange();
+    setupColorEnv();
+    buildMeshCache();
+    cleanupColorEnv();
+    m_trigGpuPrim.invalidate();
+  }
+  if (!isClipCapSolid()) {
+    m_pCMap = NULL;
+    return;
+  }
+
+  // The displayed mesh (a prefix of the cache under dust) and the border
+  // caps made for the count alone, in cell-grid coordinates
+  std::vector<Vector4D> verts;
+  verts.reserve(m_nDustVerts + m_countCapPos.size()/3);
+  for (size_t i=0; i<m_nDustVerts && i<m_meshCache.size(); ++i) {
+    const CachedVert &cv = m_meshCache[i];
+    verts.push_back(Vector4D(cv.x, cv.y, cv.z));
+  }
+  for (size_t i=0; i+3<=m_countCapPos.size(); i+=3)
+    verts.push_back(Vector4D(m_countCapPos[i], m_countCapPos[i+1], m_countCapPos[i+2]));
+  verts.resize(verts.size() - verts.size()%3);
+  std::vector<int> faces(verts.size());
+  for (size_t i=0; i<faces.size(); ++i)
+    faces[i] = (int) i;
+
+  pdc->pushMatrix();
+  setupXformMat(pdc);
+  pdc->drawClipCapSolid(verts, faces);
+  pdc->popMatrix();
+
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE &&
+      getColorMode()!=MapRenderer::MAPREND_SIMPLE) {
+    pdc->setClipCapGrid(m_dClipCapGrid,
+                        [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+                          capGridColors(pts, cols, qlib::invalid_uid);
+                        });
+  }
+  else {
+    const gfx::ColorPtr pcol =
+        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE) ? getColor() : getClipCapColor();
+    pdc->setClipCapColor(pcol->getCode());
+  }
+  m_pCMap = NULL;
 }
 
 size_t MapSurfRenderer::countMeshEdges(size_t &nOdd, size_t &nMulti, bool bCountCaps)
@@ -1557,12 +1623,15 @@ size_t MapSurfRenderer::countMeshEdges(size_t &nOdd, size_t &nMulti, bool bCount
 }
 
 void MapSurfRenderer::capGridColors(const std::vector<Vector4D> &pts,
-                                    std::vector<quint32> &cols)
+                                    std::vector<quint32> &cols,
+                                    qlib::uid_t nCtxtID)
 {
   // the same colouring as the surface vertices (resolveVertexColors)
   setupColorEnv();
 
-  const qlib::uid_t nSceneID = getSceneID();
+  // colour codes for the display (the scene's colour profile) or, with
+  // an invalid id, the raw codes (an offline renderer)
+  const qlib::uid_t nSceneID = nCtxtID;
   quint32 basecol = 0xFFFFFFFF;
   {
     ColorPtr pbase = MapRenderer::getColor();

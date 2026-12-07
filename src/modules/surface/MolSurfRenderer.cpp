@@ -564,9 +564,12 @@ qsys::ObjectPtr MolSurfRenderer::getColorMapObj() const
 
 bool MolSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
 {
+  return gfx::ClipCapPrim::isCapDraw(pdc) && isClipCapOn();
+}
+
+bool MolSurfRenderer::isClipCapOn() const
+{
   if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || m_nDrawMode!=SFDRAW_FILL)
-    return false;
-  if (!gfx::ClipCapPrim::isCapDraw(pdc))
     return false;
   qsys::ScenePtr pScene = getScene();
   return !pScene.isnull() && pScene->isClipCap();
@@ -613,7 +616,7 @@ void MolSurfRenderer::drawClipCap(DisplayContext *pdc)
   if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE && m_nMode!=SFREND_SIMPLE) {
     m_clipCap.paintGrid(pdc, m_dClipCapGrid, m_capBox,
                         [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
-                          capGridColors(pts, cols);
+                          capGridColors(pts, cols, getSceneID());
                         });
   }
   else {
@@ -631,14 +634,53 @@ void MolSurfRenderer::display(DisplayContext *pdc)
   if (isClipCapDraw(pdc))
     drawClipCap(pdc);
   super_t::display(pdc);
+  if (pdc->hasClipCapSolid() && isClipCapOn())
+    exportClipCap(pdc);
+}
+
+void MolSurfRenderer::exportClipCap(DisplayContext *pdc)
+{
+  MolSurfObj *pSurf = dynamic_cast<MolSurfObj *>(getClientObj().get());
+  if (pSurf==NULL)
+    return;
+  const int nverts = pSurf->getVertSize();
+  const int nfaces = pSurf->getFaceSize();
+  if (nverts==0 || nfaces==0)
+    return;
+  std::vector<Vector4D> verts(nverts);
+  for (int i=0; i<nverts; ++i)
+    verts[i] = pSurf->getXformVertAt(i).v3d();
+  std::vector<int> faces(size_t(nfaces)*3);
+  for (int i=0; i<nfaces; ++i) {
+    const MSFace &f = pSurf->getFaceAt(i);
+    faces[i*3+0] = f.id1;
+    faces[i*3+1] = f.id2;
+    faces[i*3+2] = f.id3;
+  }
+  pdc->drawClipCapSolid(verts, faces);
+
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE && m_nMode!=SFREND_SIMPLE) {
+    pdc->setClipCapGrid(m_dClipCapGrid,
+                        [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+                          capGridColors(pts, cols, qlib::invalid_uid);
+                        });
+  }
+  else {
+    const ColorPtr pcol =
+        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE) ? getDefaultColor() : getClipCapColor();
+    pdc->setClipCapColor(pcol->getCode());
+  }
 }
 
 void MolSurfRenderer::capGridColors(const std::vector<Vector4D> &pts,
-                                    std::vector<quint32> &cols)
+                                    std::vector<quint32> &cols,
+                                    qlib::uid_t nCtxtID)
 {
   // the same colouring as the surface vertices (render()), over every atom:
   // the cap is the section of the whole solid, also where showsel hides it
-  const qlib::uid_t nSceneID = getSceneID();
+  // colour codes for the display (the scene's colour profile) or, with
+  // an invalid id, the raw codes (an offline renderer)
+  const qlib::uid_t nSceneID = nCtxtID;
   quint32 defDev = 0xFFFFFFFF;
   {
     const ColorPtr pdef = getDefaultColor();

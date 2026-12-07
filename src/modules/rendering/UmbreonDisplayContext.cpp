@@ -13,6 +13,7 @@
 #include <qlib/PrintStream.hpp>
 #include <qlib/StringStream.hpp>
 #include <gfx/AbstractColor.hpp>
+#include <gfx/ClipCapPrim.hpp>
 
 #ifdef HAVE_UMBREON
 #  include <umbreon/umbreon.hpp>
@@ -390,6 +391,19 @@ struct UmbreonDisplayContext::Impl
   /// unique_ptr. Its reads are lock-free, so the getters below are thread-safe.
   std::unique_ptr<umbreon::RenderTask> task;
 
+  /// Slab cap of the section being displayed: the closed solid (eye space)
+  /// and the paint, from DisplayContext::drawClipCapSolid / setClipCapColor /
+  /// setClipCapGrid. Moved into Scene::clipCapMesh / groupClipCap with the
+  /// section's group in appendIntData; Off until a paint is set.
+  struct SectionCap
+  {
+    std::vector<umbreon::Vec3> pos;
+    std::vector<std::uint32_t> idx;
+    umbreon::Aabb box;
+    umbreon::ClipCapStyle style;
+  };
+  SectionCap secCap;
+
   /// Whether the pending render emits a transparent (RGBA) background; captured
   /// in buildSceneAndOptions so finishAsyncRender() encodes without needing prm.
   bool transparentBackground = false;
@@ -490,7 +504,8 @@ void UmbreonDisplayContext::setEdgeGroup(const LString &name)
 
 UmbreonDisplayContext::UmbreonDisplayContext()
      : super_t(), m_pImpl(new Impl()),
-       m_bEnableEdgeLines(true), m_dCreaseLimit(-1.0), m_dEdgeRise(0.5)
+       m_bEnableEdgeLines(true), m_dCreaseLimit(-1.0), m_dEdgeRise(0.5),
+       m_dAspect(1.0)
 {
 #ifdef HAVE_UMBREON
   ensureLogSink();
@@ -582,6 +597,128 @@ void UmbreonDisplayContext::startSection(const LString &name)
 {
   super_t::startSection(name);
   m_pIntData->start(name);
+#ifdef HAVE_UMBREON
+  m_pImpl->secCap = Impl::SectionCap();
+#endif
+}
+
+bool UmbreonDisplayContext::hasClipCapSolid() const
+{
+#ifdef HAVE_UMBREON
+  return m_bUseClipZ && m_dViewDist - m_dSlabDepth * 0.5 > 0.0;
+#else
+  return false;
+#endif
+}
+
+void UmbreonDisplayContext::drawClipCapSolid(const std::vector<Vector4D> &verts,
+                                             const std::vector<int> &faces)
+{
+#ifdef HAVE_UMBREON
+  Impl::SectionCap &cap = m_pImpl->secCap;
+  const Matrix4D &mv = getModelViewMat();
+  const std::uint32_t base = std::uint32_t(cap.pos.size());
+  const int nv = int(verts.size());
+  for (const Vector4D &v : verts) {
+    Vector4D e(v.x(), v.y(), v.z(), 1.0);
+    mv.xform4D(e);
+    const umbreon::Vec3 p(float(e.x()), float(e.y()), float(e.z()));
+    cap.pos.push_back(p);
+    cap.box.extend(p);
+  }
+  for (std::size_t i = 0; i + 3 <= faces.size(); i += 3) {
+    const int a = faces[i], b = faces[i + 1], c = faces[i + 2];
+    if (a < 0 || b < 0 || c < 0 || a >= nv || b >= nv || c >= nv)
+      continue;
+    cap.idx.push_back(base + std::uint32_t(a));
+    cap.idx.push_back(base + std::uint32_t(b));
+    cap.idx.push_back(base + std::uint32_t(c));
+  }
+#endif
+}
+
+void UmbreonDisplayContext::setClipCapColor(quint32 code)
+{
+#ifdef HAVE_UMBREON
+  umbreon::ClipCapStyle &st = m_pImpl->secCap.style;
+  st.mode = umbreon::ClipCapMode::Solid;
+  st.color = umbreon::Vec4(float(gfx::getFR(code)), float(gfx::getFG(code)),
+                           float(gfx::getFB(code)), 1.0f);
+#endif
+}
+
+void UmbreonDisplayContext::setClipCapGrid(double spacing,
+                                           const ClipCapColorFn &fn)
+{
+#ifdef HAVE_UMBREON
+  Impl::SectionCap &cap = m_pImpl->secCap;
+  umbreon::ClipCapStyle &st = cap.style;
+  st.mode = umbreon::ClipCapMode::Off;
+  if (cap.idx.empty() || !cap.box.valid())
+    return;
+
+  // The near plane in eye space (the camera sits at (0, 0, viewDist) looking
+  // down -Z, so view-z clipNear is eye z = slab/2); a solid it misses has no
+  // cap.
+  const double clipNear = m_dViewDist - m_dSlabDepth * 0.5;
+  const double z = m_dSlabDepth * 0.5;
+  if (z < cap.box.lo.z || z > cap.box.hi.z)
+    return;
+
+  // The image on the plane, and its pixel (getLineScale() is the pixel at
+  // the view center distance)
+  double halfH = m_dZoom * 0.5;
+  double px = getLineScale();
+  if (isPerspective() && m_dViewDist > 0.0) {
+    halfH *= clipNear / m_dViewDist;
+    px *= clipNear / m_dViewDist;
+  }
+  const double halfW = halfH * m_dAspect;
+  const double xmin = std::max(-halfW, double(cap.box.lo.x));
+  const double xmax = std::min(halfW, double(cap.box.hi.x));
+  const double ymin = std::max(-halfH, double(cap.box.lo.y));
+  const double ymax = std::min(halfH, double(cap.box.hi.y));
+  if (xmin > xmax || ymin > ymax)
+    return;
+
+  // The spacing asked for, not finer than the image shows (as the GL view's
+  // ClipCapPrim::paintGrid)
+  double sp = std::max(spacing, gfx::ClipCapPrim::GRID_MIN_SPACING);
+  sp = std::max(sp, gfx::ClipCapPrim::GRID_MIN_PIXELS * px);
+  const double ext = std::max(xmax - xmin, ymax - ymin);
+  if (ext / sp > double(gfx::ClipCapPrim::GRID_MAX - 4))
+    sp = ext / double(gfx::ClipCapPrim::GRID_MAX - 4);
+
+  const int i0 = int(std::floor(xmin / sp));
+  const int i1 = int(std::ceil(xmax / sp));
+  const int j0 = int(std::floor(ymin / sp));
+  const int j1 = int(std::ceil(ymax / sp));
+  const int nu = i1 - i0 + 1, nv = j1 - j0 + 1;
+
+  // the grid points in the caller's coordinates
+  const Matrix4D inv = getModelViewMat().invert();
+  std::vector<Vector4D> pts(std::size_t(nu) * nv);
+  for (int j = 0; j < nv; ++j)
+    for (int i = 0; i < nu; ++i) {
+      Vector4D w((i0 + i) * sp, (j0 + j) * sp, z, 1.0);
+      inv.xform4D(w);
+      pts[std::size_t(j) * nu + i] = Vector4D(w.x(), w.y(), w.z());
+    }
+  std::vector<quint32> codes(pts.size(), 0xFFFFFFFFu);
+  fn(pts, codes);
+
+  st.grid.origin = umbreon::Vec3(float(i0 * sp), float(j0 * sp), float(z));
+  st.grid.du = umbreon::Vec3(float(sp), 0.0f, 0.0f);
+  st.grid.dv = umbreon::Vec3(0.0f, float(sp), 0.0f);
+  st.grid.nu = nu;
+  st.grid.nv = nv;
+  st.grid.colors.resize(codes.size());
+  for (std::size_t k = 0; k < codes.size(); ++k)
+    st.grid.colors[k] =
+        umbreon::Vec4(float(gfx::getFR(codes[k])), float(gfx::getFG(codes[k])),
+                      float(gfx::getFB(codes[k])), 1.0f);
+  st.mode = umbreon::ClipCapMode::Grid;
+#endif
 }
 
 void UmbreonDisplayContext::endSection()
@@ -629,6 +766,28 @@ void UmbreonDisplayContext::appendIntData()
 
   MB_DPRINTLN("UmbreonDC> section %s: group=%d alpha=%f", getSecName().c_str(),
               int(group), double(defAlpha));
+
+  // Slab cap of this section: its solid goes to the cap mesh under the
+  // section's group, with the paint and the section's material.
+  {
+    Impl::SectionCap &cap = m_pImpl->secCap;
+    if (!cap.idx.empty() && cap.style.mode != umbreon::ClipCapMode::Off) {
+      umbreon::Mesh &cm = scene.clipCapMesh;
+      const std::uint32_t base = std::uint32_t(cm.positions.size());
+      cm.positions.insert(cm.positions.end(), cap.pos.begin(), cap.pos.end());
+      for (std::uint32_t i : cap.idx)
+        cm.index.push_back(base + i);
+      cm.triGroupId.insert(cm.triGroupId.end(), cap.idx.size() / 3, group);
+      if (scene.groupClipCap.size() <= group)
+        scene.groupClipCap.resize(std::size_t(group) + 1);
+      const int capMat = materialIndexFor(getMaterial());
+      cap.style.material = m_pImpl->matTable[capMat];
+      scene.groupClipCap[group] = std::move(cap.style);
+      MB_DPRINTLN("UmbreonDC> section %s: slab cap (%d triangles)",
+                  getSecName().c_str(), int(cap.idx.size() / 3));
+    }
+    m_pImpl->secCap = Impl::SectionCap();
+  }
 
   // Normalize thin primitives: dots -> spheres, lines -> cylinders. The
   // cylinders convLines appends (past nCylFromShapes) are line primitives:

@@ -4,7 +4,7 @@
 平らな面で塞いで、中身の詰まった立体の断面に見せる。蓋の形は、表面を stencil に描いて pixel ごとに数えて決める
 (mesh を切らない、切り口を三角形に分けない)。UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (umbreon など) は
+未実装の部分 (POV-Ray など) は
 [plan](../plans/261206-slab-surface-cap-plan.md)。関連: [map-surface-dust](map-surface-dust.md)、
 [direct-surface-renderer](direct-surface-renderer.md)、[gtao-screen-space-ao](gtao-screen-space-ao.md)、
 [fastgi-ambient-occlusion](fastgi-ambient-occlusion.md)。
@@ -221,6 +221,42 @@ index の違う頂点が重なった継ぎ目があり、index で数えると�
 | `isosurf` | 箱の蓋を表示していて (full 表示、または `cap_mode = on`)、level が負 | 表示される箱の蓋が level より大きい側を塞ぐので、数えると反転する |
 | `isosurf` | 箱の蓋を表示しておらず、dust が有効 | 隠した破片の箱の蓋を、破片ごとに数えから外す処理が無い |
 
+## umbreon の蓋 (ray trace の画像)
+
+stencil は画面の描画の仕組みなので umbreon には出ない。umbreon が**同じ数え方で蓋を自分で描く**
+(umbreon の `Scene::clipCapMesh` / `Scene::groupClipCap`、仕様は umbreon の `docs/api/libumbreon.md` §4.2)。
+CPU で蓋の形の mesh を作って渡す方法は、A の弱点 (`isosurf` で失敗する) を持ち込むので採らない。
+
+umbreon 側:
+- **数える**: 蓋を付ける renderer の数える用の mesh を、表示用とは別の Embree scene に入れる (shade しない)。
+  一次光線ごとに、その scene との交点を `clipNear` より奥で全部数え (far では止めない)、group (section) ごとの
+  偶奇を取る。奇数の group があればその pixel は蓋 (複数なら group id の大きい方)。交点の次は、透明の walk と
+  同じ scale に合わせた epsilon だけ先から打ち直す (共有する辺・頂点で同じ交点を 2 度数えない)。
+- **塗る**: `clipNear` の位置の、視点を向いた平面として shade する。`solid` は蓋の色、`surface` は cuemol2 が
+  渡す格子の色を双線形補間する。material は表面 (renderer) と同じ。
+- **蓋の点からの二次光線**: 影・AO の光線は全て切り取られた手前側へ出るので、打たない (影無し・遮蔽無し)。
+  手前の geometry を無視して打つのと同じ結果になる。GI では蓋は gather せず、ambient の代わりに、遮るもの無しの
+  半球の環境光を閉じた式で足す (gather しても全ての光線が環境に抜けるので、同じ値の期待値)。
+  これが無いと、GI のときに蓋だけ ambient を失って暗くなる。
+- **輪郭線**: 蓋の pixel は既存の `clipCut` 扱いで、切り口に輪郭線を引かない (画面と同じ)。
+- 透明な renderer (veil) のパスでは、そのパスで隠す group の蓋も消す。
+
+cuemol2 側 (`gfx::DisplayContext` の 4 つの virtual、既定は何もしない):
+- `hasClipCapSolid()`: その DC が蓋を受け取るか。`UmbreonDisplayContext` は slab で切っていて
+  `viewDist - slab/2 > 0` のとき true。
+- `drawClipCapSolid(verts, faces)`: 数える用の閉じた mesh (model 座標。DC が model-view で eye 座標に直す)。
+  renderer は画面の数えるパスと同じ mesh を渡す。
+  - `isosurf`: `m_meshCache` の先頭 `m_nDustVerts` 頂点と数える用の箱の蓋 (`m_countCapPos`)。cache が無ければ作る。
+  - `dsurface`: `m_verts` / `m_faces` の全部 (`showsel` で絞っても立体全体)。
+  - `molsurf`: `MolSurfObj` の頂点と面 (xform 付き)。
+- `setClipCapColor(color)`: `solid` の色。
+- `setClipCapGrid(spacing, fn)`: `surface` の格子。DC が eye の z = slab/2 の面の上に、立体の箱と画面の交わりを
+  覆う格子を作り (画面と同じ間隔の決め方: 最小 0.1 Å、2 px、`GRID_MAX`)、点ごとに `fn` で色を引く。
+  `capGridColors` に色の context id を渡し、画面 (`getSceneID()`) では CMS をかけ、書き出し
+  (`qlib::invalid_uid`) では生の色を使う。
+- 蓋を描かない条件 (上の「蓋を描かない場合」) は画面と同じ。renderer は `isClipCapSolid()` / `isClipCapOn()` で
+  DC に依らない条件を見て、画面の描画 (`isClipCapDraw`) と書き出しで共有する。
+
 ## 作り方の比較 (この方法を選んだ理由)
 
 | | A. mesh を CPU で切る | B. stencil で数える (GPU) | C. スカラー場を面で切る (CPU) |
@@ -232,7 +268,7 @@ index の違う頂点が重なった継ぎ目があり、index で数えると�
 | 対象 | 閉じた共有頂点の mesh だけ。`isosurf` は実質不可 | 3 つとも同じ仕組み | 場が残っている `isosurf` だけ。`dsurface` (`meshms`) と `molsurf` は不可 |
 | 色 | 頂点ごと (原子の色、地図の値) | 1 色。場所ごとの色は 3D texture が要る (plan) | 頂点ごと |
 | 縁の一致 | 表面の切り口と一致 | pixel 単位で一致 (同じ mesh を描くので) | 表面は辺の上の線形補間、蓋は trilinear で、縁に格子より小さい隙間・はみ出しが出る |
-| 外部レンダラー | 蓋が mesh なので、そのまま出る | 出ない。umbreon / POV-Ray 側に別の手当てが要る (plan) | そのまま出る |
+| 外部レンダラー | 蓋が mesh なので、そのまま出る | 出ない。umbreon は同じ数え方を自分で行う (下の「umbreon の蓋」)。POV-Ray は plan | そのまま出る |
 
 **B を選んだ**。理由:
 - 蓋が毎フレーム変わる (slab の面は視線に付いている) ので、毎フレーム作れる速さが要る。A は条件を満たさない。
@@ -241,13 +277,13 @@ index の違う頂点が重なった継ぎ目があり、index で数えると�
 - B の弱点は「1 色」と「外部レンダラーに出ない」。
   - 色は、B の stencil を「形」に使い、塗る mesh を面の上の格子にすれば、表面と同じ塗り方にできる (plan)。
     蓋の形を mesh で作る必要は無いので、A の弱点は戻ってこない。1 色か表面と同じ塗り方かは、renderer ごとに選ぶ。
-  - 外部レンダラーは、umbreon に同じ数え方を足す (plan)。
+  - 外部レンダラーは、umbreon に同じ数え方を足した (下の「umbreon の蓋」)。
 
 **B では切り口の triangulation をしない**。蓋の形は stencil が pixel 単位で決め、塗るための三角形は、入力の表面に
 依らない自明なもの (1 色は画面全体の四角 1 枚、表面と同じ塗り方は規則的な格子) だけ。代わりに引き受ける制約:
 - 数える mesh が閉じている必要がある (下の「閉じた mesh を数える」)。
 - **蓋は mesh として存在しない** (画面の上にだけある)。
-  - ray trace の画像には、umbreon に同じ数え方を別に実装して出す (plan)。
+  - ray trace の画像には、umbreon が同じ数え方で蓋を出す (下の「umbreon の蓋」)。
   - **形を書き出す形式 (STL、MQO) には蓋が出ない**。蓋ごと形が要る用途 (3D プリントなど) は、この plan の対象外。
     要るなら、その書き出しのときだけ CPU で蓋の mesh を作る (A か C) ことを別に考える。
 
@@ -271,6 +307,9 @@ stencil も追加の描画も要らないが、蓋の depth が「奥の裏面�
   3 つのアルゴリズムの mesh の、辺ごとの面の数 (index と位置の両方)。
 - tritium `gfxManagerDrawState.test.ts`: `setClipCapPass` が、数えるパスで stencil を clear して色と depth を止め、
   塗るパスで bit を test し、0 で通常に戻すこと。`gfxManagerContract.test.ts`: peer の method 名。
+- C++ `test_umbreon_export.cpp` の `UmbreonExport.ClipCapPaintsTheCutOfTheSolid`: DC に渡した立方体の
+  蓋が umbreon の scene に渡り、1 色と格子 (model 座標の平行移動付き) の色で切り口を塗ること。umbreon 側は
+  `tests/test_clip_planes.cpp` の立方体の蓋のテスト。
 - 見た目は目視で確かめた (`isosurf` の full 表示と box 表示、`dsurface` の `meshms` / `distfield` / `edtsurf` と
   `showsel` で絞った場合、`molsurf` (MeshMS の SES) の 1 色と表面と同じ塗り方、透明な `molsurf`、Fast GI あり、
-  240³ の入り組んだ等値面)。
+  240³ の入り組んだ等値面、umbreon の `dsurface` の蓋を Fast GI の画面と比べて)。

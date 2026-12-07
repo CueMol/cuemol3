@@ -205,7 +205,8 @@ namespace surface {
     qlib::Box3D m_capBox;
 
     /// Colours of the grid points of the surface mode cap
-    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols);
+    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols,
+                       qlib::uid_t nCtxtID);
 
     gfx::ClipCapPrim m_clipCap;
 
@@ -229,6 +230,10 @@ namespace surface {
 
     /// Count the mesh and paint the cap (before the surface is drawn)
     void drawClipCap(DisplayContext *pdc);
+
+    /// Hand the cap over to a file context that draws it itself
+    /// (DisplayContext::hasClipCapSolid())
+    void exportClipCap(DisplayContext *pdc);
 
   public:
     int getClipCapMode() const { return m_nClipCapMode; }

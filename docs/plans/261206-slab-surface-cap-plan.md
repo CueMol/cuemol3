@@ -47,7 +47,7 @@ Status: **一部が未実装**。表面 (`molsurf` / `dsurface`) と地図の等
 - 輪郭線は screen-space ではなく、`TrigGpuPrim::drawEdges` が同じ mesh を膨らませてもう一度描く。同じ mesh を
   別のシェーダーと状態で 2 度描く例は既にある (輪郭線、pick)。
 - ライティングは片面で、`gl_FrontFacing` を使うシェーダーは無い。WebGL は culling 無しで始まる。
-- 外部レンダラー: umbreon は一次光線を `clipNear` で切るだけ (蓋無し)。POV-Ray は既定では切らない
+- 外部レンダラー: umbreon は同じ数え方で蓋を描く (architecture の「umbreon の蓋」)。POV-Ray は既定では切らない
   (`clipPlane` が on なら mesh を CPU で切る、蓋無し)。
 
 ### 既存の mesh の切断 (`MolSurfObj::cutByPlane2`)
@@ -96,7 +96,7 @@ Status: **一部が未実装**。表面 (`molsurf` / `dsurface`) と地図の等
 ## 5. 段階
 
 済んだ分 (試作での確認、描画の基盤、scene のスイッチ、`isosurf` / `dsurface` / `molsurf` の 1 色の蓋と表面と同じ
-塗り方の蓋、閉じた mesh を数える手当ての大半、透明な表面、`dsurface` の pick、GUI、ChX の `surface cap`) は
+塗り方の蓋、閉じた mesh を数える手当ての大半、透明な表面、`dsurface` の pick、GUI、ChX の `surface cap`、umbreon の蓋) は
 architecture に移した。
 残りを、この順で進める。段階ごとに PR を分け、1 つマージしてから次に進む。
 
@@ -104,41 +104,11 @@ architecture に移した。
    - 確かめること (残り): 実際の電顕の地図・大きな分子での見た目、Windows (D3D) での動作。フレーム時間は、
      240³ の入り組んだ等値面の PNG の書き出しで、蓋があると約 4 割増えた (1 フレームあたりの値は未測定)。
 2. **表面と同じ塗り方の蓋の残り** (§3.5): 回転の間の費用の測定、`isosurf` の原子の色の確認。
-3. **umbreon**: §6。umbreon の repo の変更と、cuemol2 の書き出しの変更。
-4. **残り (要るものだけ)**: §6 の zone と POV-Ray。数えるパス用の、位置だけの最小のシェーダー (今は表面の
+3. **残り (要るものだけ)**: §6 の zone と POV-Ray。数えるパス用の、位置だけの最小のシェーダー (今は表面の
    通常のシェーダーを color mask で止めて使っている。フレーム時間の測定で要ると分かったら)。表面の箱が near 面と交わらない
    フレームで数えるパスを飛ばすこと (今は毎フレーム行う)。
 
 ## 6. 外部レンダラーと、後で足すもの
-
-### umbreon (ray trace の画像)
-
-stencil は画面の描画の仕組みなので、umbreon には出ない。**umbreon に、同じ数え方の蓋を別に実装する**
-(umbreon の repo の変更が要る)。CPU で蓋の形の mesh を作って渡す方法は、A の弱点 (`isosurf` で失敗する) を
-そのまま持ち込むので採らない。
-
-umbreon の今 (`/Users/user1/proj64/umbreon`、79cebda): 一次光線の t の範囲を `[clipNear, clipFar]` に詰めて切る
-(`shading/transparency.hpp` の `clipRangeT`)。切られた pixel には印 (`clipCut`) を付けている。影・AO・GI の光線は
-切らない。蓋は無い。
-
-足すもの:
-- **数える**: 蓋を付ける geometry に印を付けて渡す。一次光線ごとに、その geometry との交点を `clipNear` より奥で
-  全部数え (far では止めない)、奇数なら「その pixel は蓋」とする。画面の stencil と同じ判定になる。
-  交点を全部数えるには、Embree の filter 関数で数えるか、交点から先へ光線を打ち直す。
-- **塗る**: 蓋の pixel は、`clipNear` の位置の、視点を向いた平面として shade する。
-  - `solid`: geometry に付けた蓋の色。
-  - `surface`: cuemol2 が画面と同じ格子 (`ClipCapPrim::paintGrid`、頂点の色付き) を「蓋の塗り」として渡し、umbreon は蓋の点で格子の色を
-    引く (格子は clip 面の上にあるので、光線との交点がそのまま蓋の点)。画面と同じ色の出方になる。
-- **蓋の点からの二次光線**: 影・AO の光線は今は切らないので、そのままだと、切り取られた手前の部分が蓋の上に
-  影を落とし、蓋が真っ暗になる (蓋の点は立体の内側にある)。蓋の点から出る二次光線は、clip 面より手前の
-  geometry を無視する (決定済み)。
-- **切り口の輪郭線**: 蓋と表面の境目に線を引くかは、既存の `clipCut` (切り口に輪郭線を出さない処理) と合わせて
-  決める。
-- cuemol2 側 (`UmbreonDisplayContext`): 蓋を付ける renderer の mesh に印と色を付けて渡す。`showsel` で絞った
-  表面と `isosurf` の box 表示は、§3.3 と同じく「数える用の閉じた mesh」を渡す (表示用とは別の、見えない
-  geometry として)。
-
-umbreon に入るまでは、ray trace した画像には蓋が出ない (render のダイアログで伝える)。
 
 ### POV-Ray
 
@@ -171,7 +141,6 @@ C (地図を面で切る marching squares) なら、sample ごとに zone の内
 - 蓋は 1 色 (`solid`) と表面と同じ塗り方 (`surface`) を renderer ごとに選べるようにする。
 - `showsel` で絞った表面には、立体全体の断面を出す (§3.3)。
 - zone (`bndry_*`) のかかった `isosurf` には、蓋を付けない (段階 5 まで)。
-- umbreon には蓋の機能を別に実装し、蓋の点からの二次光線は clip 面より手前の geometry を無視する (§6)。
 - 261108 の plan の §3.3 (CPU の蓋) は、この方法に置き換えた (§7)。
 
 決めること:

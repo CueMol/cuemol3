@@ -10,13 +10,16 @@
 #include <qsys/Scene.hpp>
 #include <qsys/SceneManager.hpp>
 
+#include <gfx/AbstractColor.hpp>
 #include <gfx/SolidColor.hpp>
 #include <qlib/Vector4D.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <algorithm>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -339,6 +342,88 @@ TEST(UmbreonExport, ClipsGeometryInFrontOfSlabPlane)
     const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
     EXPECT_GT(pix[c + 1], 30);  // green (inside the slab) is visible
     EXPECT_LT(pix[c + 0], 30);  // red (in front of the clip plane) is gone
+}
+
+// Slab cap (DisplayContext::drawClipCapSolid / setClipCapColor /
+// setClipCapGrid): a renderer hands over the closed solid of its section and
+// the paint, and umbreon caps the cut of the solid by the near clip plane
+// (z = slab/2 = 1 here). The solid is the cube [-2,2]^3, shifted by +1 in x
+// by the model-view matrix, so the grid points come back in the caller's
+// (model) coordinates: on the plane z = 1, x shifted by -1 from eye space.
+namespace {
+void drawCapCube(UmbreonDisplayContext &ctx)
+{
+    std::vector<Vector4D> v;
+    for (int c = 0; c < 8; ++c)
+        v.push_back(Vector4D((c & 1) ? 2.0 : -2.0, (c & 2) ? 2.0 : -2.0,
+                             (c & 4) ? 2.0 : -2.0));
+    const std::vector<int> f = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6,
+                                0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7,
+                                0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+    ctx.drawClipCapSolid(v, f);
+}
+
+std::vector<unsigned char> renderCap(const std::function<void(UmbreonDisplayContext &)> &paint)
+{
+    UmbreonDisplayContext ctx;
+    ctx.init();
+    ctx.setPerspective(false);
+    ctx.setViewDist(100.0);
+    ctx.setZoom(6.0);
+    ctx.setSlabDepth(2.0);
+    ctx.setClipZ(true);
+    ctx.setLineScale(6.0 / 64.0);
+    ctx.loadIdent();
+    ctx.translate(Vector4D(1.0, 0.0, 0.0));
+    EXPECT_TRUE(ctx.hasClipCapSolid());
+
+    ctx.startRender();
+    ctx.startSection("cap");
+    drawCapCube(ctx);
+    paint(ctx);
+    ctx.endSection();
+
+    UmbreonRenderParams prm;
+    prm.width = 64;
+    prm.height = 64;
+    prm.supersample = 1;
+    int ow = 0, oh = 0, ncomp = 0;
+    std::vector<unsigned char> pix;
+    ctx.render(prm, ow, oh, ncomp, pix);
+    return pix;
+}
+}  // namespace
+
+TEST(UmbreonExport, ClipCapPaintsTheCutOfTheSolid)
+{
+    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
+
+    // one colour: the solid itself is not drawn, its cut is
+    std::vector<unsigned char> pix = renderCap([](UmbreonDisplayContext &ctx) {
+        ctx.setClipCapColor(gfx::makeRGBACode(0, 0, 255, 255));
+    });
+    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
+    EXPECT_GT(pix[c + 2], 60);
+    EXPECT_LT(pix[c + 0], 10);
+    EXPECT_LT(pix[0 + 2], 10);  // the corner is beside the solid
+
+    // the grid: points on the plane, in model coordinates
+    bool bOnPlane = true;
+    double xmin = 1e9;
+    pix = renderCap([&](UmbreonDisplayContext &ctx) {
+        ctx.setClipCapGrid(0.5, [&](const std::vector<Vector4D> &pts,
+                                    std::vector<quint32> &codes) {
+            for (const Vector4D &p : pts) {
+                bOnPlane = bOnPlane && std::abs(p.z() - 1.0) < 1e-6;
+                xmin = std::min(xmin, p.x());
+            }
+            codes.assign(pts.size(), gfx::makeRGBACode(255, 0, 0, 255));
+        });
+    });
+    EXPECT_TRUE(bOnPlane);
+    EXPECT_NEAR(xmin, -2.0, 0.5);  // eye x >= -1 (the solid), minus the shift
+    EXPECT_GT(pix[c + 0], 60);
+    EXPECT_LT(pix[c + 2], 10);
 }
 
 // Pins that the slab plane cuts the ANALYTIC primitives too: spheres and
@@ -2472,3 +2557,4 @@ TEST(UmbreonExport, WritesRenderSettingsDpiAsPngResolution)
     EXPECT_EQ(unit, 1);    // PNG_RESOLUTION_METER
     std::remove(path.c_str());
 }
+
