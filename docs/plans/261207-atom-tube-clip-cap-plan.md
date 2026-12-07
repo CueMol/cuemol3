@@ -29,7 +29,7 @@ Status: **一部が未実装**。slab の手前の面の蓋を、tube 系 (`tube
 - 1 本の chain の中でも部品が重なる: 隣のセグメントの継ぎ目 (`makeDisconJct`)、helix・sheet と coil のつなぎ、
   端の半球と本体、`nucl` の塩基と骨格。きつく曲がった所では本体どうしも交わりうる。
   今の数え方 (`INVERT` で偶奇) は、重なった所を「外」と数えて穴にする。
-- 三角形の向き (外向きに揃っているか) は**未確認**。tube 系は culling を使っていないので、揃っている保証がコードの上に無い。
+- 三角形の向きと閉じ具合は §4.1 で調べた (揃っていて閉じている)。
 - `nucl` の `detail1` / `detail2` の塩基の環の板は、骨格と同じ `TrigGpuPrim` に入る (`NARenderer.cpp`)。板は
   `BallStickRenderer::drawRingImpl` の、離れた 2 枚の開いた fan で、側面が無い (閉じていない)。
 - tube 系は `atomsMoved` や `coloring.*` の変更で `invalidateDisplayCache()` を通らず、`TubeGpuSupport::updateMesh` が
@@ -68,17 +68,31 @@ Status: **一部が未実装**。slab の手前の面の蓋を、tube 系 (`tube
 
 ## 4. tube 系の蓋
 
-### 4.1 先に調べること
+### 4.1 調べた結果 (2026-12-07)
 
-1. **三角形の向き**: tube、ribbon (断面の種類ごと)、cartoon (helix、helix の ribbon、sheet の矢印、coil、つなぎ)、
-   nucl の骨格で、どの三角形も外を向いているか。`TubeSection::doTess` / `makeCap` / `makeFlatCap` /
-   `makeSpherCap` / `makeDisconJct` と、cartoon の矢印を作る所を読み、診断のテスト (`DISABLED_`、
-   `test_dsurf_detail_calib.cpp` の `ClosedMeshPerAlgorithm` と同じ形) で、辺ごとの向きの釣り合いを数える。
-2. **閉じ具合**: 輪の頂点を共有しない所で、位置が bit 単位で同じか。端の cap と本体の境目。
-3. **`nucl` の環の板** (レビュー 5): `drawRingImpl` の板は閉じていない。側面を足して閉じる (薄い角柱にする。断面は
-   細い線になるだけ) か、数える mesh から外す (板を骨格と別の index の範囲に置く) かを決める。
-4. 揃っていない所があれば、mesh を作る側で向きを直す (表示には影響しない: culling を使っていないため)。
-   直せない部品は、蓋の対象から外す条件にする。
+診断のテスト (`test_tubegpumesh.cpp` の `DISABLED_ClosedOrientedMesh`、`printMeshReport`) で、GPU の mesh を位置で
+まとめ (1e-4 Å 以内の頂点を 1 点とする)、辺ごとの面の数と向き、つながった部品ごとの符号付き体積を数えた。
+1CRN の `tube` / `ribbon` / `cartoon` / helix を ribbon にした `cartoon` を、断面 4 種 (`elliptical` / `roundsquare` /
+`rectangle` / `fancy1`) と端 2 種 (`sphere` / `flat`) の全部の組み合わせで、tRNA (1EHZ) の `nucl` を base type 4 種で。
+
+- **どれも閉じていて、向きが揃っている**: 面が 1 枚の辺 (開いた所) は 0、向きが逆の対は 0。どの部品も体積が正
+  (外向き)。mesh を作る側で直す所は無い。
+- **3 枚以上の面が付く辺**が `ribbon` (60〜124 本) と helix を ribbon にした `cartoon` (96〜384 本) にある。どれも
+  逆向きの面が対になって釣り合っている (閉じた部品どうしが辺で接している)。巻き数は正しく決まる。
+- **`cartoon` は閉じた部品が重なっている** (1CRN で 11 個: helix・sheet・coil の要素ごと)。偶奇の数え方では重なりが
+  穴になるので、§4.2 の向き付きの数え方が要る。`tube` / `ribbon` は 1 本の chain が 1 部品。
+- 面積 0 の三角形 (`rectangle` / `fancy1` の角で数千) は、数えるのに影響しない (GL は描かない)。
+- **`nucl` の環の板**: テストの環境には環の topology が無く、板は作られない (結果は base type に依らず同じ。骨格は
+  閉じていて 7 部品)。コードの上では、板は `BallStickRenderer::drawRingImpl` の離れた 2 枚の開いた fan で、
+  側面が無い (閉じていない)。`nucl` は内部の ballstick (`m_pBSRend`) の `drawRingImpl` で、板を骨格と同じ mesh に
+  描く。
+  - **決めること**: 板を閉じるか、数える mesh から外すか。
+    - 案 A (勧める): `drawRingImpl` に側面 (板の厚みの帯) を足して閉じた角柱にする。数える mesh にそのまま入り、
+      色も近くの頂点 (板の色) から引ける。`ballstick` の画面の板にも側面が付く (真横から見たときに厚みが見える。
+      今は 2 枚の板の間が空いて見える)。
+    - 案 B: 板を骨格と別の index の範囲に置き、数えるパスでは描かない。板の蓋は `ballstick` と同じく、板ごとの
+      角柱 (`m_pBSRend` が記録する `m_ringCaps`) を別に数えて塗る。見た目は変わらないが、仕組みが 2 つになる。
+- `segend_fade` と端の `none` は、§4.2 の「蓋を描かない条件」のまま (開くか、透明で見えない端に蓋が出るため)。
 
 ### 4.2 数え方を向き付きにする
 
@@ -128,15 +142,14 @@ Status: **一部が未実装**。slab の手前の面の蓋を、tube 系 (`tube
   renderer は `display()` の前に `pdc->setClipCapSection(mode, color, spacing)` (仮) を呼び、DC が section の三角形を
   `clipCapMesh` に写す。`surface` の色の格子も、DC がその section の頂点 (生の色) から同じ `gfx::NearestVertexGrid`
   で作る。
-- `nucl` の環の板は §4.1 の 3 の決定に従う (閉じるなら、そのまま数えてよい)。
+- `nucl` の環の板は §4.1 の決定に従う (閉じるなら、そのまま数えてよい)。
 
 ## 5. 段階
 
 段階ごとに PR を分け、1 つマージしてから次に進む。umbreon の変更は umbreon の PR を先にマージしてから、
 cuemol2 の PR で `UMBREON_GIT_REF` を動かす。
 
-1. **tube 系の調査** (§4.1): 向きと閉じ具合、`nucl` の環の板を調べて、直す所と対象から外す所を決める。結果を
-   この plan に書く。
+1. **`nucl` の環の板の決定** (§4.1 の案 A / B)。向きと閉じ具合の調査は済んだ (§4.1)。
 2. **tube 系の蓋、画面と umbreon** (§4.2〜§4.4)。`nucl` の塩基の棒の蓋 (球・棒の仕組み) もここで付ける。
    `nucl` の蓋の行は、`show_tube` で無効になる `NUCL_TUBE_SECTIONS` の外に置く (レビュー 4)。
 3. **後で (要るものだけ)**: POV-Ray。
