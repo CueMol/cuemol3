@@ -401,6 +401,8 @@ struct UmbreonDisplayContext::Impl
     std::vector<std::uint32_t> idx;
     umbreon::Aabb box;
     umbreon::ClipCapStyle style;
+    /// setClipCapSection: the section's own triangles are the solid
+    bool bSection = false;
   };
   SectionCap secCap;
 
@@ -657,6 +659,18 @@ void UmbreonDisplayContext::setClipCapPrims(bool bSolid, quint32 code)
 #endif
 }
 
+void UmbreonDisplayContext::setClipCapSection(quint32 code)
+{
+#ifdef HAVE_UMBREON
+  Impl::SectionCap &cap = m_pImpl->secCap;
+  cap.bSection = true;
+  cap.style.winding = true;
+  cap.style.mode = umbreon::ClipCapMode::Solid;
+  cap.style.color = umbreon::Vec4(float(gfx::getFR(code)), float(gfx::getFG(code)),
+                                  float(gfx::getFB(code)), 1.0f);
+#endif
+}
+
 void UmbreonDisplayContext::setClipCapMeshBehind()
 {
 #ifdef HAVE_UMBREON
@@ -789,6 +803,20 @@ void UmbreonDisplayContext::appendIntData()
   // its spheres and cylinders are a flag of the group's style.
   {
     Impl::SectionCap &cap = m_pImpl->secCap;
+    if (cap.bSection) {
+      // the section's triangles (eye coordinates, as the mesh below) are the
+      // solid
+      Mesh *pmesh = &pdat->m_mesh;
+      const int nface = pmesh->getFaceSize();
+      for (int i = 0; i < nface; ++i) {
+        const MeshFace &f = pmesh->getFace(i);
+        const int iv[3] = {f.iv1, f.iv2, f.iv3};
+        for (int k = 0; k < 3; ++k) {
+          cap.idx.push_back(std::uint32_t(cap.pos.size()));
+          cap.pos.push_back(toVec3(pmesh->getVertex(iv[k])->v));
+        }
+      }
+    }
     const bool bMesh = !cap.idx.empty() && cap.style.mode != umbreon::ClipCapMode::Off;
     const bool bPrims = cap.style.prims != umbreon::ClipCapPrimMode::Off;
     if (!bMesh)

@@ -34,7 +34,10 @@ class TubeGpuRenderer : public Base, public TubeGpuSupport
 public:
     void display(DisplayContext *pdc) override
     {
-        if (!tubeGpuDisplay(pdc)) Base::display(pdc);
+        if (tubeGpuDisplay(pdc)) return;
+        // the display-list path (a file context included)
+        if (pdc->isFile()) tubeGpuExportCap(pdc);
+        Base::display(pdc);
     }
 
     /// The pick pass draws the same mesh with the pick program

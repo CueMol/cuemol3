@@ -151,6 +151,10 @@ protected:
     /// its winding and paint the cap; in the pick pass the cap is an
     /// occluder (name 0) so that a click on it picks nothing behind
     void tubeGpuClipCap(DisplayContext *pdc);
+    /// For a file context that draws the cap itself (umbreon), if the cap is
+    /// on: mark the triangles of the section being displayed as the cap
+    /// solid, counted by winding, in the cap colour (raw)
+    void tubeGpuExportCap(DisplayContext *pdc);
 
     /// display() of the host. Returns false if the host has to use its
     /// display-list path instead.

@@ -369,7 +369,8 @@ architecture, it belongs here.
   umbreon の書き出し (`setClipCapPrims`)。
 - [slab の手前の面で切れた tube 系の蓋](slab-tube-cap.md) (日本語) --
   `tube` / `ribbon` / `cartoon` / `nucl` の切り口を、mesh を巻き数 (表 +1、裏 -1) で stencil に数えて 1 色で塞ぐ。
-  重なった部品の和集合、mesh が閉じていて外向きなことの診断、環の板の側面、`nucl` の塩基の棒の蓋。
+  重なった部品の和集合、mesh が閉じていて外向きなことの診断、環の板の側面、`nucl` の塩基の棒の蓋、
+  umbreon の書き出し (`setClipCapSection`、巻き数で数える立体の蓋)。
 - [地図の等値面の小さな破片を隠す (surface dust)](map-surface-dust.md) (日本語) --
   `isosurf` と `contour` の `dust_size` / `dust_metric` (contour は線の網を同じ key でつなぎ、`size` だけで測る)。格子の辺の key で頂点を同一視して連結成分に分け、size / area / volume
   (開いた破片は中心への扇形で閉じる) で測る。mesh cache を破片の大きい順に並べて表示を先頭に絞り、`dust_size`

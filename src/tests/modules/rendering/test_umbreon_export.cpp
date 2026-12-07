@@ -426,6 +426,53 @@ TEST(UmbreonExport, ClipCapPaintsTheCutOfTheSolid)
     EXPECT_LT(pix[c + 2], 10);
 }
 
+// The triangles of a section marked with setClipCapSection are its cap
+// solid, counted by winding: two overlapping green cubes (the second moved by
+// (1, 0, 1), so no faces coincide) cut by the clip plane at z = 1 show the blue
+// cap at the center, inside both (a parity count would leave a hole there).
+TEST(UmbreonExport, ClipCapSectionCapsTheUnionOfItsTriangles)
+{
+    UmbreonDisplayContext ctx;
+    ctx.init();
+    ctx.setPerspective(false);
+    ctx.setViewDist(100.0);
+    ctx.setZoom(6.0);
+    ctx.setSlabDepth(2.0);  // near clip plane at z = 1
+    ctx.setClipZ(true);
+    ctx.loadIdent();
+    ASSERT_TRUE(ctx.hasClipCapSolid());
+
+    ctx.startRender();
+    ctx.startSection("capsec");
+    ctx.setClipCapSection(gfx::makeRGBACode(0, 0, 255, 255));
+    ctx.color(gfx::SolidColor::createRGB(0.0, 1.0, 0.0));
+    // outward faces of the cube [-2, 2]^3 (corner c: x, y, z by its bits)
+    const int f[] = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4,
+                     2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+    for (const Vector4D &d : {Vector4D(0.0, 0.0, 0.0), Vector4D(1.0, 0.0, 1.0)}) {
+        ctx.startTriangles();
+        for (int c : f) {
+            ctx.normal(Vector4D(0.0, 0.0, 1.0));
+            ctx.vertex(Vector4D((c & 1) ? 2.0 : -2.0, (c & 2) ? 2.0 : -2.0,
+                                (c & 4) ? 2.0 : -2.0) + d);
+        }
+        ctx.end();
+    }
+    ctx.endSection();
+
+    UmbreonRenderParams prm;
+    prm.width = 64;
+    prm.height = 64;
+    prm.supersample = 1;
+    int ow = 0, oh = 0, ncomp = 0;
+    std::vector<unsigned char> pix;
+    ctx.render(prm, ow, oh, ncomp, pix);
+    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
+    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
+    EXPECT_GT(pix[c + 2], 60);
+    EXPECT_LT(pix[c + 1], 10);
+}
+
 // The spheres of a section marked with setClipCapPrims cap their cut: a red
 // sphere (center z=1.5, radius 0.6) cut by the clip plane at z=1 shows, on
 // the view axis, the blue solid cap colour instead of its red inside.

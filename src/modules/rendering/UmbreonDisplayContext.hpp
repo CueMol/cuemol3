@@ -299,6 +299,7 @@ namespace render {
     void setClipCapGrid(double spacing, const ClipCapColorFn &fn) override;
     void setClipCapPrims(bool bSolid, quint32 code) override;
     void setClipCapMeshBehind() override;
+    void setClipCapSection(quint32 code) override;
 
     /// Image width / height, for the screen bounds of the cap grid
     void setAspect(double d) { m_dAspect = d; }

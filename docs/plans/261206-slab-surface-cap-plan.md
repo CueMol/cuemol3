@@ -114,6 +114,9 @@ architecture に移した。
 
 閉じた mesh は `inside_vector` を付ければ `intersection { mesh2 {...} plane {...} }` で POV-Ray 自身が断面を塞ぐ
 (1 色)。書き出しの変更だけで済む見込み (未確認)。既定では POV-Ray は slab で切らないので、優先度は低い。
+球・棒 ([slab-atom-cap](../architecture/slab-atom-cap.md)) と tube 系 ([slab-tube-cap](../architecture/slab-tube-cap.md))
+の蓋も POV-Ray には出ない。球・棒は POV-Ray の `sphere` / `cylinder` を plane で `intersection` すれば塞がる。
+tube 系の mesh は部品が重なるので、`union` してから切る必要がある。
 
 ### `isosurf` の zone の切り口
 

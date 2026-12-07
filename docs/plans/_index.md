@@ -44,7 +44,6 @@
 | [261108-chx-surface-per-chain-speed-plan.md](261108-chx-surface-per-chain-speed-plan.md) | ChX の `surface` が chain ごとに流す処理を軽くする (色は chain ごとに 1 色、作った直後の `showsel` の空書きをやめる) | **未実装** (plugin で完結) |
 | [261108-clip-planes-and-caps-plan.md](261108-clip-planes-and-caps-plan.md) | ChimeraX と同等の clipping plane (near / far / front / back、renderer ごとの切り替え) と、切った表面の断面の蓋。シェーダーの `discard`、蓋は [261206](261206-slab-surface-cap-plan.md) の stencil の方法、外部レンダラー (umbreon の front / back) | **未実装 / 着手の条件あり** (libcuemol2 の変更) |
 | [261206-slab-surface-cap-plan.md](261206-slab-surface-cap-plan.md) | slab の手前の面で切れた表面の蓋の残り: 開いた mesh の手当ての残り (`isosurf` の dust と数える用の箱の蓋、表示される箱の蓋と負の level)、表面と同じ塗り方の蓋の残り (回転の間の費用)、POV-Ray の蓋 | **一部が未実装**。stencil で数える描き方、`isosurf` / `dsurface` / `molsurf` の 1 色の蓋・表面と同じ塗り方の蓋、透明な表面、`dsurface` の pick、GUI、ChX の `surface cap`、umbreon の蓋は実装済み (`../architecture/slab-surface-cap.md`)。[261108](261108-clip-planes-and-caps-plan.md) (向きの自由な clip 面) の蓋もこの方法で、こちらが先 |
-| [261207-atom-tube-clip-cap-plan.md](261207-atom-tube-clip-cap-plan.md) | tube 系 (`tube` / `ribbon` / `cartoon` / `nucl`) の slab の蓋の書き出し: umbreon の巻き数の数え方と、section の三角形を数える立体にする書き出し、POV-Ray | **一部が未実装**。tube 系の画面の蓋 (`../architecture/slab-tube-cap.md`) と、`cpk` / `ballstick` / `tracestick` の蓋 (画面と umbreon、`../architecture/slab-atom-cap.md`) は実装済み |
 
 ## 実装済み (旧ルールで残っているもの)
 
