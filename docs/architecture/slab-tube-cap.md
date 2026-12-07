@@ -5,7 +5,7 @@ tube 系の renderer (`tube`、`ribbon`、`cartoon`、`nucl`) が slab の手前
 数え、near 面のすぐ奥に四角を塗る。違いは数え方で、tube 系は**巻き数** (表の面で +1、裏の面で -1) で数える。
 UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (umbreon と POV-Ray の書き出し) は [plan](../plans/261207-atom-tube-clip-cap-plan.md)。関連:
+POV-Ray の書き出しは未実装 ([261206 の plan](../plans/261206-slab-surface-cap-plan.md) の POV-Ray の節)。関連:
 [slab-atom-cap](slab-atom-cap.md) (球・棒の蓋)、[tube-gpu-mesh](tube-gpu-mesh.md)。
 
 ## 設定
@@ -33,7 +33,7 @@ UXP には無かった機能なので migration ADR ではなくここに置く�
 | `start_captype` か `end_captype` が `none` | 端が開いていて、数えると偶奇が狂う |
 | `segend_fade` が on | 透明で見えない端に蓋が出る |
 | wireframe (polygon mode が fill 以外) | 立体ではない |
-| shader が使えず display list に落ちたとき、file の context | GPU の mesh が無い (書き出しは plan) |
+| shader が使えず display list に落ちたとき (画面) | GPU の mesh が無い |
 | probe を焼くパス、輪郭線のための `display()` | 表面の蓋と同じ (`ClipCapPrim::isCapDraw`) |
 
 ## 描き方 (画面、WebGL)
@@ -88,10 +88,28 @@ UXP には無かった機能なので migration ADR ではなくここに置く�
 (`drawClipCap`、[slab-atom-cap](slab-atom-cap.md)) を付ける。色は tube と同じ `clip_cap_color` の 1 色、条件も
 tube と同じ (`tubeGpuIsCapOn()`)。pick では棒の hit name を書く (棒の蓋をクリックすると、その塩基が選ばれる)。
 
+## umbreon の蓋 (ray trace の画像)
+
+書き出し (file の context) では GPU の mesh を使わない (無いことがあり、色も画面用)。tube 系は display list の経路で
+三角形を DC に渡すので、その section の三角形をそのまま蓋の立体にする。
+
+- cuemol2 側: `DisplayContext::setClipCapSection(code)` (既定は何もしない)。renderer は file の `display()` の初めに
+  `TubeGpuSupport::tubeGpuExportCap` でこれを呼ぶ (`hasClipCapSolid()` で、`tubeGpuIsCapOn()` のとき。条件は画面と
+  同じ)。`UmbreonDisplayContext` は section を閉じるとき、その section の三角形 (`RendIntData::m_mesh`、eye 座標) を
+  `clipCapMesh` に写し、group の `ClipCapStyle` を `Solid` (色は生の色 `getCode()`)、`winding = true` にする。
+- umbreon 側: `ClipCapStyle::winding` の group は、交点ごとに面の向き (`dot(Ng, rd)` の符号) で ±1 を足し、和が 0 で
+  なければ中とする (画面の巻き数の数え方と同じ)。仕様は umbreon の `docs/api/libumbreon.md` の slab の蓋の節。
+- `nucl`: 骨格と塩基の板は section の三角形として、塩基の棒は球・棒の蓋 (`setClipCapPrims(true, code)`、1 色) として
+  渡す。
+
 ## テスト
 
 - tritium `gfxManagerDrawState.test.ts`: 巻き数のパス (mode 3) が表の面で `INCR_WRAP`、裏の面で `DECR_WRAP` に
   し、塗るパスが mask `0xff` で「0 でない」を test すること。
+- C++ `test_umbreon_export.cpp` の `UmbreonExport.ClipCapSectionCapsTheUnionOfItsTriangles`:
+  `setClipCapSection` を付けた section の、重なった 2 つの立方体の三角形が、重なりも含めて 1 つの蓋になること
+  (偶奇なら穴になる所)。umbreon 側は `tests/test_clip_planes.cpp` の巻き数のテスト。
 - 上の診断 (`DISABLED_`) は必要なときだけ走らせる。
 - 見た目は目視で確かめた (1CRN の `tube` / `ribbon` / `cartoon`、6ai6 の `cartoon`、tRNA の `nucl` (`detail1`)、
-  蓋の pick)。
+  蓋の pick)。umbreon の書き出しは、6ai6 の `cartoon` と tRNA の `nucl` を画面と比べて、蓋の形が一致することを
+  確かめた。

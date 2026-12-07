@@ -503,6 +503,10 @@ public:
     /// spheres and cylinders (the ring plates of ballstick, whose edges the
     /// atoms and bonds cover); by default it lies in front of them
     virtual void setClipCapMeshBehind() {}
+    /// The triangles the current section draws are its cap solid, painted in
+    /// one colour (raw colour code) and counted by their winding: closed
+    /// parts with outward faces, which may overlap (the tube-like renderers)
+    virtual void setClipCapSection(quint32) {}
 
     ////////////////
     // Geometry construction

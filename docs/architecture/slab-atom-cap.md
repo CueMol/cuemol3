@@ -5,8 +5,8 @@
 (`clip_cap`) で付くが、形の求め方が違う: 球・棒の断面は式で分かるので、stencil で数えず、impostor の shader が
 near 面の上の点ごとに「球・棒の内側か」を判定して塗る。UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (tube 系、POV-Ray) は
-[plan](../plans/261207-atom-tube-clip-cap-plan.md)。
+tube 系の蓋は [slab-tube-cap](slab-tube-cap.md)。POV-Ray の書き出しは未実装
+([261206 の plan](../plans/261206-slab-surface-cap-plan.md) の POV-Ray の節)。
 
 ## 設定
 

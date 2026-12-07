@@ -240,6 +240,12 @@ void TubeGpuSupport::setClipCapColor(const gfx::ColorPtr &pcol)
     tubeGpuRedraw();
 }
 
+void TubeGpuSupport::tubeGpuExportCap(DisplayContext *pdc)
+{
+    if (pdc->hasClipCapSolid() && tubeGpuIsCapOn())
+        pdc->setClipCapSection(m_pCapColor->getCode());
+}
+
 bool TubeGpuSupport::tubeGpuIsCapOn() const
 {
     return m_nCapMode != gfx::ClipCapPrim::MODE_OFF && tubeGpuSceneClipCap() && tubeGpuCanCap();
