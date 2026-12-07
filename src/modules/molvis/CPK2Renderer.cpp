@@ -39,6 +39,9 @@ void CPK2Renderer::display(DisplayContext *pdc)
   if (pdc->isFile()) {
     // case of the file (non-ogl) rendering
     // always use the old version.
+    // the cap as on the screen, where vbo / glu draw no cap
+    if (m_nGlRendMode == REND_DEFAULT || m_nGlRendMode == REND_SHADER)
+      m_clipCap.exportCap(pdc, this);
     super_t::display(pdc);
     return;
   }

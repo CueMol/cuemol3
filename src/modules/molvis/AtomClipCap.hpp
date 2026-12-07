@@ -59,6 +59,14 @@ public:
     prim.drawClipCap(pdc, bSolid, rgb);
   }
 
+  /// The export of a file context that draws the cap itself (umbreon): mark
+  /// the spheres and cylinders of the section being displayed as capped
+  void exportCap(gfx::DisplayContext *pdc, const qsys::Renderer *pRend) const
+  {
+    if (!pdc->hasClipCapSolid() || !isOn(pRend)) return;
+    pdc->setClipCapPrims(m_nMode == gfx::ClipCapPrim::MODE_SOLID, m_pColor->getCode());
+  }
+
   /// A setting changed: redraw the scene
   static void redraw(const qsys::Renderer *pRend)
   {

@@ -647,6 +647,23 @@ void UmbreonDisplayContext::setClipCapColor(quint32 code)
 #endif
 }
 
+void UmbreonDisplayContext::setClipCapPrims(bool bSolid, quint32 code)
+{
+#ifdef HAVE_UMBREON
+  umbreon::ClipCapStyle &st = m_pImpl->secCap.style;
+  st.prims = bSolid ? umbreon::ClipCapPrimMode::Solid : umbreon::ClipCapPrimMode::Own;
+  st.primColor = umbreon::Vec4(float(gfx::getFR(code)), float(gfx::getFG(code)),
+                               float(gfx::getFB(code)), 1.0f);
+#endif
+}
+
+void UmbreonDisplayContext::setClipCapMeshBehind()
+{
+#ifdef HAVE_UMBREON
+  m_pImpl->secCap.style.meshBehind = true;
+#endif
+}
+
 void UmbreonDisplayContext::setClipCapGrid(double spacing,
                                            const ClipCapColorFn &fn)
 {
@@ -768,16 +785,23 @@ void UmbreonDisplayContext::appendIntData()
               int(group), double(defAlpha));
 
   // Slab cap of this section: its solid goes to the cap mesh under the
-  // section's group, with the paint and the section's material.
+  // section's group, with the paint and the section's material; the caps of
+  // its spheres and cylinders are a flag of the group's style.
   {
     Impl::SectionCap &cap = m_pImpl->secCap;
-    if (!cap.idx.empty() && cap.style.mode != umbreon::ClipCapMode::Off) {
+    const bool bMesh = !cap.idx.empty() && cap.style.mode != umbreon::ClipCapMode::Off;
+    const bool bPrims = cap.style.prims != umbreon::ClipCapPrimMode::Off;
+    if (!bMesh)
+      cap.style.mode = umbreon::ClipCapMode::Off;
+    if (bMesh) {
       umbreon::Mesh &cm = scene.clipCapMesh;
       const std::uint32_t base = std::uint32_t(cm.positions.size());
       cm.positions.insert(cm.positions.end(), cap.pos.begin(), cap.pos.end());
       for (std::uint32_t i : cap.idx)
         cm.index.push_back(base + i);
       cm.triGroupId.insert(cm.triGroupId.end(), cap.idx.size() / 3, group);
+    }
+    if (bMesh || bPrims) {
       if (scene.groupClipCap.size() <= group)
         scene.groupClipCap.resize(std::size_t(group) + 1);
       const int capMat = materialIndexFor(getMaterial());

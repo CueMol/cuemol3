@@ -365,7 +365,8 @@ architecture, it belongs here.
   描く蓋 (`DisplayContext::drawClipCapSolid` など)、方法を選んだ理由。
 - [slab の手前の面で切れた原子の球・結合の棒の蓋](slab-atom-cap.md) (日本語) --
   `cpk` / `ballstick` / `tracestick` の切り口を、impostor の shader が near 面の点の内外を式で判定して塗る (stencil 無し)。
-  原子の色と 1 色、重なった原子を power distance で分ける depth の帯、蓋の pick、`ballstick` の環の板の蓋 (stencil)。
+  原子の色と 1 色、重なった原子を power distance で分ける depth の帯、蓋の pick、`ballstick` の環の板の蓋 (stencil)、
+  umbreon の書き出し (`setClipCapPrims`)。
 - [地図の等値面の小さな破片を隠す (surface dust)](map-surface-dust.md) (日本語) --
   `isosurf` と `contour` の `dust_size` / `dust_metric` (contour は線の網を同じ key でつなぎ、`size` だけで測る)。格子の辺の key で頂点を同一視して連結成分に分け、size / area / volume
   (開いた破片は中心への扇形で閉じる) で測る。mesh cache を破片の大きい順に並べて表示を先頭に絞り、`dust_size`

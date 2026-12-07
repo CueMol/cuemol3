@@ -191,6 +191,13 @@ namespace molvis {
 
     void drawRingCaps(DisplayContext *pdc);
 
+    /// The plates for a file context that draws the cap itself (umbreon)
+    void exportRingCaps(DisplayContext *pdc);
+
+    /// Grid spacing (angstrom) of the exported cap colours when the plates
+    /// differ in colour
+    static constexpr double RING_CAP_GRID = 0.2;
+
   protected:
     void checkRing(int aid) {
       if (m_fRing)

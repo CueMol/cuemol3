@@ -297,6 +297,8 @@ namespace render {
                           const std::vector<int> &faces) override;
     void setClipCapColor(quint32 code) override;
     void setClipCapGrid(double spacing, const ClipCapColorFn &fn) override;
+    void setClipCapPrims(bool bSolid, quint32 code) override;
+    void setClipCapMeshBehind() override;
 
     /// Image width / height, for the screen bounds of the cap grid
     void setAspect(double d) { m_dAspect = d; }

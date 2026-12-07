@@ -1,13 +1,13 @@
 # 原子の球・棒と tube 系にも slab の蓋 (cap) を付ける
 
-Status: **一部が未実装**。slab の手前の面の蓋を、tube 系 (`tube`、`ribbon`、`cartoon`、`nucl`) にも付け、原子の球・結合の
-棒の蓋を umbreon に書き出す。`cpk` / `ballstick` / `tracestick` の画面の蓋は実装済み
+Status: **一部が未実装**。slab の手前の面の蓋を、tube 系 (`tube`、`ribbon`、`cartoon`、`nucl`) にも付ける。
+`cpk` / `ballstick` / `tracestick` の蓋 (画面と umbreon) は実装済み
 ([slab-atom-cap](../architecture/slab-atom-cap.md))。
 
 関連:
 - [slab-surface-cap](../architecture/slab-surface-cap.md): 表面の蓋の今の仕様。以下で「数えるパス」「塗るパス」
   「scene の `clip_cap`」と書くのはそのページのもの。umbreon の蓋 (`Scene::clipCapMesh` / `groupClipCap`) もそこに書いてある。
-- [slab-atom-cap](../architecture/slab-atom-cap.md): 球・棒の画面の蓋の今の仕様 (設定の語彙、depth の帯、pick)。
+- [slab-atom-cap](../architecture/slab-atom-cap.md): 球・棒の蓋の今の仕様 (設定の語彙、depth の帯、pick、umbreon)。
 - [261206-slab-surface-cap-plan](261206-slab-surface-cap-plan.md): 表面の蓋の残り。
 - [tube-gpu-mesh](../architecture/tube-gpu-mesh.md): tube 系の GPU mesh (`TubeMeshBuilder`)。
 - レビュー: `docs/reviews/261207-atom-tube-clip-cap-plan-review.md` (10 件、全部この版に反映した)。
@@ -41,21 +41,20 @@ Status: **一部が未実装**。slab の手前の面の蓋を、tube 系 (`tube
 
 ### umbreon
 
-- 球・棒は Embree の sphere / curve で、一次光線を `clipNear` から打つ。near 面で切れた球は、内側から裏面に
-  当たって中が見える。
-- 蓋は `Scene::clipCapMesh` (三角形) を偶奇で数える経路だけ。veil のパスでは `applyHideGroups` が隠す group の
+- 球・棒の蓋は実装済み (`ClipCapStyle::prims`、[slab-atom-cap](../architecture/slab-atom-cap.md))。
+- 立体の蓋は `Scene::clipCapMesh` (三角形) を偶奇で数える経路だけ。veil のパスでは `applyHideGroups` が隠す group の
   蓋を `Off` にする。
 
 ## 2. 方針
 
 **球・棒と tube 系で、蓋の求め方を分ける。**
 
-| | 球・棒 (`nucl` の塩基の棒、umbreon) | tube 系の mesh (`tube`、`ribbon`、`cartoon`、`nucl` の骨格) |
+| | 球・棒 (`nucl` の塩基の棒) | tube 系の mesh (`tube`、`ribbon`、`cartoon`、`nucl` の骨格) |
 |---|---|---|
-| 形 | 画面は実装済みの impostor の判定。umbreon は点を含む球・棒を探す | 今の数えるパスで数える。数え方を向き付き (nonzero winding) に変える |
+| 形 | 実装済みの式の判定 (画面は impostor、umbreon は `prims`) | 今の数えるパスで数える。数え方を向き付き (nonzero winding) に変える |
 | 重なり | 判定がそもそも和集合なので問題無い | 向き付きなら和集合になる。三角形の向きが揃っている必要がある |
 | 色 | 原子の色 | 近くの mesh の頂点の色 (§4.3)。または 1 色 |
-| umbreon | Embree の point query (§3) | `clipCapMesh` の数え方を向き付きにする |
+| umbreon | 実装済みの球・棒の蓋 (`ClipCapStyle::prims`) | `clipCapMesh` の数え方を向き付きにする |
 
 ### 設定
 
@@ -65,26 +64,7 @@ Status: **一部が未実装**。slab の手前の面の蓋を、tube 系 (`tube
 
 ### 対象
 
-- `tube`、`ribbon`、`cartoon`、`nucl` (段階 3)。
-
-## 3. 球・棒の蓋の umbreon
-
-- `ClipCapStyle` に「この group の球・棒に蓋を付ける」を足す (`primCap`、mesh の `mode` とは別。`nucl` は両方を持つ)。
-  色は `surface` なら球・棒の色、`solid` なら `color`。
-- 判定: 一次光線ごとに、near 面の点 P で Embree の point query (半径 0) を、蓋を付ける球・棒だけの別の scene に
-  打ち、callback で式の内側の判定をする。
-- **優先の規則** (レビュー 7、WebGL の depth の帯と同じ結果にする):
-  1. mesh の蓋 (表面・tube 系) が当たればそれ (今の規則: 複数なら group id の大きい方)。
-  2. 次に球。複数なら生の power distance が最小のもの (group をまたいでも同じ)。
-  3. 次に棒。同じく power distance が最小のもの。
-  4. `ballstick` の環の板 (閉じた角柱の mesh として渡す)。画面と同じく、板の縁を原子・結合が覆う。
-- veil (レビュー 7): `applyHideGroups` が隠す group の `primCap` も落とす (mesh の蓋と同じ)。point query の callback は、
-  `primCap` が落ちた group の球・棒を飛ばす。
-- 塗りと二次光線の扱いは、今の mesh の蓋と同じ (`shadeClipCap`、影・AO の光線は打たない、GI は閉じた式)。
-- 本体: 蓋の pixel は蓋で覆われるので、near 面で切れた球の内側 (裏面) は見えなくなる。蓋が無い球は今どおり。
-- cuemol2 側: `DisplayContext` に「これから描く球・棒に蓋を付ける」の印 (`setClipCapPrims(mode, color)` のような
-  1 つの virtual) を足し、`UmbreonDisplayContext` が section の `groupClipCap` に書く。renderer は書き出しの
-  `display()` で、球・棒を出す前にこれを呼ぶ。
+- `tube`、`ribbon`、`cartoon`、`nucl` (段階 2)。
 
 ## 4. tube 系の蓋
 
@@ -155,19 +135,16 @@ Status: **一部が未実装**。slab の手前の面の蓋を、tube 系 (`tube
 段階ごとに PR を分け、1 つマージしてから次に進む。umbreon の変更は umbreon の PR を先にマージしてから、
 cuemol2 の PR で `UMBREON_GIT_REF` を動かす。
 
-1. **球・棒の蓋、umbreon** (§3)。
-2. **tube 系の調査** (§4.1): 向きと閉じ具合、`nucl` の環の板を調べて、直す所と対象から外す所を決める。結果を
+1. **tube 系の調査** (§4.1): 向きと閉じ具合、`nucl` の環の板を調べて、直す所と対象から外す所を決める。結果を
    この plan に書く。
-3. **tube 系の蓋、画面と umbreon** (§4.2〜§4.4)。`nucl` の塩基の棒の蓋 (球・棒の仕組み) もここで付ける。
+2. **tube 系の蓋、画面と umbreon** (§4.2〜§4.4)。`nucl` の塩基の棒の蓋 (球・棒の仕組み) もここで付ける。
    `nucl` の蓋の行は、`show_tube` で無効になる `NUCL_TUBE_SECTIONS` の外に置く (レビュー 4)。
-4. **後で (要るものだけ)**: POV-Ray。
+3. **後で (要るものだけ)**: POV-Ray。
 
 ## 6. テスト (最小)
 
-- umbreon: 重なった 2 つの球の蓋が、power distance で色を分けること (1 件)。重なった 2 つの閉じた立方体が、
-  向き付きでは 1 つの蓋になること (1 件)。
-- C++ (gtest): 書き出しで、球の蓋の印が umbreon の `groupClipCap` に渡ること (`test_umbreon_export.cpp` に 1 件)。
-  `NearestVertexGrid` が全部の頂点を調べた場合と同じ頂点を返すこと (1 件)。tube 系の向きの診断は `DISABLED_`。
+- umbreon: 重なった 2 つの閉じた立方体が、向き付きでは 1 つの蓋になること (1 件)。
+- C++ (gtest): `NearestVertexGrid` が全部の頂点を調べた場合と同じ頂点を返すこと (1 件)。tube 系の向きの診断は `DISABLED_`。
 - tritium: inspector の蓋の行の snapshot の更新だけ。
 - 画面の見た目はユーザーの目視で確かめる。
 
