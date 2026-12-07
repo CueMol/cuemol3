@@ -715,6 +715,8 @@ void DirectSurfRenderer::display(DisplayContext *pdc)
   // display-list path (render() -> drawMesh).
   if (pdc->isFile() || getDrawMode()!=SFDRAW_FILL) {
     super_t::display(pdc);
+    if (getDrawMode()==SFDRAW_FILL && pdc->hasClipCapSolid() && isClipCapOn())
+      exportClipCap(pdc);
     return;
   }
 
@@ -818,7 +820,7 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
     }
     m_clipCap.paintGrid(pdc, m_dClipCapGrid, m_capBox,
                         [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
-                          capGridColors(pts, cols);
+                          capGridColors(pts, cols, getSceneID());
                         });
   }
   else {
@@ -831,6 +833,39 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
 
   // the count pass leaves face culling off
   pdc->setCullFace(isCullFace());
+}
+
+void DirectSurfRenderer::exportClipCap(DisplayContext *pdc)
+{
+  // the whole surface (also while showsel hides a part of it)
+  ensureMeshCache();
+  const int nverts = (int) m_verts.size();
+  const int nfaces = (int) m_faces.size();
+  if (nverts==0 || nfaces==0)
+    return;
+  std::vector<Vector4D> verts(nverts);
+  for (int i=0; i<nverts; ++i)
+    verts[i] = m_verts[i].v3d();
+  std::vector<int> faces(size_t(nfaces)*3);
+  for (int i=0; i<nfaces; ++i) {
+    faces[i*3+0] = m_faces[i].id1;
+    faces[i*3+1] = m_faces[i].id2;
+    faces[i*3+2] = m_faces[i].id3;
+  }
+  pdc->drawClipCapSolid(verts, faces);
+
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE &&
+      (getColorMode()==DS_MOLFANC || scaMode()!=SCM_NONE)) {
+    pdc->setClipCapGrid(m_dClipCapGrid,
+                        [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+                          capGridColors(pts, cols, qlib::invalid_uid);
+                        });
+  }
+  else {
+    const gfx::ColorPtr pcol =
+        (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE) ? getDefaultColor() : getClipCapColor();
+    pdc->setClipCapColor(pcol->getCode());
+  }
 }
 
 void DirectSurfRenderer::CapAtomGrid::build(std::vector<SurfAtom> &&src)
@@ -927,12 +962,15 @@ int DirectSurfRenderer::CapAtomGrid::nearest(const Vector4D &p, double maxd) con
 }
 
 void DirectSurfRenderer::capGridColors(const std::vector<Vector4D> &pts,
-                                       std::vector<quint32> &cols)
+                                       std::vector<quint32> &cols,
+                                       qlib::uid_t nCtxtID)
 {
   // the same colouring as the surface vertices (resolveShownDevCode), but
   // over every atom of the surface: the cap is the section of the whole
   // solid, also where showsel hides the surface
-  const qlib::uid_t nSceneID = getSceneID();
+  // colour codes for the display (the scene's colour profile) or, with
+  // an invalid id, the raw codes (an offline renderer)
+  const qlib::uid_t nSceneID = nCtxtID;
   quint32 defDev = 0xFFFFFFFF;
   {
     const ColorPtr pdef = getDefaultColor();

@@ -437,7 +437,8 @@ namespace xtal {
 
     /// Colours of the grid points of the surface mode cap (pts in the
     /// coordinates the map transform maps into, as the vertex colours)
-    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols);
+    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols,
+                       qlib::uid_t nCtxtID);
 
     gfx::ClipCapPrim m_clipCap;
 
@@ -463,6 +464,14 @@ namespace xtal {
     /// The cap is drawn in this draw: the scene switch and the mode are on,
     /// and the displayed mesh is one the parity count works on
     bool isClipCapDraw(DisplayContext *pdc) const;
+
+    /// The cap is on and the counted mesh closes the displayed solid (the
+    /// conditions of isClipCapDraw() other than the display context)
+    bool isClipCapSolid() const;
+
+    /// Hand the cap over to a file context that draws it itself
+    /// (DisplayContext::hasClipCapSolid())
+    void exportClipCap(DisplayContext *pdc);
 
     /// Count the mesh and paint the cap (before the surface is drawn)
     void drawClipCap(DisplayContext *pdc);

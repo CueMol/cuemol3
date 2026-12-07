@@ -286,6 +286,21 @@ namespace render {
     /// style per group.
     void setEdgeGroup(const LString &name) override;
 
+    ////////////////////////////////////////////////////////////
+    // Slab cap (umbreon Scene::clipCapMesh / groupClipCap): umbreon draws
+    // the cap itself, from the closed solid and the paint each renderer
+    // hands over for its section.
+
+    /// On while the near clip plane cuts (setClipZ) in front of the camera.
+    bool hasClipCapSolid() const override;
+    void drawClipCapSolid(const std::vector<Vector4D> &verts,
+                          const std::vector<int> &faces) override;
+    void setClipCapColor(quint32 code) override;
+    void setClipCapGrid(double spacing, const ClipCapColorFn &fn) override;
+
+    /// Image width / height, for the screen bounds of the cap grid
+    void setAspect(double d) { m_dAspect = d; }
+
   private:
     struct Impl;
     std::unique_ptr<Impl> m_pImpl;
@@ -299,6 +314,8 @@ namespace render {
     /// Edge group name of the section being displayed (setEdgeGroup); empty
     /// means "group by the edge settings themselves".
     LString m_edgeGroupName;
+    /// Image width / height (setAspect)
+    double m_dAspect;
 
     /// Build the umbreon camera from the seeded view state (eye-space:
     /// camera at (0,0,viewDist) looking down -Z).

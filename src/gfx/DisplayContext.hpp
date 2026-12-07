@@ -9,6 +9,7 @@
 #include "gfx.hpp"
 
 #include <cstddef>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -467,6 +468,28 @@ public:
     /// pass would draw the surface in colour and the paint pass would cover
     /// the screen.
     virtual bool hasClipCapPass() const { return false; }
+
+    /// Raw colour codes (AbstractColor::getCode()) at the points of a cap
+    /// grid, given in the current model coordinates (setClipCapGrid()).
+    typedef std::function<void (const std::vector<Vector4D> &pts,
+                                std::vector<quint32> &codes)> ClipCapColorFn;
+
+    /// A file context that draws the slab cap itself (the umbreon ray
+    /// tracer): instead of the cap passes, a renderer hands over the closed
+    /// solid of its section and the cap colour with the calls below.
+    virtual bool hasClipCapSolid() const { return false; }
+    /// The closed solid of the current section whose cut by the near clip
+    /// plane is capped: triangles (3 indices per face into verts), in the
+    /// current model coordinates. Not drawn itself. May be called more than
+    /// once per section; the parts make one solid.
+    virtual void drawClipCapSolid(const std::vector<Vector4D> &,
+                                  const std::vector<int> &) {}
+    /// Paint the cap of the current section one colour (raw colour code) ...
+    virtual void setClipCapColor(quint32) {}
+    /// ... or like the surface: the colours at the points of a grid on the
+    /// cut, spacing in angstrom (coarser where the image shows less). Call
+    /// after drawClipCapSolid(), which bounds the grid.
+    virtual void setClipCapGrid(double, const ClipCapColorFn &) {}
 
     ////////////////
     // Geometry construction

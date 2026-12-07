@@ -259,6 +259,7 @@ void UmbreonSceneExporter::setupContext(UmbreonDisplayContext &ctx,
 
   // line/point width scale factor (pixel/angstrom), as in PovSceneExporter
   ctx.setLineScale(zoom / double(height));
+  ctx.setAspect(double(width) / double(height));
 
   // Walk the scene, accumulating umbreon geometry per renderer section.
   pScene->display(&ctx);

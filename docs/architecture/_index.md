@@ -361,7 +361,8 @@ architecture, it belongs here.
 - [slab の手前の面で切れた表面の蓋 (clip cap)](slab-surface-cap.md) (日本語) --
   `isosurf` / `dsurface` が slab の手前の面で切れた所を平らな面で塞ぐ。表面を stencil に描いて偶奇を数えて形を決め
   (mesh を切らない)、near 面のすぐ奥に 1 色の四角を塗る (`gfx::ClipCapPrim`)。scene の `clip_cap` と renderer の
-  `clip_cap_mode` / `clip_cap_color`、蓋が付かない条件、Fast GI の probe を蓋で引かない処理、方法を選んだ理由。
+  `clip_cap_mode` / `clip_cap_color`、蓋が付かない条件、Fast GI の probe を蓋で引かない処理、umbreon が同じ数え方で
+  描く蓋 (`DisplayContext::drawClipCapSolid` など)、方法を選んだ理由。
 - [地図の等値面の小さな破片を隠す (surface dust)](map-surface-dust.md) (日本語) --
   `isosurf` と `contour` の `dust_size` / `dust_metric` (contour は線の網を同じ key でつなぎ、`size` だけで測る)。格子の辺の key で頂点を同一視して連結成分に分け、size / area / volume
   (開いた破片は中心への扇形で閉じる) で測る。mesh cache を破片の大きい順に並べて表示を先頭に絞り、`dust_size`

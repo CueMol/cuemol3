@@ -303,12 +303,18 @@ namespace surface {
     /// Bounds of m_countPrim (empty: not built)
     qlib::Box3D m_capBox;
 
+    /// The scene switch and the mode are on (in the fill draw mode)
+    bool isClipCapOn() const;
     bool isClipCapDraw(DisplayContext *pdc) const;
+    /// Hand the cap over to a file context that draws it itself
+    /// (DisplayContext::hasClipCapSolid())
+    void exportClipCap(DisplayContext *pdc);
     void drawClipCap(DisplayContext *pdc);
     void buildCountMesh(DisplayContext *pdc);
 
     /// Colours of the grid points of the surface mode cap
-    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols);
+    void capGridColors(const std::vector<Vector4D> &pts, std::vector<quint32> &cols,
+                       qlib::uid_t nCtxtID);
 
   private:
 
