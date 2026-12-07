@@ -5,7 +5,7 @@
 (`clip_cap`) で付くが、形の求め方が違う: 球・棒の断面は式で分かるので、stencil で数えず、impostor の shader が
 near 面の上の点ごとに「球・棒の内側か」を判定して塗る。UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (umbreon の書き出し、tube 系、POV-Ray) は
+未実装の部分 (tube 系、POV-Ray) は
 [plan](../plans/261207-atom-tube-clip-cap-plan.md)。
 
 ## 設定
@@ -37,7 +37,9 @@ near 面の上の点ごとに「球・棒の内側か」を判定して塗る。
 | 共通 | scene の `clip_cap` が off、`clip_cap_mode = off` | |
 | `cpk` / `ballstick` | `glrender_mode` が `vbo` / `glu`、または shader が使えない | display list の三角形の球で描く |
 | `ballstick` | `valbond_mode` が `off` 以外 | display list で描く |
-| 共通 | probe を焼くパス、輪郭線のための `display()`、file の context | 表面の蓋と同じ (`ClipCapPrim::isCapDraw`) |
+| 共通 | probe を焼くパス、輪郭線のための `display()` | 表面の蓋と同じ (`ClipCapPrim::isCapDraw`) |
+
+書き出し (umbreon) も同じ条件で蓋を付ける (下の「umbreon の蓋」)。file の context は画面の蓋のパスを持たない。
 
 ## 描き方 (画面、WebGL)
 
@@ -105,8 +107,42 @@ renderer ごとの経路:
 - 隣り合う環 (Trp など) の板がわずかに重なる所は、偶奇の数え方で重なりが穴になる。重なりは細い筋で、目視では
   目立たなかった。
 
+## umbreon の蓋 (ray trace の画像)
+
+umbreon は球・棒を Embree の sphere / curve として受け取るので、断面も式で求める。cuemol2 は「この section の
+球・棒に蓋を付ける」の印だけを渡し、形は渡さない (umbreon の `ClipCapStyle::prims`、仕様は umbreon の
+`docs/api/libumbreon.md` の slab の蓋の節)。
+
+cuemol2 側 (`gfx::DisplayContext` の virtual、既定は何もしない):
+- `setClipCapPrims(bSolid, code)`: 今の section の球・棒が自分の断面に蓋をする。`bSolid` なら全部 `code` の 1 色
+  (生の色)、でなければ球・棒それぞれの色。`UmbreonDisplayContext` が section の group の `ClipCapStyle::prims` /
+  `primColor` に書く。
+- `setClipCapMeshBehind()`: 今の section の立体の蓋 (`drawClipCapSolid`) を、球・棒の蓋より奥に置く
+  (`ClipCapStyle::meshBehind`)。`ballstick` の環の板が使う。
+- renderer は file の `display()` の初めに `AtomClipCap::exportCap` で印を付ける (`hasClipCapSolid()` で、scene の
+  スイッチと mode が on のとき)。条件は画面と同じ: `cpk` / `ballstick` は `glrender_mode` が既定か shader、
+  `ballstick` は `valbond_mode` が off。
+- `ballstick` の環の板: 描き終えた後で、全部の板を閉じた角柱として `drawClipCapSolid` に渡す
+  (`exportRingCaps`)。色は `solid` なら `clip_cap_color`、`surface` で板の色が全部同じならその色
+  (`setClipCapColor`)、違えば格子 (間隔 0.2 Å、`setClipCapGrid`) の点ごとに一番近い板の中心の色。最後に
+  `setClipCapMeshBehind()`。
+
+umbreon 側:
+- render の初めに、near 面にかかる、蓋を付ける球・棒だけを集め、near 面の上の 2D の一様な格子に入れる。一次光線
+  ごとに、near 面の点 P の cell の球・棒を調べる (球は `|P - c| < r`、棒は両端が平らな閉じた円柱)。
+- 重なり: 画面と同じ power distance の最小で決める。見える順も画面の depth の帯と同じ: 立体の蓋、球、棒、
+  `meshBehind` の立体の蓋。
+- 塗り: 球・棒の色 (または `primColor`) と球・棒の material で、表面の蓋と同じく視点を向いた平面として shade する
+  (影・AO の光線は打たない、GI は閉じた式)。
+- veil のパスで隠す group の球・棒の蓋も消す。輪郭線の素材の球・棒 (`fromEdgeMacro`)、線から作った棒、
+  object-space の輪郭線には蓋は無い。
+
 ## テスト
 
 - tritium `anisouRendererSection.test.tsx`: `ballstick` の inspector には蓋の行があり、`anisou` には無いこと。
+- C++ `test_umbreon_export.cpp` の `UmbreonExport.ClipCapPrimsPaintTheCutOfTheSphere`: `setClipCapPrims` の印を
+  付けた section の球の切り口が、蓋の色で塗られること。umbreon 側は `tests/test_clip_planes.cpp` の、重なった
+  2 球が根面で分かれるテスト。
 - 見た目は目視で確かめた (1CRN の `cpk` と `ballstick` の原子の色と 1 色、重なった原子の色の分かれ方、斜めに切れた
-  棒、`ring` の板、`tracestick`、Fast GI あり)。
+  棒、`ring` の板、`tracestick`、Fast GI あり)。umbreon の書き出しは、1CRN の `cpk` と `ballstick` (環の板あり) を画面と
+  比べて、蓋の形と重なった原子の境目が一致することを確かめた。

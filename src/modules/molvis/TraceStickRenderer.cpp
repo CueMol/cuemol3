@@ -45,6 +45,7 @@ void TraceStickRenderer::display(DisplayContext *pdc)
 {
   if (pdc->isFile()) {
     // file (non-ogl) rendering always uses the display-list version
+    m_clipCap.exportCap(pdc, this);
     super_t::display(pdc);
     return;
   }

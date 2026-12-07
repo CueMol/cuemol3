@@ -490,6 +490,15 @@ public:
     /// cut, spacing in angstrom (coarser where the image shows less). Call
     /// after drawClipCapSolid(), which bounds the grid.
     virtual void setClipCapGrid(double, const ClipCapColorFn &) {}
+    /// The spheres and cylinders of the current section cap their own
+    /// sections (the cut of an atom or a bond is known in closed form, so no
+    /// solid is handed over): in their own colours, or all in one colour (raw
+    /// colour code) when bSolid
+    virtual void setClipCapPrims(bool /*bSolid*/, quint32) {}
+    /// The cap of the current section's solid lies behind the caps of its
+    /// spheres and cylinders (the ring plates of ballstick, whose edges the
+    /// atoms and bonds cover); by default it lies in front of them
+    virtual void setClipCapMeshBehind() {}
 
     ////////////////
     // Geometry construction

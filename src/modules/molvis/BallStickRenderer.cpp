@@ -62,7 +62,15 @@ void BallStickRenderer::display(DisplayContext *pdc)
   if (pdc->isFile() || m_nVBMode!=VBMODE_OFF) {
     // case of the file (non-ogl) rendering
     // always use the old version.
+    // The cap as on the screen, where the valence bonds and vbo / glu draw
+    // no cap
+    const bool bCap = pdc->isFile() && m_nVBMode == VBMODE_OFF &&
+                      (m_nGlRendMode == REND_DEFAULT || m_nGlRendMode == REND_SHADER);
+    if (bCap)
+      m_clipCap.exportCap(pdc, this);
     super_t::display(pdc);
+    if (bCap && m_fRing && pdc->hasClipCapSolid() && m_clipCap.isOn(this))
+      exportRingCaps(pdc);
     return;
   }
 
@@ -256,6 +264,68 @@ void BallStickRenderer::drawRingCaps(DisplayContext *pdc)
 
   // the count pass leaves face culling off
   pdc->setCullFace(true);
+}
+
+void BallStickRenderer::exportRingCaps(DisplayContext *pdc)
+{
+  if (m_ringCaps.empty()) return;
+
+  // All the plates as closed prisms (the file context counts them itself)
+  std::vector<Vector4D> verts;
+  std::vector<int> faces;
+  std::vector<Vector4D> cens;
+  for (const RingCap &rc : m_ringCaps) {
+    const int n = int(rc.top.size());
+    const int t0 = int(verts.size()), b0 = t0 + n, tc = t0 + 2 * n, bc = tc + 1;
+    Vector4D ctop, cbot;
+    for (int k = 0; k < n; ++k) {
+      ctop += rc.top[k];
+      cbot += rc.bot[k];
+    }
+    ctop = ctop.divide(n);
+    cbot = cbot.divide(n);
+    verts.insert(verts.end(), rc.top.begin(), rc.top.end());
+    verts.insert(verts.end(), rc.bot.begin(), rc.bot.end());
+    verts.push_back(ctop);
+    verts.push_back(cbot);
+    cens.push_back((ctop + cbot).divide(2.0));
+    for (int k = 0; k < n; ++k) {
+      const int k1 = (k + 1) % n;
+      const int f[12] = {tc, t0 + k, t0 + k1, bc, b0 + k1, b0 + k,
+                         t0 + k, b0 + k, b0 + k1, t0 + k, b0 + k1, t0 + k1};
+      faces.insert(faces.end(), f, f + 12);
+    }
+  }
+  pdc->drawClipCapSolid(verts, faces);
+
+  // One colour when every plate has it, else the colour of the nearest plate
+  // centre on a grid
+  bool bOne = (m_clipCap.m_nMode == gfx::ClipCapPrim::MODE_SOLID);
+  const quint32 code0 = bOne ? m_clipCap.m_pColor->getCode() : m_ringCaps[0].col->getCode();
+  if (!bOne) {
+    bOne = true;
+    for (const RingCap &rc : m_ringCaps)
+      if (rc.col->getCode() != code0) bOne = false;
+  }
+  if (bOne) {
+    pdc->setClipCapColor(code0);
+  }
+  else {
+    pdc->setClipCapGrid(RING_CAP_GRID,
+                        [this, &cens](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+                          for (std::size_t i = 0; i < pts.size(); ++i) {
+                            double dmin = 1.0e300;
+                            for (std::size_t r = 0; r < cens.size(); ++r) {
+                              const double d = (pts[i] - cens[r]).sqlen();
+                              if (d < dmin) {
+                                dmin = d;
+                                cols[i] = m_ringCaps[r].col->getCode();
+                              }
+                            }
+                          }
+                        });
+  }
+  pdc->setClipCapMeshBehind();
 }
 
 void BallStickRenderer::invalidateDisplayCache()

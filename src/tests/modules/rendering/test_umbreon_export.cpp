@@ -426,6 +426,41 @@ TEST(UmbreonExport, ClipCapPaintsTheCutOfTheSolid)
     EXPECT_LT(pix[c + 2], 10);
 }
 
+// The spheres of a section marked with setClipCapPrims cap their cut: a red
+// sphere (center z=1.5, radius 0.6) cut by the clip plane at z=1 shows, on
+// the view axis, the blue solid cap colour instead of its red inside.
+TEST(UmbreonExport, ClipCapPrimsPaintTheCutOfTheSphere)
+{
+    UmbreonDisplayContext ctx;
+    ctx.init();
+    ctx.setPerspective(false);
+    ctx.setViewDist(100.0);
+    ctx.setZoom(4.0);
+    ctx.setSlabDepth(2.0);  // near clip plane at z = 1
+    ctx.setClipZ(true);
+    ctx.loadIdent();
+    ASSERT_TRUE(ctx.hasClipCapSolid());
+
+    ctx.startRender();
+    ctx.startSection("capsph");
+    ctx.setClipCapPrims(true, gfx::makeRGBACode(0, 0, 255, 255));
+    ctx.color(gfx::SolidColor::createRGB(1.0, 0.0, 0.0));
+    ctx.sphere(0.6, Vector4D(0.0, 0.0, 1.5));
+    ctx.endSection();
+
+    UmbreonRenderParams prm;
+    prm.width = 64;
+    prm.height = 64;
+    prm.supersample = 1;
+    int ow = 0, oh = 0, ncomp = 0;
+    std::vector<unsigned char> pix;
+    ctx.render(prm, ow, oh, ncomp, pix);
+    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
+    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
+    EXPECT_GT(pix[c + 2], 60);
+    EXPECT_LT(pix[c + 0], 10);
+}
+
 // Pins that the slab plane cuts the ANALYTIC primitives too: spheres and
 // cylinders are handed to umbreon whole and its clipNear plane does the
 // cutting. The RED sphere (center z=1.5, radius 0.6) straddles the clip plane
