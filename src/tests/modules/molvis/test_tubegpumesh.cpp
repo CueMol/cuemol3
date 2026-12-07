@@ -18,6 +18,9 @@
 #include "molvis/TubeMeshBuilder.hpp"
 #include "molvis/NARenderer.hpp"
 #include "molvis/RibbonRenderer.hpp"
+#include "molvis/Ribbon2Renderer.hpp"
+#include "molvis/TubeRenderer.hpp"
+#include "molvis/TubeSection.hpp"
 #include "molstr/MolCoord.hpp"
 #include "molstr/MolAtom.hpp"
 #include "molstr/MolResidue.hpp"
@@ -25,7 +28,12 @@
 #include "molstr/ResidIndex.hpp"
 #include "molstr/PDBFileReader.hpp"
 
+#include <array>
 #include <cmath>
+#include <functional>
+#include <cstdio>
+#include <map>
+#include <tuple>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -395,6 +403,120 @@ TEST_F(TubeGpuMeshTest, CartoonElementsRebuiltOnSecondaryAndProps)
     EXPECT_EQ(updated.geom, drawnMesh(newCartoon(1.0, 3.0), m_dc).geom);
 }
 
+// Diagnostic for the slab cap of the tube-like renderers (run on demand):
+// whether the mesh is closed and its triangles consistently oriented, by
+// position (vertices within 1e-4 are one point). Prints the edges with one
+// face (open), with more than two (and of those, the ones whose faces do not
+// cancel in pairs of opposite directions), the manifold edges whose two
+// faces run the same way (flipped), and the connected parts with their
+// signed volumes (positive: outward faces).
+void printMeshReport(const char *label, const gfx::TrigGpuPrim &prim)
+{
+    std::map<std::tuple<long, long, long>, int> posId;
+    std::vector<int> vid(prim.getVertexSize());
+    std::vector<Vector4D> vpos;
+    for (int i = 0; i < prim.getVertexSize(); ++i) {
+        const Vector4D v = prim.getVertex(i);
+        auto key = std::make_tuple(std::lround(v.x() * 1e4), std::lround(v.y() * 1e4),
+                                   std::lround(v.z() * 1e4));
+        auto it = posId.find(key);
+        if (it == posId.end()) {
+            it = posId.emplace(key, int(vpos.size())).first;
+            vpos.push_back(v);
+        }
+        vid[i] = it->second;
+    }
+
+    // connected parts by shared points (union-find)
+    std::vector<int> parent(vpos.size());
+    for (std::size_t i = 0; i < parent.size(); ++i) parent[i] = int(i);
+    std::function<int(int)> root = [&](int x) {
+        while (parent[x] != x) x = parent[x] = parent[parent[x]];
+        return x;
+    };
+
+    std::map<std::pair<int, int>, int> directed;
+    std::vector<std::array<int, 3>> tris;
+    int ndegen = 0;
+    for (int f = 0; f < prim.getFaceSize(); ++f) {
+        int iv[3];
+        prim.getFace(f, iv[0], iv[1], iv[2]);
+        const int a = vid[iv[0]], b = vid[iv[1]], c = vid[iv[2]];
+        if (a == b || b == c || c == a) {
+            ++ndegen;
+            continue;
+        }
+        tris.push_back({a, b, c});
+        parent[root(a)] = root(b);
+        parent[root(b)] = root(c);
+        ++directed[{a, b}];
+        ++directed[{b, c}];
+        ++directed[{c, a}];
+    }
+    std::map<int, double> vol;
+    for (const auto &t : tris)
+        vol[root(t[0])] += vpos[t[0]].dot(vpos[t[1]].cross(vpos[t[2]])) / 6.0;
+    int nNeg = 0;
+    double vmin = 1e300;
+    for (const auto &v : vol) {
+        if (v.second < 0.0) ++nNeg;
+        vmin = std::min(vmin, v.second);
+    }
+
+    int nOpen = 0, nMulti = 0, nMultiUnbal = 0, nFlip = 0, nEdge = 0;
+    for (const auto &e : directed) {
+        const int ab = e.second;
+        auto r = directed.find({e.first.second, e.first.first});
+        const int ba = (r == directed.end()) ? 0 : r->second;
+        if (e.first.first > e.first.second && ba > 0) continue;  // counted once
+        ++nEdge;
+        const int n = ab + ba;
+        if (n == 1) ++nOpen;
+        else if (n > 2) {
+            ++nMulti;
+            if (ab != ba) ++nMultiUnbal;
+        }
+        else if (ab != ba) ++nFlip;
+    }
+    std::printf("[%s] faces %d (degenerate %d), edges %d: open %d, >2 faces %d (unbalanced %d), "
+                "flipped %d; parts %d (negative volume %d, least %g)\n",
+                label, prim.getFaceSize(), ndegen, nEdge, nOpen, nMulti, nMultiUnbal, nFlip,
+                int(vol.size()), nNeg, vmin);
+}
+
+TEST_P(TubeGpuMeshTest, DISABLED_ClosedOrientedMesh)
+{
+    const std::string type = GetParam();
+    // the section types and the end caps
+    const int sects[] = {molvis::TubeSection::TS_ELLIPTICAL, molvis::TubeSection::TS_SQUARE,
+                         molvis::TubeSection::TS_RECT, molvis::TubeSection::TS_MOLSCR};
+    const char *sectNames[] = {"elliptical", "roundsquare", "rectangle", "fancy1"};
+    for (int k = 0; k < 4; ++k) {
+        for (const char *cap : {"sphere", "flat"}) {
+            qsys::RendererPtr pR = newRenderer(type.c_str());
+            if (auto *pT = dynamic_cast<molvis::TubeRenderer *>(pR.get()))
+                pT->getTubeSection()->setType(sects[k]);
+            if (auto *pRb = dynamic_cast<molvis::RibbonRenderer *>(pR.get())) {
+                pRb->getHelixSection()->setType(sects[k]);
+                pRb->getSheetSection()->setType(sects[k]);
+                pRb->getCoilSection()->setType(sects[k]);
+            }
+            if (auto *pC = dynamic_cast<molvis::Ribbon2Renderer *>(pR.get())) {
+                pC->getHelixSection()->setType(sects[k]);
+                pC->getSheetSection()->setType(sects[k]);
+                pC->getCoilSection()->setType(sects[k]);
+                pC->getRibHelixSection()->setType(sects[k]);
+            }
+            pR->setPropStr("start_captype", cap);
+            pR->setPropStr("end_captype", cap);
+            pR->display(&m_dc);
+            const std::string label = type + " " + sectNames[k] + " " + cap;
+            printMeshReport(label.c_str(),
+                            dynamic_cast<TubeGpuSupport *>(pR.get())->tubeGpuPrim());
+        }
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(TubeLike, TubeGpuMeshTest,
                          ::testing::Values("tube", "ribbon", "cartoon", "cartoon-ribhelix"));
 
@@ -461,6 +583,28 @@ TEST(NARendererGpuMeshTest, AtomsMovedUpdatesSticksInPlace)
     const qlib::uid_t uid = pScene->getUID();
     pRend = qsys::RendererPtr();
     pFresh = qsys::RendererPtr();
+    pMol = MolCoordPtr();
+    pScene = qsys::ScenePtr();
+    qsys::SceneManager::getInstance()->destroyScene(uid);
+}
+
+// Diagnostic for the slab cap (run on demand): the mesh of the nucleic-acid
+// renderer per base type (printMeshReport).
+TEST(NARendererGpuMeshTest, DISABLED_ClosedOrientedMesh)
+{
+    qsys::ScenePtr pScene = qsys::SceneManager::getInstance()->createScene();
+    MolCoordPtr pMol = loadLinkedRNA(pScene);
+    MockDisplayContext dc;
+    const char *names[] = {"basepair", "simple1", "detail1", "detail2"};
+    for (int t = 0; t < 4; ++t) {
+        qsys::RendererPtr pR = pMol->createRenderer("nucl");
+        auto *pNA = dynamic_cast<molvis::NARenderer *>(pR.get());
+        pNA->setPivAtomName("P");
+        pNA->setBaseType(t);
+        pR->display(&dc);
+        printMeshReport((std::string("nucl ") + names[t]).c_str(), pNA->tubeGpuPrim());
+    }
+    const qlib::uid_t uid = pScene->getUID();
     pMol = MolCoordPtr();
     pScene = qsys::ScenePtr();
     qsys::SceneManager::getInstance()->destroyScene(uid);

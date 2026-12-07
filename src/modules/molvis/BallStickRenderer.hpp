@@ -106,6 +106,11 @@ namespace molvis {
     /// clearing the collection.
     void drawCollectedRings(TubeMeshBuilder *pmb);
 
+    /// Forget the plates recorded for the slab cap (drawRingImpl records
+    /// every plate it draws; a renderer that draws plates through this one
+    /// clears them when it starts a build)
+    void clearRingCaps() { m_ringCaps.clear(); }
+
   private:
     /// Valence-Bond drawing mode
     int m_nVBMode;

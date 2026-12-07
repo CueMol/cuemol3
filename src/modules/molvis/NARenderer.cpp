@@ -68,6 +68,8 @@ void NARenderer::beginRend(DisplayContext *pdl)
     m_pBSRend->setBondw(m_bondw);
     m_pBSRend->setSphr(m_bondw);
     m_pBSRend->setRingThick(m_bsthick);
+    // the plates of the previous build
+    m_pBSRend->clearRingCaps();
   }
   
   if (m_pBpTmp!=NULL)
