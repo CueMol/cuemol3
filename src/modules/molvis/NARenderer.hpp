@@ -202,6 +202,9 @@ private:
 
   gfx::SphereGpuPrim m_sphPrim;
   gfx::CylinderGpuPrim m_cylPrim;
+
+  /// The slab caps of the base sticks (after they are drawn)
+  void drawStickCaps(DisplayContext *pdc);
   bool m_bCheckStickShader;
   bool m_bStickShaderOK;
 

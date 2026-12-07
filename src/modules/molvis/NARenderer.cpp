@@ -647,12 +647,28 @@ void NARenderer::display(DisplayContext *pdc)
     return;
   }
   preRender(pdc);
+  tubeGpuClipCap(pdc);
   tubeGpuDraw(pdc);
   if (m_sphPrim.isValid())
     m_sphPrim.draw(pdc);
   if (m_cylPrim.isValid())
     m_cylPrim.draw(pdc);
+  drawStickCaps(pdc);
   postRender(pdc);
+}
+
+void NARenderer::drawStickCaps(DisplayContext *pdc)
+{
+  // The base sticks cap their sections as the atoms of ballstick do, in the
+  // tube's cap colour
+  if (!gfx::ClipCapPrim::isCapDraw(pdc, true) || !tubeGpuIsCapOn())
+    return;
+  float rgb[3] = {1.0f, 1.0f, 1.0f};
+  pdc->getDevRGBColor(getClipCapColor(), rgb[0], rgb[1], rgb[2]);
+  if (m_sphPrim.isValid())
+    m_sphPrim.drawClipCap(pdc, true, rgb);
+  if (m_cylPrim.isValid())
+    m_cylPrim.drawClipCap(pdc, true, rgb);
 }
 
 void NARenderer::displayPick(DisplayContext *pdc)
@@ -662,11 +678,13 @@ void NARenderer::displayPick(DisplayContext *pdc)
     return;
   }
   // Each primitive switches to its pick program (DisplayContext::isPickDraw)
+  tubeGpuClipCap(pdc);
   tubeGpuDraw(pdc);
   if (m_sphPrim.isValid())
     m_sphPrim.draw(pdc);
   if (m_cylPrim.isValid())
     m_cylPrim.draw(pdc);
+  drawStickCaps(pdc);
 }
 
 void NARenderer::unloading()

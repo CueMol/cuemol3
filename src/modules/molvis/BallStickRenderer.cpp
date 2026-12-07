@@ -262,8 +262,7 @@ void BallStickRenderer::drawRingCaps(DisplayContext *pdc)
     m_ringCapPrim.paintSolid(pdc, g.first, gfx::ClipCapPrim::NDC_OFFSET_BACK);
   }
 
-  // the count pass leaves face culling off
-  pdc->setCullFace(true);
+  // the count pass leaves face culling off, as the renderers draw by default
 }
 
 void BallStickRenderer::exportRingCaps(DisplayContext *pdc)
@@ -678,6 +677,25 @@ void BallStickRenderer::drawRingImpl(const std::list<int> atoms, TubeMeshBuilder
     pdl->vertex(pvecs[i%nsize]-dv);
   }
   pdl->end();
+
+  // The side of the plate (one flat quad per edge, facing out), so that the
+  // plate is a closed prism: the slab cap counts the mesh it goes into
+  for (i=0; i<nsize; i++) {
+    const Vector4D &p0 = pvecs[i];
+    const Vector4D &p1 = pvecs[(i+1)%nsize];
+    Vector4D sn = (p1 - p0).cross(norm);
+    const double snl = sn.length();
+    if (snl<=F_EPS8) continue;
+    sn = sn.divide(snl);
+    pdl->startTriangleStrip();
+    pdl->normal(sn);
+    pdl->color(col);
+    pdl->vertex(p0+dv);
+    pdl->vertex(p0-dv);
+    pdl->vertex(p1+dv);
+    pdl->vertex(p1-dv);
+    pdl->end();
+  }
 
   RingCap rc;
   rc.top.reserve(nsize);

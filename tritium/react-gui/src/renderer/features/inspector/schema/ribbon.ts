@@ -30,6 +30,7 @@ import {
   SECTION_TYPES_NO_FANCY,
   SHARP_TYPES,
 } from './labels'
+import { clipCapRows } from '@renderer/features/inspector/schema/shared/clipCap'
 import type { PropRowDef, SchemaSectionDef } from './types'
 
 /** Cap type option order matching the UXP single menulist. */
@@ -116,6 +117,7 @@ export const RIBBON_SECTIONS: SchemaSectionDef[] = [
         options: CAP_TYPE_OPTIONS,
       },
       { kind: 'bool', key: 'segend_fade', label: 'Segment-end fade out' },
+      ...clipCapRows('tube'),
     ],
   },
   {

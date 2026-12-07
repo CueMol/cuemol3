@@ -457,8 +457,12 @@ public:
       /// clear the stencil, then draw into it only (no colour, no depth,
       /// no depth test, no culling), inverting one bit per fragment
       CAP_COUNT = 1,
-      /// normal colour / depth drawing, where the stencil bit is set
+      /// normal colour / depth drawing, where the stencil is not 0
       CAP_PAINT = 2,
+      /// as CAP_COUNT, but counting the winding: a front face adds 1 and a
+      /// back face subtracts 1 (wrapping), so overlapping closed parts with
+      /// outward faces make one solid (their union)
+      CAP_COUNT_WINDING = 3,
     };
     /// Set the GL state of a slab cap pass (CAP_*). Leaves face culling off
     /// after CAP_COUNT.

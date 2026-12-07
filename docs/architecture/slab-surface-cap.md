@@ -57,8 +57,9 @@
      遠ざけた投影行列を使う (`ClipCapPrim::countProjMat`): clip 座標の z を `z' = k (z + w) - w` (k = 1e-3) に
      置き換える。`z = -w` (near 面) は動かず、far で切れるのは元の far よりはるか奥になる。x / y / w の行は
      変えないので、写り方は同じ。正射影でも透視でも同じ式でよい。
-2. **塗る**: near 面のすぐ奥 (NDC の z = -1 + 小さな値) に画面全体の四角を描く。stencil test は「bit が立って
-   いる」だけで、stencil には書かない。
+2. **塗る**: near 面のすぐ奥 (NDC の z = -1 + 小さな値) に画面全体の四角を描く。stencil test は「0 でない」
+   (mask `0xff`。`INVERT` は 0 と `0xff` を行き来する。tube 系の巻き数の数え方 ([slab-tube-cap](slab-tube-cap.md))
+   と同じ test) だけで、stencil には書かない。
    - bit を塗るパスで 0 に戻して clear を省く方法は採らない。depth test で落ちた pixel (先に描いた別の蓋と
      重なる所) に bit が残り、次の renderer の偶奇を狂わせる (画面全体でない形を塗るようになれば、その外に
      はみ出した端の pixel にも残る)。

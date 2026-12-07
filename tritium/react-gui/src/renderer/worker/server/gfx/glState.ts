@@ -83,11 +83,14 @@ export function setBlendModeAdd(gl: GL, add: boolean): void {
  *     test / culling, invert the stencil bit under every fragment. The
  *     stencil is cleared here, per renderer, so no bit of an earlier cap
  *     (left where its paint pass failed the depth test) is carried over.
- * 2 = paint: normal colour / depth, pass only where the stencil bit is set.
+ * 3 = count the winding: as 1, but a front face increments the stencil and
+ *     a back face decrements it (wrapping), so overlapping closed parts with
+ *     outward faces count as one solid (the tube-like renderers).
+ * 2 = paint: normal colour / depth, pass only where the stencil is not 0.
  * 0 = back to normal drawing (face culling stays off; the caller sets it).
  */
 export function setClipCapPass(gl: GL, mode: number): void {
-    if (mode === 1) {
+    if (mode === 1 || mode === 3) {
         gl.enable(gl.STENCIL_TEST);
         gl.stencilMask(0xff);
         gl.clearStencil(0);
@@ -97,12 +100,20 @@ export function setClipCapPass(gl: GL, mode: number): void {
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.CULL_FACE);
         gl.stencilFunc(gl.ALWAYS, 0, 0xff);
-        gl.stencilOp(gl.KEEP, gl.INVERT, gl.INVERT);
+        if (mode === 1) {
+            gl.stencilOp(gl.KEEP, gl.INVERT, gl.INVERT);
+        } else {
+            // winding: + front, - back (a mirrored model turns +k into -k,
+            // still not 0)
+            gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.INCR_WRAP, gl.INCR_WRAP);
+            gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.DECR_WRAP, gl.DECR_WRAP);
+        }
     } else if (mode === 2) {
         gl.colorMask(true, true, true, true);
         gl.depthMask(true);
         gl.enable(gl.DEPTH_TEST);
-        gl.stencilFunc(gl.NOTEQUAL, 0, 0x01);
+        // any count but 0 (INVERT leaves 0 or 0xff)
+        gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
         gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     } else {
         gl.colorMask(true, true, true, true);

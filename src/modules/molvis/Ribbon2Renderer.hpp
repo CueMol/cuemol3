@@ -336,6 +336,13 @@ using namespace molstr;
     /// or by the serial traversal)
     void tubeGpuOnMovedAtoms() override { m_diffvecs.clear(); }
 
+    /// Open (captype none) or faded ends cannot be capped
+    bool tubeGpuCanCap() const override
+    {
+        return getStartCapType() != TUBE_CAP_NONE && getEndCapType() != TUBE_CAP_NONE &&
+               !isSegEndFade();
+    }
+
     /// Chunked update: one chunk per helix / sheet / coil element
     bool tubeGpuCanUpdateChunks() const override { return !m_gpuElems.empty(); }
     void tubeGpuPrepareChunkUpdate() override;
