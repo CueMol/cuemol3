@@ -125,6 +125,14 @@ void SphereIdxGpuPrim::setCoordTex(FloatDataTexture *pTex, int texUnit)
     m_nCoordTexUnit = texUnit;
 }
 
+void SphereIdxGpuPrim::drawClipCap(DisplayContext *pDC, bool bSolid, const float rgb[3])
+{
+    m_fCapMode = bSolid ? 2.0f : 1.0f;
+    for (int k = 0; k < 3; ++k) m_capRGB[k] = rgb[k];
+    draw(pDC);
+    m_fCapMode = 0.0f;
+}
+
 void SphereIdxGpuPrim::draw(DisplayContext *pDC)
 {
     if (m_pDrawElem == nullptr || m_pPO == nullptr) return;
@@ -148,6 +156,16 @@ void SphereIdxGpuPrim::draw(DisplayContext *pDC)
         ubo.u_edgecolor[2] = b;
         ubo.u_edgecolor[3] = 1.0f;
     } else {
+        ubo.u_edgecolor[3] = 1.0f;
+    }
+
+    if (m_fCapMode > 0.0f) {
+        // the cap has no edge; u_edgecolor carries the solid cap colour
+        ubo.u_edge = 0.0f;
+        ubo.u_capMode = m_fCapMode;
+        ubo.u_edgecolor[0] = m_capRGB[0];
+        ubo.u_edgecolor[1] = m_capRGB[1];
+        ubo.u_edgecolor[2] = m_capRGB[2];
         ubo.u_edgecolor[3] = 1.0f;
     }
 
@@ -189,6 +207,7 @@ void SphereIdxGpuPrim::drawPick(DisplayContext *pDC)
     ubo.u_edgecolor[3] = 1.0f;
     ubo.u_rend_idx     = pDC->getHitRendIndex();
     ubo.u_outer_name   = encodeHitName(pDC->getOuterName());
+    ubo.u_capMode      = m_fCapMode;
 
     m_pPickPO->enable();
     m_pPickPO->setupMat(pDC);

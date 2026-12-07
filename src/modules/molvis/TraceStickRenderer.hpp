@@ -9,6 +9,7 @@
 #include "molvis.hpp"
 #include <modules/molstr/MainChainRenderer.hpp>
 #include <modules/molstr/CoordTexSupport.hpp>
+#include "AtomClipCap.hpp"
 #include <gfx/SphereIdxGpuPrim.hpp>
 #include <gfx/CylinderIdxGpuPrim.hpp>
 
@@ -63,6 +64,24 @@ namespace molvis {
     /// primitives, the display-list fallback) switches to its pick program
     /// while DisplayContext::isPickDraw() is set.
     void displayPick(DisplayContext *pdc) override { display(pdc); }
+
+  private:
+    /// Slab cap of the spheres and cylinders (clip_cap_mode / clip_cap_color)
+    AtomClipCap m_clipCap;
+
+  public:
+    int getClipCapMode() const { return m_clipCap.m_nMode; }
+    void setClipCapMode(int n)
+    {
+      m_clipCap.m_nMode = n;
+      AtomClipCap::redraw(this);
+    }
+    gfx::ColorPtr getClipCapColor() const { return m_clipCap.m_pColor; }
+    void setClipCapColor(const gfx::ColorPtr &pcol)
+    {
+      m_clipCap.m_pColor = pcol;
+      AtomClipCap::redraw(this);
+    }
 
   public:
     TraceStickRenderer();

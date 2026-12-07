@@ -16,6 +16,7 @@
 
 import type { PropRowDef, SchemaSectionDef } from './types'
 import { isOff } from './predicates'
+import { clipCapRows } from '@renderer/features/inspector/schema/shared/clipCap'
 
 /** Ring thickness and colour apply only while the ring display is on. */
 const ringOff = isOff('ring')
@@ -66,6 +67,7 @@ export const BALLSTICK_SECTIONS: SchemaSectionDef[] = [
     key: 'ballstick',
     title: 'Ball and stick',
     defaultExpanded: true,
-    rows: ballstickRows({ realtime: true }),
+    // Not in ballstickRows(): anisou shares those and draws no cap.
+    rows: [...ballstickRows({ realtime: true }), ...clipCapRows('atom')],
   },
 ]

@@ -44,9 +44,9 @@ Matrix4D ClipCapPrim::countProjMat(const Matrix4D &proj)
     return m;
 }
 
-Vector4D ClipCapPrim::capPlanePoint(const Matrix4D &proj, double x, double y)
+Vector4D ClipCapPrim::capPlanePoint(const Matrix4D &proj, double x, double y, double ndcOffset)
 {
-    Vector4D v(x, y, -1.0 + NDC_OFFSET, 1.0);
+    Vector4D v(x, y, -1.0 + ndcOffset, 1.0);
     proj.invert().xform4D(v);
     return Vector4D(v.x() / v.w(), v.y() / v.w(), v.z() / v.w());
 }
@@ -63,7 +63,7 @@ void ClipCapPrim::endCount(DisplayContext *pdc)
     pdc->setProjMat(m_proj);
 }
 
-void ClipCapPrim::paintSolid(DisplayContext *pdc, quint32 devcode)
+void ClipCapPrim::paintSolid(DisplayContext *pdc, quint32 devcode, double ndcOffset)
 {
     if (!m_quad.isValid()) {
         if (!m_quad.init(pdc)) {
@@ -82,7 +82,7 @@ void ClipCapPrim::paintSolid(DisplayContext *pdc, quint32 devcode)
     static const double cx[4] = {-1.0, 1.0, 1.0, -1.0};
     static const double cy[4] = {-1.0, -1.0, 1.0, 1.0};
     for (int i = 0; i < 4; ++i) {
-        m_quad.setVertex(i, capPlanePoint(m_proj, cx[i], cy[i]));
+        m_quad.setVertex(i, capPlanePoint(m_proj, cx[i], cy[i], ndcOffset));
         m_quad.setNormal(i, Vector4D(0.0, 0.0, 1.0));
         m_quad.setColor(i, devcode);
     }

@@ -9,6 +9,7 @@
 #define varying out
 
 #include <matrices_inc.glsl>
+#include <clip_cap_inc.glsl>
 
 #ifdef USE_COORD_TEX
 #include <lib_atoms.glsl>
@@ -25,7 +26,7 @@ layout(std140) uniform DrawParamsBlock {
     float frag_alpha;   // offset 0
     float u_edge;       // offset 4
     int   u_bsilh;      // offset 8
-    float _pad;         // offset 12
+    float u_capMode;    // offset 12: 0 = body, 1 = slab cap, 2 = slab cap in u_edgecolor
     vec4  u_edgecolor;  // offset 16
 #ifdef PICK_MODE
     PICK_DRAWPARAMS_TAIL  // offset 32
@@ -66,6 +67,8 @@ varying vec2 v_impos;
 varying vec4 v_ecpos;
 varying float v_radius;
 varying float v_edgeratio;
+// sphere centre (eye) and radius, for the slab cap
+flat varying vec3 v_center;
 #ifdef PICK_MODE
 flat varying uint v_hitName;
 #endif
@@ -84,14 +87,27 @@ void main()
 #endif
 
     pos = u_ModelViewMatrix * pos;
-    pos.xy = pos.xy + a_impos.xy * (a_radius + u_edge);
-    v_ecpos = pos;
-    pos = u_ProjectionMatrix * pos;
+    v_center = pos.xyz;
 
-    gl_Position = pos;
-
-    v_edgeratio = (a_radius + u_edge) / a_radius;
-    v_impos = a_impos * v_edgeratio;
+    if (u_capMode > 0.0) {
+        // Slab cap: a quad on the cap plane around the section of the
+        // sphere (collapsed to a point when the plane misses the sphere)
+        float zc = capPlaneZ(u_ProjectionMatrix);
+        float dz = zc - pos.z;
+        float rc = sqrt(max(a_radius * a_radius - dz * dz, 0.0));
+        pos = vec4(pos.xy + a_impos.xy * rc, zc, 1.0);
+        v_ecpos = pos;
+        gl_Position = u_ProjectionMatrix * pos;
+        v_edgeratio = 1.0;
+        v_impos = a_impos;
+    }
+    else {
+        pos.xy = pos.xy + a_impos.xy * (a_radius + u_edge);
+        v_ecpos = pos;
+        gl_Position = u_ProjectionMatrix * pos;
+        v_edgeratio = (a_radius + u_edge) / a_radius;
+        v_impos = a_impos * v_edgeratio;
+    }
     v_radius = a_radius;
     v_color = a_color;
 #ifdef PICK_MODE

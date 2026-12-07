@@ -9,6 +9,7 @@
 #define varying out
 
 #include <matrices_inc.glsl>
+#include <clip_cap_inc.glsl>
 
 #ifdef USE_COORD_TEX
 #include <lib_atoms.glsl>
@@ -25,7 +26,7 @@ layout(std140) uniform DrawParamsBlock {
     float frag_alpha;   // offset 0
     float u_edge;       // offset 4
     int   u_bsilh;      // offset 8
-    float _pad;         // offset 12
+    float u_capMode;    // offset 12: 0 = body, 1 = slab cap, 2 = slab cap in u_edgecolor
     vec4  u_edgecolor;  // offset 16
 #ifdef PICK_MODE
     PICK_DRAWPARAMS_TAIL  // offset 32
@@ -82,6 +83,10 @@ varying float v_flag;
 varying float v_depmx;
 varying vec2 v_normadj;
 varying mat2 v_normmat;
+// axis ends (eye; A = the pos1 / ta end) and radius, for the slab cap
+flat varying vec3 v_capA;
+flat varying vec3 v_capB;
+flat varying float v_capR;
 
 ////////////////////
 // Program
@@ -97,6 +102,53 @@ void main()
 
   vec4 ec_tpos = u_ModelViewMatrix * vec4(a_vertex, 1.0);
   vec4 ec_opos = u_ModelViewMatrix * vec4((a_vertex+a_dir), 1.0);
+
+  v_color = a_color;
+#ifdef PICK_MODE
+  v_hitNameA = a_hitNameA;
+  v_hitNameB = a_hitNameB;
+#endif
+  v_capR = a_radius;
+  // The two vertices with a_impos.y < 0 sit at the A end
+  v_capA = (a_impos.y < 0.0) ? ec_tpos.xyz : ec_opos.xyz;
+  v_capB = (a_impos.y < 0.0) ? ec_opos.xyz : ec_tpos.xyz;
+
+  if (u_capMode > 0.0) {
+    // Slab cap: a quad on the cap plane over the part of the axis within one
+    // radius of the plane, widened by the radius (collapsed when empty)
+    float zc = capPlaneZ(u_ProjectionMatrix);
+    vec3 ca = v_capA;
+    vec3 cd = v_capB - v_capA;
+    float t0 = 0.0;
+    float t1 = 1.0;
+    if (abs(cd.z) > 1.0e-6) {
+      float u0 = (zc - a_radius - ca.z) / cd.z;
+      float u1 = (zc + a_radius - ca.z) / cd.z;
+      t0 = max(0.0, min(u0, u1));
+      t1 = min(1.0, max(u0, u1));
+    }
+    else if (abs(ca.z - zc) >= a_radius) {
+      t1 = -1.0;
+    }
+    vec2 lo = ca.xy;
+    vec2 hi = ca.xy;
+    if (t0 <= t1) {
+      vec2 q0 = (ca + cd * t0).xy;
+      vec2 q1 = (ca + cd * t1).xy;
+      lo = min(q0, q1) - vec2(a_radius);
+      hi = max(q0, q1) + vec2(a_radius);
+    }
+    vec4 ce = vec4((a_impos.x < 0.0) ? lo.x : hi.x, (a_impos.y < 0.0) ? lo.y : hi.y, zc, 1.0);
+    gl_Position = u_ProjectionMatrix * ce;
+    v_ecpos = ce;
+    v_impos = a_impos;
+    v_ndec = 0.0;
+    v_flag = 0.0;
+    v_depmx = 0.0;
+    v_normadj = vec2(0.0);
+    v_normmat = mat2(1.0);
+    return;
+  }
 
   vec4 ec_dir = ec_opos - ec_tpos;
   vec2 n_vwdir = normalize(ec_dir.xy);
@@ -143,10 +195,5 @@ void main()
   vec4 ec_pos_dsp = ec_tpos + vec4(vert_dsp, 0.0);
   gl_Position = u_ProjectionMatrix * ec_pos_dsp;
 
-  v_color = a_color;
   v_ecpos = ec_pos_dsp;
-#ifdef PICK_MODE
-  v_hitNameA = a_hitNameA;
-  v_hitNameB = a_hitNameB;
-#endif
 }

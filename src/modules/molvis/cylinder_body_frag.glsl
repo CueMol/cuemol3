@@ -9,6 +9,7 @@
 #define varying in
 
 #include <matrices_inc.glsl>
+#include <clip_cap_inc.glsl>
 #ifdef PICK_MODE
 #include <pick_inc.glsl>
 #else
@@ -23,7 +24,7 @@ layout(std140) uniform DrawParamsBlock {
     float frag_alpha;   // offset 0
     float u_edge;       // offset 4
     int   u_bsilh;      // offset 8
-    float _pad;         // offset 12
+    float u_capMode;    // offset 12: 0 = body, 1 = slab cap, 2 = slab cap in u_edgecolor
     vec4  u_edgecolor;  // offset 16
 #ifdef PICK_MODE
     PICK_DRAWPARAMS_TAIL  // offset 32
@@ -42,6 +43,9 @@ varying float v_flag;
 varying float v_depmx;
 varying vec2 v_normadj;
 varying mat2 v_normmat;
+flat varying vec3 v_capA;
+flat varying vec3 v_capB;
+flat varying float v_capR;
 
 #ifdef PICK_MODE
 flat varying uint v_hitNameA;
@@ -59,6 +63,33 @@ layout(location = 2) out vec4 o_Material;
 
 void main()
 {
+    if (u_capMode > 0.0) {
+        // Slab cap: the cap plane point of this pixel, if inside the
+        // cylinder (between the flat ends, within the radius of the axis)
+        vec3 cd = v_capB - v_capA;
+        float cl2 = dot(cd, cd);
+        float ct = (cl2 > 0.0) ? dot(v_ecpos.xyz - v_capA, cd) / cl2 : 0.0;
+        if (ct < 0.0 || ct > 1.0) discard;
+        vec3 cq = v_ecpos.xyz - (v_capA + cd * ct);
+        float pw = dot(cq, cq) - v_capR * v_capR;
+        if (pw >= 0.0) discard;
+        gl_FragDepth = mix(gl_DepthRange.near, gl_DepthRange.far,
+                           capDepth(pw, CAP_CYL_DEPTH0, CAP_CYL_DEPTH1));
+#ifdef PICK_MODE
+        uint cid = (ct < 0.5) ? v_hitNameA : v_hitNameB;
+        if (cid == 0u) discard;
+        o_Pick = uvec4(u_rend_idx, cid, u_outer_name, 0u);
+#else
+        vec3 cnorm = vec3(0.0, 0.0, 1.0);
+        vec4 ccol = (u_capMode > 1.5) ? vec4(u_edgecolor.rgb, v_color.a) : v_color;
+        bool cNoNormal = isAmbientOnlyLight();
+        o_FragColor = fragFogColor(flight2(cnorm, v_ecpos, ccol), frag_alpha, ffog(v_ecpos.z));
+        o_Normal = cNoNormal ? vec4(0.0, 0.0, 0.0, 1.0) : encodeNormalAmbient(cnorm, g_ambientFraction);
+        o_Material = cNoNormal ? vec4(0.0) : encodeMaterial();
+#endif
+        return;
+    }
+
     float adj_cen = sqrt(max(0.0, 1.0 - v_impos.x * v_impos.x));
     float disp_cir = adj_cen * v_ndec;
     float far = gl_DepthRange.far;

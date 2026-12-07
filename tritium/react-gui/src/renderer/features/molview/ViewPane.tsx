@@ -298,7 +298,7 @@ export const ViewPane: React.FC<ViewPaneProps> = ({ collapsed, onToggleCollapse 
                                     onDragCancel={end}
                                 />
                             </FieldGridRow>
-                            <FieldGridRow label="Cap surfaces">
+                            <FieldGridRow label="Slab caps">
                                 <SwitchField
                                     checked={clipCap.on === true}
                                     disabled={clipCap.on === null}

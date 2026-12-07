@@ -93,6 +93,15 @@ describe('AnIsoURenderer section registry', () => {
   })
 })
 
+describe('the clip cap rows', () => {
+  it('appear on ballstick but not on anisou, which shares its base rows and draws no cap', () => {
+    const keys = (type: string) =>
+      getRendererPropSections(type).flatMap((s) => s.rows.map((r) => ('key' in r ? r.key : '')))
+    expect(keys('ballstick')).toContain('clip_cap_mode')
+    expect(keys('anisou')).not.toContain('clip_cap_mode')
+  })
+})
+
 describe('the anisotropic-displacement section', () => {
   it('renders drawdisc, scale and thickness rows when present', () => {
     const { container, unmount } = mountTree(

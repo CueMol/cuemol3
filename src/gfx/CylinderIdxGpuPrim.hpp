@@ -49,7 +49,7 @@ public:
         qfloat32 frag_alpha;        // offset 0
         qfloat32 u_edge;            // offset 4  (0 in the pick pass)
         qint32   u_bsilh;           // offset 8
-        qfloat32 _pad;              // offset 12
+        qfloat32 u_capMode;              // offset 12 (0 = body, 1 / 2 = slab cap, see drawClipCap)
         qfloat32 u_edgecolor[4];    // offset 16
         quint32  u_rend_idx;        // R channel (1-based renderer index)
         quint32  u_outer_name;      // B channel (encoded outer name)
@@ -67,7 +67,7 @@ public:
         qfloat32 frag_alpha;        // offset 0
         qfloat32 u_edge;            // offset 4
         qint32   u_bsilh;           // offset 8
-        qfloat32 _pad;              // offset 12
+        qfloat32 u_capMode;              // offset 12 (0 = body, 1 / 2 = slab cap, see drawClipCap)
         qfloat32 u_edgecolor[4];    // offset 16
     };
 
@@ -104,6 +104,16 @@ public:
 
     /** Upload draw parameters, bind the coordinate texture, and draw. */
     void draw(DisplayContext *pDC) override;
+
+    /**
+     * Draw the slab cap of the primitives: where the projection near plane
+     * cuts one, its section is painted on the plane (the CLIP_CAP branch of
+     * the impostor shaders). bSolid paints it in the device colour rgb,
+     * otherwise in the colour of each primitive. Where sections overlap, the
+     * least power distance wins by depth. Normal drawing state, no stencil;
+     * in the pick pass the cap writes the hit names of the primitives.
+     */
+    void drawClipCap(DisplayContext *pDC, bool bSolid, const float rgb[3]);
 
     /** Delete GPU buffers and reset to uninitialized state. */
     void invalidate() override;
@@ -143,6 +153,11 @@ private:
 
     bool initPick(DisplayContext *pDC);
     void drawPick(DisplayContext *pDC);
+
+    /// u_capMode while drawClipCap() draws (0 = the body)
+    float m_fCapMode = 0.0f;
+    /// solid cap colour (device RGB) while drawClipCap() draws
+    float m_capRGB[3] = {1.0f, 1.0f, 1.0f};
 };
 
 }  // namespace gfx
