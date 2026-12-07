@@ -9,6 +9,8 @@
 #include "molvis.hpp"
 #include "TubeMeshBuilder.hpp"
 
+#include <gfx/ClipCapPrim.hpp>
+#include <gfx/SolidColor.hpp>
 #include <gfx/TrigGpuPrim.hpp>
 
 namespace qsys {
@@ -83,6 +85,17 @@ public:
     /// The GPU primitive the mesh is drawn from.
     const gfx::TrigGpuPrim &tubeGpuPrim() const { return m_prim; }
 
+    // Slab cap (the clip_cap_* properties of the host)
+
+    /// clip_cap_mode (gfx::ClipCapPrim::MODE_SOLID or MODE_OFF): the cap is
+    /// one colour (a colour taken from the tube would cost a search per point
+    /// of the cut every time the view moves)
+    int getClipCapMode() const { return m_nCapMode; }
+    void setClipCapMode(int n);
+    /// clip_cap_color: the colour of the cap
+    gfx::ColorPtr getClipCapColor() const { return m_pCapColor; }
+    void setClipCapColor(const gfx::ColorPtr &pcol);
+
 protected:
     /// The drawing sink of the current traversal.
     TubeMeshBuilder &tubeGpuBuilder() { return m_mb; }
@@ -122,6 +135,22 @@ protected:
     /// The host's preRender() / postRender().
     virtual void tubeGpuPreRender(DisplayContext *pdc) = 0;
     virtual void tubeGpuPostRender(DisplayContext *pdc) = 0;
+
+    /// The scene's clip_cap switch is on
+    virtual bool tubeGpuSceneClipCap() const = 0;
+    /// The host's mesh can be capped: its ends are closed and not faded
+    /// (start_captype / end_captype not none, no segend_fade)
+    virtual bool tubeGpuCanCap() const { return true; }
+    /// Redraw the scene (a cap setting changed)
+    virtual void tubeGpuRedraw() = 0;
+    /// The cap is drawn for this host (any context): the scene switch is on,
+    /// the mode is not off and the host can cap
+    bool tubeGpuIsCapOn() const;
+    /// Draw the cap of the prepared mesh in this draw of pdc (call before the
+    /// mesh, after the host's preRender()), if it is on: count the mesh by
+    /// its winding and paint the cap; in the pick pass the cap is an
+    /// occluder (name 0) so that a click on it picks nothing behind
+    void tubeGpuClipCap(DisplayContext *pdc);
 
     /// display() of the host. Returns false if the host has to use its
     /// display-list path instead.
@@ -195,6 +224,11 @@ private:
     bool m_bParallel;
     /// See tubeGpuIsTooLarge()
     bool m_bTooLarge;
+
+    /// Slab cap: the settings and the cap passes
+    int m_nCapMode;
+    gfx::ColorPtr m_pCapColor;
+    gfx::ClipCapPrim m_cap;
 
     static int s_nParallelMinVerts;
     static size_t s_nMaxBufferBytes;

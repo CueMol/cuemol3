@@ -33,6 +33,7 @@ import {
   SECTION_TYPE_LABELS,
   SECTION_TYPES_NO_FANCY,
 } from './labels'
+import { clipCapRows } from '@renderer/features/inspector/schema/shared/clipCap'
 import type { PropRowDef, SchemaSectionDef } from './types'
 
 const HELIX_WIDTH_MODE_LABELS: Record<string, string> = {
@@ -147,6 +148,7 @@ export const CARTOON_SECTIONS: SchemaSectionDef[] = [
         step: 1,
         decimals: 1,
       },
+      ...clipCapRows('tube'),
     ],
   },
   {

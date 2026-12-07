@@ -2,8 +2,9 @@
  * @file features/inspector/schema/shared/clipCap.ts
  * @description The clip cap rows of the renderers that cap their cut at the
  * slab front plane: the surface renderers (`isosurf`, `dsurface`, `molsurf`)
- * and the sphere / stick renderers (`cpk`, `ballstick`, `tracestick`), placed
- * in each one's main section.
+ * the sphere / stick renderers (`cpk`, `ballstick`, `tracestick`) and the
+ * tube-like renderers (`tube`, `ribbon`, `cartoon`, `nucl`), placed in each
+ * one's main section.
  *
  * How the renderer paints the cap that closes the surface where the slab
  * front plane cuts it (docs/architecture/slab-surface-cap.md). Whether caps
@@ -12,32 +13,43 @@
  * spacing in the surface mode only. While left at its default, a surface's
  * cap colour reads back as the surface colour, which is what is painted.
  * The sphere / stick renderers paint the atom colours in the `surface` mode
- * and have no grid.
+ * and have no grid; the tube-like renderers paint one colour only (`solid`
+ * or `off`).
  */
 
 import { eq } from '@renderer/features/inspector/schema/predicates'
 import type { PropRowDef } from '@renderer/features/inspector/schema/types'
 
-/** How the `surface` mode is named for each kind of renderer. */
-export type ClipCapKind = 'surface' | 'atom'
+/** The kind of renderer the clip cap rows are for. */
+export type ClipCapKind = 'surface' | 'atom' | 'tube'
 
-const SURFACE_LABELS: Record<ClipCapKind, string> = {
+/** How the `surface` mode is named (the tube-like renderers have none). */
+const SURFACE_LABELS: Record<Exclude<ClipCapKind, 'tube'>, string> = {
   surface: 'Same as surface',
   atom: 'Atom colors',
 }
 
 /**
  * The clip cap rows: the paint mode, then the colour, and for a surface the
- * grid spacing. The sphere / stick renderers list `surface` (atom colours,
- * their default) first.
+ * grid spacing. The sphere / stick renderers list `surface` (their default)
+ * first; the tube-like renderers have no `surface` mode.
  */
 export function clipCapRows(kind: ClipCapKind = 'surface'): PropRowDef[] {
+  const options =
+    kind === 'surface'
+      ? ['solid', 'surface', 'off']
+      : kind === 'atom'
+        ? ['surface', 'solid', 'off']
+        : ['solid', 'off']
   const modeRow: PropRowDef = {
     kind: 'mappedEnum',
     key: 'clip_cap_mode',
     label: 'Clip cap',
-    labels: { solid: 'Solid color', surface: SURFACE_LABELS[kind], off: 'Off' },
-    options: kind === 'atom' ? ['surface', 'solid', 'off'] : ['solid', 'surface', 'off'],
+    labels:
+      kind === 'tube'
+        ? { solid: 'Solid color', off: 'Off' }
+        : { solid: 'Solid color', surface: SURFACE_LABELS[kind], off: 'Off' },
+    options,
   }
   const colorRow: PropRowDef = {
     kind: 'color',
@@ -45,7 +57,7 @@ export function clipCapRows(kind: ClipCapKind = 'surface'): PropRowDef[] {
     label: 'Cap color',
     visibleWhen: eq('clip_cap_mode', 'solid'),
   }
-  if (kind === 'atom') return [modeRow, colorRow]
+  if (kind !== 'surface') return [modeRow, colorRow]
   return [
     modeRow,
     colorRow,

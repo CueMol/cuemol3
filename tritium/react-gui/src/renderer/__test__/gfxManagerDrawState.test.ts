@@ -147,6 +147,10 @@ describe('GfxManager.setClipCapPass', () => {
         NOTEQUAL: 0x205,
         KEEP: 0x1e00,
         INVERT: 0x150a,
+        FRONT: 0x404,
+        BACK: 0x405,
+        INCR_WRAP: 0x8507,
+        DECR_WRAP: 0x8508,
     }
     const makeCapGl = () => ({
         ...C,
@@ -159,6 +163,7 @@ describe('GfxManager.setClipCapPass', () => {
         depthMask: vi.fn(),
         stencilFunc: vi.fn(),
         stencilOp: vi.fn(),
+        stencilOpSeparate: vi.fn(),
     })
 
     it('count clears and inverts the stencil only; paint tests it; 0 restores', () => {
@@ -179,10 +184,23 @@ describe('GfxManager.setClipCapPass', () => {
         expect(gl.colorMask).toHaveBeenLastCalledWith(true, true, true, true)
         expect(gl.depthMask).toHaveBeenLastCalledWith(true)
         expect(gl.enable).toHaveBeenLastCalledWith(C.DEPTH_TEST)
-        expect(gl.stencilFunc).toHaveBeenLastCalledWith(C.NOTEQUAL, 0, 0x01)
+        // any count but 0: the full mask, so a winding of 2 is not 0
+        expect(gl.stencilFunc).toHaveBeenLastCalledWith(C.NOTEQUAL, 0, 0xff)
         expect(gl.stencilOp).toHaveBeenLastCalledWith(C.KEEP, C.KEEP, C.KEEP)
 
         gfx.setClipCapPass(0)
         expect(gl.disable).toHaveBeenLastCalledWith(C.STENCIL_TEST)
+    })
+
+    it('the winding count adds front faces and subtracts back faces', () => {
+        const gl = makeCapGl()
+        const gfx = new GfxManager({ getService: vi.fn(() => ({})) })
+        ;(gfx as unknown as { _context: unknown })._context = gl
+
+        gfx.setClipCapPass(3)
+        expect(gl.clear).toHaveBeenCalledWith(C.STENCIL_BUFFER_BIT)
+        expect(gl.colorMask).toHaveBeenLastCalledWith(false, false, false, false)
+        expect(gl.stencilOpSeparate).toHaveBeenCalledWith(C.FRONT, C.KEEP, C.INCR_WRAP, C.INCR_WRAP)
+        expect(gl.stencilOpSeparate).toHaveBeenCalledWith(C.BACK, C.KEEP, C.DECR_WRAP, C.DECR_WRAP)
     })
 })

@@ -105,7 +105,10 @@ public:
     static qlib::Vector4D capPlanePoint(const qlib::Matrix4D &proj, double x, double y,
                                         double ndcOffset = NDC_OFFSET);
 
-    void beginCount(DisplayContext *pdc);
+    /// bWinding counts the winding (DisplayContext::CAP_COUNT_WINDING) for
+    /// a mesh of overlapping closed parts with consistently oriented faces;
+    /// the default inverts one bit (the faces may run either way)
+    void beginCount(DisplayContext *pdc, bool bWinding = false);
     void endCount(DisplayContext *pdc);
 
     /// Paint the cap in one colour and return to normal drawing. The caller

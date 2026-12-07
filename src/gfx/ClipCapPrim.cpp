@@ -51,10 +51,10 @@ Vector4D ClipCapPrim::capPlanePoint(const Matrix4D &proj, double x, double y, do
     return Vector4D(v.x() / v.w(), v.y() / v.w(), v.z() / v.w());
 }
 
-void ClipCapPrim::beginCount(DisplayContext *pdc)
+void ClipCapPrim::beginCount(DisplayContext *pdc, bool bWinding)
 {
     m_proj = pdc->getProjMat();
-    pdc->setClipCapPass(DisplayContext::CAP_COUNT);
+    pdc->setClipCapPass(bWinding ? DisplayContext::CAP_COUNT_WINDING : DisplayContext::CAP_COUNT);
     pdc->setProjMat(countProjMat(m_proj));
 }
 

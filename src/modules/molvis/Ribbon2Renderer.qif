@@ -135,6 +135,21 @@ runtime_class Ribbon2Renderer extends MainChainRenderer
   default dump_curvature = false;
 
   // void curvature();
+
+  /// Cap at the slab front plane while the scene's clip_cap is on, where
+  /// the plane cuts the tube: solid (clip_cap_color) or off. The ends must
+  /// be closed (start_captype / end_captype not none) and not faded
+  /// (segend_fade).
+  enumdef clip_cap_mode {
+    solid = gfx::ClipCapPrim::MODE_SOLID;
+    off = gfx::ClipCapPrim::MODE_OFF;
+  }
+  property enum clip_cap_mode => redirect(getClipCapMode, setClipCapMode);
+  default clip_cap_mode = "solid";
+
+  /// Colour of the cap
+  property object<AbstractColor$> clip_cap_color => redirect(getClipCapColor, setClipCapColor);
+  default clip_cap_color = gfx::SolidColor::createRGB(1.0, 1.0, 1.0);
 };
 
 #endif

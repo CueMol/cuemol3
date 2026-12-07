@@ -47,6 +47,13 @@ public:
 protected:
     void tubeGpuOnMovedAtoms() override { markSplineCoeffsMoved(); }
 
+    /// Open (captype none) or faded ends cannot be capped
+    bool tubeGpuCanCap() const override
+    {
+        return getStartCapType() != TUBE_CAP_NONE && getEndCapType() != TUBE_CAP_NONE &&
+               !isSegEndFade();
+    }
+
     bool tubeGpuCanUpdateChunks() const override;
     void tubeGpuPrepareChunkUpdate() override { prepareSplineCoeffs(); }
     void tubeGpuUpdateChunk(int i, TubeMeshBuilder *pmb) override;

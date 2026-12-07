@@ -45,13 +45,17 @@ TubeGpuSupport::TubeGpuSupport()
       m_nLastPass(TG_PASS_NONE),
       m_bChunked(false),
       m_bParallel(false),
-      m_bTooLarge(false)
+      m_bTooLarge(false),
+      m_nCapMode(gfx::ClipCapPrim::MODE_SOLID),
+      m_pCapColor(gfx::SolidColor::createRGB(1.0, 1.0, 1.0))
 {
 }
 
-TubeGpuSupport::TubeGpuSupport(const TubeGpuSupport &)
+TubeGpuSupport::TubeGpuSupport(const TubeGpuSupport &r)
     : TubeGpuSupport()
 {
+    m_nCapMode = r.m_nCapMode;
+    m_pCapColor = r.m_pCapColor;
 }
 
 TubeGpuSupport::~TubeGpuSupport()
@@ -89,12 +93,12 @@ bool TubeGpuSupport::tubeGpuPrepare(DisplayContext *pdc)
         if (updateMesh()) {
             if (m_bHasMesh) m_prim.markUpdated(toPrimUpdateFlags(nFlags));
             m_nLastPass = m_bChunked ? TG_PASS_CHUNKED : TG_PASS_SERIAL;
-        }
+            }
         else {
             MB_DPRINTLN("TubeGpuSupport> topology changed, rebuild the mesh");
             build(pdc, nPolyMode);
             m_nLastPass = m_bTooLarge ? TG_PASS_TOO_LARGE : TG_PASS_BUILD;
-        }
+            }
     }
     return true;
 }
@@ -207,6 +211,7 @@ bool TubeGpuSupport::tubeGpuDisplay(DisplayContext *pdc)
     if (!tubeGpuPrepare(pdc)) return false;
     if (!m_bHasMesh) return true;
     tubeGpuPreRender(pdc);
+    tubeGpuClipCap(pdc);
     tubeGpuDraw(pdc);
     tubeGpuPostRender(pdc);
     return true;
@@ -215,8 +220,43 @@ bool TubeGpuSupport::tubeGpuDisplay(DisplayContext *pdc)
 bool TubeGpuSupport::tubeGpuDisplayPick(DisplayContext *pdc)
 {
     if (!tubeGpuPrepare(pdc)) return false;
+    tubeGpuClipCap(pdc);
     tubeGpuDraw(pdc);
     return true;
+}
+
+//////////
+// Slab cap
+
+void TubeGpuSupport::setClipCapMode(int n)
+{
+    m_nCapMode = n;
+    tubeGpuRedraw();
+}
+
+void TubeGpuSupport::setClipCapColor(const gfx::ColorPtr &pcol)
+{
+    m_pCapColor = pcol;
+    tubeGpuRedraw();
+}
+
+bool TubeGpuSupport::tubeGpuIsCapOn() const
+{
+    return m_nCapMode != gfx::ClipCapPrim::MODE_OFF && tubeGpuSceneClipCap() && tubeGpuCanCap();
+}
+
+void TubeGpuSupport::tubeGpuClipCap(DisplayContext *pdc)
+{
+    // a wireframe is not a solid
+    if (!m_bHasMesh || m_nPolyMode != DisplayContext::POLY_FILL) return;
+    if (!gfx::ClipCapPrim::isCapDraw(pdc, true) || !tubeGpuIsCapOn()) return;
+
+    m_cap.beginCount(pdc, true);
+    gfx::ClipCapPrim::drawCount(pdc, m_prim);
+    m_cap.endCount(pdc);
+
+    m_cap.paintSolid(pdc, m_pCapColor->getDevCode(tubeGpuSceneID()));
+    // the count pass leaves face culling off, as the tube renderers draw
 }
 
 void TubeGpuSupport::tubeGpuOnInvalidateDisplay()
@@ -234,6 +274,7 @@ bool TubeGpuSupport::tubeGpuOnAtomsMoved(qsys::ObjectEvent &ev)
 
 void TubeGpuSupport::tubeGpuInvalidate()
 {
+    m_cap.invalidate();
     m_bTopoValid = false;
     m_bHasMesh = false;
     m_bTooLarge = false;

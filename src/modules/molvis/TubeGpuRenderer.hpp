@@ -107,6 +107,17 @@ protected:
     qlib::uid_t tubeGpuSceneID() const override { return this->getSceneID(); }
     void tubeGpuPreRender(DisplayContext *pdc) override { this->preRender(pdc); }
     void tubeGpuPostRender(DisplayContext *pdc) override { this->postRender(pdc); }
+
+    bool tubeGpuSceneClipCap() const override
+    {
+        qsys::ScenePtr pScene = this->getScene();
+        return !pScene.isnull() && pScene->isClipCap();
+    }
+    void tubeGpuRedraw() override
+    {
+        qsys::ScenePtr pScene = this->getScene();
+        if (!pScene.isnull()) pScene->setUpdateFlag();
+    }
 };
 
 }  // namespace molvis
