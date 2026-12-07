@@ -76,6 +76,10 @@ void TraceStickRenderer::display(DisplayContext *pdc)
       preRender(pdc);
       if (m_sphIdxGpuPrim.isValid()) m_sphIdxGpuPrim.draw(pdc);
       if (m_cylIdxGpuPrim.isValid()) m_cylIdxGpuPrim.draw(pdc);
+      if (m_clipCap.isDraw(pdc, this)) {
+        if (m_sphIdxGpuPrim.isValid()) m_clipCap.draw(pdc, m_sphIdxGpuPrim);
+        if (m_cylIdxGpuPrim.isValid()) m_clipCap.draw(pdc, m_cylIdxGpuPrim);
+      }
       postRender(pdc);
       return;
     }

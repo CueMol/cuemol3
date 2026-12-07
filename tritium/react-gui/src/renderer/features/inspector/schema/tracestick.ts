@@ -10,12 +10,13 @@
 
 import type { SchemaSectionDef } from './types'
 import { sphereStickRows } from './ballstick'
+import { clipCapRows } from '@renderer/features/inspector/schema/shared/clipCap'
 
 export const TRACESTICK_SECTIONS: SchemaSectionDef[] = [
   {
     key: 'tracestick',
     title: 'Trace stick',
     defaultExpanded: true,
-    rows: sphereStickRows({ realtime: true }),
+    rows: [...sphereStickRows({ realtime: true }), ...clipCapRows('atom')],
   },
 ]

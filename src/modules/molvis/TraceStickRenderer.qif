@@ -28,6 +28,21 @@ runtime_class TraceStickRenderer extends MainChainRenderer
   property integer detail => m_nDetail;
   default detail = 3;
 
+  /// Cap at the slab front plane while the scene's clip_cap is on, where
+  /// the plane cuts a sphere or a cylinder: surface (the colours of the
+  /// atoms), solid (clip_cap_color) or off
+  enumdef clip_cap_mode {
+    surface = gfx::ClipCapPrim::MODE_SURFACE;
+    solid = gfx::ClipCapPrim::MODE_SOLID;
+    off = gfx::ClipCapPrim::MODE_OFF;
+  }
+  property enum clip_cap_mode => redirect(getClipCapMode, setClipCapMode);
+  default clip_cap_mode = "surface";
+
+  /// Colour of the solid cap
+  property object<AbstractColor$> clip_cap_color => redirect(getClipCapColor, setClipCapColor);
+  default clip_cap_color = gfx::SolidColor::createRGB(1.0, 1.0, 1.0);
 };
+
 
 #endif

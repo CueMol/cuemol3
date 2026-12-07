@@ -101,6 +101,7 @@ IF (BUILD_OPENGL_SYSDEP OR INSTALL_GLSL_SHADERS)
     ${CMAKE_SOURCE_DIR}/src/sysdep/ogl_core/matrices_inc.glsl
     ${CMAKE_SOURCE_DIR}/src/sysdep/ogl_core/lib_atoms.glsl
     ${CMAKE_SOURCE_DIR}/src/sysdep/ogl_core/pick_inc.glsl
+    ${CMAKE_SOURCE_DIR}/src/sysdep/ogl_core/clip_cap_inc.glsl
     ${CMAKE_CURRENT_SOURCE_DIR}/sphere2_body_vert.glsl
     ${CMAKE_CURRENT_SOURCE_DIR}/cylinder_body_vert.glsl
     ${CMAKE_CURRENT_SOURCE_DIR}/sphere_body_frag.glsl

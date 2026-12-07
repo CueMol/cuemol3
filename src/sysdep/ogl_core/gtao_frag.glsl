@@ -663,9 +663,10 @@ void main()
         vis = clamp(vis, 0.0, 1.0);
         // A slab cap pixel (gfx::ClipCapPrim) lies just behind the near
         // plane, inside the solid: the probes, baked from the uncut scene,
-        // would darken it by the shell cut away in front. The cap is drawn
-        // at NDC z = -1 + 1e-4 (ClipCapPrim::NDC_OFFSET), depth 5e-5.
-        bool isSlabCap = rawDepth < 6.0e-5;
+        // would darken it by the shell cut away in front. The mesh caps lie
+        // at depth 5e-5 (ClipCapPrim::NDC_OFFSET), the sphere and cylinder
+        // caps in [6e-5, 9e-5) (clip_cap_inc.glsl).
+        bool isSlabCap = rawDepth < 1.0e-4;
         if (u_hasProbe != 0 && !isSlabCap) {
             // Distant visibility from the probes (tricubic B-spline lookup,
             // smooth when zoomed in; see probeMomentVisibility). Both terms

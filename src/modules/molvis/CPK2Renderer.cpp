@@ -78,6 +78,7 @@ void CPK2Renderer::display(DisplayContext *pdc)
         }
         preRender(pdc);
         m_sphIdxGpuPrim.draw(pdc);
+        if (m_clipCap.isDraw(pdc, this)) m_clipCap.draw(pdc, m_sphIdxGpuPrim);
         postRender(pdc);
         return;
       }
@@ -92,6 +93,7 @@ void CPK2Renderer::display(DisplayContext *pdc)
     }
     preRender(pdc);
     m_sphGpuPrim.draw(pdc);
+    if (m_clipCap.isDraw(pdc, this)) m_clipCap.draw(pdc, m_sphGpuPrim);
     postRender(pdc);
   }
   else {

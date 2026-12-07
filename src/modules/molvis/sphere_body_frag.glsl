@@ -9,6 +9,7 @@
 #define varying in
 
 #include <matrices_inc.glsl>
+#include <clip_cap_inc.glsl>
 #ifdef PICK_MODE
 #include <pick_inc.glsl>
 #else
@@ -23,7 +24,7 @@ layout(std140) uniform DrawParamsBlock {
     float frag_alpha;   // offset 0
     float u_edge;       // offset 4
     int   u_bsilh;      // offset 8
-    float _pad;         // offset 12
+    float u_capMode;    // offset 12: 0 = body, 1 = slab cap, 2 = slab cap in u_edgecolor
     vec4  u_edgecolor;  // offset 16
 #ifdef PICK_MODE
     PICK_DRAWPARAMS_TAIL  // offset 32
@@ -38,6 +39,7 @@ varying vec2 v_impos;
 varying vec4 v_ecpos;
 varying float v_radius;
 varying float v_edgeratio;
+flat varying vec3 v_center;
 
 #ifdef PICK_MODE
 flat varying uint v_hitName;
@@ -55,6 +57,27 @@ layout(location = 2) out vec4 o_Material;
 
 void main()
 {
+    if (u_capMode > 0.0) {
+        // Slab cap: the cap plane point of this pixel, if inside the sphere
+        vec3 dc = v_ecpos.xyz - v_center;
+        float pw = dot(dc, dc) - v_radius * v_radius;
+        if (pw >= 0.0) discard;
+        gl_FragDepth = mix(gl_DepthRange.near, gl_DepthRange.far,
+                           capDepth(pw, CAP_SPH_DEPTH0, CAP_SPH_DEPTH1));
+#ifdef PICK_MODE
+        if (v_hitName == 0u) discard;
+        o_Pick = uvec4(u_rend_idx, v_hitName, u_outer_name, 0u);
+#else
+        vec3 cnorm = vec3(0.0, 0.0, 1.0);
+        vec4 ccol = (u_capMode > 1.5) ? vec4(u_edgecolor.rgb, v_color.a) : v_color;
+        bool cNoNormal = isAmbientOnlyLight();
+        o_FragColor = fragFogColor(flight2(cnorm, v_ecpos, ccol), frag_alpha, ffog(v_ecpos.z));
+        o_Normal = cNoNormal ? vec4(0.0, 0.0, 0.0, 1.0) : encodeNormalAmbient(cnorm, g_ambientFraction);
+        o_Material = cNoNormal ? vec4(0.0) : encodeMaterial();
+#endif
+        return;
+    }
+
     float dist = length(v_impos);
     float fd;
     vec4 ecpos = v_ecpos;

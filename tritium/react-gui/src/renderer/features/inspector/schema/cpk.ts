@@ -9,6 +9,7 @@
 
 import type { SchemaSectionDef } from './types'
 import { vdwRadiiRows } from '@renderer/features/inspector/schema/shared/vdwRadii'
+import { clipCapRows } from '@renderer/features/inspector/schema/shared/clipCap'
 
 export const CPK_SECTIONS: SchemaSectionDef[] = [
   {
@@ -24,6 +25,7 @@ export const CPK_SECTIONS: SchemaSectionDef[] = [
     defaultExpanded: true,
     rows: [
       { kind: 'numEnum', keys: ['detail'], label: 'Detail', min: 2 },
+      ...clipCapRows('atom'),
     ],
   },
 ]

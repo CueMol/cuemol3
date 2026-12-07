@@ -10,6 +10,8 @@
 #include "BallStickRenderer.hpp"
 #include "TubeMeshBuilder.hpp"
 
+#include <algorithm>
+#include <map>
 #include <vector>
 
 #include <modules/molstr/MolCoord.hpp>
@@ -110,6 +112,10 @@ void BallStickRenderer::display(DisplayContext *pdc)
         preRender(pdc);
         m_sphIdxGpuPrim.draw(pdc);
         m_cylIdxGpuPrim.draw(pdc);
+        if (m_clipCap.isDraw(pdc, this)) {
+          m_clipCap.draw(pdc, m_sphIdxGpuPrim);
+          m_clipCap.draw(pdc, m_cylIdxGpuPrim);
+        }
         postRender(pdc);
         return;
       }
@@ -123,6 +129,12 @@ void BallStickRenderer::display(DisplayContext *pdc)
       m_bDrawRingOnly = true;
       super_t::display(pdc);
       m_bDrawRingOnly = false;
+      if (gfx::ClipCapPrim::isCapDraw(pdc) && m_clipCap.isOn(this)) {
+        // lit as the sphere and cylinder caps are
+        preRender(pdc);
+        drawRingCaps(pdc);
+        postRender(pdc);
+      }
     }
 
     // shader rendering mode (non-texture)
@@ -136,6 +148,10 @@ void BallStickRenderer::display(DisplayContext *pdc)
     preRender(pdc);
     m_pSphGpuPrim->draw(pdc);
     m_pCylGpuPrim->draw(pdc);
+    if (m_clipCap.isDraw(pdc, this)) {
+      m_clipCap.draw(pdc, *m_pSphGpuPrim);
+      m_clipCap.draw(pdc, *m_pCylGpuPrim);
+    }
     postRender(pdc);
 
   }
@@ -143,6 +159,103 @@ void BallStickRenderer::display(DisplayContext *pdc)
     // old version (uses DisplayContext::sphere)
     super_t::display(pdc);
   }
+}
+
+void BallStickRenderer::drawRingCaps(DisplayContext *pdc)
+{
+  if (m_ringCaps.empty()) return;
+
+  // The plates that reach the cap plane (eye z), grouped by their colour
+  const double zc = gfx::ClipCapPrim::capPlanePoint(pdc->getProjMat(), 0.0, 0.0).z();
+  const qlib::Matrix4D mv = pdc->getModelViewMat();
+  const int nSceneID = getSceneID();
+  const bool bSolid = (m_clipCap.m_nMode == gfx::ClipCapPrim::MODE_SOLID);
+  const quint32 solidcode = m_clipCap.m_pColor->getDevCode(nSceneID);
+
+  std::map<quint32, std::vector<int>> groups;
+  for (int i = 0; i < int(m_ringCaps.size()); ++i) {
+    const RingCap &rc = m_ringCaps[i];
+    double z0 = 1.0e300, z1 = -1.0e300;
+    for (const auto *pv : {&rc.top, &rc.bot})
+      for (const Vector4D &v : *pv) {
+        Vector4D w(v.x(), v.y(), v.z(), 1.0);
+        mv.xform4D(w);
+        z0 = std::min(z0, w.z());
+        z1 = std::max(z1, w.z());
+      }
+    if (zc < z0 || zc > z1) continue;
+    groups[bSolid ? solidcode : rc.col->getDevCode(nSceneID)].push_back(i);
+  }
+
+  if (m_ringCountPrims.v.size() < groups.size())
+    m_ringCountPrims.v.resize(groups.size());
+
+  // One closed prism per plate: the polygons as fans around their centres,
+  // and a quad per polygon edge on the side
+  int ng = 0;
+  for (const auto &g : groups) {
+    int nv = 0, nf = 0;
+    for (int ir : g.second) {
+      const int n = int(m_ringCaps[ir].top.size());
+      nv += 2 * n + 2;
+      nf += 4 * n;
+    }
+
+    auto &pPrim = m_ringCountPrims.v[ng++];
+    if (!pPrim || !pPrim->isValid() || pPrim->getVertexSize() != nv ||
+        pPrim->getFaceSize() != nf) {
+      pPrim.reset(new gfx::TrigGpuPrim());
+      if (!pPrim->init(pdc)) {
+        pPrim.reset();
+        return;
+      }
+      pPrim->setPolygonMode(DisplayContext::POLY_FILL);
+      pPrim->alloc(pdc, nv, nf);
+    }
+
+    int iv = 0, iface = 0;
+    for (int ir : g.second) {
+      const RingCap &rc = m_ringCaps[ir];
+      const int n = int(rc.top.size());
+      Vector4D ctop, cbot;
+      for (int k = 0; k < n; ++k) {
+        ctop += rc.top[k];
+        cbot += rc.bot[k];
+      }
+      ctop = ctop.divide(n);
+      cbot = cbot.divide(n);
+
+      // vertices: top polygon, bottom polygon, top centre, bottom centre
+      const int t0 = iv, b0 = iv + n, tc = iv + 2 * n, bc = tc + 1;
+      for (int k = 0; k < n; ++k) {
+        pPrim->setVertex(t0 + k, rc.top[k]);
+        pPrim->setVertex(b0 + k, rc.bot[k]);
+      }
+      pPrim->setVertex(tc, ctop);
+      pPrim->setVertex(bc, cbot);
+      for (int k = 0; k < 2 * n + 2; ++k) {
+        pPrim->setNormal(iv + k, Vector4D(0.0, 0.0, 1.0));
+        pPrim->setColor(iv + k, g.first);
+      }
+      for (int k = 0; k < n; ++k) {
+        const int k1 = (k + 1) % n;
+        pPrim->setFace(iface++, tc, t0 + k, t0 + k1);
+        pPrim->setFace(iface++, bc, b0 + k1, b0 + k);
+        pPrim->setFace(iface++, t0 + k, b0 + k, b0 + k1);
+        pPrim->setFace(iface++, t0 + k, b0 + k1, t0 + k1);
+      }
+      iv += 2 * n + 2;
+    }
+    pPrim->setUpdated(true);
+
+    m_ringCapPrim.beginCount(pdc);
+    gfx::ClipCapPrim::drawCount(pdc, *pPrim);
+    m_ringCapPrim.endCount(pdc);
+    m_ringCapPrim.paintSolid(pdc, g.first, gfx::ClipCapPrim::NDC_OFFSET_BACK);
+  }
+
+  // the count pass leaves face culling off
+  pdc->setCullFace(true);
 }
 
 void BallStickRenderer::invalidateDisplayCache()
@@ -157,6 +270,11 @@ void BallStickRenderer::invalidateDisplayCache()
   m_sphIdxGpuPrim.invalidate();
   m_cylIdxGpuPrim.invalidate();
   ctInvalidate();
+
+  // the display list is built again, and its plates with it
+  m_ringCaps.clear();
+  m_ringCountPrims.v.clear();
+  m_ringCapPrim.invalidate();
 }
 
 void BallStickRenderer::objectChanged(qsys::ObjectEvent &ev)
@@ -204,6 +322,7 @@ void BallStickRenderer::endRend(DisplayContext *pdl)
   if ( m_fRing && !qlib::isNear4(m_tickness, 0.0) ) {
     // no name: a plate stands for no single atom (see display())
     pdl->loadName(-1);
+    m_ringCaps.clear();
     TubeMeshBuilder mb;
     mb.startDirect(pdl);
     drawRings(&mb);
@@ -489,6 +608,16 @@ void BallStickRenderer::drawRingImpl(const std::list<int> atoms, TubeMeshBuilder
     pdl->vertex(pvecs[i%nsize]-dv);
   }
   pdl->end();
+
+  RingCap rc;
+  rc.top.reserve(nsize);
+  rc.bot.reserve(nsize);
+  for (i=0; i<nsize; i++) {
+    rc.top.push_back(pvecs[i]+dv);
+    rc.bot.push_back(pvecs[i]-dv);
+  }
+  rc.col = col;
+  m_ringCaps.push_back(std::move(rc));
   pdl->setPolygonMode(gfx::DisplayContext::POLY_FILL);
 }
 

@@ -7,7 +7,8 @@
 未実装の部分 (POV-Ray など) は
 [plan](../plans/261206-slab-surface-cap-plan.md)。関連: [map-surface-dust](map-surface-dust.md)、
 [direct-surface-renderer](direct-surface-renderer.md)、[gtao-screen-space-ao](gtao-screen-space-ao.md)、
-[fastgi-ambient-occlusion](fastgi-ambient-occlusion.md)。
+[fastgi-ambient-occlusion](fastgi-ambient-occlusion.md)。原子の球・結合の棒の蓋は
+[slab-atom-cap](slab-atom-cap.md)。
 
 ## 設定
 
@@ -31,7 +32,7 @@
   pipeline の描画先 (`DEPTH24_STENCIL8`) だけで、既定の framebuffer には無いため。
 - 新しく作る renderer は `solid` (`surface` は視点が動くたびに格子の色を求め直すので、その分高い)。
 - **GUI**:
-  - View pane の Zoom / Slab に `Cap surfaces` のスイッチ (scene の `clip_cap`、`features/molview/useSceneClipCap`)。
+  - View pane の Zoom / Slab に `Slab caps` のスイッチ (scene の `clip_cap`、`features/molview/useSceneClipCap`)。
     slab を狭めて切り口が見えたときに探す場所なので、Slab の行の下に置く。scene の `clip_cap` の変更 (undo や
     console) を event で拾って表示を合わせる。書き込みは 1 回の undo。
   - 3 つの renderer の inspector の主な section (`dsurface` の Surface、`molsurf` の MolSurf、`isosurf` の Isosurf) に、
@@ -86,8 +87,8 @@
 **Fast GI (probe) と蓋**: Fast GI は、切る前の scene から焼いた world 座標の probe を、pixel の world 座標で引いて
 AO と key light の影に掛ける (`gtao_frag.glsl`)。蓋の点は立体の内側なので、そのままだと切り取られた手前の殻に
 囲まれた暗い値を引き、蓋の中央が暗くなる (試作で確認した)。`gtao_frag.glsl` は、**near 面のすぐ奥の depth の pixel
-(`rawDepth < 6e-5`) では probe を引かない**。蓋は NDC の z = -1 + 1e-4 (`ClipCapPrim::NDC_OFFSET`、depth 5e-5) に
-描くので、この条件で蓋だけが外れる。screen-space の AO はそのまま掛かる (平らな面なので何も起きない)。
+(`rawDepth < 1e-4`) では probe を引かない**。蓋は NDC の z = -1 + 1e-4 (`ClipCapPrim::NDC_OFFSET`、depth 5e-5) に
+描くので、この条件で蓋だけが外れる (球・棒の蓋の帯も 1e-4 より手前にある。[slab-atom-cap](slab-atom-cap.md))。screen-space の AO はそのまま掛かる (平らな面なので何も起きない)。
 法線を無効値にして AO ごと外す方法は、composite の tone curve も抜けて表面と明るさがずれるので採らない。
 
 実装の場所:

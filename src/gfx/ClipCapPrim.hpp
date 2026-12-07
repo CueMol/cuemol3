@@ -73,8 +73,14 @@ public:
     static constexpr int GRID_MAX = 1024;
 
     /// NDC depth offset of the cap behind the near plane. gtao_frag.glsl
-    /// recognizes a cap pixel by this depth (CAP_DEPTH_MAX there).
+    /// recognizes a cap pixel by a depth below 1e-4; the sphere and
+    /// cylinder caps lie behind this one (clip_cap_inc.glsl).
     static constexpr double NDC_OFFSET = 1.0e-4;
+
+    /// NDC depth offset of the caps of the ring plates of ballstick: behind
+    /// the sphere and cylinder caps (the atoms and bonds cover the plate
+    /// edges), and still a cap pixel for gtao_frag.glsl (window depth 9.5e-5)
+    static constexpr double NDC_OFFSET_BACK = 1.9e-4;
 
     /// True when the cap passes run in this draw: the context has the cap
     /// passes (a stencil buffer), and it is not the probe bake (the cap
@@ -96,14 +102,16 @@ public:
     static qlib::Matrix4D countProjMat(const qlib::Matrix4D &proj);
 
     /// Eye coordinates of the NDC point (x, y) on the cap plane
-    static qlib::Vector4D capPlanePoint(const qlib::Matrix4D &proj, double x, double y);
+    static qlib::Vector4D capPlanePoint(const qlib::Matrix4D &proj, double x, double y,
+                                        double ndcOffset = NDC_OFFSET);
 
     void beginCount(DisplayContext *pdc);
     void endCount(DisplayContext *pdc);
 
     /// Paint the cap in one colour and return to normal drawing. The caller
-    /// restores its own face culling afterwards.
-    void paintSolid(DisplayContext *pdc, quint32 devcode);
+    /// restores its own face culling afterwards. ndcOffset places the cap
+    /// behind the near plane (NDC_OFFSET or NDC_OFFSET_BACK).
+    void paintSolid(DisplayContext *pdc, quint32 devcode, double ndcOffset = NDC_OFFSET);
 
     /// Paint the cap like the surface and return to normal drawing: a
     /// regular grid on the cap plane (spacing in angstrom) with a colour per
