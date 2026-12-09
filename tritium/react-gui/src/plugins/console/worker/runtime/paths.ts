@@ -7,6 +7,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { inQuotes } from '@renderer/worker/server/catalog/cmlFormat'
 import { globLiteral, globToRegExp, isGlob, unglob } from '@renderer/worker/server/catalog/glob'
 
 /** Expand a leading `~` and make a relative path absolute against `cwd`. */
@@ -39,9 +40,11 @@ export interface PathWord {
 /**
  * Split a list into words, as zsh splits a command line: whitespace
  * separates them, quotes (`'...'`, `"..."`) and a backslash before a space,
- * quote, wildcard or backslash keep what they cover literal. Any other
- * backslash is kept, since it separates directories on Windows. An unclosed
- * quote runs to the end, so a word being typed still reads.
+ * quote, wildcard or backslash keep what they cover literal. Inside quotes a
+ * backslash escapes only a quote or a backslash, so a name holding both
+ * kinds of quote can be written. Any other backslash is kept, since it
+ * separates directories on Windows. An unclosed quote runs to the end, so a
+ * word being typed still reads.
  */
 export function splitPathWords(text: string): PathWord[] {
   const words: PathWord[] = []
@@ -62,7 +65,10 @@ export function splitPathWords(text: string): PathWord[] {
     cur.raw += ch
     if (quote !== null) {
       if (ch === quote) quote = null
-      else literal(cur, ch)
+      else if (ch === '\\' && i + 1 < text.length && /["'\\]/.test(text[i + 1])) {
+        cur.raw += text[++i]
+        literal(cur, text[i])
+      } else literal(cur, ch)
     } else if (ch === '"' || ch === "'") {
       quote = ch
     } else if (ch === '\\' && i + 1 < text.length && /[\s"'*?\\]/.test(text[i + 1])) {
@@ -85,9 +91,7 @@ function needsQuotes(s: string): boolean {
   return /[,;"']/.test(s)
 }
 
-function quoted(s: string): string {
-  return s.includes('"') ? `'${s}'` : `"${s}"`
-}
+const quoted = inQuotes
 
 /**
  * A path as it is written in a list: `,` `;` or a quote put it in quotes;

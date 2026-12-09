@@ -41,12 +41,20 @@ const PAIRS: Readonly<Record<string, string>> = {
  * A port of `parsing.split()`. The stack holds the closer being waited for,
  * so a quote inside brackets and brackets inside a quote both behave the way
  * PyMOL's does.
+ *
+ * @param escapes - inside quotes a backslash before a quote or a backslash
+ *   is an escape, so that quote closes nothing (the native dialect).
  */
-export function splitPreservingGroups(line: string, tok: string): string[] {
+export function splitPreservingGroups(line: string, tok: string, escapes = false): string[] {
   const stack: string[] = []
   const out: string[] = []
   let word = ''
-  for (const ch of line) {
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (escapes && ch === '\\' && (stack[0] === '"' || stack[0] === "'") && /["'\\]/.test(line[i + 1] ?? '')) {
+      word += ch + line[++i]
+      continue
+    }
     if (ch === tok && stack.length === 0) {
       out.push(word.trim())
       word = ''
@@ -102,12 +110,12 @@ function readPrefixes(text: string): SplitCommand {
  * Blank lines and whole-line `#` comments are dropped, so pasting a script
  * runs what the script would run.
  */
-export function splitCommands(text: string): SplitCommand[] {
+export function splitCommands(text: string, escapes = false): SplitCommand[] {
   const out: SplitCommand[] = []
   for (const line of joinContinuations(text)) {
     const trimmed = line.trim()
     if (trimmed === '' || trimmed.startsWith('#')) continue
-    for (const part of splitPreservingGroups(trimmed, ';')) {
+    for (const part of splitPreservingGroups(trimmed, ';', escapes)) {
       const cmd = readPrefixes(part.trim())
       if (cmd.text === '' && !cmd.python && !cmd.script) continue
       out.push(cmd)

@@ -14,7 +14,39 @@ import { ParseError, parseArgs, scanArgs } from './parseArgs'
 import { BindError, bindArgs } from './bindArgs'
 import { lookupCommand } from './commandLookup'
 import { commaSyntax } from './commaSyntax'
+import { quoteArg, unquoteArg } from '@renderer/worker/server/catalog/cmlFormat'
 import type { ConsoleCommand } from '../runtime/types'
+
+describe('quote escapes (the native dialect)', () => {
+  // A name may hold both kinds of quote, and a comma or a semicolon: inside
+  // quotes a backslash before a quote or a backslash is an escape.
+  const NAME = 'it\'s "B", x; y'
+  const TYPED = '"it\\\'s \\"B\\", x; y"'
+
+  it('reads an escaped quote inside quotes as part of the argument', () => {
+    const line = `rename ${TYPED}, new`
+    expect(splitCommands(line, true).map((c) => c.text)).toEqual([line])
+    const args = parseArgs(line, 'strict', true)
+    expect(args.map((a) => a.value)).toEqual([TYPED, 'new'])
+    expect(unquoteArg(args[0].value ?? '')).toBe(NAME)
+  })
+
+  it('is not read by a grammar without it (PyMOL)', () => {
+    // The backslash is a character, so the first quote closes at the next one.
+    expect(parseArgs('cmd "a\\", b', 'strict').map((a) => a.value)).toEqual(['"a\\"', 'b'])
+  })
+
+  it('writes any text so that it reads back as itself', () => {
+    for (const text of [NAME, 'lig "A"', "it's", 'C:\\dir\\file.pdb', 'C:\\dir\\', 'a\\"b', 'a\\\\b', 'null', ' x ']) {
+      const written = quoteArg(text)
+      const args = parseArgs(`cmd ${written}, tail`, 'strict', true)
+      expect(args.map((a) => a.value)).toEqual([written, 'tail'])
+      expect(unquoteArg(written)).toBe(text)
+    }
+    // A Windows path keeps its look: only a backslash that would read as an escape is doubled.
+    expect(quoteArg('C:\\my dir\\a,b.pdb')).toBe('"C:\\my dir\\a,b.pdb"')
+  })
+})
 
 describe('splitCommands', () => {
   it('does not cut on a semicolon inside brackets or quotes', () => {

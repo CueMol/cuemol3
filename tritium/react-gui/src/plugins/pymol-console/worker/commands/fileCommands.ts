@@ -36,6 +36,7 @@ import {
   isAllSelection,
   isDefaulted,
   molecules,
+  pymolName,
   renderersOf,
   resolveObjects,
   resolvePath,
@@ -582,7 +583,7 @@ const setName: PymCommand = {
     const newName = args.new_name.trim()
     if (newName === '') return { ok: false, error: 'Error: no new name given' }
     // Looked up in delete's order: object, renderer, named selection.
-    const objs = resolveObjects(ctx, cc.sceneId, args.old_name).filter((o) => o.name === args.old_name.trim())
+    const objs = resolveObjects(ctx, cc.sceneId, args.old_name).filter((o) => o.name === args.old_name.trim() || pymolName(o.name) === args.old_name.trim())
     const rends = objs.length > 0 ? [] : resolveRenderers(ctx, cc.sceneId, args.old_name)
       .filter((r) => r.rendName === args.old_name.trim())
     if (objs.length > 1 || rends.length > 1) {

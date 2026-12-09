@@ -28,18 +28,39 @@ function balanced(text: string): boolean {
 }
 
 /**
+ * `text` between quotes, as the native console reads it back (`unquoteArg`):
+ * in double quotes, or in single ones when it holds a double quote and no
+ * single one. Inside quotes a backslash before a quote or a backslash is an
+ * escape, so those are written with one: the quote that would close, and a
+ * backslash that would otherwise read as an escape (before a quote or a
+ * backslash, or last). Any other backslash is written as it is, so a Windows
+ * path looks like itself.
+ */
+export function inQuotes(text: string): string {
+  const q = text.includes('"') && !text.includes("'") ? "'" : '"'
+  const body = text.replace(/\\(?=["'\\]|$)/g, '\\\\').split(q).join(`\\${q}`)
+  return `${q}${body}${q}`
+}
+
+/**
+ * An argument as typed, without the quotes around it and with the escapes
+ * inside them read (a backslash before a quote or a backslash); text not in
+ * quotes is as typed.
+ */
+export function unquoteArg(raw: string): string {
+  const t = raw.trim()
+  if (t.length < 2 || (t[0] !== '"' && t[0] !== "'") || t[t.length - 1] !== t[0]) return t
+  return t.slice(1, -1).replace(/\\(["'\\])/g, '$1')
+}
+
+/**
  * A value as one console argument: bare when the parser would read it back
- * whole, else in the first quotes it does not contain. The parser has no
- * escapes, so a value holding every kind of quote is shown as JSON. The
- * string `null` is quoted too: bare, the console reads it as left out.
+ * whole, else in quotes (`inQuotes`). The string `null` is quoted too: bare,
+ * the console reads it as left out.
  */
 export function quoteArg(text: string): string {
   const plain = text !== '' && text !== 'null' && text.trim() === text && !/[,;'"#]/.test(text) && balanced(text)
-  if (plain) return text
-  if (!text.includes('"')) return `"${text}"`
-  if (!text.includes("'")) return `'${text}'`
-  if (!text.includes("'''")) return `'''${text}'''`
-  return JSON.stringify(text)
+  return plain ? text : inQuotes(text)
 }
 
 /**
@@ -51,7 +72,7 @@ export function quoteArg(text: string): string {
 function listArg(text: string, file: boolean): string {
   const names = file ? [text] : text.split('/').map((seg) => (seg.includes('@') ? seg.slice(0, seg.lastIndexOf('@')) : seg))
   if (!/\s/.test(text) && !names.some((n) => /[*?]/.test(n))) return quoteArg(text)
-  return text.includes('"') ? `'${text}'` : `"${text}"`
+  return inQuotes(text)
 }
 
 /** Atoms as `chain.resid.name` (CueMol's selection form), joined by `sep`. */

@@ -17,6 +17,7 @@ import { getNewRendererOptions } from '@renderer/worker/server/services/rend/get
 import { getRendererChangeTypes } from '@renderer/worker/server/services/rend/getRendererChangeTypes'
 import { getCompatibleRendererNames } from '@renderer/worker/server/services/file/getCompatibleRendererNames'
 import { refWord, resolvePath, splitPathWords } from '../../runtime/paths'
+import { unquoteArg } from '@renderer/worker/server/catalog/cmlFormat'
 import { openTarget, readerTarget } from '@renderer/worker/server/catalog/fileLoad'
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
@@ -215,12 +216,6 @@ const help: ConsoleCommand = {
 }
 
 
-/** An argument as typed, without the quotes around it. */
-function unquoted(text: string): string {
-  const t = text.trim()
-  return t.length >= 2 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0] ? t.slice(1, -1) : t
-}
-
 /** The names of the open scenes, for the scene commands. */
 function sceneNames(ctx: WorkerContext): string[] {
   const out: string[] = []
@@ -253,7 +248,7 @@ function boundValue(sc: SourceContext, name: string): string {
   if (name === '') return ''
   const raw = sc.bound[name] ?? ''
   const words = splitPathWords(raw)
-  return words.length === 1 ? words[0].value : unquoted(raw)
+  return words.length === 1 ? words[0].value : unquoteArg(raw)
 }
 
 /**
@@ -454,6 +449,7 @@ export const NATIVE_DIALECT: ConsoleDialect = {
     rule: 'python',
     fileFallback: false,
     exactNames: true,
+    quoteEscapes: true,
     pythonRefusal: 'Error: a line starting with "/" is Python, which this console does not run',
   }),
   commands: nativeCommands,

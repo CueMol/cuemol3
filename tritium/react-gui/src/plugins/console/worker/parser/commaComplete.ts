@@ -44,6 +44,12 @@ export interface CommaGrammar {
   rule: ArgRule
   /** PyMOL's habit: where a parameter has no values to offer, list files. */
   fileFallback: boolean
+  /**
+   * Inside quotes, a backslash before a quote or a backslash is an escape,
+   * so an argument can hold both kinds of quote. Off for PyMOL, whose
+   * grammar has no escapes.
+   */
+  quoteEscapes?: boolean
 }
 
 /**
@@ -125,7 +131,7 @@ function completeArgument(
 ): CompletionOutcome | null {
   let scanned
   try {
-    scanned = scanArgs(line, spec.mode, true)
+    scanned = scanArgs(line, spec.mode, true, grammar.quoteEscapes)
   } catch {
     return null
   }
@@ -161,7 +167,7 @@ function completeArgument(
       if (then === 'continue') return ''
       if (entry?.suffix !== undefined) return entry.suffix
       // A selection goes on after a space; it is closed only at its top level.
-      if (entry?.open) return closer !== null && !opensGroup(text) ? closer : ''
+      if (entry?.open) return closer !== null && !opensGroup(text, grammar.quoteEscapes) ? closer : ''
       return moreAfter(target) ? ', ' : ''
     }
     const toOffers = (items: readonly (string | CompletionItem)[]) =>

@@ -11,7 +11,7 @@
 import { getSceneTree } from '@renderer/worker/server/services/sceneTree/sceneTree'
 import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
 import type { PymCommand } from './types'
-import { formatNameList, isDefaulted, resolveObjects, resolveRenderers, setVisible, toBoolean } from './helpers'
+import { formatNameList, isDefaulted, pymolName, resolveObjects, resolveRenderers, setVisible, toBoolean } from './helpers'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { matchNamedSelections, showNamedSelection } from './namedSelections'
 import { groupMembers, setGroup } from './scopedSelections'
@@ -117,7 +117,7 @@ const getNames: PymCommand = {
       // disable set. A named selection keeps no such state here, so
       // enabled_only leaves the selections as they are.
       const hidden = enabledOnly ? hiddenObjectIds(ctx, cc.sceneId) : new Set<number>()
-      names.push(...resolveObjects(ctx, cc.sceneId, 'all').filter((o) => !hidden.has(o.uid)).map((o) => o.name))
+      names.push(...resolveObjects(ctx, cc.sceneId, 'all').filter((o) => !hidden.has(o.uid)).map((o) => pymolName(o.name)))
     }
     if (wantSelections) {
       const defs = getSelDefs(ctx, { sceneId: cc.sceneId })

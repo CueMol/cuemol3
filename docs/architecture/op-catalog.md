@@ -251,6 +251,13 @@ terminal からは thin client `tritium_cli` で同じ runtime を使える (作
   引用符付きの `"null"` は `null` という名前のまま)。数値の並び (vec3 / quat) は `x y z` と `[x, y, z]` の
   どちらでも書ける。逆向きに、記録や Copy as commands でコマンドを書き出す `quoteArg` (`catalog/cmlFormat.ts`)
   は文字列の `null` を引用符で囲む。
+- 引用符の中では、`\` の次が `"` `'` `\` のときだけエスケープとして読む (`'it\'s "B"'`、`"it's \"B\""`)。
+  `'` と `"` の両方を含む名前を書くための規則で、native だけが持つ (`commaSyntax` の `quoteEscapes`。PyMOL の
+  文法にエスケープは無い)。それ以外の `\` は文字のままなので、引用符の中の Windows の path は変わらない
+  (`"C:\dir\x.pdb"`)。引用符の外の `\` も文字のまま (list の引数だけは下記の zsh の規則)。読む側は
+  `splitCommands` (`;` の分割)、`scanArgs` (引数の切り出し)、`opensGroup` (補完)、`unquoteArg`、
+  `splitPathWords` (list の語) で、書く側は `inQuotes` (`catalog/cmlFormat.ts`): 引用符で囲むとき、閉じて
+  しまう引用符と、エスケープに読まれてしまう `\` (引用符か `\` の前、末尾) にだけ `\` を付ける。
 - 行の読み方は dialect ごと (`ConsoleDialect.syntax`、下記)。native と PyMOL はカンマ文法 (`parser/commaSyntax.ts`)
   を、引数の割り当て規則だけ変えて使う (`rule`、`parser/bindArgs.ts` の `assignArgs`):
   - native は **Python の呼び出しと同じ**: 位置引数は先頭から順に埋まり、名前付き (`name=value`) の後には書けない。

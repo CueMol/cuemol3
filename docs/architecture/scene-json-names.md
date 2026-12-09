@@ -65,6 +65,16 @@ JSON 以外で `escapeQuots()` を使うのは `pybr.cpp` (Python の文字列) 
 - 見ていない経路: `paste_node` の XML、`.pse` の読み込み、名前以外の文字列の property。上の 2 つの出口が
   あるので、通っても pane は壊れず、保存したファイルも読める。
 
+### console での書き方
+
+`"` や `'` を含む名前を console で指す方法は dialect ごと:
+
+- native: 引用符で囲む。両方の引用符を含む名前は、引用符の中のエスケープで書く
+  ([op-catalog.md](op-catalog.md) の native dialect の節)。
+- PyMOL: PyMOL が付ける綴り (`lig "A"` は `lig_A`) で指す
+  ([console-pymol-dialect.md](console-pymol-dialect.md) の「PyMOL で書けない名前」)。
+- ChimeraX: model は番号 (`#1`) で指すので、名前の文字は関係しない。
+
 ### 読めなかったとき
 
 - `getSceneTree` は、scene の JSON が読めなければ worker の log に warning (scene の uid と parse の
