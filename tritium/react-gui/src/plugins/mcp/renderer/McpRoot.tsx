@@ -22,6 +22,7 @@ import {
   useLocalApiEndpoint,
   useLocalApiStatus,
   useOpenSceneFile,
+  startupSettled,
   useSceneTabs,
   useTrackedEndpointCalls,
 } from '@renderer/plugin-host/api'
@@ -82,6 +83,11 @@ export const McpRoot: React.FC = () => {
           const callId = `mcp-${reqId}`
           const end = beginMcpCall(p.name)
           return calls.track(reqId, callId, async () => {
+            // After the launch's startup work: until the first scene is in,
+            // the canvas is not bound yet and a scene made here would fail
+            // half-built; the startup scripts want the worker's transaction too.
+            await startupSettled()
+            if (calls.stopped(reqId)) return mcpErrorResult('The call was cancelled.')
             const call = (target: { scene_uid: number; view_id: number }) =>
               mcpServices.invoke(
                 cm,

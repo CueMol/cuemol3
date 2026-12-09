@@ -1,13 +1,11 @@
 /**
  * @file worker/server/services/helpers/rendGroup.test.ts
- * @description Pins the guard that keeps a renderer from vanishing out of the
- * scene tree.
+ * @description Pins the guard on renderer-group membership writes.
  *
  * `Renderer.group` is a plain writable string and the Inspector lists every
  * property `getPropsJSON` reports, so a user can type any value into it. A
- * value naming no existing group removes the renderer from
- * `getGroupedRendListJSON` entirely -- it keeps drawing but is unreachable
- * from the tree, so it cannot be selected, hidden or deleted again.
+ * value naming no existing group, or a group put inside a group, is refused
+ * (see rendGroup.ts for what such a write would leave behind).
  */
 
 import { describe, it, expect } from 'vitest'

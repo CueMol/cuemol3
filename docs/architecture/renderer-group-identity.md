@@ -38,8 +38,12 @@ rename cascade in `worker/server/services/props/write.ts`). Consequences:
 
 - A rename has to rewrite every member's `group` string in the same transaction,
   and any path that changes the name without the cascade (a reset, a script, an
-  empty or duplicate name) orphans the members: they keep `group="<old name>"`,
-  vanish from the scene tree, and keep drawing.
+  empty or duplicate name) orphans the members: they keep `group="<old name>"`
+  and join any group later given that name. They stay in the scene tree:
+  `getGroupedRendListJSON` nests a renderer under a group only when a group of
+  that name exists, so an orphan is listed at the top level (as is a group
+  whose own `group` names another group -- the list is one level deep). Before
+  that, an orphan vanished from the tree while it kept drawing.
 - A nameless group matches every ungrouped leaf renderer of its object, so its
   `center` / `has_center` -- evaluated by every `getPropsJSON` dump -- walk all of
   their atoms; before `80e7e7f4` the group matched itself and `hasCenter()`

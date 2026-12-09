@@ -8,6 +8,8 @@
 #include <common.h>
 
 #include "Object.hpp"
+
+#include <set>
 #include <qlib/LDOM2Stream.hpp>
 #include <qlib/StringStream.hpp>
 #include <qlib/FileStream.hpp>
@@ -436,13 +438,28 @@ LString Object::getGroupedRendListJSON() const
 
   qlib::UIDList rend_uids;
   getRendUIDs(rend_uids);
+
+  // Group membership is a name reference that nothing validates (a pasted
+  // node, a hand-edited .qsc). A renderer is listed under its group only if
+  // a group of that name exists; otherwise it stays at the top level, so it
+  // never drops out of the list while it keeps drawing.
+  std::set<LString> grpnames;
+  BOOST_FOREACH (qlib::uid_t rendid, rend_uids) {
+    RendGroupPtr pGrp(getRenderer(rendid), qlib::no_throw_tag());
+    if (!pGrp.isnull())
+      grpnames.insert(pGrp->getName());
+  }
+
   bool bfirst=true;
   BOOST_FOREACH (qlib::uid_t rendid, rend_uids) {
     
     RendererPtr pRend = getRenderer(rendid);
-    if (!pRend->getGroupName().isEmpty())
-      continue; // --> skip rends in group
     RendGroupPtr pGrp(pRend, qlib::no_throw_tag());
+    // Groups do not nest (the list is one level deep): a group is always
+    // listed at the top level, whatever its own group name says.
+    const LString &rendgrp = pRend->getGroupName();
+    if (pGrp.isnull() && !rendgrp.isEmpty() && grpnames.count(rendgrp) > 0)
+      continue; // --> skip rends in group
     LString grpname;
     if (!pGrp.isnull()) {
       grpname = pGrp->getName();
@@ -478,6 +495,9 @@ LString Object::getFilteredRendListJSON(const LString &grpfilt) const
     LString grpname = pRend->getGroupName();
     if (!grpname.equals(grpfilt))
       continue;// --> skip rends not in grpfilt
+    RendGroupPtr pGrp(pRend, qlib::no_throw_tag());
+    if (!pGrp.isnull())
+      continue;// --> a group is listed at the top level (no nesting)
     
     if (!bfirst)
       rval += ",\n";
