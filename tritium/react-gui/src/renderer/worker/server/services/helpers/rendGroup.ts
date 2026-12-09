@@ -7,17 +7,16 @@
  * Nothing in C++ validates that string, and `Renderer.group` is an ordinary
  * writable property that the Inspector exposes like any other.
  *
- * That makes two writes silently destructive, because
- * `Object::getGroupedRendListJSON` skips every renderer with a non-empty
- * `group` at top level and only re-emits it under a group whose name matches:
+ * `Object::getGroupedRendListJSON` lists a renderer under a group only when a
+ * group of that name exists, and lists every group at the top level (the
+ * tree is one level deep). So a bad value no longer hides anything, but two
+ * writes still do not do what they say:
  *
- *   - a name that matches no group ("Gx", a typo, or a group deleted in the
- *     meantime) removes the renderer from the scene tree for good. It keeps
- *     drawing in 3D but cannot be selected, hidden or deleted, because every
- *     one of those paths starts from the tree.
- *   - a group placed inside another group disappears the same way: the C++
- *     JSON is one level deep, so the inner group's own members match no
- *     filter. The renderer-side DnD planner already refuses this
+ *   - a name that matches no group ("Gx", a typo) leaves the renderer at the
+ *     top level with a stale `group` string, which silently pulls it into
+ *     any group that later gets that name.
+ *   - a group placed inside another group stays at the top level. The
+ *     renderer-side DnD planner already refuses this
  *     (features/scene/sceneTreeDnd.ts); the Inspector bypassed it.
  *
  * Both are rejected here instead, so a bad value fails the service call and

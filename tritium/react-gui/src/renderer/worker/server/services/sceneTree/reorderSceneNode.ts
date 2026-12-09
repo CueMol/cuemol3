@@ -242,11 +242,11 @@ export function reorderSceneNode(
     const destObj = scene.getObject(args.destObjId) as CueMolObject | null;
     if (!destObj) return { ok: false };
 
-    // Nesting one renderer group inside another drops the inner group's members
-    // out of the scene tree for good: getGroupedRendListJSON is only one level
-    // deep, so they match no filter. The renderer-side DnD planner already
-    // refuses this (features/scene/sceneTreeDnd.ts); refuse it here too, since
-    // the service is reachable without it.
+    // Groups do not nest: getGroupedRendListJSON is one level deep and keeps
+    // every group at the top level, so the move would not show. The
+    // renderer-side DnD planner already refuses this
+    // (features/scene/sceneTreeDnd.ts); refuse it here too, since the service
+    // is reachable without it.
     //
     // The existence of `destGroupName` is NOT checked here: every caller derives
     // it from a group node in the tree it just rendered. The Inspector, where a

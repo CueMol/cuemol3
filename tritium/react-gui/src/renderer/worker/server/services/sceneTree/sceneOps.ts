@@ -392,8 +392,8 @@ export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNode
             recordDeleteNode(ctx, scene.uid, 'rendGroup', args.nodeId);
             // Union the caller's snapshot with the live membership: a renderer
             // moved into the group after the tree was fetched would otherwise
-            // survive with `group` still naming the destroyed group, which
-            // hides it from the scene tree for good.
+            // survive with `group` still naming the destroyed group, and join
+            // any group later given that name.
             for (const cid of collectGroupMemberUids(scene, grp, args.childIds)) {
                 try {
                     client.destroyRenderer(cid);

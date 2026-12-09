@@ -171,10 +171,9 @@ export function setGenericProp(
             : null;
 
     // Group membership is an unvalidated name reference, so a `group` write
-    // naming no existing group (a typo, or a group deleted meanwhile) drops the
-    // renderer out of getGroupedRendListJSON -- it keeps drawing but is gone
-    // from the scene tree, and every way to select / hide / delete it starts
-    // there. Reject instead of writing. See helpers/rendGroup.ts.
+    // naming no existing group (a typo, or a group deleted meanwhile) would
+    // leave a stale name that pulls the renderer into any group later given
+    // that name. Reject instead of writing. See helpers/rendGroup.ts.
     if (
         args.op === 'set' &&
         args.propName === 'group' &&
