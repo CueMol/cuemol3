@@ -37,6 +37,7 @@ import { asOneOp, insideOp, noteEntry, txnBegin, txnEnd, txnOpen } from '@render
 import type { ActionSource } from '@renderer/worker/server/actions/actionLog'
 import type { AnyOp, OpContext, OpOutcome } from './op'
 import { withoutTaskReport } from '@renderer/worker/server/services/helpers/taskReport'
+import { invalidNameReason } from '@renderer/worker/shared/nodeName'
 import type { ParamMap } from './params'
 import { recordedPath, recordedPaths, sceneNodes } from './refs'
 
@@ -54,6 +55,23 @@ function invalidSelection(op: AnyOp, ctx: WorkerContext, args: Record<string, un
     const v = args[name]
     if (p.semantic !== 'selection' || typeof v !== 'string' || v.trim() === '') continue
     if (!validateSelection(ctx, { selStr: v, sceneId }).ok) return `${name}: "${v}" is not a valid selection.`
+  }
+  return null
+}
+
+/**
+ * The first name argument that cannot be a name, as an error; else null.
+ *
+ * Here, where every caller of an op arrives, and not where arguments are read:
+ * MCP and the agent read a string without looking at its semantic kind, and
+ * the PyMOL and ChimeraX consoles call an op with arguments of their own.
+ */
+function invalidName(op: AnyOp, args: Record<string, unknown>): string | null {
+  for (const [name, p] of Object.entries(op.params as ParamMap)) {
+    const v = args[name]
+    if (p.semantic !== 'newName' || typeof v !== 'string') continue
+    const reason = invalidNameReason(v)
+    if (reason) return `${name}: ${reason}`
   }
   return null
 }
@@ -123,6 +141,8 @@ export async function invokeOp(
   const ctx = withoutTaskReport(callCtx)
   const badSel = invalidSelection(op, ctx, args, oc.sceneId)
   if (badSel) return { ok: false, error: badSel }
+  const badName = invalidName(op, args)
+  if (badName) return { ok: false, error: badName }
   // An op run by another op is part of that one, which is what is recorded.
   const logged = txnOpen(oc.sceneId) && !insideOp(oc.sceneId)
   const refs = logged ? refPaths(op, ctx, args, oc.sceneId) : {}

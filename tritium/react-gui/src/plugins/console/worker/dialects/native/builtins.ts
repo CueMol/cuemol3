@@ -20,6 +20,7 @@ import { resolvePath } from '../../runtime/paths'
 import { quitCommand } from '../../runtime/quitCommand'
 import type { CmdContext, CmdOutcome, ConsoleCommand } from '../../runtime/types'
 import type { SceneRequest } from '../../../shared/consoleTypes'
+import { invalidNameReason } from '@renderer/worker/shared/nodeName'
 
 /**
  * The file extension of a native console script: a qax file (CueMol
@@ -264,7 +265,11 @@ const newScene: ConsoleCommand = {
   mutates: false,
   summary: 'Open a new empty scene in a tab of its own and make it active.',
   completions: [{ source: 'none', description: 'name' }],
-  run: (_ctx, args, cc) => handOff('create_scene', { op: 'new', name: args.name.trim() }, cc),
+  run: (_ctx, args, cc) => {
+    const badName = invalidNameReason(args.name)
+    if (badName) return { ok: false, error: `Error: ${badName}` }
+    return handOff('create_scene', { op: 'new', name: args.name.trim() }, cc)
+  },
 }
 
 const switchScene: ConsoleCommand = {

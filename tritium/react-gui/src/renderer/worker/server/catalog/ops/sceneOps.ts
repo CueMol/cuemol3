@@ -8,7 +8,7 @@ import { deleteNode as deleteNodeService, renameNode as renameNodeService } from
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { NO_NODE } from '../errors'
 import { defineOp } from '../op'
-import { boolean, enumOf, nodeId, optional, string } from '../params'
+import { boolean, enumOf, newName, nodeId, optional, string } from '../params'
 import { pasteNode } from '@renderer/worker/server/services/clipboard/paste'
 import { listTimeline } from '@renderer/worker/server/services/anim/timeline'
 import { findElement } from './animOps'
@@ -126,7 +126,7 @@ export const renameNode = defineOp({
   params: {
     nodeId: nodeId('Uid of the object, renderer, or renderer group.', 'nodeType'),
     nodeType: enumOf(TREE_NODE_TYPES, 'What nodeId refers to. Must match what get_scene_state reported.'),
-    name: string('The new name. Not empty; a renderer group name must be unused in the scene.'),
+    name: newName('The new name. Not empty; a renderer group name must be unused in the scene.'),
   },
   mutates: true,
   describe: (a, n) => `Rename ${n('nodeId')} to ${a.name}`,

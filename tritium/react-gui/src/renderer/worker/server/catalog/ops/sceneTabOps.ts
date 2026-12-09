@@ -15,7 +15,7 @@
 
 import { defineOp } from '../op'
 import type { OpContext, OpOutcome } from '../op'
-import { boolean, integer, optional, string } from '../params'
+import { boolean, integer, newName, optional } from '../params'
 
 const EXPOSE = { tool: 'scene', console: false } as const
 
@@ -51,7 +51,7 @@ export const createSceneOp = defineOp({
     'follow work on it. Use it to keep separate work apart; loading into the current scene does ' +
     'not need it.',
   params: {
-    name: optional(string('Name of the scene. Null uses the next default name.')),
+    name: optional(newName('Name of the scene. Null uses the next default name.')),
   },
   mutates: false,
   needsScene: false,

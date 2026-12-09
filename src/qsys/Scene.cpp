@@ -1418,7 +1418,7 @@ LString Scene::getSceneDataJSON(bool bGroup) const
 
   // this scene
   rval += "{";
-  rval += "\"name\":\""+m_name+"\", ";
+  rval += "\"name\":\""+m_name.escapeQuots()+"\", ";
   rval += "\"parent\": -1, ";
   rval += "\"open\": \"true\", ";
   rval += "\"type\":\"\", ";
@@ -1436,7 +1436,7 @@ LString Scene::getSceneDataJSON(bool bGroup) const
 
     ObjectPtr obj = getObject(objid);
     
-    rval += "\"name\":\""+(obj->getName())+"\", ";
+    rval += "\"name\":\""+(obj->getName().escapeQuots())+"\", ";
     rval += "\"parent\": -1, ";
     //rval += "\"ui_collapsed\": true, ";
     rval += LString("\"ui_collapsed\": ") + LString::fromBool(obj->isUICollapsed()) + ", ";

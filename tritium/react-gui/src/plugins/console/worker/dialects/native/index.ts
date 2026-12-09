@@ -137,6 +137,7 @@ const PARAM_TYPE_NAMES: Readonly<Record<string, string>> = {
   propName: 'property',
   propPath: 'property path',
   propValue: 'value',
+  newName: 'name',
   real: 'number',
   vec3: 'x, y, z',
   quat: 'a, x, y, z',

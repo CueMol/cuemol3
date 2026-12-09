@@ -881,9 +881,9 @@ LString GUIView::formatHitResult(qlib::uid_t rend_id)
         rval += LString::format("\"scene_id\": %d,\n", sceneid);
         rval += LString::format("\"rend_id\": %d,\n", rend_id);
         rval += LString::format("\"rendtype\": \"%s\",\n", pRend->getTypeName());
-        rval += LString::format("\"rend_name\": \"%s\",\n", pRend->getName().c_str());
+        rval += LString::format("\"rend_name\": \"%s\",\n", pRend->getName().escapeQuots().c_str());
         rval += LString::format("\"obj_id\": %d,\n", objid);
-        rval += LString::format("\"obj_name\": \"%s\"\n", pObj->getName().c_str());
+        rval += LString::format("\"obj_name\": \"%s\"\n", pObj->getName().escapeQuots().c_str());
         rval += "}";
     }
 

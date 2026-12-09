@@ -14,7 +14,7 @@ import { waitForApbsJob } from '@renderer/worker/server/services/apbs/jobs'
 import { apbsDefaults } from '@renderer/worker/server/services/apbs/defaults'
 import { PDB2PQR_FORCE_FIELDS } from '@renderer/worker/shared/apbsTypes'
 import { defineOp } from '../op'
-import { boolean, enumOf, objectId, optional, real, selection, string } from '../params'
+import { boolean, enumOf, newName, objectId, optional, real, selection } from '../params'
 
 // The dialog's defaults (UXP XUL).
 const TEMPERATURE = 298.15
@@ -31,7 +31,7 @@ export const calcElepot = defineOp({
   params: {
     objId: objectId('Uid of the MolCoord object.', 'MolCoord'),
     selection: optional(selection('Only these atoms. Null uses the whole object.')),
-    name: optional(string('Name for the map object. Null picks pot_<object>.')),
+    name: optional(newName('Name for the map object. Null picks pot_<object>.')),
     method: optional(enumOf(['pdb2pqr', 'internal'], 'Charge assignment. Null is pdb2pqr.')),
     forceField: optional(enumOf(PDB2PQR_FORCE_FIELDS, 'pdb2pqr force field. Null uses the one in Settings.')),
     gridSpacing: optional(real(`Target grid spacing in angstroms. Null uses ${GRID_SPACING}.`)),

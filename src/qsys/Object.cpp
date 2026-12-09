@@ -383,7 +383,7 @@ int Object::getRendUIDs(qlib::UIDList &uids) const
 LString getRendDataJSON(RendererPtr pRend)
 {
   LString rval;
-  rval += "\"name\":\""+(pRend->getName())+"\", ";
+  rval += "\"name\":\""+(pRend->getName().escapeQuots())+"\", ";
   rval += "\"type\":\""+LString(pRend->getTypeName())+"\", ";
   rval += LString::format("\"ui_order\": %d, ", pRend->getUIOrder());
   rval += LString("\"visible\": ") + LString::fromBool(pRend->isVisible()) + ", ";

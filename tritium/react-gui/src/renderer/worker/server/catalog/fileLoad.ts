@@ -28,7 +28,7 @@ import { fileStem } from '@shared/fileExt'
 import { classifyOpenFile } from '@shared/openFileKind'
 import type { OpContext, OpOutcome } from './op'
 import { callerPath } from './outputFile'
-import { boolean, enumOf, optional, string } from './params'
+import { boolean, enumOf, newName, optional, string } from './params'
 
 /** InOutHandler::IOH_CAT_SCEREADER. */
 const SCENE_READER_CATEGORY = 3
@@ -130,7 +130,7 @@ export const NULL_RENDERER_DOC =
 
 /** The renderer arguments of `LoadArgs`, as op parameters (each load op spreads these in). */
 export const LOAD_RENDERER_PARAMS = {
-  rendererName: optional(string('Name of the renderer. Null uses <type>1.')),
+  rendererName: optional(newName('Name of the renderer. Null uses <type>1.')),
   preset: optional(string('Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType.')),
   centerView: optional(boolean('False leaves the view where it is. Null or true centres it on the new object.')),
   mapCenterPolicy: optional(

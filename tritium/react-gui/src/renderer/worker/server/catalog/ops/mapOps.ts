@@ -14,7 +14,7 @@ import { mapUrlFetch } from '@renderer/worker/shared/dbSources'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
-import { boolean, color, enumOf, optional, real, rendererId, string } from '../params'
+import { boolean, color, enumOf, newName, optional, real, rendererId, string } from '../params'
 
 
 export const fetchMap = defineOp({
@@ -26,7 +26,7 @@ export const fetchMap = defineOp({
   params: {
     pdbId: string('Four-character PDB accession code.'),
     mapType: optional(enumOf(['2fofc', 'fofc'], 'Which map: 2fofc (usual) or fofc (difference). Null is 2fofc.')),
-    name: optional(string('Name for the map object. Null uses <pdbid>_<mapType>.')),
+    name: optional(newName('Name for the map object. Null uses <pdbid>_<mapType>.')),
     source: optional(
       enumOf(['RCSB_CIF', 'EBI_MTZ'], 'Where from: RCSB_CIF (validation report coefficients) or EBI_MTZ (PDBe MTZ). Null is RCSB_CIF.'),
     ),
@@ -66,7 +66,7 @@ export const fetchEmdb = defineOp({
     'so this can take a while. Fetch the model itself with fetch_pdb.',
   params: {
     id: string('EMDB code such as EMD-11638, or the PDB ID of a cryo-EM entry.'),
-    name: optional(string('Name for the map object. Null uses emd_<number>.')),
+    name: optional(newName('Name for the map object. Null uses emd_<number>.')),
     source: optional(enumOf(['WWPDB', 'EBI', 'PDBJ'], 'Which mirror: WWPDB (files.wwpdb.org), EBI or PDBJ (PDBj, Japan). Null is WWPDB.')),
     level: optional(real('Contour level in the map\'s own density units. Null uses the level EMDB recommends (the top 1% of grid points when it gives none).')),
   },
@@ -102,7 +102,7 @@ export const fetchMapUrl = defineOp({
     'use fetch_emdb, for a PDB entry\'s map fetch_map.',
   params: {
     url: string('The URL (http or https) of the map file.'),
-    name: optional(string('Name for the map object. Null uses the file name.')),
+    name: optional(newName('Name for the map object. Null uses the file name.')),
     gzip: optional(boolean('The download is gzip-compressed. Null tells it from a .gz at the end of the file name.')),
   },
   mutates: true,

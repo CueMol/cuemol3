@@ -278,7 +278,13 @@ LString LString::escapeQuots() const
                 break;
 
             default:
-                rval += c;
+                // The remaining control chars are not allowed raw in a JSON
+                // string. Compared as unsigned: char is signed here, and the
+                // bytes of a multi-byte UTF-8 character must pass through.
+                if (static_cast<unsigned char>(c) < 0x20)
+                    rval += LString::format("\\u%04x", static_cast<unsigned char>(c));
+                else
+                    rval += c;
                 break;
         }
     }

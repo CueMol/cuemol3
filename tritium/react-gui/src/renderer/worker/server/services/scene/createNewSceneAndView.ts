@@ -7,6 +7,7 @@ import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
 import { syncCurrentCam } from '@renderer/worker/server/services/camera/currentCam';
 import { DEFAULT_ICC_PROFILE } from './sceneBgColor';
 import { addLookSet } from './sceneLook';
+import { invalidNameReason } from '@renderer/worker/shared/nodeName';
 
 const log = console;
 
@@ -134,6 +135,10 @@ export function createNewSceneAndView(
     ctx: WorkerContext,
     args: CreateNewSceneAndViewArgs
 ): CreateNewSceneAndViewResult {
+    // Before the scene is made: refusing afterwards would leave a scene with
+    // no tab behind in the scene manager.
+    const badName = args.name ? invalidNameReason(args.name) : null;
+    if (badName) throw new Error(`createNewSceneAndView: ${badName}`);
     const scene = ctx.sceMgr.createScene();
     if (args.name) {
         scene.setName(args.name);

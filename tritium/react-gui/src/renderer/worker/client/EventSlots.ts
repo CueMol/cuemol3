@@ -40,7 +40,15 @@ export class EventSlots {
             console.log('unknown evtStr type', evtStr);
             return {};
         }
-        return evtStr.length > 0 ? JSON.parse(evtStr) : {};
+        if (evtStr.length === 0) return {};
+        try {
+            return JSON.parse(evtStr);
+        } catch (e) {
+            // An event still says that something changed: observers get an
+            // empty payload and refetch, where a throw would drop the notify.
+            console.warn('event payload is not JSON:', e, evtStr);
+            return {};
+        }
     }
 
     /**

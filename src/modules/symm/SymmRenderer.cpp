@@ -559,7 +559,7 @@ LString SymmRenderer::interpHit(const gfx::RawHitData &hdat)
   //if (ii>0)
   //rval += ",";
   rval += LString::format("\"symm_id\": %d, \n", sym_id);
-  rval += "\"symm_name\": \""+symm_name+"\", \n";
+  rval += "\"symm_name\": \""+symm_name.escapeQuots()+"\", \n";
 
   return rval;
 

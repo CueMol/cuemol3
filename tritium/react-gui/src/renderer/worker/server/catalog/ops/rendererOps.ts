@@ -30,7 +30,7 @@ import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { NO_OBJECT, NO_RENDERER } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
-import { boolean, color, coloringTarget, enumOf, objectId, optional, rendererId, rendererType, selection, string } from '../params'
+import { boolean, color, coloringTarget, enumOf, newName, objectId, optional, rendererId, rendererType, selection, string } from '../params'
 
 /** The colouring modes that are not style names. */
 const PAINT_TYPES = [
@@ -112,7 +112,7 @@ export const createRenderer = defineOp({
   params: {
     objId: objectId('Uid of the object to draw.'),
     rendererType: rendererType('Renderer type. A wrong one is answered with the list.'),
-    name: optional(string('Name for the renderer. Null picks an unused default.')),
+    name: optional(newName('Name for the renderer. Null picks an unused default.')),
     selection: optional(
       selection('Draw only this selection. Null draws the whole object. Check it with count_selection first.'),
     ),
@@ -173,7 +173,7 @@ export const createPresetRenderer = defineOp({
   params: {
     objId: objectId('Uid of the object to draw.'),
     preset: string('Preset name, from the presetTypes of list_renderer_types.'),
-    name: string('Name of the group; its renderers are named after it.'),
+    name: newName('Name of the group; its renderers are named after it.'),
     centerView: optional(boolean(CENTER_VIEW_DESC)),
   },
   mutates: true,
