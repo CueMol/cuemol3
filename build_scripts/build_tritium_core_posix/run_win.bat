@@ -48,7 +48,10 @@ SET CMAKEJS_WIN_OPT=
 if /I not "%CUEMOL_WIN_CC%"=="cl" SET CMAKEJS_WIN_OPT=--generator Ninja %WIN_CC_COMPILER_OPT:-D=--CD%
 
 pushd %TOP_DIR%\tritium\core
-call npx cmake-js build %CMAKEJS_WIN_OPT% --CDLIBCUEMOL2_ROOT=%INSTPATH% --CDBoost_ROOT=%BOOST_DIR% --config Release
+REM Run cmake-js through pnpm, not npx. The npx of Node 24.23 resolves the
+REM bin of the pnpm-linked cmake-js two folders too high
+REM (D:\a\cuemol3\node_modules\.pnpm\...) and fails with MODULE_NOT_FOUND.
+call pnpm exec cmake-js build %CMAKEJS_WIN_OPT% --CDLIBCUEMOL2_ROOT=%INSTPATH% --CDBoost_ROOT=%BOOST_DIR% --config Release
 if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
 
 echo on
