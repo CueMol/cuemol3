@@ -25,6 +25,7 @@ import type { Object as CueObject } from '@cuemol/core/src/wrappers/Object';
 import { collectProps } from './read';
 import { isSceneNameWrite } from './selContext';
 import { recordOp, recordPropWrite, recordRenameNode } from '@renderer/worker/server/actions/serviceOps';
+import { invalidNameReason } from '@renderer/worker/shared/nodeName';
 import type {
     ResetGenericPropsArgs,
     SetGenericPropArgs,
@@ -78,6 +79,13 @@ export function setGenericProp(
     const fail: SetGenericPropResult = { ok: false, entries: [] };
     const { scene, target } = resolvePropTarget(ctx, args);
     if (!scene || !target) return fail;
+
+    // Refused before any transaction opens (an empty committed one clears the
+    // redo stack), and on the value as given, before any trim.
+    if (args.op === 'set' && args.propName === 'name') {
+        const reason = invalidNameReason(String(args.value ?? ''));
+        if (reason) return { ...fail, error: reason };
+    }
 
     // Live preview during a drag: write without an undo txn (the 3D view still
     // redraws via the prop-change event, but nothing is recorded for undo).
@@ -321,6 +329,11 @@ export function setGenericProps(
     if (args.writes.some((w) => w.op === 'reset' && NON_RESETTABLE_KEYS.has(w.propName))) {
         console.warn('setGenericProps: refusing a reset of non-resettable name / sel');
         return fail;
+    }
+    for (const w of args.writes) {
+        if (w.op === 'reset' || w.propName !== 'name') continue;
+        const reason = invalidNameReason(String(w.value ?? ''));
+        if (reason) return { ...fail, error: reason };
     }
 
     const label =

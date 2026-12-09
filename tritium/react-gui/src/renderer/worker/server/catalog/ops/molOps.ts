@@ -28,7 +28,7 @@ import type { SuperposeStats } from '@renderer/worker/shared/superposeTypes'
 import { failedWith, NO_OBJECT } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
-import { boolean, enumOf, objectId, optional, real, rendererType, selection, string } from '../params'
+import { boolean, enumOf, newName, objectId, optional, real, rendererType, selection, string } from '../params'
 
 /** The renderer arguments of a load, without a map's centring. */
 const { mapCenterPolicy: _mapCenter, ...LOAD_RENDERER_PARAMS_NO_MAP } = LOAD_RENDERER_PARAMS
@@ -115,7 +115,7 @@ export const makeSurface = defineOp({
   params: {
     objId: objectId('Uid of the MolCoord object.', 'MolCoord'),
     selection: optional(selection('Only these atoms. Null uses the whole object.')),
-    name: optional(string('Name for the surface object. Null picks an unused one.')),
+    name: optional(newName('Name for the surface object. Null picks an unused one.')),
     probeRadius: optional(real(`Probe radius in angstroms. Null uses ${SURF_PROBE}.`)),
     density: optional(real(`Points per angstrom. Null uses ${SURF_DENSITY}; higher is finer and slower.`)),
     backend: optional(enumOf(['auto', 'meshms', 'ball'], 'Surface algorithm. Null or auto lets CueMol choose.')),
@@ -287,7 +287,7 @@ export const createSymmetryCopy = defineOp({
   params: {
     objId: objectId('Uid of the MolCoord object to copy.', 'MolCoord'),
     matrix: string('The 4x4 transform, 16 numbers row by row.'),
-    name: string('Name of the new object.'),
+    name: newName('Name of the new object.'),
     rendererType: optional(rendererType('Renderer to draw it with. Null uses simple.')),
     selection: optional(selection('Draw only this selection. Null draws everything.')),
     ...LOAD_RENDERER_PARAMS_NO_MAP,
@@ -451,7 +451,7 @@ export const saveSelection = defineOp({
     'Give a selection expression a name, usable in any later selection (and listed by ' +
     'get_scene_state). The name stands for the expression, re-evaluated each time it is used.',
   params: {
-    name: string('The name, e.g. site1.'),
+    name: newName('The name, e.g. site1.'),
     selection: selection('The expression it stands for.'),
     styleSet: optional(
       string(

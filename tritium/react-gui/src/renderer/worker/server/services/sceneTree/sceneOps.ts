@@ -21,6 +21,7 @@ import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { enumerateObjectRenderers, listGroupChildRenderers } from '@renderer/worker/server/services/helpers/groupChildren';
 import { collectGroupMemberUids } from '@renderer/worker/server/services/helpers/rendGroup';
+import { invalidNameReason } from '@renderer/worker/shared/nodeName';
 import { displayedMapFitBox, fitViewToMap } from '@renderer/worker/server/services/map/mapFit';
 
 export interface FocusOnNodeArgs {
@@ -68,6 +69,8 @@ export interface RenameNodeArgs {
 
 export interface RenameNodeResult {
     ok: boolean;
+    /** Why the name was refused, when it was the name. */
+    error?: string;
 }
 
 // --- helpers ---
@@ -424,6 +427,9 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
     ) {
         return { ok: false };
     }
+    // On the name as given: trim() would drop a trailing tab or line break.
+    const badName = invalidNameReason(args.newName);
+    if (badName) return { ok: false, error: badName };
     const trimmed = args.newName.trim();
     if (trimmed.length === 0) return { ok: false };
 

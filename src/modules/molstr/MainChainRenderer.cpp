@@ -250,8 +250,8 @@ LString MainChainRenderer::interpHit(const gfx::RawHitData &rhit)
     MolResiduePtr pRes = pAtom->getParentResidue();
     MolChainPtr pCh = pAtom->getParentChain();
     rval += LString::format("\"sel\": \"%s.%s.*\", ",
-                            pCh->getName().c_str(),
-                            pRes->getStrIndex().c_str());
+                            pCh->getName().escapeQuots().c_str(),
+                            pRes->getStrIndex().escapeQuots().c_str());
 
     //return super_t::interpHit(rhit);
   }
@@ -299,7 +299,7 @@ LString MainChainRenderer::interpHit(const gfx::RawHitData &rhit)
     if (selstrs.empty())
       rval += "\"sel\": \"none\", ";
     else
-      rval += "\"sel\": \""+ LString::join("|", selstrs.begin(), selstrs.end()) +"\", ";
+      rval += "\"sel\": \""+ LString::join("|", selstrs.begin(), selstrs.end()).escapeQuots() +"\", ";
 
     return rval;
 

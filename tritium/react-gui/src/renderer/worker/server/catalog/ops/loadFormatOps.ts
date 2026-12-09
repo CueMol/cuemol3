@@ -24,7 +24,7 @@ import type { OpContext, OpOutcome } from '../op'
 import type { LoadArgs } from '../fileLoad'
 import { LOAD_RENDERER_PARAMS, NULL_RENDERER_DOC, loadObjectFile, readerTarget } from '../fileLoad'
 import { callerPath } from '../outputFile'
-import { boolean, enumOf, integer, optional, path, real, rendererType, selection, string } from '../params'
+import { boolean, enumOf, integer, newName, optional, path, real, rendererType, selection, string } from '../params'
 
 const EXPOSE = { tool: 'formats', console: true } as const
 
@@ -33,7 +33,7 @@ const common = (readerName: string) => ({
   path: path('The file to open.', readerName),
   rendererType: optional(rendererType(`Renderer to create for it. ${NULL_RENDERER_DOC}`)),
   selection: optional(selection('Draw only this selection. Null draws everything.')),
-  name: optional(string('Name of the new object. Null uses the file name.')),
+  name: optional(newName('Name of the new object. Null uses the file name.')),
   ...LOAD_RENDERER_PARAMS,
 })
 

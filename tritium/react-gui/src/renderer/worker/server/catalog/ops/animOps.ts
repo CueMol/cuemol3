@@ -30,7 +30,7 @@ import { findBySpec, numbered } from '@renderer/worker/shared/numbered'
 import { MOVE_DEST_PARAMS, moveTarget, moveText } from '../moveDest'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { defineOp } from '../op'
-import { boolean, enumOf, optional, real, string } from '../params'
+import { boolean, enumOf, newName, optional, real, string } from '../params'
 
 /** The element types `add_anim` takes, by the word typed. */
 const ADD_TYPES: Readonly<Record<string, AnimAddType>> = {
@@ -130,7 +130,7 @@ export const animAdd = defineOp({
     'follows the element before it; set what it acts on with set_anim_prop.',
   params: {
     type: enumOf(ADD_TYPE_NAMES, 'What kind of element.'),
-    name: optional(string('Its name. Null picks one.')),
+    name: optional(newName('Its name. Null picks one.')),
     before: optional(string(`Insert before this element. Null appends. ${ELEMENT_DESC}`)),
   },
   mutates: true,

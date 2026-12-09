@@ -26,7 +26,7 @@ import { CURRENT_CAMERA_NAME } from '@renderer/worker/shared/cameraTypes'
 import { MOVE_DEST_PARAMS, moveTarget, moveText } from '../moveDest'
 import { VIEW_UNREADABLE } from '../errors'
 import { defineOp } from '../op'
-import { boolean, optional, path, real, string } from '../params'
+import { boolean, newName, optional, path, real, string } from '../params'
 import { callerPath, outputPath } from '../outputFile'
 import { resolveRef } from '../refs'
 import type { OpOutcome } from '../op'
@@ -53,7 +53,7 @@ export const saveCamera = defineOp({
     'Save the current view as a named camera, so it can be restored later with apply_camera. ' +
     'An existing camera of that name is overwritten.',
   params: {
-    name: string('Name of the camera.'),
+    name: newName('Name of the camera.'),
     withVisibility: optional(boolean('Also remember which objects and renderers are shown. Null is false.')),
   },
   mutates: true,
@@ -161,7 +161,7 @@ export const renameCameraOp = defineOp({
   description: 'Rename a camera.',
   params: {
     name: string('Name of the camera, from list_cameras.'),
-    newName: string('Its new name.'),
+    newName: newName('Its new name.'),
   },
   mutates: true,
   describe: (a) => `Rename camera ${a.name} to ${a.newName}`,

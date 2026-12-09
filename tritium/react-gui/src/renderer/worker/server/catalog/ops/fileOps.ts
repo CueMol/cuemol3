@@ -16,7 +16,7 @@ import { defineOp } from '../op'
 import { LOAD_RENDERER_PARAMS, NULL_RENDERER_DOC, applyRendererArgs, loadObjectFile, openTarget, readerTarget, SCENE_FILE_RE } from '../fileLoad'
 import type { OpContext, OpOutcome } from '../op'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { boolean, enumOf, optional, path, rendererType, selection, string } from '../params'
+import { boolean, enumOf, newName, optional, path, rendererType, selection, string } from '../params'
 import { STRUCTURE_OPTIONS, STRUCTURE_TOPOLOGY, withValues } from './loadFormatOps'
 import type { FileOpenOptions } from '@renderer/worker/shared/fileOpenTypes'
 
@@ -88,7 +88,7 @@ export const fetchPdb = defineOp({
       rendererType(`Renderer to create for it, for example cartoon. ${NULL_RENDERER_DOC}`),
     ),
     selection: optional(selection('Draw only this selection. Null draws everything.')),
-    name: optional(string('Name of the new object. Null uses the accession code.')),
+    name: optional(newName('Name of the new object. Null uses the accession code.')),
     ...FETCH_RENDERER_PARAMS,
     // The reader options of Get PDB's File Open dialog, as load_pdb / load_mmcif take them.
     ...STRUCTURE_OPTIONS,
@@ -130,7 +130,7 @@ export const fetchUrl = defineOp({
   params: {
     url: string('The URL (http or https).'),
     reader: string('Reader to read it with, for example pdb or mmcif.'),
-    name: string('Name of the new object.'),
+    name: newName('Name of the new object.'),
     rendererType: optional(rendererType(`Renderer to create for it. ${NULL_RENDERER_DOC}`)),
     selection: optional(selection('Draw only this selection. Null draws everything.')),
     gzip: optional(boolean('The download is gzip-compressed (a .gz file). Null or false reads it as it is.')),
@@ -167,7 +167,7 @@ export const fetchEntry = defineOp({
       rendererType(`Renderer to create for it, for example cartoon. ${NULL_RENDERER_DOC}`),
     ),
     selection: optional(selection('Draw only this selection. Null draws everything.')),
-    name: optional(string('Name of the new object. Null uses the accession code (AF-<UniProt>-F1 for alphafold, pubchem_<id> for pubchem).')),
+    name: optional(newName('Name of the new object. Null uses the accession code (AF-<UniProt>-F1 for alphafold, pubchem_<id> for pubchem).')),
     ...FETCH_RENDERER_PARAMS,
   },
   mutates: true,
@@ -197,7 +197,7 @@ export const loadFile = defineOp({
     path: path('Absolute path of the file to open.'),
     rendererType: optional(rendererType(`Renderer to create for it. ${NULL_RENDERER_DOC}`)),
     selection: optional(selection('Draw only this selection. Null draws everything.')),
-    name: optional(string('Name of the new object. Null uses the file name.')),
+    name: optional(newName('Name of the new object. Null uses the file name.')),
     reader: optional(string('Reader name to read it with, skipping the extension and content lookup (for a file that lookup gets wrong). Null picks it as File > Open does.')),
     ...LOAD_RENDERER_PARAMS,
   },

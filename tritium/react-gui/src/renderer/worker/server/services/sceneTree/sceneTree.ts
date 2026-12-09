@@ -44,12 +44,27 @@ export interface SetNodeUiCollapsedResult {
     ok: boolean;
 }
 
+/** Why `json` does not parse, or that it parses into something else. */
+function jsonError(json: string): string {
+    try {
+        JSON.parse(json);
+    } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+    }
+    return 'not a scene tree';
+}
+
 export function getSceneTree(ctx: WorkerContext, args: GetSceneTreeArgs): GetSceneTreeResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return { ok: false, tree: null };
     const json = scene.getSceneDataJSON();
     const tree = parseSceneTreeJSON(json);
-    if (!tree) return { ok: false, tree: null };
+    if (!tree) {
+        // Every pane that lists the scene goes empty on this, with the
+        // molecules still drawn; say so, or nothing tells why.
+        console.warn(`[worker] getSceneTree: scene ${args.sceneId} gave JSON that cannot be read:`, jsonError(json));
+        return { ok: false, tree: null };
+    }
     // Cameras and style sets are not part of the tree: the Camera pane
     // (`listCameras`) and the Style Sets pane (`listStyleSets`) show them.
     return { ok: true, tree };

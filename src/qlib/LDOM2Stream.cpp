@@ -34,6 +34,7 @@ namespace {
 LString escapeIntEntity(const LString &src)
 {
   LString rval;
+  int ndropped = 0;
 
   int i;
   for (i=0; i<src.length(); ++i) {
@@ -66,10 +67,19 @@ LString escapeIntEntity(const LString &src)
     else if (c=='\t') {
       rval += "&#9;";
     }
+    else if (static_cast<unsigned char>(c) < 0x20) {
+      // The other control chars cannot appear in XML 1.0, not even as a
+      // character reference: writing one makes a file that cannot be read
+      // back. Dropped, so the scene can still be saved.
+      ++ndropped;
+    }
     else {
       rval += c;
     }
   }
+
+  if (ndropped > 0)
+    LOG_DPRINTLN("LDom2Out> Warning: dropped %d control character(s) that XML cannot hold", ndropped);
 
   return rval;
 }

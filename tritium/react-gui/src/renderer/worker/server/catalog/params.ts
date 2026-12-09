@@ -37,6 +37,7 @@ export type ParamSemantic =
   | 'propName'
   | 'propPath'
   | 'propValue'
+  | 'newName'
 
 /** One atom named the way a PDB file names it. */
 export interface AtomSpec {
@@ -103,6 +104,15 @@ export function real(description: string): Param<number> {
 
 export function string(description: string): Param<string> {
   return param('string', description)
+}
+
+/**
+ * A name the op gives to something: a new scene, object, renderer, group,
+ * camera, style set, ..., or the new name of one. `invokeOp` refuses one that
+ * `invalidNameReason` does. Not for a name that only refers to what exists.
+ */
+export function newName(description: string): Param<string> {
+  return param('string', description, { semantic: 'newName' })
 }
 
 /** An enumerated string. Like a `.qif` enum, the values are string ids. */

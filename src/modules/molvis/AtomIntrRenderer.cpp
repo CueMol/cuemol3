@@ -1367,7 +1367,9 @@ LString AtomIntrRenderer::formatAidatJSON(const AtomIntrElem &aie) const
     break;
   }
 
-  return rval;
+  // The caller puts it between quotes: a selection or an atom name may
+  // hold a quote of its own.
+  return rval.escapeQuots();
 }
 
 LString AtomIntrRenderer::getDefsJSON() const

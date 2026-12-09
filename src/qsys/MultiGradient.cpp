@@ -219,20 +219,6 @@ void MultiGradient::readFrom2(qlib::LDom2Node *pNode)
 
 }
 
-namespace {
-  // minimal JSON string escape for color strings
-  LString escapeJSONString(const LString &src)
-  {
-    LString rval;
-    for (int i=0; i<src.length(); ++i) {
-      char c = src[i];
-      if (c=='"' || c=='\\')
-        rval += '\\';
-      rval += c;
-    }
-    return rval;
-  }
-}
 
 LString MultiGradient::getNodesJSON() const
 {
@@ -245,7 +231,7 @@ LString MultiGradient::getNodesJSON() const
     LString colstr = node.pColor->toString();
     rval += LString::format("{\"value\":%.15g,\"color\":\"%s\",\"r\":%d,\"g\":%d,\"b\":%d}",
                             node.value,
-                            escapeJSONString(colstr).c_str(),
+                            colstr.escapeQuots().c_str(),
                             node.pColor->r(),
                             node.pColor->g(),
                             node.pColor->b());

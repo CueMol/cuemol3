@@ -118,7 +118,7 @@ LString MolRenderer::interpHitAidImpl(MolAtomPtr pAtom)
 
   // Message (for status line)
   if (!pAtom.isnull()) {
-    rval += "\"message\": \""+ pAtom->formatMsg() + "\", ";
+    rval += "\"message\": \""+ pAtom->formatMsg().escapeQuots() + "\", ";
     rval += "\"occ\": "+ LString::format("%.2f", pAtom->getOcc()) + ", ";
     rval += "\"bfac\": "+ LString::format("%.2f", pAtom->getBfac()) + ", ";
 

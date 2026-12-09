@@ -28,7 +28,7 @@ import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { callerPath, outputPath } from '../outputFile'
-import { boolean, color, optional, path, string } from '../params'
+import { boolean, color, newName, optional, path, string } from '../params'
 
 const STYLE_SET = 'Name of the style set (the scene\'s own before a global one).'
 
@@ -40,7 +40,7 @@ function setNamed(ctx: WorkerContext, sceneId: number, name: string): { styleSet
 export const createStyleSetOp = defineOp({
   name: 'create_style_set',
   description: 'Create an empty style set in the scene (scene tree > Styles > New).',
-  params: { name: string('Name of the new set; not one the scene has.') },
+  params: { name: newName('Name of the new set; not one the scene has.') },
   mutates: true,
   describe: (a) => `Create style set ${a.name}`,
   expose: { tool: 'style_sets', console: true },
@@ -124,7 +124,7 @@ export const defineColor = defineOp({
   name: 'define_color',
   description: 'Give a colour a name in a style set (the Style Editor\'s Colors tab), usable wherever a colour is.',
   params: {
-    name: string('The colour\'s name.'),
+    name: newName('The colour\'s name.'),
     color: color('The colour: hex ("#FF0000"), a colour name, or hsb(h,s,b).'),
     styleSet: optional(string('The style set to keep it in (the scene\'s own before a global one; made in the scene when there is none). Null uses the set named "default".')),
   },

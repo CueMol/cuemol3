@@ -441,9 +441,9 @@ LString MorphMol::getFrameInfoJSON() const
       name = "(this)";
 
     rval += "{";
-    rval += "\"name\": \"" + name + "\",";
+    rval += "\"name\": \"" + name.escapeQuots() + "\",";
     rval += "\"src\": \"" + pFrm->m_src.escapeQuots() + "\",";
-    rval += "\"srctype\": \"" + pFrm->m_srctype + "\"";
+    rval += "\"srctype\": \"" + pFrm->m_srctype.escapeQuots() + "\"";
     rval += "}";
   }
   rval += "]";

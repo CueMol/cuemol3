@@ -95,6 +95,10 @@ architecture, it belongs here.
   AI agent の tool と console のコマンドを生成する core の op catalog。`.qif` 型に合わせた param DSL と
   意味型 (node 名・property path・selection)、`invokeOp` / `runInTxn`、agent の toolset と
   `enable_toolsets`、console の dialect の一覧と `DialectSyntax`、runtime と native / PyMOL / ChimeraX dialect、補完と結果整形。
+- [名前の文字と、scene の JSON / XML への書き出し](scene-json-names.md) (日本語) -- C++ が JSON に入れる名前や
+  選択式は `escapeQuots()` を通す (scene の名前の引用符で Scene pane と Sequence pane が空になった件)、XML に
+  書けない制御文字は書き出しで落とす、制御文字を含む名前は断る (`invalidNameReason`、op の `newName` の
+  引数と `invokeOp`)、JSON が読めなかったときの warning。
 - [Action log と qax (CueMol actions XML)](action-log.md) (日本語) -- undo 履歴の 1 項目ごとに、実際に
   実行した native の op を記録する仕組み (GUI・console・PyMOL・MCP・agent 共通)。txn helper への hook と
   C++ undo stack との reconcile、service ごとの op 対応表、`replay` op。記録を書き出して再生する XML 形式

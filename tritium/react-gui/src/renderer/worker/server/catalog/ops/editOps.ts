@@ -43,7 +43,7 @@ import { MOVE_DEST_PARAMS, moveTarget, moveText } from '../moveDest'
 import { NO_MOLCOORD, NO_OBJECT, NO_RENDERER } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
-import { atoms, boolean, coloringTarget, enumOf, integer, nodeId, objectId, optional, path, propPath, real, rendererId, selection, string } from '../params'
+import { atoms, boolean, coloringTarget, enumOf, integer, newName, nodeId, objectId, optional, path, propPath, real, rendererId, selection, string } from '../params'
 import type { AtomSpec } from '../params'
 import { outputPath } from '../outputFile'
 import { atomList } from '../cmlFormat'
@@ -199,7 +199,7 @@ export const setAtomLabelsOp = defineOp({
     objId: objectId('Uid of the MolCoord object.', 'MolCoord'),
     selection: selection('The atoms to label.'),
     format: optional(string('Label format, e.g. "{resn}{resi}"; "" uses the renderer\'s default. Null takes the labels off.')),
-    rendererName: optional(string('Name of the name label renderer; made when the object has none. Null is the unnamed one the navigate tool uses.')),
+    rendererName: optional(newName('Name of the name label renderer; made when the object has none. Null is the unnamed one the navigate tool uses.')),
   },
   mutates: true,
   describe: (a, n) => `${a.format === null ? 'Unlabel' : 'Label'} ${a.selection} in ${n('objId')}`,
@@ -295,7 +295,7 @@ export const createGroup = defineOp({
   description: 'Make an empty renderer group on an object, to gather its renderers (New Group in the scene tree).',
   params: {
     objId: objectId('Uid of the object.'),
-    name: optional(string('Name of the group. Null picks group1, group2, ...')),
+    name: optional(newName('Name of the group. Null picks group1, group2, ...')),
   },
   mutates: true,
   describe: (a, n) => `New group${a.name !== null ? ` ${a.name}` : ''} in ${n('objId')}`,
