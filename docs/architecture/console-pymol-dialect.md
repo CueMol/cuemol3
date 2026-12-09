@@ -148,6 +148,14 @@ object 名は PyMOL と同じく大文字小文字を区別せずに照合する
 `1k4c_*` のように `*` / `?` を含む語が object 名に一致すれば、object 名の glob として同じく `all` / `none` にする。
 object でない名前は named selection の参照のまま渡す。
 
+**PyMOL で書けない名前** (`helpers.ts` の `pymolName` / `namesIt`): CueMol の object 名は空白や引用符を
+含められるが、PyMOL の文法にはそれを書く方法が無い (`disable "my obj"` も `count_atoms 'lig "A"'` も読めない)。
+そこで、PyMOL が読み込み時に付ける名前でも指せるようにしている。`pymolName` は PyMOL の
+`ObjectMakeValidName` (layer1/PyMOLObject.cpp) の移植で、英数字と `+ - . ^ _` 以外の文字の並びを 1 つの `_` に
+し、両端のものは落とす (`lig "A"` は `lig_A`、`my obj` は `my_obj`)。`resolveObjects`、`resolveRenderers`、
+選択式の中の object 名、`set_name` の古い名前がこの綴りを受け付け (glob も)、`get_names` と Tab の補完は
+この綴りを返す。CueMol 側の名前は変えない。2 つの object が同じ綴りになる場合は両方に一致する。
+
 **object を名指しする名前** (`scopedSelections.ts`): `select na_ions, LeuT1 and resi 751+752` の名前は、
 CueMol の named selection (どの分子でも同じ 1 つの式) では表せない。そこで console が worker の中に
 「scene -> 名前 -> 分子 uid -> CueMol の式」として持ち、以後の式でその名前は、持っている分子では

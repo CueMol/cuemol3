@@ -53,10 +53,10 @@ function toLine(cmd: SplitCommand, pythonRefusal: string): DialectLine {
 
 /** The comma grammar, with the dialect's choices. */
 export function commaSyntax(opts: CommaSyntaxOptions): DialectSyntax {
-  const grammar: CommaGrammar = { rule: opts.rule, fileFallback: opts.fileFallback }
+  const grammar: CommaGrammar = { rule: opts.rule, fileFallback: opts.fileFallback, quoteEscapes: opts.quoteEscapes }
   return {
     split(text: string): DialectLine[] {
-      return splitCommands(text).map((c) => toLine(c, opts.pythonRefusal))
+      return splitCommands(text, opts.quoteEscapes).map((c) => toLine(c, opts.pythonRefusal))
     },
 
     resolve(text: string, commands: readonly ConsoleCommand[]) {
@@ -78,7 +78,7 @@ export function commaSyntax(opts: CommaSyntaxOptions): DialectSyntax {
 
     bind(spec: ConsoleCommand, text: string): BindResult {
       try {
-        const result = bindArgs(spec.name, spec.params, parseArgs(text, spec.mode), spec.mode, opts.rule)
+        const result = bindArgs(spec.name, spec.params, parseArgs(text, spec.mode, opts.quoteEscapes), spec.mode, opts.rule)
         return result.kind === 'usage' ? result : { kind: 'args', args: result.args }
       } catch (e) {
         if (e instanceof ParseError || e instanceof BindError) return { kind: 'error', error: e.message }

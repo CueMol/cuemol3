@@ -35,10 +35,38 @@ export const ALL = 'all'
 export { globToRegExp }
 
 /**
+ * A name as PyMOL spells it: a port of `ObjectMakeValidName`
+ * (layer1/PyMOLObject.cpp). Letters, digits and `+ - . ^ _` stay; any other
+ * character becomes `_`, with a run of them written once and none at either
+ * end (`lig "A"` is `lig_A`).
+ *
+ * PyMOL has no name with a space or a quote in it, and so no way to write
+ * one: an object CueMol names that way is named here the way PyMOL would
+ * have named it on loading.
+ */
+export function pymolName(name: string): string {
+  const spelled = name.split(/[^A-Za-z0-9+\-.^_]+/).filter((part) => part !== '').join('_')
+  // A name of nothing PyMOL can write keeps its own spelling: better
+  // listed and unreachable by name than listed as nothing.
+  return spelled === '' ? name : spelled
+}
+
+/**
+ * Whether `typed` names something called `name`: by the name itself or by
+ * PyMOL's spelling of it, regardless of case as PyMOL compares names
+ * (`2ACY` for `2acy`).
+ */
+export function namesIt(name: string, typed: string): boolean {
+  const t = typed.toLowerCase()
+  return name.toLowerCase() === t || pymolName(name).toLowerCase() === t
+}
+
+/**
  * The objects in the scene whose names match `pattern`.
  *
  * `all` (and `*`) mean every object, as in PyMOL. An exact name is matched
- * exactly, so an object whose name contains a `*` is still reachable.
+ * exactly, so an object whose name contains a `*` is still reachable. A name
+ * PyMOL could not write is also matched by PyMOL's spelling (`pymolName`).
  */
 export function resolveObjects(
   ctx: WorkerContext,
@@ -50,11 +78,10 @@ export function resolveObjects(
   if (want === ALL || want === '*' || want === '') return objects
   const exact = objects.filter((o) => o.name === want)
   if (exact.length > 0) return exact
-  // PyMOL matches object names regardless of case (`2ACY` for `2acy`).
-  const caseless = objects.filter((o) => o.name.toLowerCase() === want.toLowerCase())
+  const caseless = objects.filter((o) => namesIt(o.name, want))
   if (caseless.length > 0) return caseless
   const re = globToRegExp(want)
-  return objects.filter((o) => re.test(o.name))
+  return objects.filter((o) => re.test(o.name) || re.test(pymolName(o.name)))
 }
 
 /** The one object `pattern` names, or a reason it did not name exactly one. */
@@ -124,6 +151,8 @@ export function resolveRenderers(
   const all = sceneRenderers(ctx, sceneId)
   const exact = all.filter((r) => r.rendName === want)
   if (exact.length > 0) return exact
+  const spelled = all.filter((r) => pymolName(r.rendName) === want)
+  if (spelled.length > 0) return spelled
   const re = globToRegExp(want)
   return all.filter((r) => re.test(r.rendName))
 }
@@ -220,10 +249,10 @@ export function resolveMolSelection(
  */
 function completeName(ctx: WorkerContext, sceneId: number, name: string, mols: readonly SceneObjectEntry[]): string {
   const lower = name.toLowerCase()
-  if (mols.some((m) => m.name.toLowerCase() === lower) || scopedSelection(sceneId, name)) return name
+  if (mols.some((m) => namesIt(m.name, name)) || scopedSelection(sceneId, name)) return name
   if (ctx.styleMgr.getStrData('sel', name, sceneId)) return name
   const defs = getSelDefs(ctx, { sceneId })
-  const all = [...mols.map((m) => m.name), ...scopedSelectionNames(sceneId), ...defs.scene]
+  const all = [...mols.map((m) => pymolName(m.name)), ...scopedSelectionNames(sceneId), ...defs.scene]
   const found = [...new Set(all.filter((c) => c.toLowerCase().startsWith(lower)))]
   return found.length === 1 ? found[0] : name
 }
@@ -262,19 +291,19 @@ export function moleculeSelections(
   if (mols.length === 0) return { ok: false, error: 'Error: no molecule in the scene' }
   if (isAllSelection(raw)) return { ok: true, items: mols.map((obj) => ({ obj, selStr: '*' })), named: false }
 
-  // Object names compare regardless of case, as PyMOL's do (`2ACY` for `2acy`).
-  const molNames = new Set(mols.map((m) => m.name.toLowerCase()))
+  // By name or PyMOL's spelling of it, regardless of case (`namesIt`).
+  const isMol = (n: string): boolean => mols.some((m) => namesIt(m.name, n))
   const used = selectionNames(raw)
-  const mentioned = new Set(used.map((n) => n.toLowerCase()).filter((n) => molNames.has(n)))
+  const mentioned = new Set(used.map((n) => n.toLowerCase()).filter(isMol))
   const scoped = new Map(used.flatMap((n) => {
-    const s = molNames.has(n.toLowerCase()) ? undefined : scopedSelection(sceneId, n)
+    const s = isMol(n) ? undefined : scopedSelection(sceneId, n)
     return s ? [[n, s] as const] : []
   }))
   const named = mentioned.size > 0 || scoped.size > 0
   // Only the molecules the expression can match in (`selectionScope`).
   const scope = named
     ? selectionScope<number>(raw, (n) => {
-        const objs = mols.filter((m) => m.name.toLowerCase() === n.toLowerCase())
+        const objs = mols.filter((m) => namesIt(m.name, n))
         if (objs.length > 0) return new Set(objs.map((m) => m.uid))
         const s = scoped.get(n)
         return s ? new Set(s.keys()) : null
@@ -284,12 +313,13 @@ export function moleculeSelections(
   // How a name reads inside one molecule.
   const resolverFor = (obj: SceneObjectEntry) => (typed: string): string | undefined => {
     // An object-name pattern (`1k4c_*`), as PyMOL takes one in a selection.
-    if (/[*?]/.test(typed) && !molNames.has(typed.toLowerCase())) {
+    if (/[*?]/.test(typed) && !isMol(typed)) {
       const re = globToRegExp(typed)
-      if (mols.some((m) => re.test(m.name))) return re.test(obj.name) ? 'all' : 'none'
+      const hit = (m: SceneObjectEntry): boolean => re.test(m.name) || re.test(pymolName(m.name))
+      if (mols.some(hit)) return hit(obj) ? 'all' : 'none'
     }
     const n = completeName(ctx, sceneId, typed, mols)
-    if (molNames.has(n.toLowerCase())) return n.toLowerCase() === obj.name.toLowerCase() ? 'all' : 'none'
+    if (isMol(n)) return namesIt(obj.name, n) ? 'all' : 'none'
     const s = scoped.get(n) ?? scopedSelection(sceneId, n)
     if (s) return s.has(obj.uid) ? `(${s.get(obj.uid)})` : 'none'
     return n === typed ? undefined : n

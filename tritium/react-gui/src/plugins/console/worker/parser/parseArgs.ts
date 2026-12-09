@@ -36,6 +36,10 @@ const NESTER_CHAR_RE = /[()[\]]/g
 const ARG_EASY_NESTER_RE = /^(?:\([^,]*\)|\[[^,]*\])/
 const ARG_HARD_NESTER_RE = /^(?:\(.*\)|\[.*\])/
 const ARG_VALUE_RE = /^(?:'''[^']*'''|'[^']*'|"[^"]*"|[^,;]+)/
+// The native dialect's: inside quotes a backslash escapes a quote or a
+// backslash (`CommaGrammar.quoteEscapes`), so a quoted value may hold its
+// own quote. PyMOL's grammar has no escapes.
+const ARG_VALUE_ESC_RE = /^(?:'''[^']*'''|'(?:\\["'\\]|[^'])*'|"(?:\\["'\\]|[^"])*"|[^,;]+)/
 
 /**
  * The single bracketed group starting at the front of `st`, or null when the
@@ -87,13 +91,17 @@ export interface ScannedLine {
  * Whether the end of `text` is inside a bracket or a quote: brackets outside
  * quotes that are not closed, or a quote that is not. A comma written there
  * would not end the argument.
+ *
+ * @param escapes - the dialect reads a backslash escape inside quotes.
  */
-export function opensGroup(text: string): boolean {
+export function opensGroup(text: string, escapes = false): boolean {
   let depth = 0
   let quote: string | null = null
-  for (const ch of text) {
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
     if (quote !== null) {
-      if (ch === quote) quote = null
+      if (escapes && ch === '\\' && /["'\\]/.test(text[i + 1] ?? '')) i += 1
+      else if (ch === quote) quote = null
       continue
     }
     if (ch === '"' || ch === "'") quote = ch
@@ -131,8 +139,11 @@ function withOpenBracket(line: ScannedLine, open: (start: number) => PartialArg)
  * among `args`, and an argument that does not parse yet (an open bracket) is
  * `current` rather than an error. Completion and execution therefore split a
  * line the same way, brackets and quotes included.
+ *
+ * @param escapes - the dialect reads a backslash escape inside quotes.
  */
-export function scanArgs(line: string, mode: ArgMode = 'strict', partial = false): ScannedLine {
+export function scanArgs(line: string, mode: ArgMode = 'strict', partial = false, escapes = false): ScannedLine {
+  const valueRe = escapes ? ARG_VALUE_ESC_RE : ARG_VALUE_RE
   const args: ScannedArg[] = []
   const head = /^\s*\S+(\s+|$)/.exec(line)
   // The keyword alone (`load`): no arguments yet, and none being typed.
@@ -225,7 +236,7 @@ export function scanArgs(line: string, mode: ArgMode = 'strict', partial = false
       }
 
       if (!consumed) {
-        const valueMatch = ARG_VALUE_RE.exec(st.slice(cc))
+        const valueMatch = valueRe.exec(st.slice(cc))
         if (!valueMatch) {
           if (st.slice(cc, cc + 1) !== ',') syntaxError(st, cc, 2)
           args.push({ name, value: null, start, valueStart })
@@ -234,7 +245,7 @@ export function scanArgs(line: string, mode: ArgMode = 'strict', partial = false
           cc += valueMatch[0].length
           // Unquoted text following a quoted run belongs to the same argument.
           for (;;) {
-            const more = ARG_VALUE_RE.exec(st.slice(cc))
+            const more = valueRe.exec(st.slice(cc))
             if (!more) break
             value += more[0]
             cc += more[0].length
@@ -269,6 +280,6 @@ export function scanArgs(line: string, mode: ArgMode = 'strict', partial = false
  * @param mode - `literal1` takes everything after the first argument as one
  *   string, for the commands whose tail is an expression.
  */
-export function parseArgs(line: string, mode: ArgMode = 'strict'): ParsedArg[] {
-  return scanArgs(line.trim(), mode).args.map(({ name, value }) => ({ name, value }))
+export function parseArgs(line: string, mode: ArgMode = 'strict', escapes = false): ParsedArg[] {
+  return scanArgs(line.trim(), mode, false, escapes).args.map(({ name, value }) => ({ name, value }))
 }

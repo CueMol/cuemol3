@@ -21,6 +21,7 @@ import { numberListSize } from '@renderer/worker/server/catalog/params'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { readPathList, resolvePath, splitPathWords } from '../../runtime/paths'
 import type { PathWord } from '../../runtime/paths'
+import { unquoteArg } from '@renderer/worker/server/catalog/cmlFormat'
 import { SCENE_FILE_RE } from '@renderer/worker/server/catalog/fileLoad'
 import type { ArgCompletion, CmdContext, CmdOutcome, ConsoleCommand, ParamSpec } from '../../runtime/types'
 import { formatData } from './formatData'
@@ -62,12 +63,8 @@ function typeParamsOf(params: ParamMap): Set<string> {
   return out
 }
 
-/** Drop one layer of matching quotes, which the argument parser keeps. */
-function unquote(raw: string): string {
-  const t = raw.trim()
-  if (t.length >= 2 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0]) return t.slice(1, -1)
-  return t
-}
+/** Drop the quotes around an argument, which the argument parser keeps. */
+const unquote = unquoteArg
 
 /** The numbers of a list written `x y z` or `[x, y, z]`, as words. */
 function numberWords(text: string): string[] {

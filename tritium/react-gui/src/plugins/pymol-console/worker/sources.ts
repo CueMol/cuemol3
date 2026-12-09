@@ -16,7 +16,7 @@ import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneRe
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
 import { listSceneObjects } from '@renderer/worker/server/services/scene/listSceneObjects'
-import { sceneRenderers } from './commands/helpers'
+import { pymolName, sceneRenderers } from './commands/helpers'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { selectionKeywords } from './sel/translate'
 import { loadFormatNames } from './commands/fileCommands'
@@ -48,8 +48,8 @@ export type CompletionSourceId =
 /** Object names in the scene. */
 function objectNames(ctx: WorkerContext, sceneId: number): string[] {
   return listSceneObjects(ctx, { sceneId })
-    .objects.map((o) => o.name)
-    .filter((n) => n !== '')
+    .objects.filter((o) => o.name !== '')
+    .map((o) => pymolName(o.name))
 }
 
 /** Object names plus the scene's named selections -- PyMOL's `get_names('public')`. */
