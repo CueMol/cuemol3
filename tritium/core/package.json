@@ -13,7 +13,7 @@
   "scripts": {
     "install": "cmake-js build",
     "clean": "rm -rf build",
-    "test": "cross-env NODE_OPTIONS=\"--experimental-vm-modules --no-warnings --expose-gc\" npx jest --runInBand"
+    "test": "cross-env NODE_OPTIONS=\"--experimental-vm-modules --no-warnings --expose-gc\" jest --runInBand"
   },
   "license": "ISC",
   "dependencies": {
