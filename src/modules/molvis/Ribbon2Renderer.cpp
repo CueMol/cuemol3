@@ -355,6 +355,9 @@ bool SecSplDat::generateCoil()
   // m_bnorm_ave = Vector4D();
 
   int nsize = m_posvec.size();
+  // A single point makes no curve (a one-residue segment): skipped quietly
+  if (nsize<2)
+    return false;
   m_spl.setSize(nsize);
   m_spl.setUseWeight(true);
   if (m_bFixStart)
@@ -1426,7 +1429,7 @@ void Ribbon2Renderer::buildCoilData()
           pCoil->setEnd();
         }
         pCoil->m_bEndExtend = true;
-        if (!pCoil->generateCoil()) {
+        if (!pCoil->generateCoil() && pCoil->m_posvec.size()>=2) {
           LOG_DPRINTLN("ERROR!!! GenerateCoil failed");
         }
           
@@ -1445,7 +1448,7 @@ void Ribbon2Renderer::buildCoilData()
     if (pCoil->m_posvec.size()>0)
       pCoil->m_posvec.back().w() = m_dAnchorWgt;
     pCoil->setEnd();
-    if (!pCoil->generateCoil()) {
+    if (!pCoil->generateCoil() && pCoil->m_posvec.size()>=2) {
       LOG_DPRINTLN("ERROR!!! GenerateCoil failed");
     }
     m_coils.push_back(pCoil);

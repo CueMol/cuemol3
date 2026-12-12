@@ -8,6 +8,7 @@
 
 #include "MainChainRenderer.hpp"
 
+#include "CaLinkCrit.hpp"
 #include "MolCoord.hpp"
 #include "MolChain.hpp"
 #include "MolResidue.hpp"
@@ -23,9 +24,8 @@
 using namespace molstr;
 
 MainChainRenderer::MainChainRenderer()
-  : MolRenderer()
+  : MolRenderer(), m_nLinkMode(LINK_CN)
 {
-  // m_dBondBrkDist = ;
 }
 
 MainChainRenderer::~MainChainRenderer()
@@ -42,22 +42,53 @@ bool MainChainRenderer::isNewSegment(MolResiduePtr pcur, MolResiduePtr pprev)
   if (pprev.isnull())
     return true;
 
+  // not linked --> new segment
+  return !isLinked(pprev, pcur);
+}
+
+bool MainChainRenderer::isLinked(MolResiduePtr pprev, MolResiduePtr pcur) const
+{
+  if (pprev.isnull() || pcur.isnull())
+    return false;
+
   // check chains (both residues are of the client mol, so the chain name
   // tells the chain without looking it up)
   if (!pcur->getChainName().equals(pprev->getChainName()))
-    return true;
+    return false;
 
-  //
-  // Segment break only occurs on the inter-resid distance,
-  //   irrespective of the residue indeces
-  //
+  MolAtomPtr pPivPrev = getPivotAtom(pprev);
+  MolAtomPtr pPivCur = getPivotAtom(pcur);
+  if (pPivPrev.isnull() || pPivCur.isnull())
+    return false;
 
-  if (!pprev->isLinkedTo(pcur)) {
-    // pprev and pnext is not linked --> new segment!!
-    return true;
+  // The CA link mode applies to the protein main chain only
+  if (m_nLinkMode==LINK_CA &&
+      pPivPrev->getName().equals("CA") && pPivCur->getName().equals("CA")) {
+    auto iter = m_caLinkCache.find(pcur.get());
+    if (iter!=m_caLinkCache.end() && iter->second.first==pprev.get())
+      return iter->second.second;
+
+    const bool res = isCaLinked(pprev, pcur);
+    m_caLinkCache[pcur.get()] = std::make_pair(pprev.get(), res);
+    return res;
   }
 
-  return false;
+  // The link made by the topology (inter-residue distance of the link atoms),
+  //   irrespective of the residue indices
+  return pprev->isLinkedTo(pcur);
+}
+
+void MainChainRenderer::setLinkMode(int n)
+{
+  m_nLinkMode = n;
+  m_caLinkCache.clear();
+  invalidateDisplayCache();
+}
+
+void MainChainRenderer::clearResidCache()
+{
+  m_pivCache.clear();
+  m_caLinkCache.clear();
 }
 
 void MainChainRenderer::render(DisplayContext *pdl)
@@ -396,7 +427,7 @@ void MainChainRenderer::propChanged(qlib::LPropEvent &ev)
 void MainChainRenderer::setPivAtomName(const LString &aname)
 {
   m_sPivAtomName = aname;
-  m_pivCache.clear();
+  clearResidCache();
   invalidateDisplayCache();
 }
 
@@ -406,19 +437,19 @@ void MainChainRenderer::objectChanged(qsys::ObjectEvent &ev)
   // moving the atoms does not change which atom is the pivot.
   if (ev.getType()==qsys::ObjectEvent::OBE_CHANGED &&
       !ev.getDescr().equals("atomsMoved"))
-    m_pivCache.clear();
+    clearResidCache();
   super_t::objectChanged(ev);
 }
 
 void MainChainRenderer::attachObj(qlib::uid_t obj_uid)
 {
-  m_pivCache.clear();
+  clearResidCache();
   super_t::attachObj(obj_uid);
 }
 
 qlib::uid_t MainChainRenderer::detachObj()
 {
-  m_pivCache.clear();
+  clearResidCache();
   return super_t::detachObj();
 }
 

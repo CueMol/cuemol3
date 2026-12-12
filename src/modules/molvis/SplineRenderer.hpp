@@ -215,6 +215,7 @@ namespace molvis {
 
     /// Pivot atom name (change should be notified to SplieCoeffSet)
     void setPivAtomName(const LString &aname) override;
+    void setLinkMode(int n) override;
 
   };
 
