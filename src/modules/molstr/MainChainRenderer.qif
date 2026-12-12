@@ -23,6 +23,16 @@ runtime_class MainChainRenderer extends MolRenderer
   property string pivotatom => redirect(getPivAtomName, setPivAtomName);
   default pivotatom = "";
 
+  /// Rule that tells whether two successive residues are linked:
+  /// cn (the inter-residue link made by the topology, i.e. the C-N distance) or
+  /// ca (the backbone bonds through the CA atoms; CA-only models by residue number)
+  enumdef linkmode {
+    cn = molstr::MainChainRenderer::LINK_CN;
+    ca = molstr::MainChainRenderer::LINK_CA;
+  }
+  property enum linkmode => redirect(getLinkMode, setLinkMode);
+  default linkmode = "cn";
+
 };
 
 #endif

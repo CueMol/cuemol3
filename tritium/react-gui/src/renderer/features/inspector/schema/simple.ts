@@ -2,17 +2,19 @@
  * @file features/inspector/schema/simple.ts
  * @description The `simple` and `trace` renderer pages.
  *
- * Both are a single line-width row -- UXP's `simple-propdlg.xul` "Simple" tab
+ * Both have a single line-width row -- UXP's `simple-propdlg.xul` "Simple" tab
  * had one numslider above the shared renderer-common page, and the trace
  * renderer reuses it. The numslider's bounds are UXP's: 0 to 10 by 0.2, in px.
+ * The trace renderer adds the link mode row of the main-chain renderers.
  *
  * Realtime: the width previews on the renderer while dragging and commits a
  * single undo step on release.
  */
 
 import type { SchemaSectionDef } from './types'
+import { linkModeRow } from '@renderer/features/inspector/schema/shared/linkMode'
 
-/** Shared by both types; they differ only in the accordion's title. */
+/** Shared by both types. */
 const lineWidthRow = {
   kind: 'num',
   key: 'width',
@@ -29,5 +31,5 @@ export const SIMPLE_SECTIONS: SchemaSectionDef[] = [
 ]
 
 export const TRACE_SECTIONS: SchemaSectionDef[] = [
-  { key: 'trace', title: 'Trace', defaultExpanded: true, rows: [lineWidthRow] },
+  { key: 'trace', title: 'Trace', defaultExpanded: true, rows: [lineWidthRow, linkModeRow] },
 ]

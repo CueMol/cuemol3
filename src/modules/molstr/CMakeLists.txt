@@ -10,6 +10,7 @@ SET(MOLSTR_SRCS
 molstr.cpp
 TraceRenderer.cpp
 MainChainRenderer.cpp
+CaLinkCrit.cpp
 ColoringScheme.cpp
 CPKColoring.cpp
 BfacColoring.cpp

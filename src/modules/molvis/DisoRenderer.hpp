@@ -130,6 +130,9 @@ namespace molvis {
 
     void rendDiso(DisplayContext *pdl, MolResiduePtr pRes, MolResiduePtr pPrevRes);
 
+    /// Draw the dots from pPrevRes to pRes (both drawn by the target renderer)
+    void rendDots(DisplayContext *pdl, MolResiduePtr pRes, MolResiduePtr pPrevRes);
+
     MainChainRenderer *getTgtRend();
 
     void renderBezierDots(DisplayContext *pdl,

@@ -64,6 +64,13 @@ void SplineRenderer::setPivAtomName(const LString &aname)
   super_t::setPivAtomName(aname);
 }
 
+void SplineRenderer::setLinkMode(int n)
+{
+  // the segments are split by the link mode
+  m_scs.cleanup();
+  super_t::setLinkMode(n);
+}
+
 void SplineRenderer::preRender(DisplayContext *pdc)
 {
   pdc->setLighting(false);

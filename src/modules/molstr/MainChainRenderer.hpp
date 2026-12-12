@@ -30,8 +30,15 @@ namespace molstr {
     /// dropped on a topology change or a pivot name change; atom moves keep it.
     mutable std::unordered_map<const MolResidue *, MolAtomPtr> m_pivCache;
 
-    // //MCINFO: double m_dBondBrkDist => autobreak
-    // double m_dBondBrkDist;
+    /// Link mode (LINK_CN or LINK_CA)
+    int m_nLinkMode;
+
+    /// Result of the CA link test of each residue against the residue before it
+    /// (key: the latter residue). Dropped together with m_pivCache, and on a
+    /// link mode change; atom moves keep it.
+    mutable std::unordered_map<const MolResidue *, std::pair<const MolResidue *, bool>> m_caLinkCache;
+
+    void clearResidCache();
 
   public:
     typedef MolRenderer super_t;
@@ -90,6 +97,16 @@ namespace molstr {
     //////////////////////////////////////////////////////
 
     virtual bool isNewSegment(MolResiduePtr pcur, MolResiduePtr pprev);
+
+    /// Tells whether pprev and pcur are linked, in the current link mode.
+    /// False if either is null or has no pivot atom, or the chains differ.
+    bool isLinked(MolResiduePtr pprev, MolResiduePtr pcur) const;
+
+    static constexpr int LINK_CN = 0;
+    static constexpr int LINK_CA = 1;
+
+    int getLinkMode() const { return m_nLinkMode; }
+    virtual void setLinkMode(int n);
 
     MolAtomPtr getPivotAtom(MolResiduePtr pRes) const;
 

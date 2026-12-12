@@ -13,6 +13,7 @@
  */
 
 import type { SchemaSectionDef } from './types'
+import { linkModeRow } from '@renderer/features/inspector/schema/shared/linkMode'
 
 export const SPLINE_SECTIONS: SchemaSectionDef[] = [
   {
@@ -27,6 +28,7 @@ export const SPLINE_SECTIONS: SchemaSectionDef[] = [
       { kind: 'bool', key: 'segend_fade', label: 'Segment-end fade out' },
       // Empty means "whatever this polymer's default is", resolved by C++.
       { kind: 'text', key: 'pivotatom', label: 'Pivot atom name', placeholder: '(default)' },
+      linkModeRow,
     ],
   },
 ]

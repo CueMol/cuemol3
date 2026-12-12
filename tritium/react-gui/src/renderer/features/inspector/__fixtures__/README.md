@@ -13,6 +13,9 @@ so a map renderer's level / min / max came back as `inf` / `nan`, which is not
 JSON. They were replaced with plausible finite numbers. Every other value is
 verbatim.
 
+The `linkmode` rows of the main-chain renderers were added by hand, in the
+shape C++ reports them, when the property was introduced.
+
 ## Re-capturing
 
 Only needed when C++ gains or renames a renderer property. Run a throwaway

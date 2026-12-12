@@ -62,14 +62,18 @@ function accordionTitles(container: HTMLElement): string[] {
 }
 
 describe('TraceRenderer section registry', () => {
-  it('resolves type_name "trace" to a single expanded "Trace" section, sharing the Simple row', () => {
+  it('resolves type_name "trace" to a single expanded "Trace" section, sharing the Simple width row', () => {
     const sections = getRendererPropSections('trace')
     expect(sections).toHaveLength(1)
     expect(sections[0].title).toBe('Trace')
     expect(sections[0].defaultExpanded).toBe(true)
     expect(RENDERER_SECTION_REGISTRY.trace).toBe(sections)
-    // The two types differ only in the accordion's title: the row is shared.
-    expect(TRACE_SECTIONS[0].rows).toEqual(SIMPLE_SECTIONS[0].rows)
+    // The line-width row is shared; trace adds the main-chain link mode.
+    expect(TRACE_SECTIONS[0].rows[0]).toEqual(SIMPLE_SECTIONS[0].rows[0])
+    expect(TRACE_SECTIONS[0].rows.map((r) => ('key' in r ? r.key : undefined))).toEqual([
+      'width',
+      'linkmode',
+    ])
   })
 })
 

@@ -32,6 +32,7 @@ import {
 } from './labels'
 import { clipCapRows } from '@renderer/features/inspector/schema/shared/clipCap'
 import type { PropRowDef, SchemaSectionDef } from './types'
+import { linkModeRow } from '@renderer/features/inspector/schema/shared/linkMode'
 
 /** Cap type option order matching the UXP single menulist. */
 const CAP_TYPE_OPTIONS = ['flat', 'sphere', 'none']
@@ -109,6 +110,7 @@ export const RIBBON_SECTIONS: SchemaSectionDef[] = [
       { kind: 'numEnum', keys: ['axialdetail'], label: 'Axial detail', min: 2 },
       { kind: 'bool', key: 'smoothcolor', label: 'Smooth color' },
       { kind: 'text', key: 'pivotatom', label: 'Pivot atom name', placeholder: '(default)' },
+      linkModeRow,
       {
         kind: 'multiEnum',
         keys: ['start_captype', 'end_captype'],
