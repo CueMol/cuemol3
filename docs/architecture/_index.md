@@ -71,6 +71,10 @@ architecture, it belongs here.
 - [Ball & stick trace renderer (`tracestick`)](tracestick-renderer.md) (日本語) --
   主鎖 pivot atom (CA / P) を sphere + cylinder で結ぶ `trace` の ball & stick 版。
   segment 判定は MainChainRenderer 共通、coordinate texture 経路と display-list 経路、style 一覧。
+- [主鎖 renderer の接続判定 (link mode)](mainchain-link-mode.md) (日本語) -- `MainChainRenderer` の
+  property `linkmode`: topology の link で切る `cn` (既定) と、CA を通る主鎖の結合を距離で見る `ca`
+  (CA だけのモデルは残基番号の連続)。`isLinked` の契約、cache、短い segment、`DisoRenderer` の点線、
+  PyMOL と揃えていないところ
 - [tube / ribbon / cartoon / nucl の GPU mesh](tube-gpu-mesh.md) (日本語) -- `TubeMeshBuilder` (Direct / Build /
   Update) と `TubeGpuSupport`。display list を経由せず `TrigGpuPrim` を直接構築し、`atomsMoved` と
   coloring の変更は VBO の in-place 書き換えで反映する。トポロジが座標に依存しない前提と invalidation の表。
