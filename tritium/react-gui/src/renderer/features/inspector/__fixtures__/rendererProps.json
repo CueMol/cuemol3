@@ -357,6 +357,21 @@
    "depth": 0
   },
   {
+   "key": "linkmode",
+   "type": "enum",
+   "value": "cn",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "cn",
+   "enumdef": [
+    "ca",
+    "cn"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "locked",
    "type": "boolean",
    "value": false,
@@ -627,6 +642,21 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 1.2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "linkmode",
+   "type": "enum",
+   "value": "cn",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "cn",
+   "enumdef": [
+    "ca",
+    "cn"
+   ],
    "isContainer": false,
    "depth": 0
   },
@@ -2611,6 +2641,21 @@
    "depth": 0
   },
   {
+   "key": "linkmode",
+   "type": "enum",
+   "value": "cn",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "cn",
+   "enumdef": [
+    "ca",
+    "cn"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "locked",
    "type": "boolean",
    "value": false,
@@ -3249,6 +3294,21 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 1.2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "linkmode",
+   "type": "enum",
+   "value": "cn",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "cn",
+   "enumdef": [
+    "ca",
+    "cn"
+   ],
    "isContainer": false,
    "depth": 0
   },
@@ -3992,6 +4052,21 @@
    "depth": 0
   },
   {
+   "key": "linkmode",
+   "type": "enum",
+   "value": "cn",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "cn",
+   "enumdef": [
+    "ca",
+    "cn"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "locked",
    "type": "boolean",
    "value": false,
@@ -4571,6 +4646,21 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 1.2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "linkmode",
+   "type": "enum",
+   "value": "cn",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "cn",
+   "enumdef": [
+    "ca",
+    "cn"
+   ],
    "isContainer": false,
    "depth": 0
   },

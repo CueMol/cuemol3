@@ -35,6 +35,7 @@ import {
 } from './labels'
 import { clipCapRows } from '@renderer/features/inspector/schema/shared/clipCap'
 import type { PropRowDef, SchemaSectionDef } from './types'
+import { linkModeRow } from '@renderer/features/inspector/schema/shared/linkMode'
 
 const HELIX_WIDTH_MODE_LABELS: Record<string, string> = {
   const: 'Constant',
@@ -133,6 +134,7 @@ export const CARTOON_SECTIONS: SchemaSectionDef[] = [
       { kind: 'numEnum', keys: ['axialdetail'], label: 'Axial detail', min: 2 },
       { kind: 'bool', key: 'smoothcolor', label: 'Smooth color' },
       { kind: 'text', key: 'pivotatom', label: 'Pivot atom name', placeholder: '(default)' },
+      linkModeRow,
       { kind: 'mappedEnum', key: 'start_captype', label: 'Start cap', labels: CAP_LABELS },
       { kind: 'mappedEnum', key: 'end_captype', label: 'End cap', labels: CAP_LABELS },
       { kind: 'sel', key: 'anchor_sel', label: 'Anchor selection' },
