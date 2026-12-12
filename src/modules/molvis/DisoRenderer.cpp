@@ -200,10 +200,44 @@ void DisoRenderer::render(DisplayContext *pdl)
   // iterate for all residues
   ResidIterator iter(pCliMol);
   
+  // In the CA link mode, short segments the target renderer does not draw
+  // (one or two residues between two breaks) are common. The dots skip them:
+  // they join the last drawn residue before a break to the next drawn one.
+  // The C-N link mode keeps the residue-to-residue rule.
+  const bool bSkipUndrawn = (m_pTgtRend->getLinkMode()==MainChainRenderer::LINK_CA);
+  MolResiduePtr pAnchor;
+  bool bBroken = false;
+
   MolResiduePtr pPrevRes, pRes;
   for (iter.first(); iter.hasMore(); iter.next()) {
     pRes = iter.get();
     MB_ASSERT(!pRes.isnull());
+
+    if (bSkipUndrawn) {
+      if (!pPrevRes.isnull()) {
+        if (!pPrevRes->getChainName().equals(pRes->getChainName())) {
+          // dots do not cross chains
+          pAnchor = MolResiduePtr();
+          bBroken = false;
+        }
+        else if (!m_pTgtRend->isLinked(pPrevRes, pRes)) {
+          bBroken = true;
+        }
+      }
+
+      Vector4D dumpos, dumvec;
+      if (!m_pTgtRend->getPivotAtom(pRes).isnull() &&
+          m_pTgtRend->getDiffVec(pRes, dumpos, dumvec)) {
+        // pRes is drawn by the target renderer
+        if (!pAnchor.isnull() && bBroken)
+          rendDots(pdl, pRes, pAnchor);
+        pAnchor = pRes;
+        bBroken = false;
+      }
+
+      pPrevRes = pRes;
+      continue;
+    }
 
     /*
     MolAtomPtr pPiv = getPivotAtom(pRes);
@@ -232,7 +266,8 @@ void DisoRenderer::rendDiso(DisplayContext *pdl, MolResiduePtr pRes, MolResidueP
     return;
   
   // pPrevRes and pRes are linked --> not disordered
-  if (pPrevRes->isLinkedTo(pRes))
+  // (asks the target renderer, whose link mode decides the segments)
+  if (m_pTgtRend->isLinked(pPrevRes, pRes))
     return;
 
   MolAtomPtr pAtom1 = m_pTgtRend->getPivotAtom(pPrevRes);
@@ -250,7 +285,14 @@ void DisoRenderer::rendDiso(DisplayContext *pdl, MolResiduePtr pRes, MolResidueP
 
   // same chain & not linked --> disordered region
   MB_DPRINTLN("Unlinked: %s <--> %s", pRes->toString().c_str(), pPrevRes->toString().c_str());
-  
+
+  rendDots(pdl, pRes, pPrevRes);
+}
+
+void DisoRenderer::rendDots(DisplayContext *pdl, MolResiduePtr pRes, MolResiduePtr pPrevRes)
+{
+  bool res;
+
   SelectionPtr pSel = getSelection();
   if (!pSel.isnull()) {
     if (pSel->isSelectedResid(pPrevRes)==Selection::SEL_NONE ||
