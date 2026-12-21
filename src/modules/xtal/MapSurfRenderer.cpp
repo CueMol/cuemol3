@@ -52,6 +52,7 @@ MapSurfRenderer::MapSurfRenderer()
 
   m_nTgtMolID = qlib::invalid_uid;
   m_pAtomPosMap = NULL;
+  m_dColMolRange = 0.0;
 
   m_nBinFac = 1;
   m_nMaxGrid = 100;
@@ -941,8 +942,17 @@ void MapSurfRenderer::resolveAidCache()
     m_xform.xform4D(vv);
     return vv;
   }, aids);
-  for (size_t i=0; i<nverts; ++i)
-    m_meshCache[i].aid = aids[i];
+  for (size_t i=0; i<nverts; ++i) {
+    int aid = aids[i];
+    if (m_dColMolRange > 0.0) {
+      const CachedVert &cv = m_meshCache[i];
+      Vector4D vv(cv.x, cv.y, cv.z);
+      vv.w() = 1.0;
+      m_xform.xform4D(vv);
+      aid = limitColorAid(aid, vv);
+    }
+    m_meshCache[i].aid = aid;
+  }
 
   m_bAidValid = true;
 
@@ -966,17 +976,18 @@ void MapSurfRenderer::replayMeshCache(DisplayContext *pdl)
   std::unique_ptr<molstr::AtomColorMemo> pAtoms;
   if (bMolFanc)
     pAtoms.reset(new molstr::AtomColorMemo(m_pColMol, this, SelectionPtr(), getSceneID()));
+  // a vertex with no atom (none near enough, colormol_range) or no colour
+  const ColorPtr pBase = MapRenderer::getColor();
 
   const size_t nverts = m_nDustVerts;
   for (size_t i=0; i<nverts; ++i) {
     const CachedVert &cv = m_meshCache[i];
     const Vector4D pos(cv.x, cv.y, cv.z);
     if (bMolFanc) {
-      // on failure (no atom or no color), the previously set color remains
-      // in effect -- same semantics as the historical getColorMol failure path
+      // no atom (or no colour): the solid color, as the GPU path
+      // (resolveVertexColors) -- not the previous vertex's colour
       const ColorPtr &pcol = pAtoms->get(cv.aid).pCol;
-      if (!pcol.isnull())
-        pdl->color(pcol);
+      pdl->color(pcol.isnull() ? pBase : pcol);
     }
     else if (bColor) {
       setVertexColor(pdl, pos);
@@ -1682,7 +1693,7 @@ void MapSurfRenderer::capGridColors(const std::vector<Vector4D> &pts,
                                       [&pts](std::size_t i) { return pts[i]; }, aids);
     molstr::AtomColorMemo atoms(m_pColMol, this, SelectionPtr(), nSceneID);
     for (size_t i=0; i<pts.size(); ++i) {
-      const molstr::AtomColorMemo::Entry &e = atoms.get(aids[i]);
+      const molstr::AtomColorMemo::Entry &e = atoms.get(limitColorAid(aids[i], pts[i]));
       if (!e.pCol.isnull())
         cols[i] = e.nDevCode;
     }
@@ -1958,9 +1969,8 @@ void MapSurfRenderer::setVertexColor(DisplayContext *pdl, const Vector4D &pos)
 
   if (getColorMode()==MapRenderer::MAPREND_MOLFANC) {
     ColorPtr pcol;
-    if (getColorMol(vv, pcol))
-      pdl->color(pcol);
-    // on failure, the solid color baked in render() remains in effect
+    // no atom near enough (or no colour): the solid color
+    pdl->color(getColorMol(vv, pcol) && !pcol.isnull() ? pcol : MapRenderer::getColor());
     return;
   }
 
@@ -1980,7 +1990,7 @@ bool MapSurfRenderer::getColorMol(const Vector4D &v, gfx::ColorPtr &rcol)
   if (m_pAtomPosMap==NULL)
     return false;
 
-  int aid = m_pAtomPosMap->searchNearestAtom(v);
+  int aid = limitColorAid(m_pAtomPosMap->searchNearestAtom(v), v);
   if (aid<0) {
     MB_DPRINTLN("nearest atom is not found at (%f,%f,%f)", v.x(), v.y(), v.z());
     return false;
@@ -1992,6 +2002,32 @@ bool MapSurfRenderer::getColorMol(const Vector4D &v, gfx::ColorPtr &rcol)
 
   rcol = molstr::ColSchmHolder::getColor(pa);
   return true;
+}
+
+int MapSurfRenderer::limitColorAid(int aid, const Vector4D &v) const
+{
+  if (aid<0 || !(m_dColMolRange > 0.0) || m_pColMol.isnull())
+    return aid;
+  MolAtomPtr pa = m_pColMol->getAtom(aid);
+  if (pa.isnull())
+    return -1;
+  const Vector4D d = pa->getPos() - v;
+  const double r2 = d.x()*d.x() + d.y()*d.y() + d.z()*d.z();
+  return r2 <= m_dColMolRange*m_dColMolRange ? aid : -1;
+}
+
+void MapSurfRenderer::setColorMolRange(double d)
+{
+  if (!(d >= 0.0)) {
+    MB_THROW(qlib::IllegalArgumentException,
+             LString::format("colormol_range must not be negative; %g given", d));
+  }
+  if (d == m_dColMolRange)
+    return;
+  m_dColMolRange = d;
+  // the nearest atoms stay; which of them colour a vertex changes
+  m_bAidValid = false;
+  invalidateDisplayCache();
 }
 
 void MapSurfRenderer::invalidateAtomPosMap()

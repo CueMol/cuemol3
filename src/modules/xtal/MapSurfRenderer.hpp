@@ -175,6 +175,9 @@ namespace xtal {
     /// Selection for atompos-map (used in MOLFANC mode)
     SelectionPtr m_pMolSel;
 
+    /// See getColorMolRange()
+    double m_dColMolRange;
+
   public:
     /// Get reference molecule target (used in MOLFANC mode)
     qlib::LString getTgtObjName() const;
@@ -183,6 +186,12 @@ namespace xtal {
     void setTgtObjName(const qlib::LString &n);
 
     SelectionPtr getMolSel() const { return m_pMolSel; }
+
+    /// Molecule colouring reaches this far from an atom centre (angstrom);
+    /// farther vertices keep the solid color (ChimeraX "color zone").
+    /// 0: no limit, every vertex takes its nearest atom's colour.
+    double getColorMolRange() const { return m_dColMolRange; }
+    void setColorMolRange(double d);
 
     void setMolSel(SelectionPtr pNewSel) {
       if (!m_pMolSel.isnull() && !pNewSel.isnull() &&
@@ -579,6 +588,9 @@ namespace xtal {
 
     /// Get color of the nearest atom (v is in the orthogonal coordinates)
     bool getColorMol(const Vector4D &v, gfx::ColorPtr &rcol);
+
+    /// aid, or -1 when that atom is beyond colormol_range of v
+    int limitColorAid(int aid, const Vector4D &v) const;
 
     void setVertexColor(DisplayContext *pdl, const Vector4D &rfPosition);
 

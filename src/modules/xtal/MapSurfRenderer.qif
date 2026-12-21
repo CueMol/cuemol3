@@ -132,6 +132,11 @@ runtime_class MapSurfRenderer extends MapRenderer
   property object<MolSelection$> sel => redirect(getMolSel, setMolSel);
   default sel = molstr::SelectionPtr(new molstr::SelCommand());
 
+  /// Molecule colouring reaches this far from an atom centre (angstrom);
+  /// farther vertices keep the solid color (ChimeraX "color zone"). 0: no limit
+  property real colormol_range => redirect(getColorMolRange, setColorMolRange);
+  default colormol_range = 0.0;
+
 };
 
 #endif
