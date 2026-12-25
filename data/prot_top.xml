@@ -829,6 +829,135 @@
       </bonds>
     </resid>
   
+    <resid id="SEP" three="SEP" desc="PHOSPHOSERINE" group="prot">
+      <atoms>
+        <atom id="N" elem="N" type="NH1" charge="-0.204"/>
+        <atom id="H" elem="H" type="HNH1" charge="0.204"/>
+        <atom id="CA" elem="C" type="CH1" charge="0.058"/>
+        <atom id="HA" elem="H" type="HCH1" charge="0.046"/>
+        <atom id="CB" elem="C" type="CH2" charge="-0.040"/>
+        <atom id="HB2" elem="H" type="HCH2" charge="0.053"/>
+        <atom id="HB3" elem="H" type="HCH2" charge="0.053"/>
+        <atom id="OG" elem="O" type="OC2" charge="-0.267"/>
+        <atom id="P" elem="P" type="P" charge="0.714"/>
+        <atom id="O1P" elem="O" type="OP" charge="-0.838"/>
+        <atom id="O2P" elem="O" type="OP" charge="-0.838"/>
+        <atom id="O3P" elem="O" type="OP" charge="-0.838"/>
+        <atom id="C" elem="C" type="C" charge="0.318"/>
+        <atom id="O" elem="O" type="O" charge="-0.422"/>
+      </atoms>
+      <bonds>
+        <bond id1="N" id2="H" type="single" value="0.860" esd="0.020"/>
+        <bond id1="N" id2="CA" type="single" value="1.458" esd="0.019"/>
+        <bond id1="CA" id2="HA" type="single" value="0.980" esd="0.020"/>
+        <bond id1="CA" id2="CB" type="single" value="1.530" esd="0.020"/>
+        <bond id1="CB" id2="HB2" type="single" value="0.970" esd="0.020"/>
+        <bond id1="CB" id2="HB3" type="single" value="0.970" esd="0.020"/>
+        <bond id1="CB" id2="OG" type="single" value="1.417" esd="0.020"/>
+        <bond id1="OG" id2="P" type="single" value="1.600" esd="0.020"/>
+        <bond id1="P" id2="O1P" type="double" value="1.480" esd="0.020"/>
+        <bond id1="P" id2="O2P" type="single" value="1.480" esd="0.020"/>
+        <bond id1="P" id2="O3P" type="single" value="1.480" esd="0.020"/>
+        <bond id1="CA" id2="C" type="single" value="1.525" esd="0.021"/>
+        <bond id1="C" id2="O" type="double" value="1.231" esd="0.020"/>
+      </bonds>
+    </resid>
+  
+    <resid id="TPO" three="TPO" desc="PHOSPHOTHREONINE" group="prot">
+      <atoms>
+        <atom id="N" elem="N" type="NH1" charge="-0.204"/>
+        <atom id="H" elem="H" type="HNH1" charge="0.204"/>
+        <atom id="CA" elem="C" type="CH1" charge="0.058"/>
+        <atom id="HA" elem="H" type="HCH1" charge="0.046"/>
+        <atom id="CB" elem="C" type="CH1" charge="0.089"/>
+        <atom id="HB" elem="H" type="HCH1" charge="0.050"/>
+        <atom id="OG1" elem="O" type="OC2" charge="-0.267"/>
+        <atom id="CG2" elem="C" type="CH3" charge="-0.120"/>
+        <atom id="HG21" elem="H" type="HCH3" charge="0.040"/>
+        <atom id="HG22" elem="H" type="HCH3" charge="0.040"/>
+        <atom id="HG23" elem="H" type="HCH3" charge="0.040"/>
+        <atom id="P" elem="P" type="P" charge="0.714"/>
+        <atom id="O1P" elem="O" type="OP" charge="-0.862"/>
+        <atom id="O2P" elem="O" type="OP" charge="-0.862"/>
+        <atom id="O3P" elem="O" type="OP" charge="-0.862"/>
+        <atom id="C" elem="C" type="C" charge="0.318"/>
+        <atom id="O" elem="O" type="O" charge="-0.422"/>
+      </atoms>
+      <bonds>
+        <bond id1="N" id2="H" type="single" value="0.860" esd="0.020"/>
+        <bond id1="N" id2="CA" type="single" value="1.458" esd="0.019"/>
+        <bond id1="CA" id2="HA" type="single" value="0.980" esd="0.020"/>
+        <bond id1="CA" id2="CB" type="single" value="1.540" esd="0.027"/>
+        <bond id1="CB" id2="HB" type="single" value="0.970" esd="0.020"/>
+        <bond id1="CB" id2="OG1" type="single" value="1.433" esd="0.016"/>
+        <bond id1="CB" id2="CG2" type="single" value="1.521" esd="0.033"/>
+        <bond id1="CG2" id2="HG21" type="single" value="0.960" esd="0.020"/>
+        <bond id1="CG2" id2="HG22" type="single" value="0.960" esd="0.020"/>
+        <bond id1="CG2" id2="HG23" type="single" value="0.960" esd="0.020"/>
+        <bond id1="OG1" id2="P" type="single" value="1.600" esd="0.020"/>
+        <bond id1="P" id2="O1P" type="double" value="1.480" esd="0.020"/>
+        <bond id1="P" id2="O2P" type="single" value="1.480" esd="0.020"/>
+        <bond id1="P" id2="O3P" type="single" value="1.480" esd="0.020"/>
+        <bond id1="CA" id2="C" type="single" value="1.525" esd="0.021"/>
+        <bond id1="C" id2="O" type="double" value="1.231" esd="0.020"/>
+      </bonds>
+    </resid>
+  
+    <resid id="PTR" three="PTR" desc="PHOSPHOTYROSINE" group="prot">
+      <atoms>
+        <atom id="N" elem="N" type="NH1" charge="-0.204"/>
+        <atom id="H" elem="H" type="HNH1" charge="0.204"/>
+        <atom id="CA" elem="C" type="CH1" charge="0.058"/>
+        <atom id="HA" elem="H" type="HCH1" charge="0.046"/>
+        <atom id="CB" elem="C" type="CH2" charge="-0.054"/>
+        <atom id="HB2" elem="H" type="HCH2" charge="0.049"/>
+        <atom id="HB3" elem="H" type="HCH2" charge="0.049"/>
+        <atom id="CG" elem="C" type="CR6" charge="-0.044"/>
+        <atom id="CD1" elem="C" type="CR16" charge="-0.053"/>
+        <atom id="HD1" elem="H" type="HCR6" charge="0.053"/>
+        <atom id="CE1" elem="C" type="CR16" charge="-0.099"/>
+        <atom id="HE1" elem="H" type="HCR6" charge="0.054"/>
+        <atom id="CZ" elem="C" type="CR6" charge="0.176"/>
+        <atom id="OH" elem="O" type="OC2" charge="-0.267"/>
+        <atom id="CE2" elem="C" type="CR16" charge="-0.099"/>
+        <atom id="HE2" elem="H" type="HCR6" charge="0.054"/>
+        <atom id="CD2" elem="C" type="CR16" charge="-0.053"/>
+        <atom id="HD2" elem="H" type="HCR6" charge="0.053"/>
+        <atom id="P" elem="P" type="P" charge="0.714"/>
+        <atom id="O1P" elem="O" type="OP" charge="-0.844"/>
+        <atom id="O2P" elem="O" type="OP" charge="-0.844"/>
+        <atom id="O3P" elem="O" type="OP" charge="-0.844"/>
+        <atom id="C" elem="C" type="C" charge="0.318"/>
+        <atom id="O" elem="O" type="O" charge="-0.422"/>
+      </atoms>
+      <bonds>
+        <bond id1="N" id2="H" type="single" value="0.860" esd="0.020"/>
+        <bond id1="N" id2="CA" type="single" value="1.458" esd="0.019"/>
+        <bond id1="CA" id2="HA" type="single" value="0.980" esd="0.020"/>
+        <bond id1="CA" id2="CB" type="single" value="1.530" esd="0.020"/>
+        <bond id1="CB" id2="HB2" type="single" value="0.970" esd="0.020"/>
+        <bond id1="CB" id2="HB3" type="single" value="0.970" esd="0.020"/>
+        <bond id1="CB" id2="CG" type="single" value="1.512" esd="0.022"/>
+        <bond id1="CG" id2="CD2" type="single" value="1.389" esd="0.021"/>
+        <bond id1="CG" id2="CD1" type="double" value="1.389" esd="0.021"/>
+        <bond id1="CD1" id2="HD1" type="single" value="0.930" esd="0.020"/>
+        <bond id1="CD1" id2="CE1" type="single" value="1.382" esd="0.030"/>
+        <bond id1="CE1" id2="HE1" type="single" value="0.930" esd="0.020"/>
+        <bond id1="CE1" id2="CZ" type="double" value="1.378" esd="0.024"/>
+        <bond id1="CZ" id2="OH" type="single" value="1.376" esd="0.021"/>
+        <bond id1="CZ" id2="CE2" type="single" value="1.378" esd="0.024"/>
+        <bond id1="CE2" id2="HE2" type="single" value="0.930" esd="0.020"/>
+        <bond id1="CE2" id2="CD2" type="double" value="1.382" esd="0.030"/>
+        <bond id1="CD2" id2="HD2" type="single" value="0.930" esd="0.020"/>
+        <bond id1="OH" id2="P" type="single" value="1.600" esd="0.020"/>
+        <bond id1="P" id2="O1P" type="double" value="1.480" esd="0.020"/>
+        <bond id1="P" id2="O2P" type="single" value="1.480" esd="0.020"/>
+        <bond id1="P" id2="O3P" type="single" value="1.480" esd="0.020"/>
+        <bond id1="CA" id2="C" type="single" value="1.525" esd="0.021"/>
+        <bond id1="C" id2="O" type="double" value="1.231" esd="0.020"/>
+      </bonds>
+    </resid>
+  
   </topology>
 
   <!-- protein related linkages -->

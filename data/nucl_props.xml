@@ -197,6 +197,122 @@
       <prop name="basetype" value="pur"/>
     </resid>
 
+    <resid id="6MZ" pivot="P" group="nucl" single="A">
+      <rings>
+        <ring value="C2 N3 C4 C5 C6 N1"/>
+        <ring value="C4 C5 N7 C8 N9"/>
+        <ring value="C4' O4' C1' C2' C3'"/>
+      </rings>
+      <sidech value="C1' N9 C4 C8 C5 N3 N7 C6 C2 N1 N6 C9"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' C3' O3'"/>
+      <prop name="basetype" value="pur"/>
+    </resid>
+
+    <resid id="MA6" pivot="P" group="nucl" single="A">
+      <rings>
+        <ring value="C2 N3 C4 C5 C6 N1"/>
+        <ring value="C4 C5 N7 C8 N9"/>
+        <ring value="C4' O4' C1' C2' C3'"/>
+      </rings>
+      <sidech value="C1' N9 C4 C8 C5 N3 N7 C6 C2 N1 N6 C9 C10"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' C3' O3'"/>
+      <prop name="basetype" value="pur"/>
+    </resid>
+
+    <resid id="MIA" pivot="P" group="nucl" single="A">
+      <rings>
+        <ring value="C4' O4' C1' C2' C3'"/>
+        <ring value="N9 C8 N7 C5 C4"/>
+        <ring value="C5 C6 N1 C2 N3 C4"/>
+      </rings>
+      <sidech value="C1' N9 C8 C4 N7 C5 N3 C6 C2 N6 N1 S10 C12 C11 C13 C14 C15 C16"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' C3' O3'"/>
+      <prop name="basetype" value="pur"/>
+    </resid>
+
+    <resid id="A2M" pivot="P" group="nucl" single="A">
+      <rings>
+        <ring value="C4' O4' C1' C2' C3'"/>
+        <ring value="N9 C8 N7 C5 C4"/>
+        <ring value="C5 C6 N1 C2 N3 C4"/>
+      </rings>
+      <sidech value="C1' N9 C8 C4 N7 C5 N3 C6 C2 N6 N1"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' CM' C3' O3'"/>
+      <prop name="basetype" value="pur"/>
+    </resid>
+
+    <resid id="1MG" pivot="P" group="nucl" single="G">
+      <rings>
+        <ring value="C4' O4' C1' C2' C3'"/>
+        <ring value="N9 C8 N7 C5 C4"/>
+        <ring value="C5 C6 N1 C2 N3 C4"/>
+      </rings>
+      <sidech value="C1' N9 C8 C4 N7 C5 N3 C6 C2 O6 N1 N2 CM1"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' C3' O3'"/>
+      <prop name="basetype" value="pur"/>
+    </resid>
+
+    <resid id="8OG" pivot="P" group="nucl" single="G">
+      <rings>
+        <ring value="C4' O4' C1' C2' C3'"/>
+        <ring value="N9 C8 N7 C5 C4"/>
+        <ring value="C5 C6 N1 C2 N3 C4"/>
+      </rings>
+      <sidech value="C1' N9 C8 C4 N7 O8 C5 N3 C6 C2 O6 N1 N2"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' C3' O3'"/>
+      <prop name="basetype" value="pur"/>
+    </resid>
+
+    <resid id="4OC" pivot="P" group="nucl" single="C">
+      <rings>
+        <ring value="C4' O4' C1' C2' C3'"/>
+        <ring value="N1 C6 C5 C4 N3 C2"/>
+      </rings>
+      <sidech value="C1' N1 C6 C2 C5 O2 N3 C4 N4 CM4"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' CM2 C3' O3'"/>
+      <prop name="basetype" value="pyr"/>
+    </resid>
+
+    <resid id="5CM" pivot="P" group="nucl" single="C">
+      <rings>
+        <ring value="N1 C2 N3 C4 C5 C6"/>
+        <ring value="C1' C2' C3' C4' O4'"/>
+      </rings>
+      <sidech value="C1' N1 C2 C6 N3 O2 C5 C4 C5A N4"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' C3' O3'"/>
+      <prop name="basetype" value="pyr"/>
+    </resid>
+
+    <resid id="OMU" pivot="P" group="nucl" single="U">
+      <rings>
+        <ring value="N1 C2 N3 C4 C5 C6"/>
+        <ring value="C1' C2' C3' C4' O4'"/>
+      </rings>
+      <sidech value="C1' N1 C2 C6 N3 O2 C5 C4 O4"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' CM2 C3' O3'"/>
+      <prop name="basetype" value="pyr"/>
+    </resid>
+
+    <resid id="UR3" pivot="P" group="nucl" single="U">
+      <rings>
+        <ring value="C4' O4' C1' C2' C3'"/>
+        <ring value="N1 C6 C5 C4 N3 C2"/>
+      </rings>
+      <sidech value="C1' N1 C6 C2 C5 O2 N3 C4 C3U O4"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' C3' O3'"/>
+      <prop name="basetype" value="pyr"/>
+    </resid>
+
+    <resid id="4SU" pivot="P" group="nucl" single="U">
+      <rings>
+        <ring value="N1 C2 N3 C4 C5 C6"/>
+        <ring value="C1' C2' C3' C4' O4'"/>
+      </rings>
+      <sidech value="C1' N1 C2 C6 N3 O2 C5 C4 S4"/>
+      <mainch value="P O1P O2P OP1 OP2 OP3 O5' C5' C4' O4' C1' C2' O2' C3' O3'"/>
+      <prop name="basetype" value="pyr"/>
+    </resid>
+
   </topology>
 </toppar>
 
