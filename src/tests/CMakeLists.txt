@@ -171,6 +171,7 @@ add_executable(test_molstr
   modules/molstr/test_namelabel.cpp
   modules/molstr/test_bfac_coloring.cpp
   modules/molstr/test_nucl_sidech_mainch.cpp
+  modules/molstr/test_modified_residue.cpp
   modules/molstr/test_mainchain_linkmode.cpp
   modules/molstr/test_autobond.cpp
 )
