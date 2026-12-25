@@ -1781,6 +1781,12 @@ void MapSurfRenderer::resolveVertexColors(std::vector<quint32> &vcols)
 
 void MapSurfRenderer::buildGpuMesh(DisplayContext *pdc)
 {
+  // The count-only border caps belong to the mesh being replaced. Drop them
+  // on every rebuild, also when the new mesh has none (cap_mode switched to
+  // display the caps, the cap turned off, ...): a stale one would be counted
+  // on top of the displayed caps and break the parity of the clip caps.
+  m_countCapPrim.invalidate();
+
   const int nverts = (int) m_nDustVerts;
   if (nverts<=0) {
     m_trigGpuPrim.invalidate();
