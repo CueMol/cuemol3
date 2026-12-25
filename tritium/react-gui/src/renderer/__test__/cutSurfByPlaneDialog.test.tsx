@@ -58,6 +58,15 @@ function routeInvoke(commit: () => unknown): void {
     })
 }
 
+/** Pick a method in the segmented control by its label. */
+async function pickMethod(label: string): Promise<void> {
+    const btn = Array.from(document.body.querySelectorAll('button')).find(
+        (b) => (b.textContent ?? '').trim() === label,
+    ) as HTMLButtonElement
+    await act(async () => { btn.click() })
+    await flushPromises()
+}
+
 function okButton(): HTMLButtonElement {
     return Array.from(document.body.querySelectorAll('button')).find(
         (b) => (b.textContent ?? '').trim() === 'OK',
@@ -89,11 +98,55 @@ afterEach(() => {
     document.body.innerHTML = ''
 })
 
+describe('CutSurfByPlaneDialog clip methods', () => {
+    const TARGETS = [
+        { id: 50, name: 'dsurface1', typeName: 'dsurface', isGroup: false, objId: 1, objName: 'm', rendIds: [50], clipped: false },
+        { id: 60, name: 'grp', typeName: '*group', isGroup: true, objId: 1, objName: 'm', rendIds: [61, 62], clipped: true },
+    ]
+
+    function route(): void {
+        invokeService.mockImplementation((name: string) => {
+            if (name === 'listSceneObjects') return Promise.resolve({ objects: [SURF] })
+            if (name === 'listClipTargets') return Promise.resolve({ ok: true, targets: TARGETS })
+            return Promise.resolve({ ok: true })
+        })
+    }
+    const callsOf = (name: string): unknown[][] => invokeService.mock.calls.filter((c) => c[0] === name)
+
+    it('by default OK clips the picked renderer by the view slab plane, keeping its cap mode', async () => {
+        route()
+        const handle = mount()
+        await flushPromises()
+
+        await act(async () => { okButton().click() })
+        await flushPromises()
+
+        expect(callsOf('clipRendererByPlane')[0][1]).toEqual({ sceneId: 7, viewId: 3, rendIds: [50] })
+        expect(callsOf('cutSurfByPlane')).toHaveLength(0)
+        expect(handle.captured).toEqual({ ok: true })
+        handle.unmount()
+    })
+
+    it('Remove clip offers the clipped targets only and unclips every member of a group', async () => {
+        route()
+        const handle = mount()
+        await flushPromises()
+        await pickMethod('Remove clip')
+
+        await act(async () => { okButton().click() })
+        await flushPromises()
+
+        expect(callsOf('unclipRenderer')[0][1]).toEqual({ sceneId: 7, rendIds: [61, 62] })
+        handle.unmount()
+    })
+})
+
 describe('CutSurfByPlaneDialog commit wire', () => {
     it('OK fires cutSurfByPlane with the field payload and resolves onConfirm', async () => {
         routeInvoke(() => ({ ok: true }))
         const handle = mount()
         await flushPromises()
+        await pickMethod('Cut surface')
 
         await act(async () => { okButton().click() })
         await flushPromises()
@@ -114,6 +167,7 @@ describe('CutSurfByPlaneDialog commit wire', () => {
         routeInvoke(() => ({ ok: false, error: 'boom' }))
         const handle = mount()
         await flushPromises()
+        await pickMethod('Cut surface')
 
         await act(async () => { okButton().click() })
         await flushPromises()
@@ -133,6 +187,7 @@ describe('CutSurfByPlaneDialog commit wire', () => {
         })
         const handle = mount()
         await flushPromises()
+        await pickMethod('Cut surface')
 
         await act(async () => { okButton().click() })
         await flushPromises()
@@ -148,6 +203,7 @@ describe('CutSurfByPlaneDialog commit wire', () => {
         routeInvoke(() => ({ ok: false, error: 'boom' }))
         const handle = mount(true)
         await flushPromises()
+        await pickMethod('Cut surface')
         await act(async () => { okButton().click() })
         await flushPromises()
         expect(document.body.querySelector('.h3-dialog-error')).toBeTruthy()

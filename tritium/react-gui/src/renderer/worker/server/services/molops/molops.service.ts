@@ -10,6 +10,7 @@
 import { analyzeInteractions } from './analyzeInteractions';
 import { changeChainName } from './changeChainName';
 import { changeResidueIndex } from './changeResidueIndex';
+import { clipRendererByPlane, listClipTargets, unclipRenderer } from './clipRendererByPlane';
 import { createSymmMol, getCreateSymmMolOptions } from './createSymmMol';
 import { cutSurfByPlane } from './cutSurfByPlane';
 import { deleteMolAtoms } from './deleteMolAtoms';
@@ -26,6 +27,9 @@ export const services = {
     changeResidueIndex,
     getCreateSymmMolOptions,
     createSymmMol,
+    clipRendererByPlane,
+    unclipRenderer,
+    listClipTargets,
     cutSurfByPlane,
     deleteMolAtoms,
     makeMolSurf,
@@ -45,6 +49,7 @@ export const services = {
 export type * from './analyzeInteractions';
 export type * from './changeChainName';
 export type * from './changeResidueIndex';
+export type * from './clipRendererByPlane';
 export type * from './createSymmMol';
 export type * from './cutSurfByPlane';
 export type * from './deleteMolAtoms';

@@ -103,7 +103,7 @@ describe('DialogShell frame contract', () => {
     },
     {
       name: 'CutSurfByPlaneDialog',
-      title: 'Mol surface cutter',
+      title: 'Cut by slab plane',
       render: () => React.createElement(CutSurfByPlaneDialog, {
         visible: true, sceneId: 0, viewId: 0, onConfirm: () => {}, onCancel: () => {},
       }),
