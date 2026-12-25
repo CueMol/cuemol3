@@ -529,6 +529,15 @@ public:
     /// tracer): instead of the cap passes, a renderer hands over the closed
     /// solid of its section and the cap colour with the calls below.
     virtual bool hasClipCapSolid() const { return false; }
+    /// This file context also caps the cut of the clip plane of the renderer
+    /// being displayed (setClipPlanes()): true while that renderer has one.
+    virtual bool hasClipPlaneCap() const { return false; }
+    /// Which caps the following cap calls of the section describe: the slab
+    /// cap, the cap of the renderer's clip plane, or both. The solid is given
+    /// once (drawClipCapSolid() / setClipCapSection()) whatever the targets,
+    /// and the paint calls apply to each target. Without this call a section
+    /// describes its slab cap. See ClipCapPrim::exportTargets().
+    virtual void setClipCapTargets(bool /*bSlab*/, bool /*bPlane*/) {}
     /// The closed solid of the current section whose cut by the near clip
     /// plane is capped: triangles (3 indices per face into verts), in the
     /// current model coordinates. Not drawn itself. May be called more than

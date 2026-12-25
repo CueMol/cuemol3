@@ -76,7 +76,7 @@ public:
   /// the spheres and cylinders of the section being displayed as capped
   void exportCap(gfx::DisplayContext *pdc, const qsys::Renderer *pRend) const
   {
-    if (!pdc->hasClipCapSolid() || !isOn(pRend)) return;
+    if (!gfx::ClipCapPrim::exportTargets(pdc, isOn(pRend), isPlaneOn(pRend))) return;
     pdc->setClipCapPrims(m_nMode == gfx::ClipCapPrim::MODE_SOLID, m_pColor->getCode());
   }
 

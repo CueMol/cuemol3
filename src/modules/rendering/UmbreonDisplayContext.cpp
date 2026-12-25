@@ -403,6 +403,13 @@ struct UmbreonDisplayContext::Impl
     umbreon::ClipCapStyle style;
     /// setClipCapSection: the section's own triangles are the solid
     bool bSection = false;
+    /// setClipCapTargets: the caps the section describes. `style` is the
+    /// slab cap's; the cap of the renderer's clip plane shares its paint
+    /// (color, prims, winding, meshBehind) and has a mode and a grid of its
+    /// own, the grid lying on that plane.
+    bool bSlab = true, bPlane = false;
+    umbreon::ClipCapMode planeMode = umbreon::ClipCapMode::Off;
+    umbreon::ClipCapGrid planeGrid;
   };
   SectionCap secCap;
 
@@ -613,6 +620,23 @@ bool UmbreonDisplayContext::hasClipCapSolid() const
 #endif
 }
 
+bool UmbreonDisplayContext::hasClipPlaneCap() const
+{
+#ifdef HAVE_UMBREON
+  return !getClipPlanes().empty();
+#else
+  return false;
+#endif
+}
+
+void UmbreonDisplayContext::setClipCapTargets(bool bSlab, bool bPlane)
+{
+#ifdef HAVE_UMBREON
+  m_pImpl->secCap.bSlab = bSlab;
+  m_pImpl->secCap.bPlane = bPlane;
+#endif
+}
+
 void UmbreonDisplayContext::drawClipCapSolid(const std::vector<Vector4D> &verts,
                                              const std::vector<int> &faces)
 {
@@ -644,6 +668,7 @@ void UmbreonDisplayContext::setClipCapColor(quint32 code)
 #ifdef HAVE_UMBREON
   umbreon::ClipCapStyle &st = m_pImpl->secCap.style;
   st.mode = umbreon::ClipCapMode::Solid;
+  m_pImpl->secCap.planeMode = umbreon::ClipCapMode::Solid;
   st.color = umbreon::Vec4(float(gfx::getFR(code)), float(gfx::getFG(code)),
                            float(gfx::getFB(code)), 1.0f);
 #endif
@@ -666,6 +691,7 @@ void UmbreonDisplayContext::setClipCapSection(quint32 code)
   cap.bSection = true;
   cap.style.winding = true;
   cap.style.mode = umbreon::ClipCapMode::Solid;
+  cap.planeMode = umbreon::ClipCapMode::Solid;
   cap.style.color = umbreon::Vec4(float(gfx::getFR(code)), float(gfx::getFG(code)),
                                   float(gfx::getFB(code)), 1.0f);
 #endif
@@ -685,7 +711,13 @@ void UmbreonDisplayContext::setClipCapGrid(double spacing,
   Impl::SectionCap &cap = m_pImpl->secCap;
   umbreon::ClipCapStyle &st = cap.style;
   st.mode = umbreon::ClipCapMode::Off;
+  cap.planeMode = umbreon::ClipCapMode::Off;
   if (cap.idx.empty() || !cap.box.valid())
+    return;
+
+  if (cap.bPlane)
+    setClipPlaneCapGrid(spacing, fn);
+  if (!cap.bSlab)
     return;
 
   // The near plane in eye space (the camera sits at (0, 0, viewDist) looking
@@ -749,6 +781,81 @@ void UmbreonDisplayContext::setClipCapGrid(double spacing,
         umbreon::Vec4(float(gfx::getFR(codes[k])), float(gfx::getFG(codes[k])),
                       float(gfx::getFB(codes[k])), 1.0f);
   st.mode = umbreon::ClipCapMode::Grid;
+#endif
+}
+
+void UmbreonDisplayContext::setClipPlaneCapGrid(double spacing, const ClipCapColorFn &fn)
+{
+#ifdef HAVE_UMBREON
+  // The color grid of the cap of the renderer's clip plane: on that plane
+  // (eye space, like the solid), over the section of the solid's box. The
+  // plane is fixed to the renderer, so the grid does not depend on the image
+  // (as the GL view's ClipCapPrim::paintPlaneGrid).
+  Impl::SectionCap &cap = m_pImpl->secCap;
+  if (getClipPlanes().empty())
+    return;
+  const Vector4D &pl = getClipPlanes().front();
+  const Vector4D n(pl.x(), pl.y(), pl.z());
+  const Vector4D org = n.scale(-pl.w());  // a point on the plane
+  const double ax = std::fabs(n.x()), ay = std::fabs(n.y()), az = std::fabs(n.z());
+  const Vector4D e = (ax <= ay && ax <= az) ? Vector4D(1, 0, 0)
+                                            : (ay <= az ? Vector4D(0, 1, 0) : Vector4D(0, 0, 1));
+  Vector4D u = n.cross(e);
+  u = u.scale(1.0 / u.length());
+  const Vector4D v = n.cross(u);
+
+  double d0 = 1e300, d1 = -1e300, a0 = 1e300, a1 = -1e300, b0 = 1e300, b1 = -1e300;
+  for (int c = 0; c < 8; ++c) {
+    const Vector4D r = Vector4D((c & 1) ? cap.box.hi.x : cap.box.lo.x,
+                                (c & 2) ? cap.box.hi.y : cap.box.lo.y,
+                                (c & 4) ? cap.box.hi.z : cap.box.lo.z) - org;
+    const double d = r.x() * n.x() + r.y() * n.y() + r.z() * n.z();
+    const double a = r.x() * u.x() + r.y() * u.y() + r.z() * u.z();
+    const double b = r.x() * v.x() + r.y() * v.y() + r.z() * v.z();
+    d0 = std::min(d0, d);
+    d1 = std::max(d1, d);
+    a0 = std::min(a0, a);
+    a1 = std::max(a1, a);
+    b0 = std::min(b0, b);
+    b1 = std::max(b1, b);
+  }
+  if (d0 > 0.0 || d1 < 0.0)
+    return;  // the solid does not reach the plane: no cap
+
+  double sp = std::max(spacing, gfx::ClipCapPrim::GRID_MIN_SPACING);
+  const double ext = std::max(a1 - a0, b1 - b0);
+  if (ext / sp > double(gfx::ClipCapPrim::GRID_MAX - 4))
+    sp = ext / double(gfx::ClipCapPrim::GRID_MAX - 4);
+  const int i0 = int(std::floor(a0 / sp)), i1 = int(std::ceil(a1 / sp));
+  const int j0 = int(std::floor(b0 / sp)), j1 = int(std::ceil(b1 / sp));
+  const int nu = i1 - i0 + 1, nv = j1 - j0 + 1;
+
+  // the grid points in the caller's coordinates
+  const Matrix4D inv = getModelViewMat().invert();
+  std::vector<Vector4D> pts(std::size_t(nu) * nv);
+  for (int j = 0; j < nv; ++j)
+    for (int i = 0; i < nu; ++i) {
+      const Vector4D q = org + u.scale((i0 + i) * sp) + v.scale((j0 + j) * sp);
+      Vector4D w(q.x(), q.y(), q.z(), 1.0);
+      inv.xform4D(w);
+      pts[std::size_t(j) * nu + i] = Vector4D(w.x(), w.y(), w.z());
+    }
+  std::vector<quint32> codes(pts.size(), 0xFFFFFFFFu);
+  fn(pts, codes);
+
+  const Vector4D o0 = org + u.scale(i0 * sp) + v.scale(j0 * sp);
+  umbreon::ClipCapGrid &g = cap.planeGrid;
+  g.origin = umbreon::Vec3(float(o0.x()), float(o0.y()), float(o0.z()));
+  g.du = umbreon::Vec3(float(u.x() * sp), float(u.y() * sp), float(u.z() * sp));
+  g.dv = umbreon::Vec3(float(v.x() * sp), float(v.y() * sp), float(v.z() * sp));
+  g.nu = nu;
+  g.nv = nv;
+  g.colors.resize(codes.size());
+  for (std::size_t k = 0; k < codes.size(); ++k)
+    g.colors[k] =
+        umbreon::Vec4(float(gfx::getFR(codes[k])), float(gfx::getFG(codes[k])),
+                      float(gfx::getFB(codes[k])), 1.0f);
+  cap.planeMode = umbreon::ClipCapMode::Grid;
 #endif
 }
 
@@ -817,10 +924,43 @@ void UmbreonDisplayContext::appendIntData()
         }
       }
     }
-    const bool bMesh = !cap.idx.empty() && cap.style.mode != umbreon::ClipCapMode::Off;
-    const bool bPrims = cap.style.prims != umbreon::ClipCapPrimMode::Off;
-    if (!bMesh)
+    // The clip plane of this section's renderer (eye space, as the
+    // geometry): umbreon removes what it cuts for every ray.
+    const bool bClipped = !getClipPlanes().empty();
+    umbreon::GroupClipPlane gplane;
+    if (bClipped) {
+      const Vector4D &pl = getClipPlanes().front();
+      gplane.group = group;
+      gplane.normal = umbreon::Vec3(float(pl.x()), float(pl.y()), float(pl.z()));
+      gplane.point = umbreon::Vec3(float(-pl.w() * pl.x()), float(-pl.w() * pl.y()),
+                                   float(-pl.w() * pl.z()));
+    }
+    // The cap of that plane shares the solid and the paint of the slab cap;
+    // its mode and grid are its own.
+    const bool bPlaneCap = bClipped && cap.bPlane;
+    const bool bPlaneMesh = bPlaneCap && !cap.idx.empty() &&
+                            cap.planeMode != umbreon::ClipCapMode::Off;
+    const bool bPlanePrims = bPlaneCap && cap.style.prims != umbreon::ClipCapPrimMode::Off;
+    const int capMatIdx = materialIndexFor(getMaterial());
+    if (bPlaneMesh || bPlanePrims) {
+      gplane.cap = cap.style;
+      gplane.cap.mode = bPlaneMesh ? cap.planeMode : umbreon::ClipCapMode::Off;
+      gplane.cap.grid = std::move(cap.planeGrid);
+      gplane.cap.material = m_pImpl->matTable[capMatIdx];
+    }
+    if (bClipped)
+      scene.groupClipPlanes.push_back(std::move(gplane));
+
+    const bool bSlabOn = cap.bSlab && hasClipCapSolid();
+    const bool bSlabMesh = bSlabOn && !cap.idx.empty() &&
+                           cap.style.mode != umbreon::ClipCapMode::Off;
+    // the solid is counted by both caps: add it once
+    const bool bMesh = bSlabMesh || bPlaneMesh;
+    const bool bPrims = bSlabOn && cap.style.prims != umbreon::ClipCapPrimMode::Off;
+    if (!bSlabMesh)
       cap.style.mode = umbreon::ClipCapMode::Off;
+    if (!bSlabOn)
+      cap.style.prims = umbreon::ClipCapPrimMode::Off;
     if (bMesh) {
       umbreon::Mesh &cm = scene.clipCapMesh;
       const std::uint32_t base = std::uint32_t(cm.positions.size());
@@ -829,11 +969,10 @@ void UmbreonDisplayContext::appendIntData()
         cm.index.push_back(base + i);
       cm.triGroupId.insert(cm.triGroupId.end(), cap.idx.size() / 3, group);
     }
-    if (bMesh || bPrims) {
+    if (bSlabMesh || bPrims) {
       if (scene.groupClipCap.size() <= group)
         scene.groupClipCap.resize(std::size_t(group) + 1);
-      const int capMat = materialIndexFor(getMaterial());
-      cap.style.material = m_pImpl->matTable[capMat];
+      cap.style.material = m_pImpl->matTable[capMatIdx];
       scene.groupClipCap[group] = std::move(cap.style);
       MB_DPRINTLN("UmbreonDC> section %s: slab cap (%d triangles)",
                   getSecName().c_str(), int(cap.idx.size() / 3));

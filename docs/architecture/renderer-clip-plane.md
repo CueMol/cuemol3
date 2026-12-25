@@ -7,7 +7,7 @@ renderer ごとに、その renderer に固定した clipping plane を 1 枚持
 面と蓋は renderer ごとに独立している: renderer ごとに違う面、違う蓋の塗り方で切れ、scene の `Slab caps`
 (`clip_cap`) とは関係なく付く。
 
-未実装の部分 (umbreon / POV-Ray、`ballstick` の環の板の蓋) は
+未実装の部分 (POV-Ray、`ballstick` の環の板の蓋) は
 [plan](../plans/261225-renderer-clip-plane-plan.md)。蓋の仕組みの元は
 [slab-surface-cap](slab-surface-cap.md)、[slab-atom-cap](slab-atom-cap.md)、[slab-tube-cap](slab-tube-cap.md)。
 
@@ -162,6 +162,39 @@ object を書き換える `cut_surface` と同じ見え方になる。
 - 記録 (action log) には world の面を書くので、再生は view に依らない。
 - 操作の流れ: slab を狭めて切りたい位置に合わせる -> `clip_renderer` -> slab を広げる。
 
+## umbreon (ray trace の画像)
+
+umbreon も、画面と同じく renderer の面で切り、蓋を付ける。面で切り取った部分は**どの光線に対しても無いもの**で、
+蓋は普通の面として照明・影・AO・GI を受ける (手前に残った物の影が蓋に落ちる)。
+
+umbreon 側 (umbreon の `docs/api/libumbreon.md` の「group ごとの clip plane」「clip plane の蓋」):
+- `Scene::groupClipPlanes`: group (= section = renderer) ごとの面。その group の形を含む Embree の geometry に filter を
+  登録して、切る側の交点を断る。一次光線・透明の walk・影・AO・GI・反射の全部に効く。球・棒は切った後の内側の面を
+  見せない (画面と同じ)。
+- `GroupClipPlane::cap`: 蓋。面の上の板を user geometry として scene に入れ、光線と面の交点が立体の内側
+  (slab の蓋と同じ数え方) か球・棒の内側なら当たりとする。slab の蓋と違い、形として存在する。
+- slab の蓋 (`groupClipCap`) は、group の面が near 面の点を切っている所には出ない。
+
+cuemol2 側:
+- `UmbreonDisplayContext` は、section を閉じるとき (`appendIntData`)、`DisplayContext::getClipPlanes()` の面 (eye 座標。
+  umbreon に渡す形も eye 座標) を、その section の group の `GroupClipPlane` にする。
+- 蓋の書き出しは slab の蓋と同じ呼び出し (`drawClipCapSolid` / `setClipCapColor` / `setClipCapGrid` /
+  `setClipCapPrims` / `setClipCapSection`) を使い、**どの蓋の話かを先に伝える**:
+  - `DisplayContext::hasClipPlaneCap()`: その DC が面の蓋を受け取るか (umbreon は、描いている renderer が面を持つ間 true)。
+  - `DisplayContext::setClipCapTargets(bSlab, bPlane)`: 続く呼び出しが slab の蓋・面の蓋のどちらの (両方の) ものか。
+  - renderer は `gfx::ClipCapPrim::exportTargets(pdc, slab の蓋が on, 面の蓋が on)` を呼ぶ。DC が受け取る蓋が 1 つでも
+    あれば true を返すので、立体と塗り方を渡す。**書き出しの条件は scene の `clip_cap` だけに依らない**
+    (面の蓋は `Slab caps` が off でも出る)。
+  - **立体は 1 回だけ渡す**。umbreon の数える用の立体 (`clipCapMesh`) は slab の蓋と面の蓋で共有で、同じ立体を 2 回
+    入れると偶奇が潰れて両方の蓋が消える。塗り方 (色、球・棒の蓋、数え方) は両方で共通で、蓋の mode と格子だけが
+    別 (`SectionCap::planeMode` / `planeGrid`)。
+  - 面の蓋の格子 (`setClipPlaneCapGrid`) は、画面と同じく面の上の格子 (立体の箱の断面を覆う。画像の解像度に
+    依らない)。
+- umbreon の版は `build_scripts/deplibs.env` の `UMBREON_GIT_REF`。
+
+対応していないもの (umbreon 側の制限): `ballstick` の環の板の面の蓋は、slab の蓋も on のときだけ出る (画面には
+出ない)。発光する形を切った場合、切った部分も光源として sample される。
+
 ## GUI
 
 Tools > `Cut by slab plane...` (`CutSurfByPlaneDialog`。UXP の `Mol surface cutter` のダイアログを広げたもので、
@@ -194,5 +227,8 @@ Tools > `Cut by slab plane...` (`CutSurfByPlaneDialog`。UXP の `Mol surface cu
 - tritium `cutSurfByPlaneDialog.test.tsx`: 既定の `Clip renderer` の OK が `clipRendererByPlane` を (蓋の mode を
   付けずに) 呼ぶこと、`Remove clip` が面を持つ候補だけを出して group の member 全部を外すこと、`Cut surface` の
   既存の契約。
+- C++ `test_umbreon_export.cpp` の `UmbreonExport.ClipPlaneCapNeedsNoSlab`: `setClipPlanes` の面が umbreon に渡り、
+  slab で切っていなくても面の蓋が描かれること、蓋を渡さなければ何も塗られないこと。umbreon 側は
+  `tests/test_clip_planes.cpp` (切る、二次光線、蓋、slab との組み合わせ)。
 - 数えるパスの式、蓋の見た目 (回転した後の裏向きの面、slab の蓋との組み合わせ、輪郭線、透明) はシェーダーの中に
   あるので、目視で確かめた (1CRN の `dsurface` の 1 色・表面と同じ塗り方、`cartoon`、`cpk`)。
