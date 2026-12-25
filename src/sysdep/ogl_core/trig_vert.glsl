@@ -33,6 +33,8 @@ varying float v_fogCoord;
 // (GTAO). Raw (un-normalized) here; the fragment shader normalizes with a zero
 // guard.
 varying vec3 v_ecNormal;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 void main(void)
 {
@@ -40,6 +42,7 @@ void main(void)
     vec4 ecPosition = u_ModelViewMatrix * aVertex;
 
     gl_Position = u_ProjectionMatrix * ecPosition;
+    v_clipDist = clipDists(ecPosition.xyz);
 
     vec3 ecNormal = mat3(u_NormalMatrix) * aNormal.xyz;
     v_ecNormal = ecNormal;

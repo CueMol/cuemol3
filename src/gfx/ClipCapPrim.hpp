@@ -10,6 +10,7 @@
 
 #include "gfx.hpp"
 #include "TrigGpuPrim.hpp"
+#include "ClipPlane.hpp"
 
 #include <qlib/Box3D.hpp>
 #include <qlib/Matrix4D.hpp>
@@ -130,6 +131,42 @@ public:
     void paintGrid(DisplayContext *pdc, double spacing, const qlib::Box3D &box,
                    const GridColorFn &fn);
 
+    ////////////////////////////////////////////////////////////
+    // Cap of a clip plane of the renderer (DisplayContext::setClipPlanes).
+    // The same count and paint, on a plane fixed to the renderer instead of
+    // the near plane:
+    //
+    //   m_planeCap.beginPlaneCount(pdc);
+    //   ... draw the closed surface mesh ...
+    //   m_planeCap.endCount(pdc);
+    //   m_planeCap.paintPlaneSolid(pdc, devcode, plane, box);
+    //
+    // The count keeps the fragments behind the plane along the view ray
+    // (DisplayContext::CPM_COUNT), so the stencil says whether the plane
+    // point of the pixel is inside the solid whichever way the plane faces.
+    // The paint is a quad on the plane, drawn with the caller's model-view
+    // matrix and the ordinary depth test, not cut by the plane itself.
+    // A renderer keeps one ClipCapPrim for this, apart from the one of its
+    // slab cap: the two cache different grids.
+
+    void beginPlaneCount(DisplayContext *pdc, bool bWinding = false);
+
+    /// Paint the cap of the plane in one colour and return to normal
+    /// drawing. plane and box (the bounds of the counted mesh) are in the
+    /// renderer's local coordinates, which the model-view matrix must be at
+    /// when this is called. Nothing is painted when the box does not reach
+    /// the plane or is empty.
+    void paintPlaneSolid(DisplayContext *pdc, quint32 devcode, const ClipPlane &plane,
+                         const qlib::Box3D &box);
+
+    /// Paint the cap of the plane like the surface: a grid on the plane
+    /// over the section of the box, a colour per point from fn (points in
+    /// the local coordinates). The plane is fixed to the renderer, so the
+    /// grid does not depend on the view: it is kept until the plane, the
+    /// spacing or the box changes or invalidateGrid() is called.
+    void paintPlaneGrid(DisplayContext *pdc, double spacing, const ClipPlane &plane,
+                        const qlib::Box3D &box, const GridColorFn &fn);
+
     /// The colours of the surface changed: compute the grid again
     void invalidateGrid() { m_bGridValid = false; }
 
@@ -150,6 +187,19 @@ private:
     qlib::Matrix4D m_gridMV;
     double m_gridZ = 0.0, m_gridSp = 0.0;
     int m_gridI0 = 0, m_gridJ0 = 0, m_gridNx = 0, m_gridNy = 0;
+    /// plane of the grid of paintPlaneGrid()
+    ClipPlane m_gridPlane;
+
+    /// Frame on a plane: p + a u + b v, with the range of (a, b) that covers
+    /// the section of a box. false: the box does not reach the plane.
+    struct PlaneFrame {
+        qlib::Vector4D u, v;
+        double a0, a1, b0, b1;
+    };
+    static bool planeFrame(const ClipPlane &plane, const qlib::Box3D &box, PlaneFrame &fr);
+
+    /// leave the cap passes: normal GL state, the planes cutting again
+    static void endPaint(DisplayContext *pdc);
 };
 
 }  // namespace gfx

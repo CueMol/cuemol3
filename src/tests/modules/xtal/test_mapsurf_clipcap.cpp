@@ -105,6 +105,51 @@ TEST_F(ClipCapPropTest, DefaultsAreNotStoredAndValuesRoundTrip)
     EXPECT_EQ(pReread->getClipCapMode(), ClipCapPrim::MODE_OFF);
 }
 
+// A renderer's clip planes live in the clip_planes property alone
+// ("nx ny nz px py pz", the normal stored at unit length): no plane by
+// default, the value survives writing and reading, and a value the renderer
+// cannot hold (a zero normal, more planes than MAX_CLIP_PLANES) is refused
+// without changing the planes.
+TEST_F(ClipCapPropTest, ClipPlanesRoundTripAndRefusals)
+{
+    auto addRend = [this](const char *name) {
+        xtal::DensityMap *pMap = MB_NEW xtal::DensityMap();
+        qsys::ObjectPtr pObj(pMap);
+        pObj->setName(name);
+        m_pScene->addObject(pObj);
+        xtal::MapSurfRenderer *pMSR = MB_NEW xtal::MapSurfRenderer();
+        qsys::RendererPtr pRend(pMSR);
+        pMSR->resetAllProps();
+        pObj->attachRenderer(pRend);
+        return pMSR;
+    };
+
+    xtal::MapSurfRenderer *pMSR = addRend("p");
+    EXPECT_TRUE(pMSR->getClipPlanes().empty());
+    EXPECT_TRUE(pMSR->isPropDefault("clip_planes"));
+    EXPECT_FALSE(m_pScene->hasClippedRenderer());
+
+    pMSR->setClipPlanesStr("0 0 -2 1 2 3");
+    pMSR->setDefaultPropFlag("clip_planes", false);
+    ASSERT_EQ(pMSR->getClipPlanes().size(), 1u);
+    EXPECT_NEAR(pMSR->getClipPlanes()[0].normal.z(), -1.0, 1e-12);
+    EXPECT_TRUE(m_pScene->hasClippedRenderer());
+
+    EXPECT_THROW(pMSR->setClipPlanesStr("0 0 0 1 2 3"), qlib::IllegalArgumentException);
+    EXPECT_THROW(pMSR->setClipPlanesStr("1 0 0 0 0 0|0 1 0 0 0 0"),
+                 qlib::IllegalArgumentException);
+    EXPECT_THROW(pMSR->setClipPlanesStr("1 0 0"), qlib::IllegalArgumentException);
+    EXPECT_EQ(pMSR->getClipPlanes().size(), 1u);
+
+    qlib::LDom2Node node;
+    pMSR->writeTo2(&node);
+    xtal::MapSurfRenderer *pReread = addRend("q");
+    pReread->readFrom2(&node);
+    ASSERT_EQ(pReread->getClipPlanes().size(), 1u);
+    EXPECT_NEAR(pReread->getClipPlanes()[0].point.y(), 2.0, 1e-9);
+    EXPECT_NEAR(pReread->getClipPlanes()[0].normal.z(), -1.0, 1e-9);
+}
+
 namespace {
 
 /// Full-region isosurf renderer of an n^3 map (1 A grid)

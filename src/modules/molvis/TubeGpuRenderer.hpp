@@ -116,6 +116,10 @@ protected:
         qsys::ScenePtr pScene = this->getScene();
         return !pScene.isnull() && pScene->isClipCap();
     }
+    const std::vector<gfx::ClipPlane> &tubeGpuClipPlanes() const override
+    {
+        return this->getClipPlanes();
+    }
     void tubeGpuRedraw() override
     {
         qsys::ScenePtr pScene = this->getScene();

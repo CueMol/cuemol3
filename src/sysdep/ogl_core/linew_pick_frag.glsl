@@ -28,11 +28,16 @@ layout(std140) uniform DrawParamsBlock {
 flat varying uint v_hitName1;
 flat varying uint v_hitName2;
 varying float v_pickT;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 layout(location = 0) out uvec4 o_Pick;
 
 void main(void)
 {
+    // cut by the clip planes of the renderer
+    if (any(lessThan(v_clipDist, vec4(0.0)))) discard;
+
     // Each half of the segment picks its own endpoint.
     uint id = (v_pickT < 0.5) ? v_hitName1 : v_hitName2;
     if (id == 0u) discard;

@@ -209,6 +209,8 @@ namespace surface {
                        qlib::uid_t nCtxtID);
 
     gfx::ClipCapPrim m_clipCap;
+    /// Cap at the renderer's clip plane (it caches a grid of its own)
+    gfx::ClipCapPrim m_planeCap;
 
     /// The GPU mesh holds every face of the surface (showsel hides none),
     /// so it is the closed mesh the parity count needs
@@ -229,7 +231,8 @@ namespace surface {
     bool isClipCapDraw(DisplayContext *pdc) const;
 
     /// Count the mesh and paint the cap (before the surface is drawn)
-    void drawClipCap(DisplayContext *pdc);
+    bool isPlaneCapDraw(DisplayContext *pdc) const;
+    void drawClipCap(DisplayContext *pdc, bool bPlane);
 
     /// Hand the cap over to a file context that draws it itself
     /// (DisplayContext::hasClipCapSolid())

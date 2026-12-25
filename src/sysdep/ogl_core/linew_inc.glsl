@@ -35,24 +35,28 @@ void linew_func(in float stippleLen, out float vlength, out float fogCoord)
         gl_Position = clipPos1 + of4;
         v_frontColor = a_color1;
         fogCoord = ffog(ecpos1.z);
+        v_clipDist = clipDists(ecpos1.xyz);
         vlength = 0.0;
     } else if (ind == 1) {
         // P1
         gl_Position = clipPos1 - of4;
         v_frontColor = a_color1;
         fogCoord = ffog(ecpos1.z);
+        v_clipDist = clipDists(ecpos1.xyz);
         vlength = 0.0;
     } else if (ind == 2) {
         // P2
         gl_Position = clipPos2 + of4;
         v_frontColor = a_color2;
         fogCoord = ffog(ecpos2.z);
+        v_clipDist = clipDists(ecpos2.xyz);
         vlength = vlen;
     } else {
         // P3
         gl_Position = clipPos2 - of4;
         v_frontColor = a_color2;
         fogCoord = ffog(ecpos2.z);
+        v_clipDist = clipDists(ecpos2.xyz);
         vlength = vlen;
     }
 }

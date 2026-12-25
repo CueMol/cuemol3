@@ -58,6 +58,9 @@ float ffog(in float d)
     return 0.0;
 }
 
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
+
 #include "linew_inc.glsl"
 
 void main(void)

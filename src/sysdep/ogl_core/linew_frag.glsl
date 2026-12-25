@@ -26,6 +26,8 @@ layout(std140) uniform DrawParamsBlock {
 varying float v_length;
 varying vec4 v_frontColor;
 varying float v_fogCoord;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 layout(location = 0) out vec4 o_FragColor;
 // Lines have no surface normal: write the sentinel (0,0,0) so GTAO leaves these
@@ -37,6 +39,9 @@ layout(location = 2) out vec4 o_Material;
 
 void main(void)
 {
+    // cut by the clip planes of the renderer
+    if (any(lessThan(v_clipDist, vec4(0.0)))) discard;
+
     // Drawn without a normal: casts no AO, so not part of the occluder-only
     // pass (the probe bake, fog_inc.glsl isOccluderPass).
     if (isOccluderPass()) discard;

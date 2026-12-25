@@ -119,9 +119,10 @@ void SphereGpuPrim::setData(int idx, const qlib::Vector4D &pos, float rad,
     }
 }
 
-void SphereGpuPrim::drawClipCap(DisplayContext *pDC, bool bSolid, const float rgb[3])
+void SphereGpuPrim::drawClipCap(DisplayContext *pDC, bool bSolid, const float rgb[3], bool bPlane)
 {
-    m_fCapMode = bSolid ? 2.0f : 1.0f;
+    // u_capMode: 1 / 2 the slab cap, 3 / 4 the cap of the clip plane
+    m_fCapMode = (bSolid ? 2.0f : 1.0f) + (bPlane ? 2.0f : 0.0f);
     for (int k = 0; k < 3; ++k) m_capRGB[k] = rgb[k];
     draw(pDC);
     m_fCapMode = 0.0f;

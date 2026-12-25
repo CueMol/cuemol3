@@ -49,7 +49,7 @@ public:
         qfloat32 frag_alpha;        // offset 0
         qfloat32 u_edge;            // offset 4  (0 in the pick pass)
         qint32   u_bsilh;           // offset 8
-        qfloat32 u_capMode;              // offset 12 (0 = body, 1 / 2 = slab cap, see drawClipCap)
+        qfloat32 u_capMode;              // offset 12 (0 = body, 1 / 2 = slab cap, 3 / 4 = clip plane cap, see drawClipCap)
         qfloat32 u_edgecolor[4];    // offset 16
         quint32  u_rend_idx;        // R channel (1-based renderer index)
         quint32  u_outer_name;      // B channel (encoded outer name)
@@ -67,7 +67,7 @@ public:
         qfloat32 frag_alpha;        // offset 0
         qfloat32 u_edge;            // offset 4
         qint32   u_bsilh;           // offset 8
-        qfloat32 u_capMode;              // offset 12 (0 = body, 1 / 2 = slab cap, see drawClipCap)
+        qfloat32 u_capMode;              // offset 12 (0 = body, 1 / 2 = slab cap, 3 / 4 = clip plane cap, see drawClipCap)
         qfloat32 u_edgecolor[4];    // offset 16
     };
 
@@ -113,7 +113,9 @@ public:
      * least power distance wins by depth. Normal drawing state, no stencil;
      * in the pick pass the cap writes the hit names of the primitives.
      */
-    void drawClipCap(DisplayContext *pDC, bool bSolid, const float rgb[3]);
+    /// bPlane: the cap of the renderer's clip plane (DisplayContext::
+    /// setClipPlanes()) instead of the slab cap
+    void drawClipCap(DisplayContext *pDC, bool bSolid, const float rgb[3], bool bPlane = false);
 
     /** Delete GPU buffers and reset to uninitialized state. */
     void invalidate() override;

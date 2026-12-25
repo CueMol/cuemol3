@@ -441,6 +441,8 @@ namespace xtal {
                        qlib::uid_t nCtxtID);
 
     gfx::ClipCapPrim m_clipCap;
+    /// Cap at the renderer's clip plane (it caches a grid of its own)
+    gfx::ClipCapPrim m_planeCap;
 
     /// The marching cubes also make the border caps where cap_mode does not
     /// display them, for the parity count alone (set by buildMeshCache()
@@ -468,13 +470,18 @@ namespace xtal {
     /// The cap is on and the counted mesh closes the displayed solid (the
     /// conditions of isClipCapDraw() other than the display context)
     bool isClipCapSolid() const;
+    /// The cap of a clip plane of this renderer is drawn in this pass
+    bool isPlaneCapDraw(DisplayContext *pdc) const;
+    /// clip_cap_mode is not off and the counted mesh is closed (the
+    /// conditions the slab cap and the clip plane cap share)
+    bool isCountClosed() const;
 
     /// Hand the cap over to a file context that draws it itself
     /// (DisplayContext::hasClipCapSolid())
     void exportClipCap(DisplayContext *pdc);
 
     /// Count the mesh and paint the cap (before the surface is drawn)
-    void drawClipCap(DisplayContext *pdc);
+    void drawClipCap(DisplayContext *pdc, bool bPlane);
 
   public:
     /// Diagnostic (tests): count the edges of the display mesh (the

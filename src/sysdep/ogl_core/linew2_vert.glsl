@@ -42,6 +42,9 @@ varying float v_fogCoord;
 
 ////////////////////
 
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
+
 #include "linew_inc.glsl"
 
 void main(void)

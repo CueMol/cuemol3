@@ -49,14 +49,27 @@ public:
     return gfx::ClipCapPrim::isCapDraw(pdc, true) && isOn(pRend);
   }
 
-  /// Draw the caps of prim (one of the gfx impostor prims)
-  template <class Prim>
-  void draw(gfx::DisplayContext *pdc, Prim &prim) const
+  /// The cap of the renderer's clip plane is on: by the mode alone,
+  /// whatever the scene's slab cap switch says
+  bool isPlaneOn(const qsys::Renderer *pRend) const
   {
+    return m_nMode != gfx::ClipCapPrim::MODE_OFF && !pRend->getClipPlanes().empty();
+  }
+
+  /// Draw the caps of prim (one of the gfx impostor prims): the slab cap
+  /// and the cap of the renderer's clip plane, each where it is on. Call it
+  /// after the body of prim is drawn, in every pass.
+  template <class Prim>
+  void drawCaps(gfx::DisplayContext *pdc, const qsys::Renderer *pRend, Prim &prim) const
+  {
+    if (!gfx::ClipCapPrim::isCapDraw(pdc, true)) return;
+    const bool bSlab = isOn(pRend), bPlane = isPlaneOn(pRend);
+    if (!bSlab && !bPlane) return;
     const bool bSolid = (m_nMode == gfx::ClipCapPrim::MODE_SOLID);
     float rgb[3] = {1.0f, 1.0f, 1.0f};
     if (bSolid) pdc->getDevRGBColor(m_pColor, rgb[0], rgb[1], rgb[2]);
-    prim.drawClipCap(pdc, bSolid, rgb);
+    if (bSlab) prim.drawClipCap(pdc, bSolid, rgb);
+    if (bPlane) prim.drawClipCap(pdc, bSolid, rgb, true);
   }
 
   /// The export of a file context that draws the cap itself (umbreon): mark

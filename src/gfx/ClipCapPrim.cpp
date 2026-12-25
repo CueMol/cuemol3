@@ -56,6 +56,176 @@ void ClipCapPrim::beginCount(DisplayContext *pdc, bool bWinding)
     m_proj = pdc->getProjMat();
     pdc->setClipCapPass(bWinding ? DisplayContext::CAP_COUNT_WINDING : DisplayContext::CAP_COUNT);
     pdc->setProjMat(countProjMat(m_proj));
+    // The slab cap counts the uncut solid: is the near plane point inside
+    // it? The clip planes of the renderer cut the cap when it is painted.
+    pdc->setClipPlaneMode(DisplayContext::CPM_OFF);
+}
+
+void ClipCapPrim::beginPlaneCount(DisplayContext *pdc, bool bWinding)
+{
+    m_proj = pdc->getProjMat();
+    pdc->setClipCapPass(bWinding ? DisplayContext::CAP_COUNT_WINDING : DisplayContext::CAP_COUNT);
+    pdc->setProjMat(countProjMat(m_proj));
+    pdc->setClipPlaneMode(DisplayContext::CPM_COUNT);
+}
+
+void ClipCapPrim::endPaint(DisplayContext *pdc)
+{
+    pdc->setClipCapPass(DisplayContext::CAP_NONE);
+    pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
+}
+
+bool ClipCapPrim::planeFrame(const ClipPlane &plane, const qlib::Box3D &box, PlaneFrame &fr)
+{
+    const Vector4D &n = plane.normal;
+    // u: perpendicular to n, from the axis n is least along
+    const double ax = std::fabs(n.x()), ay = std::fabs(n.y()), az = std::fabs(n.z());
+    const Vector4D e = (ax <= ay && ax <= az) ? Vector4D(1, 0, 0)
+                                              : (ay <= az ? Vector4D(0, 1, 0) : Vector4D(0, 0, 1));
+    Vector4D u = n.cross(e);
+    u = u.scale(1.0 / u.length());
+    const Vector4D v = n.cross(u);
+    fr.u = u;
+    fr.v = v;
+
+    // The quad has to stay about the size of the solid: the fog coordinate
+    // of a vertex is |eye z|, which does not interpolate across a quad that
+    // reaches behind the eye.
+    if (box.isEmpty()) return false;
+
+    double d0 = 1e300, d1 = -1e300;
+    fr.a0 = fr.b0 = 1e300;
+    fr.a1 = fr.b1 = -1e300;
+    for (int c = 0; c < 8; ++c) {
+        const Vector4D r = Vector4D((c & 1) ? box.vend.x() : box.vstart.x(),
+                                    (c & 2) ? box.vend.y() : box.vstart.y(),
+                                    (c & 4) ? box.vend.z() : box.vstart.z()) - plane.point;
+        const double d = r.x() * n.x() + r.y() * n.y() + r.z() * n.z();
+        const double a = r.x() * u.x() + r.y() * u.y() + r.z() * u.z();
+        const double b = r.x() * v.x() + r.y() * v.y() + r.z() * v.z();
+        d0 = std::min(d0, d);
+        d1 = std::max(d1, d);
+        fr.a0 = std::min(fr.a0, a);
+        fr.a1 = std::max(fr.a1, a);
+        fr.b0 = std::min(fr.b0, b);
+        fr.b1 = std::max(fr.b1, b);
+    }
+    // the box lies on one side of the plane: no section
+    return d0 <= 0.0 && d1 >= 0.0;
+}
+
+void ClipCapPrim::paintPlaneSolid(DisplayContext *pdc, quint32 devcode, const ClipPlane &plane,
+                                  const qlib::Box3D &box)
+{
+    PlaneFrame fr;
+    if (!planeFrame(plane, box, fr)) {
+        endPaint(pdc);
+        return;
+    }
+    if (!m_quad.isValid()) {
+        if (!m_quad.init(pdc)) {
+            endPaint(pdc);
+            return;
+        }
+        m_quad.setPolygonMode(DisplayContext::POLY_FILL);
+        m_quad.setPickOccluder(true);
+        m_quad.alloc(pdc, 4, 2);
+        m_quad.setFace(0, 0, 1, 2);
+        m_quad.setFace(1, 0, 2, 3);
+    }
+
+    // The cut face looks out of the kept side: its normal is -normal.
+    const Vector4D nrm = plane.normal.scale(-1.0);
+    const double ca[4] = {fr.a0, fr.a1, fr.a1, fr.a0};
+    const double cb[4] = {fr.b0, fr.b0, fr.b1, fr.b1};
+    for (int i = 0; i < 4; ++i) {
+        m_quad.setVertex(i, plane.point + fr.u.scale(ca[i]) + fr.v.scale(cb[i]));
+        m_quad.setNormal(i, nrm);
+        m_quad.setColor(i, devcode);
+    }
+    m_quad.setUpdated(true);
+
+    // the plane must not cut its own cap
+    pdc->setClipPlaneMode(DisplayContext::CPM_OFF);
+    pdc->setClipCapPass(DisplayContext::CAP_PAINT);
+    m_quad.setEdgeLineType(DisplayContext::ELT_NONE);
+    m_quad.draw(pdc);
+    endPaint(pdc);
+}
+
+void ClipCapPrim::paintPlaneGrid(DisplayContext *pdc, double spacing, const ClipPlane &plane,
+                                 const qlib::Box3D &box, const GridColorFn &fn)
+{
+    PlaneFrame fr;
+    if (!planeFrame(plane, box, fr)) {
+        endPaint(pdc);
+        return;
+    }
+
+    double sp = std::max(spacing, GRID_MIN_SPACING);
+    const double ext = std::max(fr.a1 - fr.a0, fr.b1 - fr.b0);
+    if (ext / sp > double(GRID_MAX - 4))
+        sp = ext / double(GRID_MAX - 4);
+
+    const int i0 = (int) std::floor(fr.a0 / sp), i1 = (int) std::ceil(fr.a1 / sp);
+    const int j0 = (int) std::floor(fr.b0 / sp), j1 = (int) std::ceil(fr.b1 / sp);
+    const int nx = i1 - i0 + 1, ny = j1 - j0 + 1;
+
+    const bool bSame = m_bGridValid && m_grid.isValid() && sp == m_gridSp && i0 == m_gridI0 &&
+                       j0 == m_gridJ0 && nx == m_gridNx && ny == m_gridNy &&
+                       plane.normal.equals(m_gridPlane.normal) &&
+                       plane.point.equals(m_gridPlane.point);
+    if (!bSame) {
+        if (!m_grid.isValid() || nx * ny != m_grid.getVertexSize()) {
+            m_grid.invalidate();
+            if (!m_grid.init(pdc)) {
+                endPaint(pdc);
+                return;
+            }
+            m_grid.setPolygonMode(DisplayContext::POLY_FILL);
+            m_grid.setPickOccluder(true);
+            m_grid.alloc(pdc, nx * ny, (nx - 1) * (ny - 1) * 2);
+        }
+
+        const Vector4D nrm = plane.normal.scale(-1.0);
+        std::vector<Vector4D> pts(size_t(nx) * ny);
+        for (int j = 0; j < ny; ++j)
+            for (int i = 0; i < nx; ++i) {
+                const Vector4D w =
+                    plane.point + fr.u.scale((i0 + i) * sp) + fr.v.scale((j0 + j) * sp);
+                m_grid.setVertex(j * nx + i, w);
+                m_grid.setNormal(j * nx + i, nrm);
+                pts[size_t(j) * nx + i] = w;
+            }
+
+        std::vector<quint32> cols(pts.size(), 0xFFFFFFFFu);
+        fn(pts, cols);
+        for (size_t k = 0; k < cols.size(); ++k)
+            m_grid.setColor((int) k, cols[k]);
+
+        int f = 0;
+        for (int j = 0; j + 1 < ny; ++j)
+            for (int i = 0; i + 1 < nx; ++i) {
+                const int a = j * nx + i, b = a + 1, c2 = a + nx, d = c2 + 1;
+                m_grid.setFace(f++, a, b, d);
+                m_grid.setFace(f++, a, d, c2);
+            }
+        m_grid.setUpdated(true);
+
+        m_bGridValid = true;
+        m_gridSp = sp;
+        m_gridI0 = i0;
+        m_gridJ0 = j0;
+        m_gridNx = nx;
+        m_gridNy = ny;
+        m_gridPlane = plane;
+    }
+
+    pdc->setClipPlaneMode(DisplayContext::CPM_OFF);
+    pdc->setClipCapPass(DisplayContext::CAP_PAINT);
+    m_grid.setEdgeLineType(DisplayContext::ELT_NONE);
+    m_grid.draw(pdc);
+    endPaint(pdc);
 }
 
 void ClipCapPrim::endCount(DisplayContext *pdc)
@@ -67,7 +237,7 @@ void ClipCapPrim::paintSolid(DisplayContext *pdc, quint32 devcode, double ndcOff
 {
     if (!m_quad.isValid()) {
         if (!m_quad.init(pdc)) {
-            pdc->setClipCapPass(DisplayContext::CAP_NONE);
+            endPaint(pdc);
             return;
         }
         m_quad.setPolygonMode(DisplayContext::POLY_FILL);
@@ -88,13 +258,15 @@ void ClipCapPrim::paintSolid(DisplayContext *pdc, quint32 devcode, double ndcOff
     }
     m_quad.setUpdated(true);
 
+    // the clip planes of the renderer cut the slab cap
+    pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
     pdc->setClipCapPass(DisplayContext::CAP_PAINT);
     pdc->pushMatrix();
     pdc->loadMatrix(Matrix4D());
     m_quad.setEdgeLineType(DisplayContext::ELT_NONE);
     m_quad.draw(pdc);
     pdc->popMatrix();
-    pdc->setClipCapPass(DisplayContext::CAP_NONE);
+    endPaint(pdc);
 }
 
 void ClipCapPrim::paintGrid(DisplayContext *pdc, double spacing, const qlib::Box3D &box,
@@ -128,7 +300,7 @@ void ClipCapPrim::paintGrid(DisplayContext *pdc, double spacing, const qlib::Box
         }
         if (z < bz0 || z > bz1) {
             // the box does not reach the cap plane: no cap
-            pdc->setClipCapPass(DisplayContext::CAP_NONE);
+            endPaint(pdc);
             return;
         }
         xmin = std::max(xmin, bx0);
@@ -136,7 +308,7 @@ void ClipCapPrim::paintGrid(DisplayContext *pdc, double spacing, const qlib::Box
         ymin = std::max(ymin, by0);
         ymax = std::min(ymax, by1);
         if (xmin > xmax || ymin > ymax) {
-            pdc->setClipCapPass(DisplayContext::CAP_NONE);
+            endPaint(pdc);
             return;
         }
     }
@@ -167,7 +339,7 @@ void ClipCapPrim::paintGrid(DisplayContext *pdc, double spacing, const qlib::Box
         if (!m_grid.isValid() || nx * ny != m_grid.getVertexSize()) {
             m_grid.invalidate();
             if (!m_grid.init(pdc)) {
-                pdc->setClipCapPass(DisplayContext::CAP_NONE);
+                endPaint(pdc);
                 return;
             }
             m_grid.setPolygonMode(DisplayContext::POLY_FILL);
@@ -212,13 +384,15 @@ void ClipCapPrim::paintGrid(DisplayContext *pdc, double spacing, const qlib::Box
         m_gridNy = ny;
     }
 
+    // the clip planes of the renderer cut the slab cap
+    pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
     pdc->setClipCapPass(DisplayContext::CAP_PAINT);
     pdc->pushMatrix();
     pdc->loadMatrix(Matrix4D());
     m_grid.setEdgeLineType(DisplayContext::ELT_NONE);
     m_grid.draw(pdc);
     pdc->popMatrix();
-    pdc->setClipCapPass(DisplayContext::CAP_NONE);
+    endPaint(pdc);
 }
 
 }  // namespace gfx

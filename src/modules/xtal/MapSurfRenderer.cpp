@@ -703,8 +703,10 @@ bool MapSurfRenderer::wantCountCaps() const
 {
   if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF)
     return false;
+  // for the slab cap (the scene's switch) or the cap of a clip plane of
+  // this renderer
   qsys::ScenePtr pScene = getScene();
-  if (pScene.isnull() || !pScene->isClipCap())
+  if ((pScene.isnull() || !pScene->isClipCap()) && getClipPlanes().empty())
     return false;
   // Not with dust: the caps of the hidden pieces would have to be left out
   // of the count, piece by piece. Not with a molecule boundary: its cut
@@ -1004,6 +1006,7 @@ void MapSurfRenderer::invalidateMeshCache()
   invalidateCurRegion();
   m_trigGpuPrim.invalidate();
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   super_t::invalidateDisplayCache();
 }
 
@@ -1026,6 +1029,7 @@ void MapSurfRenderer::invalidateDisplayCache()
   // invalidateMeshCache() instead.
   m_bColorDirty = true;
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   super_t::invalidateDisplayCache();
 }
 
@@ -1426,7 +1430,9 @@ void MapSurfRenderer::display(DisplayContext *pdc)
 
   preRender(pdc);
   if (isClipCapDraw(pdc))
-    drawClipCap(pdc);
+    drawClipCap(pdc, false);
+  if (isPlaneCapDraw(pdc))
+    drawClipCap(pdc, true);
   pdc->pushMatrix();
   // Apply the same map transform the DL path bakes into its vertices; the
   // cached records stay in cell-grid coordinates.
@@ -1444,12 +1450,24 @@ bool MapSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
   return gfx::ClipCapPrim::isCapDraw(pdc) && isClipCapSolid();
 }
 
+bool MapSurfRenderer::isPlaneCapDraw(DisplayContext *pdc) const
+{
+  // The cap of the renderer's clip plane: by clip_cap_mode alone, whatever
+  // the scene's slab cap switch says.
+  return !getClipPlanes().empty() && gfx::ClipCapPrim::isCapDraw(pdc) && isCountClosed();
+}
+
 bool MapSurfRenderer::isClipCapSolid() const
 {
-  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF)
-    return false;
   qsys::ScenePtr pScene = getScene();
   if (pScene.isnull() || !pScene->isClipCap())
+    return false;
+  return isCountClosed();
+}
+
+bool MapSurfRenderer::isCountClosed() const
+{
+  if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF)
     return false;
 
   // The parity count needs a closed mesh around the displayed solid:
@@ -1467,48 +1485,62 @@ bool MapSurfRenderer::isClipCapSolid() const
   return m_bCountCaps;
 }
 
-void MapSurfRenderer::drawClipCap(DisplayContext *pdc)
+void MapSurfRenderer::drawClipCap(DisplayContext *pdc, bool bPlane)
 {
-  m_clipCap.beginCount(pdc);
+  // bPlane: the cap of the renderer's clip plane (m_planeCap), otherwise the
+  // slab cap (m_clipCap). The counted mesh and the colours are the same.
+  gfx::ClipCapPrim &cap = bPlane ? m_planeCap : m_clipCap;
+  if (bPlane)
+    cap.beginPlaneCount(pdc);
+  else
+    cap.beginCount(pdc);
   pdc->pushMatrix();
   setupXformMat(pdc);
   gfx::ClipCapPrim::drawCount(pdc, m_trigGpuPrim);
   if (m_countCapPrim.isValid())
     gfx::ClipCapPrim::drawCount(pdc, m_countCapPrim);
   pdc->popMatrix();
-  m_clipCap.endCount(pdc);
+  cap.endCount(pdc);
+
+  // the bounds of the counted mesh, from cell-grid to the coordinates of
+  // the paint call (the map transform is not on the stack here)
+  qlib::Box3D cbox = m_meshBox;
+  if (!m_countCapBox.isEmpty()) {
+    cbox.merge(m_countCapBox.vstart);
+    cbox.merge(m_countCapBox.vend);
+  }
+  qlib::Box3D wbox;
+  if (!cbox.isEmpty()) {
+    const Matrix4D xf = calcXformMat(m_pCMap);
+    for (int c=0; c<8; ++c) {
+      Vector4D v((c&1) ? cbox.vend.x() : cbox.vstart.x(),
+                 (c&2) ? cbox.vend.y() : cbox.vstart.y(),
+                 (c&4) ? cbox.vend.z() : cbox.vstart.z(), 1.0);
+      xf.xform4D(v);
+      wbox.merge(Vector4D(v.x(), v.y(), v.z()));
+    }
+  }
 
   if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE &&
       getColorMode()!=MapRenderer::MAPREND_SIMPLE) {
     // coloured like the surface: the colours at the points of a grid
-    // the bounds of the counted mesh, from cell-grid to the coordinates of
-    // the paintGrid() call (the map transform is not on the stack here)
-    qlib::Box3D cbox = m_meshBox;
-    if (!m_countCapBox.isEmpty()) {
-      cbox.merge(m_countCapBox.vstart);
-      cbox.merge(m_countCapBox.vend);
-    }
-    qlib::Box3D wbox;
-    if (!cbox.isEmpty()) {
-      const Matrix4D xf = calcXformMat(m_pCMap);
-      for (int c=0; c<8; ++c) {
-        Vector4D v((c&1) ? cbox.vend.x() : cbox.vstart.x(),
-                   (c&2) ? cbox.vend.y() : cbox.vstart.y(),
-                   (c&4) ? cbox.vend.z() : cbox.vstart.z(), 1.0);
-        xf.xform4D(v);
-        wbox.merge(Vector4D(v.x(), v.y(), v.z()));
-      }
-    }
-    m_clipCap.paintGrid(pdc, m_dClipCapGrid, wbox,
-                        [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
-                          capGridColors(pts, cols, getSceneID());
-                        });
+    const auto fn = [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+      capGridColors(pts, cols, getSceneID());
+    };
+    if (bPlane)
+      cap.paintPlaneGrid(pdc, m_dClipCapGrid, getClipPlanes().front(), wbox, fn);
+    else
+      cap.paintGrid(pdc, m_dClipCapGrid, wbox, fn);
   }
   else {
     // the surface colour, unless a cap colour was given (solid mode)
     const gfx::ColorPtr pcol =
         (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE) ? getColor() : getClipCapColor();
-    m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
+    const quint32 code = pcol->getDevCode(getSceneID());
+    if (bPlane)
+      cap.paintPlaneSolid(pdc, code, getClipPlanes().front(), wbox);
+    else
+      cap.paintSolid(pdc, code);
   }
 
   // the count pass leaves face culling off
@@ -1672,6 +1704,7 @@ void MapSurfRenderer::setClipCapGrid(double d)
   }
   m_dClipCapGrid = d;
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   super_t::invalidateDisplayCache();
 }
 
@@ -1691,6 +1724,7 @@ void MapSurfRenderer::setClipCapColor(const gfx::ColorPtr &pcol)
 void MapSurfRenderer::unloading()
 {
   m_clipCap.invalidate();
+  m_planeCap.invalidate();
   m_trigGpuPrim.invalidate();
   super_t::unloading();
 }
@@ -1954,6 +1988,7 @@ bool MapSurfRenderer::getColorMol(const Vector4D &v, gfx::ColorPtr &rcol)
 void MapSurfRenderer::invalidateAtomPosMap()
 {
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   if (m_pAtomPosMap!=NULL) {
     delete m_pAtomPosMap;
     m_pAtomPosMap = NULL;

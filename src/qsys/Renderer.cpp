@@ -13,6 +13,10 @@
 #include "UndoManager.hpp"
 #include "PropEditInfo.hpp"
 
+#include <cmath>
+#include <cstdio>
+#include <string>
+
 using namespace qsys;
 using gfx::DisplayContext;
 
@@ -314,6 +318,58 @@ void Renderer::sceneChanged(SceneEvent &ev)
 void Renderer::displayLabels(DisplayContext *pdc)
 {
 
+}
+
+////////////////////////////////////////////
+
+LString Renderer::getClipPlanesStr() const
+{
+  LString rval;
+  for (const gfx::ClipPlane &pl : m_clipPlanes) {
+    if (!rval.isEmpty()) rval += "|";
+    rval += LString::format("%.10g %.10g %.10g %.10g %.10g %.10g",
+                            pl.normal.x(), pl.normal.y(), pl.normal.z(),
+                            pl.point.x(), pl.point.y(), pl.point.z());
+  }
+  return rval;
+}
+
+void Renderer::setClipPlanesStr(const LString &value)
+{
+  // Parse the whole value before touching m_clipPlanes: a refused value
+  // leaves the planes as they were.
+  std::vector<gfx::ClipPlane> planes;
+  std::string rest(value.c_str());
+  while (!rest.empty()) {
+    const std::string::size_type sep = rest.find('|');
+    const std::string item = rest.substr(0, sep);
+    rest = (sep == std::string::npos) ? std::string() : rest.substr(sep + 1);
+    if (item.find_first_not_of(" \t\r\n") == std::string::npos) continue;
+
+    double v[6];
+    char extra;
+    if (std::sscanf(item.c_str(), "%lf %lf %lf %lf %lf %lf %c",
+                    &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &extra) != 6) {
+      MB_THROW(qlib::IllegalArgumentException,
+               LString::format("clip_planes: a plane is \"nx ny nz px py pz\", got \"%s\"",
+                               item.c_str()));
+    }
+    const double len = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (!(len > 1.0e-9)) {
+      MB_THROW(qlib::IllegalArgumentException,
+               "clip_planes: the plane normal has zero length");
+    }
+    planes.push_back(gfx::ClipPlane(Vector4D(v[0] / len, v[1] / len, v[2] / len),
+                                    Vector4D(v[3], v[4], v[5])));
+  }
+
+  if ((int) planes.size() > MAX_CLIP_PLANES) {
+    MB_THROW(qlib::IllegalArgumentException,
+             LString::format("clip_planes: a renderer takes at most %d clip plane(s), got %d",
+                             int(MAX_CLIP_PLANES), int(planes.size())));
+  }
+
+  m_clipPlanes.swap(planes);
 }
 
 ////////////////////////////////////////////

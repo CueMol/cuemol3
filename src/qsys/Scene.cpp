@@ -922,6 +922,15 @@ Scene::MaterialLight Scene::getMaterialLight(const LString &mat_id) const
   return ml;
 }
 
+bool Scene::hasClippedRenderer() const
+{
+  for (const auto &e : m_rendtab) {
+    if (!e.second->getClipPlanes().empty())
+      return true;
+  }
+  return false;
+}
+
 void Scene::displayRendImpl(DisplayContext *pdc, ObjectPtr pObj, RendererPtr pRend)
 {
   // alpha should be set before startSection,
@@ -952,6 +961,13 @@ void Scene::displayRendImpl(DisplayContext *pdc, ObjectPtr pObj, RendererPtr pRe
     pdc->multMatrix(xform);
     bmat = true;
   }
+
+  // The clip planes are in the renderer's local coordinates: set them with
+  // xformMat on the matrix stack. They are cleared below, so that what is
+  // drawn after this renderer (labels, UI overlays) is not cut.
+  const bool bClip = !pRend->getClipPlanes().empty();
+  if (bClip)
+    pdc->setClipPlanes(pRend->getClipPlanes());
   
   if (nelt != DisplayContext::ELT_NONE && !pdc->isFile()) {
     pdc->startEdgeSection();
@@ -967,6 +983,9 @@ void Scene::displayRendImpl(DisplayContext *pdc, ObjectPtr pObj, RendererPtr pRe
   pRend->display(pdc);
 
   pdc->endSection();
+
+  if (bClip)
+    pdc->clearClipPlanes();
   
   if (bmat)
     pdc->popMatrix();
@@ -987,7 +1006,15 @@ void Scene::processHit(DisplayContext *pdc, bool bCpuOnly /*= false*/)
     ObjectPtr pobj = prend->getClientObj();
     if (pobj.isnull() || (pobj->isVisible() && !pobj->isUILocked())) {
       if (prend->isVisible() && !prend->isUILocked()) {
+        // CPU hit test (HittestContext::callDisplayList drops the cut
+        // points). xformMat is not on the stack here; the hit points and
+        // the planes are both in the renderer's local coordinates.
+        const bool bClip = !prend->getClipPlanes().empty();
+        if (bClip)
+          pdc->setClipPlanes(prend->getClipPlanes());
         prend->processHit(pdc);
+        if (bClip)
+          pdc->clearClipPlanes();
       }
     }
   }
@@ -1024,9 +1051,17 @@ void Scene::displayPick(DisplayContext *pdc)
       bmat = true;
     }
 
+    // Cut the pick geometry like the displayed one (see displayRendImpl).
+    const bool bClip = !pRend->getClipPlanes().empty();
+    if (bClip)
+      pdc->setClipPlanes(pRend->getClipPlanes());
+
     pdc->startHit(pRend->getUID());
     pRend->displayPick(pdc);
     pdc->endHit();
+
+    if (bClip)
+      pdc->clearClipPlanes();
 
     if (bmat)
       pdc->popMatrix();

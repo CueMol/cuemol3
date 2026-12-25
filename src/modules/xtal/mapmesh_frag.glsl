@@ -7,6 +7,8 @@
 #include <fog_inc.glsl>
 
 in float v_fogCoord;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+in vec4 v_clipDist;
 
 ////////////////////
 // DrawParamsBlock UBO: binding point 2
@@ -29,6 +31,9 @@ layout(location = 2) out vec4 o_Material;
 
 void main (void)
 {
+  // cut by the clip planes of the renderer
+  if (any(lessThan(v_clipDist, vec4(0.0)))) discard;
+
   // Drawn without a normal: casts no AO, so not part of the occluder-only
   // pass (the probe bake, fog_inc.glsl isOccluderPass).
   if (isOccluderPass()) discard;
