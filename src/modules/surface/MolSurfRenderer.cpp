@@ -657,7 +657,10 @@ void MolSurfRenderer::display(DisplayContext *pdc)
   if (isPlaneCapDraw(pdc))
     drawClipCap(pdc, true);
   super_t::display(pdc);
-  if (pdc->hasClipCapSolid() && isClipCapOn())
+  if (gfx::ClipCapPrim::exportTargets(
+          pdc, isClipCapOn(),
+          m_nClipCapMode!=gfx::ClipCapPrim::MODE_OFF && m_nDrawMode==SFDRAW_FILL &&
+              !getClipPlanes().empty()))
     exportClipCap(pdc);
 }
 

@@ -92,6 +92,14 @@ public:
     /// the cap does not pick what lies inside the solid.
     static bool isCapDraw(DisplayContext *pdc, bool bPick = false);
 
+    /// Export of the caps to a file context that draws them itself
+    /// (umbreon): tell the context which caps the renderer has on -- the slab
+    /// cap (bSlabOn: the scene switch and the renderer's mode) and the cap of
+    /// its clip plane (bPlaneOn: the mode and a plane) -- and return true
+    /// when the context takes one of them, so the renderer describes its
+    /// solid and paint. The solid is passed once for both.
+    static bool exportTargets(DisplayContext *pdc, bool bSlabOn, bool bPlaneOn);
+
     /// Draw prim (the counted mesh) in the count pass, between beginCount()
     /// and endCount(): no edge lines, and in the pick pass with the occluder
     /// program, which discards no fragment.

@@ -1357,7 +1357,8 @@ void MapSurfRenderer::display(DisplayContext *pdc)
   // (line/point) use the legacy display-list path (render()).
   if (pdc->isFile() || m_nDrawMode!=MSRDRAW_FILL) {
     super_t::display(pdc);
-    if (m_nDrawMode==MSRDRAW_FILL && pdc->hasClipCapSolid())
+    if (m_nDrawMode==MSRDRAW_FILL &&
+        (pdc->hasClipCapSolid() || pdc->hasClipPlaneCap()))
       exportClipCap(pdc);
     return;
   }
@@ -1566,7 +1567,9 @@ void MapSurfRenderer::exportClipCap(DisplayContext *pdc)
     cleanupColorEnv();
     m_trigGpuPrim.invalidate();
   }
-  if (!isClipCapSolid()) {
+  // the slab cap and / or the cap of the renderer's clip plane
+  if (!gfx::ClipCapPrim::exportTargets(pdc, isClipCapSolid(),
+                                       isCountClosed() && !getClipPlanes().empty())) {
     m_pCMap = NULL;
     return;
   }

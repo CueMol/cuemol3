@@ -426,6 +426,61 @@ TEST(UmbreonExport, ClipCapPaintsTheCutOfTheSolid)
     EXPECT_LT(pix[c + 2], 10);
 }
 
+// Clip plane of a renderer (DisplayContext::setClipPlanes): the section's
+// plane reaches umbreon as the plane of its group, and its cap is drawn
+// without any slab clipping (the scene's slab cap switch plays no part). The
+// cube [-2,2]^3 is cut at z = 0 keeping z <= 0, so its cap faces the camera.
+TEST(UmbreonExport, ClipPlaneCapNeedsNoSlab)
+{
+    auto render = [](bool bCap) {
+        UmbreonDisplayContext ctx;
+        ctx.init();
+        ctx.setPerspective(false);
+        ctx.setViewDist(100.0);
+        ctx.setZoom(6.0);
+        ctx.setSlabDepth(200.0);
+        ctx.setClipZ(false);
+        ctx.setLineScale(6.0 / 64.0);
+        ctx.loadIdent();
+        EXPECT_FALSE(ctx.hasClipCapSolid());
+        EXPECT_FALSE(ctx.hasClipPlaneCap());
+
+        ctx.startRender();
+        std::vector<gfx::ClipPlane> planes;
+        planes.push_back(gfx::ClipPlane(Vector4D(0.0, 0.0, -1.0), Vector4D(0.0, 0.0, 0.0)));
+        ctx.setClipPlanes(planes);
+        EXPECT_TRUE(ctx.hasClipPlaneCap());
+        ctx.startSection("cap");
+        if (bCap) {
+            ctx.setClipCapTargets(false, true);
+            drawCapCube(ctx);
+            ctx.setClipCapColor(gfx::makeRGBACode(0, 0, 255, 255));
+        }
+        ctx.endSection();
+        ctx.clearClipPlanes();
+
+        UmbreonRenderParams prm;
+        prm.width = 64;
+        prm.height = 64;
+        prm.supersample = 1;
+        int ow = 0, oh = 0, ncomp = 0;
+        std::vector<unsigned char> pix;
+        ctx.render(prm, ow, oh, ncomp, pix);
+        return pix;
+    };
+    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
+
+    std::vector<unsigned char> pix = render(true);
+    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
+    EXPECT_GT(pix[c + 2], 60);  // the blue cap
+    EXPECT_LT(pix[c + 0], 10);
+    EXPECT_LT(pix[0 + 2], 10);  // beside the solid: nothing
+
+    // no cap described: the plane alone paints nothing
+    pix = render(false);
+    EXPECT_LT(pix[c + 2], 10);
+}
+
 // The triangles of a section marked with setClipCapSection are its cap
 // solid, counted by winding: two overlapping green cubes (the second moved by
 // (1, 0, 1), so no faces coincide) cut by the clip plane at z = 1 show the blue

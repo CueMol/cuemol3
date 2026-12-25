@@ -244,7 +244,7 @@ void TubeGpuSupport::setClipCapColor(const gfx::ColorPtr &pcol)
 
 void TubeGpuSupport::tubeGpuExportCap(DisplayContext *pdc)
 {
-    if (pdc->hasClipCapSolid() && tubeGpuIsCapOn())
+    if (gfx::ClipCapPrim::exportTargets(pdc, tubeGpuIsCapOn(), tubeGpuIsPlaneCapOn()))
         pdc->setClipCapSection(m_pCapColor->getCode());
 }
 

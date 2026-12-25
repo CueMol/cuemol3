@@ -293,6 +293,9 @@ namespace render {
 
     /// On while the near clip plane cuts (setClipZ) in front of the camera.
     bool hasClipCapSolid() const override;
+    // Cap of the renderer's clip plane (umbreon GroupClipPlane::cap)
+    bool hasClipPlaneCap() const override;
+    void setClipCapTargets(bool bSlab, bool bPlane) override;
     void drawClipCapSolid(const std::vector<Vector4D> &verts,
                           const std::vector<int> &faces) override;
     void setClipCapColor(quint32 code) override;
@@ -300,6 +303,12 @@ namespace render {
     void setClipCapPrims(bool bSolid, quint32 code) override;
     void setClipCapMeshBehind() override;
     void setClipCapSection(quint32 code) override;
+
+  private:
+    /// setClipCapGrid() for the cap of the renderer's clip plane
+    void setClipPlaneCapGrid(double spacing, const ClipCapColorFn &fn);
+
+  public:
 
     /// Image width / height, for the screen bounds of the cap grid
     void setAspect(double d) { m_dAspect = d; }
