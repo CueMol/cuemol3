@@ -298,6 +298,30 @@ namespace qsys {
       m_xformMat = m;
     }
 
+    //////////////////////////////////////////////////
+    // Clip planes
+
+  public:
+    /// Number of clip planes a renderer can hold. The value format, the
+    /// accessors and the shaders take more (gfx::DisplayContext::MAX_CLIP_PLANES).
+    enum { MAX_CLIP_PLANES = 1 };
+
+    /// Clip planes of this renderer, in the renderer's local coordinates:
+    /// the coordinates Scene multiplies the renderer's xformMat onto, so the
+    /// planes move with the renderer. The clip_planes property is the only
+    /// way to change them (persistence, undo and the change event ride on it).
+    const std::vector<gfx::ClipPlane> &getClipPlanes() const { return m_clipPlanes; }
+
+    /// The clip_planes property: "nx ny nz px py pz" per plane (the normal
+    /// into the kept side and a point on the plane), planes separated by
+    /// '|' (not ';', which separates commands in the console). Empty: no plane. Throws on a malformed value, a zero normal or
+    /// more than MAX_CLIP_PLANES planes.
+    LString getClipPlanesStr() const;
+    void setClipPlanesStr(const LString &value);
+
+  private:
+    std::vector<gfx::ClipPlane> m_clipPlanes;
+
   private:
     /// Edge/silhouette line mode
     //  (for cartoon rendering using povray, etc)

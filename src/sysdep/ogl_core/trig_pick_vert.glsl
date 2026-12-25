@@ -29,11 +29,14 @@ layout(location = 3) in uint aHitName;
 // Varying variables
 
 flat varying uint v_hitName;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 void main(void)
 {
     vec4 ecPosition = u_ModelViewMatrix * aVertex;
     gl_Position = u_ProjectionMatrix * ecPosition;
+    v_clipDist = clipDists(ecPosition.xyz);
 
     if (u_nodepth > 0) {
         // billboarded geometry without depth

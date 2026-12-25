@@ -381,6 +381,10 @@ architecture, it belongs here.
   `cpk` / `ballstick` / `tracestick` の切り口を、impostor の shader が near 面の点の内外を式で判定して塗る (stencil 無し)。
   原子の色と 1 色、重なった原子を power distance で分ける depth の帯、蓋の pick、`ballstick` の環の板の蓋 (stencil)、
   umbreon の書き出し (`setClipCapPrims`)。
+- [renderer ごとの clipping plane と、その断面の蓋](renderer-clip-plane.md) (日本語) --
+  renderer に固定した面で切る (`clip_planes`、renderer の local 座標)。シェーダーの `discard` と pick・CPU の当たり判定、
+  slab の蓋の仕組みを任意の面に広げた蓋 (stencil の数える条件、local 座標の格子、球・棒の depth の帯)、scene の
+  `clip_cap` に依らないこと、切り取った部分を照明でも無いものとする扱い、`clip_renderer` / `remove_clip_plane`。
 - [slab の手前の面で切れた tube 系の蓋](slab-tube-cap.md) (日本語) --
   `tube` / `ribbon` / `cartoon` / `nucl` の切り口を、mesh を巻き数 (表 +1、裏 -1) で stencil に数えて 1 色で塞ぐ。
   重なった部品の和集合、mesh が閉じていて外向きなことの診断、環の板の側面、`nucl` の塩基の棒の蓋、

@@ -16,6 +16,8 @@
 const FLOAT_SIZE = 4;
 const MODEL_MAT_SIZE = 4 * 4 * FLOAT_SIZE;
 const PROJ_MAT_SIZE = 4 * 4 * FLOAT_SIZE;
+// u_ClipPlanes[4] + u_ClipInfo of MatricesBlock (matrices_inc.glsl)
+const CLIP_PLANES_SIZE = 5 * 4 * FLOAT_SIZE;
 
 // FogBlock (fog_inc.glsl): fog (8 floats) + light intensities (4 floats) +
 // light direction (4 floats) + material extras (4 floats).
@@ -64,7 +66,7 @@ export class ShaderStore {
         const matrix_ubo = gl.createBuffer();
         gl.bindBuffer(gl.UNIFORM_BUFFER, matrix_ubo);
         gl.bufferData(gl.UNIFORM_BUFFER,
-            MODEL_MAT_SIZE * 2 + PROJ_MAT_SIZE,
+            MODEL_MAT_SIZE * 2 + PROJ_MAT_SIZE + CLIP_PLANES_SIZE,
             gl.DYNAMIC_DRAW);
         gl.bindBufferBase(gl.UNIFORM_BUFFER, this._mvp_mat_loc, matrix_ubo);
         gl.bindBuffer(gl.UNIFORM_BUFFER, null);

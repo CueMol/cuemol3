@@ -24,7 +24,7 @@ layout(std140) uniform DrawParamsBlock {
     float frag_alpha;   // offset 0
     float u_edge;       // offset 4
     int   u_bsilh;      // offset 8
-    float u_capMode;    // offset 12: 0 = body, 1 = slab cap, 2 = slab cap in u_edgecolor
+    float u_capMode;    // offset 12: 0 = body, 1 / 2 = slab cap, 3 / 4 = clip plane cap (2, 4: in u_edgecolor)
     vec4  u_edgecolor;  // offset 16
 #ifdef PICK_MODE
     PICK_DRAWPARAMS_TAIL  // offset 32
@@ -62,14 +62,26 @@ void main()
         vec3 dc = v_ecpos.xyz - v_center;
         float pw = dot(dc, dc) - v_radius * v_radius;
         if (pw >= 0.0) discard;
-        gl_FragDepth = mix(gl_DepthRange.near, gl_DepthRange.far,
-                           capDepth(pw, CAP_SPH_DEPTH0, CAP_SPH_DEPTH1));
+        bool bPlaneCap = isPlaneCap(u_capMode);
+        if (bPlaneCap) {
+            // on the clip plane (which does not cut its own cap), behind
+            // the depth of the plane at this pixel
+            gl_FragDepth = min(gl_FragCoord.z + capDepth(pw, PCAP_SPH_DEPTH0, PCAP_SPH_DEPTH1),
+                               gl_DepthRange.far);
+        }
+        else {
+            // the slab cap is cut by the clip planes of the renderer
+            if (isClipped(clipDists(v_ecpos.xyz))) discard;
+            gl_FragDepth = mix(gl_DepthRange.near, gl_DepthRange.far,
+                               capDepth(pw, CAP_SPH_DEPTH0, CAP_SPH_DEPTH1));
+        }
 #ifdef PICK_MODE
         if (v_hitName == 0u) discard;
         o_Pick = uvec4(u_rend_idx, v_hitName, u_outer_name, 0u);
 #else
-        vec3 cnorm = vec3(0.0, 0.0, 1.0);
-        vec4 ccol = (u_capMode > 1.5) ? vec4(u_edgecolor.rgb, v_color.a) : v_color;
+        // the cut face looks out of the kept side of the plane
+        vec3 cnorm = bPlaneCap ? -u_ClipPlanes[0].xyz : vec3(0.0, 0.0, 1.0);
+        vec4 ccol = isSolidCap(u_capMode) ? vec4(u_edgecolor.rgb, v_color.a) : v_color;
         bool cNoNormal = isAmbientOnlyLight();
         o_FragColor = fragFogColor(flight2(cnorm, v_ecpos, ccol), frag_alpha, ffog(v_ecpos.z));
         o_Normal = cNoNormal ? vec4(0.0, 0.0, 0.0, 1.0) : encodeNormalAmbient(cnorm, g_ambientFraction);
@@ -107,6 +119,9 @@ void main()
     }
 
     ecpos.z += depth;
+
+    // cut by the clip planes of the renderer (at the visible surface point)
+    if (isClipped(clipDists(ecpos.xyz))) discard;
     vec4 clip_space_pos = u_ProjectionMatrix * ecpos;
     float ndc_depth = clip_space_pos.z / clip_space_pos.w;
     fd = (((far - near) * ndc_depth) + near + far) / 2.0;

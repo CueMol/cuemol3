@@ -48,13 +48,15 @@ public:
     };
 
     /**
-     * std140 MatricesBlock layout (binding=0, 192 bytes).
+     * std140 MatricesBlock layout (binding=0, 272 bytes).
      * Must match the MatricesBlock uniform block defined in matrices_inc.glsl.
      */
     struct MatricesBlock {
         float modelView[16];    // offset 0   — column-major ModelView mat4
         float projection[16];   // offset 64  — column-major Projection mat4
         float normal[16];       // offset 128 — Normal matrix (mat3 stored as mat4)
+        float clipPlanes[4][4]; // offset 192 - eye-space clip planes (DisplayContext::getClipPlanes)
+        float clipInfo[4];      // offset 256 - .x: number of clip planes, .y: 1 = cap count pass
     };
 
     // ─── Lifecycle ────────────────────────────────────────────────────────────

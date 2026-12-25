@@ -9,6 +9,7 @@
 #define varying in
 
 #include "pick_inc.glsl"
+#include "matrices_inc.glsl"
 
 ////////////////////
 // DrawParamsBlock UBO: binding point 2 (TrigGpuPrim::PickDrawParams)
@@ -25,11 +26,17 @@ layout(std140) uniform DrawParamsBlock {
 // Varying variables
 
 flat varying uint v_hitName;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 // The pick target has a single unsigned-integer attachment.
 layout(location = 0) out uvec4 o_Pick;
 
 void main(void)
 {
+    // cut by the clip planes of the renderer (or, in a cap count pass,
+    // keep what lies behind the plane)
+    if (isClipped(v_clipDist)) discard;
+
     o_Pick = uvec4(u_rend_idx, 0u, u_outer_name, 0u);
 }

@@ -183,6 +183,7 @@ void DirectSurfRenderer::invalidateGpuMesh()
   m_capAtoms.valid = false;
   m_capBox.setEmpty();
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   m_countPrim.invalidate();
   m_trigGpuPrim.invalidate();
   m_bColorDirty = false;
@@ -744,7 +745,9 @@ void DirectSurfRenderer::display(DisplayContext *pdc)
 
   preRender(pdc);
   if (isClipCapDraw(pdc))
-    drawClipCap(pdc);
+    drawClipCap(pdc, false);
+  if (isPlaneCapDraw(pdc))
+    drawClipCap(pdc, true);
   m_trigGpuPrim.setEdgeLineType(pdc->getEdgeLineType());
   m_trigGpuPrim.draw(pdc);
   postRender(pdc);
@@ -762,6 +765,14 @@ bool DirectSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
 {
   // dsurface takes part in the pick: its cap is drawn there too
   return gfx::ClipCapPrim::isCapDraw(pdc, true) && isClipCapOn();
+}
+
+bool DirectSurfRenderer::isPlaneCapDraw(DisplayContext *pdc) const
+{
+  // The cap of the renderer's clip plane: by clip_cap_mode alone, whatever
+  // the scene's slab cap switch says.
+  return m_nClipCapMode!=gfx::ClipCapPrim::MODE_OFF && !getClipPlanes().empty() &&
+         gfx::ClipCapPrim::isCapDraw(pdc, true);
 }
 
 void DirectSurfRenderer::buildCountMesh(DisplayContext *pdc)
@@ -783,8 +794,11 @@ void DirectSurfRenderer::buildCountMesh(DisplayContext *pdc)
   m_countPrim.setUpdated(true);
 }
 
-void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
+void DirectSurfRenderer::drawClipCap(DisplayContext *pdc, bool bPlane)
 {
+  // bPlane: the cap of the renderer's clip plane (m_planeCap), otherwise the
+  // slab cap (m_clipCap). The counted mesh and the colours are the same.
+  gfx::ClipCapPrim &cap = bPlane ? m_planeCap : m_clipCap;
   // The parity count needs the closed mesh. While showsel hides faces, the
   // displayed GPU mesh is open, so the whole surface is counted instead:
   // the cap is the section of the whole solid, also where its surface is
@@ -798,13 +812,29 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
     pCount = &m_countPrim;
   }
 
-  m_clipCap.beginCount(pdc);
+  if (bPlane)
+    cap.beginPlaneCount(pdc);
+  else
+    cap.beginCount(pdc);
   gfx::ClipCapPrim::drawCount(pdc, *pCount);
-  m_clipCap.endCount(pdc);
+  cap.endCount(pdc);
+
+  // the bounds of the whole surface (the counted mesh)
+  if (m_capBox.isEmpty()) {
+    const int nv = (int) m_verts.size();
+    for (int i=0; i<nv; ++i)
+      m_capBox.merge(m_verts[i].v3d());
+  }
+  const auto paintSolid = [&](quint32 code) {
+    if (bPlane)
+      cap.paintPlaneSolid(pdc, code, getClipPlanes().front(), m_capBox);
+    else
+      cap.paintSolid(pdc, code);
+  };
 
   if (pdc->isPickDraw()) {
     // the pick only needs the cap to hide what is inside
-    m_clipCap.paintSolid(pdc, 0);
+    paintSolid(0);
     pdc->setCullFace(isCullFace());
     return;
   }
@@ -812,23 +842,20 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc)
   if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE &&
       (getColorMode()==DS_MOLFANC || scaMode()!=SCM_NONE)) {
     // coloured like the surface: the colours at the points of a grid
-    // the bounds of the whole surface (the counted mesh)
-    if (m_capBox.isEmpty()) {
-      const int nv = (int) m_verts.size();
-      for (int i=0; i<nv; ++i)
-        m_capBox.merge(m_verts[i].v3d());
-    }
-    m_clipCap.paintGrid(pdc, m_dClipCapGrid, m_capBox,
-                        [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
-                          capGridColors(pts, cols, getSceneID());
-                        });
+    const auto fn = [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+      capGridColors(pts, cols, getSceneID());
+    };
+    if (bPlane)
+      cap.paintPlaneGrid(pdc, m_dClipCapGrid, getClipPlanes().front(), m_capBox, fn);
+    else
+      cap.paintGrid(pdc, m_dClipCapGrid, m_capBox, fn);
   }
   else {
     // the renderer's default colour, unless a cap colour was given (solid
     // mode)
     const gfx::ColorPtr pcol =
         (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE) ? getDefaultColor() : getClipCapColor();
-    m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
+    paintSolid(pcol->getDevCode(getSceneID()));
   }
 
   // the count pass leaves face culling off
@@ -1031,6 +1058,7 @@ void DirectSurfRenderer::setClipCapGrid(double d)
   }
   m_dClipCapGrid = d;
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   qsys::ScenePtr pScene = getScene();
   if (!pScene.isnull())
     pScene->setUpdateFlag();
@@ -1060,12 +1088,14 @@ void DirectSurfRenderer::invalidateDisplayCache()
   // primitive via invalidateMeshCache(); visibility via setShowSel().
   m_bColorDirty = true;
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   super_t::invalidateDisplayCache();
 }
 
 void DirectSurfRenderer::unloading()
 {
   m_clipCap.invalidate();
+  m_planeCap.invalidate();
   m_countPrim.invalidate();
   m_trigGpuPrim.invalidate();
   super_t::unloading();

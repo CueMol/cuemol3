@@ -43,6 +43,27 @@ DisplayContext::~DisplayContext()
     delete m_pPixGpuPrim;
 }
 
+void DisplayContext::setClipPlanes(const std::vector<ClipPlane> &planes)
+{
+    m_clipPlanes.clear();
+    if (planes.empty()) return;
+
+    const Matrix4D &mv = getModelViewMat();
+    // Normals transform by the inverse transpose of the model-view matrix.
+    const qlib::Matrix3D nm = mv.getMatrix3D().invert().transpose();
+    for (const ClipPlane &pl : planes) {
+        if ((int) m_clipPlanes.size() >= MAX_CLIP_PLANES) break;
+        Vector4D p = pl.point;
+        mv.xform3D(p);
+        const Vector4D n = nm.mulvec(pl.normal);
+        const double len = std::sqrt(n.x() * n.x() + n.y() * n.y() + n.z() * n.z());
+        if (len < 1.0e-12) continue;
+        const double nx = n.x() / len, ny = n.y() / len, nz = n.z() / len;
+        m_clipPlanes.push_back(
+            Vector4D(nx, ny, nz, -(nx * p.x() + ny * p.y() + nz * p.z())));
+    }
+}
+
 bool DisplayContext::isRenderPixmap() const
 {
   return true;

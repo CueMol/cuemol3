@@ -7,6 +7,7 @@
  * defaults, so a command and the dialog leave the scene the same way.
  */
 
+import { clipRendererByPlane, unclipRenderer } from '@renderer/worker/server/services/molops/clipRendererByPlane'
 import { cutSurfByPlane } from '@renderer/worker/server/services/molops/cutSurfByPlane'
 import {
   addMorphFrameFromFile,
@@ -21,7 +22,7 @@ import { checkPosition, pickByNumber } from '@renderer/worker/shared/numbered'
 import { failedWith } from '../errors'
 import { defineOp } from '../op'
 import { callerPath } from '../outputFile'
-import { enumOf, integer, objectId, optional, path, real } from '../params'
+import { enumOf, integer, objectId, optional, path, real, rendererId, vec3 } from '../params'
 
 /** Section mesh density of the cutter dialog. */
 const CUT_DENSITY = 5.0
@@ -30,7 +31,7 @@ export const cutSurface = defineOp({
   name: 'cut_surface',
   description:
     'Cut a molecular surface object by the front clipping (slab) plane of the current view, ' +
-    'as Tools > Mol surface cutter does. full keeps the surface and closes the cut with a ' +
+    'as the Cut surface method of Tools > Cut by slab plane does. full keeps the surface and closes the cut with a ' +
     'cross section; separate puts the cross section in an object of its own; sect keeps only ' +
     'the cross section; body keeps the surface without one. Adjust the slab first (slab).',
   params: {
@@ -52,6 +53,59 @@ export const cutSurface = defineOp({
         density: args.density ?? CUT_DENSITY,
       }),
       'The surface could not be cut.',
+    )
+  },
+})
+
+export const clipRenderer = defineOp({
+  name: 'clip_renderer',
+  description:
+    'Fix a clip plane on one renderer: what lies on the cut side of the plane is not drawn. ' +
+    'With no plane given it is the front clipping (slab) plane of the current view, so set ' +
+    'the slab where the cut should be, clip, then widen the slab again. The plane stays with ' +
+    'the renderer (it moves with the renderer\'s transform) and replaces an earlier one. ' +
+    'cap chooses how the cut is closed, whatever the scene\'s slab cap switch says. ' +
+    'Unlike cut_surface it changes no object and works on any renderer; remove_clip_plane ' +
+    'removes it.',
+  params: {
+    rendId: rendererId('Uid of the renderer.'),
+    normal: optional(vec3('Plane normal [x, y, z] in scene coordinates, pointing into the side that is kept. Null uses the slab plane.')),
+    point: optional(vec3('A point [x, y, z] on the plane, in scene coordinates. Null uses the slab plane.')),
+    cap: optional(enumOf(['solid', 'surface', 'off'], 'How the cut is closed (the renderer\'s clip_cap_mode): solid (one colour), surface (coloured like the renderer), off (left open). Which of them a renderer takes depends on its type. Null keeps the renderer\'s setting. Independent of the scene\'s slab caps.')),
+  },
+  mutates: true,
+  describe: (a, n) => `Clip ${n('rendId')} by ${a.normal === null ? 'the slab plane' : 'a plane'}`,
+  expose: { tool: 'tools', console: true },
+  group: 'renderers',
+  run(ctx, args, oc) {
+    if ((args.normal === null) !== (args.point === null)) {
+      return { ok: false, error: 'Give both normal and point, or neither.' }
+    }
+    return normalizeServiceResult(
+      clipRendererByPlane(ctx, {
+        sceneId: oc.sceneId,
+        viewId: oc.viewId,
+        rendIds: [args.rendId],
+        plane: args.normal !== null && args.point !== null ? { normal: args.normal, point: args.point } : undefined,
+        cap: args.cap ?? undefined,
+      }),
+      'The renderer could not be clipped.',
+    )
+  },
+})
+
+export const unclipRendererOp = defineOp({
+  name: 'remove_clip_plane',
+  description: 'Remove the clip plane of one renderer (set by clip_renderer), so it is drawn whole again.',
+  params: { rendId: rendererId('Uid of the renderer.') },
+  mutates: true,
+  describe: (_a, n) => `Remove the clip plane of ${n('rendId')}`,
+  expose: { tool: 'tools', console: true },
+  group: 'renderers',
+  run(ctx, args, oc) {
+    return normalizeServiceResult(
+      unclipRenderer(ctx, { sceneId: oc.sceneId, rendIds: [args.rendId] }),
+      'The clip plane could not be removed.',
     )
   },
 })
@@ -161,4 +215,4 @@ export const morphConvert = defineOp({
   },
 })
 
-export const TOOL_MENU_OPS = [cutSurface, morphFrames, morphConvert, morphAdd, morphRemove]
+export const TOOL_MENU_OPS = [cutSurface, clipRenderer, unclipRendererOp, morphFrames, morphConvert, morphAdd, morphRemove]

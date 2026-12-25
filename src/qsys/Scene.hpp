@@ -507,8 +507,12 @@ namespace qsys {
     /// suffices. Any one of them routes the frame through the pipeline.
     bool requiresFramePipeline() const {
       return m_bAOEnabled || m_nAAMethod != AA_NONE || m_nAAJitterLevel > 0 ||
-             m_bClipCap || !getVeilAlphas().empty();
+             m_bClipCap || hasClippedRenderer() || !getVeilAlphas().empty();
     }
+
+    /// A renderer has a clip plane (its cap counts in the stencil buffer,
+    /// like the slab caps)
+    bool hasClippedRenderer() const;
 
     /// get source path of this scene
     const LString &getSource() const {

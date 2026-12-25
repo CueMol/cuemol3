@@ -248,7 +248,7 @@ export const APP_MENU: AppMenuGroup[] = [
       { id: 'reassign-2ndry', label: 'Reassign secondary str...',    ipcChannel: IPC.MENU_REASSIGN_2NDRY },
       { id: 'morph-anim',     label: 'Mol morphing animation...',    ipcChannel: IPC.MENU_MORPH_ANIM },
       { id: 'mol-surf',       label: 'Mol surface generation...',    ipcChannel: IPC.MENU_MOL_SURF },
-      { id: 'surf-cutter',    label: 'Mol surface cutter...',        ipcChannel: IPC.MENU_SURF_CUTTER },
+      { id: 'surf-cutter',    label: 'Cut by slab plane...',         ipcChannel: IPC.MENU_SURF_CUTTER },
       { id: 'apbs',           label: 'APBS elepot calculation...',   ipcChannel: IPC.MENU_APBS },
       // Execute script (2026-08-04) and Performance measure (2026-08-22) are
       // not carried forward; both items and their channels were removed

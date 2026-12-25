@@ -23,6 +23,8 @@ layout(std140) uniform DrawParamsBlock {
 varying vec4 v_frontColor;
 varying float v_fogCoord;
 varying vec3 v_ecNormal;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 layout(location = 0) out vec4 o_FragColor;
 // MRT eye-space normal for GTAO (sentinel (0,0,0) -> reconstruct from depth).
@@ -33,6 +35,9 @@ layout(location = 2) out vec4 o_Material;
 
 void main(void)
 {
+    // cut by the clip planes of the renderer
+    if (any(lessThan(v_clipDist, vec4(0.0)))) discard;
+
     // Drawn without a normal: casts no AO, so not part of the occluder-only
     // pass (the probe bake, fog_inc.glsl isOccluderPass).
     if (isOccluderPass()) discard;

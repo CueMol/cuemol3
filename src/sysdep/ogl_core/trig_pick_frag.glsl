@@ -21,12 +21,17 @@ layout(std140) uniform DrawParamsBlock {
 // Varying variables
 
 flat varying uint v_hitName;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 // The pick target has a single unsigned-integer attachment.
 layout(location = 0) out uvec4 o_Pick;
 
 void main(void)
 {
+    // cut by the clip planes of the renderer
+    if (any(lessThan(v_clipDist, vec4(0.0)))) discard;
+
     // Geometry without a name must not occlude pickable geometry behind it.
     if (v_hitName == 0u) discard;
     o_Pick = uvec4(u_rend_idx, v_hitName, u_outer_name, 0u);

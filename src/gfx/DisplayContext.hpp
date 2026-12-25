@@ -17,6 +17,7 @@
 #include <qlib/Matrix4D.hpp>
 #include <qlib/LQuat.hpp>
 #include "AbstractColor.hpp"
+#include "ClipPlane.hpp"
 
 using qlib::LQuat;
 using qlib::Matrix4D;
@@ -87,6 +88,11 @@ private:
     bool m_bLightNoClamp = false;
     bool m_bOccluderPass = false;
     bool m_bEdgeSection = false;
+    /// Clip planes of the renderer being drawn, as eye-space plane equations
+    /// (xyz: unit normal into the kept side, w: offset); see setClipPlanes()
+    std::vector<Vector4D> m_clipPlanes;
+    /// How the draws use m_clipPlanes (CPM_*)
+    int m_nClipPlaneMode = 0;
     float m_lightDir[3] = {1.0f, 1.0f, 1.5f};
     float m_fLightShininess = 32.0f;
     // metalness, toon, Fresnel rim, toonPov (setLightMaterialExtra)
@@ -323,6 +329,47 @@ public:
     /// fragments, so they cast no AO (FogBlock, fog_inc.glsl u_occluderPass).
     void setOccluderPass(bool b) { m_bOccluderPass = b; }
     bool isOccluderPass() const { return m_bOccluderPass; }
+
+    /// Number of clip planes the shaders take (u_ClipPlanes, matrices_inc.glsl)
+    enum { MAX_CLIP_PLANES = 4 };
+
+    /// Set the clip planes of the renderer drawn next. The planes are given
+    /// in the current model coordinates and kept as eye-space equations, so
+    /// this is called after the renderer's xformMat is multiplied and before
+    /// its display(). Scene clears them (clearClipPlanes()) after each
+    /// renderer; whatever is drawn while none is set is not cut.
+    virtual void setClipPlanes(const std::vector<ClipPlane> &planes);
+    void clearClipPlanes() { setClipPlanes(std::vector<ClipPlane>()); }
+
+    /// How the shaders use the current planes. One display() of a renderer
+    /// draws several passes with the same programs, and the cap passes
+    /// (ClipCapPrim) need the planes differently from the body.
+    enum {
+      /// cut what lies on the cut side (the body, edges, pick)
+      CPM_CUT = 0,
+      /// count pass of the cap of plane 0: keep the fragments that lie
+      /// behind the plane along the view ray of their pixel, whichever way
+      /// the plane faces
+      CPM_COUNT = 1,
+      /// ignore the planes (the count pass of the slab cap, and painting the
+      /// cap of a plane, which that plane must not cut)
+      CPM_OFF = 2,
+    };
+    void setClipPlaneMode(int n) { m_nClipPlaneMode = n; }
+    int getClipPlaneMode() const { return m_nClipPlaneMode; }
+
+    /// Eye-space equations (dot(xyz, p) + w < 0 is cut) of the current planes
+    const std::vector<Vector4D> &getClipPlanes() const { return m_clipPlanes; }
+
+    /// True if the eye-space point is cut by one of the current planes
+    bool isClipped(const Vector4D &ecpos) const
+    {
+        for (const Vector4D &pl : m_clipPlanes) {
+            if (pl.x() * ecpos.x() + pl.y() * ecpos.y() + pl.z() * ecpos.z() + pl.w() < 0.0)
+                return true;
+        }
+        return false;
+    }
 
     /// True between startEdgeSection() and endEdgeSection(): the extra
     /// display() call Scene makes for the edge lines of a renderer, before

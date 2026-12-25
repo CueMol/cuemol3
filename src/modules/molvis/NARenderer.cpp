@@ -667,14 +667,20 @@ void NARenderer::drawStickCaps(DisplayContext *pdc)
 {
   // The base sticks cap their sections as the atoms of ballstick do, in the
   // tube's cap colour
-  if (!gfx::ClipCapPrim::isCapDraw(pdc, true) || !tubeGpuIsCapOn())
+  if (!gfx::ClipCapPrim::isCapDraw(pdc, true))
     return;
   float rgb[3] = {1.0f, 1.0f, 1.0f};
   pdc->getDevRGBColor(getClipCapColor(), rgb[0], rgb[1], rgb[2]);
-  if (m_sphPrim.isValid())
-    m_sphPrim.drawClipCap(pdc, true, rgb);
-  if (m_cylPrim.isValid())
-    m_cylPrim.drawClipCap(pdc, true, rgb);
+  // the slab cap (the scene's switch), then the cap of the clip plane
+  for (int k=0; k<2; ++k) {
+    const bool bPlane = (k==1);
+    if (!(bPlane ? tubeGpuIsPlaneCapOn() : tubeGpuIsCapOn()))
+      continue;
+    if (m_sphPrim.isValid())
+      m_sphPrim.drawClipCap(pdc, true, rgb, bPlane);
+    if (m_cylPrim.isValid())
+      m_cylPrim.drawClipCap(pdc, true, rgb, bPlane);
+  }
 }
 
 void NARenderer::displayPick(DisplayContext *pdc)

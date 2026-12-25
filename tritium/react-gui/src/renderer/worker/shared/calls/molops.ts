@@ -26,6 +26,13 @@ import type {
   GetCreateSymmMolOptionsResult,
 } from '@renderer/worker/server/services/molops/createSymmMol'
 import type {
+  ClipRendererByPlaneArgs,
+  ClipRendererResult,
+  ListClipTargetsArgs,
+  ListClipTargetsResult,
+  UnclipRendererArgs,
+} from '@renderer/worker/server/services/molops/clipRendererByPlane'
+import type {
   CutSurfByPlaneArgs,
   CutSurfByPlaneResult,
 } from '@renderer/worker/server/services/molops/cutSurfByPlane'
@@ -85,6 +92,9 @@ export interface MolopsCalls {
   regenMolSurf:               { args: RegenMolSurfArgs; result: RegenMolSurfResult }
   analyzeInteractions:        { args: AnalyzeInteractionsArgs; result: AnalyzeInteractionsResult }
   cutSurfByPlane:             { args: CutSurfByPlaneArgs; result: CutSurfByPlaneResult }
+  clipRendererByPlane:        { args: ClipRendererByPlaneArgs; result: ClipRendererResult }
+  unclipRenderer:             { args: UnclipRendererArgs; result: ClipRendererResult }
+  listClipTargets:            { args: ListClipTargetsArgs; result: ListClipTargetsResult }
   reassignProt2ndry:          { args: ReassignProt2ndryArgs; result: ReassignProt2ndryResult }
   superposeMol:               { args: SuperposeMolArgs; result: SuperposeMolResult }
 }
@@ -107,6 +117,9 @@ export const MOLOPS_KEYS = [
   'regenMolSurf',
   'analyzeInteractions',
   'cutSurfByPlane',
+  'clipRendererByPlane',
+  'unclipRenderer',
+  'listClipTargets',
   'reassignProt2ndry',
   'superposeMol',
 ] as const satisfies readonly (keyof MolopsCalls)[]

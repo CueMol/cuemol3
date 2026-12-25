@@ -120,10 +120,8 @@ void BallStickRenderer::display(DisplayContext *pdc)
         preRender(pdc);
         m_sphIdxGpuPrim.draw(pdc);
         m_cylIdxGpuPrim.draw(pdc);
-        if (m_clipCap.isDraw(pdc, this)) {
-          m_clipCap.draw(pdc, m_sphIdxGpuPrim);
-          m_clipCap.draw(pdc, m_cylIdxGpuPrim);
-        }
+        m_clipCap.drawCaps(pdc, this, m_sphIdxGpuPrim);
+        m_clipCap.drawCaps(pdc, this, m_cylIdxGpuPrim);
         postRender(pdc);
         return;
       }
@@ -156,10 +154,8 @@ void BallStickRenderer::display(DisplayContext *pdc)
     preRender(pdc);
     m_pSphGpuPrim->draw(pdc);
     m_pCylGpuPrim->draw(pdc);
-    if (m_clipCap.isDraw(pdc, this)) {
-      m_clipCap.draw(pdc, *m_pSphGpuPrim);
-      m_clipCap.draw(pdc, *m_pCylGpuPrim);
-    }
+    m_clipCap.drawCaps(pdc, this, *m_pSphGpuPrim);
+    m_clipCap.drawCaps(pdc, this, *m_pCylGpuPrim);
     postRender(pdc);
 
   }

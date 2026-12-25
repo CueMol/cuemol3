@@ -39,3 +39,33 @@ float capDepth(float p, float d0, float d1)
     float q = p / (CAP_POWER_C - p);
     return d0 + (d1 - d0) * (1.0 + q);
 }
+
+////////////////////
+// Cap of a clip plane of the renderer (u_ClipPlanes[0], matrices_inc.glsl).
+// u_capMode 3 / 4 paints the section of a sphere or a cylinder on that
+// plane instead of the slab cap plane (1 / 2). The plane has no fixed window
+// depth, so the caps are ordered by a band added to the depth of the plane
+// at the pixel -- towards the back, so that a cap never comes out in front
+// of the body of its own primitive when the plane faces away:
+//   +0              caps of the meshes (gfx::ClipCapPrim::paintPlaneSolid)
+//   [+0, +2e-5)     sphere caps, ordered by power distance
+//   [+2e-5, +3e-5)  cylinder caps, ordered by power distance
+const float PCAP_SPH_DEPTH0 = 0.0;
+const float PCAP_SPH_DEPTH1 = 2.0e-5;
+const float PCAP_CYL_DEPTH0 = 2.0e-5;
+const float PCAP_CYL_DEPTH1 = 3.0e-5;
+
+bool isPlaneCap(float capMode) { return capMode > 2.5; }
+// one colour (u_edgecolor) rather than the colours of the primitive
+bool isSolidCap(float capMode) { return (capMode > 1.5 && capMode < 2.5) || capMode > 3.5; }
+
+// Two unit vectors spanning the plane of normal n: a point of the plane
+// (n, w) is a u + b v - w n.
+void capPlaneFrame(vec3 n, out vec3 u, out vec3 v)
+{
+    vec3 a = abs(n);
+    vec3 e = (a.x <= a.y && a.x <= a.z) ? vec3(1.0, 0.0, 0.0)
+                                        : ((a.y <= a.z) ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+    u = normalize(cross(n, e));
+    v = cross(n, u);
+}

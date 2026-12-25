@@ -295,6 +295,8 @@ namespace surface {
     double m_dClipCapGrid;
 
     gfx::ClipCapPrim m_clipCap;
+    /// Cap at the renderer's clip plane (it caches a grid of its own)
+    gfx::ClipCapPrim m_planeCap;
 
     /// The whole surface (every face, the transformed vertices the display
     /// list draws) for the count pass; showsel does not hide faces here
@@ -309,7 +311,8 @@ namespace surface {
     /// Hand the cap over to a file context that draws it itself
     /// (DisplayContext::hasClipCapSolid())
     void exportClipCap(DisplayContext *pdc);
-    void drawClipCap(DisplayContext *pdc);
+    bool isPlaneCapDraw(DisplayContext *pdc) const;
+    void drawClipCap(DisplayContext *pdc, bool bPlane);
     void buildCountMesh(DisplayContext *pdc);
 
     /// Colours of the grid points of the surface mode cap

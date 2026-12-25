@@ -1,26 +1,39 @@
 /**
  * @file dialogs/CutSurfByPlaneDialog.tsx
- * @description Modal that cuts a molecular surface (`MolSurfObj`) by the
- * current view's clipping plane. Ports the UXP `tools/surf-cutbyplane.xul` +
- * `surf-cutbyplane.js` dialog:
- *   - Target surface (`ObjectSelect`, MolSurfObj only).
- *   - Cross-section type (`SelectField`: Complete / Separately / Section only /
- *     No section -> full / separate / sect / body).
- *   - Section mesh density (/A).
- *   - OK commits via the `cutSurfByPlane` worker service under one undo txn;
- *     the worker derives the clip plane from the active view.
+ * @description Modal that cuts by the current view's front slab plane. It
+ * began as the port of the UXP `tools/surf-cutbyplane` dialog (the molecular
+ * surface cutter) and now offers three methods:
  *
- * The caller passes `{ sceneId, viewId }` (the plane is computed from the
- * view). The last-picked surface persists within the session.
+ *   - Clip renderer (default): fix the plane on a renderer or a renderer
+ *     group (`clipRendererByPlane`). Nothing is rewritten, any renderer type
+ *     can be cut, and the cut can be removed again. The cross section is the
+ *     renderer's clip cap, whatever the scene's slab cap switch says.
+ *   - Cut surface: the UXP tool. Rewrites a molecular surface object
+ *     (`cutSurfByPlane`): target surface, cross-section type, section mesh
+ *     density.
+ *   - Remove clip: take the plane off a clipped renderer (`unclipRenderer`).
+ *
+ * Each commit is one undo step; the worker derives the plane from the view.
+ * The caller passes `{ sceneId, viewId }`. The last-picked surface and
+ * renderer persist within the session; opening the dialog with a renderer
+ * selected in the scene tree picks that renderer.
+ *
+ * See docs/architecture/renderer-clip-plane.md.
  */
 
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
 import { useMolEditCommit } from '@renderer/hooks/cuemol/useMolEditCommit'
-import { Field, FieldSection, NumericField, SelectField } from '@renderer/h3-kit/form'
+import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard'
+import { Field, FieldSection, NumericField, SegmentField, SelectField } from '@renderer/h3-kit/form'
 import { DialogShell } from './DialogShell'
 import { ObjectSelect, objectFilters } from '@renderer/h3-kit/ObjectSelect'
+import { useSceneTreeSelectionIfAny } from '@renderer/state/sceneTree'
 import type { CutSurfMode } from '@renderer/worker/server/services/molops/cutSurfByPlane'
+import type {
+    ClipCapChoice,
+    ClipTargetEntry,
+} from '@renderer/worker/server/services/molops/clipRendererByPlane'
 
 export interface CutSurfByPlaneDialogResult {
     ok: boolean
@@ -36,6 +49,15 @@ interface Props {
     onCancel: () => void
 }
 
+/** What OK does. */
+type CutMethod = 'clip' | 'cut' | 'unclip'
+
+const METHOD_OPTIONS: { value: CutMethod; label: string }[] = [
+    { value: 'clip', label: 'Clip renderer' },
+    { value: 'cut', label: 'Cut surface' },
+    { value: 'unclip', label: 'Remove clip' },
+]
+
 const DEFAULT_DENSITY = 5.0
 
 const MODE_OPTIONS: { value: CutSurfMode; label: string }[] = [
@@ -45,17 +67,93 @@ const MODE_OPTIONS: { value: CutSurfMode; label: string }[] = [
     { value: 'body', label: 'No section' },
 ]
 
+/** The cross-section choice of a clip: a `clip_cap_mode`, or leave it as it is. */
+type CapChoice = 'keep' | ClipCapChoice
+
+/**
+ * The cap modes each renderer type takes, in the order its inspector row
+ * lists them (features/inspector/schema/shared/clipCap.ts). A type that is
+ * not here draws no cap.
+ */
+const CAP_MODES: Record<string, { value: ClipCapChoice; label: string }[]> = (() => {
+    const surface = [
+        { value: 'solid' as const, label: 'Solid color' },
+        { value: 'surface' as const, label: 'Same as surface' },
+        { value: 'off' as const, label: 'No section' },
+    ]
+    const atoms = [
+        { value: 'surface' as const, label: 'Atom colors' },
+        { value: 'solid' as const, label: 'Solid color' },
+        { value: 'off' as const, label: 'No section' },
+    ]
+    const tube = [
+        { value: 'solid' as const, label: 'Solid color' },
+        { value: 'off' as const, label: 'No section' },
+    ]
+    return {
+        isosurf: surface, dsurface: surface, molsurf: surface,
+        cpk: atoms, ballstick: atoms, tracestick: atoms,
+        tube, ribbon: tube, cartoon: tube, nucl: tube,
+    }
+})()
+
+/** Dropdown label of a clip target. */
+function targetLabel(t: ClipTargetEntry): string {
+    const name = t.name || t.typeName
+    return t.isGroup ? `${name} (group)` : `${name} (${t.typeName})`
+}
+
 export function CutSurfByPlaneDialog({
     visible, sceneId, viewId, onConfirm, onCancel,
 }: Props): React.JSX.Element {
     const { cm } = useCueMol()
+    const treeSelection = useSceneTreeSelectionIfAny()
 
+    const [method, setMethod] = useState<CutMethod>('clip')
+
+    // Cut surface
     const [objId, setObjId] = useState<number | undefined>(undefined)
     const [mode, setMode] = useState<CutSurfMode>('full')
     const [density, setDensity] = useState<number>(DEFAULT_DENSITY)
 
-    // Commit handler + submitting/errorMsg state + reset-on-open. The surface
-    // id is intentionally NOT reset (last-picked surface persists in-session).
+    // Clip renderer / Remove clip
+    const [targets, setTargets] = useState<ClipTargetEntry[]>([])
+    const [targetId, setTargetId] = useState<number | undefined>(undefined)
+    const [cap, setCap] = useState<CapChoice>('keep')
+
+    // The renderers of the scene, read on each open.
+    const guard = useStaleGuard()
+    useEffect(() => {
+        if (!visible || !cm) return
+        const token = guard.next()
+        cm.invokeService('listClipTargets', { sceneId })
+            .then((res) => {
+                if (!guard.isCurrent(token)) return
+                setTargets(res?.ok ? res.targets : [])
+            })
+            .catch(() => {
+                if (guard.isCurrent(token)) setTargets([])
+            })
+    }, [visible, cm, sceneId, guard])
+
+    // Remove clip offers the clipped renderers only.
+    const shown = useMemo(
+        () => (method === 'unclip' ? targets.filter((t) => t.clipped) : targets),
+        [method, targets],
+    )
+    const target = shown.find((t) => t.id === targetId)
+
+    // Keep the pick valid as the list or the method changes.
+    useEffect(() => {
+        if (shown.length === 0) return
+        if (!shown.some((t) => t.id === targetId)) setTargetId(shown[0].id)
+    }, [shown, targetId])
+
+    // A group's members may take different cap modes, so a group keeps each
+    // member's own setting.
+    const capModes = target && !target.isGroup ? CAP_MODES[target.typeName] : undefined
+    const capValue: CapChoice = capModes?.some((m) => m.value === cap) ? cap : 'keep'
+
     const { submitting, errorMsg, run: handleOk } =
         useMolEditCommit({
             cm,
@@ -63,73 +161,168 @@ export function CutSurfByPlaneDialog({
             onReset: () => {
                 setMode('full')
                 setDensity(DEFAULT_DENSITY)
+                setCap('keep')
+                // a renderer selected in the scene tree is the one to clip
+                if (treeSelection && (treeSelection.type === 'renderer' || treeSelection.type === 'rendGroup')) {
+                    setTargetId(treeSelection.id)
+                }
             },
             buildCommit: () => {
-                if (objId === undefined) return null
+                const onSuccess = (): void => onConfirm({ ok: true })
+                if (method === 'cut') {
+                    if (objId === undefined) return null
+                    return {
+                        invoke: () => cm!.invokeService('cutSurfByPlane', {
+                            sceneId, viewId, objId, mode, density,
+                        }),
+                        onSuccess,
+                        fallbackError: 'Failed to cut surface',
+                    }
+                }
+                if (!target) return null
+                if (method === 'unclip') {
+                    return {
+                        invoke: () => cm!.invokeService('unclipRenderer', {
+                            sceneId, rendIds: target.rendIds,
+                        }),
+                        onSuccess,
+                        fallbackError: 'Failed to remove the clip plane',
+                    }
+                }
                 return {
-                    invoke: () => cm!.invokeService('cutSurfByPlane', {
+                    invoke: () => cm!.invokeService('clipRendererByPlane', {
                         sceneId,
                         viewId,
-                        objId,
-                        mode,
-                        density,
+                        rendIds: target.rendIds,
+                        ...(capValue !== 'keep' ? { cap: capValue } : {}),
                     }),
-                    onSuccess: () => onConfirm({ ok: true }),
-                    fallbackError: 'Failed to cut surface',
+                    onSuccess,
+                    fallbackError: 'Failed to clip the renderer',
                 }
             },
         })
 
+    // One <optgroup> per object, in scene order.
+    const groups = useMemo(() => {
+        const byObj = new Map<number, { objName: string; entries: ClipTargetEntry[] }>()
+        for (const t of shown) {
+            const g = byObj.get(t.objId) ?? { objName: t.objName, entries: [] }
+            g.entries.push(t)
+            byObj.set(t.objId, g)
+        }
+        return Array.from(byObj.values())
+    }, [shown])
+
+    const rendererField = (
+        <Field label="Target renderer">
+            <SelectField
+                value={target?.id ?? ''}
+                onChange={(v) => setTargetId(v === '' ? undefined : Number(v))}
+                disabled={submitting || shown.length === 0}
+                aria-label="Target renderer"
+            >
+                {shown.length === 0 && (
+                    <option value="">
+                        {method === 'unclip' ? '(no clipped renderers)' : '(no renderers)'}
+                    </option>
+                )}
+                {groups.map((g, gi) => (
+                    <optgroup key={gi} label={g.objName || '(unnamed)'}>
+                        {g.entries.map((t) => (
+                            <option key={t.id} value={t.id}>{targetLabel(t)}</option>
+                        ))}
+                    </optgroup>
+                ))}
+            </SelectField>
+        </Field>
+    )
+
     return (
         <DialogShell
             visible={visible}
-            title="Mol surface cutter"
+            title="Cut by slab plane"
             width="lg"
             onCancel={onCancel}
             onOk={handleOk}
-            okDisabled={objId === undefined}
+            okDisabled={method === 'cut' ? objId === undefined : target === undefined}
             submitting={submitting}
             errorMsg={errorMsg}
         >
-                    <FieldSection title="Surface">
-                        <Field label="Target surface">
-                            <ObjectSelect
-                                cm={cm}
-                                sceneId={sceneId}
-                                label="Target surface"
-                                filter={objectFilters.molSurf}
-                                selectedId={objId}
-                                onChange={setObjId}
-                                emptyText="(no surfaces)"
-                                fallbackName={(m) => `Surf ${m.uid}`}
-                                hideLabel
-                            />
-                        </Field>
+            <FieldSection title="Method">
+                <SegmentField
+                    value={method}
+                    onValueChange={setMethod}
+                    options={METHOD_OPTIONS}
+                    disabled={submitting}
+                />
+            </FieldSection>
+            {method === 'cut' && (
+                <FieldSection title="Surface">
+                    <Field label="Target surface">
+                        <ObjectSelect
+                            cm={cm}
+                            sceneId={sceneId}
+                            label="Target surface"
+                            filter={objectFilters.molSurf}
+                            selectedId={objId}
+                            onChange={setObjId}
+                            emptyText="(no surfaces)"
+                            fallbackName={(m) => `Surf ${m.uid}`}
+                            hideLabel
+                        />
+                    </Field>
+                    <Field label="Cross section">
+                        <SelectField
+                            value={mode}
+                            onChange={(v) => setMode(v as CutSurfMode)}
+                            disabled={submitting}
+                        >
+                            {MODE_OPTIONS.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                    {o.label}
+                                </option>
+                            ))}
+                        </SelectField>
+                    </Field>
+                    <Field label="Section mesh density (/A)">
+                        <NumericField
+                            value={density}
+                            onChange={setDensity}
+                            min={0.1}
+                            max={50}
+                            step={0.5}
+                            slider={false}
+                            disabled={submitting}
+                        />
+                    </Field>
+                </FieldSection>
+            )}
+            {method === 'clip' && (
+                <FieldSection title="Renderer">
+                    {rendererField}
+                    {capModes && (
                         <Field label="Cross section">
                             <SelectField
-                                value={mode}
-                                onChange={(v) => setMode(v as CutSurfMode)}
+                                value={capValue}
+                                onChange={(v) => setCap(v as CapChoice)}
                                 disabled={submitting}
                             >
-                                {MODE_OPTIONS.map((o) => (
+                                <option value="keep">Renderer setting</option>
+                                {capModes.map((o) => (
                                     <option key={o.value} value={o.value}>
                                         {o.label}
                                     </option>
                                 ))}
                             </SelectField>
                         </Field>
-                        <Field label="Section mesh density (/A)">
-                            <NumericField
-                                value={density}
-                                onChange={setDensity}
-                                min={0.1}
-                                max={50}
-                                step={0.5}
-                                slider={false}
-                                disabled={submitting}
-                            />
-                        </Field>
-                    </FieldSection>
+                    )}
+                </FieldSection>
+            )}
+            {method === 'unclip' && (
+                <FieldSection title="Renderer">
+                    {rendererField}
+                </FieldSection>
+            )}
         </DialogShell>
     )
 }

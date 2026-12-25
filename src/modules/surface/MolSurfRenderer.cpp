@@ -567,6 +567,14 @@ bool MolSurfRenderer::isClipCapDraw(DisplayContext *pdc) const
   return gfx::ClipCapPrim::isCapDraw(pdc) && isClipCapOn();
 }
 
+bool MolSurfRenderer::isPlaneCapDraw(DisplayContext *pdc) const
+{
+  // The cap of the renderer's clip plane: by clip_cap_mode alone, whatever
+  // the scene's slab cap switch says.
+  return m_nClipCapMode!=gfx::ClipCapPrim::MODE_OFF && m_nDrawMode==SFDRAW_FILL &&
+         !getClipPlanes().empty() && gfx::ClipCapPrim::isCapDraw(pdc);
+}
+
 bool MolSurfRenderer::isClipCapOn() const
 {
   if (m_nClipCapMode==gfx::ClipCapPrim::MODE_OFF || m_nDrawMode!=SFDRAW_FILL)
@@ -602,27 +610,40 @@ void MolSurfRenderer::buildCountMesh(DisplayContext *pdc)
   m_countPrim.setUpdated(true);
 }
 
-void MolSurfRenderer::drawClipCap(DisplayContext *pdc)
+void MolSurfRenderer::drawClipCap(DisplayContext *pdc, bool bPlane)
 {
   if (!m_countPrim.isValid())
     buildCountMesh(pdc);
   if (!m_countPrim.isValid())
     return;
 
-  m_clipCap.beginCount(pdc);
+  // bPlane: the cap of the renderer's clip plane (m_planeCap), otherwise the
+  // slab cap (m_clipCap). The counted mesh and the colours are the same.
+  gfx::ClipCapPrim &cap = bPlane ? m_planeCap : m_clipCap;
+  if (bPlane)
+    cap.beginPlaneCount(pdc);
+  else
+    cap.beginCount(pdc);
   gfx::ClipCapPrim::drawCount(pdc, m_countPrim);
-  m_clipCap.endCount(pdc);
+  cap.endCount(pdc);
 
   if (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE && m_nMode!=SFREND_SIMPLE) {
-    m_clipCap.paintGrid(pdc, m_dClipCapGrid, m_capBox,
-                        [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
-                          capGridColors(pts, cols, getSceneID());
-                        });
+    const auto fn = [this](const std::vector<Vector4D> &pts, std::vector<quint32> &cols) {
+      capGridColors(pts, cols, getSceneID());
+    };
+    if (bPlane)
+      cap.paintPlaneGrid(pdc, m_dClipCapGrid, getClipPlanes().front(), m_capBox, fn);
+    else
+      cap.paintGrid(pdc, m_dClipCapGrid, m_capBox, fn);
   }
   else {
     const ColorPtr pcol =
         (m_nClipCapMode==gfx::ClipCapPrim::MODE_SURFACE) ? getDefaultColor() : getClipCapColor();
-    m_clipCap.paintSolid(pdc, pcol->getDevCode(getSceneID()));
+    const quint32 code = pcol->getDevCode(getSceneID());
+    if (bPlane)
+      cap.paintPlaneSolid(pdc, code, getClipPlanes().front(), m_capBox);
+    else
+      cap.paintSolid(pdc, code);
   }
 
   // the count pass leaves face culling off
@@ -632,7 +653,9 @@ void MolSurfRenderer::drawClipCap(DisplayContext *pdc)
 void MolSurfRenderer::display(DisplayContext *pdc)
 {
   if (isClipCapDraw(pdc))
-    drawClipCap(pdc);
+    drawClipCap(pdc, false);
+  if (isPlaneCapDraw(pdc))
+    drawClipCap(pdc, true);
   super_t::display(pdc);
   if (pdc->hasClipCapSolid() && isClipCapOn())
     exportClipCap(pdc);
@@ -738,12 +761,14 @@ void MolSurfRenderer::invalidateDisplayCache()
   m_countPrim.invalidate();
   m_capBox.setEmpty();
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   super_t::invalidateDisplayCache();
 }
 
 void MolSurfRenderer::unloading()
 {
   m_clipCap.invalidate();
+  m_planeCap.invalidate();
   m_countPrim.invalidate();
   super_t::unloading();
 }
@@ -769,6 +794,7 @@ void MolSurfRenderer::setClipCapGrid(double d)
   }
   m_dClipCapGrid = d;
   m_clipCap.invalidateGrid();
+  m_planeCap.invalidateGrid();
   super_t::invalidateDisplayCache();
 }
 

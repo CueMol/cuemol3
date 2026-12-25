@@ -273,7 +273,7 @@ terminal からは thin client `tritium_cli` で同じ runtime を使える (作
   `count`、`delete` / `rename` / `retype`、`render` (ray tracing / GI。Stop で中断)、
   `save` / `write`、`save_view` / `restore_view` / `cameras`、`projection` / `pan` / `focus`、
   `contour`、`define`、`style`。
-- Tools メニューの dialog に当たる `calc_elepot`・`cut_surface`・`list_morph_frames` /
+- Tools メニューの dialog に当たる `calc_elepot`・`cut_surface`・`clip_renderer`・`list_morph_frames` /
   `add_morph_frame` / `remove_morph_frame`、アニメーション編集の `list_anims` / `add_anim` /
   `set_anim_prop` などは、agent では toolset `tools` / `anim_edit` に入る。
 - `show` / `hide` は `set_visible` の alias。CueMol では renderer が表現なので、PyMOL の `show`
@@ -397,6 +397,8 @@ op 名 (= console のコマンド名、MCP と agent の tool 名) と alias は
   Settings の値を `ApbsConfigProvider` が worker に送っておいたもの (`setApbsDefaults`、
   `services/apbs/defaults.ts`)。他の値は dialog の既定 (温度 298.15、誘電率 78.54 / 2.0)。
 - `cut_surface`: view の前面 slab 面で分子表面を切る (Mol surface cutter)。
+- `clip_renderer` / `remove_clip_plane`: renderer に clipping plane を固定する・外す (object は書き換えない。
+  [renderer-clip-plane](renderer-clip-plane.md))。
 - `list_morph_frames` / `add_morph_frame` / `remove_morph_frame`: 分子の morphing frame の一覧・追加 (PDB ファイル
   または scene の分子から。普通の分子は先に MorphMol に変換され uid が変わる)・削除。再生の設定は
   Animation panel。

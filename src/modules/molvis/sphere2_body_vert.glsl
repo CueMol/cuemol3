@@ -26,7 +26,7 @@ layout(std140) uniform DrawParamsBlock {
     float frag_alpha;   // offset 0
     float u_edge;       // offset 4
     int   u_bsilh;      // offset 8
-    float u_capMode;    // offset 12: 0 = body, 1 = slab cap, 2 = slab cap in u_edgecolor
+    float u_capMode;    // offset 12: 0 = body, 1 / 2 = slab cap, 3 / 4 = clip plane cap (2, 4: in u_edgecolor)
     vec4  u_edgecolor;  // offset 16
 #ifdef PICK_MODE
     PICK_DRAWPARAMS_TAIL  // offset 32
@@ -89,7 +89,22 @@ void main()
     pos = u_ModelViewMatrix * pos;
     v_center = pos.xyz;
 
-    if (u_capMode > 0.0) {
+    if (isPlaneCap(u_capMode)) {
+        // Cap of the renderer's clip plane: a quad on the plane around the
+        // section of the sphere (collapsed to a point when the plane misses)
+        vec4 pl = u_ClipPlanes[0];
+        vec3 pu, pv;
+        capPlaneFrame(pl.xyz, pu, pv);
+        float dn = dot(pl.xyz, pos.xyz) + pl.w;
+        float rc = sqrt(max(a_radius * a_radius - dn * dn, 0.0));
+        pos = vec4((dot(pos.xyz, pu) + a_impos.x * rc) * pu +
+                   (dot(pos.xyz, pv) + a_impos.y * rc) * pv - pl.w * pl.xyz, 1.0);
+        v_ecpos = pos;
+        gl_Position = u_ProjectionMatrix * pos;
+        v_edgeratio = 1.0;
+        v_impos = a_impos;
+    }
+    else if (u_capMode > 0.0) {
         // Slab cap: a quad on the cap plane around the section of the
         // sphere (collapsed to a point when the plane misses the sphere)
         float zc = capPlaneZ(u_ProjectionMatrix);

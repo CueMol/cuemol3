@@ -91,6 +91,12 @@ exports[`the tool list sent to the model > is unchanged 1`] = `
     "parameters": "{"type":"object","properties":{},"required":[],"additionalProperties":false}",
   },
   {
+    "description": "Fix a clip plane on one renderer: what lies on the cut side of the plane is not drawn. With no plane given it is the front clipping (slab) plane of the current view, so set the slab where the cut should be, clip, then widen the slab again. The plane stays with the renderer (it moves with the renderer's transform) and replaces an earlier one. cap chooses how the cut is closed, whatever the scene's slab cap switch says. Unlike cut_surface it changes no object and works on any renderer; remove_clip_plane removes it.",
+    "mutates": true,
+    "name": "clip_renderer",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the renderer."},"normal":{"type":["array","null"],"description":"Plane normal [x, y, z] in scene coordinates, pointing into the side that is kept. Null uses the slab plane.","items":{"type":"number"}},"point":{"type":["array","null"],"description":"A point [x, y, z] on the plane, in scene coordinates. Null uses the slab plane.","items":{"type":"number"}},"cap":{"type":["string","null"],"enum":["solid","surface","off",null],"description":"How the cut is closed (the renderer's clip_cap_mode): solid (one colour), surface (coloured like the renderer), off (left open). Which of them a renderer takes depends on its type. Null keeps the renderer's setting. Independent of the scene's slab caps."}},"required":["rendId","normal","point","cap"],"additionalProperties":false}",
+  },
+  {
     "description": "Close a scene and its tabs. Refuses a scene with unsaved changes unless discardChanges is true; ask the user before discarding, or save it first with save_scene.",
     "mutates": false,
     "name": "close_scene",
@@ -163,7 +169,7 @@ exports[`the tool list sent to the model > is unchanged 1`] = `
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object to copy."},"matrix":{"type":"string","description":"The 4x4 transform, 16 numbers row by row."},"name":{"type":"string","description":"Name of the new object."},"rendererType":{"type":["string","null"],"description":"Renderer to draw it with. Null uses simple."},"selection":{"type":["string","null"],"description":"Draw only this selection. Null draws everything."},"rendererName":{"type":["string","null"],"description":"Name of the renderer. Null uses <type>1."},"preset":{"type":["string","null"],"description":"Draw it with this renderer preset (a group), instead of rendererType. Null leaves the choice to rendererType."},"centerView":{"type":["boolean","null"],"description":"True centres the view on the new object. Null or false leaves the view."}},"required":["objId","matrix","name","rendererType","selection","rendererName","preset","centerView"],"additionalProperties":false}",
   },
   {
-    "description": "Cut a molecular surface object by the front clipping (slab) plane of the current view, as Tools > Mol surface cutter does. full keeps the surface and closes the cut with a cross section; separate puts the cross section in an object of its own; sect keeps only the cross section; body keeps the surface without one. Adjust the slab first (slab).",
+    "description": "Cut a molecular surface object by the front clipping (slab) plane of the current view, as the Cut surface method of Tools > Cut by slab plane does. full keeps the surface and closes the cut with a cross section; separate puts the cross section in an object of its own; sect keeps only the cross section; body keeps the surface without one. Adjust the slab first (slab).",
     "mutates": true,
     "name": "cut_surface",
     "parameters": "{"type":"object","properties":{"surfId":{"type":"integer","description":"Uid of the surface object."},"mode":{"type":["string","null"],"enum":["full","separate","sect","body",null],"description":"What to keep. Null is full."},"density":{"type":["number","null"],"description":"Cross-section mesh density per angstrom. Null uses 5."}},"required":["surfId","mode","density"],"additionalProperties":false}",
@@ -521,6 +527,12 @@ To look at the view yourself, use capture_view, which saves nothing.",
     "mutates": true,
     "name": "remove_bond",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the MolCoord object."},"atoms":{"type":"array","description":"The two atoms, chain.resid.atom each, e.g. A.20.SG A.45.SG.","items":{"type":"object","description":"One atom, named the way the PDB file names it.","properties":{"chain":{"type":"string","description":"Chain name, for example A."},"resid":{"type":"string","description":"Residue index as a string, because it may carry an insertion code (for example \\"20\\" or \\"20A\\")."},"atomName":{"type":"string","description":"Atom name, for example CA."}},"required":["chain","resid","atomName"],"additionalProperties":false}}},"required":["objId","atoms"],"additionalProperties":false}",
+  },
+  {
+    "description": "Remove the clip plane of one renderer (set by clip_renderer), so it is drawn whole again.",
+    "mutates": true,
+    "name": "remove_clip_plane",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the renderer."}},"required":["rendId"],"additionalProperties":false}",
   },
   {
     "description": "Remove a colour from a style set (the Style Editor).",

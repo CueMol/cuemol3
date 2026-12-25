@@ -91,3 +91,34 @@ TEST(DisplayContextNames, StartHitFillsRendererTable)
     EXPECT_TRUE(dc.getHitRendTable().empty());
     EXPECT_EQ(dc.getHitRendIndex(), 0u);
 }
+
+// The clip planes of a renderer are given in the model coordinates current
+// at setClipPlanes() and kept as eye-space equations: the shaders and the
+// CPU hit test (HittestContext) compare eye-space points with them. A point
+// is cut on the side the normal points away from, whatever the model-view
+// matrix was, and clearing the planes cuts nothing.
+TEST(DisplayContextClipPlanes, KeptInEyeSpaceOfTheCurrentModelView)
+{
+    StubDC dc;
+    dc.pushMatrix();
+    dc.loadMatrix(qlib::Matrix4D());
+    dc.translate(Vector4D(0.0, 0.0, -100.0));
+    dc.rotate(qlib::LQuat(Vector4D(0.0, 1.0, 0.0), qlib::toRadian(90.0)));
+
+    // model: keep x >= 2
+    std::vector<gfx::ClipPlane> planes;
+    planes.push_back(gfx::ClipPlane(Vector4D(1.0, 0.0, 0.0), Vector4D(2.0, 0.0, 0.0)));
+    dc.setClipPlanes(planes);
+    ASSERT_EQ(dc.getClipPlanes().size(), 1u);
+
+    const qlib::Matrix4D mv = dc.getModelViewMat();
+    Vector4D kept(5.0, 1.0, -3.0), cut(-1.0, 4.0, 2.0);
+    mv.xform3D(kept);
+    mv.xform3D(cut);
+    EXPECT_FALSE(dc.isClipped(kept));
+    EXPECT_TRUE(dc.isClipped(cut));
+
+    dc.clearClipPlanes();
+    EXPECT_FALSE(dc.isClipped(cut));
+    dc.popMatrix();
+}

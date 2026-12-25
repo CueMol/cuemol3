@@ -280,7 +280,17 @@ void HittestContext::callDisplayList(DisplayContext *pdl)
   // const double z_min = 0.0;
   // const double z_max = 1.2;
 
+  const Matrix4D &mvmat = getModelViewMat();
+  const bool bClip = !getClipPlanes().empty();
+
   for (const auto &elem : phl->m_data) {
+      // skip the points cut by the clip planes of the renderer
+      if (bClip) {
+          Vector4D ec = elem.pos;
+          mvmat.xform3D(ec);
+          if (isClipped(ec)) continue;
+      }
+
       Vector4D vv = xform.mulvec(elem.pos);
       vv = vv.divide(vv.w());
       

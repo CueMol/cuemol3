@@ -105,6 +105,7 @@ bool TubeGpuSupport::tubeGpuPrepare(DisplayContext *pdc)
 
 void TubeGpuSupport::buildMesh(int nMaxVerts)
 {
+    m_planeBox.setEmpty();
     m_mb.startBuild(tubeGpuSceneID(), nMaxVerts);
     tubeGpuRenderMesh();
     m_mb.finish();
@@ -121,6 +122,7 @@ bool TubeGpuSupport::updateMesh()
     m_bChunked = false;
     m_bParallel = false;
     if (!m_bTopoValid || nFlags == 0) return m_bTopoValid;
+    m_planeBox.setEmpty();
     // The update goes into the primitive's vertex array; without faces there
     // is no primitive and nothing to update
     if (!m_bHasMesh) return true;
@@ -255,14 +257,38 @@ void TubeGpuSupport::tubeGpuClipCap(DisplayContext *pdc)
 {
     // a wireframe is not a solid
     if (!m_bHasMesh || m_nPolyMode != DisplayContext::POLY_FILL) return;
-    if (!gfx::ClipCapPrim::isCapDraw(pdc, true) || !tubeGpuIsCapOn()) return;
+    if (!gfx::ClipCapPrim::isCapDraw(pdc, true)) return;
 
-    m_cap.beginCount(pdc, true);
-    gfx::ClipCapPrim::drawCount(pdc, m_prim);
-    m_cap.endCount(pdc);
+    // slab cap (the scene's switch)
+    if (tubeGpuIsCapOn()) {
+        m_cap.beginCount(pdc, true);
+        gfx::ClipCapPrim::drawCount(pdc, m_prim);
+        m_cap.endCount(pdc);
+        m_cap.paintSolid(pdc, m_pCapColor->getDevCode(tubeGpuSceneID()));
+    }
 
-    m_cap.paintSolid(pdc, m_pCapColor->getDevCode(tubeGpuSceneID()));
+    // cap of the renderer's clip plane (whatever the scene's switch says)
+    if (tubeGpuIsPlaneCapOn()) {
+        if (m_planeBox.isEmpty()) {
+            // the bounds of the mesh, for the extent of the cap quad
+            const qfloat32 *pos = m_prim.getPackedArrays().pos;
+            const int nv = m_prim.getVertexSize();
+            for (int i = 0; i < nv; ++i)
+                m_planeBox.merge(qlib::Vector4D(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+        }
+        m_planeCap.beginPlaneCount(pdc, true);
+        gfx::ClipCapPrim::drawCount(pdc, m_prim);
+        m_planeCap.endCount(pdc);
+        m_planeCap.paintPlaneSolid(pdc, m_pCapColor->getDevCode(tubeGpuSceneID()),
+                                   tubeGpuClipPlanes().front(), m_planeBox);
+    }
     // the count pass leaves face culling off, as the tube renderers draw
+}
+
+bool TubeGpuSupport::tubeGpuIsPlaneCapOn() const
+{
+    return m_nCapMode != gfx::ClipCapPrim::MODE_OFF && tubeGpuCanCap() &&
+           !tubeGpuClipPlanes().empty();
 }
 
 void TubeGpuSupport::tubeGpuOnInvalidateDisplay()
@@ -281,6 +307,7 @@ bool TubeGpuSupport::tubeGpuOnAtomsMoved(qsys::ObjectEvent &ev)
 void TubeGpuSupport::tubeGpuInvalidate()
 {
     m_cap.invalidate();
+    m_planeCap.invalidate();
     m_bTopoValid = false;
     m_bHasMesh = false;
     m_bTooLarge = false;

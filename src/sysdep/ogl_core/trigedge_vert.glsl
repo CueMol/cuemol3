@@ -31,6 +31,8 @@ varying vec4 v_frontColor;
 varying float v_fogCoord;
 // Eye-space geometry normal forwarded to the MRT normal output (GTAO).
 varying vec3 v_ecNormal;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 void main(void)
 {
@@ -46,6 +48,7 @@ void main(void)
     vec4 pos = u_ProjectionMatrix * ecPosition;
 
     gl_Position = pos;
+    v_clipDist = clipDists(ecPosition.xyz);
 
     v_frontColor = edge_color;
 

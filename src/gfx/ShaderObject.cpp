@@ -6,6 +6,7 @@
 #include <common.h>
 #include "ShaderObject.hpp"
 #include "DisplayContext.hpp"
+#include <algorithm>
 
 namespace gfx {
 
@@ -74,6 +75,21 @@ void ShaderObject::setupMat(DisplayContext *pdc)
     data.normal[13] = 0.0f;
     data.normal[14] = 0.0f;
     data.normal[15] = 1.0f;
+
+    // Clip planes of the renderer being drawn (none: nothing is cut)
+    const std::vector<qlib::Vector4D> &planes = pdc->getClipPlanes();
+    const int nmode = pdc->getClipPlaneMode();
+    const int nplanes = (nmode == DisplayContext::CPM_OFF)
+                            ? 0
+                            : std::min((int) planes.size(), (int) DisplayContext::MAX_CLIP_PLANES);
+    for (int i = 0; i < nplanes; ++i) {
+        data.clipPlanes[i][0] = (float) planes[i].x();
+        data.clipPlanes[i][1] = (float) planes[i].y();
+        data.clipPlanes[i][2] = (float) planes[i].z();
+        data.clipPlanes[i][3] = (float) planes[i].w();
+    }
+    data.clipInfo[0] = (float) nplanes;
+    data.clipInfo[1] = (nmode == DisplayContext::CPM_COUNT && nplanes > 0) ? 1.0f : 0.0f;
 
     updateMatricesUBO(&data, sizeof(data));
 }

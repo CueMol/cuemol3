@@ -26,7 +26,7 @@ layout(std140) uniform DrawParamsBlock {
     float frag_alpha;   // offset 0
     float u_edge;       // offset 4
     int   u_bsilh;      // offset 8
-    float u_capMode;    // offset 12: 0 = body, 1 = slab cap, 2 = slab cap in u_edgecolor
+    float u_capMode;    // offset 12: 0 = body, 1 / 2 = slab cap, 3 / 4 = clip plane cap (2, 4: in u_edgecolor)
     vec4  u_edgecolor;  // offset 16
 #ifdef PICK_MODE
     PICK_DRAWPARAMS_TAIL  // offset 32
@@ -112,6 +112,50 @@ void main()
   // The two vertices with a_impos.y < 0 sit at the A end
   v_capA = (a_impos.y < 0.0) ? ec_tpos.xyz : ec_opos.xyz;
   v_capB = (a_impos.y < 0.0) ? ec_opos.xyz : ec_tpos.xyz;
+
+  if (isPlaneCap(u_capMode)) {
+    // Cap of the renderer's clip plane: the slab cap below, in the frame of
+    // the plane (pu, pv along the plane, the signed distance across it)
+    vec4 pl = u_ClipPlanes[0];
+    vec3 pu, pv;
+    capPlaneFrame(pl.xyz, pu, pv);
+    vec3 ca = v_capA;
+    vec3 cd = v_capB - v_capA;
+    float sa = dot(pl.xyz, ca) + pl.w;
+    float sd = dot(pl.xyz, cd);
+    float t0 = 0.0;
+    float t1 = 1.0;
+    if (abs(sd) > 1.0e-6) {
+      float u0 = (-a_radius - sa) / sd;
+      float u1 = (a_radius - sa) / sd;
+      t0 = max(0.0, min(u0, u1));
+      t1 = min(1.0, max(u0, u1));
+    }
+    else if (abs(sa) >= a_radius) {
+      t1 = -1.0;
+    }
+    vec2 lo = vec2(dot(ca, pu), dot(ca, pv));
+    vec2 hi = lo;
+    if (t0 <= t1) {
+      vec3 e0 = ca + cd * t0;
+      vec3 e1 = ca + cd * t1;
+      vec2 q0 = vec2(dot(e0, pu), dot(e0, pv));
+      vec2 q1 = vec2(dot(e1, pu), dot(e1, pv));
+      lo = min(q0, q1) - vec2(a_radius);
+      hi = max(q0, q1) + vec2(a_radius);
+    }
+    vec4 ce = vec4(((a_impos.x < 0.0) ? lo.x : hi.x) * pu +
+                   ((a_impos.y < 0.0) ? lo.y : hi.y) * pv - pl.w * pl.xyz, 1.0);
+    gl_Position = u_ProjectionMatrix * ce;
+    v_ecpos = ce;
+    v_impos = a_impos;
+    v_ndec = 0.0;
+    v_flag = 0.0;
+    v_depmx = 0.0;
+    v_normadj = vec2(0.0);
+    v_normmat = mat2(1.0);
+    return;
+  }
 
   if (u_capMode > 0.0) {
     // Slab cap: a quad on the cap plane over the part of the axis within one

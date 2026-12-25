@@ -429,7 +429,7 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 | `style_sets` | `create_style_set` `delete_style_set` `set_style_readonly` `load_style_file` `save_style_file` `define_color` `remove_color` |
 | `selection` (上の表に加えて) | `remove_selection` |
 | `scene` | `list_scenes` `create_scene` `switch_scene` `close_scene` (scene タブ。§3.1 で turn の対象を移す) `move_node` `copy_node` `paste_node` `create_group` `reset_prop` |
-| `tools` | `calc_elepot` `set_elepot_coloring` `cut_surface` `recalc_surface` `list_morph_frames` `add_morph_frame` `remove_morph_frame` `convert_to_morph` |
+| `tools` | `calc_elepot` `set_elepot_coloring` `cut_surface` `clip_renderer` `remove_clip_plane` `recalc_surface` `list_morph_frames` `add_morph_frame` `remove_morph_frame` `convert_to_morph` |
 | `render` (上の表に加えて) | `set_render_settings` |
 | `anim` (上の表に加えて) | `set_frame` `list_anims` |
 | `anim_edit` | `add_anim` `remove_anim` `move_anim` `set_anim_time` `set_anim_prop` `list_anim_props` `set_anim_generic_prop` `reset_anim_prop` `set_anim_options` |

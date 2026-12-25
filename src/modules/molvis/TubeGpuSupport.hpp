@@ -138,6 +138,8 @@ protected:
 
     /// The scene's clip_cap switch is on
     virtual bool tubeGpuSceneClipCap() const = 0;
+    /// Clip planes of the host renderer (qsys::Renderer::getClipPlanes())
+    virtual const std::vector<gfx::ClipPlane> &tubeGpuClipPlanes() const = 0;
     /// The host's mesh can be capped: its ends are closed and not faded
     /// (start_captype / end_captype not none, no segend_fade)
     virtual bool tubeGpuCanCap() const { return true; }
@@ -146,6 +148,9 @@ protected:
     /// The cap is drawn for this host (any context): the scene switch is on,
     /// the mode is not off and the host can cap
     bool tubeGpuIsCapOn() const;
+    /// The cap of the host's clip plane is on: by the mode alone, whatever
+    /// the scene's slab cap switch says
+    bool tubeGpuIsPlaneCapOn() const;
     /// Draw the cap of the prepared mesh in this draw of pdc (call before the
     /// mesh, after the host's preRender()), if it is on: count the mesh by
     /// its winding and paint the cap; in the pick pass the cap is an
@@ -233,6 +238,10 @@ private:
     int m_nCapMode;
     gfx::ColorPtr m_pCapColor;
     gfx::ClipCapPrim m_cap;
+    /// Cap at the host's clip plane
+    gfx::ClipCapPrim m_planeCap;
+    /// Bounds of the mesh, for the cap quad (empty: not computed yet)
+    qlib::Box3D m_planeBox;
 
     static int s_nParallelMinVerts;
     static size_t s_nMaxBufferBytes;

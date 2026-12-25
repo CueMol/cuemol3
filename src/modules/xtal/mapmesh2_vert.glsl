@@ -29,6 +29,8 @@ uniform ivec2 edgetab[16];
 
 // for fog calc
 out float v_fogCoord;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+out vec4 v_clipDist;
 
 uint getDensity(ivec3 iv)
 {
@@ -72,6 +74,7 @@ vec4 wvertex(vec4 v)
 {
     vec4 ecPosition = u_ModelViewMatrix * v;
     v_fogCoord = ffog(ecPosition.z);
+    v_clipDist = clipDists(ecPosition.xyz);
     return u_ProjectionMatrix * ecPosition;
 }
 
@@ -114,6 +117,7 @@ void main(void)
 
         if (flag == 0U || flag >= 15U) {
             gl_Position = vec4(-1.0e10, -1.0e10, -1.0e10, -1.0e10);
+            v_clipDist = vec4(1.0);
             return;
         }
 

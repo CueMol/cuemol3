@@ -6,6 +6,7 @@
 
 #include "lighting_inc.glsl"
 #include "fog_inc.glsl"
+#include "matrices_inc.glsl"
 
 ////////////////////
 // DrawParamsBlock UBO: binding point 2
@@ -23,6 +24,8 @@ layout(std140) uniform DrawParamsBlock {
 varying vec4 v_frontColor;
 varying float v_fogCoord;
 varying vec3 v_ecNormal;
+// Signed distances to the clip planes of the renderer (matrices_inc.glsl)
+varying vec4 v_clipDist;
 
 layout(location = 0) out vec4 o_FragColor;
 // MRT eye-space normal for GTAO (sentinel (0,0,0) -> reconstruct from depth).
@@ -34,6 +37,10 @@ layout(location = 2) out vec4 o_Material;
 
 void main(void)
 {
+    // cut by the clip planes of the renderer (or, in a cap count pass,
+    // keep what lies behind the plane)
+    if (isClipped(v_clipDist)) discard;
+
     // Drawn without a normal: no vertex normal, lighting off (a wireframe),
     // or a material lit by the ambient light alone (isAmbientOnlyLight).
     // Such a pixel gets no AO and no tone curve and occludes nothing, so it

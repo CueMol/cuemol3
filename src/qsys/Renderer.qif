@@ -56,6 +56,12 @@ runtime_class Renderer
   property object<Matrix> xformMat => redirect(getXformMatrix, setXformMatrix);
   default xformMat = qlib::Matrix4D();
 
+  /// Clip planes that cut this renderer, in its local coordinates (inside
+  /// xformMat): "nx ny nz px py pz" per plane (normal into the kept side,
+  /// a point on the plane), planes separated by '|'. Empty: not cut.
+  property string clip_planes => redirect(getClipPlanesStr, setClipPlanesStr);
+  default clip_planes = "";
+
   /// Display order (used in GUI)
   property integer ui_order => redirect(getUIOrder, setUIOrder) (nopersist);
 
