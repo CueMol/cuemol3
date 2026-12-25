@@ -146,6 +146,126 @@
       <mainch value="CA C N H O"/>
     </resid>
   
+    <resid id="SEP" pivot="CA" single="S">
+      <sidech value="CA CB OG P O1P O2P O3P"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="TPO" pivot="CA" single="T">
+      <sidech value="CA CB OG1 CG2 P O1P O2P O3P"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="PTR" pivot="CA" single="Y">
+      <rings>
+        <ring value="CG CD1 CE1 CZ CE2 CD2"/>
+      </rings>
+      <sidech value="CA CB CG CD1 CE1 CZ CE2 CD2 OH P O1P O2P O3P"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <!-- Modified residues without an entry in prot_top.xml: "group" makes them
+         part of the chain; atoms and bonds are generated from the coordinates -->
+    <resid id="CSO" pivot="CA" group="prot" single="C">
+      <sidech value="CA CB SG OD"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="CSD" pivot="CA" group="prot" single="C">
+      <sidech value="CA CB SG OD1 OD2"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="OCS" pivot="CA" group="prot" single="C">
+      <sidech value="CA CB SG OD1 OD2 OD3"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="CSS" pivot="CA" group="prot" single="C">
+      <sidech value="CA CB SG SD"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="CME" pivot="CA" group="prot" single="C">
+      <sidech value="CA CB SG SD CE CZ OH"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="PCA" pivot="CA" group="prot" single="Q">
+      <rings>
+        <ring value="N CA CB CG CD"/>
+      </rings>
+      <sidech value="CA CB CG CD OE N"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="KCX" pivot="CA" group="prot" single="K">
+      <sidech value="CA CB CG CD CE NZ CX OQ1 OQ2"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="LLP" pivot="CA" group="prot" single="K">
+      <rings>
+        <ring value="N1 C2 C3 C4 C5 C6"/>
+      </rings>
+      <sidech value="CA CB CG CD CE NZ C4' C4 C3 C5 C2 O3 C6 C5' N1 C2' OP4 P OP1 OP2 OP3"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="ALY" pivot="CA" group="prot" single="K">
+      <sidech value="CA CB CG CD CE NZ CH OH CH3"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="MLZ" pivot="CA" group="prot" single="K">
+      <sidech value="CA CB CG CD CE NZ CM"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="MLY" pivot="CA" group="prot" single="K">
+      <sidech value="CA CB CG CD CE NZ CH1 CH2"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="M3L" pivot="CA" group="prot" single="K">
+      <sidech value="CA CB CG CD CE NZ CM1 CM2 CM3"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="2MR" pivot="CA" group="prot" single="R">
+      <sidech value="CA CB CG CD NE CZ NH1 NH2 CQ1 CQ2"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="HYP" pivot="CA" group="prot" single="P">
+      <rings>
+        <ring value="N CA CB CG CD"/>
+      </rings>
+      <sidech value="CA CB CG CD OD1 N"/>
+      <mainch value="CA C N O"/>
+    </resid>
+  
+    <resid id="TYS" pivot="CA" group="prot" single="Y">
+      <rings>
+        <ring value="CG CD1 CE1 CZ CE2 CD2"/>
+      </rings>
+      <sidech value="CA CB CG CD1 CD2 CE1 CE2 CZ OH S O1 O2 O3"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="HIC" pivot="CA" group="prot" single="H">
+      <rings>
+        <ring value="CG ND1 CE1 NE2 CD2"/>
+      </rings>
+      <sidech value="CA CB CG ND1 CD2 CE1 NE2 CZ"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
+    <resid id="FME" pivot="CA" group="prot" single="M">
+      <sidech value="CA CB CG SD CE CN O1"/>
+      <mainch value="CA C N H O"/>
+    </resid>
+  
   </topology>
 </toppar>
 
