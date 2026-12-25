@@ -22,6 +22,15 @@ bool ClipCapPrim::isCapDraw(DisplayContext *pdc, bool bPick)
            !pdc->isOccluderPass() && !pdc->isEdgeSection();
 }
 
+bool ClipCapPrim::exportTargets(DisplayContext *pdc, bool bSlabOn, bool bPlaneOn)
+{
+    const bool bSlab = bSlabOn && pdc->hasClipCapSolid();
+    const bool bPlane = bPlaneOn && pdc->hasClipPlaneCap();
+    if (!bSlab && !bPlane) return false;
+    pdc->setClipCapTargets(bSlab, bPlane);
+    return true;
+}
+
 void ClipCapPrim::drawCount(DisplayContext *pdc, TrigGpuPrim &prim)
 {
     const int nElt = prim.getEdgeLineType();

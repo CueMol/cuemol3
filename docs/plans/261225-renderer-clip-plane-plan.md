@@ -1,13 +1,14 @@
 # renderer ごとの clipping plane の残り
 
 Status: **一部が未実装**。renderer に固定した面で切ること、表面・tube 系・球・棒の蓋、op (`clip_renderer` /
-`remove_clip_plane`)、GUI (Tools > `Cut by slab plane...`) は実装済みで、仕様は [renderer-clip-plane](../architecture/renderer-clip-plane.md)。
+`remove_clip_plane`)、GUI (Tools > `Cut by slab plane...`)、umbreon の書き出しは実装済みで、仕様は [renderer-clip-plane](../architecture/renderer-clip-plane.md)。
 この plan は、そこに無い残りだけを持つ。
 
 関連:
 - [261108-clip-planes-and-caps-plan.md](261108-clip-planes-and-caps-plan.md): scene の front / back、カメラの near / far の
   面と ChX の `clip`。シェーダーの `discard`、pick、蓋の描き方は、実装済みの基盤 (`DisplayContext::setClipPlanes`、
   `ClipCapPrim` の面の蓋) を使う (§4)。
+- umbreon の面と蓋: umbreon の repo の `docs/plans/clip-group-plane.md` (実装済み)。
 - [261206-slab-surface-cap-plan.md](261206-slab-surface-cap-plan.md): slab の蓋の残り。
 
 ---
@@ -21,26 +22,8 @@ Status: **一部が未実装**。renderer に固定した面で切ること、�
 
 ## 2. 外部レンダラー
 
-- **umbreon**: 画面と同じく、面で切り取った部分は**どの光線に対しても無いもの**として扱う (決定済み)。蓋は普通の面
-  として shade され、手前に残った物の影・AO・GI が蓋に掛かる。slab (`clipNear` / `clipFar`) の扱い (一次光線だけを
-  切る、蓋の点からは二次光線を打たない) は変えない。
-  - umbreon の側に足すもの (今あるのは scene 全体の、視線に垂直な `clipNear` / `clipFar` だけ):
-    - **group ごとの面** (eye 座標)。一次光線、透明の walk、影・AO・GI の光線の全部で、その group の交点のうち
-      面の切る側にあるものを飛ばす (Embree の filter か、交点ごとの判定)。今の「t の範囲を全体で詰める」形は
-      使えない (面を持たない group は切らないため)。
-    - **蓋の形**: 今の数え方 (`clipCapMesh` の交点を group ごとに数える、偶奇 / 巻き数) を、「`clipNear` より奥」から
-      「光線と面の交点より奥」に広げる。球・棒の式の蓋も同じく面に広げる。
-    - **蓋の shade**: 面の位置と法線 `-n` を持つ普通の交点として shade する (二次光線を打つ)。
-    - **面の蓋の塗り方は、slab の蓋とは別に持つ**。今の `ClipCapStyle` は group に 1 つで、格子も 1 面分。slab の蓋と
-      面の蓋が同じ group で両方 `surface` のとき、格子が 2 つ要る。
-    - **二次光線から見た蓋**: 影・AO・GI の光線が切り口を通って中へ入ると、殻の内側に当たる (蓋は geometry として
-      無い)。遮蔽としての結果は同じだが、GI の色のにじみは殻の内側の色になる。二次光線でも蓋を数えるかは、
-      絵を見て決める。
-  - cuemol2 側は、`DisplayContext::setClipPlanes` を `UmbreonDisplayContext` が受け取って group の面にする。
-    `hasClipCapSolid()` は今、slab で切っているときしか true を返さないので、renderer が面を持つときも蓋を
-    受け取るようにする (renderer は、slab の蓋と面の蓋のどちらを渡しているかを DC に伝える)。面の蓋の格子は、
-    画面と同じ local 座標の格子を渡す。
-  - 入るまでは、面を持つ renderer があると render のダイアログで「umbreon は面を無視する」と伝える。
+umbreon は実装済み (`../architecture/renderer-clip-plane.md` の「umbreon」)。残りは POV-Ray。
+
 - **POV-Ray**: 球・棒は `clipped_by { plane }`、mesh は `RendIntData::calcMeshClip` を任意の面に広げる。蓋は
   261206 の plan の POV-Ray の節と同じ (優先度は低い)。
 

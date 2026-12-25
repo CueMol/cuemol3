@@ -1357,7 +1357,8 @@ void MapSurfRenderer::display(DisplayContext *pdc)
   // (line/point) use the legacy display-list path (render()).
   if (pdc->isFile() || m_nDrawMode!=MSRDRAW_FILL) {
     super_t::display(pdc);
-    if (m_nDrawMode==MSRDRAW_FILL && pdc->hasClipCapSolid())
+    if (m_nDrawMode==MSRDRAW_FILL &&
+        (pdc->hasClipCapSolid() || pdc->hasClipPlaneCap()))
       exportClipCap(pdc);
     return;
   }
@@ -1566,7 +1567,9 @@ void MapSurfRenderer::exportClipCap(DisplayContext *pdc)
     cleanupColorEnv();
     m_trigGpuPrim.invalidate();
   }
-  if (!isClipCapSolid()) {
+  // the slab cap and / or the cap of the renderer's clip plane
+  if (!gfx::ClipCapPrim::exportTargets(pdc, isClipCapSolid(),
+                                       isCountClosed() && !getClipPlanes().empty())) {
     m_pCMap = NULL;
     return;
   }
@@ -1778,6 +1781,12 @@ void MapSurfRenderer::resolveVertexColors(std::vector<quint32> &vcols)
 
 void MapSurfRenderer::buildGpuMesh(DisplayContext *pdc)
 {
+  // The count-only border caps belong to the mesh being replaced. Drop them
+  // on every rebuild, also when the new mesh has none (cap_mode switched to
+  // display the caps, the cap turned off, ...): a stale one would be counted
+  // on top of the displayed caps and break the parity of the clip caps.
+  m_countCapPrim.invalidate();
+
   const int nverts = (int) m_nDustVerts;
   if (nverts<=0) {
     m_trigGpuPrim.invalidate();

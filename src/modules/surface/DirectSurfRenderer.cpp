@@ -716,7 +716,10 @@ void DirectSurfRenderer::display(DisplayContext *pdc)
   // display-list path (render() -> drawMesh).
   if (pdc->isFile() || getDrawMode()!=SFDRAW_FILL) {
     super_t::display(pdc);
-    if (getDrawMode()==SFDRAW_FILL && pdc->hasClipCapSolid() && isClipCapOn())
+    if (getDrawMode()==SFDRAW_FILL &&
+        gfx::ClipCapPrim::exportTargets(
+            pdc, isClipCapOn(),
+            m_nClipCapMode!=gfx::ClipCapPrim::MODE_OFF && !getClipPlanes().empty()))
       exportClipCap(pdc);
     return;
   }

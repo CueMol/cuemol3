@@ -646,7 +646,8 @@ void NARenderer::display(DisplayContext *pdc)
     if (pdc->isFile()) {
       // the cap of the tube and of the base sticks, in the cap colour
       tubeGpuExportCap(pdc);
-      if (pdc->hasClipCapSolid() && tubeGpuIsCapOn())
+      if ((pdc->hasClipCapSolid() && tubeGpuIsCapOn()) ||
+          (pdc->hasClipPlaneCap() && tubeGpuIsPlaneCapOn()))
         pdc->setClipCapPrims(true, getClipCapColor()->getCode());
     }
     SplineRenderer::display(pdc);
