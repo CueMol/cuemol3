@@ -87,8 +87,6 @@ core の 143 個を `run` の本体の行数で分けると:
 - **Q1. op の本体を単体テストがほとんど呼んでいない。** `ops/*.ts` の関数の 6 割以上が一度も実行
   されない。結合テストは 13 件で、op を直接通すのは数個。dialect の command は op を 234 か所で
   呼ぶので、op と service の引数の対応がずれても、気付くのは実際に使ったときになる。
-- **Q2. op の `run` に、service に置くべき処理が混ざっている。** 上の 30 個は GUI の service とは別の
-  実装になり、同じ操作が GUI と console で違う結果になりうる。
 - **Q3. console の runtime が 1 file に集まっている。** `runCommand.ts` (761 行) は作業 directory、
   script file、`.qax` の再生、undo の txn の区切り、scene 無しでの実行、遅延実行を持つ。
   `native/index.ts` (463 行) は help と補完の候補を持ち、補完の側がテストされていない。
@@ -103,7 +101,7 @@ core の 143 個を `run` の本体の行数で分けると:
 
 ## 3. 進め方 (決定済み)
 
-- **PR は 2 本**。1 本目は worker 側 (E2・G2・G1・F1・F2。E0 と E1 は済み)、2 本目は目視が要る画面側
+- **PR は 2 本**。1 本目は worker 側 (G2・G1・F1・F2 と、E2 の確認待ちの 4 件。E0・E1 と E2 の分類は済み)、2 本目は目視が要る画面側
   (F3・H1・H3・H2)。1 本目を merge してから 2 本目を作る (PR を積まない)。
 - 1 本の branch に step ごとの commit を積む。push と PR の作成は指示を受けてから。
 - **E2 で GUI と console の結果が違う op を見つけたら、その場では直さない**。一覧
@@ -129,24 +127,15 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 
 ## 4. PR 1 本目: worker 側
 
-### E2: op の `run` を「検査して service を呼ぶ」に揃える
+### E2 の残り: GUI と結果が違う op を直す (確認待ち)
 
-1. **30 個を 1 つずつ読み、3 つに分ける**: (a) op 固有の整形で service に置く理由が無い
-   (console に出す表の整形など)、(b) GUI の service に同じ判断があり重複している、
-   (c) GUI と結果が違う。結果を `docs/reviews/` に一覧で出す。
-2. (b) は service 側の関数を呼ぶ形に直し、結果の変換は `normalizeServiceResult(res)` に畳む。
-   先に `worker/integration/opMatrix.ts` にその op の行があることを確かめる。
-3. (c) は直さずに一覧を提示し、確認を待つ。確認が取れたものだけ、op ごとに commit を分けて直す。
-4. `editOps.ts` (op 22 個、655 行) を group ごとの file に分ける。`CORE_OPS` の並び (op の公開順) は
-   変えない。
+`run` の分類は済んだ ([一覧](../reviews/261226-op-run-classification.md))。service へ移すものは無かった。
+残るのは、確認を待っている 4 件である。確認が取れたものだけ、1 件ずつ commit を分けて直す。
 
-失敗の literal (`{ ok: false, error: X }` が 206 か所) は**置き換えない**。`fail(X)` の返り値は同じ形で、
-`OpOutcome` は `code` を持たず、`normalizeServiceResult`・`serializeToolOutput`・console のどれも `code` を
-落とす。置き換えても挙動・型検査・検知力は変わらず、diff と blame だけが増える。
-
-- pin するもの: op の一覧と順序、各 op の名前・引数・説明 (MCP の tool の schema が変わらないこと)。
-  schema を snapshot に取るテストが既にあるかを先に確かめ、無ければ 1 件足す。
-- 完了の条件: 30 個の分類の一覧があり、(a) と (b) が済んでいる。(c) は一覧と確認の結果が残る。
+1. 25 個の op が service の失敗の理由を捨てている: 固定の文の後ろに理由を付ける。
+2. `set_frame` の範囲外の frame: そのままにする案。
+3. `reset_prop <node>.*` で変更済みが `name` / `sel` だけのとき: 何もせず成功にする。
+4. `set_coloring_prop` の存在しない property 名: service が理由つきの失敗を返すようにする。
 
 ### G2: dialect の file 系 command を結合テストで通す
 

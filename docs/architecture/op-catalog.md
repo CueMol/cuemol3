@@ -157,6 +157,22 @@ defineOp({
 - 後から足す機能のための前提: 実行は `invokeOp` 以外から呼ばない (操作の記録や入れ子の管理を
   ここに足す)。params の順序と型は catalog に残す (引数から command 文字列を組み立て直せるように)。
 
+## 3.0 `run` に書くもの
+
+`run` は GUI と同じ service を呼ぶ。`run` に書くのは、その呼び出しの前後だけである:
+引数の検査 (console や model が渡す text の読み取り、引数の組み合わせの拒否)、省略時の値、
+失敗の説明 (model に次の手を教える文)、結果の整形。仕事そのもの (scene を変える処理) を `run` に
+書くと、GUI と console で結果が食い違う。2026-12 に `run` が 16 行以上の 30 個を読んだ時点で、
+仕事を自前で持つ op は無かった。
+
+op は file ごとに `XXX_OPS` の配列で並べ、`catalog/index.ts` の `CORE_OPS` がそれを連結する。
+この順序が tool と console の command の並びになるので、file を分けるときも配列の順は保つ
+(`editOps.ts` の `EDIT_OPS` は、`rendererEditOps.ts`・`paintOps.ts`・`exportOps.ts` の op も
+元の順で並べている)。
+
+どの op も、実物の engine で 1 回は実行される (`worker/integration/ops.itest.ts`)。op を足したら
+`opMatrix.ts` に行を足す ([react-gui-layering.md](react-gui-layering.md) の「実物の engine を通る結合テスト」)。
+
 ## 3.1 何を op にするか
 
 - **基準**: ユーザーが「〜して」と頼む単位の操作。GUI 内部の補助は op にしない: マウス操作の補助
