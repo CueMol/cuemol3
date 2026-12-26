@@ -218,6 +218,24 @@ view host の無い `WorkerService` を Node で起動し、native addon の上�
 - `pool: 'forks'` は必須 (C++ の timer が process の既定の uv loop を使う)。設定にある plugin は、
   生成 wrapper の class 名 `Object` が vite の変換の `Object.defineProperty` を隠すのを避けるためのもの。
 
+### 何をテストし、何をしないか
+
+基準は CLAUDE.md の「テスト方針」。2026-12 に coloring・anim・rend・inspector・`DragNumericField`・
+`animationPanel` のテストを 4,300 件から 4,006 件に整理したとき、次のように判断した。
+
+- **「scene / renderer が見つからない」は service ごとに試さない**。同じ解決関数を通り、失敗に理由が
+  付くことは `Result` の型が守る。書くのは、その service だけが持つ拒否 (壊す前に断る、undo の
+  txn を開かない) のとき。
+- **規則はその規則を持つ module で試す**。service の側には、規則を通ることを示す 1 件だけを置く
+  (例: 時刻の参照の規則は `timeRefGraph.test.ts`)。
+- **forwarding でも、worker 側で直接試すものが他に無い操作は 1 件残す**。
+- **renderer の Properties ページは `rendererSectionParity.test.tsx` の snapshot で守る**。見出し、行、
+  選択肢と表示名、単位、placeholder、無効化、操作したときの書き込みと値の型が入っている。
+  `schema/*RendererSection.test.tsx` に書くのは、fixture が通らない条件と、値の換算だけにする。
+  **snapshot を `-u` で更新するときは、差分が意図した変更だけであることを必ず読んで確かめる。**
+- 消す前後でカバレッジの実行行を比べ、減った行が契約に当たらないことを見る。加えて実装を数か所
+  壊し、残したテストが検知することを確かめる。
+
 ### カバレッジ
 
 `cd build_scripts && task coverage_tritium_react_gui` (中身は `npm run test:coverage`、

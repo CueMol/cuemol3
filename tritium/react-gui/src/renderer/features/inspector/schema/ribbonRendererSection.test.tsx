@@ -1,22 +1,15 @@
 /**
- * Ribbon (RibbonRenderer) property-section wiring contract.
+ * Ribbon (RibbonRenderer): what the parity snapshot does not cover.
  *
- * Pins the UXP-faithful migration of `ribbon-propdlg` (Common / Helix / Sheet /
- * Coil). Key pins:
- *   - the registry resolves `ribbon` to the four sections;
- *   - "Section detail" writes coil/helix/sheet .detail in one undo step, and
- *     "Cap type" writes start_captype + end_captype together;
- *   - section sharpness is gated on roundsquare/fancy1; the back/side colour
- *     picker is gated on its use checkbox; head/tail arrow params on the arrow
- *     type;
- *   - "Arrow height" shows the inverted basw percentage and commits it back;
- *   - the coil section omits the fancy1 type and has no head/tail/colour;
- *   - the non-UXP base `smooth` / `line_width` are not surfaced.
+ * The rows, options, default gates and plain writes of every renderer page are
+ * frozen by rendererSectionParity.test.tsx. This file adds:
+ *   - section sharpness is enabled for roundsquare / fancy1 only;
+ *   - "Head arrow height" shows the inverted basw percentage and commits it back.
  */
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { mountTree, pressStepArrow, openAccordion } from '@renderer/__test__/helpers/testHarness'
+import { mountTree, pressStepArrow } from '@renderer/__test__/helpers/testHarness'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -34,11 +27,6 @@ vi.mock('@renderer/h3-kit/colorpicker/CueColorField', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { RIBBON_SECTIONS } from '@renderer/features/inspector/schema/ribbon'
-import {
-  getRendererPropSections,
-  RENDERER_SECTION_REGISTRY,
-} from '@renderer/features/inspector/rendererPropSections'
-import { PropertiesTab } from '@renderer/features/inspector/PropertiesTab'
 
 
 function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
@@ -62,21 +50,8 @@ function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
   return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
 }
 
-function changeSelect(select: HTMLSelectElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLSelectElement.prototype,
-    'value',
-  )!.set!
-  setter.call(select, value)
-  select.dispatchEvent(new Event('change', { bubbles: true }))
-}
-
 function dragArrow(row: HTMLElement): HTMLButtonElement | null {
   return row.querySelector('.h3-form-drag-arrow-right') as HTMLButtonElement | null
-}
-
-function selectInRow(container: HTMLElement, label: string): HTMLSelectElement | null {
-  return rowByLabel(container, label)?.querySelector('select') ?? null
 }
 
 const sectEntry = (key: string, value: string) =>
@@ -88,79 +63,6 @@ const sectEntry = (key: string, value: string) =>
   })
 const jctTypeEntry = (key: string, value: string) =>
   entry({ key, type: 'enum', value, enumdef: ['smooth', 'arrow', 'flat'] })
-
-describe('Ribbon renderer section registry', () => {
-  it('resolves type_name "ribbon" to Ribbon / Helix / Sheet / Coil sections', () => {
-    const sections = getRendererPropSections('ribbon')
-    expect(sections.map((s) => s.title)).toEqual(['Ribbon', 'Helix', 'Sheet', 'Coil'])
-    expect(sections.every((s) => s.defaultExpanded)).toBe(true)
-    expect(sections).toBe(RIBBON_SECTIONS)
-    expect(RENDERER_SECTION_REGISTRY.ribbon).toBe(sections)
-  })
-})
-
-describe('the ribbon main page', () => {
-  function mainEntries(): GenericPropEntry[] {
-    return [
-      entry({ key: 'coil.detail', type: 'integer', value: 16 }),
-      entry({ key: 'helix.detail', type: 'integer', value: 16 }),
-      entry({ key: 'sheet.detail', type: 'integer', value: 16 }),
-      entry({ key: 'axialdetail', type: 'integer', value: 8 }),
-      entry({ key: 'smoothcolor', type: 'boolean', value: true }),
-      entry({ key: 'pivotatom', type: 'string', value: '' }),
-      entry({ key: 'start_captype', type: 'enum', value: 'flat', enumdef: ['sphere', 'flat', 'none'] }),
-      entry({ key: 'end_captype', type: 'enum', value: 'flat', enumdef: ['sphere', 'flat', 'none'] }),
-      entry({ key: 'segend_fade', type: 'boolean', value: false }),
-    ]
-  }
-
-  it('renders the common rows with a "(default)" pivot placeholder', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection section={RIBBON_SECTIONS[0]} rendererType="ribbon" entries={mainEntries()} onSet={vi.fn()} onSetMany={vi.fn()} onReset={vi.fn()} sceneId={1} />,
-    )
-    for (const label of [
-      'Section detail',
-      'Axial detail',
-      'Smooth color',
-      'Pivot atom name',
-      'Cap type',
-      'Segment-end fade out',
-    ]) {
-      expect(rowByLabel(container, label), label).not.toBeNull()
-    }
-    expect(
-      rowByLabel(container, 'Pivot atom name')!.querySelector('input')!.getAttribute('placeholder'),
-    ).toBe('(default)')
-    unmount()
-  })
-
-  it('writes coil/helix/sheet detail together when Section detail changes', () => {
-    const onSetMany = vi.fn()
-    const { container, unmount } = mountTree(
-      <SchemaSection section={RIBBON_SECTIONS[0]} rendererType="ribbon" entries={mainEntries()} onSet={vi.fn()} onSetMany={onSetMany} onReset={vi.fn()} sceneId={1} />,
-    )
-    changeSelect(selectInRow(container, 'Section detail')!, '8')
-    expect(onSetMany).toHaveBeenCalledWith([
-      { key: 'coil.detail', valueType: 'integer', value: 8 },
-      { key: 'helix.detail', valueType: 'integer', value: 8 },
-      { key: 'sheet.detail', valueType: 'integer', value: 8 },
-    ])
-    unmount()
-  })
-
-  it('writes both start and end cap type from the single Cap type control', () => {
-    const onSetMany = vi.fn()
-    const { container, unmount } = mountTree(
-      <SchemaSection section={RIBBON_SECTIONS[0]} rendererType="ribbon" entries={mainEntries()} onSet={vi.fn()} onSetMany={onSetMany} onReset={vi.fn()} sceneId={1} />,
-    )
-    changeSelect(selectInRow(container, 'Cap type')!, 'sphere')
-    expect(onSetMany).toHaveBeenCalledWith([
-      { key: 'start_captype', valueType: 'enum', value: 'sphere' },
-      { key: 'end_captype', valueType: 'enum', value: 'sphere' },
-    ])
-    unmount()
-  })
-})
 
 describe('the ribbon helix page', () => {
   function helixEntries(opts: { sectType?: string; useBack?: boolean; headType?: string } = {}): GenericPropEntry[] {
@@ -187,35 +89,6 @@ describe('the ribbon helix page', () => {
       <SchemaSection section={RIBBON_SECTIONS[1]} rendererType="ribbon" entries={helixEntries(opts)} onSet={vi.fn()} onReset={vi.fn()} sceneId={1} />,
     )
 
-  it('renders the section, head and tail rows (and not the non-UXP base smooth/line width)', () => {
-    const { container, unmount } = render()
-    for (const label of [
-      'Section type',
-      'Use back color',
-      'Back color',
-      'Width',
-      'Tuber',
-      'Sharpness',
-      'Smoothness',
-      'Head type',
-      'Head arrow height',
-      'Tail type',
-    ]) {
-      expect(rowByLabel(container, label), label).not.toBeNull()
-    }
-    expect(rowByLabel(container, 'Line width')).toBeNull()
-    unmount()
-  })
-
-  it('gates the colour picker on the use checkbox', () => {
-    const off = render({ useBack: false })
-    expect(rowByLabel(off.container, 'Back color')!.querySelector('button')!.getAttribute('data-disabled')).toBe('true')
-    off.unmount()
-    const on = render({ useBack: true })
-    expect(rowByLabel(on.container, 'Back color')!.querySelector('button')!.getAttribute('data-disabled')).toBe('false')
-    on.unmount()
-  })
-
   it('enables Sharpness only for roundsquare / fancy1', () => {
     const ell = render({ sectType: 'elliptical' })
     expect(dragArrow(rowByLabel(ell.container, 'Sharpness')!)!.disabled).toBe(true)
@@ -236,70 +109,6 @@ describe('the ribbon helix page', () => {
     pressStepArrow(dragArrow(row)!)
     // 50 + 10 = 60 % -> basw = (100 - 60) / 100 = 0.4
     expect(onSet).toHaveBeenCalledWith('helixhead.basw', 'real', 0.4)
-    unmount()
-  })
-
-  it('disables head arrow params unless the head type is "arrow"', () => {
-    const { container, unmount } = render({ headType: 'smooth' })
-    expect(dragArrow(rowByLabel(container, 'Head arrow height')!)!.disabled).toBe(true)
-    expect(dragArrow(rowByLabel(container, 'Head arrow width')!)!.disabled).toBe(true)
-    unmount()
-  })
-})
-
-describe('the ribbon coil page', () => {
-  it('omits fancy1, colour and head/tail', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={RIBBON_SECTIONS[3]}
-        rendererType="ribbon"
-        entries={[
-          entry({ key: 'coil.type', type: 'enum', value: 'elliptical', enumdef: ['elliptical', 'roundsquare', 'rectangle', 'fancy1'] }),
-          entry({ key: 'coil.width', type: 'real', value: 0.25 }),
-          entry({ key: 'coil.tuber', type: 'real', value: 1 }),
-          entry({ key: 'coil.sharp', type: 'real', value: 0.4 }),
-          entry({ key: 'coil_smooth', type: 'real', value: 0 }),
-        ]}
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    const opts = Array.from(selectInRow(container, 'Section type')!.options).map((o) => o.value)
-    expect(opts).toEqual(['elliptical', 'roundsquare', 'rectangle'])
-    expect(rowByLabel(container, 'Use back color')).toBeNull()
-    expect(rowByLabel(container, 'Head type')).toBeNull()
-    expect(rowByLabel(container, 'Smoothness')).not.toBeNull()
-    unmount()
-  })
-})
-
-describe('PropertiesTab ribbon dispatch', () => {
-  function accordionTitles(container: HTMLElement): string[] {
-    return Array.from(container.querySelectorAll('.insp-accordion-title')).map(
-      (t) => t.textContent ?? '',
-    )
-  }
-
-  it('shows the four ribbon sections (no placeholder) and opens one to see its rows', () => {
-    const { container, unmount } = mountTree(
-      <PropertiesTab
-        entries={[
-          entry({ key: 'axialdetail', type: 'integer', value: 8 }),
-          entry({ key: 'coil.type', type: 'enum', value: 'elliptical', enumdef: ['elliptical', 'roundsquare', 'rectangle'] }),
-          entry({ key: 'coil.width', type: 'real', value: 0.25 }),
-        ]}
-        rendererType="ribbon"
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    const titles = accordionTitles(container)
-    expect(titles).toEqual(expect.arrayContaining(['Ribbon', 'Helix', 'Sheet', 'Coil']))
-    expect(titles).not.toContain('Renderer settings')
-    openAccordion(container, 'Coil')
-    expect(rowByLabel(container, 'Width')).not.toBeNull()
     unmount()
   })
 })

@@ -543,7 +543,7 @@ Also note the "runs synchronously inside the Web Worker" wording under *Worker d
 cd tritium/react-gui && npm test    # vitest run
 ```
 
-**必要最低限にする** (root `CLAUDE.md` の「テスト方針」)。既に 390 ファイル / 3700 件以上あり、
+**必要最低限にする** (root `CLAUDE.md` の「テスト方針」)。既に 540 ファイル / 4000 件以上あり、
 これ以上の増加は開発コストに直結する。1 機能につき数件、契約 (wire 形式・fallback・txn 粒度・
 ループ防止) を pin するものだけを書き、forwarding や見た目のテストは書かない。
 

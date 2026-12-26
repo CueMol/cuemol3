@@ -19,7 +19,7 @@
 
 | ファイル | 内容 | 状態 |
 |---|---|---|
-| [261226-react-gui-refactoring-2-plan.md](261226-react-gui-refactoring-2-plan.md) | react-gui のリファクタリング第 2 期の提案。過剰なテストを畳む。最後に dialect の共通部品、renderer の残り。headless 化そのものは含まない | **進行中**。範囲は T (テストの整理) まで。T3 は領域ごとに一覧をユーザーが確認してから消す。次は inspector。第 1 期の記録は `../architecture/react-gui-refactoring.md` |
+| [261226-react-gui-refactoring-2-plan.md](261226-react-gui-refactoring-2-plan.md) | react-gui のリファクタリング第 2 期の残り: dialect の共通部品、renderer の残り (`hooks/` 直下、大きな component、ESLint の warning)、headless の計画の書き直し。headless 化そのものは含まない | **採否待ち**。engine と host の分離、op の型、テストの整理は実装済み (`../architecture/react-gui-refactoring.md` の「第 2 期」) |
 | [261226-map-gaussian-filter-plan.md](261226-map-gaussian-filter-plan.md) | density map の Gaussian blur / sharpen の残り: float の標本を必要になったときに source の file から読む形 (`.qsc` には float32 を保存)、速度 (等値面の作り直し、FFTW の thread 版)、cache の解放、量子化の範囲、GPU (compute shader) | **一部が未実装**。float の標本、`filter_bfactor` / `filter_dmin`、Density map pane の Filter section、op `set_map_filter`、ChX の `volume gaussian` / `volume sharpen` は実装済み (`../architecture/map-gaussian-filter.md`) |
 | [261120-renderer-material-plan.md](261120-renderer-material-plan.md) | renderer の material の残り: material の検索のキャッシュ、色ごとの material | **未着手 / 必要になったら**。material を光に掛ける仕組み・金属度・環境の映り込み・toon・陶器は実装済み (`../architecture/renderer-material.md`) |
 | [260908-tritium-plugin-system-plan.md](260908-tritium-plugin-system-plan.md) | 1 回のビルドから機能の有無が違う版をパッケージの段階で作るための native plugin (dlopen) 化。Phase 1: 仕組み + `pybr` (Python) の plugin 化と Python 入りの版、Phase 2: legacy component (POV-Ray / LuxRender / LuxCore / MQO / WBP の書き出し)、Phase 3: JS/TS plugin の実行時ロード | **未実装**。JS/TS の内蔵 plugin の仕組みは実装済み (`../architecture/tritium_plugin/`) |

@@ -14,7 +14,6 @@
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { act } from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
@@ -109,43 +108,12 @@ describe('the object-common page', () => {
     unmount()
   })
 
-  it('renders the Selection row when the object has a sel property', () => {
-    const { container, unmount } = mountTree(
-      <ObjectCommonPage
-        entries={[...objectEntries(), entry({ key: 'sel', type: 'object', value: 'A.10-20' })]}
-      />,
-    )
-    expect(rowByLabel(container, 'Selection')).not.toBeNull()
-    unmount()
-  })
-
   it('marks Linked (src) read-only', () => {
     const { container, unmount } = mountTree(
       <ObjectCommonPage entries={objectEntries()} />,
     )
     const input = rowByLabel(container, 'Linked')!.querySelector('input') as HTMLInputElement
     expect(input.readOnly).toBe(true)
-    unmount()
-  })
-
-  it('commits a Visible toggle via onSet', () => {
-    const onSet = vi.fn()
-    const { container, unmount } = mountTree(
-      <ObjectCommonPage entries={objectEntries()} onSet={onSet} />,
-    )
-    const toggle = rowByLabel(container, 'Visible')!.querySelector(
-      'input[type="checkbox"]',
-    ) as HTMLInputElement
-    act(() => toggle.click())
-    expect(onSet).toHaveBeenCalledWith('visible', 'boolean', false)
-    unmount()
-  })
-
-  it('renders nothing when the object exposes none of the known fields', () => {
-    const { container, unmount } = mountTree(
-      <ObjectCommonPage entries={[entry({ key: 'other', type: 'string', value: 'x' })]} />,
-    )
-    expect(rowByLabel(container, 'Name')).toBeNull()
     unmount()
   })
 })
@@ -172,22 +140,6 @@ describe('PropertiesTab object vs renderer dispatch', () => {
     expect(titles).toContain('Basic settings')
     expect(titles).not.toContain('Renderer settings')
     expect(rowByLabel(container, 'Name')).not.toBeNull()
-    unmount()
-  })
-
-  it('shows the renderer-common page when not isObject', () => {
-    const { container, unmount } = mountTree(
-      <PropertiesTab
-        entries={objectEntries()}
-        rendererType="no_such_renderer"
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    // A type with no page of its own gets the common one and nothing else --
-    // there is nothing type-specific to say about it.
-    expect(accordionTitles(container)).toEqual(['Basic settings'])
     unmount()
   })
 })

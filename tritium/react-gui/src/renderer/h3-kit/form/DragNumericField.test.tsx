@@ -141,20 +141,6 @@ describe('DragNumericField', () => {
         expect(getValueText()).toContain('A')
     })
 
-    it('exposes a single focusable widget (tabIndex 0 on the root)', () => {
-        render()
-        expect(getRoot().getAttribute('tabindex')).toBe('0')
-    })
-
-    it('enters text-edit mode on a click (press + release, no movement)', () => {
-        render({ value: 1.0 })
-        mouseDownBody()
-        mouseUp()
-        const input = getEditInput()
-        expect(input).not.toBeNull()
-        expect(Number(input!.value)).toBe(1)
-    })
-
     it('commits the typed value on Enter', () => {
         const onChange = vi.fn()
         const onRelease = vi.fn()
@@ -215,17 +201,6 @@ describe('DragNumericField', () => {
         expect(onChange).toHaveBeenLastCalledWith(2)
         mouseUp()
         expect(onRelease).toHaveBeenCalledTimes(1)
-    })
-
-    it('drags left to decrease the value', () => {
-        const onChange = vi.fn()
-        // -40px * (0.1 / 8) = -0.5 -> 0.5.
-        render({ value: 1.0, step: 0.1, onChange })
-        mouseDownBody()
-        passThePlay(-1)
-        moveBy(-40)
-        expect(onChange).toHaveBeenLastCalledWith(0.5)
-        mouseUp()
     })
 
     it('treats sub-threshold movement as a click (edit), not a drag', () => {
@@ -311,14 +286,6 @@ describe('DragNumericField', () => {
         expect(getValueText()).toBe('0.20')
     })
 
-    it('leaves the display alone for the coarse modifier', () => {
-        render({ value: 0.2, step: 0.01, decimals: 2, onChange: () => {} })
-        mouseDownBody()
-        moveBy(40, { ctrlKey: true })
-        expect(getValueText()).toBe('0.20')
-        mouseUp()
-    })
-
     it('Ctrl snaps to the coarse granularity (step * 10)', () => {
         const onChange = vi.fn()
         // 60px * (0.1 / 8) = +0.75 -> 1.75, snapped to 1 -> 2
@@ -339,17 +306,6 @@ describe('DragNumericField', () => {
         mouseDownBody()
         moveBy(70, { shiftKey: true })
         expect(onChange).toHaveBeenLastCalledWith(1.74)
-        mouseUp()
-    })
-
-    it('honors an explicit coarseSnap (Ctrl) override', () => {
-        const onChange = vi.fn()
-        // step 0.05, coarseSnap 0.5: 40px * (0.05 / 8) = +0.25 -> 1.95,
-        // snapped to 0.5 -> 2 (nearest multiple of 0.5).
-        render({ value: 1.7, step: 0.05, fineSnap: 0.01, coarseSnap: 0.5, onChange })
-        mouseDownBody()
-        moveBy(40, { ctrlKey: true })
-        expect(onChange).toHaveBeenLastCalledWith(2)
         mouseUp()
     })
 
@@ -501,15 +457,6 @@ describe('DragNumericField', () => {
         }
     })
 
-    it('clamps to max on drag', () => {
-        const onChange = vi.fn()
-        render({ value: 9.9, min: 0, max: 10, step: 0.1, onChange })
-        mouseDownBody()
-        moveBy(80) // +1.0 -> 10.9, clamped to 10
-        expect(onChange).toHaveBeenLastCalledWith(10)
-        mouseUp()
-    })
-
     it('drops the travel past an end, so the first move back leaves it', () => {
         // Overshooting max used to bank the extra travel: the value stuck at
         // max until as much was dragged back. A start value already past the
@@ -546,18 +493,6 @@ describe('DragNumericField', () => {
         el.getBoundingClientRect = () => ({ width: px, height: 20, x: 0, y: 0,
             top: 0, left: 0, right: px, bottom: 20, toJSON: () => ({}) }) as DOMRect
     }
-
-    it('sweeps the whole range across three quarters of the field width', () => {
-        const onChange = vi.fn()
-        // 200px wide -> 150px of travel spans 0..10.
-        render({ value: 0, min: 0, max: 10, step: 0.1, onChange })
-        giveRootWidth(200)
-        mouseDownBody()
-        passThePlay()
-        moveBy(150)
-        expect(onChange).toHaveBeenLastCalledWith(10)
-        mouseUp()
-    })
 
     it('spans the same fraction of a range whatever the numbers in it are', () => {
         // The point of deriving the rate: the same gesture covers the same
@@ -772,22 +707,6 @@ describe('DragNumericField', () => {
         expect(onRelease).not.toHaveBeenCalled()
         // The suite's afterEach unmounts; give it a live root to unmount.
         root = createRoot(container)
-    })
-
-    it('fires onDragCancel if unmounted mid-drag in realtime mode', () => {
-        const onDragCancel = vi.fn()
-        render({ value: 1.0, step: 0.1, realtime: true, onDragCancel })
-        mouseDownBody()
-        moveBy(40)
-        act(() => root.unmount())
-        expect(onDragCancel).toHaveBeenCalledTimes(1)
-    })
-
-    // --- min/max value-fill bar ---
-
-    it('renders a fill bar at the value fraction when both bounds are finite', () => {
-        render({ value: 5, min: 0, max: 10 })
-        expect(getFill()?.style.width).toBe('50%')
     })
 
     it('clamps the fill bar to 0%/100% for out-of-range values', () => {

@@ -76,16 +76,6 @@ function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
   return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
 }
 
-/** Set a controlled <input> value so React's value tracker fires onChange. */
-function typeInto(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value',
-  )!.set!
-  setter.call(input, value)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
 function render(
   entries: GenericPropEntry[],
   onSet = vi.fn(),
@@ -126,41 +116,6 @@ function edgeEntries(egtype = 'none'): GenericPropEntry[] {
 }
 
 describe('the renderer-common page', () => {
-  it('renders only the fields whose property exists', () => {
-    const { container, unmount } = render([
-      entry({ key: 'name', type: 'string', value: 'rend1' }),
-      entry({ key: 'visible', type: 'boolean', value: true }),
-    ])
-    expect(rowByLabel(container, 'Name')).not.toBeNull()
-    expect(rowByLabel(container, 'Visible')).not.toBeNull()
-    // No `sel` / `alpha` entry -> those rows are absent.
-    expect(rowByLabel(container, 'Selection')).toBeNull()
-    expect(rowByLabel(container, 'Opacity')).toBeNull()
-    unmount()
-  })
-
-  it('commits the Name on Enter as a string', () => {
-    const { container, onSet, unmount } = render([
-      entry({ key: 'name', type: 'string', value: 'old' }),
-    ])
-    const input = rowByLabel(container, 'Name')!.querySelector('input') as HTMLInputElement
-    act(() => typeInto(input, 'new'))
-    act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    expect(onSet).toHaveBeenCalledWith('name', 'string', 'new')
-    unmount()
-  })
-
-  it('commits a Visible toggle immediately as a boolean', () => {
-    const { container, onSet, unmount } = render([
-      entry({ key: 'visible', type: 'boolean', value: false }),
-    ])
-    const sw = rowByLabel(container, 'Visible')!.querySelector(
-      'input[type="checkbox"]',
-    ) as HTMLInputElement
-    act(() => sw.click())
-    expect(onSet).toHaveBeenCalledWith('visible', 'boolean', true)
-    unmount()
-  })
 
   it('marks a non-default property modified and resets it on the reset button', () => {
     const { container, onReset, unmount } = render([
@@ -202,15 +157,6 @@ describe('the renderer-common page', () => {
     unmount()
   })
 
-  it('does not mark a property modified when it is at its default', () => {
-    const { container, unmount } = render([
-      entry({ key: 'alpha', type: 'real', value: 1, hasdefault: true, isdefault: true }),
-    ])
-    const row = rowByLabel(container, 'Opacity')!
-    expect(row.classList.contains('is-modified')).toBe(false)
-    unmount()
-  })
-
   it('commits a selection as object<MolSelection>', () => {
     const { container, onSet, unmount } = render([
       entry({ key: 'sel', type: 'object<MolSelection>', value: 'protein' }),
@@ -220,56 +166,16 @@ describe('the renderer-common page', () => {
     unmount()
   })
 
-  // The C++ enumdef is alphabetical; the row fixes the reading order instead.
-  it('offers the edge types as none -> edges -> silhouette', () => {
-    const { container, unmount } = render(edgeEntries())
-    const select = rowByLabel(container, 'Edge type')!.querySelector(
-      'select',
-    ) as HTMLSelectElement
-    expect(Array.from(select.options).map((o) => o.value)).toEqual([
-      'none',
-      'edges',
-      'silhouette',
-    ])
-    unmount()
-  })
-
   // Line-only renderers have no faces to outline, so the whole block is a set
   // of dead knobs there even though C++ still exposes the three properties.
-  it.each(['simple', 'trace', 'contour'])(
-    'suppresses the Edge lines block for the %s renderer',
-    (rendererType) => {
-      const { container, unmount } = render(
-        edgeEntries(),
-        vi.fn(),
-        vi.fn(),
-        rendererType,
-      )
-      expect(rowByLabel(container, 'Edge type')).toBeNull()
-      expect(rowByLabel(container, 'Width')).toBeNull()
-      expect(container.querySelector('[data-testid="egcolor"]')).toBeNull()
+  it('suppresses the Edge lines block for the line-only renderers', () => {
+    for (const rendererType of ['simple', 'trace', 'contour']) {
+      const { container, unmount } = render(edgeEntries(), vi.fn(), vi.fn(), rendererType)
+      expect(rowByLabel(container, 'Edge type'), rendererType).toBeNull()
+      expect(rowByLabel(container, 'Width'), rendererType).toBeNull()
+      expect(container.querySelector('[data-testid="egcolor"]'), rendererType).toBeNull()
       unmount()
-    },
-  )
-
-  it('keeps the Edge lines block for a surface renderer', () => {
-    const { container, unmount } = render(edgeEntries(), vi.fn(), vi.fn(), 'molsurf')
-    expect(rowByLabel(container, 'Edge type')).not.toBeNull()
-    unmount()
-  })
-
-  it('disables Width and Color when the edge type is "none"', () => {
-    const { container, unmount } = render([
-      entry({ key: 'egtype', type: 'enum', value: 'none', enumdef: ['none', 'edges', 'silhouette'] }),
-      entry({ key: 'eglinew', type: 'real', value: 0.1 }),
-      entry({ key: 'egcolor', type: 'object<AbstractColor>', value: 'blue' }),
-    ])
-    const widthDrag = rowByLabel(container, 'Width')!.querySelector('.h3-form-drag') as HTMLElement
-    expect(widthDrag.classList.contains('h3-form-drag-disabled')).toBe(true)
-    expect(
-      container.querySelector('[data-testid="egcolor"]')!.getAttribute('data-disabled'),
-    ).toBe('true')
-    unmount()
+    }
   })
 
   it('enables Width and Color when the edge type is not "none"', () => {

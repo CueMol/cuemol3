@@ -4,21 +4,17 @@
 [../architecture/react-gui-refactoring.md](../architecture/react-gui-refactoring.md)、
 import 規則は [../architecture/react-gui-layering.md](../architecture/react-gui-layering.md)。
 
-状態: **進行中**。範囲と順序は 2026-12-26 に決めた (§4 の冒頭)。
-済んだ項目はこの plan から消し、仕様を react-gui-layering.md に書いている。
+状態: **採否待ち**。残りは C (採否を別に決める) と D。済んだ項目の結果は
+react-gui-refactoring.md の「第 2 期」、規則は react-gui-layering.md にある。
 
 ## 0. 方針
 
-軸は 2 つある。
-
-**(1) headless CLI を後から載せられる形にする。headless 化そのものは、このリファクタリングでは
+**headless CLI を後から載せられる形にする。headless 化そのものは、このリファクタリングでは
 やらない。** [headless CLI の計画](261211-headless-cli-plan.md) は、worker の service 群を
 Electron なしの Node で動かす host を作る。今回は、その host を後で**足すだけで済む形**に
 コードを整えるところまでで止める。
 
-**(2) テストを整理する。** 不足している部分を埋め、不必要に過剰な部分を畳む (§3 の P5、Phase T)。
-
-(1) の目標の構造は次の 1 文:
+目標の構造は次の 1 文:
 
 > **worker の engine (service・op catalog・console の runtime・dialect) は、Web Worker と Node の
 > どちらの host からも同じように起動でき、GL と window への依存は host が注入する。**
@@ -30,7 +26,7 @@ Electron なしの Node で動かす host を作る。今回は、その host �
 - **やらない (headless の計画の側)**: Node の host そのもの、window の代役の Node 実装、
   `--headless` の引数、GL 依存の op が返すエラーの文言、packaging、`install.sh`、spike。
 
-残っているのはテストの整理 (Phase T) と、採否を別に決める C (dialect の共通部品、renderer の UI の残り)。
+残っているのは、採否を別に決める C (dialect の共通部品、renderer の UI の残り) と、文書 (D)。
 
 ## 1. 現状 (2026-12-26 の実測)
 
@@ -63,53 +59,6 @@ headless が使うのは、まさにこの churn の高い層 (catalog、console
 `names.ts` / `display.ts`)、dialect が所有する renderer の名前付け、表示状態の読み取り。
 **重複の実量は未調査**で、関数名の対応を見ただけである。
 
-### P5. テストが、ある所では過剰で、ある所では不足している
-
-全体: 550 ファイル / 4,297 件 / 93,833 行で、非テストの 54%。所要 102 秒。
-
-**過剰な部分** (CLAUDE.md の「テスト方針」が「書かないもの」とする種類が多い):
-
-- **UI の見た目と活性の確認**。`.tsx` のテスト 1,205 件のうち 178 件の題が
-  `renders` / `shows` / `disables` / `enables` / `hides` で始まる。例: inspector の section の
-  テストは「行が出る」「simple のとき無効になる」を property ごとに繰り返す
-  (`atomIntrRendererSection.test.tsx` は 117 行の schema に対して 586 行)。目視で確定する種類のもの。
-- **同じ経路を別の値で繰り返す**。同じ property の書き込みを、値の型や名前ごとに別々の件にしている。
-- **失敗の入口の繰り返し**。「scene が見つからないと `ok:false`」の類の件が 99 件ある。
-  どの service も同じ `getSceneOrNull` を通る。
-- **mock が呼ばれたことの確認**。550 ファイルのうち 264 が `vi.mock` を使い、`expect` 10,218 個の
-  うち 2,566 個 (25%) が `toHaveBeenCalled*`。「`removeAt` を呼ぶ」のような forwarding の確認は、
-  実装を書き写しているだけで、仕様が壊れても気付けず、実装を変えるたびに直す必要がある。
-
-**不足している部分**:
-
-- **層をまたぐ契約**。op の名前と引数 (`recordOp` と `runOp`) は型で
-  守られていない。記録から再生までの結合テストが通すのは、代表の 6 操作だけである。
-- **テストが、変更の多い層ではなく、変更の少ない層に厚い。** カバレッジ (2026-12-26、
-  `npm run test:coverage`) は全体で行 75.3% / 分岐 77.2% / 関数 67.9%。領域ごとに見ると、
-  9 月以降の変更がほとんど無い層が厚く、変更が集中している層が薄い:
-
-  | 領域 | 行 | 関数 | 9 月以降の変更 |
-  |---|---|---|---|
-  | `h3-kit/form` | 96.8% | 96.3% | 少ない |
-  | `data` | 99.0% | 94.6% | 少ない |
-  | `worker/server/services/` の主なフォルダ (`anim`・`rend`・`molops`・`select`・`coloring`) | 89-93% | 91-96% | 少ない |
-  | **`worker/server/catalog`** (op の本体) | 67.7% | **31.7%** | 最も多い |
-  | **`plugins/pymol-console`** | 68.9% | 60.0% | 多い |
-  | `plugins/console` | 71.3% | 66.3% | 多い |
-  | `plugins/chimerax-console` | 80.2% | 73.8% | 多い |
-  | `plugins/mdtools` / `plugins/agent` / `plugins/mcp` | 54-59% | 45-61% | 中 |
-
-  変更が多くて薄い file の上位: `console/worker/dialects/native/index.ts` (変更 26 回、41%)、
-  `catalog/ops/editOps.ts` (19 回、60%)、`rendererOps.ts` (19 回、58%)、`molOps.ts` (18 回、65%)、
-  `analysisOps.ts` (16 回、48%)、`measureOps.ts` (11 回、35%)、
-  `chimerax-console/.../fileCommands.ts` (15 回、54%)、`pymol-console/.../fileCommands.ts` (10 回、55%)、
-  `console/renderer/useConsoleEndpoint.ts` (12 回、11%)。
-  catalog の関数の 7 割が一度も実行されていないのは、op の `run` の多くをどのテストも
-  呼んでいないため。
-- UI で全く通っていない大きな file は `RenderWindowApp.tsx`、`SettingsPane.tsx`、`MolViewPane.tsx`、
-  `features/styles` (11%)、`features/actions` (37%)。これらは目視で確定する種類なので、
-  テストは足さない。
-
 ### P6. renderer 側の小さな残り
 
 - `hooks/` 直下に 21 本 (規則は「直下への新規追加は禁止」)。18 本は consumer が 1 以下。
@@ -119,8 +68,7 @@ headless が使うのは、まさにこの churn の高い層 (catalog、console
 
 ## 4. 提案する Phase
 
-決まっていること (2026-12-26): 範囲は T まで。C (dialect の共通部品、renderer の残り) は
-T の後に採否を決める。
+C (dialect の共通部品、renderer の残り) は採否を決めてから着手する。
 カバレッジは `@vitest/coverage-v8` で測る (導入済み。CI に入れず、閾値も置かない。
 [react-gui-layering.md](../architecture/react-gui-layering.md) の「テストの配置」)。
 
@@ -134,34 +82,9 @@ T の後に採否を決める。
 
 | Phase | 内容 | headless との関係 | 規模 | 危険 |
 |---|---|---|---|---|
-| T3 | 過剰を畳む (P5) | 無し | 大 | 中 |
 | C1 | dialect の共通部品 (P4) | 無し | 中-大 | 中 |
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
-
-「op の名前の確認」は型で守られている (`OpArgsMap`)。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
-PR で書く (型で守れるものには書かない)。
-
-### T3: 過剰を畳む
-
-- 基準は CLAUDE.md の「テスト方針」。畳む種類は P5 に挙げた 5 つ:
-  UI の見た目と活性の確認、同じ経路の値違い、失敗の入口の繰り返し、mock の forwarding の確認、
-  薄い barrel への集中。
-- 消す前に、同じ契約を実物の engine の結合テスト (`worker/integration/`) が通っているかを見る。
-  通っていないものを消すと、いま間接的に守られているものまで失う。
-- 残すもの: wire 形式 / channel 名 / payload の契約、tolerant な読み込みの fallback、undo txn の
-  粒度、ラウンドトリップ、状態同期のループ防止、過去に実際に壊れた挙動 (件名や comment に
-  bug の番号や経緯があるもの)。
-- 進め方: 領域ごとの PR。残りは (inspector の section 系、`DragNumericField`、`animationPanel`)。
-  領域ごとに「消す件・畳む件・残す件と理由」の一覧を先に出し、**ユーザーが確認してから消す**。
-  coloring で確認済みの基準: 同じ解決関数を通る「見つからない」は消す (理由は型が守る)。塗りの行の
-  削除・更新のように、worker 側で直接試すものが無くなる件は forwarding でも残す。表の組み合わせは
-  減らさずに 1 件へ畳む。消した前後で worker 側の実行される行が減らないことと、実装を壊して
-  検知されることを確かめる。
-- 値違いの繰り返しは、消すのではなく `it.each` の 1 件に畳む (検知力は変えずに行数を減らす)。
-- 完了の記録: テストの行数・件数・所要時間と、カバレッジ (`task coverage_tritium_react_gui`) を前後で残す。数値目標は置かない。
-  カバレッジの割合が下がること自体は問題にしない (下がった行が、残した契約のどれにも
-  当たらないことを確かめる)。
 
 ### C1: dialect の共通部品
 
@@ -186,9 +109,6 @@ PR で書く (型で守れるものには書かない)。
 
 ### D: 文書
 
-- 済んだ Phase の仕様と判断を `docs/architecture/` に書き起こす: 第 2 期の記録
-  (`react-gui-refactoring.md` に追記するか別ページ)、`react-gui-layering.md` の表に
-  「engine / 描画の host」と「worker でブラウザの global を禁じる」を足す。
 - [headless の計画](261211-headless-cli-plan.md) の §1・§3.3・§3.4 を、切り出した後の module 名と
   interface に合わせて書き直す (「切り出す」と書いてある項目が「済んでいる」になる)。
 - この plan から済んだ項目を消し、全部済んだらファイルと `_index.md` の行を消す。

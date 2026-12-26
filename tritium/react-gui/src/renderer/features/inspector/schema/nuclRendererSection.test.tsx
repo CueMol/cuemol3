@@ -1,24 +1,16 @@
 /**
- * NARenderer ("nucl") property-section wiring contract.
+ * NARenderer ("nucl"): what the parity snapshot does not cover.
  *
- * Ports the UXP nucl-propdlg (Common / Nucleic acid / Tube tabs). The Tube tab
- * is the shared tube-page, so the tube renderer's Tube / Section / Putty
- * sections are reused, gated by the "Show tube" toggle. This test pins:
- *   - the registry resolves `type_name === "nucl"` to four sections
- *     (Nucleic acid / Tube / Section / Putty);
- *   - the base page renders the six base-rendering rows;
+ * The rows, options, default gates and plain writes of every renderer page are
+ * frozen by rendererSectionParity.test.tsx. This file adds:
  *   - Base size and Base thick are one pair: the thickness is shown as a
- *     percentage of the size, and resizing rescales it so that percentage
- *     holds;
- *   - base_thick is shown as a percentage of base_size and committed back as an
- *     absolute value (pct * size / 100);
- *   - the "Show tube" gate disables the reused tube sections when off;
- *   - PropertiesTab shows the four nucl sections (no placeholder).
+ *     percentage of the size and committed back as an absolute value, and
+ *     resizing rescales it so that percentage holds.
  */
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { mountTree, pressStepArrow, openAccordion } from '@renderer/__test__/helpers/testHarness'
+import { mountTree, pressStepArrow } from '@renderer/__test__/helpers/testHarness'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -30,11 +22,6 @@ vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { NUCL_SECTIONS } from '@renderer/features/inspector/schema/nucl'
-import {
-  getRendererPropSections,
-  RENDERER_SECTION_REGISTRY,
-} from '@renderer/features/inspector/rendererPropSections'
-import { PropertiesTab } from '@renderer/features/inspector/PropertiesTab'
 
 
 function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
@@ -70,29 +57,6 @@ function baseEntries(over?: Partial<Record<string, unknown>>): GenericPropEntry[
   ]
 }
 
-/** A representative subset of the inherited tube-page properties. */
-function tubeEntries(): GenericPropEntry[] {
-  return [
-    entry({ key: 'axialdetail', type: 'integer', value: 8 }),
-    entry({ key: 'smooth', type: 'real', value: 0.0 }),
-    entry({ key: 'smoothcolor', type: 'boolean', value: true }),
-    entry({ key: 'segend_fade', type: 'boolean', value: false }),
-    entry({ key: 'pivotatom', type: 'string', value: '' }),
-    entry({
-      key: 'section.type',
-      type: 'enum',
-      value: 'elliptical',
-      enumdef: ['elliptical', 'roundsquare', 'rectangle', 'fancy1'],
-    }),
-    entry({
-      key: 'putty_mode',
-      type: 'enum',
-      value: 'none',
-      enumdef: ['none', 'linear1', 'scale1'],
-    }),
-  ]
-}
-
 /** Find the property row (.h3-form-prop-row) whose label text matches. */
 function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
   const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
@@ -101,44 +65,7 @@ function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
   return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
 }
 
-describe('NARenderer ("nucl") section registry', () => {
-  it('resolves type_name "nucl" to four sections in UXP tab order', () => {
-    const sections = getRendererPropSections('nucl')
-    expect(sections.map((s) => s.title)).toEqual([
-      'Nucleic acid',
-      'Tube',
-      'Section',
-      'Putty',
-    ])
-    expect(sections).toBe(NUCL_SECTIONS)
-    expect(RENDERER_SECTION_REGISTRY.nucl).toBe(sections)
-  })
-})
-
 describe('the nucl base page', () => {
-  it('renders the six base-rendering rows', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={NUCL_SECTIONS[0]}
-        rendererType="nucl"
-        entries={baseEntries()}
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    const labels = [
-      'Show tube',
-      'Connect base pair',
-      'Base type',
-      'Detail',
-      'Base size',
-      'Base thick',
-    ]
-    const present = labels.filter((l) => rowByLabel(container, l) !== null)
-    expect(present).toEqual(labels)
-    unmount()
-  })
 
   it('shows base_thick as a percentage of base_size', () => {
     const { container, unmount } = mountTree(
@@ -208,48 +135,6 @@ describe('the nucl base page', () => {
     pressStepArrow(incr)
     // 50 % + step 10 -> 60 %, written back as 60 * 1.0 / 100 = 0.6.
     expect(onSet).toHaveBeenCalledWith('base_thick', 'real', 0.6)
-    unmount()
-  })
-})
-
-describe('PropertiesTab nucl dispatch + Show tube gate', () => {
-  function accordionTitles(container: HTMLElement): string[] {
-    return Array.from(container.querySelectorAll('.insp-accordion-title')).map(
-      (t) => t.textContent ?? '',
-    )
-  }
-
-  const props = (showTube: boolean) => ({
-    entries: [...baseEntries({ show_tube: showTube }), ...tubeEntries()],
-    rendererType: 'nucl',
-    onSet: vi.fn(),
-    onReset: vi.fn(),
-    sceneId: 1,
-  })
-
-  it('shows the four nucl sections (no placeholder)', () => {
-    const { container, unmount } = mountTree(<PropertiesTab {...props(true)} />)
-    const titles = accordionTitles(container)
-    expect(titles).toEqual(
-      expect.arrayContaining(['Nucleic acid', 'Tube', 'Section', 'Putty']),
-    )
-    expect(titles).not.toContain('Renderer settings')
-    unmount()
-  })
-
-  it('enables the Tube section rows when Show tube is on', () => {
-    const { container, unmount } = mountTree(<PropertiesTab {...props(true)} />)
-    openAccordion(container, 'Tube')
-    const drag = rowByLabel(container, 'Smoothness')!.querySelector('.h3-form-drag')
-    expect(drag!.className).not.toContain('h3-form-drag-disabled')
-    unmount()
-  })
-
-  it('disables the Tube section rows when Show tube is off', () => {
-    const { container, unmount } = mountTree(<PropertiesTab {...props(false)} />)
-    openAccordion(container, 'Tube')
-    const drag = rowByLabel(container, 'Smoothness')!.querySelector('.h3-form-drag')
-    expect(drag!.className).toContain('h3-form-drag-disabled')
     unmount()
   })
 })

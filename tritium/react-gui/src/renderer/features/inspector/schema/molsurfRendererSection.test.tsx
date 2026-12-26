@@ -1,24 +1,15 @@
 /**
- * MolSurf (MolSurfRenderer) property-section wiring contract.
+ * MolSurf (MolSurfRenderer): what the parity snapshot does not cover.
  *
- * Pins the observable behaviour of the `molsurf` renderer's inspector page
- * migrated from the UXP `molsurf-propdlg` "MolSurf" tab.
- *
- * The pins:
- *   - the registry resolves `type_name === "molsurf"` to a single "MolSurf"
- *     section (default-expanded);
- *   - the curated rows render (Drawing mode / Line/Point size / Selection mol /
- *     Selection); the dsurface-only Surface type / Detail and unrelated props
- *     (elepot) produce no rows;
- *   - `colormode` is present in the entry list but produces NO row -- coloring
- *     is owned by the Coloring panel (ColorPane), which is the only place that
- *     can edit the colors that go with the mode;
- *   - "Drawing mode" writes `drawmode`; Line/Point size is disabled while the
- *     mode is "fill" and enabled for line / point (UXP updateDisabledState);
- *   - "Selection mol" writes the raw `target` name and keeps the current value
- *     selectable (no "(none)" entry);
- *   - the Selection picker is handed the reference molecule, which is what
- *     lets it report how many atoms the expression matches.
+ * The rows, options, default gates and plain writes of every renderer page are
+ * frozen by rendererSectionParity.test.tsx. This file adds:
+ *   - `colormode` is present in the entry list but produces NO row -- coloring is
+ *     owned by the Coloring panel (ColorPane), the only place that can edit the
+ *     colors that go with the mode;
+ *   - "Drawing mode" gates Line/Point size;
+ *   - "Selection mol" keeps the current value selectable (no "(none)" entry);
+ *   - the Selection picker is handed the reference molecule, which is what lets
+ *     it report how many atoms the expression matches.
  */
 
 import React from 'react'
@@ -51,11 +42,6 @@ vi.mock('@renderer/h3-kit/MolSelList/MolSelList', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { MOLSURF_SECTIONS } from '@renderer/features/inspector/schema/molsurf'
-import {
-
-  getRendererPropSections,
-  RENDERER_SECTION_REGISTRY,
-} from '@renderer/features/inspector/rendererPropSections'
 
 
 beforeEach(() => {
@@ -107,43 +93,7 @@ function molsurfEntries(over?: { drawmode?: string; target?: string }): GenericP
   ]
 }
 
-describe('MolSurf renderer section registry', () => {
-  it('resolves type_name "molsurf" to a single default-expanded "MolSurf" section', () => {
-    const sections = getRendererPropSections('molsurf')
-    expect(sections.map((s) => s.title)).toEqual(['MolSurf'])
-    expect(sections[0].defaultExpanded).toBe(true)
-    expect(RENDERER_SECTION_REGISTRY.molsurf).toBe(sections)
-  })
-})
-
 describe('the molsurf page', () => {
-  it('renders the curated rows and ignores dsurface-only / unrelated props', () => {
-    const entries = [
-      ...molsurfEntries(),
-      // dsurface-only and coloring-panel props are present but not on this tab.
-      entry({ key: 'surftype', type: 'enum', value: 'ses', enumdef: ['vdw', 'sas', 'ses'] }),
-      entry({ key: 'detail', type: 'integer', value: 5 }),
-      entry({ key: 'elepot', type: 'string', value: '' }),
-    ]
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={MOLSURF_SECTIONS[0]}
-        entries={entries}
-        rendererType="molsurf"
-        sceneId={1}
-        nodeId={2}
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-      />,
-    )
-    for (const label of ['Drawing mode', 'Line/Point size', 'Selection mol', 'Selection']) {
-      expect(rowByLabel(container, label), label).not.toBeNull()
-    }
-    expect(rowByLabel(container, 'Surface type')).toBeNull()
-    expect(rowByLabel(container, 'Detail')).toBeNull()
-    expect(container.querySelectorAll('.h3-form-prop-row').length).toBe(4)
-    unmount()
-  })
 
   it('does not surface a coloring-mode row even though colormode is in the entries', () => {
     // Coloring belongs to the Coloring panel (ColorPane): the Inspector row

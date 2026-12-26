@@ -345,3 +345,23 @@ IPC 数も、アニメーションを持つ scene を headless で用意する�
 - **タブ切替の commit 数**: 2 つ目の molview タブを headless で作る手段が
   無く未計測 (tab bar に新規タブのボタンが無く、accelerator は native menu が
   消費する)
+
+## 第 2 期 (2026-12)
+
+第 1 期の後に増えた層 (op catalog、console、dialect) を対象に、headless の host を後から足せる形に
+することと、テストの整理を行った。headless 化そのものは含まない。規則の現在の形は
+[react-gui-layering.md](react-gui-layering.md) にある。
+
+| 項目 | 結果 |
+|---|---|
+| engine と描画の host を分ける | `WorkerService` は `ViewHost` を受け取り、描画なしでも起動する |
+| service の登録 | bundler に依らない表を engine に渡す |
+| console の submission | window への依存を `SubmissionHost` にまとめた |
+| `tritium_cli` | アプリとの通信を transport の interface の後ろに置いた |
+| op の記録と呼び出し | op catalog の型 (`OpArgsMap`) で名前と引数を守る |
+| service の失敗 | 全 service が理由 (`error`) を返す |
+| plugin の worker | core への入口を `plugin-api/{scene,edit,catalog,actions}` に絞った |
+| テスト | 実物の addon を通る結合テスト 12 件を追加。過剰な単体テストを 4,300 件から 4,006 件に整理 |
+
+単体テストの行数は 90,118 から 85,472 になった。全体のカバレッジは行 75.4% / 分岐 78.1% / 関数 67.9% で、
+着手時 (75.3% / 77.2% / 67.9%) から下がっていない。

@@ -146,15 +146,6 @@ describe("AnimationPanel (strip timeline)", () => {
     mockEdit = defaultEdit();
   });
 
-  it("shows a placeholder when no scene is active", () => {
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={null} activeSceneId={undefined} activeMolViewId={undefined} />,
-    );
-    expect(container.querySelector(".anim-placeholder")).not.toBeNull();
-    expect(container.querySelector(".anim-strip")).toBeNull();
-    unmount();
-  });
-
   it("shows an empty hint (and the edit toolbar) when the scene has no animation", () => {
     mockTimeline = timeline([]);
     const { container, unmount } = mountTree(
@@ -182,16 +173,6 @@ describe("AnimationPanel (strip timeline)", () => {
     expect(spin.style.left).toBe("200px");
     expect(spin.style.width).toBe("200px");
     expect(spin.className).toContain("anim-strip--SimpleSpin");
-    unmount();
-  });
-
-  it("marks a disabled element strip", () => {
-    mockTimeline = timeline([el({ uid: 5, disabled: true })]);
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={2} />,
-    );
-    const strip = container.querySelector('.anim-strip[data-uid="5"]') as HTMLElement;
-    expect(strip.className).toContain("is-disabled");
     unmount();
   });
 });
@@ -252,15 +233,6 @@ describe("AnimationPanel transport + scrub", () => {
     ) as HTMLButtonElement;
     act(() => playBtn.click());
     expect(mockTransport.togglePlay).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-
-  it("shows the active (playing) state on the play/pause button", () => {
-    mockTransport.isPlaying = true;
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={2} />,
-    );
-    expect(container.querySelector(".anim-transport-playback .bp5-active")).not.toBeNull();
     unmount();
   });
 });
@@ -372,16 +344,6 @@ describe("AnimationPanel editing", () => {
     expect(uid).toBe(2); // the chained element (index 1)
     expect(startMs).toBe(0); // floored at the reference's end
     expect(endMs).toBe(1000); // duration preserved
-    unmount();
-  });
-
-  it("Delete removes the selected element", () => {
-    const { container, unmount } = mount();
-    selectFirst(container);
-    const delBtn = container.querySelectorAll(".anim-label-toolbar button")[1] as HTMLButtonElement;
-    expect(delBtn.disabled).toBe(false);
-    act(() => delBtn.click());
-    expect(mockEdit.removeElement).toHaveBeenCalledWith(1); // uid, not index
     unmount();
   });
 
@@ -736,14 +698,6 @@ describe("AnimationPanel chain state and failures", () => {
     act(() => ruler.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: 100 })));
     act(() => document.dispatchEvent(new MouseEvent("mouseup", { clientX: 100 })));
     expect(mockTransport.seek).not.toHaveBeenCalled();
-    unmount();
-  });
-
-  it("shows no warning and keeps playback live when every element resolves", () => {
-    const { container, unmount } = mount();
-    expect(container.querySelector(".anim-warning")).toBeNull();
-    const play = container.querySelectorAll(".anim-transport-playback button")[1] as HTMLButtonElement;
-    expect(play.disabled).toBe(false);
     unmount();
   });
 
