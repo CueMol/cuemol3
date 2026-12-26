@@ -177,6 +177,21 @@ const PLUGIN_RENDERER_PATTERNS = [
   NO_DEEP_RELATIVE,
 ]
 
+/**
+ * Browser globals the worker's service, op and dialect code may not touch, so
+ * that it runs in any host (the Web Worker today, plain Node in the tests).
+ * What belongs to the host is injected: a push to the renderer goes through
+ * `ctx.svc.pushMessage`.
+ */
+const HOST_GLOBALS = [
+  'window', 'document', 'navigator', 'self', 'postMessage',
+  'OffscreenCanvas', 'requestAnimationFrame', 'cancelAnimationFrame',
+].map((name) => ({
+  name,
+  message:
+    'Worker code must not depend on its host. Push through ctx.svc.pushMessage; drawing and the frame loop belong to gfx/.',
+}))
+
 const restrict = (...patterns) => ({
   '@typescript-eslint/no-restricted-imports': [
     'error',
@@ -272,6 +287,20 @@ export default tseslint.config(
       // of the core interface.
       NO_PLUGIN_INTERNALS,
     ),
+  },
+
+  // --- Worker code does not depend on the browser (see HOST_GLOBALS) ---
+  // Only the Web Worker entry and the drawing modules are the host itself.
+  {
+    files: ['src/renderer/worker/server/**/*.ts', 'src/plugins/*/worker/**/*.ts'],
+    ignores: [
+      'src/renderer/worker/server/worker_launcher.ts',
+      'src/renderer/worker/server/gfx_manager.ts',
+      'src/renderer/worker/server/gfx/**',
+      'src/renderer/worker/server/textRender.ts',
+      '**/*.test.ts',
+    ],
+    rules: { 'no-restricted-globals': ['error', ...HOST_GLOBALS] },
   },
 
   // --- Layer: worker/shared is loaded by BOTH threads ---

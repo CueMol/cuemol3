@@ -1,5 +1,21 @@
 import { resolve } from "path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+
+/**
+ * Suites whose code runs without a DOM: the Web Worker half (core and
+ * plugins), the main process, and the modules shared with them. They run in
+ * the node environment, so worker code that comes to depend on a browser
+ * global fails here instead of only in a host that has none.
+ */
+const NODE_TESTS = [
+  "src/main/**/*.test.ts",
+  "src/shared/**/*.test.ts",
+  "src/renderer/worker/server/**/*.test.ts",
+  "src/renderer/worker/shared/**/*.test.ts",
+  "src/renderer/worker/testing/**/*.test.ts",
+  "src/plugins/*/worker/**/*.test.ts",
+  "src/plugins/*/shared/**/*.test.ts",
+];
 
 export default defineConfig({
   // Developer-only UI flag, mirroring electron.vite.config.ts. Tests always
@@ -23,11 +39,24 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
+    globals: false,
     // Tests live next to the module they cover; the renderer suite is still
     // being migrated out of src/renderer/__test__/.
-    include: ["src/**/*.test.{ts,tsx}"],
-    globals: false,
+    projects: [
+      {
+        extends: true,
+        test: { name: "node", environment: "node", include: NODE_TESTS },
+      },
+      {
+        extends: true,
+        test: {
+          name: "dom",
+          environment: "jsdom",
+          include: ["src/**/*.test.{ts,tsx}"],
+          exclude: [...configDefaults.exclude, ...NODE_TESTS],
+        },
+      },
+    ],
     // A measuring tool for sorting out where tests are thin or redundant
     // (`npm run test:coverage`). Not run in CI and deliberately without
     // thresholds: a number to reach invites tests written to reach it.

@@ -4,7 +4,8 @@
 [../architecture/react-gui-refactoring.md](../architecture/react-gui-refactoring.md)、
 import 規則は [../architecture/react-gui-layering.md](../architecture/react-gui-layering.md)。
 
-状態: **未着手**。範囲と順序は 2026-12-26 に決めた (§4 の冒頭)。残る判断は §6。
+状態: **進行中**。範囲と順序は 2026-12-26 に決めた (§4 の冒頭)。残る判断は §6。
+済んだ項目はこの plan から消し、仕様を react-gui-layering.md に書いている。
 
 ## 0. 方針
 
@@ -69,7 +70,7 @@ view の追加と破棄、resize を持つ。`postMessage` は constructor で�
 
 良い点: `services/`・`catalog/`・`actions/` と plugin の worker からは、描画系への参照が
 grep で見つからなかった。ブラウザの global に触るのは `worker_launcher.ts`、`gfx_manager.ts`、
-`gfx/*`、`textRender.ts` に限られる。切る線ははっきりしている。
+`gfx/*`、`textRender.ts` に限られ、ESLint がそれを守っている。切る線ははっきりしている。
 
 ### H2. service の登録が bundler に固定されている
 
@@ -97,13 +98,6 @@ console の 1 回の submit を実行する `plugins/console/renderer/runSubmiss
 直接呼ぶ。headless の計画 §3.2 は、これを `info()` / `run()` / `complete()` / `quit()` と中断の
 1 つの interface にまとめ、実装を HTTP と直接呼び出しの 2 つにするとしている。前半 (interface に
 まとめて HTTP の実装 1 つにする) は挙動を変えないリファクタリングで、先に済ませられる。
-
-### H5. 「Node で動く」を守る仕組みが無い
-
-`vitest.config.ts` は全 550 ファイルを `jsdom` で走らせるので、worker のコードが DOM の global に
-触っても、テストは通る。ESLint にも worker でブラウザの global を禁じる規則は無い。
-headless の計画 §5 の未確認の点「module の評価時に browser の global を前提にする service が
-無いか」は、いまは動かさないと分からない。
 
 ## 3. headless とは独立に見つかった問題
 
@@ -212,7 +206,7 @@ renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの
 
 - `src/renderer/__test__/` は「移行途中の名残」のはずが **351 本 / 66,899 行**残り、9 月以降も
   57 本が足された。うち 128 本は worker/server のテスト。
-- 全ファイルが jsdom で走るので、environment の累計が 169 秒 (並列の合算) かかっている。
+- その 128 本は、`__test__/` にある間は jsdom で走り、「node で動く」の確認にならない。
 
 ### P6. renderer 側の小さな残り
 
@@ -226,8 +220,7 @@ renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの
 決まっていること (2026-12-26): 範囲は A・B・T まで。C (dialect の共通部品、renderer の残り) は
 A・B・T の後に採否を決める。実物の engine を通る結合テストは react-gui の vitest
 (node environment) に置く。ビルド済みの addon が要るので、既定の `npm test` とは別の project に
-分ける (T2)。vitest から addon を読めるかは A1 の中で先に確かめ、読めなければ
-vitest の側で対処を探す (`tritium/core` の Jest には置かない。理由は T2)。
+分ける (T2)。
 カバレッジは `@vitest/coverage-v8` で測る (導入済み。CI に入れず、閾値も置かない。
 [react-gui-layering.md](../architecture/react-gui-layering.md) の「テストの配置」)。
 
@@ -241,7 +234,6 @@ vitest の側で対処を探す (`tritium/core` の Jest には置かない。�
 
 | Phase | 内容 | headless との関係 | 規模 | 危険 |
 |---|---|---|---|---|
-| A1 | テストの実行環境を分け、worker でブラウザの global を禁じる (H5) | 未確認の点を 1 つ潰す | 小 | 低 |
 | A2 | `WorkerService` を engine と描画の host に分ける (H1) | 前提 | 中 | **中** |
 | A3 | service と dialect の登録を bundler から切り離す (H2) | 前提 | 小 | 低 |
 | A4 | submission と window への応答を host に依らない場所へ (H3) | 前提 | 中 | 低 |
@@ -249,45 +241,21 @@ vitest の側で対処を探す (`tritium/core` の Jest には置かない。�
 | B1 | service の結果を `Result<T>` に統一 (P1) | エラーの文言の質 | 中 | 低 |
 | B2 | plugin の worker 用の入口 `plugin-api` (P3) | Node で動く面の確定 | 中 | 低 |
 | B3 | op の記録 (`recordOp`) と呼び出し (`runOp`) を op catalog の型につなぐ (P2) | qax の再生の信頼性 | 中-大 (最初の試しで見直す) | 低 |
-| T1 | テストの colocate (P5) | A1 の効果が出きる | 中 | 低 |
+| T1 | テストの colocate (P5) | worker の全テストが node で走る | 中 | 低 |
 | T2 | 不足を埋める: 実物の engine を通る結合テスト、変更が多くて薄い所 (P5) | A2 の engine を使う | 中 | 低 |
 | T3 | 過剰を畳む (P5) | 無し | 大 | 中 |
 | C1 | dialect の共通部品 (P4) | 無し | 中-大 | 中 |
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: A1 -> T1 -> A2 -> T2 -> (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
+順序: T1 -> A2 -> T2 -> (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
 T3 を最後にするのは、B1 と B3 が「失敗の入口の繰り返し」と「op の名前の確認」の一部を
 型で不要にし、T2 が mock のテストの代わりを先に用意するため。
 A2 の直後の T2 に入るのは、実物の engine を通る結合テストだけである。層をまたぐ契約のテストは
 T2 にまとめず、各 Phase の「pin するもの」としてその Phase の PR で書く。
 
-headless の計画の spike (§4 の 1) は、このリファクタリングの外で行う。行うなら **A1 の後、
-A2 の前**がよい。A1 は spike の前提を安く確かめ、spike の結果は A2-A4 で切る線を確定させる
-(§6 の判断 1)。
-
-### A1: 実行環境で境界を守る
-
-- `vitest.config.ts` で environment を置き場で分ける: `src/renderer/worker/server/**`、
-  `src/renderer/worker/shared/**`、`src/plugins/*/worker/**`、`src/main/**`、`src/shared/**` は
-  `node`、残りは `jsdom`。**node で落ちたテストが、DOM に依っている worker のコードの一覧になる**。
-  描画系 (`gfx/`、`gfx_manager.ts`、`textRender.ts`) のテストは jsdom に残す。
-  `__test__/` にある worker のテスト 128 本は T1 の colocate で動かすまで jsdom のままなので、
-  T1 を A1 の直後に行う。
-- ESLint の `no-restricted-globals` / `no-restricted-properties` で、`worker/server/**` と
-  `plugins/*/worker/**` から `window` / `document` / `navigator` / `OffscreenCanvas` /
-  `requestAnimationFrame` / `self` (global として) を禁じる。除外は `worker_launcher.ts` と描画系だけ。
-  flat config の上書きの罠があるので、わざと違反を書いて error を確かめる。
-- **vitest から native addon を読めるかを、ここで確かめる** (T2 の置き場がこれで決まる)。
-  node environment で `@cuemol/core` の `getModule()` を呼び、scene を 1 つ作る捨てテストを 1 本
-  書いて走らせる (確認用で、commit しない)。素の Node で addon を読めること自体は、core の Jest が
-  同じ addon を読んでいるので確認済み。未確認なのは、vitest の module 変換の下で
-  `bindings('cuemol_internal.node')` が addon の場所を解決できるかどうかで、捨てテストが見るのは
-  この点である。読めない場合は vitest の側で対処を探す (`@cuemol/core` の external 化、
-  `server.deps` の設定など)。結果をこの plan の T2 に書く。
-- node で落ちたテストの一覧は、テストが import する module にしか効かない (catalog の関数の
-  カバレッジは 31.7%)。全 module を node で評価する確認は A2 の pin テストで行う。
-- 完了条件: 全テストが通る。所要時間を前後で記録する (現状 102 秒)。
+headless の計画の spike (§4 の 1) は、このリファクタリングの外で行う。行うなら **A2 の前**が
+よい。spike の結果は A2-A4 で切る線を確定させる (§6 の判断 1)。
 
 ### A2: engine と描画の host を分ける
 
@@ -373,7 +341,7 @@ A2 の前**がよい。A1 は spike の前提を安く確かめ、spike の結�
 - `renderer/worker/server/plugin-api.ts` を作り、plugin の worker が使ってよいものだけを
   re-export する。中身は、いま import されている 61 module を分類して決める: 公開する (scene /
   object の解決、selection、property の読み取り、txn、`Result`、op の定義と実行)、core に戻す、
-  plugin の中に移す。**公開するものは A1 の「node で動く」側にあることを条件にする**。
+  plugin の中に移す。**公開するものは node で動く側 (`HOST_GLOBALS` の規則の対象) にあることを条件にする**。
 - ESLint の `PLUGIN_WORKER_PATTERNS` を「`plugin-api` と `worker/shared/**` だけ」に絞る。
   ChimeraX dialect の「読み取り専用の補助だけ」という既存の制限は、`plugin-api` の読み取り用の
   export 群として残す。
@@ -420,7 +388,7 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 - **1 PR で行う** (第 1 期の教訓: 2 つの規約が並ぶ期間を作らない)。`__test__/` の 351 本を
   対象 module の隣へ `git mv` し、`vi.mock` のパスと fixtures / helpers の参照を直す。
   barrel (`*.service.ts`) を試している体裁のテストは、実際に試している module の隣に置く。
-- 済んだら `__test__/` への新規追加を ESLint か CI で落とす。これで A1 の node environment が
+- 済んだら `__test__/` への新規追加を ESLint か CI で落とす。これで node environment が
   worker のテスト全部に効く。
 - 中身は変えない (消す・足すは T2 と T3)。開いている feature branch が少ない時点で行う。
 
@@ -439,7 +407,12 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
   7. 全ての op について、`params` の既定値だけで `readToolArgs` と引数の検査が通る
      (op を走らせはしない。catalog の定義の破損を 1 件で見る)
 
-  置き場は react-gui の vitest。addon を読めるかは A1 で確かめてある前提で着手する。
+  置き場は react-gui の vitest。node environment + `pool: 'forks'` で addon を読み、scene を作れる
+  ことは捨てテストで確かめた (1 ファイル 2.2 秒)。そのままでは
+  `Cannot access 'Object' before initialization` で落ちる: 生成 wrapper の class 名が `Object` で、
+  vite の SSR 変換が module の先頭に入れる `Object.defineProperty(...)` を隠すため。この project に
+  だけ、`core/src/wrappers/` の `Object` を別名にする `enforce: 'pre'` の plugin を入れると通る
+  (対象は `Object.ts` と `extends Object {` の 4 ファイル)。
 
   **既定の `npm test` には入れない。** 今の react-gui の vitest は source だけで走る前提で、CI
   (`.github/workflows/build2.yml` の「Source-only checks」) も `task test_tritium_react_gui` も addon の
@@ -538,7 +511,7 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 1. **headless の spike を先に挟むか**。headless 化はこのリファクタリングではやらないので、
    既定は「spike を待たずに A2-A4 へ進む」。`WorkerService` の分割は GUI にも T2 の結合テストにも
    益がある。ただし spike をしていないので、host に求める interface の形は headless の実装時に
-   直す可能性がある。それを避けたければ、A1 の後に spike だけ先に行う。
+   直す可能性がある。それを避けたければ、A2 の前に spike だけ先に行う。
 2. **A5 を今回に含めるか**。`tritium/cli` は react-gui の外だが、headless の前提で挙動不変なので
    含める案にした。headless の実装の PR に回してもよい。
 3. **B3 で見つかる記録のずれの扱い**。推奨は、型付けの PR ではずれを明示的な cast で残し、

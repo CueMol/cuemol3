@@ -541,7 +541,7 @@ cd tritium/react-gui && npm test    # vitest run
 これ以上の増加は開発コストに直結する。1 機能につき数件、契約 (wire 形式・fallback・txn 粒度・
 ループ防止) を pin するものだけを書き、forwarding や見た目のテストは書かない。
 
-Tests use **Vitest + jsdom**. Files go in `src/renderer/__test__/*.test.{ts,tsx}`. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `__test__/helpers/testHarness.tsx`.
+Tests use **Vitest**: worker, main and shared suites run in the `node` environment, the rest in jsdom (two projects in `vitest.config.ts`). Files go in `src/renderer/__test__/*.test.{ts,tsx}`. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `__test__/helpers/testHarness.tsx`.
 
 ### Required mocks
 

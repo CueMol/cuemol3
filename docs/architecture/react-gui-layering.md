@@ -62,6 +62,11 @@ src/
   逆に UI から `worker/server/*` を**値**として import するのも禁止
   (`import type` は許可)。DTO が要るなら `worker/shared/` へ置く。
   service を呼びたいなら `cm.invokeService()` を使う。
+- **`worker/server` と plugin の worker は host に依らない**。`window` / `document` / `navigator` /
+  `self` / `postMessage` / `OffscreenCanvas` / `requestAnimationFrame` を ESLint
+  (`HOST_GLOBALS`、`no-restricted-globals`) で禁じる。除外は host そのものである
+  `worker_launcher.ts` と描画系 (`gfx_manager.ts`、`gfx/`、`textRender.ts`) だけ。
+  renderer への push は注入済みの `ctx.svc.pushMessage(channel, ...)` を使う。
 - **`worker/shared` は両スレッドが load する**ので `@cuemol/core`・React・
   `electron` を持てない。wire DTO と純関数だけ。
 - **renderer は main を直接 import しない**。`window.electronAPI` 経由のみ。
@@ -166,6 +171,18 @@ ESLint flat config は、**後のブロックが同じ rule の options を merg
 テストからは全レイヤに触れてよい (`no-restricted-imports` は off)。
 逆に **production コードからテストヘルパを import するのは禁止**
 (`__test__/**`, `testHarness*`, `worker/testing/**`)。
+
+### 実行環境
+
+`vitest.config.ts` は 2 つの project に分ける。
+
+| project | environment | 対象 |
+|---|---|---|
+| `node` | node | `main/`、`shared/`、`renderer/worker/{server,shared,testing}/`、`plugins/<id>/{worker,shared}/` の `*.test.ts` |
+| `dom` | jsdom | それ以外 |
+
+worker のコードが DOM の global に依ると、`node` の側で落ちる。片方だけ走らせるには
+`npx vitest run --project node`。
 
 ### カバレッジ
 

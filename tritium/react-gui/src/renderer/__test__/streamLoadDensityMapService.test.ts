@@ -76,14 +76,15 @@ function makeEnv(opts?: { readerName?: string; obj?: FakeObj | null }): MockEnv 
     const waitLoadAsync = vi.fn(() => obj)
     const fromTypedArray = vi.fn((u: Uint8Array) => ({ __ba: true, len: u.byteLength }))
 
+    const postMessageMock = vi.fn()
     const ctx = {
-        svc: { fromTypedArray },
+        svc: {
+            fromTypedArray,
+            pushMessage: (channel: string, ...args: unknown[]) => postMessageMock([channel, ...args]),
+        },
         sceMgr: { getScene: vi.fn(() => scene), getView: vi.fn(() => view) },
         strMgr: { createHandler, loadObjectAsync, supplyDataAsync, waitLoadAsync },
     } as unknown as WorkerContext
-
-    const postMessageMock = vi.fn()
-    ;(globalThis as unknown as { postMessage: typeof postMessageMock }).postMessage = postMessageMock
 
     return {
         ctx, reader, obj, scene, view,
