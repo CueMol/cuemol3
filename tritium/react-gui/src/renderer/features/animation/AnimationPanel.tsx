@@ -40,12 +40,13 @@ import { useAnimTimeline } from "./useAnimTimeline";
 import { useLatestRef } from "@renderer/hooks/react/useLatestRef";
 import { useAnimTransport } from "./useAnimTransport";
 import { useAnimEdit } from "./useAnimEdit";
+import { useStripDrag } from "./useStripDrag";
 import { useInspectorActions } from "@renderer/state/inspector";
 import { useClipboardScope } from "@renderer/utils/useClipboardScope";
 import { useShowErrorAlert } from "@renderer/dialogs/ErrorAlertDialogProvider";
 import { AnimTransport } from "@renderer/features/animation/anim/AnimTransport";
 import { AnimTimeRuler } from "@renderer/features/animation/anim/AnimTimeRuler";
-import { AnimStrip, type AnimStripEditMode } from "@renderer/features/animation/anim/AnimStrip";
+import { AnimStrip } from "@renderer/features/animation/anim/AnimStrip";
 import { AnimDragBadge } from "@renderer/features/animation/anim/AnimDragBadge";
 import { typeIcon } from "@renderer/features/animation/anim/animElementMeta";
 import {
@@ -54,8 +55,6 @@ import {
   msToPx,
   timelineWidthPx,
   fitPxPerMs,
-  snapMs,
-  snapStepMs,
 } from "@renderer/features/animation/anim/timelineGeometry";
 
 interface AnimationPanelProps {
@@ -66,19 +65,10 @@ interface AnimationPanelProps {
   activeMolViewId: number | undefined;
 }
 
-/** Step factor for the zoom in / out buttons. */
 /** The timeline of a scene not fetched yet. One array, so hooks that depend on it do not re-run every render. */
 const NO_ELEMENTS: AnimElement[] = [];
+/** Step factor for the zoom in / out buttons. */
 const ZOOM_FACTOR = 1.4;
-/** Min pixel travel before a strip mousedown counts as a drag (vs a click). */
-const DRAG_THRESHOLD_PX = 3;
-/**
- * How long a committed strip preview is held after its write when no refetch
- * carries the very span that was written (C++ clamped it differently). The
- * refetch is one debounce plus one round trip, so this is generous.
- */
-const HOLD_MAX_MS = 1000;
-
 /** Add-menu entries (UXP parity). Maps to AnimObj subclasses worker-side. */
 const ADD_TYPES: { id: AnimAddType; label: string }[] = [
   { id: "SimpleSpin", label: "Simple spin" },
@@ -91,26 +81,6 @@ const ADD_TYPES: { id: AnimAddType; label: string }[] = [
   { id: "MolAnim", label: "Mol morphing" },
   { id: "NoopAnimObj", label: "No operation" },
 ];
-
-/**
- * Span a strip is drawn at instead of its fetched one.
- *
- * Live while dragging, then HELD after release (`committed`) until the refetched
- * timeline carries the edit -- otherwise the strip would jump back to its old
- * place for the length of the worker round trip plus the SEM_ANIM debounce, and
- * only then move to where it was dropped.
- */
-interface DragPreview {
-  uid: number;
-  absStartMs: number;
-  absEndMs: number;
-  /** The drag kind, for the live readout badge. */
-  mode: AnimStripEditMode;
-  /** The edit is in flight; drop this once fresh data carries it. */
-  committed?: boolean;
-  /** The RELATIVE span that was written; the refetch that shows it ends the hold. */
-  committedRel?: { startMs: number; endMs: number };
-}
 
 /**
  * Animation timeline panel. Reads live `AnimMgr` data for the active scene,
@@ -189,13 +159,17 @@ export const AnimationPanel: React.FC<AnimationPanelProps> = ({
   );
   // Non-null only while scrubbing the ruler -- previews the playhead.
   const [scrubMs, setScrubMs] = useState<number | null>(null);
-  // Non-null only while dragging a strip -- previews its span.
-  const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
-
   const timelineScrollRef = useRef<HTMLDivElement>(null);
   const labelScrollRef = useRef<HTMLDivElement>(null);
 
   const elements = timeline?.elements ?? NO_ELEMENTS;
+  // Non-null while a strip is dragged or its drop is held -- previews its span.
+  const { dragPreview, handleStripEditDown } = useStripDrag({
+    sceneId: activeSceneId,
+    elements,
+    pxPerMs,
+    setElementTime,
+  });
   const tmgr = transport.mgr;
   const lengthMs = tmgr.lengthMs;
 
@@ -302,115 +276,6 @@ export const AnimationPanel: React.FC<AnimationPanelProps> = ({
     [canControl, scrubBlocked, contentMs, pxPerMs, commitScrub],
   );
 
-  /**
-   * Begin a strip move / resize drag. Previews the new span locally (without a
-   * service call) and commits a single `setElementTime` on release. A bare
-   * click (no movement) is left to the strip's onClick to select. The relative
-   * delta equals the absolute delta because the chain reference is fixed during
-   * the drag; chained-after elements re-resolve only on commit (via refetch).
-   *
-   * The dragged edge snaps to a grid a tenth of the ruler tick (finer when
-   * zoomed in): the absolute start for a move / left resize, the length for a
-   * right resize. Holding Alt (Option) drags freely.
-   */
-  const handleStripEditDown = useCallback(
-    (el: AnimElement, mode: AnimStripEditMode, e: React.MouseEvent) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const startX = e.clientX;
-      // Pin the cursor for the whole gesture: snapping leaves the pointer off
-      // the narrow grip, where the lane's own cursor would show through.
-      document.documentElement.dataset.animDrag = mode === "move" ? "move" : "resize";
-      const { startMs: relStart, endMs: relEnd, absStartMs: absStart, absEndMs: absEnd } = el;
-      let moved = false;
-
-      // Lower bound on the delta. The absolute start stays >= 0, and a CHAINED
-      // element's relative start does too: a relative time is an offset from the
-      // reference's end, so a negative one would place the element before the
-      // element it chains after finishes -- not a supported state (it resolves
-      // to an absolute time that can fall before zero). The relative bound is
-      // the binding one whenever the reference does not itself start at 0.
-      const minDelta = -Math.min(absStart, el.timeRefName ? relStart : Infinity);
-
-      const step = snapStepMs(pxPerMs);
-      const spanMs = absEnd - absStart;
-      const deltaFor = (clientX: number, free: boolean): number => {
-        let raw = (clientX - startX) / pxPerMs;
-        if (!free)
-          raw =
-            mode === "resize-right"
-              ? snapMs(spanMs + raw, step) - spanMs
-              : snapMs(absStart + raw, step) - absStart;
-        if (mode === "move") return Math.max(raw, minDelta);
-        if (mode === "resize-left")
-          return Math.max(Math.min(raw, absEnd - absStart), minDelta); // start in [0, end]
-        return Math.max(raw, absStart - absEnd); // resize-right: end stays >= start
-      };
-
-      const onMove = (ev: MouseEvent) => {
-        if (!moved && Math.abs(ev.clientX - startX) > DRAG_THRESHOLD_PX) moved = true;
-        if (!moved) return;
-        const d = deltaFor(ev.clientX, ev.altKey);
-        if (mode === "move")
-          setDragPreview({ uid: el.uid, mode, absStartMs: absStart + d, absEndMs: absEnd + d });
-        else if (mode === "resize-left")
-          setDragPreview({ uid: el.uid, mode, absStartMs: absStart + d, absEndMs: absEnd });
-        else setDragPreview({ uid: el.uid, mode, absStartMs: absStart, absEndMs: absEnd + d });
-      };
-
-      const onUp = (ev: MouseEvent) => {
-        document.removeEventListener("mousemove", onMove);
-        document.removeEventListener("mouseup", onUp);
-        delete document.documentElement.dataset.animDrag;
-        if (!moved) {
-          setDragPreview(null);
-          return; // click selects via onClick
-        }
-        const d = deltaFor(ev.clientX, ev.altKey);
-        let newStart = relStart;
-        let newEnd = relEnd;
-        if (mode === "move") {
-          newStart = relStart + d;
-          newEnd = relEnd + d;
-        } else if (mode === "resize-left") {
-          newStart = relStart + d;
-        } else {
-          newEnd = relEnd + d;
-        }
-        // Whole milliseconds: the bounds were applied above, so a floored
-        // relative start rounds to exactly 0, and the refetch can be matched
-        // against what was written.
-        newStart = Math.round(newStart);
-        newEnd = Math.round(newEnd);
-        // Keep drawing the dropped span until a refetch carries this very
-        // edit (see DragPreview); the effect below ends the hold.
-        const committedRel = { startMs: newStart, endMs: newEnd };
-        setDragPreview((p) => (p ? { ...p, committed: true, committedRel } : p));
-        void setElementTime(el.uid, newStart, newEnd).then((ok) => {
-          // The write failed, so no SEM_ANIM event and no refetch is coming --
-          // release the preview or the strip would be stuck at a span the C++
-          // side never took.
-          if (!ok) {
-            setDragPreview(null);
-            return;
-          }
-          // A span C++ took differently (it collapses start > end) never
-          // matches; do not hold the strip forever waiting for it.
-          if (holdTimerRef.current !== null) clearTimeout(holdTimerRef.current);
-          holdTimerRef.current = setTimeout(() => {
-            holdTimerRef.current = null;
-            setDragPreview((p) => (p?.committed && p.uid === el.uid ? null : p));
-          }, HOLD_MAX_MS);
-        });
-      };
-
-      document.addEventListener("mousemove", onMove);
-      document.addEventListener("mouseup", onUp);
-    },
-    [pxPerMs, setElementTime],
-  );
-
   const addInsertIndex = selectedIndex !== null ? selectedIndex + 1 : undefined;
 
   /**
@@ -467,31 +332,7 @@ export const AnimationPanel: React.FC<AnimationPanelProps> = ({
   // also drop that memory (A -> B -> A would lose A's element).
   useEffect(() => {
     setSelectedUid(null);
-    setDragPreview(null);
   }, [activeSceneId]);
-
-  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (holdTimerRef.current !== null) clearTimeout(holdTimerRef.current);
-    },
-    [],
-  );
-
-  // Release a held (committed) drag preview once a fetched timeline carries
-  // the span that was written -- then the two agree and the handover is
-  // invisible. A refetch that some unrelated event triggered first still
-  // shows the old span, and dropping the hold on it snapped the strip back.
-  useEffect(() => {
-    setDragPreview((p) => {
-      if (!p?.committed) return p;
-      const el = elements.find((e) => e.uid === p.uid);
-      if (!el || !p.committedRel) return null;
-      const carried =
-        el.startMs === p.committedRel.startMs && el.endMs === p.committedRel.endMs;
-      return carried ? null : p;
-    });
-  }, [elements]);
 
   // A selected element that left the timeline (deleted here, by undo, or by a
   // script) drops the selection and the Inspector page. Only this; a refetch
