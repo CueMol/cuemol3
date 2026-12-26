@@ -72,7 +72,7 @@ export const WRAPPER_PARENT: Readonly<Record<string, string>> = {
 };
 
 /** The classes a mismatch throws for; the others only warn. */
-const STRICT: ReadonlySet<CastRoot> = new Set<CastRoot>(['MolCoord']);
+const STRICT: ReadonlySet<CastRoot> = new Set<CastRoot>(['MolCoord', 'MolSelection']);
 
 /** The C++ class a wrapper reports, or undefined for a value that reports none. */
 function classOf(v: unknown): string | undefined {
