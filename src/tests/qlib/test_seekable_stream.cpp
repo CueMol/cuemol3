@@ -122,3 +122,18 @@ TEST(SeekableStream, DecoderIsNotSeekable)
     EXPECT_FALSE(gz.seekTo(0));
     fis.close();
 }
+
+// A directory opens on POSIX and only the read fails. That has to be an error:
+// reported as 0 bytes, it hung every caller that reads up to EOF.
+TEST(FileStream, ReadErrorThrows)
+{
+    const LString path(::testing::TempDir().c_str());
+    char buf[16];
+    EXPECT_THROW(
+        {
+            FileInStream fis;
+            fis.open(path);
+            fis.read(buf, 0, sizeof(buf));
+        },
+        qlib::LException);
+}
