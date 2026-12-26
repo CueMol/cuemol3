@@ -210,6 +210,8 @@ describe('getMapRendererState', () => {
             mapType: '',
             // a renderer without the dust props (contour / gpu_mapmesh)
             dust: null,
+            // the parent object of this fixture is not a DensityMap
+            filter: null,
             defaults: { alpha: true, siglevel: false, extent: false, dust_size: false },
         })
     })

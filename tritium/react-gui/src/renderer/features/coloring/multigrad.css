@@ -166,6 +166,12 @@
   min-width: 0;
 }
 
+/* The row's own label (it is outside the grid's label column). */
+.mg-level-label {
+  flex: 0 0 auto;
+  margin-right: var(--space-2);
+}
+
 /* Strip + min/max. The grid's row gap is tight (--form-row-gap), so the
    strip takes its own clearance from the Level row above. */
 .mg-level {

@@ -13,7 +13,8 @@
  *   - Slider: commit on release (`onCommit` via `onRelease`); drag updates the
  *     local draft only (live preview without an undo step per frame).
  *   - Numeric input typing: commit on blur or Enter; mid-typing stays local.
- *   - Stepper buttons: commit immediately on click. The native browser steppers
+ *   - Stepper buttons: a press steps the shown value, a hold keeps stepping
+ *     (auto-repeat), and the value is committed once on release. The native browser steppers
  *     on `<input type="number">` are hidden via CSS so we own the click event
  *     and apply step-precision rounding (avoiding IEEE-754 drift like
  *     `0.2 + 0.1 = 0.30000000000000004`).
@@ -31,10 +32,11 @@
  * @module form/SliderField
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Slider } from '@blueprintjs/core';
 import { AppIcon } from '@renderer/h3-kit/primitives';
 import { clampAndQuantize, quantize } from './numericMath';
+import { STEP_REPEAT_DELAY_MS, STEP_REPEAT_INTERVAL_MS } from './DragNumericField/dragMath';
 import { isImeKey } from './imeGuard';
 
 void React; // classic JSX runtime (vitest)
@@ -55,6 +57,13 @@ export interface SliderFieldProps {
     /** Slider / spinbox step. Defaults to 1. */
     step?: number;
     /**
+     * Grid the shown and typed value is rounded to, when finer than `step`
+     * (defaults to `step`). A value set elsewhere at a finer resolution (e.g.
+     * a marker dragged on a histogram) is then shown as it is, and a stepper
+     * click still moves it by one `step`.
+     */
+    precision?: number;
+    /**
      * Optional unit suffix (e.g. "deg", "%"). When omitted the suffix span is
      * not rendered, so consumers wanting raw numbers get no empty right gutter.
      */
@@ -73,8 +82,20 @@ export interface SliderFieldProps {
      * stride where dragging a slider is not meaningful).
      */
     slider?: boolean;
+    /**
+     * Let the number box take the free width of its row instead of the fixed
+     * four-digit width (for a value whose digits are not bounded, e.g. a
+     * density level). Without the slider track only.
+     */
+    fill?: boolean;
     /** Extra class applied to the outer row (layout only -- never sizing). */
     className?: string;
+}
+
+/** Timers of a stepper button being held. */
+interface StepPress {
+    delayTimer: ReturnType<typeof setTimeout> | null;
+    repeatTimer: ReturnType<typeof setInterval> | null;
 }
 
 /**
@@ -89,11 +110,13 @@ export const SliderField: React.FC<SliderFieldProps> = ({
     min,
     max,
     step = 1,
+    precision,
     unit,
     scale = 1,
     onCommit,
     disabled,
     slider = true,
+    fill,
     className,
 }) => {
     const shown = value * scale;
@@ -109,7 +132,8 @@ export const SliderField: React.FC<SliderFieldProps> = ({
 
     // Format a value to the precision implied by `step`, stripping IEEE-754
     // noise (e.g. 0.30000000000000004 -> "0.3").
-    const formatNum = useCallback((n: number) => String(quantize(n, step)), [step]);
+    const grid = precision ?? step;
+    const formatNum = useCallback((n: number) => String(quantize(n, grid)), [grid]);
 
     const commit = useCallback(
         (next: number) => {
@@ -150,13 +174,13 @@ export const SliderField: React.FC<SliderFieldProps> = ({
         if (editText !== null) {
             const parsed = Number(editText);
             if (editText.trim() !== '' && Number.isFinite(parsed)) {
-                const next = clampAndQuantize(parsed, min, max, step);
+                const next = clampAndQuantize(parsed, min, max, grid);
                 setDraft(next);
                 commit(next);
             }
             setEditText(null);
         }
-    }, [editText, min, max, step, commit]);
+    }, [editText, min, max, grid, commit]);
     const handleNumericKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLInputElement>) => {
             if (e.key === 'Enter' && !isImeKey(e.nativeEvent)) e.currentTarget.blur();
@@ -165,31 +189,90 @@ export const SliderField: React.FC<SliderFieldProps> = ({
     );
 
     // --- Stepper handlers ---
-    // Custom +/- buttons (native HTML steppers are hidden via CSS). Each click
-    // both updates the draft (so the slider follows along) and commits
-    // immediately, step-aligned to avoid float drift.
-    const stepBy = useCallback(
-        (sign: 1 | -1) => {
-            const next = clampAndQuantize(draft + sign * step, min, max, step);
-            if (next === draft) return;
-            setDraft(next);
-            setEditText(null);
-            commit(next);
+    // Custom +/- buttons (native HTML steppers are hidden via CSS). A press
+    // moves the draft by one step and, held, keeps stepping after a short
+    // delay; the value is committed once, on release. So a click is one step
+    // and one commit, and a hold runs the number in the box without the
+    // consumer reacting to every step (a commit may be expensive -- a map
+    // redraw, an undo step).
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
+    const latest = useRef({ step, grid, min, max, commit });
+    latest.current = { step, grid, min, max, commit };
+    const pressRef = useRef<StepPress | null>(null);
+
+    /** One step of the draft; false once a bound stops it. */
+    const stepDraft = useCallback((sign: 1 | -1): boolean => {
+        const c = latest.current;
+        const next = clampAndQuantize(draftRef.current + sign * c.step, c.min, c.max, c.grid);
+        if (next === draftRef.current) return false;
+        draftRef.current = next;
+        setDraft(next);
+        setEditText(null);
+        return true;
+    }, []);
+
+    const endPress = useCallback(() => {
+        const p = pressRef.current;
+        if (!p) return;
+        pressRef.current = null;
+        if (p.delayTimer !== null) clearTimeout(p.delayTimer);
+        if (p.repeatTimer !== null) clearInterval(p.repeatTimer);
+        document.removeEventListener('mouseup', endPress);
+        latest.current.commit(draftRef.current);
+    }, []);
+
+    const handleStepDown = useCallback(
+        (e: React.MouseEvent, sign: 1 | -1) => {
+            if (e.button !== 0 || pressRef.current) return;
+            const p: StepPress = { delayTimer: null, repeatTimer: null };
+            pressRef.current = p;
+            document.addEventListener('mouseup', endPress);
+            stepDraft(sign);
+            p.delayTimer = setTimeout(() => {
+                p.delayTimer = null;
+                if (pressRef.current !== p) return;
+                p.repeatTimer = setInterval(() => {
+                    if (!stepDraft(sign) && p.repeatTimer !== null) {
+                        clearInterval(p.repeatTimer);
+                        p.repeatTimer = null;
+                    }
+                }, STEP_REPEAT_INTERVAL_MS);
+            }, STEP_REPEAT_DELAY_MS);
         },
-        [draft, step, min, max, commit],
+        [stepDraft, endPress],
     );
-    const handleStepUp = useCallback(() => {
-        stepBy(1);
-    }, [stepBy]);
-    const handleStepDown = useCallback(() => {
-        stepBy(-1);
-    }, [stepBy]);
+
+    // A click that no press preceded (keyboard activation, a synthetic
+    // click): one step, committed at once. After a mouse press the click is
+    // the tail of a run that the release already committed.
+    const pressedByMouse = useRef(false);
+    const handleStepClick = useCallback(
+        (sign: 1 | -1) => {
+            if (pressedByMouse.current) {
+                pressedByMouse.current = false;
+                return;
+            }
+            if (stepDraft(sign)) latest.current.commit(draftRef.current);
+        },
+        [stepDraft],
+    );
+
+    // Unmounted mid-press: stop the timers (nothing is committed).
+    useEffect(() => () => {
+        const p = pressRef.current;
+        if (!p) return;
+        pressRef.current = null;
+        if (p.delayTimer !== null) clearTimeout(p.delayTimer);
+        if (p.repeatTimer !== null) clearInterval(p.repeatTimer);
+        document.removeEventListener('mouseup', endPress);
+    }, [endPress]);
 
     return (
         <div
             className={`h3-form-sliderfield-row${slider ? '' : ' no-slider'}${
                 hideLabel ? ' no-label' : ''
-            } ${className ?? ''}`}
+            }${fill ? ' fill' : ''} ${className ?? ''}`}
         >
             {!hideLabel && <label className="h3-form-sliderfield-label">{label}</label>}
             {slider && (
@@ -223,7 +306,8 @@ export const SliderField: React.FC<SliderFieldProps> = ({
                     type="button"
                     className="h3-form-sliderfield-stepper-btn"
                     disabled={disabled || draft >= max}
-                    onClick={handleStepUp}
+                    onMouseDown={(e) => { pressedByMouse.current = true; handleStepDown(e, 1); }}
+                    onClick={() => handleStepClick(1)}
                     aria-label="Increment"
                     tabIndex={-1}
                 >
@@ -233,7 +317,8 @@ export const SliderField: React.FC<SliderFieldProps> = ({
                     type="button"
                     className="h3-form-sliderfield-stepper-btn"
                     disabled={disabled || draft <= min}
-                    onClick={handleStepDown}
+                    onMouseDown={(e) => { pressedByMouse.current = true; handleStepDown(e, -1); }}
+                    onClick={() => handleStepClick(-1)}
                     aria-label="Decrement"
                     tabIndex={-1}
                 >

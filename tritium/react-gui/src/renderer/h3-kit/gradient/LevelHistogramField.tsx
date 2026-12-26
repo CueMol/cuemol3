@@ -35,7 +35,8 @@ import type { GradientHistogram, ValueDomain } from './gradientGeometry'
 import { valueToX, xToValue } from './gradientGeometry'
 import { HistogramStrip } from './HistogramStrip'
 import { FormButton } from '../form/ButtonRow'
-import { FieldGridRow, FieldGridSpan } from '../form/FieldGrid'
+import { AppIcon } from '../primitives'
+import { FieldGridSpan } from '../form/FieldGrid'
 
 void React // classic JSX runtime (vitest)
 
@@ -214,33 +215,36 @@ export const LevelHistogramField: React.FC<LevelHistogramFieldProps> = ({
 
     return (
         <>
-            <FieldGridRow label={label}>
+            {/* One full-width row with its own label: the value box takes the
+              * width the grid's shared label column would leave unused (a
+              * density level has more digits than the other rows' values). */}
+            <FieldGridSpan>
                 <div className="mg-level-head">
+                    <label className="h3-form-grid-label mg-level-label">{label}</label>
                     {valueField}
-                    <div className="mg-toolbar-spacer" />
                     <FormButton
-                        text="-"
+                        icon={<AppIcon name="ui.zoomOut" aria-hidden />}
                         aria-label="Zoom out"
-                        title="Widen the view range"
+                        title="Zoom out the histogram (widen its range)"
                         onClick={() => handleZoom(ZOOM_STEP)}
                         disabled={disabled}
                     />
                     <FormButton
-                        text="+"
+                        icon={<AppIcon name="ui.zoomIn" aria-hidden />}
                         aria-label="Zoom in"
-                        title="Narrow the view range"
+                        title="Zoom in the histogram (narrow its range)"
                         onClick={() => handleZoom(1 / ZOOM_STEP)}
                         disabled={disabled}
                     />
                     <FormButton
                         text="Fit"
                         aria-label="Fit view range"
-                        title="Back to the initial view range"
+                        title="Fit the histogram to its initial range"
                         onClick={onFit}
                         disabled={disabled}
                     />
                 </div>
-            </FieldGridRow>
+            </FieldGridSpan>
             <FieldGridSpan>
                 <div
                     ref={rootRef}

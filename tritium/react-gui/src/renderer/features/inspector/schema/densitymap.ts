@@ -15,6 +15,7 @@
  * reader decided; the pair reads as "what you asked for" / "what it is".
  */
 
+import { isOff, or } from './predicates'
 import type { SchemaSectionDef } from './types'
 
 /**
@@ -57,6 +58,41 @@ export const DENSITY_MAP_SECTIONS: SchemaSectionDef[] = [
         label: 'Effective kind',
         labels: MAP_KIND_LABELS,
         hideWhenEmpty: true,
+      },
+    ],
+  },
+  {
+    // Reciprocal-space filter (docs/architecture/map-gaussian-filter.md).
+    // Calculated from the float samples, so both rows are inactive on a map
+    // that does not keep them.
+    key: 'densitymap-filter',
+    title: 'Filter',
+    defaultExpanded: true,
+    hideWhenEmpty: true,
+    rows: [
+      {
+        kind: 'num',
+        key: 'filter_bfactor',
+        label: 'B-factor',
+        min: -200,
+        max: 200,
+        step: 5,
+        fineSnap: 1,
+        decimals: 0,
+        unit: 'Å²',
+        realtime: true,
+        disabledWhen: isOff('has_float_map'),
+      },
+      {
+        kind: 'num',
+        key: 'filter_dmin',
+        label: 'Resolution limit',
+        min: 0,
+        max: 20,
+        step: 0.1,
+        decimals: 2,
+        unit: 'Å',
+        disabledWhen: or(isOff('has_float_map'), (ctx) => !(Number(ctx.value('filter_bfactor')) < 0)),
       },
     ],
   },

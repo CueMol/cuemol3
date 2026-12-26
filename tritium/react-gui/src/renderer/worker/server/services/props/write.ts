@@ -49,6 +49,22 @@ function applyLabelFormatToAll(target: unknown, propName: string): void {
 }
 
 /**
+ * The deferred-filter interface of a density map, or null. A map's
+ * `filter_*` setters run an inverse FFT; between the two calls they only
+ * store the value, and `endFilterUpdate` recalculates only if the value
+ * differs from the one the samples were built with. Duck-typed: only
+ * `DensityMap` has the pair.
+ *
+ * @param target - the node written
+ */
+function filterDeferOf(target: unknown): { beginFilterUpdate(): void; endFilterUpdate(): void } | null {
+    const map = target as { beginFilterUpdate?: () => void; endFilterUpdate?: () => void };
+    return typeof map.beginFilterUpdate === 'function' && typeof map.endFilterUpdate === 'function'
+        ? (map as { beginFilterUpdate(): void; endFilterUpdate(): void })
+        : null;
+}
+
+/**
  * Run a property write in an undo txn, except on the view: C++ keeps no undo
  * for view properties, and an empty commit would still drop the redo side.
  */
@@ -190,7 +206,19 @@ export function setGenericProp(
         }
     }
 
+    // A realtime commit writes the pre-drag value and then the new value,
+    // though the last preview already built the new state. On a density map
+    // each of the two writes would run an inverse FFT, so they are deferred
+    // and settled once at the end of the txn (where nothing is left to do).
+    const filterDefer =
+        args.op === 'set' && args.originalValue !== undefined ? filterDeferOf(target) : null;
+    let filterDeferOpen = false;
+
     try {
+        if (filterDefer) {
+            filterDefer.beginFilterUpdate();
+            filterDeferOpen = true;
+        }
         // Realtime commit: a preview drag already moved the prop to its last
         // frame value (txn-free) and flipped its default flag to non-default.
         // Restore the pre-drag state first (still txn-free, so not recorded) so
@@ -241,8 +269,19 @@ export function setGenericProp(
             if (args.nodeType === 'object' && args.propName === 'map_type') {
                 syncMapRendererStyles(target as unknown as CueObject);
             }
+            // Inside the txn: if the calculation refuses the value, the
+            // throw rolls the write back instead of leaving an undo step
+            // for a value that was never applied.
+            if (filterDefer) {
+                filterDeferOpen = false;
+                filterDefer.endFilterUpdate();
+            }
         });
     } catch (e) {
+        if (filterDefer && filterDeferOpen) {
+            // The write failed before the txn settled the deferral.
+            try { filterDefer.endFilterUpdate(); } catch { /* reported below */ }
+        }
         console.warn('setGenericProp failed:', e);
         const reason = propSetterReason(e);
         return reason ? { ...fail, error: reason } : fail;

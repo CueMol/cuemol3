@@ -14,7 +14,9 @@ import { mapUrlFetch } from '@renderer/worker/shared/dbSources'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
-import { boolean, color, enumOf, newName, optional, real, rendererId, string } from '../params'
+import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import { setGenericProp } from '@renderer/worker/server/services/props/write'
+import { boolean, color, enumOf, newName, objectId, optional, real, rendererId, string } from '../params'
 
 
 export const fetchMap = defineOp({
@@ -188,4 +190,50 @@ export const setMapContour = defineOp({
   },
 })
 
-export const MAP_OPS = [fetchMap, fetchEmdb, fetchMapUrl, listMapRenderers, setMapContour]
+/** B-factor (angstrom^2) of the Gaussian exp(-B s^2 / 4) with real-space standard deviation `sdev`. */
+export function bfactorOfSdev(sdev: number): number {
+  return 8 * Math.PI * Math.PI * sdev * sdev
+}
+
+export const setMapFilter = defineOp({
+  name: 'set_map_filter',
+  description:
+    'Blur or sharpen a density map in reciprocal space: the map is multiplied by exp(-B s^2 / 4). ' +
+    'A positive bfactor (angstrom^2) blurs, a negative one sharpens, 0 turns the filter off. sdev ' +
+    'gives a blur by its real-space width (angstroms) instead of bfactor. dmin is the resolution ' +
+    'limit of a sharpening (0 = automatic). The map itself is filtered (no new map is made), and ' +
+    'it must keep its float samples. Give only what should change.',
+  params: {
+    objId: objectId('Uid of the density map.', 'DensityMap'),
+    bfactor: optional(real('B-factor in angstrom^2: positive blurs, negative sharpens, 0 is off. Null leaves it.')),
+    sdev: optional(real('Blur width (standard deviation, angstroms), instead of bfactor. Null leaves it.')),
+    dmin: optional(real('Resolution limit of a sharpening in angstroms; 0 is automatic. Null leaves it.')),
+  },
+  mutates: true,
+  expose: { tool: 'map', console: true },
+  group: 'maps',
+  run(ctx, args, oc) {
+    if (args.bfactor !== null && args.sdev !== null) return { ok: false, error: 'Give bfactor or sdev, not both.' }
+    if (args.sdev !== null && !(args.sdev >= 0)) return { ok: false, error: 'sdev must not be negative.' }
+    const bfactor = args.bfactor ?? (args.sdev !== null ? bfactorOfSdev(args.sdev) : null)
+    // dmin first: the limit has to be in place before a sharpening is calculated
+    const writes: [string, number][] = []
+    if (args.dmin !== null) writes.push(['filter_dmin', args.dmin])
+    if (bfactor !== null) writes.push(['filter_bfactor', bfactor])
+    if (writes.length === 0) return { ok: false, error: 'Nothing to change: give bfactor, sdev or dmin.' }
+    for (const [propName, value] of writes) {
+      const res = setGenericProp(ctx, {
+        sceneId: oc.sceneId, nodeId: args.objId, nodeType: 'object', propName, op: 'set', valueType: 'real', value,
+      })
+      if (!res.ok) return { ok: false, error: res.error || `"${propName}" could not be set on that map.` }
+    }
+    const read = (key: string) => {
+      const map = getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId) as unknown as Record<string, unknown> | null
+      const v = map ? map[key] : undefined
+      return typeof v === 'number' ? v : null
+    }
+    return { ok: true, data: { bfactor: read('filter_bfactor'), dmin: read('filter_dmin'), dminAuto: read('filter_dmin_auto') } }
+  },
+})
+
+export const MAP_OPS = [fetchMap, fetchEmdb, fetchMapUrl, listMapRenderers, setMapContour, setMapFilter]

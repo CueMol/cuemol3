@@ -131,3 +131,20 @@ describe('volume zone / unzone', () => {
     expect(writes()).toEqual(['bndry_molname=', 'region_mode=full'])
   })
 })
+
+describe('volume gaussian / volume sharpen', () => {
+  it('filters the map itself, with ChimeraX widths and B-factors as a crystallographic B', async () => {
+    // sDev is a real-space width: B = 8 pi^2 sdev^2. ChimeraX's bfactor is
+    // sdev = sqrt(B / (3 * 8 pi^2)), a third of the crystallographic B;
+    // sharpen negates it.
+    expect((await run('volumeGaussian', { volumes: '#2', sDev: '2' })).ok).toBe(true)
+    expect((await run('volumeGaussian', { volumes: '#2', bfactor: '90' })).ok).toBe(true)
+    expect((await run('volumeSharpen', { volumes: '#2', bfactor: '90', modelId: '5' })).ok).toBe(true)
+    expect(state.ops.map((o) => o.name)).toEqual(['set_map_filter', 'set_map_filter', 'set_map_filter'])
+    expect(state.ops[0].args).toEqual({ objId: 20, bfactor: 8 * Math.PI * Math.PI * 4, sdev: null, dmin: null })
+    expect(state.ops[1].args.bfactor).toBe(30)
+    expect(state.ops[2].args.bfactor).toBe(-30)
+    // a keyword that only concerns the new map ChimeraX would make
+    expect(cc.warn).toHaveBeenCalledWith('volume sharpen: modelId is not supported yet; ignored')
+  })
+})

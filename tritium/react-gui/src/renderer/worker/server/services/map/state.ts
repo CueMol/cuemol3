@@ -55,6 +55,8 @@ export function getMapRendererState(
         getClientObj: () => { den_sigma: number; map_type_resolved?: string } | null;
     };
 
+    const filter = safeRead(() => readFilterState(r.getClientObj()), null);
+
     const denSigma = safeRead(() => {
         const obj = r.getClientObj();
         const v = obj ? obj.den_sigma : 1;
@@ -111,8 +113,36 @@ export function getMapRendererState(
             regionResolved,
             mapType,
             dust,
+            filter,
             defaults,
         },
+    };
+}
+
+/**
+ * The filter settings of a map object, or null when the object has none (an
+ * electrostatic potential map and other scalar objects).
+ */
+function readFilterState(obj: unknown): MapRendererState['filter'] {
+    const map = obj as {
+        uid: number;
+        filter_bfactor: number;
+        filter_dmin: number;
+        filter_dmin_auto: number;
+        has_float_map: boolean;
+        getPropsJSON: () => string;
+    } | null;
+    if (!map || typeof map.filter_bfactor !== 'number') return null;
+    const entries = safeRead(() => parseGenericProps(JSON.parse(map.getPropsJSON())), []);
+    const isDefaultOf = (name: string) => entries.find((e) => e.key === name)?.isdefault ?? false;
+    return {
+        objId: map.uid,
+        bfactor: map.filter_bfactor,
+        dmin: map.filter_dmin,
+        dminAuto: num(map.filter_dmin_auto, 0),
+        hasFloat: map.has_float_map === true,
+        bfactorIsDefault: isDefaultOf('filter_bfactor'),
+        dminIsDefault: isDefaultOf('filter_dmin'),
     };
 }
 

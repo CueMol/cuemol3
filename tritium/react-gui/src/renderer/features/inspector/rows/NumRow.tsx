@@ -54,8 +54,13 @@ export const NumRow: React.FC<NumRowProps> = ({
     committedIsDefault: entry.isdefault,
     realtime,
     onPreview: (v) => onSet(entry.key, entry.type, v, { mode: "preview" }),
-    onCommit: (original, v, wasDefault) => {
-      if (v === original) return;
+    onCommit: (original, v, wasDefault, previewed) => {
+      if (v === original) {
+        // Back on the starting value: nothing to commit, but a previewed
+        // object may still sit on an earlier frame.
+        if (previewed) onSet(entry.key, entry.type, original, { mode: "abort", originalWasDefault: wasDefault });
+        return;
+      }
       // Realtime: the renderer was previewed, so restore `original` (and its
       // default flag) before the single undo step. Non-realtime: plain commit
       // (current behavior).

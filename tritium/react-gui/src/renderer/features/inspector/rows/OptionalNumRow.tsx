@@ -79,8 +79,13 @@ export const OptionalNumRow: React.FC<OptionalNumRowProps> = ({
     committedIsDefault: entry.isdefault,
     realtime,
     onPreview: (v) => onSet(entry.key, entry.type, v, { mode: 'preview' }),
-    onCommit: (original, v, wasDefault) => {
-      if (v === original) return
+    onCommit: (original, v, wasDefault, previewed) => {
+      if (v === original) {
+        // Back on the starting value: nothing to commit, but a previewed
+        // object may still sit on an earlier frame.
+        if (previewed) onSet(entry.key, entry.type, original, { mode: 'abort', originalWasDefault: wasDefault })
+        return
+      }
       if (realtime)
         onSet(entry.key, entry.type, v, {
           mode: 'commit',

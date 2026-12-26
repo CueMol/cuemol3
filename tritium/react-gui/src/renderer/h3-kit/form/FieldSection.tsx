@@ -23,6 +23,13 @@ import React from 'react';
 export interface FieldSectionProps {
     /** Group heading (rendered at the group-label role). Omit for an unlabelled group. */
     title?: string;
+    /**
+     * A small control leading the title (e.g. a switch that turns the whole
+     * group on): control, title, note.
+     */
+    titleLeading?: React.ReactNode;
+    /** Short text right after the title (e.g. what the group's values amount to). */
+    titleNote?: React.ReactNode;
     /** Trailing actions aligned to the right of the title (e.g. a hit-count badge). */
     titleActions?: React.ReactNode;
     className?: string;
@@ -31,17 +38,31 @@ export interface FieldSectionProps {
 
 export const FieldSection: React.FC<FieldSectionProps> = ({
     title,
+    titleLeading,
+    titleNote,
     titleActions,
     className,
     children,
-}) => (
+}) => {
+    const titleEl = title != null
+        ? <span className="h3-form-field-section-title type-group-label">{title}</span>
+        : null;
+    return (
     <div className={`h3-form-field-section${className ? ` ${className}` : ''}`}>
-        {(title != null || titleActions != null) && (
+        {(title != null || titleActions != null || titleLeading != null) && (
             <div className="h3-form-field-section-head">
-                {title != null && <span className="h3-form-field-section-title type-group-label">{title}</span>}
+                {titleLeading != null || titleNote != null ? (
+                    // Packed at the start of the row: control, title, note.
+                    <div className="h3-form-field-section-lead">
+                        {titleLeading}
+                        {titleEl}
+                        {titleNote != null && <span className="type-caption">{titleNote}</span>}
+                    </div>
+                ) : titleEl}
                 {titleActions}
             </div>
         )}
         {children}
     </div>
-);
+    );
+};
