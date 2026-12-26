@@ -18,7 +18,12 @@ import {
   actionRows, resetActionLog, setCoalescing, setOpCoalesceLookup, txnBegin, txnEnd,
 } from '@renderer/worker/server/actions/actionLog'
 import type { ActionSource } from '@renderer/worker/server/actions/actionLog'
-import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { recordOp as typedRecordOp } from '@renderer/worker/server/actions/serviceOps'
+
+/** `recordOp` for ops given as data, and for names no catalogue has. */
+const recordOp = typedRecordOp as unknown as (
+  ctx: unknown, sceneId: number, op: string, args: Record<string, unknown>, refParams?: string[],
+) => void
 
 interface StackScene extends FakeScene {
   done: string[]

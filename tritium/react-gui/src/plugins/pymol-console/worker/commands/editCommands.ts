@@ -118,7 +118,7 @@ const remove: PymCommand = {
 }
 
 /** PyMOL's secondary-structure letters, as set_secondary_structure's types. */
-const SS_TYPES: Readonly<Record<string, string>> = { H: 'helix', S: 'strand', L: 'coil', '': 'coil' }
+const SS_TYPES: Readonly<Record<string, 'helix' | 'strand' | 'coil'>> = { H: 'helix', S: 'strand', L: 'coil', '': 'coil' }
 
 /**
  * `alter selection, expression`: the assignments CueMol has an edit for --

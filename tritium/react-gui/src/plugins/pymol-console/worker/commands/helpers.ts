@@ -12,6 +12,7 @@
 import { globToRegExp } from '@renderer/worker/server/catalog/glob'
 import { objectNodes, rendererNodesOf } from '@renderer/worker/server/catalog/refs'
 import { parseBoolText, parseNumberText } from '@renderer/worker/server/catalog/argValues'
+import type { OpArgsMap, OpName } from '@renderer/worker/server/catalog/opArgs'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { listSceneObjects } from '@renderer/worker/server/services/scene/listSceneObjects'
 import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
@@ -408,7 +409,7 @@ export const MOLCOL = '$molcol'
  * line in front of it (repSettings.ts).
  */
 export async function showMolColour(ctx: WorkerContext, cc: CmdContext, rendId: number): Promise<boolean> {
-  const target = { nodeId: rendId, nodeType: 'renderer' }
+  const target = { nodeId: rendId, nodeType: 'renderer' } as const
   // A renderer with no colouring (labels, measurements) fails here and is left as it is.
   if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint', styleName: null })).ok) return false
   await runOp(ctx, cc, 'clear_paint', target)
@@ -528,9 +529,9 @@ export function renderersOf(ctx: WorkerContext, sceneId: number, objId: number):
  * through one (docs/architecture/console-pymol-dialect.md section 1), so it is
  * checked, logged and undone the way the native console's is.
  */
-export async function runOp(ctx: WorkerContext, cc: CmdContext, name: string, args: Record<string, unknown>): Promise<OpRun> {
-  const colourArg = COLOUR_ARGS[name]
-  const colour = colourArg === undefined ? undefined : args[colourArg]
+export async function runOp<K extends OpName>(ctx: WorkerContext, cc: CmdContext, name: K, args: OpArgsMap[K]): Promise<OpRun> {
+  const colourArg: string | undefined = COLOUR_ARGS[name]
+  const colour = colourArg === undefined ? undefined : (args as Record<string, unknown>)[colourArg]
   if (typeof colour === 'string') await definePymolColour(ctx, cc, colour)
   return runConsoleOp(ctx, cc, 'pym', name, args)
 }
@@ -539,7 +540,7 @@ export async function runOp(ctx: WorkerContext, cc: CmdContext, name: string, ar
 export const PYM_STYLE_SET = 'pym'
 
 /** The argument of each op the console hands a colour name to. */
-const COLOUR_ARGS: Readonly<Record<string, string>> = {
+const COLOUR_ARGS: Readonly<Partial<Record<OpName, string>>> = {
   set_node_prop: 'value',
   add_paint: 'color',
   set_atom_colors: 'color',
@@ -597,7 +598,7 @@ export async function duplicateObject(
   name: string,
 ): Promise<SceneObjectEntry | null> {
   const copied = await runOp(ctx, cc, 'copy_node', { nodeId: obj.uid, nodeType: 'object' })
-  const data = copied.ok ? (copied.data as { form?: string; xml?: string } | undefined) : undefined
+  const data = copied.ok ? (copied.data as { form?: 'single' | 'rendArray'; xml?: string } | undefined) : undefined
   if (!data?.xml) return null
   const before = new Set(molecules(ctx, cc.sceneId).map((m) => m.uid))
   const pasted = await runOp(ctx, cc, 'paste_node', {

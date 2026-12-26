@@ -41,12 +41,14 @@ export interface BulkOpResult {
     applied: number;
 }
 
-function isOperable(t: SceneNodeType): boolean {
-    return t === 'object' || t === 'renderer' || t === 'rendGroup';
+type OperableItem = BulkSceneNodeItem & { nodeType: Exclude<SceneNodeType, 'scene'> };
+
+function isOperable(it: BulkSceneNodeItem): it is OperableItem {
+    return it.nodeType === 'object' || it.nodeType === 'renderer' || it.nodeType === 'rendGroup';
 }
 
 /** One node of a bulk show / hide, as the op that does it alone. */
-function recordVisible(ctx: WorkerContext, sceneId: number, it: BulkSceneNodeItem, visible: boolean): void {
+function recordVisible(ctx: WorkerContext, sceneId: number, it: OperableItem, visible: boolean): void {
     recordOp(ctx, sceneId, 'set_visible', { nodeId: it.nodeId, nodeType: it.nodeType, visible }, ['nodeId']);
 }
 
@@ -56,7 +58,7 @@ export function bulkSetNodeVisible(
 ): BulkOpResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return { ok: false, applied: 0 };
-    const items = args.items.filter((it) => isOperable(it.nodeType));
+    const items = args.items.filter(isOperable);
     if (items.length === 0) return { ok: false, applied: 0 };
 
     let applied = 0;
@@ -101,7 +103,7 @@ export function bulkDeleteNode(
 ): BulkOpResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return { ok: false, applied: 0 };
-    const items = args.items.filter((it) => isOperable(it.nodeType));
+    const items = args.items.filter(isOperable);
     if (items.length === 0) return { ok: false, applied: 0 };
 
     let applied = 0;

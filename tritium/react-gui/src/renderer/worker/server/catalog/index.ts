@@ -53,7 +53,7 @@ function byName(a: AnyOp, b: AnyOp): number {
 }
 
 /** The core ops, before any plugin adds its own. */
-const CORE_OPS: readonly AnyOp[] = [
+const CORE_OPS = [
   ...SCENE_OPS,
   ...SELECTION_OPS,
   ...RENDERER_OPS,
@@ -76,6 +76,9 @@ const CORE_OPS: readonly AnyOp[] = [
   ...LOAD_FORMAT_OPS,
   ...SCENE_TAB_OPS,
 ]
+
+/** The core ops' types, for `OpArgsMap`. */
+export type CoreOp = (typeof CORE_OPS)[number]
 
 /** The lists made from the catalogue, rebuilt only when a plugin adds ops. */
 interface Views {

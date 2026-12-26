@@ -164,7 +164,7 @@ function positionOf(items: OrderedItem[], uid: number): number | null {
  *
  * @param from - its place before the move, from 1
  */
-function recordMove(ctx: WorkerContext, scene: Scene, nodeId: number, nodeType: string, siblings: OrderedItem[], from: number | null): void {
+function recordMove(ctx: WorkerContext, scene: Scene, nodeId: number, nodeType: 'object' | 'renderer', siblings: OrderedItem[], from: number | null): void {
     const to = positionOf(siblings, nodeId);
     if (to === null || from === null || to === from) return;
     recordOp(ctx, scene.uid, 'move_node', { nodeId, nodeType, by: to - from, to: null, end: null }, ['nodeId']);

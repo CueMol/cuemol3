@@ -155,7 +155,7 @@ function distanceDeleteCommand(words: string[]): ChxCommand {
       const pair = new Set(atoms.map((f) => intrAtomName(f.atom)))
       const id = ownedOn(ctx, cc.sceneId, atoms[0].target.obj.uid).get(DISTANCE)
       const listed = id === undefined ? null : await runOp(ctx, cc, 'list_interactions', { rendId: id })
-      if (!listed || !listed.ok) return { ok: false, error: 'Error: ~distance: there is no distance between those atoms' }
+      if (id === undefined || !listed || !listed.ok) return { ok: false, error: 'Error: ~distance: there is no distance between those atoms' }
       const entries = (listed.data as { entries: { number: number; mode: string; atoms: string[] }[] }).entries
       const hit = entries.find((e) => e.mode === 'distance' && e.atoms.length === 2 && e.atoms.every((s) => pair.has(s.replace(/:.$/, ''))))
       if (!hit) return { ok: false, error: 'Error: ~distance: there is no distance between those atoms' }

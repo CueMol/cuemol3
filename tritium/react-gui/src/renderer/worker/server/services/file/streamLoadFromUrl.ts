@@ -13,6 +13,7 @@ import { applyReaderOptions } from '@renderer/worker/server/services/helpers/app
 import { fail, failFrom, ok, type Result } from '@renderer/worker/shared/result';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { formatLoad, recordOp, recordedRendererName } from '@renderer/worker/server/actions/serviceOps';
+import type { StructureFormat, StructureSource } from '@renderer/worker/shared/dbSources';
 import { pickCoordUrl } from '@renderer/worker/shared/pdbUrls';
 import { setPlddtMolColoring } from '@renderer/worker/server/services/coloring/plddtColoring';
 
@@ -33,7 +34,7 @@ export interface StreamLoadFromUrlArgs {
      * coloured by pLDDT (`setPlddtMolColoring`). `defaultName` is the name the entry
      * opens as when none is given, so a recorded name is kept only when it differs.
      */
-    entry?: { source: string; id: string; format: string | null; defaultName: string };
+    entry?: { source: StructureSource; id: string; format: StructureFormat | null; defaultName: string };
 }
 
 /** `{ objId }` on success; a cancel is `fail(..., 'canceled')`. */

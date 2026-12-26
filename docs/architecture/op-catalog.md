@@ -130,6 +130,11 @@ defineOp({
   toolset `scene`、`console: false`) がこれを使い、作成・切り替えの後は `retarget(sceneId, viewId)` で
   呼び出し元に以後の対象を伝える (agent は turn の対象を移す。MCP は call ごとにアクティブなタブを
   見るので要らない)。console は同名の builtin を持つ (§5) ので、これらの op は出さない。
+- op の名前と引数は型でつながっている (`catalog/opArgs.ts` の `OpArgsMap`: op 名 -> 呼び出しの引数。
+  `null` を取れる引数は省略できる)。service が記録する `recordOp` と、console の dialect が op を呼ぶ
+  `runOp` はこれを受けるので、op の名前や引数名を変えると、ずれた箇所が compile error になる。
+  map は `defineOp` が残す名前の literal と `CORE_OPS` から導く。plugin の op は、登録する一覧の隣で
+  `PluginOpArgs` を declaration merging で広げて加える (`mdtools/worker/trajOps.ts`)。
 - `invokeOp` が唯一の実行入口: selection 引数を実行前に検査し (どの呼び出し元でも同じ)、throw を
   失敗に変え、成功した `mutates` op で `markMutated` を呼ぶ。
 - 引数の読み方: console は文字列を、MCP と agent は JSON を、それぞれ型に読んでから同じ `checkArg`

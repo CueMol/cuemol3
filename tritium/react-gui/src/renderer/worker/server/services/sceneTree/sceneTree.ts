@@ -102,9 +102,10 @@ export function setNodeVisible(
         return { ok: true };
     }
 
+    const { nodeType } = args;
     const label = args.visible ? 'Show' : 'Hide';
     withUndoTxn(scene, label, () => {
-        recordOp(ctx, scene.uid, 'set_visible', { nodeId: args.nodeId, nodeType: args.nodeType, visible: args.visible }, ['nodeId']);
+        recordOp(ctx, scene.uid, 'set_visible', { nodeId: args.nodeId, nodeType, visible: args.visible }, ['nodeId']);
         if (args.nodeType === 'object') {
             const obj = scene.getObject(args.nodeId) as CueMolObject;
             if (!obj) return;

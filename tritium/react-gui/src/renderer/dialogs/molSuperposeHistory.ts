@@ -15,6 +15,7 @@ import { createDialogPrefs, isBool, isOneOf, isOptNum, isStr } from '@renderer/u
 import {
     DEFAULT_SUPERPOSE_ALGO,
     USALIGN_PIVOTS,
+    type UsalignPivot,
     type SuperposeAlgo,
 } from '@renderer/worker/shared/superposeTypes';
 
@@ -26,7 +27,7 @@ export interface MolSuperposeHistory {
     refSel: string;
     movSel: string;
     algo: SuperposeAlgo;
-    pivot: string;
+    pivot: UsalignPivot;
     autoRecenter: boolean;
     useprop: boolean;
 }

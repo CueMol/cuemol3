@@ -27,6 +27,7 @@ import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneRe
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import type { OpArgsMap } from '@renderer/worker/server/catalog/opArgs';
 import type { ApbsJobEntry } from './types';
 import { POLL_MS, TASK_QUEUED, TASK_RUNNING } from './types';
 import { cleanupDir, emit, failJob, jobs, nextJobId, stopTimer } from './jobs';
@@ -51,10 +52,10 @@ const OP_PROT_DIELEC = 2.0;
  * The calc_elepot arguments of each job, recorded when its map is loaded
  * (the txn that adds it).
  */
-const jobOpArgs = new WeakMap<ApbsJobEntry, Record<string, unknown>>();
+const jobOpArgs = new WeakMap<ApbsJobEntry, OpArgsMap['calc_elepot']>();
 
 /** The calc_elepot arguments that start the same job. */
-function calcElepotArgs(args: CalcApbsStartArgs, elepotName: string): Record<string, unknown> {
+function calcElepotArgs(args: CalcApbsStartArgs, elepotName: string): OpArgsMap['calc_elepot'] {
   return {
     objId: args.objId,
     selection: args.selStr.trim() !== '' ? args.selStr : null,

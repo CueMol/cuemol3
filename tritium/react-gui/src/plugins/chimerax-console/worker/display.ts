@@ -31,6 +31,7 @@
  * too, and hiding the atoms leaves them.
  */
 
+import type { OpArgsMap, OpName } from '@renderer/worker/server/catalog/opArgs'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { objectNodes, rendererNodesOf } from '@renderer/worker/server/catalog/refs'
 // Read-only helpers (op-catalog.md 3.1: reading a property or a paint state
@@ -101,7 +102,7 @@ export const NUCL_BASE: OwnedKind = {
 const ALL_KINDS: readonly OwnedKind[] = [...Object.values(ATOM_STYLES), ...CARTOONS, NUCL_BASE]
 
 /** Run a catalog op as part of this command (the console's `runOp`, tagged `chx`). */
-export function runOp(ctx: WorkerContext, cc: CmdContext, name: string, args: Record<string, unknown>): Promise<OpRun> {
+export function runOp<K extends OpName>(ctx: WorkerContext, cc: CmdContext, name: K, args: OpArgsMap[K]): Promise<OpRun> {
   return runConsoleOp(ctx, cc, 'chx', name, args)
 }
 

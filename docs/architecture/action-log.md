@@ -127,7 +127,7 @@ undo / redo、`clearUndoData`、scene の読み込み (`clearAllData`) など、
 GUI (dialog・Inspector・scene tree) は op を通らず、worker の service を直接呼ぶ。そこで記録点を
 service 関数そのものに置き、同じ op で
 できる変更は、その op と引数で記録する (`actions/serviceOps.ts` の `recordOp` と、その上に作った
-helper)。
+helper)。op 名と引数は catalog の宣言から導いた型で検査される (`op-catalog.md` §3 の `OpArgsMap`)。
 
 - 記録は service の txn の中で行う。txn の外 (Inspector の drag 中の preview / abort など) では
   何も記録されない。

@@ -4,7 +4,7 @@
 [../architecture/react-gui-refactoring.md](../architecture/react-gui-refactoring.md)、
 import 規則は [../architecture/react-gui-layering.md](../architecture/react-gui-layering.md)。
 
-状態: **進行中**。範囲と順序は 2026-12-26 に決めた (§4 の冒頭)。残る判断は §6。
+状態: **進行中**。範囲と順序は 2026-12-26 に決めた (§4 の冒頭)。
 済んだ項目はこの plan から消し、仕様を react-gui-layering.md に書いている。
 
 ## 0. 方針
@@ -65,24 +65,6 @@ worker と plugin に 149 行あり、`Result<` を使う service 側の箇所�
 `normalizeServiceResult(result, fallbackError)` で吸収している。headless では失敗の理由が
 stderr の文言そのものになるので、理由の無い失敗の害が GUI より大きい。
 
-### P2. GUI の service と op が、型のつながらない写像を 2 本持つ
-
-scene を変える操作は、同じ内容を 3 か所に書いている。`merge_molecules` の例:
-
-- service の DTO: `{ sceneId, fromObjId, toObjId, selStr, copy }` (`services/molops/mergeMol.ts`)
-- op の params: `{ fromId, toId, selection, copy }` と、op から service への写像 (`catalog/ops/molOps.ts`)
-- service から op への逆写像: `recordOp(ctx, scene.uid, 'merge_molecules', { fromId: args.fromObjId, ... })`
-
-逆写像の `recordOp` は **op 名が `string`、引数が `Record<string, unknown>`** で、60 ファイル
-129 か所ある。op の param 名を変えても compile は通り、History の記録と qax の再生だけが壊れる。
-GUI で記録した qax を headless で再生する、という使い方をすると、このずれが表に出る。
-
-同じ型の穴が逆向きにもある。dialect の plugin が op を呼ぶ `runOp(ctx, cc, tag, name, args)`
-(`plugins/console/worker/runtime/opContext.ts`) も `name: string`、`args: Record<string, unknown>` で、
-plugin に op の呼び出しが約 200 か所ある。同名の wrapper が `pymol-console/worker/commands/helpers.ts`
-と `chimerax-console/worker/display.ts` にもあり、口は 3 つある。op の名前や param を変えたとき、実行時に
-`no operation <name>` になるか、引数の検査で落ちるまで気付けない。
-
 ### P3. plugin の worker 側に、core への入口が無い
 
 renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの import 62 件)。worker 側には
@@ -122,7 +104,7 @@ renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの
 
 **不足している部分**:
 
-- **層をまたぐ契約**。op の名前と引数 (P2 の `recordOp` 129 か所と `runOp` 約 200 か所) は型で
+- **層をまたぐ契約**。op の名前と引数 (`recordOp` と `runOp`) は型で
   守られていない。記録から再生までの結合テストが通すのは、代表の 6 操作だけである。
 - **テストが、変更の多い層ではなく、変更の少ない層に厚い。** カバレッジ (2026-12-26、
   `npm run test:coverage`) は全体で行 75.3% / 分岐 77.2% / 関数 67.9%。領域ごとに見ると、
@@ -176,15 +158,14 @@ A・B・T の後に採否を決める。
 |---|---|---|---|---|
 | B1 | service の結果を `Result<T>` に統一 (P1) | エラーの文言の質 | 中 | 低 |
 | B2 | plugin の worker 用の入口 `plugin-api` (P3) | Node で動く面の確定 | 中 | 低 |
-| B3 | op の記録 (`recordOp`) と呼び出し (`runOp`) を op catalog の型につなぐ (P2) | qax の再生の信頼性 | 中-大 (最初の試しで見直す) | 低 |
 | T3 | 過剰を畳む (P5) | 無し | 大 | 中 |
 | C1 | dialect の共通部品 (P4) | 無し | 中-大 | 中 |
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: (B1・B2・B3 は互いに独立) -> T3。
-T3 を最後にするのは、B1 と B3 が「失敗の入口の繰り返し」と「op の名前の確認」の一部を
-型で不要にするため。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
+順序: (B1・B2 は互いに独立) -> T3。
+T3 を最後にするのは、B1 が「失敗の入口の繰り返し」の一部を型で不要にするため。
+「op の名前の確認」は型で守られている (`OpArgsMap`)。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
 PR で書く (型で守れるものには書かない)。
 
 ### B1: `Result<T>` に統一
@@ -208,41 +189,6 @@ PR で書く (型で守れるものには書かない)。
   export 群として残す。
 - `docs/architecture/tritium_plugin/api.md` の「worker 側で使うもの」を書き直す。
 - 完了条件: plugin の worker から `@renderer/worker/server/services/**` の名指しが 0 件。
-
-### B3: op の記録と呼び出しを型でつなぐ
-
-今のコードからは `OpArgsMap` をそのまま導けない。**最初の手順として、`merge_molecules` と plugin の
-op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規模と進め方を見直す。** 試しで確かめる点:
-
-- **op 名の literal が残らない。** `Op<P>` の `name` は `string` (`catalog/op.ts`) で、`MOL_OPS` などの
-  配列は `AnyOp[]`。147 個の `defineOp` に名前の型引数を足す (か、`as const` で残す) 変更が前提になる。
-- **省略された引数が全部 error になる。** `ArgsOf` (`catalog/params.ts`) は全 key 必須で、optional は
-  `T | null`。呼び出し側は optional を省略している (例: `pymol-console/worker/commands/fileCommands.ts`
-  の `fetch_url` は `gzip` を渡さない)。呼び出し用の型では nullable の key を省略可にする。
-  そうしないと compile error が「記録のずれ」ではなく「省略」の一覧になる。
-- **`runOp` の口は 3 つある** (P2)。spread (`...rend`、`...common`) や定数名 (`ADD_TRAJ_BLOCK`) で
-  渡す呼び出しもある。
-- **型の循環。** `actions/serviceOps.ts` -> catalog の op の型 -> `run` が呼ぶ service ->
-  `serviceOps.ts` と回る。`import type` で値の循環は避けられるが、推論の循環 (TS7022) が出ないかは
-  試さないと分からない。出るなら、型マップを op の定義から導かず、`params` だけを別 module に
-  出すなどの形を検討する。
-
-試しの結果、費用が益に見合わない (147 個の定義の書き換えが大きい、推論の循環を避けられない) と
-分かった場合は、型付けをやめて実行時の検査
-(記録された op 名と引数を catalog の定義に照らす 1 件) で代える。この判断はユーザーに確認する。
-
-以下は、試しが通った場合の進め方。
-
-- catalog 側に op 名から引数型への型マップ (`OpArgsMap`) を出し、`recordOp` を
-  `recordOp<K extends keyof OpArgsMap>(ctx, sceneId, op: K, args: OpArgsMap[K], refParams?)` にする。
-  `actions/serviceOps.ts` は catalog を値として import できない (循環) ので `import type` で読む。
-- plugin が足す op (`mdtools`) は、型マップの拡張 (declaration merging) か、専用の
-  `recordPluginOp` か、着手時に小さい方を選ぶ。
-- 型を付けた時点の compile error が、いまある記録のずれの一覧になる。ずれの修正は qax の中身が
-  変わる挙動の変更なので、**型付けの PR と修正の PR を分ける**。
-- 同じ型マップで、dialect が op を呼ぶ `runOp` (3 つの口、約 200 か所) も `name: K`、
-  `args: OpArgsMap[K]` にする。op の名前を変数で組み立てている呼び出しがあれば、そこだけ型なしの口を残す。
-- 完了条件: op の param 名を 1 つわざと変えて、対応する `recordOp` と `runOp` が compile error になること。
 
 ### T3: 過剰を畳む
 
@@ -299,19 +245,12 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 |---|---|
 | worker の engine を別 package (`@cuemol/engine`) に出す | 境界は ESLint と実行環境で守れる。package にすると plugin の worker と `worker/shared` も動かすことになり、移動だけで全ファイルに触る。headless が実際に載った後で要るなら検討する |
 | GUI も headless と同じ host 抽象 (in-process) にして Web Worker をやめる | 描画と入力の経路の作り直しで、第 1 期に測った transport の最適化を捨てる。headless に要るのは engine が host を選ばないことだけ |
-| GUI も op を通す (`invokeService` 293 か所を `invokeOp` にして `recordOp` を無くす) | GUI の service は dialog の初期値や drag の途中の値など op にならないものを多く持つ。型でつなぐ (B3) だけで「変えたら気付く」は得られる |
+| GUI も op を通す (`invokeService` 293 か所を `invokeOp` にして `recordOp` を無くす) | GUI の service は dialog の初期値や drag の途中の値など op にならないものを多く持つ。型でつないだ (`OpArgsMap`) だけで「変えたら気付く」は得られる |
 | service の DTO と op の params を 1 つの定義から生成する | `op-catalog.md` が共通化しないと決めている。名前を揃えるだけでも wire の変更になる |
 | dialect 2 つを 1 つの plugin にまとめる | 「外せる plugin」の単位が崩れる |
 | `dialogs/` を feature へ分配する、Provider を glob で自動登録する | Provider は 34 本で計 800 行、追加の手間は 1 行。しかも glob は bundler に依らない登録 (`serviceModules.ts`) と逆向き |
 | テストの件数やカバレッジの目標値を置く、CI でカバレッジの閾値を強制する | 「消しやすいものを消す」「数字を埋めるテストを足す」方向に働く。基準は検知力 |
 | fake (`worker/testing/fakes.ts`) を実物に置き換えて全テストを実 engine で走らせる | 遅くなり、失敗の原因が遠くなる。実物を通すのは少数の結合テストに限り、単体は fake のままにする |
-
-## 6. 残っている判断
-
-1. **B3 で見つかる記録のずれの扱い**。推奨は、型付けの PR ではずれを明示的な cast で残し、
-   一覧を報告してから 1 件ずつ修正の PR を出す。T2 の候補 3 が先にずれを見つけた場合も同じ。
-2. **B3 を型付けで進めるか**。最初の試し (2-3 個の op) の結果で決める。費用が見合わなければ
-   実行時の検査 1 件で代える (B3 の冒頭)。
 
 ## 7. 計測の再現
 

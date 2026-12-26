@@ -26,13 +26,18 @@ import { parseQax } from '@renderer/worker/server/actions/qax/codec'
 import { applyRendererStyleList } from '@renderer/worker/server/services/rend/rendererStyle'
 import { removePaintEntries } from '@renderer/worker/server/services/coloring/paintClipboard'
 import { reorderSceneNode } from '@renderer/worker/server/services/sceneTree/reorderSceneNode'
-import { MAX_RECORDED_ARGS_BYTES, recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { MAX_RECORDED_ARGS_BYTES, recordOp as typedRecordOp } from '@renderer/worker/server/actions/serviceOps'
 import { describeRow } from '@renderer/worker/server/actions/describe'
 import { stepsToMacro } from '@renderer/worker/server/actions/macro'
 import { withUndoTxn, undoTxnResult } from '@renderer/worker/server/services/withUndoTxn'
 import { invokeOp, runInTxn } from '@renderer/worker/server/catalog/opRuntime'
 import type { AnyOp } from '@renderer/worker/server/catalog/op'
 import { fail } from '@renderer/worker/shared/result'
+
+/** `recordOp` for ops given as data, and for names no catalogue has. */
+const recordOp = typedRecordOp as unknown as (
+  ctx: unknown, sceneId: number, op: string, args: Record<string, unknown>, refParams?: string[],
+) => void
 
 // Temp dirs a test makes, removed after it.
 const tmpDirs: string[] = []

@@ -50,6 +50,7 @@ import {
 } from './multiGrad';
 import { buildPresetNodes } from '@renderer/worker/shared/multiGradPresets';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import type { OpArgsMap } from '@renderer/worker/server/catalog/opArgs';
 import { coloringStyleNames } from './panelList';
 import type {
     SetRendererColoringArgs,
@@ -240,7 +241,8 @@ function applyPaintChoice(
 }
 
 /** The coloring ids set_renderer_coloring takes as its mode. */
-const OP_COLORING_MODES: ReadonlySet<string> = new Set([
+type OpColoringMode = OpArgsMap['set_renderer_coloring']['mode'];
+const OP_COLORING_MODES: ReadonlySet<string> = new Set<OpColoringMode>([
     'paint-type-cpk',
     'paint-type-rainbow',
     'paint-type-bfac',
@@ -249,6 +251,10 @@ const OP_COLORING_MODES: ReadonlySet<string> = new Set([
     'paint-type-paint',
     'paint-type-multigrad',
 ]);
+
+function isOpColoringMode(id: string): id is OpColoringMode {
+    return OP_COLORING_MODES.has(id);
+}
 
 /**
  * Record the op that applies the same coloring to a renderer or an object.
@@ -263,7 +269,7 @@ function recordColoringChoice(ctx: WorkerContext, sceneId: number, args: SetRend
         recordOp(ctx, sceneId, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint', styleName: null, paintColor }, ['nodeId']);
         return;
     }
-    if (OP_COLORING_MODES.has(id)) {
+    if (isOpColoringMode(id)) {
         recordOp(ctx, sceneId, 'set_renderer_coloring', { ...target, mode: id, styleName: null }, ['nodeId']);
         return;
     }

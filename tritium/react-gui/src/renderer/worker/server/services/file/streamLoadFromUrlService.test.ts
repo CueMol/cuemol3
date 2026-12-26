@@ -217,7 +217,7 @@ describe('streamLoadFromUrl service', () => {
                 reqId: 'req-n', url: 'https://files.rcsb.org/download/1mbn.cif', readerName: 'mmcif',
                 objectName: '1mbn', sceneId: 7, options,
             })
-            return (vi.mocked(recordOp).mock.calls[0][3] as { rendererName: string | null }).rendererName
+            return (vi.mocked(recordOp).mock.calls[0][3] as unknown as { rendererName: string | null }).rendererName
         }
         // The preset group and its children are named after it, so a replay
         // that renumbered it would break later steps that name them.
@@ -227,7 +227,7 @@ describe('streamLoadFromUrl service', () => {
     })
 
     it('colours an AlphaFold entry by pLDDT inside the fetch, and no other entry', async () => {
-        for (const source of ['pdbj', 'alphafold']) {
+        for (const source of ['pdbj', 'alphafold'] as const) {
             const env = makeEnv()
             globalThis.fetch = fetchYieldingChunks([new Uint8Array([1])]) as unknown as typeof fetch
             await streamLoadFromUrl(env.ctx, {

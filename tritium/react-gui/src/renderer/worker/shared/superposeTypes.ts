@@ -20,6 +20,7 @@ export const DEFAULT_SUPERPOSE_ALGO: SuperposeAlgo = 'USalign';
  * nucleotides; the others use that atom for every residue.
  */
 export const USALIGN_PIVOTS = ['auto', 'CA', "C3'", "C4'", 'P'] as const;
+export type UsalignPivot = (typeof USALIGN_PIVOTS)[number];
 
 /**
  * What a superposition achieved, as `MolAnlManager.getLastSuperposeJSON`

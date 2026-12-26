@@ -234,4 +234,9 @@ export const moveTrajBlockOp = defineOp({
 });
 
 /** Every op this plugin adds. */
-export const TRAJ_OPS: readonly AnyOp[] = [loadTrajectoryOp, addTrajBlockOp, listTrajBlocksOp, removeTrajBlockOp, moveTrajBlockOp];
+export const TRAJ_OPS = [loadTrajectoryOp, addTrajBlockOp, listTrajBlocksOp, removeTrajBlockOp, moveTrajBlockOp];
+
+declare module '@renderer/worker/server/catalog/opArgs' {
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+    interface PluginOpArgs extends ArgsByName<(typeof TRAJ_OPS)[number]> {}
+}

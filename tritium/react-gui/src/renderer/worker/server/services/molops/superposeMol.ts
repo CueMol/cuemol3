@@ -32,7 +32,7 @@ import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
-import type { SuperposeAlgo, SuperposeStats } from '@renderer/worker/shared/superposeTypes';
+import type { SuperposeAlgo, SuperposeStats, UsalignPivot } from '@renderer/worker/shared/superposeTypes';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
 
 export type { SuperposeAlgo } from '@renderer/worker/shared/superposeTypes';
@@ -51,7 +51,7 @@ export interface SuperposeMolArgs {
     /** Moving atom-selection expression. */
     movSel: string;
     /** US-align representative atom (see `USALIGN_PIVOTS`); default 'auto'. */
-    pivot?: string;
+    pivot?: UsalignPivot;
     /** Store the transform in the `xformMat` property instead of applying it. */
     useprop: boolean;
     /** Fit the active view onto the moving selection after superposition. */
