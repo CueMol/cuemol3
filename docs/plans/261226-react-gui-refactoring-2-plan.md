@@ -55,17 +55,6 @@ ESLint は 0 error / 67 warning で、境界違反は無い。
 
 headless が使うのは、まさにこの churn の高い層 (catalog、console の runtime、dialect) である。
 
-## 2. headless の妨げになっている継ぎ目
-
-grep と読んだ範囲での確認で、動かして確かめたものではない。
-
-### H4. CLI が HTTP を直接呼ぶ
-
-`tritium/cli/src/tritium_cli.ts` (908 行) と `runs.ts` が `connection.ts` の `post('/console/...')` を
-直接呼ぶ。headless の計画 §3.2 は、これを `info()` / `run()` / `complete()` / `quit()` と中断の
-1 つの interface にまとめ、実装を HTTP と直接呼び出しの 2 つにするとしている。前半 (interface に
-まとめて HTTP の実装 1 つにする) は挙動を変えないリファクタリングで、先に済ませられる。
-
 ## 3. headless とは独立に見つかった問題
 
 ### P1. service の結果の形が 3 種類ある
@@ -185,7 +174,6 @@ A・B・T の後に採否を決める。
 
 | Phase | 内容 | headless との関係 | 規模 | 危険 |
 |---|---|---|---|---|
-| A5 | CLI の送り先を interface にまとめる (H4) | 前提 (`tritium/cli`) | 小-中 | 低 |
 | B1 | service の結果を `Result<T>` に統一 (P1) | エラーの文言の質 | 中 | 低 |
 | B2 | plugin の worker 用の入口 `plugin-api` (P3) | Node で動く面の確定 | 中 | 低 |
 | B3 | op の記録 (`recordOp`) と呼び出し (`runOp`) を op catalog の型につなぐ (P2) | qax の再生の信頼性 | 中-大 (最初の試しで見直す) | 低 |
@@ -194,20 +182,10 @@ A・B・T の後に採否を決める。
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: (A5・B1・B2・B3 は互いに独立) -> T3。
+順序: (B1・B2・B3 は互いに独立) -> T3。
 T3 を最後にするのは、B1 と B3 が「失敗の入口の繰り返し」と「op の名前の確認」の一部を
 型で不要にするため。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
 PR で書く (型で守れるものには書かない)。
-
-### A5: CLI の送り先を interface にまとめる (`tritium/cli`)
-
-- `ConsoleTransport` (`info` / `run` / `complete` / `quit` / `cancel`) を定義し、引数と戻り値は
-  console-kit の `/console/*` の wire の型をそのまま使う。`tritium_cli.ts` と `runs.ts` の `post` の
-  直接呼び出しを、この interface 越しにする。実装は今の HTTP の 1 つだけ。
-- app の探索と起動 (`ensureApp`)、token、`CONSOLE_PROTOCOL` の照合、編集ロックは HTTP の実装の
-  中に入れる (headless の実装はこれらを持たない)。
-- ついでに `tritium_cli.ts` (908 行) を、引数の解釈からの振り分け / 対話 / バッチに分ける。
-- pin するもの: 既存の `connection.test.ts` と、`-c` の 1 回の実行が `/console/run` に送る body。
 
 ### B1: `Result<T>` に統一
 
@@ -250,7 +228,7 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
   出すなどの形を検討する。
 
 試しの結果、費用が益に見合わない (147 個の定義の書き換えが大きい、推論の循環を避けられない) と
-分かった場合は、型付けをやめて 実行時の検査
+分かった場合は、型付けをやめて実行時の検査
 (記録された op 名と引数を catalog の定義に照らす 1 件) で代える。この判断はユーザーに確認する。
 
 以下は、試しが通った場合の進め方。
@@ -330,11 +308,9 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 
 ## 6. 残っている判断
 
-1. **A5 を今回に含めるか**。`tritium/cli` は react-gui の外だが、headless の前提で挙動不変なので
-   含める案にした。headless の実装の PR に回してもよい。
-2. **B3 で見つかる記録のずれの扱い**。推奨は、型付けの PR ではずれを明示的な cast で残し、
+1. **B3 で見つかる記録のずれの扱い**。推奨は、型付けの PR ではずれを明示的な cast で残し、
    一覧を報告してから 1 件ずつ修正の PR を出す。T2 の候補 3 が先にずれを見つけた場合も同じ。
-3. **B3 を型付けで進めるか**。最初の試し (2-3 個の op) の結果で決める。費用が見合わなければ
+2. **B3 を型付けで進めるか**。最初の試し (2-3 個の op) の結果で決める。費用が見合わなければ
    実行時の検査 1 件で代える (B3 の冒頭)。
 
 ## 7. 計測の再現

@@ -11,7 +11,7 @@ console panel (GUI) と `tritium_cli` (CLI) の Tab は同じ補完を使い、z
 | worker `plugins/console/worker/completion/engine.ts` | dialect に依存しない部分: ファイルの列挙、候補の照合、1 つ / 複数 / 無しへの振り分け (`settle`) |
 | `tritium/console-kit/src/completion.ts` | 候補の型、段組み (`layoutSections`)、メニューの状態遷移 (`moveMenu` / `menuText`) |
 | GUI `plugins/console/renderer/ConsolePanel.tsx` | キーを menu の操作に変え、候補のグリッドを描く |
-| CLI `tritium/cli/src/tritium_cli.ts` (`installCompletion`) | 同上を端末で。readline の `_ttyWrite` を包んでキーを先に見る |
+| CLI `tritium/cli/src/lineEditor.ts` (`installCompletion`) | 同上を端末で。readline の `_ttyWrite` を包んでキーを先に見る |
 
 ## worker の答え
 

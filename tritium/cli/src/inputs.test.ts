@@ -7,8 +7,6 @@ import { describe, expect, it } from 'vitest'
 import { UsageError } from './args'
 import { appDialects } from './dialects'
 import { buildSubmissions } from './inputs'
-import { sendRuns } from './runs'
-import type { LockApi } from './runs'
 
 const fsys = { isFile: () => true, readText: () => 'color red' }
 
@@ -47,23 +45,5 @@ describe('buildSubmissions', () => {
     ])
     // An extension no dialect claims is data to load.
     expect(buildSubmissions(['s.cxc'], null, 'native', '/w', fsys, app)).toEqual([{ text: 'load "/w/s.cxc"', dialect: 'native' }])
-  })
-})
-
-describe('sendRuns', () => {
-  it('holds the edit lock from before the first run to after the last, even when one fails', async () => {
-    const log: string[] = []
-    const lockApi: LockApi = {
-      acquire: async (o) => (log.push(`acquire ${o}`), 'held'),
-      release: async (o) => void log.push(`release ${o}`),
-    }
-    const runOne = async (s: { text?: string }, lock?: string) => (log.push(`run ${s.text} ${lock}`), s.text !== 'bad')
-    const subs = [{ text: 'a', dialect: 'native' as const }, { text: 'bad', dialect: 'native' as const }, { text: 'c', dialect: 'native' as const }]
-    expect(await sendRuns(subs, runOne, lockApi, 'me')).toBe(false)
-    expect(log).toEqual(['acquire me', 'run a me', 'run bad me', 'release me'])
-    // A single run takes no explicit lock (the app locks it for its duration).
-    log.length = 0
-    await sendRuns([subs[0]], runOne, lockApi, 'me')
-    expect(log).toEqual(['run a undefined'])
   })
 })

@@ -50,22 +50,17 @@ GUI の window を開かずに、GUI の console と同じコマンド (native /
 
 ### 3.2 CLI の送り先を差し替える (server-client にしない)
 
-今の `tritium_cli` は HTTP の client として書かれている: `ensureApp` で app を起動して待ち、
-`post('/console/info' | '/console/run' | '/console/complete' | '/console/lock')` と `quitApp` で話す
-(`cli/src/connection.ts`。呼ぶのは `tritium_cli.ts` と `runs.ts`)。headless ではこの送り先を、
-プロセス内の host の直接呼び出しに替える。HTTP server も socket も立てない。
+`tritium_cli` が話す相手は `ConsoleTransport` (`cli/src/transport.ts`) で、今の実装は app への HTTP
+(`cli/src/httpTransport.ts`) の 1 つ。headless ではもう 1 つの実装として、プロセス内の host を直接
+呼び出すものを足す。HTTP server も socket も立てない。
 
-- CLI が話す相手を 1 つの interface にまとめる: `info()` / `run()` / `complete()` / `quit()` と、
-  実行中の中断。実装は 2 つ: 今の HTTP (`connection.ts` の `post`) と、headless host の直接呼び出し。
-  wire の型 (console-kit の `/console/*` の body と応答) は interface の引数と戻り値にそのまま使う。
 - 使い回すもの: 引数の解釈 (`args.ts`)、ファイル引数の振り分け (`inputs.ts`)、dialect の表の扱い
   (`dialects.ts`)、対話 (readline、履歴、補完のメニュー、spinner)、出力の整形 (`markdownAnsi.ts`)。
 - headless では要らないもの: app の探索と起動 (`appLocator.ts`、`ensureApp`)、接続情報ファイル、
-  token、`CONSOLE_PROTOCOL` の版の照合 (client と engine が同じ bundle)、編集ロック (`runs.ts` の
-  `sendRuns` は lock 無しの経路を通す。client が自分 1 つなので排他が要らない)。
+  token、`CONSOLE_PROTOCOL` の版の照合 (client と engine が同じ bundle)、編集ロック (`together` は
+  そのまま `run` を渡すだけでよい。client が自分 1 つなので排他が要らない)。
 - Ctrl-C は、HTTP の切断の代わりに host の `cancelRun` を直接呼ぶ。
-- `tritium_cli.ts` (908 行) が `post` を直接呼んでいる箇所を interface 越しに直すのが、CLI 側の
-  変更の中心になる。npm 版の bundle (`dist/tritium_cli.mjs`) に headless host と addon を入れるかは
+- npm 版の bundle (`dist/tritium_cli.mjs`) に headless host と addon を入れるかは
   §3.6 の配布で決める (入れないなら、headless は別の entry にして CLI の部品を共有する)。
 
 ### 3.3 headless worker host
