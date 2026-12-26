@@ -22,7 +22,6 @@
  */
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { Matrix } from '@cuemol/core/src/wrappers/Matrix';
 import type { SymmRenderer } from '@cuemol/core/src/wrappers/SymmRenderer';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
@@ -35,6 +34,7 @@ import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { uniqName } from '@renderer/worker/server/services/helpers/uniqName';
 import { withUndoTxn } from '../withUndoTxn';
+import { asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface GetCreateSymmMolOptionsArgs {
     viewId: number;
@@ -163,10 +163,10 @@ export function copyMolByMatrix(ctx: WorkerContext, args: CopyMolByMatrixArgs): 
             }, ['objId']);
             const newMol = ctx.svc.createObj('MolCoord') as MolCoord;
             (newMol as unknown as { name: string }).name = objName;
-            if (!newMol.copyAtoms(mol, sel as unknown as MolSelection)) {
+            if (!newMol.copyAtoms(mol, asMolSelection(sel))) {
                 throw new Error('copyAtoms failed');
             }
-            newMol.xformByMat(args.matrix, sel as unknown as MolSelection);
+            newMol.xformByMat(args.matrix, asMolSelection(sel));
             scene.addObject(newMol as unknown as CueMolObject);
             newObjId = (newMol as unknown as { uid: number }).uid ?? -1;
             if (!setupRenderer(ctx, newMol, args.rendOpts, true)) {

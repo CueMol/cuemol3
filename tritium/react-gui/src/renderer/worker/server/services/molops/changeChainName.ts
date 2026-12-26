@@ -11,13 +11,12 @@
  * only performs the C++ mutation so it can be wrapped in a single undo step.
  */
 
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { resolveMolTool } from '@renderer/worker/server/services/molops/molAnlTool';
 import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { ok, type Result } from '@renderer/worker/shared/result';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface ChangeChainNameArgs {
     sceneId: number;
@@ -47,8 +46,8 @@ export function changeChainName(
             chain: args.chainName,
         }, ['objId']);
         mgr.changeChainName(
-            mol as unknown as MolCoord,
-            sel as unknown as MolSelection,
+            asMolCoord(mol),
+            asMolSelection(sel),
             args.chainName,
         );
         return ok();

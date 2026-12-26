@@ -12,8 +12,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { ProcessManager } from '@cuemol/core/src/wrappers/ProcessManager';
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { OpenDXPotReader } from '@cuemol/core/src/wrappers/OpenDXPotReader';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -43,6 +41,7 @@ import {
     writePqr,
 } from './inputFiles';
 import { uniqName } from './naming';
+import { asMolCoordOrNull, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 // The dialog's defaults, used when an input is not a positive number.
 const OP_TEMPERATURE = 298.15;
@@ -183,7 +182,7 @@ export function calcApbsStart(
 ): CalcApbsStartResult {
   const scene = getSceneOrNull(ctx, args.sceneId);
   if (!scene) return fail('scene not found', 'not-found');
-  const mol = scene.getObject(args.objId) as unknown as MolCoord | null;
+  const mol = asMolCoordOrNull(scene.getObject(args.objId));
   if (!mol) return fail('molecule not found', 'not-found');
 
   const apbsExe = expandTilde(args.binaries.apbsExe);
@@ -201,7 +200,7 @@ export function calcApbsStart(
   const hasSel = args.selStr.trim() !== '';
   const sel = makeSel(ctx, hasSel ? args.selStr : '', scene.uid);
   if (!sel) return fail('invalid selection', 'invalid-args');
-  const selForWrite = hasSel ? (sel as unknown as MolSelection) : null;
+  const selForWrite = hasSel ? asMolSelection(sel) : null;
 
   const molName = (mol as unknown as { name: string }).name ?? 'mol';
   const elepotName =

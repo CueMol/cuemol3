@@ -27,6 +27,7 @@ import {
     uniqueRendererName,
     uniqueStyleName,
 } from './names';
+import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 /**
  * Restore a serialized payload into the destination scene.
  *
@@ -270,7 +271,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             | LScrObject
             | null;
         if (!restored) return;
-        const rend = restored as unknown as Renderer;
+        const rend = asRenderer(restored);
         // Same as the array path above and UXP pasteRendImpl: the restored
         // renderer's own name, uniquified against the destination object.
         const wanted = (safeRead(() => rend.name) ?? '') || 'rend';

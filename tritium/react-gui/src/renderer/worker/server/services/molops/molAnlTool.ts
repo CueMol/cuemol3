@@ -23,6 +23,7 @@ import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '../helpers/sceneResolver';
 import { makeSel } from '../helpers/makeSel';
+import { asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * Resolve the global `MolAnlManager` service, or `null` when unavailable.
@@ -73,5 +74,5 @@ export function resolveMolTool(
     const mgr = getMolAnlMgrOrNull(ctx);
     if (!mgr) return fail('MolAnlManager unavailable');
 
-    return { scene, mol, sel: sel as unknown as MolSelection, mgr };
+    return { scene, mol, sel: asMolSelection(sel), mgr };
 }

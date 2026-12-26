@@ -35,6 +35,7 @@ import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import type { SuperposeAlgo, SuperposeStats, UsalignPivot } from '@renderer/worker/shared/superposeTypes';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export type { SuperposeAlgo } from '@renderer/worker/shared/superposeTypes';
 
@@ -114,10 +115,10 @@ export function superposeMol(
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
     if (!mgr) return fail('MolAnlManager unavailable');
 
-    const ref = refMol as unknown as MolCoord;
-    const mov = movMol as unknown as MolCoord;
-    const rsel = refSel as unknown as MolSelection;
-    const msel = movSel as unknown as MolSelection;
+    const ref = asMolCoord(refMol);
+    const mov = asMolCoord(movMol);
+    const rsel = asMolSelection(refSel);
+    const msel = asMolSelection(movSel);
 
     // Let the exception propagate out of withUndoTxn so the whole
     // superposition is rolled back (UXP `rollbackUndoTxn` on failure).

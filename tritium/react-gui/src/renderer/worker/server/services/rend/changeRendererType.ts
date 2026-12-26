@@ -20,6 +20,7 @@ import { resolveMapKind } from '@renderer/worker/server/services/helpers/mapRend
 import { withUndoTxn } from '../withUndoTxn';
 import { recordChangeRendererType } from '@renderer/worker/server/actions/serviceOps';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
+import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface ChangeRendererTypeArgs {
     sceneId: number;
@@ -85,7 +86,7 @@ export function changeRendererType(
     if (!xml) return fail('the node could not be serialized', 'native');
     const restored = ctx.strMgr.fromXML(xml, args.sceneId) as LScrObject | null;
     if (!restored) return fail('the renderer could not be created', 'native');
-    const newRend = restored as unknown as Renderer;
+    const newRend = asRenderer(restored);
 
     // Restore the display order dropped by the XML round-trip. A freshly
     // created renderer initialises ui_order to its (new, larger) uid, so

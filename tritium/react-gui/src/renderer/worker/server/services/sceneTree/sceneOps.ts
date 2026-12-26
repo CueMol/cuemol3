@@ -10,7 +10,6 @@ import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { Vector } from '@cuemol/core/src/wrappers/Vector';
@@ -25,6 +24,7 @@ import { collectGroupMemberUids } from '@renderer/worker/server/services/helpers
 import { invalidNameReason } from '@renderer/worker/shared/nodeName';
 import { displayedMapFitBox, fitViewToMap } from '@renderer/worker/server/services/map/mapFit';
 import { withViewAnim } from '@renderer/worker/server/services/view/viewAnim';
+import { asMolCoord } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface FocusOnNodeArgs {
     sceneId: number;
@@ -183,14 +183,14 @@ function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: Fo
         // A molecule frames what it draws (`displayedSel`); a map its data block.
         const shown = hasMethod(obj, 'fitView2') ? displayedSel(ctx, scene, obj) : null;
         if (shown && fitBoxOf(ctx, obj, view, shown)) {
-            (obj as unknown as MolCoord).fitView2(view, shown);
+            asMolCoord(obj).fitView2(view, shown);
             return { ok: true };
         }
         if (!hasMethod(obj, 'fitView2') && fitViewToMap(ctx, scene, obj, view as unknown as Parameters<typeof fitViewToMap>[3])) {
             return { ok: true };
         }
         if (hasMethod(obj, 'fitView')) {
-            (obj as unknown as MolCoord).fitView(view, false);
+            asMolCoord(obj).fitView(view, false);
             return { ok: true };
         }
         return fail('that object cannot be focused on', 'unsupported');
@@ -206,12 +206,12 @@ function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: Fo
         if (hasProp(rend, 'sel') && hasMethod(client, 'fitView2')) {
             const sel = (rend as unknown as { sel: MolSelection }).sel;
             if (sel) {
-                (client as unknown as MolCoord).fitView2(view, sel);
+                asMolCoord(client).fitView2(view, sel);
                 return { ok: true };
             }
         }
         if (hasMethod(client, 'fitView')) {
-            (client as unknown as MolCoord).fitView(view, false);
+            asMolCoord(client).fitView(view, false);
             return { ok: true };
         }
         // Scalar object / density map renderers: use renderer.getCenter.

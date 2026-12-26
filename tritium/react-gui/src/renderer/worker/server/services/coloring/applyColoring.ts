@@ -14,7 +14,6 @@
  */
 import { fail } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
-import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { ColoringScheme } from '@cuemol/core/src/wrappers/ColoringScheme';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
@@ -63,6 +62,7 @@ import type {
     SetRendererColoringTargetArgs,
     SetRendererColoringTargetResult,
 } from './types';
+import { asMolRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * Put a colormode-governed renderer into the mode where the coloring the user
@@ -143,7 +143,7 @@ function applyObjColoring(
     const coloring = ctx.svc.createObj(coloringClassName) as ColoringScheme;
     init?.(coloring);
     forceMoleculeColormode(scene, rend);
-    (rend as unknown as MolRenderer).coloring = coloring;
+    asMolRenderer(rend).coloring = coloring;
 }
 
 /**
@@ -237,7 +237,7 @@ function applyPaintChoice(
         if (!coloring) return;
         recordColoringChoice(ctx, scene.uid, args);
         forceMoleculeColormode(scene, rend);
-        (rend as unknown as MolRenderer).coloring = coloring;
+        asMolRenderer(rend).coloring = coloring;
     });
 }
 
@@ -533,7 +533,7 @@ export function setColoringProp(
             value: String(args.propValue),
         }, ['nodeId']);
         materializeColoringIfDefault(rend);
-        const live = (rend as unknown as MolRenderer).coloring;
+        const live = asMolRenderer(rend).coloring;
         if (!live) return;
         live.setProp(args.propName, value);
     });

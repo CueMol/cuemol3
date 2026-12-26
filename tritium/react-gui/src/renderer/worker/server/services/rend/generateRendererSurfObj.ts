@@ -19,6 +19,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { withUndoTxn } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface GenerateRendererSurfObjArgs {
     sceneId: number;
@@ -124,7 +125,7 @@ export function generateRendererSurfObj(
         scene.addObject(newObj);
         newObjId = (newObj as unknown as { uid: number }).uid;
 
-        const newRend = newObj.createRenderer('molsurf') as unknown as Renderer;
+        const newRend = asRenderer(newObj.createRenderer('molsurf'));
         newRendName = uniqName(
             'molsurf',
             (n) => !!scene.getRendByName(n),

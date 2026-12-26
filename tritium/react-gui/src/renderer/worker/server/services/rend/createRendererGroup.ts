@@ -6,12 +6,12 @@
 // chosen name, all inside a "Create renderer group: <name>" undo txn.
 
 import { fail, type Result } from '@renderer/worker/shared/result';
-import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { withUndoTxn } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import { asRendererOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface CreateRendererGroupArgs {
     sceneId: number;
@@ -65,7 +65,7 @@ export function createRendererGroup(
 
     let newRendId = -1;
     withUndoTxn(scene, `Create renderer group: ${finalName}`, () => {
-        const rend = obj.createRenderer('*group') as unknown as Renderer | null;
+        const rend = asRendererOrNull(obj.createRenderer('*group'));
         if (!rend) return;
         recordOp(ctx, scene.uid, 'create_group', { objId: args.objId, name: finalName }, ['objId']);
         try { rend.name = finalName; } catch { /* '*group' should accept name set */ }

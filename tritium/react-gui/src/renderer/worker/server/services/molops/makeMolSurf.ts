@@ -19,8 +19,6 @@
  */
 
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolSurfObj } from '@cuemol/core/src/wrappers/MolSurfObj';
 import type { MolSurfRenderer } from '@cuemol/core/src/wrappers/MolSurfRenderer';
 import type { ColoringScheme } from '@cuemol/core/src/wrappers/ColoringScheme';
@@ -32,6 +30,7 @@ import { uniqName } from '@renderer/worker/server/services/helpers/uniqName';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { reportTask } from '@renderer/worker/server/services/helpers/taskReport';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface MakeMolSurfArgs {
     sceneId: number;
@@ -138,8 +137,8 @@ export function makeMolSurf(
                     args.backend;
             }
             surf.createSESFromMol(
-                mol as unknown as MolCoord,
-                sel as unknown as MolSelection,
+                asMolCoord(mol),
+                asMolSelection(sel),
                 density,
                 probeRadius,
             );
@@ -156,7 +155,7 @@ export function makeMolSurf(
             (rend as unknown as { name: string }).name = rendName;
             rend.target = molName;
             if (args.selStr.trim() !== '') {
-                rend.sel = sel as unknown as MolSelection;
+                rend.sel = asMolSelection(sel);
             }
             // enum-typed property: assigned as string at runtime per CueMol qif.
             rend.colormode = 'molecule' as unknown as number;

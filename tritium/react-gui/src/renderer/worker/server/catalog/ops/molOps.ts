@@ -17,8 +17,6 @@ import { LOAD_RENDERER_PARAMS } from '../fileLoad'
 import { findOrCreateSceneSet, setStyleSetSelection } from '@renderer/worker/server/services/style/styleSetEdit'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord'
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection'
 import type { SymmOpManager } from '@cuemol/core/src/wrappers/SymmOpManager'
 import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn'
 import { DEFAULT_SCENE_STYLE_SET } from '@renderer/worker/server/services/select/saveSelDef'
@@ -29,6 +27,7 @@ import { NO_OBJECT } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { boolean, enumOf, newName, objectId, optional, real, rendererType, selection, string } from '../params'
+import { asMolCoordOrNull, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast'
 
 /** The renderer arguments of a load, without a map's centring. */
 const { mapCenterPolicy: _mapCenter, ...LOAD_RENDERER_PARAMS_NO_MAP } = LOAD_RENDERER_PARAMS
@@ -359,14 +358,14 @@ export const moveAtoms = defineOp({
   group: 'molecule',
   run(ctx, args, oc): OpOutcome {
     const scene = getSceneOrNull(ctx, oc.sceneId)
-    const mol = scene?.getObject(args.objId) as unknown as MolCoord | null
+    const mol = asMolCoordOrNull(scene?.getObject(args.objId))
     if (!mol) return { ok: false, error: NO_OBJECT }
     const matrix = matrixOf(ctx, args.matrix)
     if (!matrix) return { ok: false, error: 'matrix must be 16 numbers.' }
     const sel = makeSel(ctx, '*', oc.sceneId)
     if (!sel) return { ok: false, error: 'The atoms could not be selected.' }
     try {
-      mol.xformByMat(matrix, sel as unknown as MolSelection)
+      mol.xformByMat(matrix, asMolSelection(sel))
     } catch (e) {
       return { ok: false, error: String(e).replace(/^Error: /, '') }
     }
@@ -398,7 +397,7 @@ export const getModels = defineOp({
   expose: { tool: false, console: false },
   group: 'molecule',
   run(ctx, args, oc): OpOutcome {
-    const mol = getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId) as unknown as MolCoord | null
+    const mol = asMolCoordOrNull(getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId))
     if (!mol || typeof (mol as unknown as { getChainsJSON?: unknown }).getChainsJSON !== 'function') {
       return { ok: false, error: NO_OBJECT }
     }

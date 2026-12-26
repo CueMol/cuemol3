@@ -14,8 +14,6 @@
  */
 
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -23,6 +21,7 @@ import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneRe
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /** Secondary structure kinds of set_secondary_structure, indexed by secType. */
 const SEC_TYPES = ['coil', 'strand', 'helix', 'helix310', 'helixpi'] as const;
@@ -60,7 +59,7 @@ export function reassignProt2ndry(
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
     if (!mgr) return fail('MolAnlManager unavailable');
 
-    const m = mol as unknown as MolCoord;
+    const m = asMolCoord(mol);
 
     try {
         if (args.mode === 'recalc') {
@@ -88,7 +87,7 @@ export function reassignProt2ndry(
                         helixGapAngle: null,
                     }, ['objId']);
                 }
-                mgr.setProt2ndry(m, sel as unknown as MolSelection, args.secType ?? 0);
+                mgr.setProt2ndry(m, asMolSelection(sel), args.secType ?? 0);
             });
         }
     } catch (e) {

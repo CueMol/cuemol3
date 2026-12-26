@@ -18,8 +18,6 @@
  */
 
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
 import type { AtomIntrRenderer } from '@cuemol/core/src/wrappers/AtomIntrRenderer';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
@@ -33,6 +31,7 @@ import {
     ATOMINTR_STYLES,
     ATOMINTR_DEFAULT_TARGET_NAME,
 } from '@renderer/worker/server/services/helpers/atomintr';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface AnalyzeInteractionsArgs {
     sceneId: number;
@@ -110,15 +109,15 @@ export function analyzeInteractions(
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
     if (!mgr) return fail('MolAnlManager unavailable');
 
-    const m1 = mol as unknown as MolCoord;
-    const s1 = sel as unknown as MolSelection;
-    const s2 = sel2 as unknown as MolSelection;
+    const m1 = asMolCoord(mol);
+    const s1 = asMolSelection(sel);
+    const s2 = asMolSelection(sel2);
 
     let json: string;
     try {
         if (mol2) {
             json = mgr.calcAtomContact3JSON(
-                m1, s1, mol2 as unknown as MolCoord, s2,
+                m1, s1, asMolCoord(mol2), s2,
                 rmin, rmax, args.hbondOnly, nmax,
             );
         } else if (args.useSel2) {
@@ -166,7 +165,7 @@ export function analyzeInteractions(
                 // Without a second object, a second selection is in molecule 1.
                 selection2: needSel2 ? (args.selStr2 ?? '') : null,
             }, ['objId', 'obj2Id']);
-            let rend = (mol as unknown as MolCoord).getRendererByNameType(
+            let rend = asMolCoord(mol).getRendererByNameType(
                 name, ATOMINTR_TYPE,
             ) as AtomIntrRenderer | null;
             if (!rend) {

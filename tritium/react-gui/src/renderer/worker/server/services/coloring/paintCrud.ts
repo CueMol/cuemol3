@@ -12,7 +12,6 @@
  */
 import { fail } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
-import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { PaintColoring } from '@cuemol/core/src/wrappers/PaintColoring';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
@@ -43,6 +42,7 @@ import type {
     MovePaintEntryArgs,
     PaintMutationResult,
 } from './types';
+import { asMolRenderer, asMolSelectionOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * The atoms a paint call colours: `selStr` compiled when given (the molecule's
@@ -50,7 +50,7 @@ import type {
  */
 function paintSel(ctx: WorkerContext, sceneId: number, mol: MolCoord, selStr: string | undefined): MolSelection | null {
     if (selStr === undefined) return getMolSel(mol);
-    return makeSel(ctx, selStr, sceneId) as unknown as MolSelection | null;
+    return asMolSelectionOrNull(makeSel(ctx, selStr, sceneId));
 }
 
 /**
@@ -75,7 +75,7 @@ export function paintRendererSelection(
     if (!sel || isSelEmpty(sel)) return fail('invalid or empty selection', 'invalid-args');
 
     if (getColoringClassName(rend) !== 'PaintColoring') return fail('the renderer is not coloured by painting', 'unsupported');
-    const coloring = (rend as unknown as MolRenderer).coloring as PaintColoring;
+    const coloring = asMolRenderer(rend).coloring as PaintColoring;
 
     const color = makeColor(ctx, args.colorValue, scene.uid);
     withUndoTxn(scene, 'Insert paint entry', () => {
@@ -151,7 +151,7 @@ export function addPaintEntry(
             at: args.idx >= coloring.size ? null : args.idx + 1,
         }, ['nodeId']);
         materializeColoringIfDefault(rend);
-        const live = (rend as unknown as MolRenderer).coloring as PaintColoring;
+        const live = asMolRenderer(rend).coloring as PaintColoring;
         if (args.idx >= live.size) {
             live.append(sel, color);
         } else {
@@ -178,7 +178,7 @@ export function removePaintEntry(
     withUndoTxn(scene, 'Delete paint entry', () => {
         recordOp(ctx, scene.uid, 'remove_paint', { ...coloringOpTarget(args), number: args.idx + 1 }, ['nodeId']);
         materializeColoringIfDefault(rend);
-        const live = (rend as unknown as MolRenderer).coloring as PaintColoring;
+        const live = asMolRenderer(rend).coloring as PaintColoring;
         live.removeAt(args.idx);
     });
     return { ok: true };
@@ -209,7 +209,7 @@ export function updatePaintEntry(
             color: args.colorValue,
         }, ['nodeId']);
         materializeColoringIfDefault(rend);
-        const live = (rend as unknown as MolRenderer).coloring as PaintColoring;
+        const live = asMolRenderer(rend).coloring as PaintColoring;
         live.changeAt(args.idx, sel, color);
     });
     return { ok: true };
@@ -238,7 +238,7 @@ export function movePaintEntry(
         recordOp(ctx, scene.uid, 'move_paint', { ...coloringOpTarget(args), number: fromIdx + 1, by: toIdx - fromIdx, to: null, end: null }, ['nodeId']);
         materializeColoringIfDefault(rend);
         // After materialize, refetch the (possibly new) coloring instance.
-        const live = (rend as unknown as MolRenderer).coloring as PaintColoring;
+        const live = asMolRenderer(rend).coloring as PaintColoring;
         const sel = live.getSelAt(fromIdx);
         const col = live.getColorAt(fromIdx);
         live.removeAt(fromIdx);

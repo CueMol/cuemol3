@@ -34,6 +34,7 @@ import { OBJREADER_CATEGORY } from '@renderer/worker/server/services/helpers/pic
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
+import { asMolCoordOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 const log = console;
 
@@ -297,7 +298,7 @@ export function addMorphFrameFromMol(
             const xml = ctx.strMgr.toXML(
                 src as unknown as Parameters<typeof ctx.strMgr.toXML>[0],
             );
-            const copy = ctx.strMgr.fromXML(xml, args.sceneId) as unknown as MolCoord | null;
+            const copy = asMolCoordOrNull(ctx.strMgr.fromXML(xml, args.sceneId));
             if (!copy) throw new Error('molecule copy failed');
             morph.insertBefore(copy, args.insertIndex);
             return { ok: true };

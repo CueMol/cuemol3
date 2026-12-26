@@ -33,6 +33,7 @@ import type {
     SetGenericPropResult,
     SetGenericPropsArgs,
 } from './types';
+import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * A name label renderer's `format` written from the GUI applies to all its
@@ -161,7 +162,7 @@ export function setGenericProp(
     ) {
         const newName = String(args.value ?? '').trim();
         if (newName.length === 0) return fail('the name is empty', 'invalid-args');
-        const grp = target as unknown as Renderer;
+        const grp = asRenderer(target);
         const dup = safeRead(() => scene.getRendByName(newName) as Renderer | null);
         if (dup && safeRead(() => dup.uid) !== safeRead(() => grp.uid)) {
             return fail(`a renderer named "${newName}" already exists`, 'invalid-args');
@@ -183,7 +184,7 @@ export function setGenericProp(
         args.cascadeGroupVisibility === true &&
         args.propName === 'visible' &&
         args.nodeType === 'rendGroup'
-            ? listGroupChildRenderers(scene, target as unknown as Renderer)
+            ? listGroupChildRenderers(scene, asRenderer(target))
             : null;
 
     // Group membership is an unvalidated name reference, so a `group` write
@@ -197,7 +198,7 @@ export function setGenericProp(
     ) {
         const reason = checkGroupAssignment(
             scene,
-            target as unknown as Renderer,
+            asRenderer(target),
             String(args.value ?? ''),
         );
         if (reason) {

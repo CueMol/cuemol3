@@ -7,10 +7,10 @@
 // (tube / ribbon / cartoon / nucl). Mirrors UXP `cuemol.getRendNameList`.
 
 import type { Object as CueObject } from '@cuemol/core/src/wrappers/Object';
-import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
 import { listRendererNamesByType } from '@renderer/worker/server/services/helpers/rendererNames';
+import { asRendererOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface GetSiblingRendererNamesArgs {
     /** Scene scope. */
@@ -35,7 +35,7 @@ export function getSiblingRendererNames(
     const scene = ctx.sceMgr.getScene(args.sceneId);
     if (!scene) return empty;
 
-    const rend = scene.getRenderer(args.nodeId) as unknown as Renderer | null;
+    const rend = asRendererOrNull(scene.getRenderer(args.nodeId));
     if (!rend) return empty;
 
     // The disorder renderer is attached to a MolCoord; enumerate that parent's

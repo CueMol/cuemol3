@@ -8,7 +8,6 @@
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
-import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { ColoringScheme } from '@cuemol/core/src/wrappers/ColoringScheme';
@@ -19,6 +18,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import type { ColoringTargetKind, MultiGradSource } from './types';
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses';
+import { asMolCoordOrNull, asMolRenderer, asRendererOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * Resolve a coloring target (object or renderer) to a single wrapper that
@@ -30,7 +30,7 @@ export function resolveColoringTarget(
     id: number,
 ): Renderer | null {
     if (kind === 'object') {
-        return (scene.getObject(id) as unknown as Renderer | null) ?? null;
+        return asRendererOrNull(scene.getObject(id)) ?? null;
     }
     return (scene.getRenderer(id) as Renderer | null) ?? null;
 }
@@ -271,7 +271,7 @@ export function isMultiGradCapable(rend: Renderer): boolean {
 
 export function getColoringClassName(rend: Renderer): string {
     try {
-        const c = (rend as unknown as MolRenderer).coloring;
+        const c = asMolRenderer(rend).coloring;
         if (!c) return '';
         return c.getClassName();
     } catch {
@@ -292,7 +292,7 @@ export function getObjectColoringClassName(mol: MolCoord): string {
 export function getMolFromRenderer(rend: Renderer): MolCoord | null {
     try {
         const client = rend.getClientObj();
-        return (client as unknown as MolCoord | null) ?? null;
+        return asMolCoordOrNull(client) ?? null;
     } catch {
         return null;
     }
@@ -319,7 +319,7 @@ export function isSelEmpty(sel: MolSelection): boolean {
 export function getPaintColoring(rend: Renderer): PaintColoring | null {
     if (getColoringClassName(rend) !== 'PaintColoring') return null;
     try {
-        return (rend as unknown as MolRenderer).coloring as PaintColoring;
+        return asMolRenderer(rend).coloring as PaintColoring;
     } catch {
         return null;
     }
@@ -339,8 +339,8 @@ export function getPaintColoring(rend: Renderer): PaintColoring | null {
 export function materializeColoringIfDefault(rend: Renderer): void {
     try {
         if (rend.hasPropDefault('coloring')) {
-            const coloring = (rend as unknown as MolRenderer).coloring;
-            (rend as unknown as MolRenderer).coloring = coloring;
+            const coloring = asMolRenderer(rend).coloring;
+            asMolRenderer(rend).coloring = coloring;
         }
     } catch {
         // hasPropDefault throws for renderers without the property; if it

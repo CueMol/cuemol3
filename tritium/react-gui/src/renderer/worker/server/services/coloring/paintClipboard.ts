@@ -18,7 +18,6 @@
  */
 import { fail } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
-import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { PaintColoring } from '@cuemol/core/src/wrappers/PaintColoring';
 import type { SelCommand } from '@cuemol/core/src/wrappers/SelCommand';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
@@ -38,10 +37,11 @@ import type {
     ClearPaintEntriesArgs,
     PaintMutationResult,
 } from './types';
+import { asMolRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /** The live PaintColoring of a target, refetched after materialization. */
 function liveColoring(rend: Renderer): PaintColoring {
-    return (rend as unknown as MolRenderer).coloring as PaintColoring;
+    return asMolRenderer(rend).coloring as PaintColoring;
 }
 
 /** Sorted, de-duplicated, in-range row indices. */

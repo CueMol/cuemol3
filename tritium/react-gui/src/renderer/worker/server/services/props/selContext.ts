@@ -8,11 +8,11 @@
  * selection in the wrong scope, which fails silently.
  */
 import type { BaseWrapper } from '@cuemol/core/src/BaseWrapper';
-import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
 import type { PropTargetType } from '@renderer/worker/shared/genericProps';
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses';
+import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * Scene.name is a read-only property -- its `.qif` declares
@@ -65,7 +65,7 @@ export function resolveSelContextMol(
     if (nodeType === 'object') return molUidOf(target);
     if (nodeType !== 'renderer' && nodeType !== 'rendGroup') return undefined;
 
-    const client = safeRead(() => (target as unknown as Renderer).getClientObj());
+    const client = safeRead(() => asRenderer(target).getClientObj());
     const clientMol = molUidOf(client);
     if (clientMol !== undefined) return clientMol;
 

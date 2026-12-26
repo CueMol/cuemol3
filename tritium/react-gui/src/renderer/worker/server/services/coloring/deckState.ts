@@ -12,7 +12,6 @@
  */
 import { fail, type OkOf } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
-import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { PaintColoring } from '@cuemol/core/src/wrappers/PaintColoring';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -36,6 +35,7 @@ import type {
     BfacParams,
     ElepotParams,
 } from './types';
+import { asMolRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 function readDefaultColor(rend: Renderer): string {
     try {
@@ -271,7 +271,7 @@ export function getRendererColoringState(
 
     const descriptor = COLORING_DESCRIPTORS[className];
     if (descriptor) {
-        const coloring = (rend as unknown as MolRenderer).coloring;
+        const coloring = asMolRenderer(rend).coloring;
         descriptor.apply(result, coloring);
     }
 

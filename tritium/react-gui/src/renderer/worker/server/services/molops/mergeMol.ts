@@ -16,8 +16,6 @@
  */
 
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -26,6 +24,7 @@ import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface MergeMolArgs {
     sceneId: number;
@@ -66,9 +65,9 @@ export function mergeMol(ctx: WorkerContext, args: MergeMolArgs): MergeMolResult
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
     if (!mgr) return fail('MolAnlManager unavailable');
 
-    const from = fromMol as unknown as MolCoord;
-    const to = toMol as unknown as MolCoord;
-    const s = sel as unknown as MolSelection;
+    const from = asMolCoord(fromMol);
+    const to = asMolCoord(toMol);
+    const s = asMolSelection(sel);
 
     try {
         withUndoTxn(scene, 'Merge molecule', () => {
