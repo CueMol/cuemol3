@@ -190,7 +190,7 @@ export const FileOpenOptionDialog: React.FC<FileOpenOptionDialogProps> = ({
     if (!visible || !cm) return;
     const prefix = baseNameNoExt(filePath);
     const seq = ++objNameSeqRef.current;
-    (async () => {
+    void (async () => {
       const res = await cm.invokeService('proposeUniqName', {
         kind: 'object',
         prefix,
@@ -202,7 +202,7 @@ export const FileOpenOptionDialog: React.FC<FileOpenOptionDialogProps> = ({
       if (!res) return;
       setRendererOptions((prev) => ({ ...prev, objectName: res.name }));
     })();
-  }, [cm, visible, filePath, sceneId]);
+  }, [cm, visible, filePath, sceneId, setRendererOptions]);
 
   // Effect: when an MTZ file is shown, read its column labels + resolution
   // range and seed the dialog's default column selections (UXP onInit +
@@ -210,7 +210,7 @@ export const FileOpenOptionDialog: React.FC<FileOpenOptionDialogProps> = ({
   useEffect(() => {
     if (!visible || !cm || formatKind !== 'mtz') return;
     const seq = ++mtzSeqRef.current;
-    (async () => {
+    void (async () => {
       const info = await cm.getMtzColumnInfo(filePath);
       if (seq !== mtzSeqRef.current) return; // stale
       setMtzColumnInfo(info);
@@ -234,7 +234,7 @@ export const FileOpenOptionDialog: React.FC<FileOpenOptionDialogProps> = ({
   useEffect(() => {
     if (!visible || !cm || formatKind !== 'ccp4map') return;
     const seq = ++probeSeqRef.current;
-    (async () => {
+    void (async () => {
       let res: ServiceResult<'probeMapHeader'> | undefined;
       try {
         res = await cm.invokeService('probeMapHeader', { filePath });
@@ -255,7 +255,7 @@ export const FileOpenOptionDialog: React.FC<FileOpenOptionDialogProps> = ({
     if (!visible || !cm) return;
     if (formatKind !== 'pdb' && formatKind !== 'mmcif' && formatKind !== 'ccp4map') return;
     const seq = ++readerOptSeqRef.current;
-    (async () => {
+    void (async () => {
       const res = await cm.getReaderDefaultOptions(readerName);
       if (seq !== readerOptSeqRef.current) return; // stale
       if (!res.ok) return;

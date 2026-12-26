@@ -54,6 +54,7 @@ export function OpenMdTrajDialog({ visible, onConfirm, onCancel }: Props): React
     const topoOptions = useMemo(() => {
         const last = getLastTopologyPath();
         return last ? [last] : [];
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `visible` is the trigger: read the last path again each time the dialog opens
     }, [visible]);
 
     const browseTopology = async (): Promise<void> => {

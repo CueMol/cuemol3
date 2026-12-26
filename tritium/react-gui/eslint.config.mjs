@@ -284,9 +284,9 @@ export default tseslint.config(
       // A rejected promise with no handler reaches the global
       // `unhandledrejection` listener, which mounts the crash overlay. Every
       // fire-and-forget call must state its failure policy (`.catch` / `void`).
-      '@typescript-eslint/no-floating-promises': 'warn',
+      '@typescript-eslint/no-floating-promises': 'error',
       'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
+      'react-hooks/exhaustive-deps': 'error',
       // `any` is unavoidable at the generated C++ wrapper boundary and is not
       // what this config is for.
       '@typescript-eslint/no-explicit-any': 'off',

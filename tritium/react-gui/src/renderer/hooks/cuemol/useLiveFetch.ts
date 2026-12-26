@@ -152,6 +152,7 @@ export function useLiveFetch<S>(opts: UseLiveFetchOptions<S>): UseLiveFetchResul
             .finally(() => {
                 if (exposeLoading && guard.isCurrent(token)) setLoading(false)
             })
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `cm` is the trigger: a new worker gets a new `refetch`
     }, [cm, exposeLoading, guard, fetchRef, fallbackRef, onErrorRef])
 
     // Initial fetch + refetch when scoping inputs change.

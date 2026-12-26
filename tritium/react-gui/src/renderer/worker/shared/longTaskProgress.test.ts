@@ -34,7 +34,7 @@ import { longTaskFraction } from '@renderer/hooks/cuemol/useLongTask'
 import { makeWorkerCtx } from '@renderer/worker/testing'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 type AnyFn = (...args: any[]) => unknown
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
 

@@ -166,9 +166,9 @@ export async function streamLoadDensityMap(
 
     return undoTxnResult(scene, 'Get density map', () => {
         recordFetchMap(ctx, scene.uid, args);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         (obj as any).name = args.objectName;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         (scene as any).addObject(obj);
         if (args.mapType === 'em') {
             // An EMDB map is cryo-EM by definition: say so before the

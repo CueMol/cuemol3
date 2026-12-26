@@ -122,8 +122,8 @@ export function createOrFocusRenderWindow(mainWindow: BrowserWindow): void {
   // close funnel (tab close-confirm is main-window-only).
 
   if (process.env['ELECTRON_RENDERER_URL']) {
-    win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/render.html`)
+    void win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/render.html`)
   } else {
-    win.loadFile(join(__dirname, '../renderer/render.html'))
+    void win.loadFile(join(__dirname, '../renderer/render.html'))
   }
 }

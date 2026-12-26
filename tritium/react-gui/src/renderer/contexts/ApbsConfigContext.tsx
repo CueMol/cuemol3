@@ -78,7 +78,7 @@ export const ApbsConfigProvider: React.FC<ApbsConfigProviderProps> = ({
   const guard = useStaleGuard();
   useEffect(() => {
     const token = guard.next();
-    (async () => {
+    void (async () => {
       try {
         const [ui, appInfo] = await Promise.all([
           window.electronAPI?.invoke(IPC.UI_LOAD),
@@ -101,7 +101,7 @@ export const ApbsConfigProvider: React.FC<ApbsConfigProviderProps> = ({
   const setValue = useCallback((key: ApbsConfigKey, value: string) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
     // Persist immediately -- these change infrequently; no debounce needed.
-    window.electronAPI?.invoke(IPC.UI_SAVE, { [key]: value });
+    void window.electronAPI?.invoke(IPC.UI_SAVE, { [key]: value });
   }, []);
 
   // The worker keeps a copy for the console's `apbs`, which has no dialog to

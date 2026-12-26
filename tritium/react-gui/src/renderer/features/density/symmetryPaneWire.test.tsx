@@ -44,6 +44,7 @@ vi.mock('@renderer/h3-kit/ObjectSelect', () => ({
     }: {
         onChange: (uid: number | undefined) => void
     }) => {
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
         React.useEffect(() => { onChange(SELECTED_OBJ_ID) }, [])
         return <div data-testid="object-select" />
     },

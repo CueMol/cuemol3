@@ -76,7 +76,7 @@ export const MolViewPane = React.memo((): React.JSX.Element => {
     initStartedRef.current = true
 
     let cancelled = false
-    ;(async () => {
+    void (async () => {
       if (cancelled || !canvasRef.current) return
       const dpr = window.devicePixelRatio || 1
       const bound = canvasRef.current.getBoundingClientRect()

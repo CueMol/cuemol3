@@ -27,7 +27,7 @@ export function useLogEvent(callback: (msg: string) => void): void {
     useEffect(() => {
         if (!cueMolReady || !cm) return
         let cancelled = false
-        ;(async () => {
+        void (async () => {
             const res = await cm.invokeService('drainLogMessages', {})
             const accumMsg = res.msg
             if (!cancelled && accumMsg) callback(accumMsg)

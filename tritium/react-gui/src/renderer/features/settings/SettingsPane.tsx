@@ -245,7 +245,7 @@ export const SettingsPane: React.FC = () => {
         setTheme(value ? 'dark' : 'light')
       }
     },
-    [setTheme, setBinary, setApbsValue, setInputDevicePreference, setLabelDefault, setViewInputParam, pickingPrefs, setEnabled, setPref, setUpdateCheck, newSceneDefaults, setNewSceneDefaults],
+    [setTheme, setBinary, setApbsValue, setInputDevicePreference, setLabelDefault, setViewInputParam, pickingPrefs, setEnabled, setPref, setUpdateCheck, newSceneDefaults, setNewSceneDefaults, fileOpenPrefs],
   )
 
   // Keep the toggle in sync if theme changes externally.
@@ -300,7 +300,7 @@ export const SettingsPane: React.FC = () => {
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
       }
     },
-    [filter],
+    [filter, setSelectedCategory],
   )
 
   /* Highlight the tree node that corresponds to the category currently
@@ -316,7 +316,7 @@ export const SettingsPane: React.FC = () => {
         break
       }
     }
-  }, [filter, visibleLeaves])
+  }, [filter, visibleLeaves, setSelectedCategory])
 
   const matchCount = filtered.length
 

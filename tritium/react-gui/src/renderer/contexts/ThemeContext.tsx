@@ -96,7 +96,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   useEffect(() => {
     const token = guard.next();
 
-    (async () => {
+    void (async () => {
       try {
         const ui = await window.electronAPI?.invoke(IPC.UI_LOAD);
         if (guard.isCurrent(token) && ui?.theme) {
@@ -121,13 +121,13 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t);
     // Persist immediately -- theme changes are infrequent; no debounce needed.
-    window.electronAPI?.invoke(IPC.UI_SAVE, { theme: t });
+    void window.electronAPI?.invoke(IPC.UI_SAVE, { theme: t });
   }, []);
 
   const toggleTheme = useCallback(() => {
     setThemeState((prev) => {
       const next = prev === "dark" ? "light" : "dark";
-      window.electronAPI?.invoke(IPC.UI_SAVE, { theme: next });
+      void window.electronAPI?.invoke(IPC.UI_SAVE, { theme: next });
       return next;
     });
   }, []);

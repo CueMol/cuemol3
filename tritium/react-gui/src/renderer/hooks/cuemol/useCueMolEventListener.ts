@@ -69,7 +69,7 @@ export function useCueMolEventListener(opts: UseCueMolEventListenerOptions): voi
             }
         }
 
-        ;(async () => {
+        void (async () => {
             try {
                 const id = await cm.addEventListener(category, srcMask, evtMask, scopeId, fire)
                 if (cancelled) {

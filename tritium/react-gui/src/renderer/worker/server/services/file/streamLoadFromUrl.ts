@@ -129,19 +129,19 @@ export async function streamLoadFromUrl(
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail(`scene ${args.sceneId} not found`, 'not-found');
     return undoTxnResult(scene, 'Get PDB', () => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         (obj as any).name = args.objectName;
         // Before the scene changes (see requiredRenderer.ts).
         if (args.options.renderer.requireRenderer) {
             const bad = requiredRendererError(ctx, scene.uid, obj, args.options.renderer);
             if (bad) return fail(bad, 'invalid-args');
         }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         (scene as any).addObject(obj);
         recordFetch(ctx, scene.uid, args);
 
         if (args.options.renderer.objectName) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+             
             (obj as any).name = args.options.renderer.objectName;
         }
         const rend = setupRenderer(ctx, obj, args.options.renderer, true);

@@ -212,7 +212,7 @@ export const TrajectoryPanel: BottomTabComponent = ({ cm, activeSceneId }) => {
     const handleMoveBlock = useCallback(
         (delta: -1 | 1) => {
             if (selectedBlock === null) return;
-            handleReorderBlock(selectedBlock, selectedBlock + delta);
+            void handleReorderBlock(selectedBlock, selectedBlock + delta);
         },
         [selectedBlock, handleReorderBlock],
     );

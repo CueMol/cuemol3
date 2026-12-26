@@ -179,9 +179,9 @@ export function createWindow(): void {
   if (process.env['ELECTRON_RENDERER_URL']) {
     const url = new URL(process.env['ELECTRON_RENDERER_URL'])
     if (e2e) url.searchParams.set('e2e', '1')
-    win.loadURL(url.toString())
+    void win.loadURL(url.toString())
     if (!e2e) win.webContents.openDevTools({ mode: 'undocked' })
   } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'), e2e ? { query: { e2e: '1' } } : undefined)
+    void win.loadFile(join(__dirname, '../renderer/index.html'), e2e ? { query: { e2e: '1' } } : undefined)
   }
 }

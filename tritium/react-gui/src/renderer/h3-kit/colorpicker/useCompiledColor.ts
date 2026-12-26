@@ -55,7 +55,7 @@ export function useCompiledColor(
             setLiveRgb(null)
             return
         }
-        ;(async () => {
+        void (async () => {
             try {
                 const res = await cm.invokeService('compileColor', {
                     colorStr: value,

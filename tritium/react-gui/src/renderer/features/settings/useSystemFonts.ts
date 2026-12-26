@@ -79,7 +79,7 @@ export function useSystemFonts(): string[] {
       return
     }
     const token = guard.next()
-    loadSystemFonts().then((list) => {
+    void loadSystemFonts().then((list) => {
       if (guard.isCurrent(token)) setFonts(list)
     })
     return () => guard.invalidate()

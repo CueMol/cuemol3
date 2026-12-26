@@ -152,7 +152,7 @@ const MenuBarComponent: React.FC = () => {
  * reaches this function with an edit role any more.
  */
 function handleRole(role: AppMenuRole): void {
-  window.electronAPI?.invoke(IPC.MENU_INVOKE_ROLE, role)
+  void window.electronAPI?.invoke(IPC.MENU_INVOKE_ROLE, role)
 }
 
 /**

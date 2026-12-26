@@ -49,7 +49,7 @@ export function useAppInitialization({
     initialSceneCreatedRef.current = true;
 
     let cancelled = false;
-    (async () => {
+    void (async () => {
       let result: unknown;
       try {
         result = await newScene({ bindView: false });

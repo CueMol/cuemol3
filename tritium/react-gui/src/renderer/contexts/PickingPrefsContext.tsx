@@ -46,7 +46,7 @@ export const PickingPrefsProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const guard = useStaleGuard()
   useEffect(() => {
     const token = guard.next()
-    ;(async () => {
+    void (async () => {
       try {
         const ui = await window.electronAPI?.invoke(IPC.UI_LOAD)
         if (!guard.isCurrent(token) || !ui) return
@@ -69,7 +69,7 @@ export const PickingPrefsProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const setPickingPref = useCallback(
     (key: keyof PickingPrefs, value: boolean) => {
       setPrefs((prev) => ({ ...prev, [key]: value }))
-      window.electronAPI?.invoke(IPC.UI_SAVE, { [key]: value })
+      void window.electronAPI?.invoke(IPC.UI_SAVE, { [key]: value })
       if (key === 'gpuPicking') {
         cm?.invokeService('setGpuPickEnabled', { enabled: value }).catch(() => {})
       }

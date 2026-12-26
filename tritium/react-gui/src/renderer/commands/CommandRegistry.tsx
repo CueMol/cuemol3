@@ -31,7 +31,7 @@ import type {
 
 // Erased handler shape stored in the per-id map (per-key types are enforced
 // by the generic register / dispatch entry points).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 type AnyHandler = (args: any) => any
 
 /** Handler shape of the string-keyed (plugin) lane. */

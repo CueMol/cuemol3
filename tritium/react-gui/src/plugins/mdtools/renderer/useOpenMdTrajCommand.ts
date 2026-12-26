@@ -36,7 +36,7 @@ export function useOpenMdTrajCommand(): void {
 
   useRegisterPluginCommand(OPEN_MD_TRAJ_COMMAND, () => {
     if (!cm) return
-    ;(async () => {
+    void (async () => {
       try {
         const picked = await showOpenMdTrajDialog({})
         if (!picked) return

@@ -196,7 +196,7 @@ export function useRendererOptions(
         if (!prefix) return;
         if (!rendererNameIsDefaultRef.current) return;
         const seq = ++rendNameSeqRef.current;
-        (async () => {
+        void (async () => {
             const res = await cm.invokeService('proposeUniqName', {
                 kind: 'sceneRenderer',
                 prefix,

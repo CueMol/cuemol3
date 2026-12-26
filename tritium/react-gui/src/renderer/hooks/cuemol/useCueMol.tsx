@@ -21,13 +21,13 @@ export function CueMolProvider({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     let instance: AsyncCueMol | null = null
     let cancelled = false
-    ;(async () => {
+    void (async () => {
       instance = await createAndInitCueMol()
       if (!cancelled) setCm(instance)
     })()
     return () => {
       cancelled = true
-      instance?.terminateWorker()
+      void instance?.terminateWorker()
     }
   }, [])
 

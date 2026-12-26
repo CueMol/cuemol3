@@ -270,13 +270,13 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
             if (on) {
                 setFilterUnlocked(true)
                 const last = lastFilterB.current.get(filter.objId)
-                if (last !== undefined && last !== 0 && filter.bfactor === 0) setFilterProp('filter_bfactor', last)
+                if (last !== undefined && last !== 0 && filter.bfactor === 0) void setFilterProp('filter_bfactor', last)
                 return
             }
             setFilterUnlocked(false)
             if (filter.bfactor !== 0) {
                 lastFilterB.current.set(filter.objId, filter.bfactor)
-                setFilterProp('filter_bfactor', 0)
+                void setFilterProp('filter_bfactor', 0)
             }
         },
         [filter, setFilterProp],
@@ -307,7 +307,7 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
         (useAbs: boolean) => {
             if (!state) return
             if (state.useAbsLevel === useAbs) return
-            setProp('use_abslevel', useAbs)
+            void setProp('use_abslevel', useAbs)
         },
         [state, setProp],
     )
@@ -325,7 +325,7 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
      */
     const onPickSolidColor = useCallback(() => {
         if (!state || isSolid) return
-        setProp('colormode', 'solid')
+        void setProp('colormode', 'solid')
     }, [state, isSolid, setProp])
 
     const disabled = state == null
@@ -362,14 +362,14 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                 ? levelWasDefaultRef.current
                 : state?.defaults.siglevel ?? false
             setLevelDragging(false)
-            setProp('level', v, { mode: 'commit', originalValue: original, originalWasDefault: wasDefault })
+            void setProp('level', v, { mode: 'commit', originalValue: original, originalWasDefault: wasDefault })
         },
         [setProp, levelDragging, state],
     )
     const onLevelAbort = useCallback(
         (original: number) => {
             setLevelDragging(false)
-            setProp('level', original, { mode: 'abort', originalWasDefault: levelWasDefaultRef.current })
+            void setProp('level', original, { mode: 'abort', originalWasDefault: levelWasDefaultRef.current })
         },
         [setProp],
     )

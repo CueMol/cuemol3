@@ -104,7 +104,7 @@ export const ViewInputConfigProvider: React.FC<{ children: React.ReactNode }> = 
   const guard = useStaleGuard()
   useEffect(() => {
     const token = guard.next()
-    ;(async () => {
+    void (async () => {
       try {
         const ui = await window.electronAPI?.invoke(IPC.UI_LOAD)
         if (!guard.isCurrent(token) || !ui) return
@@ -125,7 +125,7 @@ export const ViewInputConfigProvider: React.FC<{ children: React.ReactNode }> = 
   const setInputDevicePreference = useCallback(
     (p: InputDevicePreference) => {
       setPreference(p)
-      window.electronAPI?.invoke(IPC.UI_SAVE, { inputDeviceMode: p })
+      void window.electronAPI?.invoke(IPC.UI_SAVE, { inputDeviceMode: p })
       if (p === 'mouse' || p === 'trackpad') {
         detectorRef.current!.reset(p)
         applyEffective(p)
@@ -142,7 +142,7 @@ export const ViewInputConfigProvider: React.FC<{ children: React.ReactNode }> = 
     (next: InputDeviceMode) => {
       if (next === lastAppliedRef.current) return
       applyEffective(next)
-      window.electronAPI?.invoke(IPC.UI_SAVE, { inputDeviceDetected: next })
+      void window.electronAPI?.invoke(IPC.UI_SAVE, { inputDeviceDetected: next })
     },
     [applyEffective],
   )

@@ -15,7 +15,7 @@ interface WorkerCrashPayload {
 function postCrash(payload: WorkerCrashPayload): void {
     try {
         self.postMessage(['__worker_crash__', payload]);
-    } catch (_) {
+    } catch {
         // Worker may already be in a torn-down state; nothing more we can do.
     }
 }
