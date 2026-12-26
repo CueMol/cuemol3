@@ -87,12 +87,12 @@ group-label typography) for dense popover hosts.
   `styles/_form-kit.css`, `styles/_variables.css`.
 - `selectionGrammar.ts` keeps the `named` / `history` keywords (Term-tab
   sources) and only reorders `KEYWORDS`; `selBuilderReducer.ts` is unchanged.
-- Degrade detection: `__test__/SelectionBuilder.test.tsx` (tab rendering,
+- Degrade detection: `h3-kit/selection/SelectionBuilder.test.tsx` (tab rendering,
   quick-apply vs `onApply`, Term/Mod ops, Enter-applies-only-when-empty,
-  keyword order), `__test__/MolSelList.test.tsx` (single commit with the new
+  keyword order), `h3-kit/MolSelList/MolSelList.test.tsx` (single commit with the new
   value + popover close, `currentSel` under Selected),
-  `__test__/CountTag.test.tsx` (abbreviation thresholds),
-  `__test__/PaintSelCell.test.tsx` (blur/close commit contract, via the Term
+  `h3-kit/MolSelList/CountTag.test.tsx` (abbreviation thresholds),
+  `features/coloring/PaintSelCell.test.tsx` (blur/close commit contract, via the Term
   tab).
 - UXP reference: `uxp_gui/cuemol2/base/content/widgets/molsellist.js` (the
   one-click dropdown this restores).

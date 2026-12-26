@@ -86,9 +86,9 @@ inspector や Camera pane の目のバッジが次の camera event まで古い�
 | 内容 | 場所 |
 |---|---|
 | `visAppend` と、その undo で camera event が出る | `src/tests/qsys/test_scene.cpp` (`CameraVisFlagChangesFireCameraEvents`) |
-| Capture が `currentVisible` で全行を含め、再取得まで操作が無効 | `react-gui/src/renderer/__test__/cameraInspector.test.tsx` |
-| Property ボタン、camera 表示中だけの選択追従、inspector / pane 両方の rename で選択が残る | `react-gui/src/renderer/__test__/cameraInspectorLink.test.tsx` |
-| `getCameraVisFlags` の `currentVisible` / `depth` | `react-gui/src/renderer/__test__/cameraVisFlagsService.test.ts` |
+| Capture が `currentVisible` で全行を含め、再取得まで操作が無効 | `react-gui/src/renderer/features/inspector/cameraInspector.test.tsx` |
+| Property ボタン、camera 表示中だけの選択追従、inspector / pane 両方の rename で選択が残る | `react-gui/src/renderer/features/camera/cameraInspectorLink.test.tsx` |
+| `getCameraVisFlags` の `currentVisible` / `depth` | `react-gui/src/renderer/worker/server/services/camera/cameraVisFlagsService.test.ts` |
 
 ## 関連
 

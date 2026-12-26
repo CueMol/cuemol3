@@ -82,5 +82,5 @@ Add a worker service `styleSetEdit.service` and a Blueprint `Tabs` modal
   `compileColor`. Colour preview hex from `AbstractColor.r()/g()/b()`.
 - Reuses the name-keyed/scoped style pattern (ADR-0006) and the ctxmenu
   dialog-hook threading from ADR-0026 / ADR-0027.
-- Tests: `__test__/styleSetEditService.test.ts`,
-  `__test__/styleEditorDialog.test.tsx`.
+- Tests: `worker/server/services/style/styleSetEditService.test.ts`,
+  `dialogs/styleEditorDialog.test.tsx`.

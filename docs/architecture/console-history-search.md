@@ -67,4 +67,4 @@ zsh と変えた点:
 
 - `console-kit/src/historySearch.test.ts`: 一致のたどり方、`Ctrl-R` の繰り返し、`Backspace`、失敗中、前回の検索語
 - `ConsolePanel.test.tsx`: `Ctrl-R` → 文字 → `Enter` で一致した行を実行、`Esc` で元の行
-- `__test__/menuKeyBindings.test.tsx`: `data-own-keys` の中の `Ctrl+R` はメニューを呼ばない
+- `shell/keybindings/menuKeyBindings.test.tsx`: `data-own-keys` の中の `Ctrl+R` はメニューを呼ばない

@@ -84,7 +84,7 @@ row used by US-align. SSM and LSQ behave as described above. The design lives in
 - Contract: `MolAnlManager.superposeSSM1(refMol, refSel, movMol, movSel, useprop)`
   returns a `Matrix`; `superposeLSQ1(...)` returns void; both transform the moving
   mol. `calcRMSD(...)` (deferred path) returns the RMSD and writes a file.
-- Degrade-detection tests: `__test__/superposeMolService.test.ts` (algo dispatch,
+- Degrade-detection tests: `worker/server/services/molops/superposeMolService.test.ts` (algo dispatch,
   selection gate, auto-recenter gating + moving-selection argument, rollback).
 - Related: [ADR-0021](ADR-0021-selection-builder.md) (MolSelList),
   [ADR-0017](ADR-0017-povray-rendering-ui.md) (a prior "compute → file" feature

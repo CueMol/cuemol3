@@ -463,4 +463,14 @@ export default tseslint.config(
       'no-regex-spaces': 'off',
     },
   },
+  // --- A test lives next to its module; __test__/ holds shared helpers only ---
+  {
+    files: ['src/**/__test__/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'Program', message: 'Put the test next to the module it covers, not in __test__/.' },
+      ],
+    },
+  },
 )

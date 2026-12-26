@@ -119,8 +119,8 @@ fields now follow the UXP wheel:
   - Wiring: `components/panes/index.ts`, `components/panels/SidePanel.tsx`
     (`buildViewPaneConfigs.explorer`), `App.tsx` (`handleSetPerspective` /
     `handleSetCenterMark`), `data/appIcons.ts` (`ui.camera`).
-  - Tests: `__test__/viewXformService.test.ts`, `__test__/useViewXform.test.ts`,
-    `__test__/ViewPane.test.tsx`.
+  - Tests: `worker/server/services/view/viewXformService.test.ts`, `features/molview/useViewXform.test.ts`,
+    `features/molview/ViewPane.test.tsx`.
 - C++ contract: `src/qsys/View.qif` — `zoom` / `slab` / `distance` /
   `center` (`object<Vector>`) properties and `rotateView(rotX, rotY, rotZ)`
   (relative, degrees). `setViewXform` builds a fresh `Vector` via

@@ -114,7 +114,7 @@ helix / sheet / coil section shapes (`helix.*` / `sheet.*` / `coil.*` /
   and `src/qlib/NestedPropHandler.hpp` (dot-path traversal).
 - UXP parity: `uxp_gui/cuemol2/base/content/propeditor-generic-page.{xul,js}`,
   `generic-propdlg.xul`.
-- Tests: `__test__/genericProps.test.ts` (parser + service undo-txn
+- Tests: `worker/server/services/helpers/genericProps.test.ts` (parser + service undo-txn
   contract), `__test__/useInspectorState.test.ts` (invokeService wire).
 - Related: ADR-0004 (renderer context menu — per-type style dialogs).
 
@@ -150,7 +150,7 @@ Still read-only at the top level: object types whose `isStrConv()` is false
 editable through their dot-path children, which is the nested-object path the
 2026-06-03 update added.
 
-- Tests: `__test__/genericObjectEditors.test.tsx` pins both string-form
+- Tests: `features/inspector/genericObjectEditors.test.tsx` pins both string-form
   converters (including the integer-milliseconds trap and the malformed-input
   fallback) and which control each type gets.
 
@@ -178,5 +178,5 @@ bare C++ setter show as "default", locking the editor.
   flag (which also drops the name on save) and the name-based group membership
   are recorded, with the compatible direction, in
   [`docs/architecture/renderer-group-identity.md`](../../architecture/renderer-group-identity.md).
-- Tests: `__test__/genericProps.test.ts`, `genericPropsService.test.ts`,
+- Tests: `worker/server/services/helpers/genericProps.test.ts`, `genericPropsService.test.ts`,
   `genericTab.test.tsx`, `inspectorPanelMode.test.tsx`, `textRow.test.tsx`.

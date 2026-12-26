@@ -68,5 +68,5 @@ pick" problem that drove ADR-0024 does not apply.
   `getDefsJSON` (id = `m_data` index; entries with `mode > 0`) and
   `remove(id)` (empties `m_data[id]` in place).
 - Reuses the ctxmenu dialog-hook threading pattern from ADR-0026.
-- Tests: `__test__/atomIntrEditService.test.ts`,
-  `__test__/editInteractionListDialog.test.tsx`.
+- Tests: `worker/server/services/rend/atomIntrEditService.test.ts`,
+  `dialogs/editInteractionListDialog.test.tsx`.

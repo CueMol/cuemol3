@@ -87,7 +87,7 @@ existing C++ 3D draw object.
   feedback path `src/qsys/View.cpp` `getDrawObj` / `showDrawObj`. Note: `.qif`
   property defaults are not applied to `getDrawObj`-created instances, so the
   C++ constructor defaults are what render.
-- Tests: `__test__/measureService.test.ts` pins the state machine, create/reuse
+- Tests: `worker/server/services/navi/measureService.test.ts` pins the state machine, create/reuse
   order, undo label, degenerate cancel, angle/torsion arg order, feedback, and
   target listing.
 - UXP parity: `measure-toolribbon.js` `onMouseClicked` / `defineDistLabel` /

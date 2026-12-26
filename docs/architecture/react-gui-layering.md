@@ -166,7 +166,8 @@ ESLint flat config は、**後のブロックが同じ rule の options を merg
 ## テストの配置
 
 テストは対象の隣に置く (`Foo.test.ts` を `Foo.ts` の隣に)。
-`src/renderer/__test__/` は移行途中の名残で、順次解消する。
+`src/renderer/__test__/` に置くのは共有の helper と fixture だけで、テストを置くと ESLint が
+error にする。
 
 テストからは全レイヤに触れてよい (`no-restricted-imports` は off)。
 逆に **production コードからテストヘルパを import するのは禁止**

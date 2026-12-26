@@ -81,6 +81,6 @@ worker service `searchPdbEntries` (`worker/server/services/file/entryInfo.ts`)�
 ## テスト
 
 - `worker/shared/pdbEntryInfo.test.ts` — 検索要求の形 (Method の exact match 条件、Sort の sort 句、Relevance は sort 無し) と応答の解釈
-- `__test__/searchPdbEntriesService.test.ts` — 204 は 0 件の成功、行は検索の順位どおり
+- `worker/server/services/file/searchPdbEntriesService.test.ts` — 204 は 0 件の成功、行は検索の順位どおり
 - `plugins/getpdb/renderer/pdbIdHistory.test.ts` — 検索語を ID と同じ一覧に保存、空・長すぎる入力の除外
 - `plugins/getpdb/renderer/GetPdbDialog.test.tsx` — 未検索のキーワードで Enter が検索になる、選んだ行がダウンロードする entry になる

@@ -81,7 +81,7 @@ and `Reload Scene` buttons, which were mock placeholders under
   `saveCameraToFile`, `getSceneSaveInfo` / `getSceneTree` / `loadScene`;
   `cm.getSceneCloseInfo` for modified state.
 - UXP parity: `fileopen.js` `onFileSaveAs` / `onSaveCurView` / `onReloadScene`.
-- Tests: `__test__/fileCommands.test.tsx`, plus `menuDispatch` / `Toolbar`
+- Tests: `commands/fileCommands.test.tsx`, plus `menuDispatch` / `Toolbar`
   test updates.
 
 ## Addendum (2026-08-10): object Save As UXP parity pass
@@ -141,7 +141,7 @@ rows now use the UXP label format `<name> (<type>, id=<ID>)`.
   `writeMsgLog`, `listSavableObjects`), `worker/shared/calls/` (1 row),
   `hooks/sceneContextMenu/runObjectSaveFlow.ts`, `dispatchSceneCtxAction.ts`,
   `hooks/useSceneContextMenu.ts`, `commands/useFileCommands.ts`.
-- Tests: `__test__/runObjectSaveFlow.test.ts` (new), plus additions to
+- Tests: `hooks/sceneContextMenu/runObjectSaveFlow.test.ts` (new), plus additions to
   `objectSaveService`, `fileCommands`, `dispatchSceneCtxAction` and
   `fileDialogs` (the previously untested `handleObjectSaveDialog`
   extension-to-filterIndex recovery).

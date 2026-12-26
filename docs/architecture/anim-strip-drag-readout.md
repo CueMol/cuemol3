@@ -47,5 +47,5 @@ UXP の animation panel には時間軸上の strip が無い (strip モデル�
 
 ## テスト
 
-`__test__/animationPanel.test.tsx` の「snaps to a tenth of the ruler tick; Alt drags freely
+`features/animation/animationPanel.test.tsx` の「snaps to a tenth of the ruler tick; Alt drags freely
 in whole milliseconds」が、既定で snap されること、Alt 付きでは ms 単位で自由に動くことを pin する。

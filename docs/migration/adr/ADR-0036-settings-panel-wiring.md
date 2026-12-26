@@ -95,6 +95,6 @@ Wire the two backend-backed mock groups and delete the rest.
 - Related: [ADR-0032](ADR-0032-view-input-wheel-preset.md) (device preset owns
   `vic.style`), [ADR-0016](ADR-0016-window-close-quit-funnel.md) (close funnel
   the save hook piggybacks on).
-- Tests: `__test__/labelDefaultsService.test.ts`,
+- Tests: `worker/server/services/view/labelDefaultsService.test.ts`,
   `viewInputParamsService.test.ts`, `saveUserStyleService.test.ts`,
   `windowCloseFlow.test.tsx` (onBeforeProceed), `workerServiceDispatch.test.ts`.

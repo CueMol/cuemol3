@@ -52,7 +52,7 @@ CueMol3-2.3.9.498-Linux-x64.deb
 
 - **`${arch}` は使わない。** 表記の不統一そのものの原因なので、OS と arch を literal で書く。
   各ターゲットが宣言する arch はちょうど 1 つなので literal で衝突しないが、これは
-  将来 arch を増やすと壊れる前提なので `__test__/artifactNaming.test.ts` が
+  将来 arch を増やすと壊れる前提なので `src/main/artifactNaming.test.ts` が
   「各ターゲットの arch 宣言は 1 つ」「literal がその arch と一致」を縛る
 - **役割語は `dmg` と `exe` だけ。** どちらも「アプリを手に入れる前に実行する何か」を
   ユーザーに渡す。AppImage は**アプリ本体そのもの**、deb はパッケージで拡張子が役割を語るので
@@ -132,7 +132,7 @@ cairo が要り、これはアプリのビルドにもパッケージングに�
   (`export CM_FULL_VERSION`)、`tritium/react-gui/scripts/make-installer-icon.py` (新規)、
   `build/installer-icon.{icns,ico}` (生成物)、`build/ICON-ATTRIBUTION.md` (Phosphor の
   MIT 表示。派生ラスタを配布物に埋め込むため)
-- テスト: `__test__/artifactNaming.test.ts` 18 件。`fileAssociationSync.test.ts` と同じ
+- テスト: `src/main/artifactNaming.test.ts` 18 件。`fileAssociationSync.test.ts` と同じ
   regex 方式で `electron-builder.yml` を読む
 - 実機確認 (macOS arm64): `task package_tritium` →
   `CueMol3-2.3.9.499-macOS-arm64-Installer.dmg` が出力され、マウントしたボリュームの

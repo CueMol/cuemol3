@@ -184,10 +184,10 @@ PropAnim が保存した対象プロパティだけで `m_startCamName` は対�
     `overrideStartCamForRender()` + `stopAnim()` の restore
 - テスト
   - `__test__/mainMovieOutput.test.ts` — 寿命ルール、pid 保護、root 外不干渉
-  - `__test__/useMovieOutputPrefs.test.ts` — 既定解決と永続化の payload 形状
-  - `__test__/renderJobAnimation.test.ts` — stale frame purge、encode 失敗検出、
+  - `features/render/useMovieOutputPrefs.test.ts` — 既定解決と永続化の payload 形状
+  - `worker/server/services/renderjob/renderJobAnimation.test.ts` — stale frame purge、encode 失敗検出、
     ffmpeg 事前チェック、start camera の尊重と復元 (完了 / cancel / setup 失敗)
-  - `__test__/renderSettingsPane.test.tsx` — Location radio、
+  - `features/render/renderwindow/renderSettingsPane.test.tsx` — Location radio、
     一時 / 指定フォルダの readOnly と invalid
 - UXP 参照: `uxp_gui/cuemol2/base/content/anim/anim-render-dlg.js:14-17`
   (prefs キー)、`:66-82` (復元)、`:261` / `:686` (保存)

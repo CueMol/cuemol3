@@ -64,7 +64,7 @@ reorder.
   `planSceneNodeMove` drop-resolution logic + `computeOri`
 - `tritium/react-gui/src/renderer/worker/server/services/reorderSceneNode.service.ts`
   — `_moveToImpl` port + undo txn
-- `tritium/react-gui/src/renderer/__test__/reorderSceneNodeService.test.ts`
+- `tritium/react-gui/src/renderer/worker/server/services/sceneTree/reorderSceneNodeService.test.ts`
   — algorithm pinning
 
 ### UXP parity
@@ -92,7 +92,7 @@ inset highlight for `ori 0`) was added; the dragged node is stashed in a
 ref at `dragstart` so `dragover` can validate the drop via
 `planSceneNodeMove` and show the indicator only on accepted positions.
 The icon / caret strip stays outside the hitbox — acceptable for tree
-DnD. Pinned by `__test__/scenePaneDnd.test.tsx`.
+DnD. Pinned by `features/scene/scenePaneDnd.test.tsx`.
 
 ### Related ADRs
 

@@ -79,7 +79,7 @@ resolved by the C++ compiler.
   `name` / `elem` / `aid`; operators `and`|`&`, `or`|`|`, `not`|`!`, parens;
   macros from `data/default_style.xml` (`water = rprop type=water`,
   `hydrogen = elem H`, etc.).
-- Degrade-detection: `react-gui/.../__test__/SelectionBuilder.test.tsx`,
+- Degrade-detection: `react-gui/.../h3-kit/selection/SelectionBuilder.test.tsx`,
   additions to `MolSelList.test.tsx` / `PaintSelCell.test.tsx`, and C++
   `src/tests/modules/molstr/test_selcommand.cpp` (SelectionBuilder
   emitted-syntax guards pin `chain 'A'` / `elem C` / `not (resn HOH)` /

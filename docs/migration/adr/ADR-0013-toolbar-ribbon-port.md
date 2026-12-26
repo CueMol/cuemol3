@@ -95,7 +95,7 @@ out of scope for this change.
 
 - Implementation: `components/Toolbar.tsx` (`TOOLBAR_ITEMS` array),
   `components/toolbar/UndoRedoSplitButton.tsx`, `App.tsx` toolbar callsite.
-- Test: `__test__/Toolbar.test.tsx` pins that real buttons dispatch their
+- Test: `shell/Toolbar.test.tsx` pins that real buttons dispatch their
   `CmdId`, mock buttons dispatch nothing, and Undo/Redo body buttons dispatch
   the edit commands.
 - UXP parity references: `cuemol2-ribbon.xul` (Home tab buttons),

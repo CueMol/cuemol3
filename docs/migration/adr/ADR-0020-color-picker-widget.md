@@ -113,6 +113,6 @@ Extended the widget from the ColorPane decks to every remaining colour UI.
   `colorSlider.xml`, `color-menu.xul`; colour maths from
   `uxp_gui/cuemol2/components/jsmods/cuemol2ui-lib/util.js`
   (`convHSB2RGB` / `convRGB2HSB` / `packToHTMLColor`).
-- Tests: `__test__/colorMath.test.ts`, `__test__/colorPickerService.test.ts`,
-  `__test__/ColorPicker.test.tsx` (incl. `modes` restriction),
-  `__test__/cueColorField.test.tsx`, `__test__/settingRow.test.tsx`.
+- Tests: `h3-kit/colorpicker/colorMath.test.ts`, `worker/server/services/colorPickerService.test.ts`,
+  `h3-kit/colorpicker/ColorPicker.test.tsx` (incl. `modes` restriction),
+  `h3-kit/colorpicker/cueColorField.test.tsx`, `features/settings/settings/settingRow.test.tsx`.

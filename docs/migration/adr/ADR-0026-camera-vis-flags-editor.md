@@ -68,5 +68,5 @@ from the camera context menu, backed by a new worker service
   `visRemove` / `clearVisSettings` / `vis_size`. `getVisSetJSON` value shape is
   `{ uid, type, include, visible }` per entry (`src/qsys/Camera.cpp`).
 - Reuses the name-keyed camera access pattern (ADR-0005, `cameraOps.service`).
-- Tests: `__test__/cameraVisFlagsService.test.ts`,
+- Tests: `worker/server/services/camera/cameraVisFlagsService.test.ts`,
   `__test__/editCameraVisFlagsDialog.test.tsx`.

@@ -532,12 +532,12 @@ Render image、360 degree spin、Front, side and top cameras。既存の op で�
 
 | ファイル | pin している契約 |
 |---|---|
-| `tritium/react-gui/src/renderer/__test__/actionLog.test.ts` | nest した txn が 1 行になる / rollback と空の commit では行が増えない / undo・redo への追従と redo 側の切り捨て / stack の clear と scene 破棄後の reconcile / op を実行前の path で 1 回だけ記録し、replay の op は commit 時だけ残す / service の記録が、op 側の `readToolArgs` で読める引数になっている |
+| `tritium/react-gui/src/renderer/worker/server/actions/actionLog.test.ts` | nest した txn が 1 行になる / rollback と空の commit では行が増えない / undo・redo への追従と redo 側の切り捨て / stack の clear と scene 破棄後の reconcile / op を実行前の path で 1 回だけ記録し、replay の op は commit 時だけ残す / service の記録が、op 側の `readToolArgs` で読める引数になっている |
 | 同上 (GUI 向け) | `getUndoState` の表示文 (`describe`、fallback、`(+N more)`、op の無い行は説明文) / undo の service の後に actions-changed を通知する / step id で選んだ行の qax 書き出しと、消えた step の拒否 |
-| `tritium/react-gui/src/renderer/__test__/actionLogCoalesce.test.ts` | 上限まではまとめず、超えたら最新を含む全 run を一度にまとめる (C++ の stack も同じ数になる) / 後から来た同じ編集の行が run に加わる / key の違い・間の別の操作・GUI 以外の source ではまとめない / 値を設定する run は最新の op だけ (別 property の書き込みは残る)、それ以外は全 op を残す / `COALESCE_STEPS` が false ならまとめない |
+| `tritium/react-gui/src/renderer/worker/server/actions/actionLogCoalesce.test.ts` | 上限まではまとめず、超えたら最新を含む全 run を一度にまとめる (C++ の stack も同じ数になる) / 後から来た同じ編集の行が run に加わる / key の違い・間の別の操作・GUI 以外の source ではまとめない / 値を設定する run は最新の op だけ (別 property の書き込みは残る)、それ以外は全 op を残す / `COALESCE_STEPS` が false ならまとめない |
 | `src/tests/qsys/test_undomanager.cpp` (`MergeStepsKeepsOrderAndOldestDesc`) | `UndoManager::mergeSteps` が一番古い説明文を残し、undo は新しい順、redo は古い順に実行する / 範囲外は false |
-| `tritium/react-gui/src/renderer/__test__/actionLibrary.test.ts` | step をマクロにして保存・読み込みし、別の object に束縛すると、その object と renderer の path になる / 2 object、範囲外の renderer の拒否 / 複数の target で 1 txn、型の違う object を飛ばして failures に返す |
-| `tritium/react-gui/src/renderer/__test__/defaultActions.test.ts` | 同梱の preset が読め、実行できる形で、全 op の引数を catalog が受け付ける |
-| `tritium/react-gui/src/renderer/__test__/actionHistoryPane.test.tsx` | 行の click / double-click / 子行の click は Inspector に出すだけで、Go to step を出さない / `goToStep` の undo・redo の量 |
-| `tritium/react-gui/src/renderer/__test__/qaxCodec.test.ts` | golden file (マクロを含む) の round-trip / 全 `ParamKind` と node 引数が、ファイルを経由して `readToolArgs` で同じ値に戻る / version 違い、未宣言の param、`<action>` の中の param、重複したマクロ名の拒否 |
+| `tritium/react-gui/src/renderer/worker/server/services/actions/actionLibrary.test.ts` | step をマクロにして保存・読み込みし、別の object に束縛すると、その object と renderer の path になる / 2 object、範囲外の renderer の拒否 / 複数の target で 1 txn、型の違う object を飛ばして failures に返す |
+| `tritium/react-gui/src/renderer/worker/server/actions/defaultActions.test.ts` | 同梱の preset が読め、実行できる形で、全 op の引数を catalog が受け付ける |
+| `tritium/react-gui/src/renderer/features/actions/actionHistoryPane.test.tsx` | 行の click / double-click / 子行の click は Inspector に出すだけで、Go to step を出さない / `goToStep` の undo・redo の量 |
+| `tritium/react-gui/src/renderer/worker/server/actions/qax/qaxCodec.test.ts` | golden file (マクロを含む) の round-trip / 全 `ParamKind` と node 引数が、ファイルを経由して `readToolArgs` で同じ値に戻る / version 違い、未宣言の param、`<action>` の中の param、重複したマクロ名の拒否 |
 | `tritium/react-gui/src/plugins/console/worker/runtime/runCommand.test.ts` | 1 行だけの qax は 1 action = 1 txn で、記録された label で実行する。失敗した action で止まる。長い submit の中では 1 txn にまとまる。PyMOL dialect では断る |

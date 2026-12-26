@@ -104,11 +104,11 @@ set の作成・削除・読み込み・保存・read only の切り替え・コ
 
 ## テスト
 
-- `__test__/styleSetListService.test.ts`: scene の set が global の set より先に来ること、各フィールド。
-- `__test__/styleSetEditService.test.ts`: 書き込みが StyleManager のメソッドを scope 付きで呼び event を
+- `worker/server/services/style/styleSetListService.test.ts`: scene の set が global の set より先に来ること、各フィールド。
+- `worker/server/services/style/styleSetEditService.test.ts`: 書き込みが StyleManager のメソッドを scope 付きで呼び event を
   出すこと (描き直しの不具合の再発防止)、read only の set を拒否すること、global の set には scene の
   txn を張らないこと。
-- `__test__/saveUserStyleService.test.ts`: `markBundledStylesReadOnly` が初期化時の global の set を
+- `worker/server/saveUserStyleService.test.ts`: `markBundledStylesReadOnly` が初期化時の global の set を
   read only にすること。
 - `features/styles/styleCtxActionToCommand.test.ts`: 右クリックの action の写像。
 - pane の見た目は目視で確定したのでテストしない。

@@ -27,16 +27,16 @@ UXP には無かった機能なので migration ADR ではなくここに置く�
 | `MapRenderer` | `region_mode_resolved` (string, readonly) | `"box"` / `"full"` | 実効値 (GUI 用) |
 | `MapRenderer` | `use_pbc` (既存) | bool | 意味不変 |
 | `MapSurfRenderer` | `lod` (enum) | `auto` / `step1` / `step2` / `step4` / `step8` | MC の stride。`auto`: box では `binning`、full では budget から決定 |
-| `MapSurfRenderer` | `lod_budget` (integer) | 既定 16 (Mcell) | full モードの MC セル数上限 (ChimeraX の voxel の上限に相当) |
-| `MapRenderer` | `siglevel` (real, 永続化) | 既定 1.1 (class) / 1.0 (`CryoEM*` style) | contour level の **native 単位の値**: `xtal` では σ 倍数、`em` では「グリッド点の上位 N% を囲む level」の N (ChimeraX の初期 contour 規則)。絶対 level は描画時に `MapRenderer::resolveLevel()` が map kind で解決する |
+| `MapSurfRenderer` | `lod_budget` (integer) | 既定 16 (Mcell) | full モードの MC セル数上限 |
+| `MapRenderer` | `siglevel` (real, 永続化) | 既定 1.1 (class) / 1.0 (`CryoEM*` style) | contour level の **native 単位の値**: `xtal` では σ 倍数、`em` では「グリッド点の上位 N% を囲む level」の N。絶対 level は描画時に `MapRenderer::resolveLevel()` が map kind で解決する |
 | `MapRenderer` | `level` (real, nopersist) | | `siglevel` の絶対密度単位 view。書くと map kind で逆変換 (EM は `DensityMap::getTopFractionAtLevel()`) して `siglevel` を **modified** にする (以前は default flag を落とさず、EM の初期 level が `.qsc` に保存されなかった) |
-| `MapRenderer` | `use_abslevel` (bool) | 既定 false (class) / true (`CryoEM*` style) | UI の表示単位フラグ: native (σ / %) か絶対値か。描画には影響しない。EM は ChimeraX と同じく絶対値表示が既定 |
+| `MapRenderer` | `use_abslevel` (bool) | 既定 false (class) / true (`CryoEM*` style) | UI の表示単位フラグ: native (σ / %) か絶対値か。描画には影響しない。EM は絶対値表示が既定 |
 | `MapRenderer` | `siglevel_effective` (real, readonly) | | 描画に使う native 値。EM で `siglevel` が既定 (style 値を含む) のまま、top % が下記 UI 範囲の上限を超えるときは上限に寄せた値 |
 | `MapRenderer` | `ui_level_min/max`, `ui_abslevel_min/max` (real, readonly) | | UI (Density map pane の Level) が操作できる範囲。native 単位と絶対値。背景から上位 0.01% の level まで (下記) |
 
 - **contour level も data 非依存の値を持ち描画時に解決する**: `siglevel` の既定 (class 1.1 / CryoEM style 1.0) は
   map に依らず静的なので、`.qsc` に書かれず、reset で戻り、map を差し替えても相対的に同じ見え方になる。
-  EM map の初期表示は style の 1.0 = top 1% で ChimeraX の初期規則と同一。以前は読込後に
+  EM map の初期表示は style の 1.0 = top 1%。以前は読込後に
   `getLevelAtTopFraction(0.01)` を `level` に直書きしていたため reset で 1.1σ (xtal の値) に戻っていた
 - **mode 別の既定値は style で持つ**: `data/default_style.xml` の `DefaultContour` / `DefaultIsoSurf` (xtal、
   class 既定のまま) と `CryoEMContour` / `CryoEMIsoSurf` (`siglevel="1.0"`)。renderer 生成時に object の
@@ -46,11 +46,11 @@ UXP には無かった機能なので migration ADR ではなくここに置く�
   使わない。最大値が数十 σ の map で範囲の大半が何も描かない level になるため)。下端は xtal では最小値 (差 map は
   負の contour を使う)、EM では背景の境目 mean + 1σ を描画の 8 bit bin の下端に揃えた値。percent 表示では
   0.01% 〜「mean + 1σ を超える格子点の割合」。マスク済み EM map (例 EMD-60887: 93% が 0、最大値 80σ) では
-  ChimeraX 規則の top 1% が背景の bin に落ちて level が最小値 (負) になるので、既定のままの `siglevel` はこの
+  top 1% が背景の bin に落ちて level が最小値 (負) になるので、既定のままの `siglevel` はこの
   上限に寄せる (`getEffectiveSigLevel`)。pane / Inspector で値を書けば (`siglevel` modified) 寄せない。
   範囲は Density map pane の Level フィールドだけが使い、Inspector は `minLevel` / `maxLevel` (実際の範囲) で制限する。
-  ChimeraX は float 値の 10000 bin で境目 bin の右端を返すが、CueMol の描画は 8 bit の bin で閾値を取る
-  (`floor((level - base) / step)`) ので、左端のままにして level と描画される割合を一致させている
+  描画は 8 bit の bin で閾値を取る (`floor((level - base) / step)`) ので、level は bin の左端のままにして、
+  level と描画される割合を一致させている
   `map_type` を後から変えたときは generic prop 書込 (`props/write.ts`) が同じ undo txn 内で
   `Default*` ↔ `CryoEM*` を入れ替える (`syncMapRendererStyles`; ユーザーが別 style にした renderer は触らない)。
   mode の source of truth は object の `map_type_resolved` 1 つで、style は数値を供給するだけ
@@ -100,7 +100,7 @@ label 10 x 80 (従来は `skip` していた)。
 ### ORIGIN
 
 非零の `ORIGIN` は「grid index (0,0,0) の絶対座標」として `DensityMap::m_vOrigin` に入れ、
-start index は 0 扱い (両方非零なら警告、ChimeraX と同じ規則)。適用箇所:
+start index は 0 扱い (両方非零なら警告)。適用箇所:
 
 - `convToOrth()` (fracToOrth の後・xformMat の前に `+origin`)、`getValueAt()` / `isInRange()`
   (orthToFrac の前に `-origin`)、`fitView()`
@@ -118,18 +118,17 @@ PBC 判定の置換と `m_nStep` の設定以外は触っていない。
 `makerangeFull()` (`MapRenderer::computeFullRegion()` で region と stride を決めてから整列する):
 1. region = 格納ブロック全体 (絶対セル格子 index) を、**パディング済み view box** (下記) と
    molecule boundary の bbox ± `bndry_rng` で切り取る。view box がブロックと交差しなければブロック全体
-2. stride `s` = 明示 `lod`、または `lodStepForBudget()` (ChimeraX と同じ考え方): **その region の**
+2. stride `s` = 明示 `lod`、または `lodStepForBudget()`: **その region の**
    セル数が `lod_budget << 20` を超える間 `s *= 2` (等方・2 の冪、上限 64)。16 Mcell 既定で全域なら
    256³ → 1、300³ / 512³ → 2、1024³ → 4。region が小さいほど stride が下がる
-3. `lodAlignRange()`: サンプルノードを **ブロック start 基準で s の倍数に整列**
-   (ChimeraX と同じ)。region を動かしても同じノードを踏むので、隣接 region 間で面が連続する。
+3. `lodAlignRange()`: サンプルノードを **ブロック start 基準で s の倍数に整列**。
+   region を動かしても同じノードを踏むので、隣接 region 間で面が連続する。
    span はブロック最後の整列ノードを越えない (どのキューブもブロック外を読まない)
-4. `m_bPBC = false`、`m_bCapDisplay = true` (表示経路でも region 境界を閉じる = ChimeraX の cap faces)
+4. `m_bPBC = false`、`m_bCapDisplay = true` (表示経路でも region 境界を閉じる)
 
 ### zoom 連動 refine (`zoom_refine`, 既定 true)
 
-ChimeraX には camera 連動の LoD は無く (region は手動 crop / zone / `step` コマンド)、「region が小さいほど
-step が細かい」という決定則だけを借りた。本実装は **view の可視範囲から region を自動導出**する。
+「region が小さいほど step が細かい」という決定則の上に、**view の可視範囲から region を自動導出**する。
 ロジックは `MapRenderer` 基底に置き (`lod` / `lod_budget` / `zoom_refine` プロパティ、view box、
 built region、`computeFullRegion()` / `worldBoxToGrid()` / `updateViewRegion()` / timer)、isosurf /
 contour / gpu_mapmesh の 3 renderer が共有する。各 renderer は full モードの `viewChanged()` を
@@ -225,7 +224,7 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
 - file-open ダイアログ (`fopen-opt-dlgs/panes/Ccp4MapOptionsPane.tsx`): "Map type" (auto / crystallographic /
   cryo-EM; reader property ではなく読込後に `obj.map_type` へ書く `applyMapTypeChoice`) と "Subsample"
   (reader の `subsample`)。ダイアログは `probeMapHeader` service (`CCP4MapReader.probeHeader`) でヘッダを
-  読み、grid サイズと格納メモリを表示、256 Mvoxel (ChimeraX が開くときの上限と同じ) を超えると警告と
+  読み、grid サイズと格納メモリを表示、256 Mvoxel を超えると警告と
   推奨 subsample (`suggestSubsample`) を出す
 - 読込後 (`file/loadObject.ts`): `applyMapTypeChoice` でダイアログの map kind を object に書いてから
   `setupRenderer` が map kind の default style を apply する (EM なら `CryoEM*` = top 1%)。level の直書きは無い。
@@ -235,7 +234,7 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
   ORIGIN 配置の EM map の外にあるため)、それ以外 → `setMapCenter` (= `rend.center = view.getViewCenter()`)
 - **地図への fit** (`services/map/mapFit.ts` の `fitViewToMap`): 表示中の等値面の範囲に合わせる。表示中の map renderer
   (`visible`) ごとに、その `level` (絶対値) 以上の格子点が占める箱を `DensityMap::getLevelFitBoxJSON` で求め、その和を
-  分子の fit と同じく各辺 20% 広げて `View::fitToBox` で合わせる (ChimeraX は表示中の面の範囲に合わせる)。表示中の
+  分子の fit と同じく各辺 20% 広げて `View::fitToBox` で合わせる。表示中の
   renderer が無いか箱が空なら、データの箱に合わせる (`DensityMap::fitView` / `getFitBoxJSON`)。EM map の箱は粒子の
   数倍あるので、箱に合わせると粒子が小さく写る。File > Open (`fitViewsToMap`)、EMDB / URL の取得
   (`streamLoad.ts`)、scene tree の Focus (`sceneTree/sceneOps.ts`) が使う。
@@ -302,7 +301,7 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
   `invalidateHistogram()` を `beginByteMap/endByteMap` で呼ぶ (再ロードで古い histogram が残る不具合も修正)。
   `getHistogramJSON()` の JSON 契約は不変
 - `DensityMap::getLevelAtTopFraction(frac)` (qif 公開): byte histogram から「上位 frac の voxel を囲む level」を返す
-  (ChimeraX の初期 contour 規則、EM の初期レベル用)
+  (EM の初期レベル用)
 - 孤児ファイル `DenRealMap.cpp` を削除
 
 ## reader streaming と seekable stream
@@ -341,12 +340,12 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
   (`getColGridSize = a/nx` と start の整合)。`setMapParams(start/n, nx/n)` で grid が n 倍に粗くなる。
   **subsample で捨てた標本は LoD では戻らない**: 格納された map 自体が粗い (例: 768³ を subsample 8 で
   読むと 96³ = 0.86 Mcell) ので budget 内に収まり stride は常に 1、zoom しても細密化しない。
-  細部が要るときは subsample を下げて読み直す (ChimeraX の `step` は表示時の間引きなので毎回戻せるが、
-  こちらは読込時に捨てるトレードオフ)
+  細部が要るときは subsample を下げて読み直す (表示時の間引きと違い、
+  読込時に捨てるトレードオフ)
 - `max_voxels` (既定 0 = 無制限): 格納 voxel 数がこれを超えると割当て前に例外
 - `probeHeader(path)` (qif): 1024 byte だけ読み JSON (nc/nr/ns, mode, nvoxels, storage_bytes, ispg, nversion,
   exttyp, origin, dmin/dmax/dmean/rms) を返す。`.gz` は decode して読む。GUI が open 前に大 map の確認や
-  subsample 提案を出すための材料 (ChimeraX が開くときの上限に相当; ダイアログ自体は未実装)
+  subsample 提案を出すための材料 (ダイアログ自体は未実装)
 
 ### QDF 永続化
 

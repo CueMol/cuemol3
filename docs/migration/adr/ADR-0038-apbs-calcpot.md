@@ -108,8 +108,8 @@ from the `unimplemented` stub to `CmdId.UiCalcApbsPotDialog`).
   (`calcGridDim`, `makeAPBSIn`, `submitPdb2Pqr`, `loadPotDxFile`).
 - C++ handlers: `PQRFileWriter` (nickname `"pqr"`), `OpenDXPotReader`
   (nickname `"apbs"` -> `ElePotMap`), `ProcessManager` (`src/qlib/LProcMgr`).
-- Tests: `__test__/calcApbsPotService.test.ts` (pipeline + undo txn),
-  `__test__/calcApbsPotDialog.test.tsx` (gate / start payload / complete /
+- Tests: `worker/server/services/apbs/calcApbsPotService.test.ts` (pipeline + undo txn),
+  `dialogs/calcApbsPotDialog.test.tsx` (gate / start payload / complete /
   cancel).
 - Related: [ADR-0017](ADR-0017-povray-rendering-ui.md) /
   [ADR-0035](ADR-0035-render-window.md) (external-process render pipeline),

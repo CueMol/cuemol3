@@ -141,7 +141,7 @@ tab がいくつ開いているか、裏に molview tab があるかは見ない
 - `shared/guiGate.test.ts`: 「種類 × 前面の tab」の表、宣言なしは molview が必要、Open Recent の `ftype` による分類。
 - `shared/menuStateApply.test.ts`: gate が molview → other → molview と変わるたびに、対象の項目と recent の項目が判定し直されること。項目自身の状態 (Undo の可否) との積になること。
 - `state/workspace/workspaceReducer.test.ts`: `lastMolViewTabId` が、close で前面になった molview も記録し、閉じた tab を指さないこと。
-- `__test__/resolveOpenTarget.test.ts`: Settings が前面のとき、`'active'` は commit まで切り替えず、有効化を待ってから返り、失敗したら reject すること。`'new'` は裏の scene を再利用しないこと。
+- `hooks/resolveOpenTarget.test.ts`: Settings が前面のとき、`'active'` は commit まで切り替えず、有効化を待ってから返り、失敗したら reject すること。`'new'` は裏の scene を再利用しないこと。
 - `plugins/console/renderer/runSubmission.test.ts`: 前面に molview が無いとき、tab コマンドが `ensureActiveScene` を呼ばずに終わること。
-- `__test__/welcomePane.test.tsx`: welcome 画面に出すショートカットが、メニューに実在し、tab が無い状態で使えること。
+- `shell/welcomePane.test.tsx`: welcome 画面に出すショートカットが、メニューに実在し、tab が無い状態で使えること。
 - 無効のときの見た目は目視で確認した。テストは書いていない。

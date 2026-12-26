@@ -2,7 +2,7 @@
 
 `BfacColoring` (B-factor / occupancy / 中心からの距離で色を付ける) が、既存の多色グラデーション
 `qsys::MultiGradient` を持つ。node が 2 つ以上あれば原子をそのグラデーションで塗り、無ければ今までの 2 色の
-ramp (`lowcol` / `highcol`) で塗る。きっかけは AlphaFold のモデルを pLDDT で ChimeraX と同じ色に塗ること。
+ramp (`lowcol` / `highcol`) で塗る。きっかけは AlphaFold のモデルを pLDDT の標準の色分けで塗ること。
 tritium では op (`set_multigrad_nodes`)・Color pane の Multi-gradient deck・preset を、地図 / 表面の
 multi-gradient と共通に使う。
 
@@ -97,7 +97,7 @@ atom label (`AtomIterator` に分子を入れる) の後で分子の coloring �
 ## 4. AlphaFold の pLDDT (style と取得)
 
 - style `AlphaFoldPlddtColoring` (`data/cuemol3_style.xml`。CueMol3 だけ): `BfacColoring`、`mode="bfac"`、
-  `auto="none"`、node は ChimeraX の `alphafold` colormap (`<gradnode par="0" col="#FF0000"/>` ... 0 赤、50
+  `auto="none"`、node は pLDDT の colormap (`<gradnode par="0" col="#FF0000"/>` ... 0 赤、50
   オレンジ、70 黄、90 cornflowerblue、100 青)。style の適用は qsc の読込と同じ経路 (§2) で node が読まれる
   (アプリで確認: style 適用後に node 5 つ)。`coloringStyleNames` に入れたので `set_renderer_coloring` の style
   モードでも当てられる。
@@ -135,7 +135,7 @@ PyMOL dialect の `spectrum b` / `q` は、3 色以上の palette をこの多�
 
 C++ (`src/tests/modules/molstr/test_bfac_coloring.cpp`):
 
-- node が無ければ今の 2 色、あれば node の間の補間と端の色 (ChimeraX の pLDDT の colormap で 60 と範囲外)。
+- node が無ければ今の 2 色、あれば node の間の補間と端の色 (pLDDT の colormap で 60 と範囲外)。
 - renderer の coloring にしたとき、`multi_grad` の名前が `coloring.multi_grad`・root が renderer で、node の変更が
   その parent 名のイベントとして renderer に届き、undo / redo できる。`parentDataChanged()` を空にすると落ちる
   ことを確かめてある。
@@ -145,9 +145,9 @@ C++ (`src/tests/modules/molstr/test_bfac_coloring.cpp`):
   `multi_grad` の名前が `coloring.multi_grad` になる。`target` には書き込めない。
 
 tritium:
-- `__test__/multiGradService.test.ts`: 両方のグラデーションを持つ renderer で `gradient` の指定どおりの方に書き、
+- `worker/server/services/coloring/multiGradService.test.ts`: 両方のグラデーションを持つ renderer で `gradient` の指定どおりの方に書き、
   もう一方に書かない。object を対象にしても届く。`BfacColoring` でない coloring は拒否する。空の node が記録の
   文字列と往復する。`coloring.multi_grad` のイベントで再取得する。
-- `__test__/streamLoadFromUrlService.test.ts`: AlphaFold の entry だけが取得の中で分子に pLDDT の coloring を入れる。
+- `worker/server/services/file/streamLoadFromUrlService.test.ts`: AlphaFold の entry だけが取得の中で分子に pLDDT の coloring を入れる。
 - `plugins/pymol-console/worker/commands/colorCommands.test.ts`: `spectrum b, rainbow` / `q, blue_white_red` が多色の
   plan になり、色が最小から最大に等間隔に並ぶ。

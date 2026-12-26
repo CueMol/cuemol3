@@ -5,7 +5,7 @@
  * These functions centralize the "is this property modified?" predicate and the
  * key-set math behind the per-property / per-group / all reset actions, so the
  * row components stay dumb presenters that never compute state themselves. They
- * are pure (no React, no I/O) and unit-tested in `__test__/propModel.test.ts`.
+ * are pure (no React, no I/O) and unit-tested in `features/inspector/propModel.test.ts`.
  */
 
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps';

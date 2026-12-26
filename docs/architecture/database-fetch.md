@@ -64,7 +64,7 @@ URL は ChimeraX の取得処理に合わせた。同じ接頭辞で同じもの
 - EMDB の地図は `fetch_emdb` のまま (`fetch_entry` の取得元には入れない)。
 
 **EMDB の mirror**: `pickEmdbMapUrl` (`worker/shared/pdbUrls.ts`) の取得先は `WWPDB` (files.wwpdb.org、既定)・
-`EBI`・`PDBJ` (`EMDB_SERVERS`)。PDBj の URL は ChimeraX の `ftp.pdbj.org` ではなく、そのリダイレクト先の
+`EBI`・`PDBJ` (`EMDB_SERVERS`)。PDBj の URL は `ftp.pdbj.org` ではなく、そのリダイレクト先の
 `files.pdbj.org` を直接書く。China の mirror (`ftp.emdb-china.org`) は、足そうとしたとき (2026-11-07) に
 応答が無かったので入れていない。`fetch_emdb` の `source`、Get PDB の Cryo-EM maps の Source、記録の照合
 (`streamLoad.ts` の `fetchEmdbSpec`) が同じ一覧を使う。
@@ -131,7 +131,7 @@ URL と EMDB では使わない (warn)。ファイルを開くときは今まで
 | `emdb_fits` | fit したモデルを開く処理が無い |
 | `cod` / `pcod` | 低分子結晶の CIF を読む reader が無い |
 | `pdbihm` / `pdbdev` | integrative model を扱えない |
-| `smiles` | ChimeraX も 3D 化を NCI Cactus の Web サービスに任せている。外部サービス頼みなので入れない |
+| `smiles` | 3D 化が外部の Web サービス (NCI Cactus) 頼みになるので入れない |
 | `alphafold_pae`、`alpha_missense`、`mavedb`、`uniprot_variants`、`cellpack`、`ftp`、`help` | CueMol に対応する機能が無い |
 
 表に無い接頭辞は「unknown database」と、使える取得元の一覧を出す。
@@ -167,7 +167,7 @@ AlphaFold のモデルは、Get PDB からでも `fetch_entry` からでも、�
 
 ## 5. テスト
 
-- `renderer/__test__/streamLoadFromUrlService.test.ts`: `entry` を渡した取得は URL でなく `fetch_entry` として
+- `renderer/worker/server/services/file/streamLoadFromUrlService.test.ts`: `entry` を渡した取得は URL でなく `fetch_entry` として
   記録され (既定の名前は残さない)、gzip の取得は reader の `compress` を `gzip` にする。
 
 - `renderer/worker/shared/dbSources.test.ts`: 取得元ごとの URL・reader・gzip・名前 (PDBj の gzip、AlphaFold の

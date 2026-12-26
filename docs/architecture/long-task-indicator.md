@@ -142,7 +142,7 @@ GroEL (1AON) と、その表面 (埋め込み約 50 MB) のシーンを保存し
 
 ## 6. テスト
 
-`renderer/__test__/longTaskProgress.test.ts`:
+`renderer/worker/shared/longTaskProgress.test.ts`:
 
 - report が、`await` をはさんでも自分の呼び出しの seq に付くこと。
 - transport が、report を pending の間だけ持つこと。返事の後に着いたものと quiet の呼び出しのものは捨てること。

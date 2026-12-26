@@ -186,7 +186,7 @@ RewriteRule ^install\.sh$ https://github.com/CueMol/cuemol3/releases/latest/down
 - 契約は 3 つ: dmg の名前 `CueMol3-<version>-macOS-arm64-Installer.dmg` (`mac.artifactName`) と
   その中の `CueMol3.app/Contents/Resources/cli/tritium_cli`、Linux の
   `<name>-<version>-linux-x64.tar.gz` とその最上位の `<name>-<version>-linux-x64/bin/`。これを変える PR は
-  `install.sh` も同時に直す (`__test__/artifactNaming.test.ts` が dmg の名前を pin しているので、そこに
+  `install.sh` も同時に直す (`src/main/artifactNaming.test.ts` が dmg の名前を pin しているので、そこに
   `install.sh` を見る 1 件を足すと、名前だけ変えて忘れることを防げる)。
   配るのは latest のリリースに添付した `install.sh` なので、スクリプトとアセットの版は常に揃う。
 - リリース: `install.sh` はビルドに依らないので、tag のときにビルドを待たない小さなジョブ (checkout

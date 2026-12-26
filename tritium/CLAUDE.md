@@ -541,7 +541,7 @@ cd tritium/react-gui && npm test    # vitest run
 これ以上の増加は開発コストに直結する。1 機能につき数件、契約 (wire 形式・fallback・txn 粒度・
 ループ防止) を pin するものだけを書き、forwarding や見た目のテストは書かない。
 
-Tests use **Vitest**: worker, main and shared suites run in the `node` environment, the rest in jsdom (two projects in `vitest.config.ts`). Files go in `src/renderer/__test__/*.test.{ts,tsx}`. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `__test__/helpers/testHarness.tsx`.
+Tests use **Vitest**: worker, main and shared suites run in the `node` environment, the rest in jsdom (two projects in `vitest.config.ts`). A test file goes next to the module it covers (`Foo.test.ts` beside `Foo.ts`); ESLint rejects one in `__test__/`, which holds shared helpers and fixtures only. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `src/renderer/__test__/helpers/testHarness.tsx`.
 
 ### Required mocks
 
@@ -559,7 +559,7 @@ vi.mock('../hooks/useCueMol', () => ({
 To mock `window.electronAPI`, use the typed `invoke` / `onPush` helper:
 
 ```ts
-import { setupElectronAPI, teardownElectronAPI } from './helpers/testHarness'
+import { setupElectronAPI, teardownElectronAPI } from '@renderer/__test__/helpers/testHarness'
 
 beforeEach(() => { api = setupElectronAPI() })
 afterEach(() => { teardownElectronAPI() })
@@ -644,7 +644,7 @@ vi.mock('../worker/server/services/helpers/makeSel', () => ({ makeSel: vi.fn(() 
 import { setupRenderer } from '../worker/server/services/setupRenderer.service'
 ```
 
-Use this when pinning a cross-layer invariant (e.g. "field X gates whether wrapper Y is touched"). See `__test__/setupRendererService.test.ts` for a four-case example covering true/false toggle, special-value short-circuit, and class-name short-circuit.
+Use this when pinning a cross-layer invariant (e.g. "field X gates whether wrapper Y is touched"). See `worker/server/services/rend/setupRendererService.test.ts` for a four-case example covering true/false toggle, special-value short-circuit, and class-name short-circuit.
 
 ### アプリを自動操作する E2E (Playwright `_electron` 等) の終了処理
 

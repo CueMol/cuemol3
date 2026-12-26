@@ -447,9 +447,9 @@ pRF->registAlias("dsurf2", "dsurface", {{"surfalgor", "distfield"}});
   速度を改善するなら投資先は meshing 側 (MeshMS 本体) である。
 - **distfield の高速化**: Release で測ると既定 detail では distfield が最速だが、
   直列部分が残っている。marching cubes の頂点溶接が `unordered_map` による直列処理
-  (ChimeraX は平面 2 枚分の配列 sweep で hash 無し)、SES の pass 2 が slab ごとに
-  全 probe 球を走査して box 判定している、距離場が Å 座標の double 演算 (ChimeraX は
-  格子 index 座標の float32)。既定を変える必要が無いので優先度は低い。
+  (平面 2 枚分の配列 sweep にすれば hash が要らない)、SES の pass 2 が slab ごとに
+  全 probe 球を走査して box 判定している、距離場が Å 座標の double 演算 (格子 index 座標の
+  float32 にできる)。既定を変える必要が無いので優先度は低い。
 - **`DirectSurfRendererBase` の畳み込み**: concrete クラスが 1 つになったので基底と
   合併できるが、qif / wrapper / プロパティ定義の移動量が大きく機能上の利点が無いため
   見送った。

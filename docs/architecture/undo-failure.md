@@ -9,7 +9,7 @@ undo の 1 step (`UndoManager` の 1 transaction) は、複数の `EditInfo` の
 - tritium: `renderer/worker/server/services/undo/historyStep.ts`、`hooks/useUndoRedoState.ts`、
   console の `runCommand.ts`
 
-テスト: `src/tests/qsys/test_undomanager.cpp`、`renderer/__test__/undoStepHistory.test.ts`。
+テスト: `src/tests/qsys/test_undomanager.cpp`、`renderer/worker/server/services/undo/undoStepHistory.test.ts`。
 
 ## 1. 失敗したら履歴を捨てる
 

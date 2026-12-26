@@ -40,8 +40,8 @@ export default defineConfig({
   },
   test: {
     globals: false,
-    // Tests live next to the module they cover; the renderer suite is still
-    // being migrated out of src/renderer/__test__/.
+    // Tests live next to the module they cover (src/renderer/__test__/ holds
+    // shared helpers and fixtures only).
     projects: [
       {
         extends: true,

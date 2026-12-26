@@ -193,8 +193,8 @@ core 側 (汎用の受け皿として残るもの):
   `multi:true` + trajectory filter で picker を開き `filePaths` を末尾追記、確定 payload、cancel。
 - C++ 下層の block 連結は `test_trajio.cpp` (`MultipleDcdBlocksSpanFrames` 等) が既に担保。
 - core 側の誤報防止 (上記「通常の Open / drag & drop から trajectory file が来たとき」):
-  `__test__/getOpenFiltersService.test.ts` が「既定で除外 / `includeTrajReaders` で復活、
-  qdf* はどちらでも除外」を、`__test__/getCompatibleRendererNamesService.test.ts` が
+  `worker/server/services/file/getOpenFiltersService.test.ts` が「既定で除外 / `includeTrajReaders` で復活、
+  qdf* はどちらでも除外」を、`worker/server/services/file/getCompatibleRendererNamesService.test.ts` が
   「TrajBlock を作る reader では `readerName` 非空・`types: []`・`objType: 'TrajBlock'`」を pin する。
   文面自体はテストしない。
 

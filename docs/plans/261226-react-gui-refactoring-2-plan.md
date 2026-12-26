@@ -202,12 +202,6 @@ renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの
   `features/styles` (11%)、`features/actions` (37%)。これらは目視で確定する種類なので、
   そのままでよいかは T2 で 1 つずつ判断する (割合を上げるためには足さない)。
 
-**置き場と実行環境**:
-
-- `src/renderer/__test__/` は「移行途中の名残」のはずが **351 本 / 66,899 行**残り、9 月以降も
-  57 本が足された。うち 128 本は worker/server のテスト。
-- その 128 本は、`__test__/` にある間は jsdom で走り、「node で動く」の確認にならない。
-
 ### P6. renderer 側の小さな残り
 
 - `hooks/` 直下に 21 本 (規則は「直下への新規追加は禁止」)。18 本は consumer が 1 以下。
@@ -241,14 +235,13 @@ A・B・T の後に採否を決める。実物の engine を通る結合テス�
 | B1 | service の結果を `Result<T>` に統一 (P1) | エラーの文言の質 | 中 | 低 |
 | B2 | plugin の worker 用の入口 `plugin-api` (P3) | Node で動く面の確定 | 中 | 低 |
 | B3 | op の記録 (`recordOp`) と呼び出し (`runOp`) を op catalog の型につなぐ (P2) | qax の再生の信頼性 | 中-大 (最初の試しで見直す) | 低 |
-| T1 | テストの colocate (P5) | worker の全テストが node で走る | 中 | 低 |
 | T2 | 不足を埋める: 実物の engine を通る結合テスト、変更が多くて薄い所 (P5) | A2 の engine を使う | 中 | 低 |
 | T3 | 過剰を畳む (P5) | 無し | 大 | 中 |
 | C1 | dialect の共通部品 (P4) | 無し | 中-大 | 中 |
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: T1 -> A2 -> T2 -> (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
+順序: A2 -> T2 -> (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
 T3 を最後にするのは、B1 と B3 が「失敗の入口の繰り返し」と「op の名前の確認」の一部を
 型で不要にし、T2 が mock のテストの代わりを先に用意するため。
 A2 の直後の T2 に入るのは、実物の engine を通る結合テストだけである。層をまたぐ契約のテストは
@@ -382,15 +375,6 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 - 同じ型マップで、dialect が op を呼ぶ `runOp` (3 つの口、約 200 か所) も `name: K`、
   `args: OpArgsMap[K]` にする。op の名前を変数で組み立てている呼び出しがあれば、そこだけ型なしの口を残す。
 - 完了条件: op の param 名を 1 つわざと変えて、対応する `recordOp` と `runOp` が compile error になること。
-
-### T1: テストの colocate
-
-- **1 PR で行う** (第 1 期の教訓: 2 つの規約が並ぶ期間を作らない)。`__test__/` の 351 本を
-  対象 module の隣へ `git mv` し、`vi.mock` のパスと fixtures / helpers の参照を直す。
-  barrel (`*.service.ts`) を試している体裁のテストは、実際に試している module の隣に置く。
-- 済んだら `__test__/` への新規追加を ESLint か CI で落とす。これで node environment が
-  worker のテスト全部に効く。
-- 中身は変えない (消す・足すは T2 と T3)。開いている feature branch が少ない時点で行う。
 
 ### T2: 不足を埋める
 

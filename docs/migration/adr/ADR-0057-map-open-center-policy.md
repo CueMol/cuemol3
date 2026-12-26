@@ -107,8 +107,8 @@ tritium 移植ではこの deck ごと落ち、判定も class ではなく **re
 - UI: UXP は radiogroup だが、ラベルが長く `RadioField` だと折返しが汚いこと、同じ pane の
   他の選択行 (Renderer type / Map type / Subsample) が全て `SelectField` であることから
   dropdown を採った (ui-style-guide の「`SelectField` = 一覧を畳みたいとき」)
-- テスト: `__test__/emMapDefaults.test.ts` (policy の 3 分岐 + 非 DensityMap の no-op)、
-  `__test__/setupRendererService.test.ts` (volume object を recenter しない)、
-  `__test__/fileOpenOptionDialog.test.tsx` (brix で Selection 非表示 / policy の受け渡し)
+- テスト: `worker/server/services/map/emMapDefaults.test.ts` (policy の 3 分岐 + 非 DensityMap の no-op)、
+  `worker/server/services/rend/setupRendererService.test.ts` (volume object を recenter しない)、
+  `dialogs/fopen-opt-dlgs/fileOpenOptionDialog.test.tsx` (brix で Selection 非表示 / policy の受け渡し)
 - 関連: [architecture/cryo-em-map-mode](../../architecture/cryo-em-map-mode.md)、
   [ADR-0046](ADR-0046-preset-renderer.md) (`RendererOptionsPane` の共有)
