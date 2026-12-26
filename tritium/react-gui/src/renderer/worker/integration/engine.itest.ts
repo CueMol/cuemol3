@@ -8,7 +8,9 @@
  * per contract. Add one for a new kind of path, not for a new value.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { startEngine, TEST_DATA, type Engine, type TestScene } from './startEngine'
 import { okOf } from '@renderer/worker/testing'
@@ -105,12 +107,14 @@ describe('services', () => {
   })
 
   // Two readers claim .cif.gz, so the content decides, and it has to be
-  // read through the decompressor to decide anything.
+  // read through the decompressor to decide anything. Compressed here: the
+  // repository's own .gz sample is in Git LFS, which CI does not fetch.
   it('a gzip-compressed file is opened by the reader its content names', async () => {
     const s = await e.newScene()
-    await e.console('native', s, `load ${join(TEST_DATA, '2ydo_test.cif.gz')}`)
-    // Structure factors, so the map reader and not the coordinate one.
-    expect((await node(s, '2ydo_test.cif')).className).toBe('DensityMap')
+    const gz = join(e.tmp, 'crambin.cif.gz')
+    writeFileSync(gz, gzipSync(readFileSync(join(TEST_DATA, '1crn.cif'))))
+    await e.console('native', s, `load ${gz}`)
+    expect(await atoms(s, 'crambin.cif')).toBe(327)
   })
 
   it('a saved scene reads back with the same nodes and properties', async () => {
