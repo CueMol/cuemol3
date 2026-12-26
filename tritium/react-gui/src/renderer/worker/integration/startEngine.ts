@@ -20,6 +20,10 @@ import { WorkerService } from '@renderer/worker/server/WorkerService'
 import { registerAllServices } from '@renderer/worker/server/services'
 import { SERVICE_MODULES } from '@renderer/worker/server/services/serviceModules'
 import type { ServiceArgs, ServiceKey, ServiceResult } from '@renderer/worker/shared/calls'
+import { findOp, invokeOp, readToolArgs, runExclusive, runInTxn, windowHost } from '@renderer/worker/server/catalog'
+import type { OpContext, OpOutcome } from '@renderer/worker/server/catalog'
+import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { answerWindowRequest } from '@renderer/worker/shared/answerWindowRequest'
 import type { SceneTabs } from '@renderer/worker/shared/sceneTabOps'
 import { WINDOW_REQUEST_CHANNEL, type WindowRequest } from '@renderer/worker/shared/windowTypes'
@@ -41,6 +45,12 @@ export interface Engine {
   /** Submit console text in a dialect; throws with the transcript when a command fails. */
   console(dialect: string, scene: TestScene, text: string): Promise<string>
   /**
+   * Run one op by name with JSON arguments, as a tool call does: the
+   * arguments are read against the op's parameters and it runs in an undo
+   * transaction of its own. Any op, also one no console or tool offers.
+   */
+  op(scene: TestScene, name: string, input: Record<string, unknown>): Promise<OpOutcome>
+  /**
    * Submit console text the way the panel does: against the active scene,
    * following scene commands and scene files. Throws with the transcript
    * when a command fails.
@@ -57,6 +67,35 @@ export interface Engine {
   dispose(): void
 }
 
+interface OpCall extends TestScene {
+  name: string
+  input: Record<string, unknown>
+  callId: string
+}
+
+async function runOpCall(ctx: WorkerContext, call: OpCall): Promise<OpOutcome> {
+  const op = findOp(call.name)
+  if (!op) return { ok: false, error: `no op named ${call.name}` }
+  const args = readToolArgs(op, call.input)
+  if (typeof args === 'string') return { ok: false, error: args }
+  let mutated = false
+  const oc: OpContext = {
+    sceneId: call.sceneId,
+    viewId: call.viewId,
+    callId: call.callId,
+    markMutated: () => { mutated = true },
+    noteStream: () => undefined,
+    streamId: (tag) => `itest:${call.callId}:${tag}`,
+    fileAccess: 'any',
+    openScene: () => undefined,
+    window: windowHost(ctx),
+  }
+  const scene = getSceneOrNull(ctx, call.sceneId)
+  return op.outsideTxn?.(args) || !scene
+    ? runExclusive(() => invokeOp(op, ctx, args, oc))
+    : runInTxn(scene, `itest: ${op.name}`, () => mutated, () => invokeOp(op, ctx, args, oc), 'mcp')
+}
+
 export function startEngine(): Engine {
   let seq = 1
   const waiting = new Map<number, (ok: boolean, result: unknown) => void>()
@@ -68,6 +107,9 @@ export function startEngine(): Engine {
     settle(msg[2], msg[3])
   })
   registerAllServices(svc, SERVICE_MODULES)
+  // The one entry that is here for the tests only: no caller in the app runs
+  // every op (MCP and the agent leave some out, a console others).
+  ;(svc.register as (name: string, fn: (ctx: WorkerContext, args: OpCall) => Promise<OpOutcome>) => void)('itest.op', runOpCall)
   svc.initCueMol()
 
   const invoke = (name: string, args: unknown): Promise<unknown> =>
@@ -141,6 +183,7 @@ export function startEngine(): Engine {
     svc,
     tabs,
     activeScene,
+    op: (scene, name, input) => invoke('itest.op', { ...scene, name, input, callId: `c${seq}` }) as Promise<OpOutcome>,
     async submit(dialect, text) {
       const res = await runSubmission(host, { dialect, text, runId: `s${seq}`, cwd: tmp, stopped: () => false })
       const said = res.entries.map((e) => `${e.kind}: ${e.text}`).join('\n')

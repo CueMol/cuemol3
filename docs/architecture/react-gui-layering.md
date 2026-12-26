@@ -216,6 +216,16 @@ view host の無い `WorkerService` を Node で起動し、native addon の上�
 - 呼び出しは `startEngine()` の `call` (service) と `console` (dialect の文字列) を通す。renderer が送る
   message と同じ入口 (`WorkerService.invoke`) なので、登録名も一緒に確かめられる。
 - 足すのは新しい種類の経路だけにする。値違いや失敗の入口は単体テストに書く。
+- **window の代役**: engine は window に頼むことがある (scene command で submission が分かれる、`load x.qsc` で
+  file を開く、scene タブの op が返事を待つ)。`startEngine.ts` は memory 上の scene の一覧を持ち、
+  `e.submit(dialect, text)` を `runSubmission` 経由にし、`WINDOW_REQUEST_CHANNEL` の要求に
+  `answerWindowRequest` で答える。`e.console(dialect, scene, text)` は scene を指定して worker を 1 回呼ぶ入口。
+- **全 op を 1 回ずつ通す** (`ops.itest.ts` と `opMatrix.ts`): `allOps()` の 150 個のうち 131 個を、行ごとの
+  新しい scene で実行して `ok` を見る。op の引数が service に届き、C++ がそれを受けることだけを確かめる
+  (単体テストは op の `run` をほとんど呼ばない)。**op を足したら `opMatrix.ts` の `ROWS` に 1 行足す。**
+  engine だけでは実行できない op は `NOT_RUN` に理由 (`network` / `gl` / `external` / `fixture`) を書く。
+  どちらにも無い op があるとテストが落ちる。地図はテストの中で最小の CCP4 を合成する
+  (`writeCcp4`。repository の地図は Git LFS にあり、CI は取得しない)。
 - `pool: 'forks'` は必須 (C++ の timer が process の既定の uv loop を使う)。設定にある plugin は、
   生成 wrapper の class 名 `Object` が vite の変換の `Object.defineProperty` を隠すのを避けるためのもの。
 

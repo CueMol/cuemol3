@@ -54,9 +54,11 @@ import 規則とテストの基準は [../architecture/react-gui-layering.md](..
 
 ### op の棚卸し
 
-core の op は `catalog/ops/` の 21 file に **143 個**。これに plugin が登録する op が加わる: `mdtools` の
+core の op は `catalog/ops/` の 21 file に **145 個** (下の表は、1 つの `defineOp` で 3 個を作る
+`remove_color` / `remove_selection` / `remove_style` を 1 個と数えているので計 143)。これに plugin が登録する op が加わる: `mdtools` の
 5 個 (`load_trajectory`・`add_traj_block`・`list_traj_blocks`・`remove_traj_block`・`move_traj_block`)。
-engine が起動した後の `allOps()` は **148 個**で、E1 が数えるのはこちらである。
+engine が起動した後の `allOps()` は **150 個**で、全 op の結合テスト (`worker/integration/ops.itest.ts`) が
+数えるのはこちらである。131 個を実行し、19 個は理由を付けて除外している。
 core の 143 個を `run` の本体の行数で分けると:
 
 | 種類 | 個数 | 中身 |
@@ -80,18 +82,6 @@ core の 143 個を `run` の本体の行数で分けると:
 | `selectionOps.ts` | `list_residues` (19)、`count_selection` (18) |
 | `sceneOps.ts` / `animOps.ts` / `loadFormatOps.ts` | `paste_node` (18)、`set_anim_prop` (17)、`load_mtz` (16)、`load_ccp4` (16) |
 
-そのままでは通せない op:
-
-- network が要る 7 個: `fetch_pdb`、`fetch`、`fetch_url`、`fetch_entry`、`fetch_map`、`fetch_emdb`、`fetch_map_url`。
-- GL か外部 program が要るもの: `capture_view`、`export_image`、`render_image`、`calc_elepot`。
-- window が要るもの: `sceneTabOps.ts` の 4 個と `.qsc` を開く経路。window の代役を足せば通る (E0)。
-- 入力の file が repository に無いもの: `load_ccp4`・`load_mtz`・`load_psf`・`load_amber`・`load_msms`・
-  `load_trajectory`。Git LFS でない `.ccp4` / `.mrc` / `.mtz` / `.psf` / `.prmtop` / `.face` は 1 つも無い
-  (`tests/test_data/` の体積データは `ElePotMap` の `small_tabsep_opendx.dx` だけ)。
-- 特別な object を前提にするもの (15-20 個): `MolSurfObj` (`cut_surface`・`recalc_surface`・
-  `set_elepot_coloring`)、`MorphMol` (`list_morph_frames`・`remove_morph_frame`)、camera、
-  `PaintColoring` / `MultiGradColoring`、`atomintr` など。
-
 ## 2. 見つかった問題
 
 - **Q1. op の本体を単体テストがほとんど呼んでいない。** `ops/*.ts` の関数の 6 割以上が一度も実行
@@ -113,7 +103,7 @@ core の 143 個を `run` の本体の行数で分けると:
 
 ## 3. 進め方 (決定済み)
 
-- **PR は 2 本**。1 本目は worker 側 (E0・E1・E2・G2・G1・F1・F2)、2 本目は目視が要る画面側
+- **PR は 2 本**。1 本目は worker 側 (E2・G2・G1・F1・F2。E0 と E1 は済み)、2 本目は目視が要る画面側
   (F3・H1・H3・H2)。1 本目を merge してから 2 本目を作る (PR を積まない)。
 - 1 本の branch に step ごとの commit を積む。push と PR の作成は指示を受けてから。
 - **E2 で GUI と console の結果が違う op を見つけたら、その場では直さない**。一覧
@@ -139,63 +129,13 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 
 ## 4. PR 1 本目: worker 側
 
-### E0: 結合テストの engine に window の代役を足す
-
-今の `worker/integration/startEngine.ts` の `e.console()` は `plugin.console.runCommand` を直接呼ぶだけで、
-`runSubmission` も `WINDOW_REQUEST_CHANNEL` への応答も通らない。このままでは E1 の scene タブの op、
-G2 の `.qsc` の読み直し、F2 の「scene command で submission が分かれる」が、意図した経路の
-テストにならない (`runCommand` は `{ sceneRequest, rest }` や `{ openScene }` を返して止まるだけで、
-続きを流すのは `SubmissionHost` の側である)。
-
-1. `startEngine.ts` に、memory 上の `SceneTabs` (scene の一覧とアクティブな scene) を 1 つ持たせる。
-2. それを使う `SubmissionHost` を作り、`e.submit(dialect, text)` を `runSubmission` 経由にする
-   (`ensureActiveScene` は `createNewSceneAndView`、`openScene` は `openSceneFile` service、`quit` は記録だけ)。
-   今の `e.console()` は「scene を指定して 1 回呼ぶ」入口として残す。
-3. engine からの push のうち `WINDOW_REQUEST_CHANNEL` を受け、`answerWindowRequest` に同じ `SceneTabs` を
-   渡して返事を送る。
-4. 既存の 13 件がそのまま通ることを確かめる。
-
-- この代役は [headless の計画](261211-headless-cli-plan.md) §3.4 (window の代役の Node 実装) の
-  下書きになる。production の code には置かない (`worker/integration/` の中だけ)。
-
-### E1: 全 op を実物の engine で 1 回ずつ通す
-
-1. `worker/integration/opMatrix.ts` に表を作る。1 行 = op の名前、前提、最小の引数。引数の uid は
-   前提を作った後に名前から引く。
-2. **前提は共有の scene と、行ごとの setup の 2 通り**にする。
-   - 共有の scene (空 / 分子 1 つ / 地図 1 つ / アニメーション要素 1 つ) は、読むだけの op と、
-     足すだけの op に使う。
-   - scene を壊す op (`delete_node`・`delete_atoms`) と、対象の uid を置き換える op
-     (`convert_to_morph`・`set_renderer_type`) は、**その行だけの新しい scene** で流す。
-   - 特別な object が要る op は、行に `setup` (その object を作る op の列) を書く。作る op 自身も
-     表の行なので、「作る -> 使う -> 消す」が 1 つの scene で通る。
-3. **地図の前提は、テストの中で最小の CCP4 を合成して `e.tmp` に書く** (header 1024 byte と小さい
-   grid。`.cif.gz` をテスト内で作ったのと同じやり方)。これで `load_ccp4` と地図を前提にする op が通る。
-4. `load_mtz`・`load_psf`・`load_amber`・`load_msms`・`load_trajectory` は合成しない。除外の理由
-   `fixture` (入力の file が repository に無い) を付ける。小さい実 file を repository に足す話は
-   このリファクタリングの外に置く。`load_trajectory` が通らないので、`mdtools` の残り 4 個も
-   `fixture` になる見込み (分子だけで通るものがあれば表に入れる)。
-5. `worker/integration/ops.itest.ts` に **テストを 1 件**書く: 表の各行を `invokeOp` で流し、`ok` を
-   見る。失敗は op の名前と `error` をまとめて出す (最初の 1 つで止めない)。
-6. 同じ file にもう 1 件: `allOps()` にあって表にも除外の一覧にも無い op があれば落とす。
-7. 通せない op は、理由 (`network` / `gl` / `external` / `fixture`) を付けて除外の一覧に書く。
-   scene タブの 4 個は E0 の代役で表に入れる。
-8. 表を埋める途中で失敗する op は、原因を「表の引数の誤り」「op の不具合」「前提の不足」に分ける。
-   op の不具合は直さずに一覧にし、報告する。
-
-- pin するもの: op の名前と引数が service に届き、実物の C++ がそれを受けること。
-  値の正しさは見ない。
-- 完了の条件: `allOps()` の **148 個**が全部、表か除外の一覧にある。`gl` の一覧を
-  [headless の計画](261211-headless-cli-plan.md) の §3.5 (GL に依存する機能) に写す。
-- Git LFS の file を前提に使わない (CI は LFS を取得しない)。
-
 ### E2: op の `run` を「検査して service を呼ぶ」に揃える
 
 1. **30 個を 1 つずつ読み、3 つに分ける**: (a) op 固有の整形で service に置く理由が無い
    (console に出す表の整形など)、(b) GUI の service に同じ判断があり重複している、
    (c) GUI と結果が違う。結果を `docs/reviews/` に一覧で出す。
 2. (b) は service 側の関数を呼ぶ形に直し、結果の変換は `normalizeServiceResult(res)` に畳む。
-   先に E1 の表にその op の行があることを確かめる。
+   先に `worker/integration/opMatrix.ts` にその op の行があることを確かめる。
 3. (c) は直さずに一覧を提示し、確認を待つ。確認が取れたものだけ、op ごとに commit を分けて直す。
 4. `editOps.ts` (op 22 個、655 行) を group ごとの file に分ける。`CORE_OPS` の並び (op の公開順) は
    変えない。
@@ -211,7 +151,7 @@ G2 の `.qsc` の読み直し、F2 の「scene command で submission が分か�
 ### G2: dialect の file 系 command を結合テストで通す
 
 1. PyMOL と ChimeraX で 1 件ずつ: `load` (PDB と、テスト内で作った `.cif.gz`)、`save` (座標と scene)、
-   読み直して原子数が合うこと。scene (`.qsc`) の読み直しは E0 の `e.submit()` で流す
+   読み直して原子数が合うこと。scene (`.qsc`) の読み直しは `startEngine.ts` の `e.submit()` で流す
    (dialect の `load x.qsc` / `open x.qsc` は `{ openScene }` を返すだけで、開くのは host)。
 2. network が要る `fetch` は対象外。URL の組み立ては既存の単体テストが見る。
 
@@ -239,7 +179,7 @@ G2 の `.qsc` の読み直し、F2 の「scene command で submission が分か�
 
 ### F2: `runCommand.ts` を経路ごとに分ける
 
-1. 先に結合テストで pin する (無ければ 1 件ずつ。scene command を含むものは E0 の `e.submit()` で流す):
+1. 先に結合テストで pin する (無ければ 1 件ずつ。scene command を含むものは `e.submit()` で流す。「scene command で分かれる」は pin 済み):
    「1 submission は 1 つの undo txn になる」
    「scene command で submission が分かれ、残りは新しい scene に入る」「script file の中の失敗で
    止まり、それまでの変更は 1 回の undo で戻る」。
@@ -321,7 +261,7 @@ G2 の `.qsc` の読み直し、F2 の「scene command で submission が分か�
    `tritium/core/src/wrappers/*.ts` の `extends` と一致することを、**テスト 1 件**で pin する
    (wrapper の source を文字列として読んで比べる)。
 4. 表に合わないときは、今と同じ値を返して `console.warn` する **観測の段階**を先に入れる。
-5. 観測の段階で E1 の結合テストと実アプリの操作 (3 dialect、GUI の主な pane) を流し、warn を集める。
+5. 観測の段階で全 op の結合テストと実アプリの操作 (3 dialect、GUI の主な pane) を流し、warn を集める。
 6. warn が 0 の class から、throw する版に切り替える。1 class = 1 commit。
 7. warn が出た class は切り替えず、誤った cast の場所を一覧にして報告する。既に 1 つ分かっている:
    `services/sceneTree/sceneOps.ts` は `fitView` を持つ object を `asMolCoord()` で読むが、
