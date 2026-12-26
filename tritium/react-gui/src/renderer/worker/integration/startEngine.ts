@@ -28,7 +28,7 @@ import { answerWindowRequest } from '@renderer/worker/shared/answerWindowRequest
 import type { SceneTabs } from '@renderer/worker/shared/sceneTabOps'
 import { WINDOW_REQUEST_CHANNEL, type WindowRequest } from '@renderer/worker/shared/windowTypes'
 import { runSubmission, type SubmissionHost } from '@plugins/console/shared/runSubmission'
-import type { RunCommandArgs, RunCommandResult } from '@plugins/console/shared/consoleTypes'
+import type { CompleteOutcome, CompleteResult, RunCommandArgs, RunCommandResult } from '@plugins/console/shared/consoleTypes'
 
 /** The repository's sample structures. */
 export const TEST_DATA = resolve(__dirname, '../../../../../../tests/test_data')
@@ -44,6 +44,8 @@ export interface Engine {
   call<K extends ServiceKey>(name: K, args: ServiceArgs<K>): Promise<ServiceResult<K>>
   /** Submit console text in a dialect; throws with the transcript when a command fails. */
   console(dialect: string, scene: TestScene, text: string): Promise<string>
+  /** What Tab does with `line` typed at the console (the caret at its end). */
+  complete(dialect: string, scene: TestScene, line: string): Promise<CompleteOutcome>
   /**
    * Run one op by name with JSON arguments, as a tool call does: the
    * arguments are read against the op's parameters and it runs in an undo
@@ -183,6 +185,11 @@ export function startEngine(): Engine {
     svc,
     tabs,
     activeScene,
+    async complete(dialect, scene, line) {
+      const res = (await invoke('plugin.console.complete', { dialect, ...scene, line, cwd: tmp })) as CompleteResult
+      if (!res.ok) throw new Error(res.error)
+      return res
+    },
     op: (scene, name, input) => invoke('itest.op', { ...scene, name, input, callId: `c${seq}` }) as Promise<OpOutcome>,
     async submit(dialect, text) {
       const res = await runSubmission(host, { dialect, text, runId: `s${seq}`, cwd: tmp, stopped: () => false })

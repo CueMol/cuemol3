@@ -199,6 +199,43 @@ describe('the window around the engine', () => {
   })
 })
 
+describe('completion', () => {
+  /** What Tab offers (or completes the line to) after `line`, in the native dialect. */
+  async function tab(s: TestScene, line: string): Promise<string[]> {
+    const res = await e.complete('native', s, line)
+    return res.candidates?.map((c) => c.label) ?? (res.replacement === null ? [] : [res.replacement])
+  }
+
+  // The candidates are read from the scene on every Tab: names of what is
+  // in it, colours it defines, and the levels of a property path.
+  it('offers the names in the scene, by the kind the argument takes', async () => {
+    const s = await crambin()
+    await e.console('native', s, `load ${CRAMBIN}, name=second\ndefine_color mycolour, #ff0000`)
+    expect(await tab(s, 'delete_atoms ')).toEqual(expect.arrayContaining(['1CRN', 'second']))
+    expect(await tab(s, 'set_default_color 1CRN/lines, myc')).toEqual(['set_default_color 1CRN/lines, mycolour'])
+    expect(await tab(s, 'set_prop 1CRN/lines.')).toContain('1CRN/lines.width')
+  })
+})
+
+describe('a console submission', () => {
+  // Everything a submission does is one undo step, also when it runs a
+  // script file; a command that fails stops it, and what ran stays.
+  it('is one undo step, script file included, and stops at the first failure', async () => {
+    const s = await crambin()
+    const script = join(e.tmp, 'edits.cue')
+    writeFileSync(script, 'delete_atoms 1CRN, resi 1:5\ndelete_atoms 1CRN, resi 6:10\n')
+    await e.console('native', s, `rename_chain 1CRN, resi 40:46, B\nrun ${script}`)
+    expect(await atoms(s, '1CRN', 'resi 1:10')).toBe(0)
+    await e.call('undo', { sceneId: s.sceneId })
+    expect(await atoms(s, '1CRN', 'resi 1:10')).toBeGreaterThan(0)
+    expect(await atoms(s, '1CRN', 'chain B')).toBe(0)
+
+    await expect(e.console('native', s, 'delete_atoms 1CRN, resi 1:5\nno_such_command\ndelete_atoms 1CRN, resi 6:10')).rejects.toThrow(/no_such_command/)
+    expect(await atoms(s, '1CRN', 'resi 1:5')).toBe(0)
+    expect(await atoms(s, '1CRN', 'resi 6:10')).toBeGreaterThan(0)
+  })
+})
+
 describe('files through a dialect', () => {
   // Each dialect reads and writes files with its own command, and a scene
   // file is opened by the window, not the worker. One path per dialect:
