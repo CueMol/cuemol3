@@ -249,7 +249,7 @@ lone `undo` / `redo` と `outsideTxn` のコマンドは txn の外、script は
 ダウンロードも中断。`outsideTxn` のコマンドは他と同じ行・script に置けない (`Error: this <name> must be the
 only command on the line; run it on its own after the script`) が、op が `deferAtEnd` を持つもの
 (`save_scene` だけ) は投入の**末尾**に置ける: runtime はそれを txn の commit 後まで持ち越して順に実行する
-(`runCommand.ts` の `runDeferred`)。図を作って保存するまでを 1 本の script にするため。
+(`runtime/standalone.ts` の `runDeferred`)。図を作って保存するまでを 1 本の script にするため。
 - 持ち越した後に通常のコマンドが来たら `must come at the end of the script` で止める。判定は
   「持ち越しが空でない状態で通常のコマンドが来た」なので、入れ子の script でも投入全体の末尾かで決まる
 - txn が失敗・中断したら持ち越しは実行しない (保存しない)

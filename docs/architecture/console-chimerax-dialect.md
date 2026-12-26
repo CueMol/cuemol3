@@ -26,7 +26,7 @@ dialect の一覧、`DialectSyntax`、runtime (1 submit = 1 txn、Stop、script�
   1 か所でそれ以降が止まると見た目の再現がそこで途切れるため。
   - 想定内の未対応 (断るキーワード・値・コマンド、ChX の atom spec で断る書き方、ChimeraX にあって ChX に無い
     コマンド) は、結果に `unsupported` の印を付けて返す (`commands/warn.ts` の `unsupported()`、spec は
-    `SpecError` / `ArgError` の `unsupported`)。console 共通の実行部 (`runtime/runCommand.ts` の `runLines`) が
+    `SpecError` / `ArgError` の `unsupported`)。console 共通の実行部 (`runtime/runLines.ts` の `runLines`) が
     `Warning: <理由>; skipped` と出して次のコマンドへ進む。
   - ChimeraX にあって ChX に無いコマンドは、ChimeraX 1.12 のソースの bundle の metadata から生成した名前の一覧
     (`chimeraxCommands.ts`。先頭の語 203 と、複数語の名前 233) で判定する (dialect の `unsupportedCommand`)。完全一致か、

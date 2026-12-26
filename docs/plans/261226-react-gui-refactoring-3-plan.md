@@ -84,24 +84,16 @@ core の 143 個を `run` の本体の行数で分けると:
 
 ## 2. 見つかった問題
 
-- **Q1. op の本体を単体テストがほとんど呼んでいない。** `ops/*.ts` の関数の 6 割以上が一度も実行
-  されない。結合テストは 13 件で、op を直接通すのは数個。dialect の command は op を 234 か所で
-  呼ぶので、op と service の引数の対応がずれても、気付くのは実際に使ったときになる。
-- **Q3. console の runtime が 1 file に集まっている。** `runCommand.ts` (761 行) は作業 directory、
-  script file、`.qax` の再生、undo の txn の区切り、scene 無しでの実行、遅延実行を持つ。
-  `native/index.ts` (463 行) は help と補完の候補を持ち、補完の側がテストされていない。
 - **Q4. console の renderer 側の経路がテストされていない。** `useConsoleEndpoint` と
   `useConsoleRunner` は文の 1 割。`ConsolePanel.tsx` (620 行) は補完・履歴検索・キー操作の
   callback が互いを参照し、表示部品として切り出せる所が無い。
-- **Q5. dialect の「何でも置き場」。** `pymol-console/.../helpers.ts` (633 行) と
-  `chimerax-console/worker/display.ts` (497 行) は、どの command の変更でも触ることになる。
-  dialect 間の重複は第 2 期に調べて視点の回転だけだった (共通化済み)。**統合はしない。**
 - **Q6. 画面側の残り。** `AnimationPanel.tsx` (671 行) の drag、型だけの wrapper の型変換、
   `lint:style` の 13 件。
 
 ## 3. 進め方 (決定済み)
 
-- **PR は 2 本**。1 本目は worker 側 (F1・F2 と、E2 の確認待ちの 4 件。E0・E1・G2・G1 と E2 の分類は済み)、2 本目は目視が要る画面側
+- **PR は 2 本**。1 本目は worker 側で、残りは E2 の確認待ちの 4 件だけ (ほかは済み。記録は
+  `../architecture/react-gui-refactoring.md` の「第 3 期」)、2 本目は目視が要る画面側
   (F3・H1・H3・H2)。1 本目を merge してから 2 本目を作る (PR を積まない)。
 - 1 本の branch に step ごとの commit を積む。push と PR の作成は指示を受けてから。
 - **E2 で GUI と console の結果が違う op を見つけたら、その場では直さない**。一覧
@@ -136,38 +128,6 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 2. `set_frame` の範囲外の frame: そのままにする案。
 3. `reset_prop <node>.*` で変更済みが `name` / `sel` だけのとき: 何もせず成功にする。
 4. `set_coloring_prop` の存在しない property 名: service が理由つきの失敗を返すようにする。
-
-### F1: `native/index.ts` を help と補完に分ける
-
-1. 補完の候補 (`candidates`・`expand`・`refKindOf` と、その下の `sceneNames`・`colorNames`・
-   `propEntries`・`writableProps`・`propPathCandidates`) を `native/sources.ts` に移す
-   (PyMOL dialect の `sources.ts` と同じ名前)。
-2. `worker/testing` の fake の scene で、候補の種類ごとに 1 件 (object 名、色、property の path)。
-   今は文の 40% しか通っていない所を、3 件で通す。
-
-### F2: `runCommand.ts` を経路ごとに分ける
-
-1. 先に結合テストで pin する (無ければ 1 件ずつ。scene command を含むものは `e.submit()` で流す。「scene command で分かれる」は pin 済み):
-   「1 submission は 1 つの undo txn になる」
-   「scene command で submission が分かれ、残りは新しい scene に入る」「script file の中の失敗で
-   止まり、それまでの変更は 1 回の undo で戻る」。
-2. 分ける: `workDir.ts` (作業 directory)、`scriptFile.ts` (`runScriptFile`・`runScriptPath`・
-   `scriptRefusal`・`scriptDialectId`)、`qaxRun.ts` (`qaxRunner`・`runQaxInline`・`runQaxStandalone`)、
-   `txnRun.ts` (`runLines`・`runOutsideTxn`・`runDeferred`・`runStandalone`)、入口は `runCommand.ts`
-   に残す。
-3. 互いを呼び合う関数 (`runLines` と script の再帰) は、循環 import にならないよう、
-   `Submission` に関数を持たせる今の形を保つ。
-
-- 実アプリの確認: 3 dialect で、複数行の入力、`@script`、`.qax` の再生、`create_scene; load ...`、
-  途中で失敗する script、Stop。
-
-### PR 1 本目の終わり
-
-- カバレッジを前後で記録する (`catalog/` の関数 37% がどうなったか。結合テストは単体のカバレッジに
-  入らないので、結合テストだけのカバレッジも 1 回測る)。
-- 済んだ項目を `docs/architecture/` に書き起こす: `op-catalog.md` に「op の `run` の規則」と
-  「全 op の結合テストと、表への行の足し方」、`react-gui-refactoring.md` に第 3 期の表。
-- この plan から済んだ項目を消す。
 
 ## 5. PR 2 本目: 画面側
 

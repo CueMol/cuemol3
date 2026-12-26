@@ -370,3 +370,35 @@ IPC 数も、アニメーションを持つ scene を headless で用意する�
 
 単体テストの行数は 90,118 から 85,472 になった。全体のカバレッジは行 75.4% / 分岐 78.1% / 関数 67.9% で、
 着手時 (75.3% / 77.2% / 67.9%) から下がっていない。
+
+## 第 3 期 (2026-12、worker 側)
+
+第 2 期で host から切り離した engine の中で、変更がいちばん多い層 (op catalog、console の runtime、
+dialect) を対象にした。画面側 (`ConsolePanel`、`AnimationPanel` ほか) は
+[計画](../plans/261226-react-gui-refactoring-3-plan.md) に残っている。
+
+| 項目 | 結果 |
+|---|---|
+| 結合テストの engine | window の代役 (memory 上の scene タブ) を持ち、scene command・scene file・scene タブの op が app と同じ経路で通る |
+| 全 op の結合テスト | 150 個のうち 131 個を実物の engine で 1 回ずつ実行する。19 個は理由つきで除外。op を足すと行が要る |
+| op の `run` | 16 行以上の 30 個を読んだ。service の仕事を自前で持つものは無く、移したものは無い。`editOps.ts` は 4 file に分けた |
+| dialect の file 系 | PyMOL と ChimeraX で、読み込み (gzip を含む)・部分の保存・scene の保存と読み直しを 1 経路ずつ |
+| dialect の補助 | PyMOL の `helpers.ts` (633 行) を 5 file に、ChimeraX の `display.ts` (497 行) を 5 file に。循環 import は無い |
+| native の補完 | `native/index.ts` (463 行) を、dialect の定義 / command と help / 補完の候補 に分けた |
+| console の runtime | `runCommand.ts` (761 行) を 5 file に: 作業 directory / submission の共有部品 / 行の実行 (script を含む再帰) / txn の外の実行 / 入口 |
+
+結合テストは 13 件から 20 件になった (うち 2 件が全 op の表)。単体テストは 4,006 件のまま。
+
+### 分かったこと
+
+- **op の `run` を単体テストがほとんど呼んでいなかった** (`ops/*.ts` の関数の 6 割以上が未実行)。op ごとに
+  単体テストを書く代わりに、表を回す結合テスト 1 件で全部を通した。150 個で約 1 秒。
+- **「`run` に service の処理が混ざっている」という見立ては外れた。** 行数の多い `run` は、引数の検査と
+  失敗の説明と結果の整形で長いだけだった。読む前に移す計画を立てなくてよかった。
+- **op の側が service の失敗の理由を捨てている所が 27 か所あった。** 第 2 期で service に理由を付けたが、
+  console と MCP にはまだ届いていない ([一覧](../reviews/261226-op-run-classification.md))。
+- **file の分割で循環 import を避けるには、互いを呼ぶ関数を先に見つけて同じ file に残す。** `runOp` と色の定義、
+  `help` と command の一覧、`runLines` と script の実行は、どれも相互に呼び合っていた。宣言ごとの
+  依存を出してから file を決めた。
+- **mock も一緒に動かす。** `vi.mock('./helpers', ...)` が上書きする名前が別の file に移ると、mock は
+  黙って効かなくなる。移した名前ごとに mock を分けた。

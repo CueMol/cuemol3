@@ -23,7 +23,7 @@ op catalog は core の op (`catalog/ops/*.ts`) に加えて、plugin が登録�
   `consoleCommandOps()`。登録は全 module が読まれた後に行われるので、console や agent のモジュールは
   登録より先に評価される。一覧を module の評価時に固定すると、後から登録した op が入らない。
   - catalog は登録のたびに一覧を作り直し、次の登録まで同じ配列を返す。native dialect のコマンド表
-    (`dialects/native/index.ts` の `nativeTables`) と agent の tool 表 (`plugins/agent/worker/tools/index.ts` の
+    (`dialects/native/commands.ts` の `nativeTables`) と agent の tool 表 (`plugins/agent/worker/tools/index.ts` の
     `toolTables`) は、catalog の配列が変わったときだけ作り直す。
   - 登録は worker の起動時に済むので、agent の tool 一覧 (cache される prompt の一部) が turn の間に
     変わることはない。
