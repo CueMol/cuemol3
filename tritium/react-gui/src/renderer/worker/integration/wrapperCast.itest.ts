@@ -36,8 +36,11 @@ describe('wrapperCast', () => {
       }
       return false
     }
+    // The table may hold more: a build without GLSL has no wrapper for the
+    // GLSL renderers.
     const generated = Object.fromEntries([...parentOf].filter(([name]) => below(name)).sort())
-    expect(Object.fromEntries(Object.entries(WRAPPER_PARENT).sort())).toEqual(generated)
+    expect(Object.keys(generated).length).toBeGreaterThan(25)
+    expect(WRAPPER_PARENT).toMatchObject(generated)
     // A molecular renderer is a renderer; a map's is not a molecular one.
     expect(derivesFrom('TubeRenderer', 'Renderer')).toBe(true)
     expect(derivesFrom('MapMeshRenderer', 'MolRenderer')).toBe(false)

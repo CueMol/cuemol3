@@ -413,7 +413,7 @@ dialect) と、画面側に残っていた大きな component を対象にした
   renderer (`MolSurfRenderer` など) も持っていて、それだけを読む呼び出しは誤りではないため。
   警告は観測のどの段階でも 0 件だったが、GUI の全経路を通したわけではないので止めていない。
 - 継承表を生成 wrapper から読まないのは、wrapper を値として import すると native addon が付いてくるため。
-  表が生成 wrapper の `extends` と一致することは結合テスト (`integration/wrapperCast.itest.ts`) が見る
+  生成 wrapper の class がすべて表にあり、親が `extends` と合うことは結合テスト (`integration/wrapperCast.itest.ts`) が見る
   (wrapper は build が生成するので、単体テストには置けない)。同じテストが、library の作れる全 renderer type を
   分子と map に作って警告が出ないことも見る。全 op の結合テストも警告が出たら失敗する。
 - 先に警告だけの段階を入れて、単体テスト・結合テスト・実アプリ (3 dialect の command と GUI の操作) を流した。
