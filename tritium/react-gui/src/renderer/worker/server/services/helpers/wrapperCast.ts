@@ -13,8 +13,9 @@
  * derives from. A value that reports no class -- null, or a test's plain
  * object -- is passed through unchecked.
  *
- * A mismatch is reported through `console.warn` and the value is returned as
- * before: a wrong expectation still surfaces where the missing member is used
+ * A mismatch throws for a class in `STRICT`. For the others it is reported
+ * through `console.warn` and the value is returned as it is: a wrong
+ * expectation there still surfaces where the missing member is used
  * ("Method not found").
  */
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
@@ -70,6 +71,9 @@ export const WRAPPER_PARENT: Readonly<Record<string, string>> = {
   NARenderer: 'TubeRenderer',
 };
 
+/** The classes a mismatch throws for; the others only warn. */
+const STRICT: ReadonlySet<CastRoot> = new Set<CastRoot>(['MolCoord']);
+
 /** The C++ class a wrapper reports, or undefined for a value that reports none. */
 function classOf(v: unknown): string | undefined {
   if (v === null || typeof v !== 'object') return undefined;
@@ -91,11 +95,13 @@ export function derivesFrom(name: string, root: CastRoot): boolean {
   return false;
 }
 
-/** Read `v` as a `root`, reporting a wrapper that is not one. */
+/** Read `v` as a `root`, refusing or reporting a wrapper that is not one. */
 function cast<T>(v: unknown, root: CastRoot): T {
   const name = classOf(v);
   if (name !== undefined && !derivesFrom(name, root)) {
-    console.warn(`wrapperCast: a ${name} was read as a ${root}`);
+    const what = `wrapperCast: a ${name} was read as a ${root}`;
+    if (STRICT.has(root)) throw new Error(what);
+    console.warn(what);
   }
   return v as T;
 }
