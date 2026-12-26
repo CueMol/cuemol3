@@ -200,7 +200,7 @@ key `historyKey`・script ファイル `scripts: { ext, submit }[]`・`tritium_c
   **有効な** plugin の meta を並べ、panel (切り替え・prompt・履歴)・`/console/info` の `dialects`・endpoint での
   dialect の検証がそれを読む。plugin をオフにすると、その dialect は panel と `tritium_cli` から消え、endpoint が断る。
   保存された pref が今は無い dialect を指していれば、既定 (native) に落とす。
-- worker: dialect の plugin の `worker/dialect.service.ts` が起動時に `registerDialect` (`dialect-api.ts`) で実装を登録する
+- worker: dialect の plugin の `worker/dialect.service.ts` の `register` が起動時に `registerDialect` (`dialect-api.ts`) で実装を登録する
   (`dialects/registry.ts`)。worker は plugin のオン / オフを知らず、登録された dialect を全部持つ。undo label・action source・
   script の持ち主 (`scriptOwner`) は登録された dialect の meta から引く。
 - 制約: オフの dialect の script (`.pml`) を native で走らせると、「その dialect に切り替えて」と言う

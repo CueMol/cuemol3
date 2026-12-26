@@ -59,14 +59,6 @@ headless が使うのは、まさにこの churn の高い層 (catalog、console
 
 grep と読んだ範囲での確認で、動かして確かめたものではない。
 
-### H2. service の登録が bundler に固定されている
-
-`services/index.ts` は `import.meta.glob` (vite 専用) で core と plugin の service を集める。
-CLI の bundle は esbuild (`cli/scripts/build.mjs`) なので、headless の計画 §3.3 が書くとおり
-そのままでは載らない。dialect の登録 (`plugins/*/worker/dialect.service.ts` の `registerDialect`) と
-plugin の op の登録 (`plugins/mdtools/worker/mdtools.service.ts` の `registerPluginOps`) は、
-glob が `*.service.ts` を評価したときの副作用として行われていて、同じ経路に乗っている。
-
 ### H3. submission の経路が renderer の中にある
 
 console の 1 回の submit を実行する `plugins/console/renderer/runSubmission.ts` (124 行) と
@@ -205,7 +197,6 @@ A・B・T の後に採否を決める。
 
 | Phase | 内容 | headless との関係 | 規模 | 危険 |
 |---|---|---|---|---|
-| A3 | service と dialect の登録を bundler から切り離す (H2) | 前提 | 小 | 低 |
 | A4 | submission と window への応答を host に依らない場所へ (H3) | 前提 | 中 | 低 |
 | A5 | CLI の送り先を interface にまとめる (H4) | 前提 (`tritium/cli`) | 小-中 | 低 |
 | B1 | service の結果を `Result<T>` に統一 (P1) | エラーの文言の質 | 中 | 低 |
@@ -216,25 +207,13 @@ A・B・T の後に採否を決める。
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
+順序: (A4・A5・B1・B2・B3 は互いに独立) -> T3。
 T3 を最後にするのは、B1 と B3 が「失敗の入口の繰り返し」と「op の名前の確認」の一部を
 型で不要にするため。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
 PR で書く (型で守れるものには書かない)。
 
-headless の計画の spike (§4 の 1) は、このリファクタリングの外で行う。行うなら **A3 の前**が
-よい。spike の結果は A3・A4 で切る線を確定させる (§6 の判断 1)。
-
-### A3: 登録を bundler から切り離す
-
-- `import.meta.glob` を呼ぶ場所を 1 つの module (`services/serviceModules.ts` のような、
-  vite の entry だけが import するもの) に閉じ込め、`registerAllServices(svc, modules)` が
-  表を引数で受け取る形にする。Web Worker の entry は今の glob の結果を渡す。
-- Node 用の表をどう作るか (vite の Node 向け build で同じ glob を使う / 一覧を生成する) は
-  headless の計画 §3.3 の決定で、ここでは決めない。どちらでも engine 側の変更が要らない形にする。
-- plugin の worker の登録も同じ表に載せる。dialect (`dialect.service.ts` の `registerDialect`) と
-  plugin の op (`mdtools.service.ts` の `registerPluginOps`) は、いま module の評価の副作用で
-  登録しているので、表から呼ばれる明示の `register(...)` に直す。
-- pin するもの: 既存の `calls/index.test.ts` (`ServiceMap` と登録の 1 対 1) がそのまま通ること。
+headless の計画の spike (§4 の 1) は、このリファクタリングの外で行う。行うなら **A4 の前**が
+よい。spike の結果は A4 で切る線を確定させる (§6 の判断 1)。
 
 ### A4: submission と window への応答を host に依らない場所へ
 
@@ -380,16 +359,16 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 | GUI も op を通す (`invokeService` 293 か所を `invokeOp` にして `recordOp` を無くす) | GUI の service は dialog の初期値や drag の途中の値など op にならないものを多く持つ。型でつなぐ (B3) だけで「変えたら気付く」は得られる |
 | service の DTO と op の params を 1 つの定義から生成する | `op-catalog.md` が共通化しないと決めている。名前を揃えるだけでも wire の変更になる |
 | dialect 2 つを 1 つの plugin にまとめる | 「外せる plugin」の単位が崩れる |
-| `dialogs/` を feature へ分配する、Provider を glob で自動登録する | Provider は 34 本で計 800 行、追加の手間は 1 行。しかも glob は H2 と逆向き |
+| `dialogs/` を feature へ分配する、Provider を glob で自動登録する | Provider は 34 本で計 800 行、追加の手間は 1 行。しかも glob は bundler に依らない登録 (`serviceModules.ts`) と逆向き |
 | テストの件数やカバレッジの目標値を置く、CI でカバレッジの閾値を強制する | 「消しやすいものを消す」「数字を埋めるテストを足す」方向に働く。基準は検知力 |
 | fake (`worker/testing/fakes.ts`) を実物に置き換えて全テストを実 engine で走らせる | 遅くなり、失敗の原因が遠くなる。実物を通すのは少数の結合テストに限り、単体は fake のままにする |
 
 ## 6. 残っている判断
 
 1. **headless の spike を先に挟むか**。headless 化はこのリファクタリングではやらないので、
-   既定は「spike を待たずに A3・A4 へ進む」。engine の切り出しは GUI にも結合テストにも
+   既定は「spike を待たずに A4 へ進む」。engine の切り出しは GUI にも結合テストにも
    益がある。ただし spike をしていないので、host に求める interface の形は headless の実装時に
-   直す可能性がある。それを避けたければ、A3 の前に spike だけ先に行う。
+   直す可能性がある。それを避けたければ、A4 の前に spike だけ先に行う。
 2. **A5 を今回に含めるか**。`tritium/cli` は react-gui の外だが、headless の前提で挙動不変なので
    含める案にした。headless の実装の PR に回してもよい。
 3. **B3 で見つかる記録のずれの扱い**。推奨は、型付けの PR ではずれを明示的な cast で残し、

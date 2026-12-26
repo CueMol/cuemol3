@@ -25,6 +25,7 @@ vi.mock('@renderer/worker/server/WorkerService', () => ({
   })),
 }))
 
+vi.mock('@renderer/worker/server/services/serviceModules', () => ({ SERVICE_MODULES: {} }));
 vi.mock('@renderer/worker/server/services', () => ({
   registerAllServices: vi.fn(),
 }))

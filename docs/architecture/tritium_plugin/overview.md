@@ -69,8 +69,8 @@ PluginProvider  ... 有効判定 (manifest 既定 + ユーザの選択)
         |                  -> menu 部分だけ IPC で main に push -> native menu 再構築
         |
         v
-worker 側は独立: worker/server/services/index.ts が
-src/plugins/*/worker/*.service.ts を起動時に glob して登録する
+worker 側は独立: worker/server/services/serviceModules.ts が
+src/plugins/*/worker/*.service.ts を glob し、起動時に登録する
 ```
 
 renderer 側 (`BUILTIN_PLUGINS`) と worker 側 (glob) は**別経路**で、互いを知らない。

@@ -390,7 +390,8 @@ extensions?: Readonly<Record<string, readonly unknown[]>>
   `PluginContributions.extensions`)。plugin をオフにすると、その寄与も消える。
 - 読む側は `usePluginExtensions(point)` ([api.md](api.md)) で読む。plugin の id で特別扱いしない。
 - worker 側には plugin の有効 / 無効の状態が無い。worker でも実装を渡す必要があるときは、寄与する
-  plugin の `worker/*.service.ts` (起動時に全部読まれる) が、読む側の plugin が公開した登録口を呼ぶ。
+  plugin の `worker/*.service.ts` が `register` を export し、その中で読む側の plugin が公開した登録口を
+  呼ぶ (`register` は service の登録時に engine ごとに 1 回呼ばれる)。module の評価の副作用では登録しない。
   使ってよいかは renderer 側 (上の `extensions`) で決める。
 - 読む側に依存関係の宣言 (requires) は無い。読む側の plugin がオフなら、寄与はどこにも届かないだけ。
 
@@ -425,11 +426,12 @@ provider は core と同じ `createDialogHook` で作ります ([api.md](api.md)
 
 ```
 src/plugins/<id>/worker/<何か>.service.ts   -> export const services = { ... }
+                                               (service 以外を足すなら export function register())
 src/plugins/<id>/calls.ts                   -> 呼び出し契約と typed client
 ```
 
-`worker/server/services/index.ts` が `src/plugins/*/worker/*.service.ts` を glob して
-**`plugin.<id>.<name>` に自動で名前空間化**して登録します。`services` に書く名前は
+`worker/server/services/serviceModules.ts` が `src/plugins/*/worker/*.service.ts` を glob し、
+`registerAllServices` が **`plugin.<id>.<name>` に自動で名前空間化**して登録します。`services` に書く名前は
 素のままでよく、prefix を自分で付けてはいけません。
 
 呼び出し側は `calls.ts` の client を使います:

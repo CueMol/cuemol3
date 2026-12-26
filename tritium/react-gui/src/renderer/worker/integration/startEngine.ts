@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { WorkerService } from '@renderer/worker/server/WorkerService'
 import { registerAllServices } from '@renderer/worker/server/services'
+import { SERVICE_MODULES } from '@renderer/worker/server/services/serviceModules'
 import type { ServiceArgs, ServiceKey, ServiceResult } from '@renderer/worker/shared/calls'
 
 /** The repository's sample structures. */
@@ -42,7 +43,7 @@ export function startEngine(): Engine {
     waiting.delete(msg[1])
     settle(msg[2], msg[3])
   })
-  registerAllServices(svc)
+  registerAllServices(svc, SERVICE_MODULES)
   svc.initCueMol()
 
   const invoke = (name: string, args: unknown): Promise<unknown> =>

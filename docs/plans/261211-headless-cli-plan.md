@@ -75,7 +75,7 @@ GUI の window を開かずに、GUI の console と同じコマンド (native /
 - worker からの push (event、log、progress) は callback に届くので、log と progress を stderr に出す。
 - `performIdleTasks()` は今 rAF ループ (`gfx/ViewLoopController.ts`) が回している。Node では timer で回す
   (アニメーション、非同期タスク)。
-- service の登録は `import.meta.glob` (vite 専用、`services/index.ts`) なので、headless 用の bundle は
+- service の登録は `import.meta.glob` (vite 専用、`services/serviceModules.ts`) なので、headless 用の bundle は
   vite の Node 向け build で作るか、登録の一覧を生成する。今の CLI の esbuild bundle
   (`cli/scripts/build.mjs`) にはそのまま載らない。
 

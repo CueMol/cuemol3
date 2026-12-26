@@ -152,7 +152,8 @@ scene event が来ないと flags が更新されないから。
 
 ## worker service の glob と名前空間
 
-`worker/server/services/index.ts` が **2 つの glob** を持つ。
+`worker/server/services/serviceModules.ts` が **2 つの glob** を持ち、結果を表 (`SERVICE_MODULES`) に
+する。`worker_launcher.ts` がそれを `registerAllServices(svc, modules)` に渡す。
 
 ```ts
 // core

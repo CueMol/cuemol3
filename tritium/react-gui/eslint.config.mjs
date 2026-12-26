@@ -320,6 +320,24 @@ export default tseslint.config(
     rules: { 'no-restricted-globals': ['error', ...HOST_GLOBALS] },
   },
 
+  // --- The engine does not depend on the bundler ---
+  // Modules are collected in serviceModules.ts, which only a host's entry imports.
+  {
+    files: ['src/renderer/worker/server/**/*.ts', 'src/plugins/*/worker/**/*.ts'],
+    ignores: [
+      'src/renderer/worker/server/services/serviceModules.ts',
+      'src/renderer/worker/server/worker_launcher.ts',
+      '**/*.test.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'MetaProperty', message: 'Worker code must not use import.meta; collect modules in services/serviceModules.ts.' },
+        { selector: 'ImportDeclaration[source.value=/serviceModules$/]', message: "Only a host's entry imports serviceModules.ts; take the table as an argument." },
+      ],
+    },
+  },
+
   // --- Layer: worker/shared is loaded by BOTH threads ---
   {
     files: ['src/renderer/worker/shared/**/*.ts'],

@@ -1,5 +1,6 @@
 import { WorkerService } from './WorkerService';
 import { registerAllServices } from './services';
+import { SERVICE_MODULES } from './services/serviceModules';
 import { createCanvasViewHost } from './gfx/CanvasViewHost';
 
 interface WorkerCrashPayload {
@@ -54,7 +55,7 @@ const svc = new WorkerService(
     createCanvasViewHost,
 );
 
-registerAllServices(svc);
+registerAllServices(svc, SERVICE_MODULES);
 
 self.onmessage = (event: MessageEvent) => {
     const method: string = event.data[0];

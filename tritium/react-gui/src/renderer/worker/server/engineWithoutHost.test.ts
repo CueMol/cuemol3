@@ -28,13 +28,14 @@ vi.mock('@cuemol/core/src/cuemol', () => ({
 
 import { WorkerService } from './WorkerService';
 import { registerAllServices } from './services';
+import { SERVICE_MODULES } from './services/serviceModules';
 
 describe('engine without a view host', () => {
     it('registers every service, answers a call and pushes an event', async () => {
         expect(typeof (globalThis as { window?: unknown }).window).toBe('undefined');
         const posted: unknown[][] = [];
         const svc = new WorkerService((data) => { posted.push(data); });
-        registerAllServices(svc);
+        registerAllServices(svc, SERVICE_MODULES);
         svc.initCueMol();
 
         svc.invoke('cancelStreamLoad', 3, [{ reqId: 'none' }]);

@@ -27,7 +27,9 @@ import { readToolArgs } from '@renderer/worker/server/catalog/toolSchema'
 import { opToQax, qaxToInput } from '@renderer/worker/server/actions/qax/values'
 import type { RendererOptions } from '@renderer/worker/shared/fileOpenTypes'
 import { recordAddTrajBlock, recordLoadTrajectory, recordMoveTrajBlock, recordRemoveTrajBlock } from './recordTraj'
-import './mdtools.service'
+import { register } from './mdtools.service'
+
+register()
 
 const ctx = {} as never
 const renderer = {

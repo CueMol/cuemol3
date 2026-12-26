@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { ALL_SERVICE_KEYS } from '@renderer/worker/shared/calls';
 
-/** Read exactly as index.ts does. */
+/** Read exactly as serviceModules.ts does. */
 const modules = import.meta.glob(['./*.service.ts', './*/*.service.ts'], {
     eager: true,
 }) as Record<string, { services?: Record<string, unknown> }>;

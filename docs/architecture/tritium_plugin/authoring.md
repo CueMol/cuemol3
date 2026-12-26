@@ -412,7 +412,7 @@ root `CLAUDE.md` の検証チェーンどおり:
 | メニュー項目が出ない | `contributes.commands` に宣言していない command を指している。起動時のコンソールに `definePlugin` のエラーが出る |
 | 起動直後だけ macOS のメニューに出ない | 仕様。native menu は renderer より先に建ち、寄与が push された時点で再構築される |
 | pane が空 | `contributes.views` の `panes[].id` と `panes` のキーが一致していない |
-| worker service が「unknown method」 | `*.service.ts` というファイル名になっていない、`export const services` が無い、または名前に自分で `plugin.` を付けている |
+| worker service が「unknown method」 | `*.service.ts` というファイル名になっていない、`services` も `register` も export していない、または名前に自分で `plugin.` を付けている |
 | `definePluginServices` が型エラー | 契約を `interface` で書いている。`type` にする |
 | dialog の `useShow*` が throw | command の登録が provider の外にある |
 | core から plugin を import して ESLint エラー | 正しい挙動。core は plugin の中身を知ってはいけない。共有したいものは core 側へ移す |

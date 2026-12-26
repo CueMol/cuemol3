@@ -3,7 +3,7 @@
  * `registerPluginOps`).
  *
  * Pinned: ops registered after the native console and the AI agent's tool
- * module have loaded (the worker globs services in that order) still reach
+ * module have loaded (every module loads before any registers) still reach
  * every caller -- the native console's commands, MCP's tool list, the agent's
  * `md` toolset and `findOp` -- and a second op of the same name is refused.
  */
@@ -12,12 +12,14 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 
-// Loaded before the plugin registers its ops, as in the worker.
+// These modules load before the plugin registers its ops, as in the worker.
 import { NATIVE_DIALECT } from '@plugins/console/worker/dialects/native'
 import { allAgentTools, toolsetsEnabledIn } from '@plugins/agent/worker/tools/index'
 import { findOp, mcpOps, registerPluginOps } from '@renderer/worker/server/catalog'
 import { TRAJ_OPS } from './trajOps'
-import './mdtools.service'
+import { register } from './mdtools.service'
+
+register()
 
 const NAMES = TRAJ_OPS.map((op) => op.name)
 

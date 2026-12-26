@@ -4,14 +4,20 @@
 `set_map_filter`、ChX の `volume gaussian` / `volume sharpen`) の仕様は
 [../architecture/map-gaussian-filter.md](../architecture/map-gaussian-filter.md)。ここには未実装の項目だけを置く。
 
-## 1. 閾値を超える map の float
+## 1. float の標本を必要になったときに読む
 
-`keep_float` / `float_max_voxels` は reader の property として実装済みだが、GUI から指定する口が無い。
+今は、読み込み時に float の標本を残す (64 Mvoxel 以下は既定で残し、それを超える map は 8 bit だけを持つ。
+`keep_float` / `float_max_voxels`)。フィルタを使わない map でもメモリを 5 byte/voxel 使い、閾値を超える map では
+フィルタが使えない。当面はこのままとする。
 
-- File open の option (`Ccp4MapOptionsPane`) に「float の標本を残す」を足す。閾値 (64 Mvoxel) を超える map で
-  明示したときだけ残る。メモリ (5 byte/voxel、フィルタ中は約 17 byte/voxel) を併記する。
-- 別案: フィルタを初めて使うときに source の file を読み直して float を作る (メモリは使うときだけ。gzip・
-  fetch・`.qsc` に埋めた map の扱いが別に要る)。
+目指す形 (未着手):
+
+- 読み込みは今までどおり 8 bit だけ (1 byte/voxel)。**フィルタが必要になったときに、source の file から
+  float の標本を読む**。メモリは使うときだけで、大きさの閾値が要らなくなる。
+- `.qsc` に埋め込む map は、8 bit ではなく **float32 を保存する** (source の file を参照できない map でも、
+  フィルタが使えるように)。
+- 着手時に決めること: gzip や fetch した map (source を読み直せないもの) の扱い、埋め込みの file の大きさ
+  (8 bit の約 4 倍)、8 bit だけを持つ古い `.qsc` の扱い。
 
 ## 2. 速度
 

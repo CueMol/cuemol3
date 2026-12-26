@@ -55,7 +55,7 @@ renderer/worker/
 │   └── apis/   # AsyncCueMol method groups (lifecycleApi, viewApi, ...)
 ├── server/   # runs in Web Worker thread
 │   ├── worker_launcher.ts (entry), WorkerService.ts, gfx_manager.ts
-│   └── services/   # *.service.ts auto-registered by import.meta.glob
+│   └── services/   # *.service.ts, collected by services/serviceModules.ts
 └── shared/   # imported from both threads
     ├── calls/   # the renderer <-> worker contract, one slice per domain
     │            #   (scene.ts, anim.ts, ...), assembled in calls/index.ts
@@ -127,7 +127,7 @@ To create a new C++ object in a service: `ctx.svc.createObj('ClassName') as TheW
 
 ## Worker service module system
 
-Services live in `react-gui/src/renderer/worker/server/services/*.service.ts` and are auto-registered via `import.meta.glob` at startup.
+Services live in `react-gui/src/renderer/worker/server/services/*.service.ts` and are collected by `services/serviceModules.ts` (the only `import.meta.glob` in worker code) and registered at startup.
 
 All service files use the **multi-service pattern**:
 
@@ -137,7 +137,7 @@ function actionTwo(ctx, args) { ... }
 export const services = { actionOne, actionTwo };
 ```
 
-A single-action file simply exports `services = { actionOne }`. `services/index.ts` registers every entry of `services` it finds and skips files that don't export it.
+A single-action file simply exports `services = { actionOne }`. `services/index.ts` registers every entry of `services` it is given. A module that adds something else (a console dialect, a plugin's ops) exports `register()` instead or as well.
 
 ### WorkerContext
 
@@ -194,7 +194,7 @@ The rules that bite while editing core code:
 - **The typed maps stay closed.** `CmdId` / `CommandMap` / `ServiceMap` are for built-ins only.
   A plugin uses the string lane instead: `registerAny` / `dispatchAny` for commands, and worker
   services registered under `plugin.<id>.<name>` (the prefix is applied by the plugin glob in
-  `worker/server/services/index.ts`, so `calls/index.test.ts` still checks built-ins one-for-one).
+  `worker/server/services/serviceModules.ts`, so `calls/index.test.ts` still checks built-ins one-for-one).
 - **A contributed menu row carries its command in the channel** (`menu:plugin:<commandId>`),
   because main builds the native menu and cannot see the renderer's plugin registry. Both menu
   surfaces build from `buildAppMenu()` in `shared/pluginMenu.ts`.

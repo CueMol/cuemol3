@@ -73,6 +73,11 @@ src/
   rAF のループと timer の pump は host の側にある。`engineWithoutHost.test.ts` が、全 service の
   登録と呼び出しが DOM の無い node で動くことを守る。
   renderer への push は注入済みの `ctx.svc.pushMessage(channel, ...)` を使う。
+- **engine は bundler にも依らない**。`import.meta.glob` で service の module を集めるのは
+  `services/serviceModules.ts` だけで、import してよいのは host の entry (`worker_launcher.ts`) と
+  テストだけ (ESLint)。`registerAllServices(svc, modules)` は表を引数で受け取るので、別の host は
+  別の方法で作った表を渡せる。service 以外を足す module (dialect、plugin の op) は `register()` を
+  export し、登録時に engine ごとに 1 回呼ばれる。
 - **`worker/shared` は両スレッドが load する**ので `@cuemol/core`・React・
   `electron` を持てない。wire DTO と純関数だけ。
 - **renderer は main を直接 import しない**。`window.electronAPI` 経由のみ。
