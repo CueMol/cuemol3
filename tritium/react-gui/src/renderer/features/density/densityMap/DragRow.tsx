@@ -52,7 +52,12 @@ export const DragRow: React.FC<{
     realtime?: boolean
     /** The prop's default flag (flag-based), frozen at drag start for restore. */
     committedIsDefault?: boolean
-    onWrite: (stored: number, opts?: MapPropWriteOpts) => void
+    /**
+     * Returns the worker call's promise so previews are coalesced to the
+     * worker's own pace (`useRealtimeDragProp`); a `void` writer would let
+     * every drag frame queue up behind a slow property.
+     */
+    onWrite: (stored: number, opts?: MapPropWriteOpts) => void | Promise<unknown>
 }> = ({
     label,
     value,
@@ -75,9 +80,14 @@ export const DragRow: React.FC<{
         committedIsDefault,
         realtime,
         onPreview: (v) => onWrite(v / scale, { mode: 'preview' }),
-        onCommit: (original, v, wasDefault) => {
+        onCommit: (original, v, wasDefault, previewed) => {
             const stored = v / scale
-            if (stored === original / scale) return
+            if (stored === original / scale) {
+                // Back on the starting value: nothing to commit, but a
+                // previewed object may still sit on an earlier frame.
+                if (previewed) onWrite(stored, { mode: 'abort', originalWasDefault: wasDefault })
+                return
+            }
             // Realtime: restore the pre-drag value (and default flag) before the
             // single undo step. Non-realtime: plain commit (current behavior).
             if (realtime)

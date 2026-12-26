@@ -7,6 +7,7 @@
 #include <common.h>
 #include "DensityMap.hpp"
 #include "QdfDenMapWriter.hpp"
+#include "MapFilter.hpp"
 
 #include <qlib/Box3D.hpp>
 #include <qlib/parallel.hpp>
@@ -30,6 +31,12 @@ DensityMap::DensityMap()
   m_nMapType = MAPTYPE_AUTO;
   m_nDetectedType = MAPTYPE_XTAL;
 
+  m_dFilterBfac = m_dFilterDmin = 0.0;
+  m_dAppliedBfac = m_dAppliedDmin = 0.0;
+  m_bFilterDefer = false;
+  m_dDataRes = 0.0;
+  m_pFilter = NULL;
+
 //  m_bUseMolBndry = false;
 }
 
@@ -40,6 +47,7 @@ LString DensityMap::getMapTypeResolvedStr() const
 
 DensityMap::~DensityMap()
 {
+  delete m_pFilter;
 }
 
 ///////////////////////////////////////////////
@@ -48,8 +56,27 @@ DensityMap::~DensityMap()
 // construct by float array
 void DensityMap::setMapFloatArray(const float *array,
 				  int ncol, int nrow, int nsect,
-                                  int axcol, int axrow, int axsect)
+                                  int axcol, int axrow, int axsect,
+                                  bool bKeepFloat /*= false*/)
 {
+  if (bKeepFloat) {
+    // Float source: the rotated samples are kept, and the statistics and
+    // the 8-bit samples are derived from them (endFloatMap).
+    int nc = ncol, nr = nrow, ns = nsect;
+    rotate(nc, nr, ns, axcol, axrow, axsect);
+    beginFloatMap(nc, nr, ns);
+    for (int k=0; k<nsect; k++)
+      for (int j=0; j<nrow; j++)
+        for (int i=0; i<ncol; i++) {
+          int ii=i, jj=j, kk=k;
+          rotate(ii, jj, kk, axcol, axrow, axsect);
+          m_fmap.at(ii, jj, kk) = array[size_t(i) + (size_t(j) + size_t(k)*nrow)*ncol];
+        }
+    endFloatMap();
+    return;
+  }
+
+  m_fmap.clear();
   const size_t ntotal = size_t(ncol)*size_t(nrow)*size_t(nsect);
   m_nCols = ncol;
   m_nRows = nrow;
@@ -145,7 +172,9 @@ void DensityMap::beginByteMap(int ncol, int nrow, int nsec, const MapQuant &q)
   m_dLevelStep = q.step;
   m_byteHist.clear();
   invalidateHistogram();
-  m_map.resize(ncol, nrow, nsec);
+  // a rebuild of the same block (filter change) keeps the storage
+  if (m_map.cols()!=ncol || m_map.rows()!=nrow || m_map.secs()!=nsec)
+    m_map.resize(ncol, nrow, nsec);
 }
 
 void DensityMap::endByteMap(double rhomin, double rhomax, double mean, double rmsd)
@@ -826,3 +855,271 @@ void DensityMap::fitView(const qsys::ViewPtr &pView, bool dummy) const
 
 }
 
+
+//////////////////////////////////////////////////////////
+// Float32 source samples and the reciprocal-space filter
+
+namespace {
+  /// Partial statistics of one section
+  struct SecStats {
+    double vmin, vmax, sum, sqsum;
+    SecStats() : vmin(1.0e300), vmax(-1.0e300), sum(0.0), sqsum(0.0) {}
+  };
+}
+
+bool DensityMap::wantsFloatMap(bool bKeep, double dMaxVoxels, double nvoxels) const
+{
+  // A filter restored from a scene file needs the float samples whatever
+  // the size policy says.
+  if (m_dFilterBfac != 0.0)
+    return true;
+  if (!bKeep)
+    return false;
+  return !(dMaxVoxels > 0.0) || nvoxels <= dMaxVoxels;
+}
+
+void DensityMap::beginFloatMap(int ncol, int nrow, int nsec)
+{
+  m_nCols = ncol;
+  m_nRows = nrow;
+  m_nSecs = nsec;
+  m_fmap.resize(ncol, nrow, nsec);
+  if (m_pFilter != NULL)
+    m_pFilter->release();
+}
+
+void DensityMap::endFloatMap()
+{
+  const qlib::ChunkedArray3D<float> &fmap = m_fmap;
+  rebuildByteMap([&fmap](int j, int k) { return fmap.row(j, k); });
+  m_dAppliedBfac = 0.0;
+  m_dAppliedDmin = 0.0;
+}
+
+template <class RowFn>
+void DensityMap::rebuildByteMap(const RowFn &rowfn)
+{
+  const int nc = m_nCols, nr = m_nRows, ns = m_nSecs;
+
+  // statistics (per-section partials, merged in section order so that the
+  // result does not depend on the thread schedule)
+  std::vector<SecStats> parts(ns);
+  qlib::parallel_for(0, (size_t) ns, [&](size_t k) {
+    SecStats st;
+    for (int j=0; j<nr; ++j) {
+      const float *prow = rowfn(j, int(k));
+      for (int i=0; i<nc; ++i) {
+        const double d = prow[i];
+        st.sum += d;
+        st.sqsum += d*d;
+        if (d < st.vmin) st.vmin = d;
+        if (d > st.vmax) st.vmax = d;
+      }
+    }
+    parts[k] = st;
+  });
+
+  double vmin = 1.0e300, vmax = -1.0e300, sum = 0.0, sqsum = 0.0;
+  for (int k=0; k<ns; ++k) {
+    vmin = qlib::min(vmin, parts[k].vmin);
+    vmax = qlib::max(vmax, parts[k].vmax);
+    sum += parts[k].sum;
+    sqsum += parts[k].sqsum;
+  }
+  const double ntotal = double(nc)*double(nr)*double(ns);
+  const double mean = (ntotal > 0.0) ? sum/ntotal : 0.0;
+  const double var = (ntotal > 0.0) ? sqsum/ntotal - mean*mean : 0.0;
+  const double rmsd = (var > 0.0) ? sqrt(var) : 0.0;
+  if (!(vmin <= vmax))
+    vmin = vmax = 0.0;
+
+  // the quantization of setMapFloatArray()
+  MapQuant q;
+  q.base = vmin;
+  q.step = (vmax - vmin)/256.0;
+  if (!(q.step > 0.0))
+    q.step = 1.0;
+
+  beginByteMap(nc, nr, ns, q);
+  qlib::parallel_for(0, (size_t) ns, [&](size_t k) {
+    quint8 *dst = m_map.slice(int(k));
+    for (int j=0; j<nr; ++j) {
+      const float *prow = rowfn(j, int(k));
+      quint8 *drow = dst + size_t(j)*size_t(nc);
+      for (int i=0; i<nc; ++i) {
+        double rho = (double(prow[i]) - q.base)/q.step;
+        if (rho < 0) rho = 0.0;
+        if (rho > 255) rho = 255.0;
+        drow[i] = (quint8) rho;
+      }
+    }
+  });
+  endByteMap(vmin, vmax, mean, rmsd);
+}
+
+double DensityMap::getFilterDminAuto() const
+{
+  if (m_dDataRes > 0.0)
+    return m_dDataRes;
+  if (m_nColInt<=0 || m_nRowInt<=0 || m_nSecInt<=0)
+    return 0.0;
+  // Nyquist limit of the grid (the finest axis)
+  const double g = qlib::min(getColGridSize(), qlib::min(getRowGridSize(), getSecGridSize()));
+  return 2.0*g;
+}
+
+double DensityMap::resolveFilterDmin(double bfac) const
+{
+  // The limit only guards a sharpening filter: cutting a blurred map
+  // would add ripples for nothing.
+  if (!(bfac < 0.0))
+    return 0.0;
+  return (m_dFilterDmin > 0.0) ? m_dFilterDmin : getFilterDminAuto();
+}
+
+void DensityMap::setFilterBfactor(double v)
+{
+  if (v != 0.0 && !m_map.empty() && m_fmap.empty()) {
+    MB_THROW(qlib::RuntimeException,
+             "The map does not keep its float samples; the filter is not available "
+             "(reload the map with keep_float)");
+    return;
+  }
+  const double prev = m_dFilterBfac;
+  m_dFilterBfac = v;
+  try {
+    updateFilter();
+  }
+  catch (...) {
+    m_dFilterBfac = prev;
+    throw;
+  }
+}
+
+void DensityMap::setFilterDmin(double v)
+{
+  const double prev = m_dFilterDmin;
+  m_dFilterDmin = v;
+  try {
+    updateFilter();
+  }
+  catch (...) {
+    m_dFilterDmin = prev;
+    throw;
+  }
+}
+
+void DensityMap::setMapType(int n)
+{
+  const bool bWasPeriodic = isPeriodic();
+  m_nMapType = n;
+  if (bWasPeriodic == isPeriodic())
+    return;
+  // The periodic / zero-padded premise of the cached spectrum changed
+  if (m_pFilter != NULL)
+    m_pFilter->release();
+  if (m_dFilterBfac != 0.0 && !m_fmap.empty() && !m_bFilterDefer)
+    applyFilter();
+}
+
+void DensityMap::beginFilterUpdate()
+{
+  m_bFilterDefer = true;
+}
+
+void DensityMap::endFilterUpdate()
+{
+  // Clear the flag first: a throw below must not leave the map deferred
+  // (the setters would stop calculating for good).
+  m_bFilterDefer = false;
+  updateFilter();
+  // A filter committed to "off" no longer needs the spectrum
+  if (m_dFilterBfac == 0.0)
+    releaseFilterCache();
+}
+
+void DensityMap::releaseFilterCache()
+{
+  if (m_pFilter != NULL)
+    m_pFilter->release();
+}
+
+int DensityMap::getFilterApplyCount() const
+{
+  return (m_pFilter != NULL) ? m_pFilter->getApplyCount() : 0;
+}
+
+void DensityMap::updateFilter()
+{
+  // Not loaded yet (scene files restore the properties before the reader
+  // runs): keep the values; readerDetached() applies them.
+  if (m_map.empty() || m_fmap.empty())
+    return;
+  if (m_bFilterDefer)
+    return;
+  if (m_dFilterBfac == m_dAppliedBfac &&
+      resolveFilterDmin(m_dFilterBfac) == m_dAppliedDmin)
+    return;
+  applyFilter();
+}
+
+void DensityMap::applyFilter()
+{
+  const double bfac = m_dFilterBfac;
+  const double dmin = resolveFilterDmin(bfac);
+
+  if (bfac == 0.0) {
+    const qlib::ChunkedArray3D<float> &fmap = m_fmap;
+    rebuildByteMap([&fmap](int j, int k) { return fmap.row(j, k); });
+  }
+  else {
+    MapFilter::Geom geom;
+    geom.n[0] = m_nCols; geom.n[1] = m_nRows; geom.n[2] = m_nSecs;
+    geom.nint[0] = m_nColInt; geom.nint[1] = m_nRowInt; geom.nint[2] = m_nSecInt;
+    geom.periodic = isPeriodic() &&
+      m_nCols==m_nColInt && m_nRows==m_nRowInt && m_nSecs==m_nSecInt;
+    geom.cell = m_xtalInfo;
+
+    if (m_pFilter == NULL)
+      m_pFilter = MB_NEW MapFilter();
+    if (!m_pFilter->isReady(geom, bfac))
+      m_pFilter->setSource(m_fmap, geom, bfac);
+    m_pFilter->apply(bfac, dmin);
+
+    const MapFilter *pf = m_pFilter;
+    rebuildByteMap([pf](int j, int k) { return pf->row(j, k); });
+  }
+
+  m_dAppliedBfac = bfac;
+  m_dAppliedDmin = dmin;
+
+  // The samples changed: renderers rebuild, and listeners (the GUI)
+  // refetch the statistics.
+  qsys::ObjectEvent obe;
+  obe.setType(qsys::ObjectEvent::OBE_CHANGED);
+  obe.setTarget(getUID());
+  obe.setDescr("mapDataChanged");
+  fireObjectEvent(obe);
+}
+
+void DensityMap::readerDetached()
+{
+  qsys::ScalarObject::readerDetached();
+
+  // A filter restored before the data was read. Applied here, not when the
+  // samples are stored: some readers set the cell and the grid intervals
+  // after the samples, and the filter needs both.
+  if (m_dFilterBfac == 0.0 || m_map.empty())
+    return;
+  if (m_fmap.empty()) {
+    LOG_DPRINTLN("DensityMap> warning: filter_bfactor=%.1f is set but the map has no "
+                 "float samples; shown unfiltered", m_dFilterBfac);
+    return;
+  }
+  try {
+    updateFilter();
+  }
+  catch (const qlib::LException &e) {
+    LOG_DPRINTLN("DensityMap> warning: cannot apply the filter: %s", e.getMsg().c_str());
+  }
+}

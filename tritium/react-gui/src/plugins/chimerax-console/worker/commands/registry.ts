@@ -123,6 +123,8 @@ export const CHX_COMMANDS: readonly ChxCommand[] = ([
   MAP_COMMANDS.volume,
   MAP_COMMANDS.volumeZone,
   MAP_COMMANDS.volumeUnzone,
+  MAP_COMMANDS.volumeGaussian,
+  MAP_COMMANDS.volumeSharpen,
   ...MAP_OPERATION_COMMANDS,
   LOOK_COMMANDS.preset,
   LOOK_COMMANDS.unitcell,

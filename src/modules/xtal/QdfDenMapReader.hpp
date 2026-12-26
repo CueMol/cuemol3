@@ -67,6 +67,9 @@ namespace xtal {
     /// MAP2 layout: the samples are split into several bmap chunks
     bool m_bSplit;
 
+    /// reading the float samples (MAP3)
+    bool m_bFloat;
+
     /// Read the sections [k0, k1) of the current bmap chunk
     void readDataArray(int k0, int k1);
     void readDataArray2(int k0, int k1);

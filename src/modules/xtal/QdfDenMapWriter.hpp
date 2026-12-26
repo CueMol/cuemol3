@@ -30,6 +30,9 @@ namespace xtal {
     /// lowered by tests to exercise the split (MAP2) layout
     size_t m_nChunkLimit;
 
+    /// writing the float samples (MAP3)
+    bool m_bFloat;
+
     /// Chunking of the sample block decided by write()
     bool m_bSplit;
     int m_nSecChunk;

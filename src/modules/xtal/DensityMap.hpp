@@ -28,6 +28,8 @@ namespace xtal {
   using symm::CrystalInfo;
   using qlib::Vector4D;
 
+  class MapFilter;
+
   ///
   ///  Density map object for display.
   ///  The density data are stored with 8bit precision.
@@ -67,6 +69,31 @@ namespace xtal {
     qlib::ChunkedArray3D<quint8> m_map;
     double m_dLevelBase;
     double m_dLevelStep;
+
+    /// Float32 source samples (optional). When present they are the map's
+    /// data: the 8-bit samples above are a display cache quantized from
+    /// them (through the filter, if one is set) and are not saved.
+    qlib::ChunkedArray3D<float> m_fmap;
+
+    /// Reciprocal-space filter (filter_bfactor / filter_dmin properties)
+    double m_dFilterBfac;
+    double m_dFilterDmin;
+
+    /// The (bfactor, effective dmin) the 8-bit samples were built with
+    double m_dAppliedBfac;
+    double m_dAppliedDmin;
+
+    /// Between beginFilterUpdate() and endFilterUpdate(): the setters only
+    /// store the value
+    bool m_bFilterDefer;
+
+    /// Resolution limit of the data (angstrom; 0 = unknown). Set by a
+    /// reader that knows it (MTZ): the grid of such a map is finer than
+    /// the data, and the shells beyond hold only rounding noise.
+    double m_dDataRes;
+
+    /// Filter engine (cached spectrum); created on first use
+    MapFilter *m_pFilter;
 
     /// Lossless base histogram of the 8-bit samples (256 bins; built on
     /// first use, cleared whenever the samples change)
@@ -180,10 +207,68 @@ namespace xtal {
     void endByteMap(double rhomin, double rhomax, double mean, double rmsd);
 
     /// construct by float array
-    /// axcol, ... specifiy the axis-order permutation
+    /// axcol, ... specifiy the axis-order permutation.
+    /// With bKeepFloat the samples are also kept as the float source.
     void setMapFloatArray(const float *array,
                           int ncol, int nrow, int nsect,
-                          int axcol, int axrow, int axsect);
+                          int axcol, int axrow, int axsect,
+                          bool bKeepFloat = false);
+
+    ///////////////////////////////////////////////
+    // Float32 source samples
+
+    /// Grid points up to which a reader keeps the float samples by default
+    static double getFloatKeepMaxVoxels() { return 64.0e6; }
+
+    /// Reader policy: keep the float samples of a map of nvoxels grid
+    /// points? (bKeep: the reader's keep_float option; dMaxVoxels: its
+    /// float_max_voxels, 0 = no limit.) A map that already carries a filter
+    /// (restored from a scene file) always keeps them.
+    bool wantsFloatMap(bool bKeep, double dMaxVoxels, double nvoxels) const;
+
+    /// Allocate the float storage for an (ncol, nrow, nsec) block, to be
+    /// filled through sliceFloats() and completed by endFloatMap()
+    void beginFloatMap(int ncol, int nrow, int nsec);
+
+    /// Writable float samples of section k (ncol * nrow, column fastest)
+    float *sliceFloats(int k) { return m_fmap.slice(k); }
+
+    /// Complete a beginFloatMap() fill: builds the statistics and the
+    /// 8-bit samples from the float samples
+    void endFloatMap();
+
+    bool hasFloatMap() const { return !m_fmap.empty(); }
+    const qlib::ChunkedArray3D<float> &getFloatMap() const { return m_fmap; }
+
+    ///////////////////////////////////////////////
+    // Reciprocal-space filter (Gaussian blur / sharpen)
+
+    double getFilterBfactor() const { return m_dFilterBfac; }
+    void setFilterBfactor(double v);
+
+    double getFilterDmin() const { return m_dFilterDmin; }
+    void setFilterDmin(double v);
+
+    /// Resolution limit used when filter_dmin is 0: the data's limit when
+    /// known, else the Nyquist limit of the grid
+    double getFilterDminAuto() const;
+
+    void setDataResolution(double d) { m_dDataRes = d; }
+    double getDataResolution() const { return m_dDataRes; }
+
+    /// Defer the filter calculation: until endFilterUpdate() the setters
+    /// only store the value. endFilterUpdate() recalculates only when the
+    /// values differ from those the samples were built with.
+    void beginFilterUpdate();
+    void endFilterUpdate();
+
+    /// Drop the filter's cached spectrum and work arrays
+    void releaseFilterCache();
+
+    /// Number of inverse FFTs run so far (for tests)
+    int getFilterApplyCount() const;
+
+    void readerDetached() override;
 
     /// construct by byte array
     /// array must be sorted by the Fast-Medium-Slow order
@@ -254,7 +339,7 @@ namespace xtal {
 
     /// map_type property (MAPTYPE_*)
     int getMapType() const { return m_nMapType; }
-    void setMapType(int n) { m_nMapType = n; }
+    void setMapType(int n);
 
     /// Set the kind detected by the reader (MAPTYPE_XTAL or MAPTYPE_EM)
     void setDetectedMapType(int n) { m_nDetectedType = n; }
@@ -285,6 +370,19 @@ namespace xtal {
     ///////////////////////////////////////////////////////////////
 
   private:
+    /// Effective dmin of the filter for a bfactor (0 = no limit)
+    double resolveFilterDmin(double bfac) const;
+
+    /// Recalculate unless deferred, unloaded or already applied
+    void updateFilter();
+
+    /// Rebuild the 8-bit samples from the float samples through the filter
+    void applyFilter();
+
+    /// Statistics and 8-bit quantization of a float block read by rows
+    template <class RowFn>
+    void rebuildByteMap(const RowFn &rowfn);
+
     /// helper method
     static void rotate(int &e0, int &e1, int &e2,
                        int ax0, int ax1, int ax2) {

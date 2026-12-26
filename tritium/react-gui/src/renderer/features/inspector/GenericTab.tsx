@@ -160,8 +160,13 @@ const TimeValueEditor: React.FC<{
     committedIsDefault: atDefault,
     realtime: true,
     onPreview: (v) => onSet(msToCppTime(v), { mode: "preview" }),
-    onCommit: (original, v, wasDefault) => {
-      if (v === original) return;
+    onCommit: (original, v, wasDefault, previewed) => {
+      if (v === original) {
+        // Back on the starting value: nothing to commit, but a previewed
+        // object may still sit on an earlier frame.
+        if (previewed) onSet(msToCppTime(original), { mode: "abort", originalWasDefault: wasDefault });
+        return;
+      }
       onSet(msToCppTime(v), {
         mode: "commit",
         originalValue: msToCppTime(original),

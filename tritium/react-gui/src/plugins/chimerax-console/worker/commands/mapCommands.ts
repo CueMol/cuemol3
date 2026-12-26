@@ -26,6 +26,11 @@
  *   `bndry_sel`, `bndry_rng`), which is one molecule's atoms. `unzone`
  *   empties the molecule name -- an empty selection would mean every atom
  *   of the molecule -- and draws the whole map again.
+ * - `volume gaussian` / `volume sharpen`: the map's own filter (`set_map_filter`).
+ *   ChimeraX makes a new map and hides the old one; here the map itself is
+ *   filtered, so a second command replaces the first instead of stacking.
+ *   ChimeraX's `bfactor B` is a Gaussian of sdev = sqrt(B / (3 * 8 pi^2))
+ *   (`vopcommand.py`), a third of the crystallographic B CueMol uses.
  */
 
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
@@ -437,9 +442,65 @@ const volumeUnzone = chxCommand({
   },
 })
 
+/** Keywords of `volume gaussian` / `volume sharpen` that only matter for the new map ChimeraX makes. */
+const FILTER_IGNORED = ['step', 'subregion', 'valueType', 'modelId']
+
+/**
+ * CueMol's B-factor for ChimeraX's `volume gaussian` / `volume sharpen`
+ * arguments (`vopcommand.py` `volume_gaussian`). `sharpen` negates a
+ * `bfactor` and inverts an `sDev`; `invert` flips the result again. ChimeraX
+ * turns `bfactor B` into sdev = sqrt(|B| / (3 * 8 pi^2)), so it is |B| / 3
+ * as a crystallographic B.
+ */
+export function chimeraxFilterBfactor(sharpen: boolean, sDev: string, bfactor: string, invert: boolean): number | null {
+  let b: number
+  let negative = sharpen !== invert
+  if (bfactor !== '') {
+    const v = Number(bfactor)
+    if (!Number.isFinite(v)) return null
+    if (v < 0) negative = !negative
+    b = Math.abs(v) / 3
+  } else {
+    const v = sDev === '' ? 1 : Number(sDev)
+    if (!Number.isFinite(v) || v <= 0) return null
+    b = 8 * Math.PI * Math.PI * v * v
+  }
+  return negative ? -b : b
+}
+
+/** `volume gaussian` (blur) or `volume sharpen`, on the maps themselves. */
+function filterCommand(op: 'gaussian' | 'sharpen'): ChxCommand {
+  return chxCommand({
+    words: ['volume', op],
+    args: [
+      { name: 'volumes', type: SpecArg, role: 'required' },
+      { name: 'sDev', type: StringArg, role: 'keyword' },
+      { name: 'bfactor', type: StringArg, role: 'keyword' },
+      { name: 'invert', type: BoolArg, role: 'keyword' },
+      ...FILTER_IGNORED.map((name) => ({ name, type: StringArg, role: 'keyword' as const, ignored: true })),
+    ],
+    mutates: true,
+    summary: op === 'gaussian'
+      ? 'Blur maps with a Gaussian (the map itself is filtered; no new map is made).'
+      : 'Sharpen maps by a B-factor (the map itself is filtered; no new map is made).',
+    async run(ctx, args, cc): Promise<CmdOutcome> {
+      warnIgnored(cc, `volume ${op}`, args, FILTER_IGNORED)
+      const bfactor = chimeraxFilterBfactor(op === 'sharpen', args.sDev, args.bfactor, args.invert === 'true')
+      if (bfactor === null) return { ok: false, error: `Error: volume ${op}: sDev must be positive and bfactor a number` }
+      const found = mapsOf(ctx, cc.sceneId, args.volumes)
+      if (!found.ok) return found
+      for (const m of found.maps) {
+        const res = await runOp(ctx, cc, 'set_map_filter', { objId: m.obj.uid, bfactor, sdev: null, dmin: null })
+        if (!res.ok) return res
+      }
+      return { ok: true }
+    },
+  })
+}
+
 /** ChimeraX's map operations (`map_filter`), which make new maps: refused. */
 const MAP_OPERATIONS = [
-  'add', 'subtract', 'multiply', 'scale', 'gaussian', 'laplacian', 'median', 'sharpen', 'bin', 'box', 'cover',
+  'add', 'subtract', 'multiply', 'scale', 'laplacian', 'median', 'bin', 'box', 'cover',
   'flatten', 'flip', 'zflip', 'fourier', 'maximum', 'minimum', 'morph', 'new', 'octant', 'permute', 'resample',
   'threshold', 'tile', 'unbend', 'copy', 'mask', 'onesmask', 'falloff', 'splitbyzone',
 ]
@@ -458,6 +519,8 @@ export const MAP_COMMANDS: Record<string, ChxCommand> = {
   volume,
   volumeZone,
   volumeUnzone,
+  volumeGaussian: filterCommand('gaussian'),
+  volumeSharpen: filterCommand('sharpen'),
   ...Object.fromEntries(MAP_OPERATIONS.map((op) => [`volume_${op}`, refusedOperation(op)])),
 }
 

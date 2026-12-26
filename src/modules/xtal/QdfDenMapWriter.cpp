@@ -83,9 +83,13 @@ bool QdfDenMapWriter::write(qlib::OutStream &outs)
              "QdfDenMapWriter: a map section exceeds the QDF chunk record limit");
     return false;
   }
-  m_bSplit = (ntotal > m_nChunkLimit);
+  // A map with float samples is written as MAP3: the float samples are its
+  // data (the 8-bit samples are a display cache and are rebuilt on read).
+  // MAP3 always carries the chunking fields.
+  m_bFloat = pObj->hasFloatMap();
+  m_bSplit = (ntotal > m_nChunkLimit) || m_bFloat;
   m_nSecChunk = nz;
-  if (m_bSplit && nslice>0)
+  if (ntotal > m_nChunkLimit && nslice>0)
     m_nSecChunk = int(qlib::min(size_t(nz), m_nChunkLimit/nslice));
   if (m_nSecChunk<1)
     m_nSecChunk = 1;
@@ -93,7 +97,7 @@ bool QdfDenMapWriter::write(qlib::OutStream &outs)
 
   start(outs);
 
-  getStream().writeFileType(m_bSplit ? "MAP2" : "MAP1");
+  getStream().writeFileType(m_bFloat ? "MAP3" : (m_bSplit ? "MAP2" : "MAP1"));
 
   writeData();
 
@@ -160,9 +164,13 @@ void QdfDenMapWriter::writeData()
   o.defFloat32("orgy");
   o.defFloat32("orgz");
   if (m_bSplit) {
-    // MAP2 only: number of bmap chunks and sections per chunk
+    // MAP2 / MAP3: number of sample chunks and sections per chunk
     o.defInt32("nchk");
     o.defInt32("csec");
+  }
+  if (m_bFloat) {
+    // MAP3: resolution limit of the data (0 = unknown)
+    o.defFloat32("dres");
   }
 
   int nx = m_pObj->getColNo();
@@ -173,8 +181,8 @@ void QdfDenMapWriter::writeData()
   {
     o.startRecord();
 
-    // mode1 is bytemap
-    o.writeInt8("mode", 1);
+    // mode 1: byte map, mode 2: float map (MAP3)
+    o.writeInt8("mode", m_bFloat ? 2 : 1);
 
     o.writeInt32("nx", nx);
     o.writeInt32("ny", ny);
@@ -202,6 +210,8 @@ void QdfDenMapWriter::writeData()
       o.writeInt32("nchk", m_nChunks);
       o.writeInt32("csec", m_nSecChunk);
     }
+    if (m_bFloat)
+      o.writeFloat32("dres", (qfloat32) m_pObj->getDataResolution());
 
     o.endRecord();
   }
@@ -211,6 +221,29 @@ void QdfDenMapWriter::writeData()
   // Map (bytemap): one "bmap" chunk per m_nSecChunk sections (a single
   // chunk holding every section in the MAP1 layout)
   const size_t nslice = size_t(nx)*size_t(ny);
+
+  if (m_bFloat) {
+    // Map (float): one "fmap" chunk per m_nSecChunk sections. The records
+    // go out in the host byte order (the reader swaps when it differs).
+    const qlib::ChunkedArray3D<float> &fmap = m_pObj->getFloatMap();
+    for (int ic=0; ic<m_nChunks; ++ic) {
+      const int k0 = ic*m_nSecChunk;
+      const int k1 = qlib::min(nz, k0 + m_nSecChunk);
+
+      o.defData("fmap", int(nslice*size_t(k1-k0)));
+      o.defFloat32("v");
+
+      o.startData();
+      // rows, not sections: a section of float32 may exceed the 2^31 byte
+      // limit of one fixed-record write
+      for (int k=k0; k<k1; k++)
+        for (int j=0; j<ny; j++)
+          o.writeFxRecords(nx, fmap.row(j, k), int(size_t(nx)*sizeof(float)));
+      o.endData();
+    }
+    return;
+  }
+
   const qlib::ChunkedArray3D<quint8> &bmap = m_pObj->getByteMap();
   for (int ic=0; ic<m_nChunks; ++ic) {
     const int k0 = ic*m_nSecChunk;

@@ -64,7 +64,7 @@ export function levelControlFor(state: MapRendererState | null): LevelControl {
         return { prop: 'level', value: state.level, min, max, step: absoluteStep(max - min), unit: '', hint }
     }
     const abs = Number.isFinite(state.level) ? state.level.toPrecision(3) : '?'
-    const hint = `= ${abs} (absolute)`
+    const hint = `= ${abs} (abs)`
     if (state.levelUnit === 'percent') {
         const [min, max] = rangeOr(state.uiLevelRange, [0, 10])
         return { prop: 'siglevel', value: state.siglevel, min, max, step: 0.01, unit: '%', hint }

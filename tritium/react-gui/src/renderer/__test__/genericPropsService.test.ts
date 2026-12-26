@@ -227,6 +227,36 @@ describe('setGenericProp', () => {
     )
   })
 
+  it('defers a density map filter over a realtime commit and settles it inside the txn', () => {
+    // Each filter write would run an inverse FFT, and the last preview has
+    // already built the committed state: the restore and the commit are
+    // deferred, and endFilterUpdate runs before the txn closes so that a
+    // refused value rolls back instead of leaving an undo step.
+    const order: string[] = []
+    const map = {
+      setProp: (name: string, v: unknown) => { order.push(`set ${name}=${String(v)}`) },
+      resetProp: vi.fn(),
+      getPropsJSON: () => '[]',
+      beginFilterUpdate: () => { order.push('begin') },
+      endFilterUpdate: () => { order.push('end') },
+    }
+    ;(resolvePropTarget as Mock).mockReturnValue({ scene, target: map })
+    withUndoTxnSpy.mockImplementationOnce((_scene: unknown, _label: string, fn: () => unknown) => {
+      order.push('txn-open')
+      const r = fn()
+      order.push('txn-close')
+      return r
+    })
+    const res = call({
+      nodeType: 'object', propName: 'filter_bfactor', valueType: 'real',
+      value: 40, mode: 'commit', originalValue: 0,
+    })
+    expect(res.ok).toBe(true)
+    expect(order).toEqual([
+      'begin', 'set filter_bfactor=0', 'txn-open', 'set filter_bfactor=40', 'end', 'txn-close',
+    ])
+  })
+
   it('default commit (no mode/originalValue) wraps a single write in one txn', () => {
     const res = call({ propName: 'alpha', valueType: 'real', value: 0.7 })
     expect(res.ok).toBe(true)

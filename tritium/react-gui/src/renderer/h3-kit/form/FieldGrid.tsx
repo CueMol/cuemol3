@@ -37,9 +37,9 @@ export interface FieldGridRowProps {
     /** Label shown in the (right-aligned) label column. */
     label: string;
     /**
-     * A small control placed right after the label text, in the label column
-     * (e.g. a switch that turns the row's value on). Kept out of the
-     * `<label>` element, since a switch is a label of its own.
+     * A small control placed right before the label text, in the label column
+     * (e.g. a switch that turns the row's value on): switch, label, control.
+     * Kept out of the `<label>` element, since a switch is a label of its own.
      */
     labelAddon?: React.ReactNode;
     children: React.ReactNode;
@@ -49,8 +49,8 @@ export const FieldGridRow: React.FC<FieldGridRowProps> = ({ label, labelAddon, c
     <div className="h3-form-grid-row">
         {labelAddon ? (
             <div className="h3-form-grid-label-addon">
-                <label className="h3-form-grid-label">{label}</label>
                 {labelAddon}
+                <label className="h3-form-grid-label">{label}</label>
             </div>
         ) : (
             <label className="h3-form-grid-label">{label}</label>

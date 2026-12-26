@@ -76,6 +76,12 @@ private:
   /// Map grid size (default: 0.33)
   double m_grid;
 
+  /// Keep the float32 samples as the map's source data
+  bool m_bKeepFloat;
+
+  /// Largest map (grid points) whose float samples are kept (0 = no limit)
+  double m_dFloatMaxVoxels;
+
   /// column name for SF
   LString m_strClmnF;
   

@@ -53,9 +53,14 @@ export interface UseRealtimeDragPropOptions {
     onPreview: (value: number) => void | Promise<unknown>
     /**
      * Commit a single undo step. `original` is the pre-interaction value and
-     * `wasDefault` its pre-interaction default flag.
+     * `wasDefault` its pre-interaction default flag. `previewed` is true when
+     * the drag sent a preview: a caller that skips the write for
+     * `value === original` must still put the object back then, because the
+     * preview of that last frame may have been coalesced away behind a slow
+     * one, leaving the object on an earlier frame with its default flag
+     * flipped.
      */
-    onCommit: (original: number, value: number, wasDefault: boolean) => void
+    onCommit: (original: number, value: number, wasDefault: boolean, previewed: boolean) => void
     /** Restore the object to `original` (and its `wasDefault` state) on cancel. */
     onAbort?: (original: number, wasDefault: boolean) => void
 }
@@ -100,6 +105,8 @@ export function useRealtimeDragProp(
     // Preview coalescing state.
     const inFlightRef = useRef(false)
     const pendingRef = useRef<number | null>(null)
+    /** A preview was sent during the current drag (the object left `original`). */
+    const previewedRef = useRef(false)
 
     const sendPreview = useCallback((value: number) => {
         if (inFlightRef.current) {
@@ -126,7 +133,10 @@ export function useRealtimeDragProp(
 
     const onChange = useCallback((v: number) => {
         setDraft(v)
-        if (realtimeRef.current && draggingRef.current) sendPreview(v)
+        if (realtimeRef.current && draggingRef.current) {
+            previewedRef.current = true
+            sendPreview(v)
+        }
     }, [sendPreview])
 
     const onDragStart = useCallback(() => {
@@ -134,6 +144,7 @@ export function useRealtimeDragProp(
         originalRef.current = committedRef.current
         originalIsDefaultRef.current = committedIsDefaultRef.current
         pendingRef.current = null
+        previewedRef.current = false
     }, [])
 
     const onRelease = useCallback((v: number) => {
@@ -146,7 +157,9 @@ export function useRealtimeDragProp(
         const wasDefault = wasDrag
             ? originalIsDefaultRef.current
             : committedIsDefaultRef.current
-        cbRef.current.onCommit(original, v, wasDefault)
+        const previewed = wasDrag && previewedRef.current
+        previewedRef.current = false
+        cbRef.current.onCommit(original, v, wasDefault, previewed)
     }, [])
 
     const onDragCancel = useCallback(() => {

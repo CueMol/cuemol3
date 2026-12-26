@@ -41,7 +41,7 @@ describe('useRealtimeDragProp', () => {
 
     act(() => handle.result.onRelease(0.6))
     expect(onCommit).toHaveBeenCalledTimes(1)
-    expect(onCommit).toHaveBeenCalledWith(0.2, 0.6, false)
+    expect(onCommit).toHaveBeenCalledWith(0.2, 0.6, false, true)
   })
 
   it('rolls the draft back to the original and aborts on cancel', () => {
@@ -62,6 +62,27 @@ describe('useRealtimeDragProp', () => {
     act(() => handle.result.onDragCancel())
     expect(onAbort).toHaveBeenCalledWith(0.2, false)
     expect(handle.result.value).toBe(0.2)
+  })
+
+  it('tells the commit that the drag previewed, so a release on the starting value can still restore', () => {
+    // The preview of the last frame may have been coalesced away behind a
+    // slow one, so the object can still sit on an earlier frame (with its
+    // default flag flipped). A row that skips the write for an unchanged
+    // value needs to know it has to put the object back.
+    const onCommit = vi.fn()
+    const handle = makeRenderHook(() =>
+      useRealtimeDragProp({
+        committed: 0, committedIsDefault: true, realtime: true, onPreview: vi.fn(), onCommit,
+      }),
+    )
+    act(() => handle.result.onDragStart())
+    act(() => handle.result.onChange(50))
+    act(() => handle.result.onRelease(0))
+    expect(onCommit).toHaveBeenLastCalledWith(0, 0, true, true)
+
+    // a typed / arrow commit never previewed
+    act(() => handle.result.onRelease(5))
+    expect(onCommit).toHaveBeenLastCalledWith(0, 5, true, false)
   })
 
   it('rolls the draft back without a write when the drag was not realtime', () => {
@@ -94,7 +115,7 @@ describe('useRealtimeDragProp', () => {
     )
     // No onDragStart: arrow click / text edit path.
     act(() => handle.result.onRelease(0.5))
-    expect(onCommit).toHaveBeenCalledWith(0.2, 0.5, false)
+    expect(onCommit).toHaveBeenCalledWith(0.2, 0.5, false, false)
   })
 
   it('tracks the committed value while idle but freezes the draft mid-drag', () => {
@@ -158,7 +179,7 @@ describe('useRealtimeDragProp', () => {
     // Mid-drag refetch reports the flipped (non-default) flag.
     render(false)
     act(() => captured.onRelease(0.6))
-    expect(onCommit).toHaveBeenCalledWith(0.2, 0.6, true)
+    expect(onCommit).toHaveBeenCalledWith(0.2, 0.6, true, false)
 
     act(() => root.unmount())
   })

@@ -33,6 +33,14 @@ public:
 
     void doFFT();
 
+    /// Keep the float samples of the result as the map's source data
+    /// (bKeep / dMaxVoxels: the reader's keep_float / float_max_voxels)
+    void setKeepFloat(bool bKeep, double dMaxVoxels)
+    {
+        m_bKeepFloat = bKeep;
+        m_dFloatMaxVoxels = dMaxVoxels;
+    }
+
 private:
     void setupSymmOp();
     void checkMapResoln();
@@ -91,6 +99,10 @@ private:
 
     /// num of indices
     int m_na, m_nb, m_nc;
+
+    /// float source policy (see setKeepFloat)
+    bool m_bKeepFloat;
+    double m_dFloatMaxVoxels;
 };
 
 }  // namespace xtal

@@ -45,9 +45,9 @@ Blueprint の portal (popover / dialog) に dark テーマを効かせる `porta
 
 | コンポーネント | 用途 | canonical サイズ (source) |
 |---|---|---|
-| `FieldSection` | **pane 内の最上位グループ** (`title` = グループ見出し + 任意の中身) | title は `.type-group-label` role, section 間 gap は親 container の `gap: --form-section-gap` |
+| `FieldSection` | **pane 内の最上位グループ** (`title` = グループ見出し + 任意の中身)。`titleLeading` は見出しの前の小さい部品 (グループ全体を切り替える switch)、`titleNote` は見出しのすぐ後ろの短い文字で、この順に行の先頭に詰める。`titleActions` は行の右端 | title は `.type-group-label` role, section 間 gap は親 container の `gap: --form-section-gap` |
 | `Field` | label + control の1行 (stack / `inline` / `inline controlFirst` / `inline fill`) — **下位ラベル**。`inline fill` は control がラベルの右の残り幅を全部使う (SliderField の行と同じ並び。slider 行と並ぶ `DragNumericField` など) | 行 padding `--field-row-pad`, label↔control gap `--field-label-gap`, label は `.type-label` |
-| `FieldGrid` / `FieldGridRow` | ラベル列を共有する 2 列の行 (ラベル左・control 右で、全行の control の左端が揃う)。`FieldSection` の直下に置くと見出しが 1 行分の高さになり、見出し -> 1 行目も行の間隔と同じになる。switch の行も text / select の行と同じ高さ | `.h3-form-grid*` (`_form-kit.css`), 行間 `--form-row-gap` |
+| `FieldGrid` / `FieldGridRow` | ラベル列を共有する 2 列の行 (ラベル左・control 右で、全行の control の左端が揃う)。`FieldSection` の直下に置くと見出しが 1 行分の高さになり、見出し -> 1 行目も行の間隔と同じになる。switch の行も text / select の行と同じ高さ。`labelAddon` はラベルの**前**に置く小さい部品 (その行の値を on にする switch: switch、ラベル、control の順) | `.h3-form-grid*` (`_form-kit.css`), 行間 `--form-row-gap` |
 | `FieldGridSpan` | `FieldGrid` の中で **2 列にまたがる行** (行と行の間に置く、幅いっぱいが要る control。例: Level のヒストグラム)。前後の行はラベル列を共有したまま | `.h3-form-grid-span` (`_form-kit.css`) |
 | `FieldGridRadioHeading` | grid の中の、**それ自体がラジオの選択肢であるグループ見出し** (New Tab の New Scene / New View)。下の行はその選択肢のオプションで、ラベルはラジオの文字の位置まで字下げされる。複数グループが 1 つのラベル列を共有するので control が揃う。2 つ目以降の見出しの上は section gap | `.h3-form-grid-radio-heading` (`_form-kit.css`), 高 `--field-h` |
 | `FieldGroup` | Field の縦スタック / セクション (任意で `title` → 重い `SectionHeader` バー) | 行間 `--form-row-gap`, section 間 `--form-section-gap` |
@@ -57,7 +57,7 @@ Blueprint の portal (popover / dialog) に dark テーマを効かせる `porta
 | `SelectField` | ドロップダウン (`<option>` を children に)。**選択肢が閉じている**ときだけ | 高 `--field-h` (22px) |
 | `ComboBoxField` | 編集可能な入力 + 候補ドロップダウン。**選択肢が閉じていない**とき (履歴、モデル id 等)。候補は `string[]` か、値だけでは意味が分からないなら `{ value, label }[]` (label は右側に説明として出る) | `.h3-form-combobox` (`_form-kit.css`) |
 | `NumericField` | 数値 + 明示 slider (`slider` 既定 true)。**ネイティブ stepper は既定で非表示** (compact 用)。任意で `unit`、表示桁の `decimals` (計算で出た値の長い小数を出さない)。確定値は `onChange` で親が更新した `value` なので、`onRelease` だけ使う場合も親で draft を持つ | 入力高 `--field-h-sm` (20px) |
-| `SliderField` | label + slider + 数値 + **custom ステッパー (up/down)** + 任意 `unit`。**ステッパー付き数値ボックスはこれ**。`slider={false}` で slider 無しの数値+ステッパーだけにできる (count/stride 等) | `.h3-form-sliderfield*` (`_form-kit.css`) |
+| `SliderField` | label + slider + 数値 + **custom ステッパー (up/down)** + 任意 `unit`。**ステッパー付き数値ボックスはこれ**。`slider={false}` で slider 無しの数値+ステッパーだけにできる (count/stride 等)。ステッパーは押した間だけ表示の値を動かし (押し続けると連続)、離したときに 1 回 `onCommit` する。`precision` は表示と手入力の丸めの刻み (step より細かい値を持つとき)、`fill` は数値欄を行の空き幅まで広げる (桁数が決まらない値) | `.h3-form-sliderfield*` (`_form-kit.css`) |
 | `DragNumericField` | 数値 (Blender風 drag number button)。**UXP の numslider の移植先**。renderer property 等のドラッグ可能な数値はこれを使う (`NumericField` ではない)。**ドラッグ感度は `min`/`max` と widget 幅から自動で決まる** (幅の 3/4 を drag すると全レンジを移動)。レンジに対して drag 量が釣り合うので、consumer は `pxPerStep` を指定しない — 指定するのは「レンジを掃くのが目的ではない」場合だけ (無限レンジ、UXP の 1 unit/px を再現する ViewPane 等) | サイズは `.h3-form-drag*` (`_form-kit.css`) |
 | `TimeField` | 時間 (ms) のセグメント化 timecode `H:MM:SS.mmm` (Blender / After Effects 流)。**UXP の timeedit の移植先**。独立 widget (`h3-kit/form/TimeField/`): クリックでセグメント選択、セグメント上の drag scrub (Shift = 精密, Ctrl/Cmd = ×10)、↑↓ で active segment を step (押しっぱなしは 1 interaction)、数字で上書き (carry あり)、hover で ▲▼、Ctrl+wheel、Enter / ダブルクリック / `+` `-` で打ち込み (`250ms` / `1.5s` / `+2s` の相対も可)。lifecycle は `DragNumericField` と同一なので `useRealtimeDragProp` をそのまま spread できる | `.h3-form-time*` (`_form-kit.css`) |
 | `SwitchField` | **値としての真偽トグル** (Visible / Locked など。`inline` Field 内で `Label ...... [switch]` に読ませる) | Blueprint Switch (pill は `--icon-sm` スケール、focus ring 1px/offset 1px) |

@@ -55,7 +55,7 @@ import { PaneSectionHeader } from '@renderer/shell/PaneSectionHeader'
 import { DragRow, type MapPropWriteOpts } from '@renderer/features/density/densityMap/DragRow'
 import { useDensityMapPanel } from './useDensityMapPanel'
 import { levelControlFor } from './levelControl'
-import { FieldGrid, NumericField, SwitchField, decimalsOf } from '@renderer/h3-kit/form'
+import { FieldGrid, FieldSection, SliderField, SwitchField } from '@renderer/h3-kit/form'
 import { HIDE_DUST_DEFAULT_SIZE } from '@renderer/features/inspector/rows'
 import { LevelHistogramField } from '@renderer/h3-kit/gradient'
 import { useLevelHistogram } from './useLevelHistogram'
@@ -95,6 +95,26 @@ const DUST_DRAG: Record<string, { step: number; unit?: string; decimals?: number
     size_rank: { step: 1, decimals: 0, fineSnap: 1 },
     area_rank: { step: 1, decimals: 0, fineSnap: 1 },
     volume_rank: { step: 1, decimals: 0, fineSnap: 1 },
+}
+
+/** Range of the B-factor drag (angstrom^2) on either side of 0 (= no filter). */
+const FILTER_B_RANGE = 200
+
+/**
+ * Caption of the Filter section: what the B-factor does, in real-space terms
+ * (empty while the filter is off).
+ * exp(-B s^2 / 4) is a Gaussian of sigma^2 = B / (8 pi^2).
+ */
+function filterHint(filter: { bfactor: number; dmin: number; dminAuto: number; hasFloat: boolean }): string {
+    if (!filter.hasFloat) return 'needs float data'
+    if (filter.bfactor === 0) return ''
+    if (filter.bfactor > 0) {
+        const sigma = Math.sqrt(filter.bfactor / (8 * Math.PI * Math.PI))
+        return `blur, σ ${sigma.toFixed(2)} Å`
+    }
+    // a sharpening is cut at the resolution limit (0 = the automatic one)
+    const limit = filter.dmin > 0 ? filter.dmin : filter.dminAuto
+    return `sharpen to ${limit.toFixed(2)} Å${filter.dmin > 0 ? '' : ' (auto)'}`
 }
 
 /** Stored-value write options threaded to `setMapRendererProp`. */interface DensityMapPaneProps {
@@ -187,7 +207,9 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
             opts?: MapPropWriteOpts,
         ) => {
             if (!cm || activeSceneId === undefined || selectedRendId === undefined) return
-            fireService(cm, 'setMapRendererProp', {
+            // The promise goes back to the drag rows, which hold the next
+            // preview until this one is done.
+            return cm.invokeService('setMapRendererProp', {
                 sceneId: activeSceneId,
                 rendId: selectedRendId,
                 propName,
@@ -195,9 +217,69 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                 mode: opts?.mode,
                 originalValue: opts?.originalValue,
                 originalWasDefault: opts?.originalWasDefault,
+            }).catch((err: unknown) => {
+                console.warn('setMapRendererProp failed:', err)
             })
         },
         [cm, activeSceneId, selectedRendId],
+    )
+
+    // --- Filter (a property of the map object, not of the renderer) ---
+    const filter = state?.filter ?? null
+    const filterObjId = filter?.objId
+    // True from the first preview of a drag to its commit / abort: the level
+    // histogram waits for the end (see useLevelHistogram).
+    const [filterBusy, setFilterBusy] = useState(false)
+    const setFilterProp = useCallback(
+        (propName: 'filter_bfactor' | 'filter_dmin', value: number, opts?: MapPropWriteOpts) => {
+            if (!cm || activeSceneId === undefined || filterObjId === undefined) return
+            setFilterBusy(opts?.mode === 'preview')
+            return cm.invokeService('setGenericProp', {
+                sceneId: activeSceneId,
+                nodeId: filterObjId,
+                nodeType: 'object',
+                propName,
+                op: 'set',
+                valueType: 'real',
+                value,
+                mode: opts?.mode,
+                originalValue: opts?.originalValue,
+                originalWasDefault: opts?.originalWasDefault,
+            }).then((res) => {
+                if (!res.ok && res.error) console.warn(`${propName}: ${res.error}`)
+            }).catch((err: unknown) => {
+                console.warn('setGenericProp failed:', err)
+            })
+        },
+        [cm, activeSceneId, filterObjId],
+    )
+    useEffect(() => { setFilterBusy(false) }, [selectedRendId])
+
+    // The Filter switch. A filter is "on" whenever its B-factor is not 0;
+    // the switch can also be on with B still 0, which only unlocks the rows
+    // (a UI state: there is nothing to store until a value is dragged in).
+    // Turning it off writes B = 0 and remembers the value, so turning it on
+    // again brings the same filter back.
+    const [filterUnlocked, setFilterUnlocked] = useState(false)
+    const lastFilterB = useRef(new Map<number, number>())
+    useEffect(() => { setFilterUnlocked(false) }, [selectedRendId])
+    const filterOn = filter !== null && (filter.bfactor !== 0 || filterUnlocked)
+    const onFilterSwitch = useCallback(
+        (on: boolean) => {
+            if (!filter) return
+            if (on) {
+                setFilterUnlocked(true)
+                const last = lastFilterB.current.get(filter.objId)
+                if (last !== undefined && last !== 0 && filter.bfactor === 0) setFilterProp('filter_bfactor', last)
+                return
+            }
+            setFilterUnlocked(false)
+            if (filter.bfactor !== 0) {
+                lastFilterB.current.set(filter.objId, filter.bfactor)
+                setFilterProp('filter_bfactor', 0)
+            }
+        },
+        [filter, setFilterProp],
     )
 
     const onRedraw = useCallback(() => {
@@ -251,12 +333,6 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
     // --- Level field: prop / unit / range / caption by mode ---
     const levelCtl = useMemo(() => levelControlFor(state), [state])
 
-    // Typed Level entry: the keystrokes stay local (NumericField commits the
-    // last parsed value on Enter / blur), shown one decimal finer than the
-    // field's step -- the same display precision as the drag fields.
-    const [levelDraft, setLevelDraft] = useState<number | null>(null)
-    useEffect(() => { setLevelDraft(null) }, [selectedRendId, levelCtl.prop])
-    const levelDecimals = decimalsOf(levelCtl.step / 10)
 
     // --- Level histogram (absolute units; writes `level`) ---
     const [levelDragging, setLevelDragging] = useState(false)
@@ -266,6 +342,7 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
         rendId: selectedRendId,
         state,
         dragging: levelDragging,
+        filterBusy,
     })
     // The default flag the undo step has to put back, frozen when the gesture
     // starts (a preview frame already clears it).
@@ -436,18 +513,20 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                         <LevelHistogramField
                             label="Level"
                             valueField={
-                                <NumericField
+                                // Number box with up / down steppers: one click
+                                // moves the level by a step; a typed value (or
+                                // one set by the marker) keeps a finer digit.
+                                <SliderField
+                                    label="Level"
+                                    hideLabel
                                     slider={false}
-                                    value={levelDraft ?? levelCtl.value}
-                                    decimals={levelDecimals}
-                                    onChange={setLevelDraft}
-                                    onRelease={(v) => {
-                                        setLevelDraft(null)
-                                        if (v !== levelCtl.value) setProp(levelCtl.prop, v)
-                                    }}
+                                    fill
+                                    value={levelCtl.value}
+                                    onCommit={(v) => { void setProp(levelCtl.prop, v) }}
                                     min={levelCtl.min}
                                     max={levelCtl.max}
                                     step={levelCtl.step}
+                                    precision={levelCtl.step / 10}
                                     unit={levelCtl.unit || undefined}
                                     disabled={disabled}
                                 />
@@ -491,6 +570,57 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                             />
                         ) : null}
                     </FieldGrid>
+
+                    {/* Filter: Gaussian blur (B > 0) / sharpening (B < 0) in
+                      * reciprocal space. A property of the map object, so it
+                      * changes every renderer of the map (the selector above
+                      * already names the map). The switch turns it off
+                      * (B = 0) and unlocks the rows; the caption says what
+                      * the current B does. */}
+                    {filter ? (
+                        <FieldSection
+                            title="Filter"
+                            titleLeading={
+                                <SwitchField
+                                    checked={filterOn}
+                                    onChange={onFilterSwitch}
+                                    disabled={disabled || !filter.hasFloat}
+                                />
+                            }
+                            titleNote={filterHint(filter) || undefined}
+                        >
+                            <FieldGrid>
+                                <DragRow
+                                    label="B-factor"
+                                    value={filter.bfactor}
+                                    min={-FILTER_B_RANGE}
+                                    max={FILTER_B_RANGE}
+                                    step={5}
+                                    fineSnap={1}
+                                    decimals={0}
+                                    unit="Å²"
+                                    realtime
+                                    committedIsDefault={filter.bfactorIsDefault}
+                                    onWrite={(v, opts) => setFilterProp('filter_bfactor', v, opts)}
+                                    disabled={disabled || !filter.hasFloat || !filterOn}
+                                />
+                                {/* Resolution limit of the sharpening: 0
+                                  * stands for the automatic limit. */}
+                                <DragRow
+                                    label="Res. limit"
+                                    value={filter.dmin}
+                                    min={0}
+                                    max={20}
+                                    step={0.1}
+                                    decimals={2}
+                                    unit="Å"
+                                    committedIsDefault={filter.dminIsDefault}
+                                    onWrite={(v, opts) => setFilterProp('filter_dmin', v, opts)}
+                                    disabled={disabled || !filter.hasFloat || !filterOn || !(filter.bfactor < 0)}
+                                />
+                            </FieldGrid>
+                        </FieldSection>
+                    ) : null}
                 </div>
             )}
         </div>

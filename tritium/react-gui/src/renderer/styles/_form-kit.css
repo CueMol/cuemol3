@@ -98,7 +98,7 @@
   text-overflow: ellipsis;
 }
 
-/* FieldGridRow `labelAddon`: a small control right after the label text (e.g.
+/* FieldGridRow `labelAddon`: a small control right before the label text (e.g.
    a switch that turns the row's value on), inside the label column. */
 .h3-form-grid-label-addon {
   display: flex;
@@ -282,6 +282,15 @@
 
 .h3-form-field-section-title {
   color: var(--text-primary);
+}
+
+/* FieldSection `titleLeading` / `titleNote`: a control, the title and a short
+   note packed at the start of the head row. */
+.h3-form-field-section-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 /* ── Text input ── */
@@ -1080,6 +1089,18 @@
   text-align: right;
   outline: none;
   -moz-appearance: textfield;
+}
+
+/* `fill`: the row takes the free width and the number box grows with it; the
+   four-digit width stays as the floor. */
+.h3-form-sliderfield-row.fill {
+  flex: 1 1 auto;
+}
+
+.h3-form-sliderfield-row.fill .h3-form-sliderfield-number {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: calc(4ch + var(--space-2) * 2 + 2px);
 }
 
 .h3-form-sliderfield-number::-webkit-outer-spin-button,

@@ -137,7 +137,10 @@ bool XplorMapReader::read(qlib::InStream &arg)
   try {
     // copy fbuf array to the MbObject object.
     //  This method also performs axis rotation.
-    m_pMap->setMapFloatArray(m_fbuf, m_ncol, m_nrow, m_nsect, 0, 1, 2);
+    // the float samples are kept by the default size policy
+    const double nvox = double(m_ncol) * double(m_nrow) * double(m_nsect);
+    const bool bKeep = m_pMap->wantsFloatMap(true, DensityMap::getFloatKeepMaxVoxels(), nvox);
+    m_pMap->setMapFloatArray(m_fbuf, m_ncol, m_nrow, m_nsect, 0, 1, 2, bKeep);
   }
   catch (...) {
     delete [] m_fbuf;

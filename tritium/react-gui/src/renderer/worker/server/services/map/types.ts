@@ -104,6 +104,23 @@ export interface MapRendererState {
      */
     dust: { size: number; metric: string } | null;
     /**
+     * Reciprocal-space filter of the parent DensityMap (`filter_bfactor` /
+     * `filter_dmin`; see `docs/architecture/map-gaussian-filter.md`); null
+     * for a scalar object that has no such filter. The filter belongs to the
+     * map object, so every renderer of the map reports the same values.
+     * `hasFloat` is false when the map does not keep its float samples -- the
+     * filter is then unavailable. `dminAuto` is the limit `dmin: 0` stands for.
+     */
+    filter: {
+        objId: number;
+        bfactor: number;
+        dmin: number;
+        dminAuto: number;
+        hasFloat: boolean;
+        bfactorIsDefault: boolean;
+        dminIsDefault: boolean;
+    } | null;
+    /**
      * Per-prop default flags (flag-based, from the C++ default state) for the
      * realtime-drag props. The panel freezes these at drag start so the commit /
      * abort restore can revert the default flag, not just the value.

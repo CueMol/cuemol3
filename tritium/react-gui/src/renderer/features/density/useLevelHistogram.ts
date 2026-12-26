@@ -13,7 +13,7 @@
  * under the marker.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
 import {
     minHistogramBinWidth,
@@ -34,6 +34,11 @@ export interface UseLevelHistogramOptions {
     state: MapRendererState | null
     /** True while the marker is dragged: freezes the view and its refetch. */
     dragging: boolean
+    /**
+     * True while the map's filter is being dragged: the samples are rebuilt
+     * every frame, and the histogram follows once the drag ends.
+     */
+    filterBusy?: boolean
 }
 
 export interface LevelHistogram {
@@ -64,22 +69,54 @@ export function useLevelHistogram({
     rendId,
     state,
     dragging,
+    filterBusy = false,
 }: UseLevelHistogramOptions): LevelHistogram {
     const [info, setInfo] = useState<InfoOk | null>(null)
     const [domain, setDomainState] = useState<ValueDomain | null>(null)
     const [widthPx, setWidthPx] = useState(0)
+    // Bumped when the map's samples were rebuilt (its filter changed): the
+    // statistics and the histogram are then refetched.
+    const [dataVersion, setDataVersion] = useState(0)
 
-    // Per-map statistics: constant for a map, so once per renderer.
+    // Per-map statistics: constant while the samples stay the same, so once
+    // per renderer and once per filter change.
     useEffect(() => {
-        setInfo(null)
-        setDomainState(null)
         if (!cm || sceneId === undefined || rendId === undefined) return
         let cancelled = false
         cm.invokeService('getMapHistogramInfo', { sceneId, rendId })
             .then((res) => { if (!cancelled && res.ok) setInfo(res) })
             .catch(() => {})
         return () => { cancelled = true }
+    }, [cm, sceneId, rendId, dataVersion])
+
+    // The map's filter changed: its density range may have moved by an order
+    // of magnitude, so the view returns to the new home range. The trigger is
+    // the filter value in the refetched state, not the object event: `state`
+    // is refetched asynchronously after the event (a reset on the event would
+    // re-seed the view from the stale range), and object events of the scene
+    // also fire for unrelated objects (they must not drop the user's zoom).
+    // The new range arrives in the same state object as the filter value.
+    // Held back while the filter is being dragged.
+    const filterKey = state?.filter ? `${state.filter.bfactor}:${state.filter.dmin}` : null
+    const filterKeyRef = useRef<string | null>(null)
+    const uiAbsRange = state?.uiAbsLevelRange
+
+    // Another renderer: start over (the view range comes from the new state).
+    useEffect(() => {
+        setInfo(null)
+        setDomainState(null)
+        filterKeyRef.current = null
     }, [cm, sceneId, rendId])
+
+    useEffect(() => {
+        if (filterKey === null || filterBusy) return
+        const prev = filterKeyRef.current
+        filterKeyRef.current = filterKey
+        if (prev === null || prev === filterKey) return
+        setDataVersion((v) => v + 1)
+        const home = asDomain(uiAbsRange)
+        if (home) setDomainState(home)
+    }, [filterKey, filterBusy, uiAbsRange])
 
     // The range the view starts from and Fit returns to.
     const homeDomain = useMemo((): ValueDomain | null => {
@@ -133,11 +170,13 @@ export function useLevelHistogram({
 
     const histogram = useRebinnedHistogram({
         fetch,
-        sourceKey: cm && sceneId !== undefined && rendId !== undefined ? `${sceneId}:${rendId}` : null,
+        sourceKey: cm && sceneId !== undefined && rendId !== undefined
+            ? `${sceneId}:${rendId}:${dataVersion}`
+            : null,
         domain,
         widthPx,
         minBinWidth,
-        paused: dragging,
+        paused: dragging || filterBusy,
     })
 
     return { histogram, domain, setDomain, fit, setWidthPx }

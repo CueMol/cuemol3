@@ -296,6 +296,7 @@ add_executable(test_xtal
   modules/xtal/test_mapsurf_viewregion.cpp
   modules/xtal/test_multigrad_undo.cpp
   modules/xtal/test_qdfmap_roundtrip.cpp
+  modules/xtal/test_map_filter.cpp
   modules/xtal/test_quant_step.cpp
 )
 target_include_directories(test_xtal PRIVATE

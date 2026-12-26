@@ -185,6 +185,12 @@ namespace symm {
      */
     double fracDist(const Vector4D &f1, const Vector4D &f2);
 
+    /// Squared reciprocal-space length s^2 = 1/d^2 (1/angstrom^2) of the
+    /// index (h, k, l). The indices are real numbers so that a Fourier
+    /// component of a box that is not the unit cell (a zero-padded or
+    /// partial map) can be given as a fractional Miller index.
+    double invressq(double h, double k, double l) const;
+
     /// get lattice type name (e.g. monoclinic)
     LString getLatticeName() const;
 

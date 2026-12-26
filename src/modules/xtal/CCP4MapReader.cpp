@@ -264,6 +264,8 @@ CCP4MapReader::CCP4MapReader()
   m_nSubsample = 1;
   m_dMaxVoxels = 0.0;
   m_bUseHdrStats = true;
+  m_bKeepFloat = true;
+  m_dFloatMaxVoxels = DensityMap::getFloatKeepMaxVoxels();
 }
 
 LString CCP4MapReader::probeHeader(const LString &path)
@@ -759,7 +761,34 @@ bool CCP4MapReader::read(qlib::InStream &arg)
   StatsAcc acc;
   DensityMap::MapQuant q;
 
-  if (bHdrStats) {
+  if (pMap->wantsFloatMap(m_bKeepFloat, m_dFloatMaxVoxels, double(nstore))) {
+    // Float source: one pass straight into the (rotated) float storage.
+    // The statistics and the 8-bit samples are then derived from the float
+    // samples by the map itself, so the header DMIN/DMAX are not used.
+    LOG_DPRINTLN("CCP4Map> keeping the float samples (%.1f MB)",
+                 double(nstore)*4.0/(1024.0*1024.0));
+    pMap->beginFloatMap(sc, sr, ss);
+    streamSections(acc, [&](int kf, const float *psec) {
+      const int fk = kf/sub;
+      for (int jf=0, fj=0; jf<nrow; jf+=sub, ++fj) {
+        const float *prow = psec + size_t(jf)*size_t(ncol);
+        if (bIdentPerm) {
+          float *drow = pMap->sliceFloats(fk) + size_t(fj)*size_t(sc);
+          for (int i=0, fi=0; i<ncol; i+=sub, ++fi)
+            drow[fi] = prow[i];
+        }
+        else {
+          for (int i=0, fi=0; i<ncol; i+=sub, ++fi) {
+            int ii=fi, jj=fj, kk=fk;
+            rotate(ii, jj, kk, ax0, ax1, ax2);
+            pMap->sliceFloats(kk)[size_t(ii) + size_t(jj)*size_t(sc)] = prow[i];
+          }
+        }
+      }
+    });
+    pMap->endFloatMap();
+  }
+  else if (bHdrStats) {
     q = quantForRange(xform(rhomin), xform(rhomax));
     pMap->beginByteMap(sc, sr, ss, q);
     streamSections(acc, [&](int kf, const float *psec) { quantizeSection(kf, psec, q); });
@@ -820,7 +849,8 @@ bool CCP4MapReader::read(qlib::InStream &arg)
     }
   }
 
-  pMap->endByteMap(acc.vmin, acc.vmax, acc.mean(), acc.rmsd());
+  if (!pMap->hasFloatMap())
+    pMap->endByteMap(acc.vmin, acc.vmax, acc.mean(), acc.rmsd());
 
   LOG_DPRINT("CCP4Map> data statistics:\n");
   LOG_DPRINT("  map minimum density  : %f\n", acc.vmin);
