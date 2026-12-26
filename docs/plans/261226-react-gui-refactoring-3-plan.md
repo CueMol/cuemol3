@@ -6,6 +6,7 @@ import 規則とテストの基準は [../architecture/react-gui-layering.md](..
 
 状態: **未着手**。範囲 (op catalog と console、PyMOL / ChimeraX dialect、画面側の残り) と
 進め方 (§3) は 2026-12-26 に決めた。作業 branch は `refactor/react-gui-3`。
+[review](../reviews/261226-react-gui-refactoring-3-plan-review.md) の 5 点を反映済み。
 
 ## 0. 方針
 
@@ -52,7 +53,10 @@ import 規則とテストの基準は [../architecture/react-gui-layering.md](..
 
 ### op の棚卸し
 
-op は `catalog/ops/` の 21 file に **143 個**。`run` の本体の行数で分けると:
+core の op は `catalog/ops/` の 21 file に **143 個**。これに plugin が登録する op が加わる: `mdtools` の
+5 個 (`load_trajectory`・`add_traj_block`・`list_traj_blocks`・`remove_traj_block`・`move_traj_block`)。
+engine が起動した後の `allOps()` は **148 個**で、E1 が数えるのはこちらである。
+core の 143 個を `run` の本体の行数で分けると:
 
 | 種類 | 個数 | 中身 |
 |---|---|---|
@@ -75,10 +79,17 @@ op は `catalog/ops/` の 21 file に **143 個**。`run` の本体の行数で�
 | `selectionOps.ts` | `list_residues` (19)、`count_selection` (18) |
 | `sceneOps.ts` / `animOps.ts` / `loadFormatOps.ts` | `paste_node` (18)、`set_anim_prop` (17)、`load_mtz` (16)、`load_ccp4` (16) |
 
-engine だけでは通せない op: network が要る 7 個 (`fetch_pdb`、`fetch`、`fetch_url`、`fetch_entry`、
-`fetch_map`、`fetch_emdb`、`fetch_map_url`)、window が要るもの (`sceneTabOps.ts` の 4 個と
-`.qsc` を開く経路)、GL か外部 program が要るもの (`capture_view`、`export_image`、`render_image`、
-`calc_elepot`)。
+そのままでは通せない op:
+
+- network が要る 7 個: `fetch_pdb`、`fetch`、`fetch_url`、`fetch_entry`、`fetch_map`、`fetch_emdb`、`fetch_map_url`。
+- GL か外部 program が要るもの: `capture_view`、`export_image`、`render_image`、`calc_elepot`。
+- window が要るもの: `sceneTabOps.ts` の 4 個と `.qsc` を開く経路。window の代役を足せば通る (E0)。
+- 入力の file が repository に無いもの: `load_ccp4`・`load_mtz`・`load_psf`・`load_amber`・`load_msms`・
+  `load_trajectory`。Git LFS でない `.ccp4` / `.mrc` / `.mtz` / `.psf` / `.prmtop` / `.face` は 1 つも無い
+  (`tests/test_data/` の体積データは `ElePotMap` の `small_tabsep_opendx.dx` だけ)。
+- 特別な object を前提にするもの (15-20 個): `MolSurfObj` (`cut_surface`・`recalc_surface`・
+  `set_elepot_coloring`)、`MorphMol` (`list_morph_frames`・`remove_morph_frame`)、camera、
+  `PaintColoring` / `MultiGradColoring`、`atomintr` など。
 
 ## 2. 見つかった問題
 
@@ -86,8 +97,7 @@ engine だけでは通せない op: network が要る 7 個 (`fetch_pdb`、`fetc
   されない。結合テストは 13 件で、op を直接通すのは数個。dialect の command は op を 234 か所で
   呼ぶので、op と service の引数の対応がずれても、気付くのは実際に使ったときになる。
 - **Q2. op の `run` に、service に置くべき処理が混ざっている。** 上の 30 個は GUI の service とは別の
-  実装になり、同じ操作が GUI と console で違う結果になりうる。失敗は `{ ok: false, error }` の
-  literal が 206 か所で、service の `fail()` / `FailCode` と揃っていない。
+  実装になり、同じ操作が GUI と console で違う結果になりうる。
 - **Q3. console の runtime が 1 file に集まっている。** `runCommand.ts` (761 行) は作業 directory、
   script file、`.qax` の再生、undo の txn の区切り、scene 無しでの実行、遅延実行を持つ。
   `native/index.ts` (463 行) は help と補完の候補を持ち、補完の側がテストされていない。
@@ -102,7 +112,7 @@ engine だけでは通せない op: network が要る 7 個 (`fetch_pdb`、`fetc
 
 ## 3. 進め方 (決定済み)
 
-- **PR は 2 本**。1 本目は worker 側 (E1・E2・G2・G1・F1・F2)、2 本目は目視が要る画面側
+- **PR は 2 本**。1 本目は worker 側 (E0・E1・E2・G2・G1・F1・F2)、2 本目は目視が要る画面側
   (F3・H1・H3・H2)。1 本目を merge してから 2 本目を作る (PR を積まない)。
 - 1 本の branch に step ごとの commit を積む。push と PR の作成は指示を受けてから。
 - **E2 で GUI と console の結果が違う op を見つけたら、その場では直さない**。一覧
@@ -128,38 +138,70 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 
 ## 4. PR 1 本目: worker 側
 
+### E0: 結合テストの engine に window の代役を足す
+
+今の `worker/integration/startEngine.ts` の `e.console()` は `plugin.console.runCommand` を直接呼ぶだけで、
+`runSubmission` も `WINDOW_REQUEST_CHANNEL` への応答も通らない。このままでは E1 の scene タブの op、
+G2 の `.qsc` の読み直し、F2 の「scene command で submission が分かれる」が、意図した経路の
+テストにならない (`runCommand` は `{ sceneRequest, rest }` や `{ openScene }` を返して止まるだけで、
+続きを流すのは `SubmissionHost` の側である)。
+
+1. `startEngine.ts` に、memory 上の `SceneTabs` (scene の一覧とアクティブな scene) を 1 つ持たせる。
+2. それを使う `SubmissionHost` を作り、`e.submit(dialect, text)` を `runSubmission` 経由にする
+   (`ensureActiveScene` は `createNewSceneAndView`、`openScene` は `openSceneFile` service、`quit` は記録だけ)。
+   今の `e.console()` は「scene を指定して 1 回呼ぶ」入口として残す。
+3. engine からの push のうち `WINDOW_REQUEST_CHANNEL` を受け、`answerWindowRequest` に同じ `SceneTabs` を
+   渡して返事を送る。
+4. 既存の 13 件がそのまま通ることを確かめる。
+
+- この代役は [headless の計画](261211-headless-cli-plan.md) §3.4 (window の代役の Node 実装) の
+  下書きになる。production の code には置かない (`worker/integration/` の中だけ)。
+
 ### E1: 全 op を実物の engine で 1 回ずつ通す
 
-1. `worker/integration/opMatrix.ts` に表を作る。1 行 = op の名前、前提の scene、最小の引数。
-   前提は 4 種類にする: 空の scene / 分子 1 つ (`1CRN.pdb` と renderer 1 つ) / 地図 1 つ /
-   アニメーション要素 1 つ。引数の uid は前提を作った後に名前から引く。
-2. `worker/integration/ops.itest.ts` に **テストを 1 件**書く: 表の各行を `invokeOp` で流し、`ok` を
+1. `worker/integration/opMatrix.ts` に表を作る。1 行 = op の名前、前提、最小の引数。引数の uid は
+   前提を作った後に名前から引く。
+2. **前提は共有の scene と、行ごとの setup の 2 通り**にする。
+   - 共有の scene (空 / 分子 1 つ / 地図 1 つ / アニメーション要素 1 つ) は、読むだけの op と、
+     足すだけの op に使う。
+   - scene を壊す op (`delete_node`・`delete_atoms`) と、対象の uid を置き換える op
+     (`convert_to_morph`・`set_renderer_type`) は、**その行だけの新しい scene** で流す。
+   - 特別な object が要る op は、行に `setup` (その object を作る op の列) を書く。作る op 自身も
+     表の行なので、「作る -> 使う -> 消す」が 1 つの scene で通る。
+3. **地図の前提は、テストの中で最小の CCP4 を合成して `e.tmp` に書く** (header 1024 byte と小さい
+   grid。`.cif.gz` をテスト内で作ったのと同じやり方)。これで `load_ccp4` と地図を前提にする op が通る。
+4. `load_mtz`・`load_psf`・`load_amber`・`load_msms`・`load_trajectory` は合成しない。除外の理由
+   `fixture` (入力の file が repository に無い) を付ける。小さい実 file を repository に足す話は
+   このリファクタリングの外に置く。`load_trajectory` が通らないので、`mdtools` の残り 4 個も
+   `fixture` になる見込み (分子だけで通るものがあれば表に入れる)。
+5. `worker/integration/ops.itest.ts` に **テストを 1 件**書く: 表の各行を `invokeOp` で流し、`ok` を
    見る。失敗は op の名前と `error` をまとめて出す (最初の 1 つで止めない)。
-3. 同じ file にもう 1 件: `allOps()` にあって表にも除外の一覧にも無い op があれば落とす。
-4. 通せない op は、理由 (`network` / `window` / `gl` / `external`) を付けて除外の一覧に書く。
-   上の棚卸しでは 15 個前後。`window` の 4 個は fake の `SceneTabs` で通せるか試し、
-   通せるなら表に入れる。
-5. 表を埋める途中で失敗する op は、原因を「表の引数の誤り」「op の不具合」「前提の不足」に分ける。
+6. 同じ file にもう 1 件: `allOps()` にあって表にも除外の一覧にも無い op があれば落とす。
+7. 通せない op は、理由 (`network` / `gl` / `external` / `fixture`) を付けて除外の一覧に書く。
+   scene タブの 4 個は E0 の代役で表に入れる。
+8. 表を埋める途中で失敗する op は、原因を「表の引数の誤り」「op の不具合」「前提の不足」に分ける。
    op の不具合は直さずに一覧にし、報告する。
 
 - pin するもの: op の名前と引数が service に届き、実物の C++ がそれを受けること。
   値の正しさは見ない。
-- 完了の条件: 143 個が全部、表か除外の一覧にある。除外の一覧を
+- 完了の条件: `allOps()` の **148 個**が全部、表か除外の一覧にある。`gl` の一覧を
   [headless の計画](261211-headless-cli-plan.md) の §3.5 (GL に依存する機能) に写す。
 - Git LFS の file を前提に使わない (CI は LFS を取得しない)。
 
 ### E2: op の `run` を「検査して service を呼ぶ」に揃える
 
-1. **失敗の literal を揃える** (機械的)。`{ ok: false, error: X }` 206 か所を `fail(X)` に置き換える。
-   文言と `OpOutcome` の形は変えない。`FailCode` を付けるのは、service が返した code を
-   落としている所だけ。
-2. **30 個を 1 つずつ読み、3 つに分ける**: (a) op 固有の整形で service に置く理由が無い
+1. **30 個を 1 つずつ読み、3 つに分ける**: (a) op 固有の整形で service に置く理由が無い
    (console に出す表の整形など)、(b) GUI の service に同じ判断があり重複している、
    (c) GUI と結果が違う。結果を `docs/reviews/` に一覧で出す。
-3. (b) は service 側の関数を呼ぶ形に直す。先に E1 の表にその op の行があることを確かめる。
-4. (c) は直さずに一覧を提示し、確認を待つ。確認が取れたものだけ、op ごとに commit を分けて直す。
-5. `editOps.ts` (op 22 個、655 行) を group ごとの file に分ける。`CORE_OPS` の並び (op の公開順) は
+2. (b) は service 側の関数を呼ぶ形に直し、結果の変換は `normalizeServiceResult(res)` に畳む。
+   先に E1 の表にその op の行があることを確かめる。
+3. (c) は直さずに一覧を提示し、確認を待つ。確認が取れたものだけ、op ごとに commit を分けて直す。
+4. `editOps.ts` (op 22 個、655 行) を group ごとの file に分ける。`CORE_OPS` の並び (op の公開順) は
    変えない。
+
+失敗の literal (`{ ok: false, error: X }` が 206 か所) は**置き換えない**。`fail(X)` の返り値は同じ形で、
+`OpOutcome` は `code` を持たず、`normalizeServiceResult`・`serializeToolOutput`・console のどれも `code` を
+落とす。置き換えても挙動・型検査・検知力は変わらず、diff と blame だけが増える。
 
 - pin するもの: op の一覧と順序、各 op の名前・引数・説明 (MCP の tool の schema が変わらないこと)。
   schema を snapshot に取るテストが既にあるかを先に確かめ、無ければ 1 件足す。
@@ -167,8 +209,9 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 
 ### G2: dialect の file 系 command を結合テストで通す
 
-1. PyMOL と ChimeraX で 1 件ずつ: `load` (PDB と、E1 と同じくテスト内で作った `.cif.gz`)、
-   `save` (座標と scene)、読み直して原子数が合うこと。
+1. PyMOL と ChimeraX で 1 件ずつ: `load` (PDB と、テスト内で作った `.cif.gz`)、`save` (座標と scene)、
+   読み直して原子数が合うこと。scene (`.qsc`) の読み直しは E0 の `e.submit()` で流す
+   (dialect の `load x.qsc` / `open x.qsc` は `{ openScene }` を返すだけで、開くのは host)。
 2. network が要る `fetch` は対象外。URL の組み立ては既存の単体テストが見る。
 
 - pin するもの: G1 で `helpers.ts` / `display.ts` を分けても、file の読み書きの経路が変わらないこと。
@@ -195,7 +238,8 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 
 ### F2: `runCommand.ts` を経路ごとに分ける
 
-1. 先に結合テストで pin する (無ければ 1 件ずつ): 「1 submission は 1 つの undo txn になる」
+1. 先に結合テストで pin する (無ければ 1 件ずつ。scene command を含むものは E0 の `e.submit()` で流す):
+   「1 submission は 1 つの undo txn になる」
    「scene command で submission が分かれ、残りは新しい scene に入る」「script file の中の失敗で
    止まり、それまでの変更は 1 回の undo で戻る」。
 2. 分ける: `workDir.ts` (作業 directory)、`scriptFile.ts` (`runScriptFile`・`runScriptPath`・
@@ -234,10 +278,15 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 
 ### H1: `AnimationPanel` の drag
 
-1. strip の drag (`handleStripEditDown` の約 100 行と、`dragPreview`・「落とした span を保持する」
-   state・`holdTimerRef`・`pendingUidRef`) を、「pointer の event 列と timeline から、preview と
-   commit を返す」純関数 `stripDrag.ts` にする (`useAnimTimingDrag` と同じ形)。
-2. component 側は event を渡して結果を state に置くだけの `useStripDrag` にする。
+1. **計算を純関数に出す**: `stripDrag.ts` は「押した位置・今の位置・編集の種類 (移動 / 左右の resize)・
+   修飾 key・timeline」から、snap と clamp を掛けた preview の span と、commit する相対時刻
+   (`committedRel`) を返す。state も timer も持たない。
+2. **状態を hook に出す**: `useStripDrag.ts` が `dragPreview`、落とした span の保持 (`holdTimerRef`、
+   refetch が一致するか `HOLD_MAX_MS` で解く)、release での 1 回の `setElementTime` を持つ。
+   drag 中は手元の計算だけで、worker には書かない。`useAnimTimingDrag` (drag 中も preview を
+   worker に書く) とは作りが違うので、形を揃えない。
+   `pendingUidRef` は drag ではなく **Edit > Paste の直後の選択を守る** ref なので、
+   `AnimationPanel` に残す。
 3. 既存の `animationPanel.test.tsx` の drag の件 (拒否された書き込みで保持を解く、参照先の終わりより前に
    行かない、落とした span を保持する、snap と Alt、左の resize の限界) がそのまま通ることを
    確かめる。通った後で、純関数のテストと重なる件を畳む。
@@ -260,21 +309,33 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 
 ### H2: wrapper の型変換に実行時の確認を入れる
 
-1. `helpers/wrapperCast.ts` に、class を `getClassName()` と継承の表で確かめる版を作る
-   (`MolCoord` は subclass を含む)。確かめられないときは `fail` ではなく、今と同じ値を返して
-   `console.warn` する **観測の段階**を先に入れる。
-2. 観測の段階で E1 の結合テストと実アプリの操作 (3 dialect、GUI の主な pane) を流し、warn を集める。
-3. warn が 0 の class から、throw する版に切り替える。1 class = 1 commit。
-4. warn が出た class は切り替えず、誤った cast の場所を一覧にして報告する。
+1. `helpers/wrapperCast.ts` に、class を `getClassName()` と継承の表で確かめる版を作る。
+   `@cuemol/core/src/wrappers/*` を値として import しない (単体テストの `vitest.config.ts` には、
+   結合テストの設定にある wrapper の読み替えが無い)。
+2. **`getClassName` を持たない値は確かめずにそのまま返す**。単体テストの fake の多くは
+   `{ __mol: true }` のような素の object で (17 file)、これを「確かめられない」と扱うと、
+   観測の段階で warn が溢れ、throw の段階で既存の単体テストが大量に落ちる。確かめるのは
+   実物の wrapper だけにする。
+3. 継承の表は手で書くと漏れる (`Renderer` / `MolRenderer` の派生 class は約 20 個)。表が
+   `tritium/core/src/wrappers/*.ts` の `extends` と一致することを、**テスト 1 件**で pin する
+   (wrapper の source を文字列として読んで比べる)。
+4. 表に合わないときは、今と同じ値を返して `console.warn` する **観測の段階**を先に入れる。
+5. 観測の段階で E1 の結合テストと実アプリの操作 (3 dialect、GUI の主な pane) を流し、warn を集める。
+6. warn が 0 の class から、throw する版に切り替える。1 class = 1 commit。
+7. warn が出た class は切り替えず、誤った cast の場所を一覧にして報告する。既に 1 つ分かっている:
+   `services/sceneTree/sceneOps.ts` は `fitView` を持つ object を `asMolCoord()` で読むが、
+   `DensityMap` / `ElePotMap` もそこを通る。
 
 ## 6. 採らない案
 
 | 案 | 採らない理由 |
 |---|---|
-| op ごとに単体テストを書く | 143 件増える。`run` は service の呼び出しなので、fake で試すと forwarding の確認になる |
+| op ごとに単体テストを書く | 約 150 件増える。`run` は service の呼び出しなので、fake で試すと forwarding の確認になる |
 | 2 つの dialect の補助を共通の library にする | 第 2 期の棚卸しで、同じ計算は視点の回転だけだった。語彙が違うものの統合は挙動の変更になる |
 | GUI も op を通す | 第 2 期で採らないと決めた (dialog の初期値や drag の途中の値は op にならない) |
 | カバレッジの目標値を置く | 数字を埋めるテストを増やす。基準は検知力 |
+| 失敗の literal 206 か所を `fail()` に置き換える | 返り値が同じ形で、`OpOutcome` は `code` を運ばない。何も変わらず diff だけが増える |
+| MTZ・PSF・AMBER・MSMS・trajectory の入力を合成する | 形式ごとに書く手間が、1 回通すだけの益に見合わない。除外の理由 `fixture` で見えるようにする |
 | H2 を最初から throw にする | 今は通っている誤った cast が、どの操作で止まるか分からない |
 
 ## 7. 計測の再現
@@ -283,4 +344,3 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 - カバレッジ: `task coverage_tritium_react_gui` の `coverage/coverage-final.json` を file ごとに集計。
 - op の数と種類: `catalog/ops/*.ts` を `defineOp({` で区切り、`run(...) { ... }` の空行を除いた行数を
   数える (6 行以下 / 7-15 行 / 16 行以上)。
-- 失敗の literal: `grep -c "ok: false, error"` を `catalog/ops/` に当てる。
