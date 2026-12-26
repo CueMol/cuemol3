@@ -66,6 +66,12 @@ src/
   `self` / `postMessage` / `OffscreenCanvas` / `requestAnimationFrame` を ESLint
   (`HOST_GLOBALS`、`no-restricted-globals`) で禁じる。除外は host そのものである
   `worker_launcher.ts` と描画系 (`gfx_manager.ts`、`gfx/`、`textRender.ts`) だけ。
+  engine (`WorkerService`、service、catalog) はその描画系を import できない
+  (`NO_DRAWING_HOST`)。engine が描画に求めるものは `worker/server/types/ViewHost.ts` の interface で、
+  `worker_launcher.ts` が `gfx/CanvasViewHost.ts` を注入する。host を渡さない engine は
+  `NULL_VIEW_HOST` で動く (scene と view は作れるが描かない。C++ の timer は呼ぶ側が回す)。
+  rAF のループと timer の pump は host の側にある。`engineWithoutHost.test.ts` が、全 service の
+  登録と呼び出しが DOM の無い node で動くことを守る。
   renderer への push は注入済みの `ctx.svc.pushMessage(channel, ...)` を使う。
 - **`worker/shared` は両スレッドが load する**ので `@cuemol/core`・React・
   `electron` を持てない。wire DTO と純関数だけ。

@@ -59,19 +59,6 @@ headless が使うのは、まさにこの churn の高い層 (catalog、console
 
 grep と読んだ範囲での確認で、動かして確かめたものではない。
 
-### H1. `WorkerService` が engine と描画の両方を持つ
-
-`worker/server/WorkerService.ts` (613 行) は、service の登録と dispatch、`WorkerContext` の組み立て、
-event の push に加えて、`GfxManager` の生成 (`initCueMol` の中で無条件に `new`)、canvas の bind、
-view の追加と破棄、resize を持つ。`postMessage` は constructor で注入済みなので、Node から
-呼ぶこと自体はできる。問題は `import { GfxManager }` が module の評価時に描画系
-(`gfx_manager.ts`、`gfx/`、`textRender.ts` の `OffscreenCanvas`) を引き込むことと、
-`performIdleTasks()` を回すのが rAF のループ (`gfx/ViewLoopController.ts`) だけであること。
-
-良い点: `services/`・`catalog/`・`actions/` と plugin の worker からは、描画系への参照が
-grep で見つからなかった。ブラウザの global に触るのは `worker_launcher.ts`、`gfx_manager.ts`、
-`gfx/*`、`textRender.ts` に限られ、ESLint がそれを守っている。切る線ははっきりしている。
-
 ### H2. service の登録が bundler に固定されている
 
 `services/index.ts` は `import.meta.glob` (vite 専用) で core と plugin の service を集める。
@@ -224,11 +211,10 @@ A・B・T の後に採否を決める。実物の engine を通る結合テス�
 - **1 項目 = 1 PR で、済んだらすぐ merge してから次に進む** (PR を積まない)。
 - 構造を変える前に、触る境界の観測契約を pin するテストを境界ごとに 1 件だけ先に書く。
 - 各 PR で `task build_tritium` と起動確認 (`shader program created OK` まで) を行う。
-  描画の経路を触る A2 は、ユーザーの目視 (描画、resize、タブの切り替え、アニメーションの再生) を通す。
+  描画の経路を触る項目は、ユーザーの目視 (描画、resize、タブの切り替え、アニメーションの再生) を通す。
 
 | Phase | 内容 | headless との関係 | 規模 | 危険 |
 |---|---|---|---|---|
-| A2 | `WorkerService` を engine と描画の host に分ける (H1) | 前提 | 中 | **中** |
 | A3 | service と dialect の登録を bundler から切り離す (H2) | 前提 | 小 | 低 |
 | A4 | submission と window への応答を host に依らない場所へ (H3) | 前提 | 中 | 低 |
 | A5 | CLI の送り先を interface にまとめる (H4) | 前提 (`tritium/cli`) | 小-中 | 低 |
@@ -241,42 +227,14 @@ A・B・T の後に採否を決める。実物の engine を通る結合テス�
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: A2 -> T2 -> (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
+順序: T2 -> (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
 T3 を最後にするのは、B1 と B3 が「失敗の入口の繰り返し」と「op の名前の確認」の一部を
 型で不要にし、T2 が mock のテストの代わりを先に用意するため。
-A2 の直後の T2 に入るのは、実物の engine を通る結合テストだけである。層をまたぐ契約のテストは
+T2 に入るのは、実物の engine を通る結合テストだけである。層をまたぐ契約のテストは
 T2 にまとめず、各 Phase の「pin するもの」としてその Phase の PR で書く。
 
-headless の計画の spike (§4 の 1) は、このリファクタリングの外で行う。行うなら **A2 の前**が
-よい。spike の結果は A2-A4 で切る線を確定させる (§6 の判断 1)。
-
-### A2: engine と描画の host を分ける
-
-- `WorkerService` を 2 つにする。
-  - **engine** (host に依らない): `initCueMol`、core の service singleton の解決、service の登録と
-    `invoke`、`WorkerContext` の組み立て、event / log / progress の push、action log の通知。
-    描画系を import しない。
-  - **描画の host** (Web Worker 専用): `GfxManager` の生成、`bindCanvas` / `addView` /
-    `activateView` / `removeView` / `resized`、rAF のループ。engine に自分を渡して載る。
-- engine が host に求めるものを小さい interface にする: view の描画への attach / detach、
-  idle の駆動 (`performIdleTasks` とアニメーションの進行 `pumpAnimProgress` を誰が回すか)、
-  「GL があるか」の問い合わせ。Web Worker の host は今の実装をそのまま入れる。
-  Node の host (headless の計画の側) は timer で回し、GL は無いと答える。
-- `worker_launcher.ts` は「engine を作り、描画の host を載せ、`onmessage` をつなぐ」だけにする。
-- wire は変えない: method 名、seq、`NO_REPLY_SEQ`、push の channel、`ServiceMap`。
-- pin するもの (先に書く): `workerServiceDispatch.test.ts` と view の lifecycle の既存テスト
-  (`activateView` / `removeView` / `workerTeardown`) が import パス以外そのまま通ること。
-  足すのは 1 件: 「描画の host を載せない engine に `registerAllServices` を通してから、
-  service を 1 つ呼べて push が届く」(node environment)。`registerAllServices` を通すのは、
-  core と plugin の worker の module を全部 node で評価させるため (`import.meta.glob` は vitest でも
-  解決される)。headless の計画 §5 の未確認の点「module の評価時に browser の global に触るもの」が、
-  この 1 件で閉じる。これが headless の host の最小の形にもなる。
-  **このテストは `@cuemol/core` を mock する** (既存の worker のテストと同じ)。`tritium/core/src/index.ts` は
-  module の最上位で addon を読むので、mock しないとビルド済みの addon が要る。目的は module の評価の
-  確認なので mock で足り、source だけで走る既定の `npm test` に残せる。
-- 危険: 初期化の順序 (GfxManager の生成が `ScrEventManager` の listener 登録より前にある) と、
-  タブを閉じたときの view の破棄。第 1 期でウィンドウ表示の順序を 2 度直した領域なので、
-  順序は変えずに移すだけにし、目視を必ず通す。
+headless の計画の spike (§4 の 1) は、このリファクタリングの外で行う。行うなら **A3 の前**が
+よい。spike の結果は A3・A4 で切る線を確定させる (§6 の判断 1)。
 
 ### A3: 登録を bundler から切り離す
 
@@ -380,7 +338,7 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 
 足す件数は少なくする。目安は全部で 20 件前後。
 
-- **実物の engine を通る結合テスト** (新しい層)。A2 で切り出した engine を node environment で
+- **実物の engine を通る結合テスト** (新しい層)。host の無い engine (`WorkerService`) を node environment で
   起動し、native addon を読んで、fake なしで service と op を走らせる。候補 (各 1 件):
   1. 分子を読む -> renderer を作る -> property を変える -> undo で戻る
   2. scene を保存 -> 読み込み -> 同じ tree と property になる
@@ -493,9 +451,9 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 ## 6. 残っている判断
 
 1. **headless の spike を先に挟むか**。headless 化はこのリファクタリングではやらないので、
-   既定は「spike を待たずに A2-A4 へ進む」。`WorkerService` の分割は GUI にも T2 の結合テストにも
+   既定は「spike を待たずに A3・A4 へ進む」。engine の切り出しは GUI にも T2 の結合テストにも
    益がある。ただし spike をしていないので、host に求める interface の形は headless の実装時に
-   直す可能性がある。それを避けたければ、A2 の前に spike だけ先に行う。
+   直す可能性がある。それを避けたければ、A3 の前に spike だけ先に行う。
 2. **A5 を今回に含めるか**。`tritium/cli` は react-gui の外だが、headless の前提で挙動不変なので
    含める案にした。headless の実装の PR に回してもよい。
 3. **B3 で見つかる記録のずれの扱い**。推奨は、型付けの PR ではずれを明示的な cast で残し、

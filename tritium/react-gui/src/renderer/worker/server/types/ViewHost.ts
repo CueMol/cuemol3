@@ -1,0 +1,50 @@
+/**
+ * @file worker/server/types/ViewHost.ts
+ * @description What the engine (`WorkerService`) asks of whatever draws views.
+ *
+ * The engine dispatches calls and owns the scenes; drawing, the canvas and
+ * the frame loop belong to the host it runs in. The Web Worker entry injects
+ * `gfx/CanvasViewHost`. An engine given no host runs with `NULL_VIEW_HOST`:
+ * scenes and views exist, nothing is drawn, and whoever embeds the engine
+ * drives the C++ timers itself.
+ */
+import type { CueMol } from '@cuemol/core/src/cuemol';
+import type { CueMolInternal } from '@cuemol/core/src/interfaces';
+
+export interface ViewHost {
+    /**
+     * One-time init: take the canvas, attach `viewId` and draw it.
+     * `width` / `height` are CSS pixels, 0 when not known yet.
+     */
+    bindCanvas(canvas: unknown, viewId: number, dpr: number, width: number, height: number): void;
+    /** Attach another view to the canvas and make it the drawn one. */
+    addView(viewId: number, dpr: number): void;
+    /** Make an attached view the drawn one. */
+    activateView(viewId: number): void;
+    /** Stop drawing a view and forget it. The C++ view stays alive. */
+    removeView(viewId: number): void;
+    /** Resize the backing store. This clears it: redraw in the same task. */
+    resize(width: number, height: number, dpr: number): void;
+    /** Rasterise a native TextRender request (called back synchronously). */
+    renderText(textRender: unknown): void;
+}
+
+/** What a host gets from the engine when the C++ library is up. */
+export interface ViewHostDeps {
+    internal: CueMolInternal;
+    cm: CueMol;
+    /** Call once per frame, after pumping the C++ timers and before drawing. */
+    afterIdle: () => void;
+}
+
+export type CreateViewHost = (deps: ViewHostDeps) => ViewHost;
+
+/** The host of an engine that draws nothing. */
+export const NULL_VIEW_HOST: ViewHost = {
+    bindCanvas: () => undefined,
+    addView: () => undefined,
+    activateView: () => undefined,
+    removeView: () => undefined,
+    resize: () => undefined,
+    renderText: () => undefined,
+};

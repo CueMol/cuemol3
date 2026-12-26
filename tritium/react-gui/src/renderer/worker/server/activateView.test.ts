@@ -21,6 +21,7 @@ const rendering = vi.hoisted(() => vi.fn(() => false));
 vi.mock('@renderer/worker/server/services/renderjob/renderJob.service', () => ({ isSceneBeingRendered: rendering }));
 
 import { WorkerService } from './WorkerService';
+import { CanvasViewHost } from '@renderer/worker/server/gfx/CanvasViewHost';
 
 function setup(viewScene: Record<number, number>) {
     const svc = new WorkerService(() => {}, () => {});
@@ -29,8 +30,8 @@ function setup(viewScene: Record<number, number>) {
         getView: vi.fn((id: number) =>
             id in viewScene ? { getScene: () => ({ uid: viewScene[id] }) } : null),
     };
-    const priv = svc as unknown as { _gfx_mgr: unknown; _sceMgr: unknown };
-    priv._gfx_mgr = gfx;
+    const priv = svc as unknown as { _viewHost: unknown; _sceMgr: unknown };
+    priv._viewHost = new CanvasViewHost(gfx as never, {} as never);
     priv._sceMgr = sceMgr;
     return { svc, gfx };
 }

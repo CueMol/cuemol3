@@ -12,6 +12,7 @@ vi.mock('@cuemol/core/src/cuemol', () => ({
 }));
 
 import { WorkerService } from '@renderer/worker/server/WorkerService';
+import { CanvasViewHost } from '@renderer/worker/server/gfx/CanvasViewHost';
 import { NO_REPLY_SEQ } from '@renderer/worker/shared/protocol';
 
 /**
@@ -230,7 +231,7 @@ describe('WorkerService.bindCanvas sizing', () => {
     it('sizes the backing store and the logical size before activating the view', () => {
         const { svc } = makeSvc();
         const gfx = makeGfx();
-        (svc as unknown as { _gfx_mgr: unknown })._gfx_mgr = gfx;
+        (svc as unknown as { _viewHost: unknown })._viewHost = new CanvasViewHost(gfx as never, {} as never);
         const canvas = { width: 300, height: 150 };
 
         expect(svc.bindCanvas(canvas, 7, 2, 400, 300)).toBe(true);
@@ -243,7 +244,7 @@ describe('WorkerService.bindCanvas sizing', () => {
     it('leaves the canvas alone when it had no size yet', () => {
         const { svc } = makeSvc();
         const gfx = makeGfx();
-        (svc as unknown as { _gfx_mgr: unknown })._gfx_mgr = gfx;
+        (svc as unknown as { _viewHost: unknown })._viewHost = new CanvasViewHost(gfx as never, {} as never);
         const canvas = { width: 300, height: 150 };
 
         svc.bindCanvas(canvas, 7, 2, 0, 0);

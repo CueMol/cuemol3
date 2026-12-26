@@ -192,6 +192,39 @@ const HOST_GLOBALS = [
     'Worker code must not depend on its host. Push through ctx.svc.pushMessage; drawing and the frame loop belong to gfx/.',
 }))
 
+/** The Web Worker's own half of worker/server: its entry and the drawing code. */
+const DRAWING_HOST = [
+  'src/renderer/worker/server/worker_launcher.ts',
+  'src/renderer/worker/server/gfx_manager.ts',
+  'src/renderer/worker/server/gfx/**',
+  'src/renderer/worker/server/textRender.ts',
+]
+
+const NO_DRAWING_HOST = {
+  group: ['**/gfx_manager', '**/server/gfx/**', './gfx/**', '../gfx/**', '**/textRender'],
+  message: 'The engine draws only through the injected ViewHost (types/ViewHost.ts).',
+}
+
+/** What code on the worker thread may not import. */
+const WORKER_SERVER_PATTERNS = [
+  {
+    group: [
+      '@renderer/components/**', '@renderer/hooks/**', '@renderer/contexts/**',
+      '@renderer/commands/**', '@renderer/h3-kit/**',
+      '**/components/**', '**/hooks/**', '**/contexts/**', '**/h3-kit/**',
+    ],
+    message: 'worker/server runs in the Web Worker: import DTOs from worker/shared, never from the UI tree.',
+  },
+  {
+    group: ['react', 'react-dom', '@blueprintjs/**', '@renderer/worker/client/**', '**/worker/client/**', '../client/**'],
+    message: 'Wrong thread: worker/server may not reach the renderer thread or React.',
+  },
+  // The op catalogue lives here and every plugin consumes it; a core
+  // module reaching back into one would make that plugin's dialect part
+  // of the core interface.
+  NO_PLUGIN_INTERNALS,
+]
+
 const restrict = (...patterns) => ({
   '@typescript-eslint/no-restricted-imports': [
     'error',
@@ -269,37 +302,20 @@ export default tseslint.config(
   // --- Layer: the Web Worker thread has no UI and no DOM ---
   {
     files: ['src/renderer/worker/server/**/*.ts'],
-    rules: restrict(
-      {
-        group: [
-          '@renderer/components/**', '@renderer/hooks/**', '@renderer/contexts/**',
-          '@renderer/commands/**', '@renderer/h3-kit/**',
-          '**/components/**', '**/hooks/**', '**/contexts/**', '**/h3-kit/**',
-        ],
-        message: 'worker/server runs in the Web Worker: import DTOs from worker/shared, never from the UI tree.',
-      },
-      {
-        group: ['react', 'react-dom', '@blueprintjs/**', '@renderer/worker/client/**', '**/worker/client/**', '../client/**'],
-        message: 'Wrong thread: worker/server may not reach the renderer thread or React.',
-      },
-      // The op catalogue lives here and every plugin consumes it; a core
-      // module reaching back into one would make that plugin's dialect part
-      // of the core interface.
-      NO_PLUGIN_INTERNALS,
-    ),
+    rules: restrict(...WORKER_SERVER_PATTERNS),
+  },
+  // The engine reaches drawing only through the injected ViewHost.
+  {
+    files: ['src/renderer/worker/server/**/*.ts'],
+    ignores: DRAWING_HOST,
+    rules: restrict(...WORKER_SERVER_PATTERNS, NO_DRAWING_HOST),
   },
 
   // --- Worker code does not depend on the browser (see HOST_GLOBALS) ---
   // Only the Web Worker entry and the drawing modules are the host itself.
   {
     files: ['src/renderer/worker/server/**/*.ts', 'src/plugins/*/worker/**/*.ts'],
-    ignores: [
-      'src/renderer/worker/server/worker_launcher.ts',
-      'src/renderer/worker/server/gfx_manager.ts',
-      'src/renderer/worker/server/gfx/**',
-      'src/renderer/worker/server/textRender.ts',
-      '**/*.test.ts',
-    ],
+    ignores: [...DRAWING_HOST, '**/*.test.ts'],
     rules: { 'no-restricted-globals': ['error', ...HOST_GLOBALS] },
   },
 

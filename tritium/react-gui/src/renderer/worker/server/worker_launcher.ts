@@ -1,5 +1,6 @@
 import { WorkerService } from './WorkerService';
 import { registerAllServices } from './services';
+import { createCanvasViewHost } from './gfx/CanvasViewHost';
 
 interface WorkerCrashPayload {
     message: string;
@@ -49,7 +50,8 @@ self.addEventListener('unhandledrejection', (event: Event) => {
 
 const svc = new WorkerService(
     (data: any[]) => self.postMessage(data),
-    () => self.close()
+    () => self.close(),
+    createCanvasViewHost,
 );
 
 registerAllServices(svc);
