@@ -104,6 +104,15 @@ describe('services', () => {
     expect(state.rainbowParams?.mode).toBe('mol')
   })
 
+  // Two readers claim .cif.gz, so the content decides, and it has to be
+  // read through the decompressor to decide anything.
+  it('a gzip-compressed file is opened by the reader its content names', async () => {
+    const s = await e.newScene()
+    await e.console('native', s, `load ${join(TEST_DATA, '2ydo_test.cif.gz')}`)
+    // Structure factors, so the map reader and not the coordinate one.
+    expect((await node(s, '2ydo_test.cif')).className).toBe('DensityMap')
+  })
+
   it('a saved scene reads back with the same nodes and properties', async () => {
     const s = await crambin()
     await e.console('native', s, 'set_node_prop 1CRN/lines, width, 2.5')

@@ -15,6 +15,14 @@ import { matchExtLength, parseExtList } from '@shared/fileExt';
 export const OBJREADER_CATEGORY = 0;
 
 /**
+ * Sniff through gzip / xz (told by the file's magic bytes). Without it the
+ * C++ side answers "no reader" for any `.gz` path without opening it, so a
+ * compressed file that several readers claim (`.cif.gz`: mmcif and mmcifmap)
+ * could not be opened by content.
+ */
+const SNIFF_COMPRESSED = true;
+
+/**
  * Pick the reader nickname for `filePath`.
  *
  * @param ctx - worker context (uses ctx.strMgr)
@@ -56,7 +64,7 @@ export function pickReaderName(
         // pathological inputs can't stall the sniff loop.
         const csv = objReaders.map((e) => e.name).join(',');
         if (!csv) return '';
-        return ctx.strMgr.searchReaderByContent(filePath, csv, OBJREADER_CATEGORY, false, cap);
+        return ctx.strMgr.searchReaderByContent(filePath, csv, OBJREADER_CATEGORY, SNIFF_COMPRESSED, cap);
     }
 
     // Ext-first: collect every user-facing reader whose fext claims this path.
@@ -78,6 +86,6 @@ export function pickReaderName(
 
     // Multiple readers share this extension. Disambiguate by content.
     const csv = candidates.join(',');
-    const hit = ctx.strMgr.searchReaderByContent(filePath, csv, OBJREADER_CATEGORY, false, cap);
+    const hit = ctx.strMgr.searchReaderByContent(filePath, csv, OBJREADER_CATEGORY, SNIFF_COMPRESSED, cap);
     return hit || candidates[0];
 }

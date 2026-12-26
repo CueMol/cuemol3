@@ -72,6 +72,12 @@ Two callers drive sniff from C++ today:
 | `StreamManager::searchReaderByContent`  | `src/qsys/StreamManager.cpp`                  |
 | `LoadObjectCommand` (content-first)     | `src/qsys/command/LoadObjectCommand.cpp`      |
 
+tritium's `pickReaderName` (`worker/server/services/helpers/pickReaderName.ts`) calls
+`searchReaderByContent` with `supportCompression = true`, so a `.gz` / `.xz` file is sniffed
+through the decompressor. With `false` the C++ side answers "no reader" for such a path without
+opening it, which made a compressed file that several readers claim (`.cif.gz`) impossible to open.
+`LoadObjectCommand` still passes `false`.
+
 Internal pipeline (see `sniffWithChain` and `searchByContentImpl` in
 `StreamManager.cpp`):
 

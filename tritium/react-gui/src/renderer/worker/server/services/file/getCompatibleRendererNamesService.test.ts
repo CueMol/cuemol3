@@ -212,7 +212,7 @@ describe('getCompatibleRendererNames — .cif ambiguity (regression)', () => {
             sniffResult: 'mmcif',  // canHandleContent disambiguation hit
         } as never)
         const result = getCompatibleRendererNames(env.ctx, { filePath: '1mbn.cif' })
-        expect(env.searchReaderByContent).toHaveBeenCalledWith('1mbn.cif', 'mmcifmap,mmcif', 0, false, DEFAULT_SNIFF_CAP)
+        expect(env.searchReaderByContent).toHaveBeenCalledWith('1mbn.cif', 'mmcifmap,mmcif', 0, true, DEFAULT_SNIFF_CAP)
         expect(env.createHandler).toHaveBeenCalledWith('mmcif', 0)
         expect(result).toEqual({ types: ['simple', 'cartoon', 'tube', 'ribbon'], objType: 'MolCoord', readerName: 'mmcif', formatDescr: 'mmcif file' })
     })
@@ -246,7 +246,7 @@ describe('getCompatibleRendererNames — .cif ambiguity (regression)', () => {
             filePath: '1mbn.cif',
             contentFirst: true,
         })
-        expect(env.searchReaderByContent).toHaveBeenCalledWith('1mbn.cif', 'mmcifmap,mmcif', 0, false, DEFAULT_SNIFF_CAP)
+        expect(env.searchReaderByContent).toHaveBeenCalledWith('1mbn.cif', 'mmcifmap,mmcif', 0, true, DEFAULT_SNIFF_CAP)
         expect(env.createHandler).toHaveBeenCalledWith('mmcif', 0)
         expect(result).toEqual({ types: ['simple', 'cartoon', 'tube', 'ribbon'], objType: 'MolCoord', readerName: 'mmcif', formatDescr: 'mmcif file' })
     })
