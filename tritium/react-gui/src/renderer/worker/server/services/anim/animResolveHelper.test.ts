@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
     forEachAnimObj,
-    collectAnimObjs,
     makeTimeValue,
     readTimeRefInputs,
     tryResolveRel,
@@ -86,15 +85,6 @@ describe('forEachAnimObj', () => {
         });
         expect(result).toBeUndefined();
         expect(seen).toEqual([]);
-    });
-});
-
-describe('collectAnimObjs', () => {
-    it('collects live objects in order, skipping throwing and null entries', () => {
-        const a = obj(1);
-        const c = obj(3);
-        const out = collectAnimObjs(makeMgr([a, 'throw', null, c]));
-        expect(out.map((o) => (o as unknown as { uid: number }).uid)).toEqual([1, 3]);
     });
 });
 

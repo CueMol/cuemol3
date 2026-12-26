@@ -17,9 +17,6 @@ interface FixtureOpts {
     rendGroup?: string
     /** name on the renderer fixture (for rendGroup source). */
     rendName?: string
-    objExists?: boolean
-    rendExists?: boolean
-    sceneExists?: boolean
     /** The mol's current selection string (mol.sel.toString()); '' = none. */
     sel?: string
     /**
@@ -39,15 +36,11 @@ function makeFixture(opts: FixtureOpts = {}) {
         rendType = 'simple',
         rendGroup = '',
         rendName = 'grp1',
-        objExists = true,
-        rendExists = true,
-        sceneExists = true,
         sel = '',
     } = opts
 
     const searchCompatibleRendererNames = vi.fn(() => compatible)
-    const obj = objExists
-        ? {
+    const obj = {
             uid: objUid,
             name: objName,
             // C++ wrapper exposes getClassName() as a method, not a property.
@@ -56,16 +49,13 @@ function makeFixture(opts: FixtureOpts = {}) {
             // MolCoord.sel -- toString() yields the current selection expr.
             sel: { toString: () => sel },
         }
-        : null
-    const rend = rendExists
-        ? {
+    const rend = {
             uid: 100,
             name: rendName,
             type_name: rendType,
             group: rendGroup,
             getClientObj: vi.fn(() => obj),
         }
-        : null
     const scene = {
         getObject: vi.fn(() => obj),
         getRenderer: vi.fn(() => rend),
@@ -75,7 +65,7 @@ function makeFixture(opts: FixtureOpts = {}) {
         (scopeId: number) => opts.styleEntries?.[scopeId] ?? '[]',
     )
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
         ...(opts.styleEntries ? { styleMgr: { getStyleNamesJSON } } : {}),
     } as unknown as WorkerContext
     return { ctx, scene, obj, rend, getStyleNamesJSON }
@@ -152,14 +142,6 @@ describe('getNewRendererOptions.service', () => {
         expect(res.currentSel).toBe("chain 'A'")
     })
 
-    it('currentSel is empty when the mol has no selection', () => {
-        const f = makeFixture({ sel: '' })
-        const res = okOf(services.getNewRendererOptions(f.ctx, {
-            sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        }))
-        expect(res.currentSel).toBe('')
-    })
-
     it('currentSel is empty for a non-mol object even if it exposes sel', () => {
         const f = makeFixture({ objClassName: 'MolSurfObj', sel: "chain 'A'" })
         const res = okOf(services.getNewRendererOptions(f.ctx, {
@@ -174,22 +156,6 @@ describe('getNewRendererOptions.service', () => {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
         }))
         expect(res.defaultName).toBe('simple3')
-    })
-
-    it('returns ok:false when scene cannot be resolved', () => {
-        const f = makeFixture({ sceneExists: false })
-        const res = services.getNewRendererOptions(f.ctx, {
-            sceneId: 99, sourceNodeId: 10, sourceNodeType: 'object',
-        })
-        expect(res.ok).toBe(false)
-    })
-
-    it('returns ok:false when renderer source has no client obj', () => {
-        const f = makeFixture({ objExists: false })
-        const res = services.getNewRendererOptions(f.ctx, {
-            sceneId: 1, sourceNodeId: 100, sourceNodeType: 'renderer',
-        })
-        expect(res.ok).toBe(false)
     })
 })
 

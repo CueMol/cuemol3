@@ -16,10 +16,6 @@ interface FixtureOpts {
     existingRends?: string[]
     /** Mol returned by rend.getClientObj(). null to simulate missing. */
     molName?: string | null
-    /** When false, scene lookup fails. */
-    sceneExists?: boolean
-    /** When false, scene.getRenderer fails. */
-    rendExists?: boolean
 }
 
 function makeFixture(opts: FixtureOpts = {}) {
@@ -30,8 +26,6 @@ function makeFixture(opts: FixtureOpts = {}) {
         existingObjects = [],
         existingRends = [],
         molName = 'mol1',
-        sceneExists = true,
-        rendExists = true,
     } = opts
 
     // --- source isosurf renderer ---
@@ -82,7 +76,7 @@ function makeFixture(opts: FixtureOpts = {}) {
 
     const scene = {
         uid: 1,
-        getRenderer: vi.fn(() => (rendExists ? srcRend : null)),
+        getRenderer: vi.fn(() => srcRend),
         getObjectByName: vi.fn((n: string) =>
             existingObjects.includes(n) ? { __obj: n } : null,
         ),
@@ -94,7 +88,7 @@ function makeFixture(opts: FixtureOpts = {}) {
     }
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
     } as unknown as WorkerContext
 
     return {
@@ -161,27 +155,8 @@ describe('generateRendererSurfObj — multigrad colormode', () => {
 describe('generateRendererSurfObj — failure modes', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('returns ok:false when scene lookup fails', () => {
-        const { ctx } = makeFixture({ sceneExists: false })
-        expect(services.generateRendererSurfObj(ctx, baseArgs))
-            .toMatchObject({ ok: false })
-    })
-
-    it('returns ok:false when renderer lookup fails', () => {
-        const { ctx } = makeFixture({ rendExists: false })
-        expect(services.generateRendererSurfObj(ctx, baseArgs))
-            .toMatchObject({ ok: false })
-    })
-
     it('returns ok:false for non-isosurf renderer types', () => {
         const { ctx, srcRend } = makeFixture({ typeName: 'molsurf' })
-        const res = services.generateRendererSurfObj(ctx, baseArgs)
-        expect(res).toMatchObject({ ok: false })
-        expect(srcRend.generateSurfObj).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when the parent mol cannot be resolved', () => {
-        const { ctx, srcRend } = makeFixture({ molName: null })
         const res = services.generateRendererSurfObj(ctx, baseArgs)
         expect(res).toMatchObject({ ok: false })
         expect(srcRend.generateSurfObj).not.toHaveBeenCalled()

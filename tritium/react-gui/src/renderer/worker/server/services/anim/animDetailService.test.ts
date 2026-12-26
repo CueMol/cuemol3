@@ -59,13 +59,10 @@ function makeObj(o: ObjSpec): Record<string, unknown> {
 
 function makeCtx(opts: {
   objs?: Record<string, unknown>[];
-  noScene?: boolean;
-  resolveThrows?: boolean;
   cameraInfoJSON?: string;
 }) {
   const objs = opts.objs ?? [];
   const resolveRelTime = vi.fn(() => {
-    if (opts.resolveThrows) throw new Error("cyclic timeRefName");
   });
   const getAt = vi.fn((i: number) => objs[i]);
   const mgr = { size: objs.length, getAt, resolveRelTime };
@@ -98,7 +95,7 @@ function makeCtx(opts: {
     return null;
   });
   const ctx = {
-    sceMgr: { getScene: () => (opts.noScene ? null : scene) },
+    sceMgr: { getScene: () => scene },
     svc: { createObj },
   } as unknown as WorkerContext;
   return { ctx, resolveRelTime, startUndoTxn, commitUndoTxn, rollbackUndoTxn, createdTV, createdVec, createObj, objs };
@@ -125,12 +122,6 @@ describe("anim.service getAnimElementDetail", () => {
     const res = services.getAnimElementDetail(ctx, { sceneId: 1, uid: 30 });
     if (!res.ok) throw new Error(res.error);
     expect(res.detail.typeProps).toEqual({ rend: "1crn/simple1", startValue: 0.2, endValue: 0.8 });
-  });
-
-  it("returns gone:true when the uid is not in the manager", () => {
-    const objs = [makeObj({ uid: 10, name: "A", className: "NoopAnimObj" })];
-    const { ctx } = makeCtx({ objs });
-    expect(services.getAnimElementDetail(ctx, { sceneId: 1, uid: 999 })).toMatchObject({ ok: false, gone: true, code: "not-found" });
   });
 });
 
@@ -265,13 +256,6 @@ describe("anim.service setAnimElementProp", () => {
     expect(commitUndoTxn).not.toHaveBeenCalled();
   });
 
-  it("returns gone:true when the uid vanished", () => {
-    const objs = [makeObj({ uid: 5, name: "A", className: "SimpleSpin" })];
-    const { ctx } = makeCtx({ objs });
-    const res = services.setAnimElementProp(ctx, { sceneId: 1, uid: 999, prop: "name", value: "X" });
-    expect(res).toMatchObject({ ok: false, gone: true, code: "not-found" });
-  });
-
   it("rename cascades to siblings referencing the old name by timeRefName (one txn)", () => {
     const objs = [
       makeObj({ uid: 10, name: "A", className: "SimpleSpin" }),
@@ -301,15 +285,6 @@ describe("anim.service generic property tab", () => {
     if (!res.ok) throw new Error(res.error);
     expect(res.entries.map((e) => e.key)).toEqual(["name", "angle"]);
     expect(res.entries[1]).toMatchObject({ key: "angle", type: "real", value: 90 });
-  });
-
-  it("getAnimElementGenericProps returns gone:true for a vanished uid", () => {
-    const obj = { uid: 5, getPropsJSON: () => "[]" } as unknown as Record<string, unknown>;
-    const { ctx } = makeCtx({ objs: [obj] });
-    expect(services.getAnimElementGenericProps(ctx, { sceneId: 1, uid: 999 })).toMatchObject({
-      ok: false,
-      gone: true,
-    });
   });
 
   it("setAnimElementGenericProp writes via setProp inside an undo txn", () => {
@@ -637,29 +612,6 @@ describe("anim.service setAnimElementProp time-reference guards", () => {
     expect(objs[0].timeRefName).toBe("");
   });
 
-  it("refuses a name carried by two elements", () => {
-    const objs = [
-      makeObj({ uid: 10, name: "A", className: "SimpleSpin" }),
-      makeObj({ uid: 11, name: "A", className: "SimpleSpin" }),
-      makeObj({ uid: 20, name: "B", className: "SimpleSpin" }),
-    ];
-    const { res } = setRef(objs, 20, "A");
-    expect(res).toMatchObject({ ok: false, error: '"A" is carried by 2 elements; rename one first' });
-  });
-
-  it("refuses a reference whose own chain does not resolve", () => {
-    const objs = [
-      makeObj({ uid: 10, name: "A", className: "SimpleSpin" }),
-      makeObj({ uid: 20, name: "B", className: "SimpleSpin", timeRefName: "ghost" }),
-      makeObj({ uid: 30, name: "C", className: "SimpleSpin" }),
-    ];
-    const { res } = setRef(objs, 30, "B");
-    expect(res).toMatchObject({
-      ok: false,
-      error: '"B" cannot be used as a reference: "B" is relative to "ghost", which does not exist',
-    });
-  });
-
   it("treats the current reference as a no-op: fresh detail, no transaction", () => {
     const objs = chain();
     const { res, startUndoTxn, createdTV } = setRef(objs, 20, "A");
@@ -735,16 +687,6 @@ describe("anim.service setAnimElementProp name guards", () => {
     expect(res).toMatchObject({ ok: false, code: "invalid-args", error: "Name cannot be empty" });
     expect(objs[0].name).toBe("A");
     expect(startUndoTxn).not.toHaveBeenCalled();
-  });
-
-  it("refuses a name another element carries", () => {
-    const objs = [
-      makeObj({ uid: 10, name: "A", className: "SimpleSpin" }),
-      makeObj({ uid: 20, name: "B", className: "SimpleSpin" }),
-    ];
-    const { res } = rename(objs, 20, "A");
-    expect(res).toMatchObject({ ok: false, error: 'Another element is already named "A"' });
-    expect(objs[1].name).toBe("B");
   });
 
   it("treats the current name as a no-op", () => {

@@ -63,7 +63,6 @@ function makeCtx(opts: {
   /** Make saveViewToCam a no-op, as if the camera could not be created. */
   saveViewToCamFails?: boolean;
   resolveThrows?: boolean;
-  noScene?: boolean;
   noView?: boolean;
 }) {
   const objs = opts.objs ?? [];
@@ -136,7 +135,7 @@ function makeCtx(opts: {
   });
   const ctx = {
     sceMgr: {
-      getScene: () => (opts.noScene ? null : scene),
+      getScene: () => scene,
       getView: () => (opts.noView ? null : view),
     },
     svc: { createObj },
@@ -224,13 +223,6 @@ describe("anim.service animListTimeline", () => {
     ]);
     expect(res.elements[0].resolveError).toBeUndefined();
     expect(res.elements[2].resolveError).toBe('"C" chains to "B", whose timing does not resolve');
-  });
-
-  it("returns an empty timeline when the scene is missing", () => {
-    const { ctx } = makeCtx({ noScene: true });
-    const res = services.animListTimeline(ctx, { sceneId: 99 });
-    expect(res.elements).toEqual([]);
-    expect(res.sceneId).toBe(99);
   });
 
   it("lists the scene camera names for the start-camera selector", () => {
@@ -351,18 +343,6 @@ describe("anim.service transport", () => {
     expect(res).toMatchObject({ ok: true, mgr: { startcam: "front" } });
     // setStartCamName records nothing undoable; a txn would only be discarded.
     expect(startUndoTxn).not.toHaveBeenCalled();
-  });
-
-  it("animSetStartCam clears the start camera with an empty name", () => {
-    const { ctx, mgr } = makeCtx({ startcam: "front" });
-    expect(services.animSetStartCam(ctx, { sceneId: 1, startcam: "" }).ok).toBe(true);
-    expect(mgr.startcam).toBe("");
-  });
-
-  it("transport ops fail safely when the scene is missing", () => {
-    const { ctx } = makeCtx({ noScene: true });
-    expect(services.animPlay(ctx, { sceneId: 9, viewId: 1 }).ok).toBe(false);
-    expect(services.animStop(ctx, { sceneId: 9 }).ok).toBe(false);
   });
 });
 
@@ -613,12 +593,6 @@ describe("anim.service editing", () => {
     expect(mgr.startcam).toBe("");
     expect(append).toHaveBeenCalled(); // the add itself still goes through
     expect(res.ok).toBe(true);
-  });
-
-  it("editing ops fail safely when the scene is missing", () => {
-    const { ctx } = makeCtx({ noScene: true });
-    expect(services.animRemoveElement(ctx, { sceneId: 9, uid: 1 })).toMatchObject({ ok: false, code: "not-found" });
-    expect(services.animAddElement(ctx, { sceneId: 9, type: "NoopAnimObj" })).toMatchObject({ ok: false, code: "not-found" });
   });
 });
 

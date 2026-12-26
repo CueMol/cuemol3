@@ -12,12 +12,6 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { ChangeRendSelKind } from '@shared/types/sceneCtxMenu'
 
 interface FixtureOpts {
-    /** When false, scene lookup returns null. */
-    sceneExists?: boolean
-    /** When false, scene.getRenderer returns null. */
-    rendExists?: boolean
-    /** When false, rend.getClientObj() returns null. */
-    molExists?: boolean
     /** When false, the renderer object lacks a sel prop. */
     rendHasSelProp?: boolean
     /** When false, the mol lacks a sel prop. */
@@ -28,9 +22,6 @@ interface FixtureOpts {
 
 function makeFixture(opts: FixtureOpts = {}) {
     const {
-        sceneExists = true,
-        rendExists = true,
-        molExists = true,
         rendHasSelProp = true,
         molHasSelProp = true,
         molCurrentSel = { __sel: '__mol_current__' },
@@ -49,7 +40,7 @@ function makeFixture(opts: FixtureOpts = {}) {
         })
     }
 
-    const mol: Record<string, unknown> | null = molExists ? {} : null
+    const mol: Record<string, unknown> = {}
     if (mol && molHasSelProp) {
         Object.defineProperty(mol, 'sel', {
             get: () => molCurrentSel,
@@ -64,12 +55,12 @@ function makeFixture(opts: FixtureOpts = {}) {
 
     const scene = {
         uid: 7,
-        getRenderer: vi.fn(() => (rendExists ? rend : null)),
+        getRenderer: vi.fn(() => rend),
         startUndoTxn, commitUndoTxn, rollbackUndoTxn,
     }
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
     } as unknown as WorkerContext
 
     return { ctx, scene, rend, mol, setRendSel, startUndoTxn, commitUndoTxn }
@@ -113,15 +104,15 @@ describe('setRendererSelection — canned predicates', () => {
         ['sugar', 'sugar'],
     ]
 
-    for (const [kind, expected] of expectations) {
-        it(`'${kind}' compiles via makeSel with "${expected}"`, () => {
+    it('compiles the predicate of each kind', () => {
+        for (const [kind, expected] of expectations) {
             const { ctx, setRendSel } = makeFixture()
             const res = services.setRendererSelection(ctx, baseArgs(kind))
             expect(res).toEqual({ ok: true, selStr: expected })
             expect(makeSel).toHaveBeenCalledWith(ctx, expected, 7)
             expect(setRendSel).toHaveBeenCalledWith({ __sel: expected })
-        })
-    }
+        }
+    })
 
     it('wraps assignment in "Set renderer sel" undo txn', () => {
         const { ctx, startUndoTxn, commitUndoTxn } = makeFixture()
@@ -133,24 +124,6 @@ describe('setRendererSelection — canned predicates', () => {
 
 describe('setRendererSelection — failure modes', () => {
     beforeEach(() => vi.clearAllMocks())
-
-    it('returns ok:false when scene lookup fails', () => {
-        const { ctx } = makeFixture({ sceneExists: false })
-        expect(services.setRendererSelection(ctx, baseArgs('all')))
-            .toMatchObject({ ok: false })
-    })
-
-    it('returns ok:false when renderer lookup fails', () => {
-        const { ctx } = makeFixture({ rendExists: false })
-        expect(services.setRendererSelection(ctx, baseArgs('all')))
-            .toMatchObject({ ok: false })
-    })
-
-    it('returns ok:false when parent mol cannot be resolved', () => {
-        const { ctx } = makeFixture({ molExists: false })
-        expect(services.setRendererSelection(ctx, baseArgs('all')))
-            .toMatchObject({ ok: false })
-    })
 
     it('returns ok:false when the renderer lacks a sel property', () => {
         const { ctx, setRendSel } = makeFixture({ rendHasSelProp: false })

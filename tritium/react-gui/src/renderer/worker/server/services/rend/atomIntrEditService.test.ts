@@ -50,11 +50,6 @@ describe('atomIntrEdit.listAtomIntrDefs', () => {
             { id: 2, mode: 3, atoms: ['a', 'b', 'c', 'd'] },
         ])
     })
-
-    it('returns ok:false when the renderer is missing', () => {
-        const res = listAtomIntrDefs(makeCtx(null), { sceneId: 1, rendId: 7 })
-        expect(res.ok).toBe(false)
-    })
 })
 
 describe('atomIntrEdit.removeAtomIntrDefs', () => {
@@ -65,11 +60,5 @@ describe('atomIntrEdit.removeAtomIntrDefs', () => {
         expect(res.removed).toBe(2)
         expect(remove).toHaveBeenCalledWith(2)
         expect(remove).toHaveBeenCalledWith(0)
-    })
-
-    it('returns ok:false when the renderer is missing', () => {
-        expect(
-            removeAtomIntrDefs(makeCtx(null), { sceneId: 1, rendId: 7, ids: [0] }).ok,
-        ).toBe(false)
     })
 })

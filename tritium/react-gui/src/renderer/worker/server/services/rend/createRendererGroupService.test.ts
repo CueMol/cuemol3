@@ -6,17 +6,11 @@ import { okOf } from '@renderer/worker/testing'
 interface FixtureOpts {
     /** Scene-wide renderer names already present (drives uniq-name + reject). */
     existingRends?: string[]
-    /** When false, scene lookup fails. */
-    sceneExists?: boolean
-    /** When false, scene.getObject fails. */
-    objExists?: boolean
 }
 
 function makeFixture(opts: FixtureOpts = {}) {
     const {
         existingRends = [],
-        sceneExists = true,
-        objExists = true,
     } = opts
 
     const setRendName = vi.fn()
@@ -35,7 +29,7 @@ function makeFixture(opts: FixtureOpts = {}) {
     const rollbackUndoTxn = vi.fn()
 
     const scene = {
-        getObject: vi.fn(() => (objExists ? obj : null)),
+        getObject: vi.fn(() => obj),
         getRendByName: vi.fn((n: string) =>
             existingRends.includes(n) ? { __r: n } : null,
         ),
@@ -43,7 +37,7 @@ function makeFixture(opts: FixtureOpts = {}) {
     }
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
     } as unknown as WorkerContext
 
     return {
@@ -107,21 +101,5 @@ describe('createRendererGroup.service', () => {
         expect(res).toMatchObject({ ok: false })
         expect(f.createRenderer).not.toHaveBeenCalled()
         expect(f.startUndoTxn).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when the scene cannot be resolved', () => {
-        const f = makeFixture({ sceneExists: false })
-        const res = services.createRendererGroup(f.ctx, { sceneId: 99, objId: 2 })
-
-        expect(res).toMatchObject({ ok: false })
-        expect(f.createRenderer).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when the target object cannot be resolved', () => {
-        const f = makeFixture({ objExists: false })
-        const res = services.createRendererGroup(f.ctx, { sceneId: 1, objId: 99 })
-
-        expect(res).toMatchObject({ ok: false })
-        expect(f.createRenderer).not.toHaveBeenCalled()
     })
 })

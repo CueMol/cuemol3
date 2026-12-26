@@ -10,12 +10,6 @@ interface FixtureOpts {
     typeName?: string
     /** Renderer name. */
     rendName?: string
-    /** Whether scene.getRenderer returns the renderer. */
-    rendExists?: boolean
-    /** Whether scene lookup succeeds. */
-    sceneExists?: boolean
-    /** When false, getService('StyleManager') returns null. */
-    hasStyleMgr?: boolean
 }
 
 function makeFixture(opts: FixtureOpts = {}) {
@@ -23,9 +17,6 @@ function makeFixture(opts: FixtureOpts = {}) {
         styleSetsJSON = {},
         typeName = 'cartoon',
         rendName = 'rend1',
-        rendExists = true,
-        sceneExists = true,
-        hasStyleMgr = true,
     } = opts
 
     const rend = {
@@ -33,17 +24,17 @@ function makeFixture(opts: FixtureOpts = {}) {
         get type_name() { return typeName },
     }
     const scene = {
-        getRenderer: vi.fn(() => (rendExists ? rend : null)),
+        getRenderer: vi.fn(() => rend),
     }
     const getStyleSetsJSON = vi.fn(
         (scopeId: number) => styleSetsJSON[scopeId] ?? '[]',
     )
     const createStyleFromObj = vi.fn()
     const styleMgr = { getStyleSetsJSON, createStyleFromObj }
-    const getService = vi.fn(() => (hasStyleMgr ? styleMgr : null))
+    const getService = vi.fn(() => styleMgr)
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
         svc: { getService },
     } as unknown as WorkerContext
 
@@ -117,18 +108,6 @@ describe('getCreateRendStyleInfo', () => {
         expect(res.rendName).toBe('mol1.cart')
         expect(res.rendTypeName).toBe('cartoon')
     })
-
-    it('returns ok:false on scene / renderer / type_name lookup failure', () => {
-        for (const o of [
-            { sceneExists: false },
-            { rendExists: false },
-            { typeName: '' },
-        ] as const) {
-            const { ctx } = makeFixture(o)
-            const res = services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 })
-            expect(res.ok).toBe(false)
-        }
-    })
 })
 
 describe('createStyleFromRenderer', () => {
@@ -170,19 +149,5 @@ describe('createStyleFromRenderer', () => {
             sceneId: 7, rendId: 100, setUid: 11, baseName: 'X',
         })
         expect(res).toMatchObject({ ok: false })
-    })
-
-    it('returns ok:false on scene / renderer / StyleManager lookup failure', () => {
-        for (const o of [
-            { sceneExists: false },
-            { rendExists: false },
-            { hasStyleMgr: false },
-        ] as const) {
-            const { ctx } = makeFixture(o)
-            const res = services.createStyleFromRenderer(ctx, {
-                sceneId: 7, rendId: 100, setUid: 11, baseName: 'X',
-            })
-            expect(res.ok).toBe(false)
-        }
     })
 })

@@ -9,23 +9,17 @@ function makeCtx(opts: {
     compatList?: string
     /** Throw from searchCompatibleRendererNames */
     listThrows?: boolean
-    /** Don't resolve a renderer */
-    noRenderer?: boolean
-    /** Don't resolve a scene */
-    noScene?: boolean
-    /** Don't resolve a parent obj */
-    noObj?: boolean
 }): WorkerContext {
-    const obj = opts.noObj ? null : {
+    const obj = {
         searchCompatibleRendererNames: opts.listThrows
             ? () => { throw new Error('search failed') }
             : () => opts.compatList ?? '',
     }
-    const rend = opts.noRenderer ? null : {
+    const rend = {
         type_name: opts.rendType ?? 'simple',
         getClientObj: () => obj,
     }
-    const scene = opts.noScene ? null : {
+    const scene = {
         getRenderer: () => rend,
     }
     return {
@@ -54,34 +48,15 @@ describe('getRendererChangeTypes', () => {
         })
     })
 
-    it('returns empty when the source renderer is *selection (uses dedicated dialog)', () => {
-        const ctx = makeCtx({ rendType: '*selection', compatList: 'simple,ballstick' })
-        expect(getRendererChangeTypes(ctx, { sceneId: 1, rendId: 2 })).toEqual({ typeNames: [] })
-    })
-
-    it('returns empty for synthetic source renderers (e.g. *namelabel)', () => {
-        const ctx = makeCtx({ rendType: '*namelabel', compatList: 'simple,ballstick' })
-        expect(getRendererChangeTypes(ctx, { sceneId: 1, rendId: 2 })).toEqual({ typeNames: [] })
-    })
-
-    it('returns empty for atomintr / disorder source renderers', () => {
-        expect(getRendererChangeTypes(makeCtx({ rendType: 'atomintr' }), { sceneId: 1, rendId: 2 }))
-            .toEqual({ typeNames: [] })
-        expect(getRendererChangeTypes(makeCtx({ rendType: 'disorder' }), { sceneId: 1, rendId: 2 }))
-            .toEqual({ typeNames: [] })
+    it('returns empty for a source renderer that cannot be converted', () => {
+        for (const rendType of ['*selection', '*namelabel', 'atomintr', 'disorder']) {
+            const ctx = makeCtx({ rendType, compatList: 'simple,ballstick' })
+            expect(getRendererChangeTypes(ctx, { sceneId: 1, rendId: 2 }), rendType).toEqual({ typeNames: [] })
+        }
     })
 
     it('swallows searchCompatibleRendererNames exceptions and returns empty', () => {
         const ctx = makeCtx({ rendType: 'simple', listThrows: true })
         expect(getRendererChangeTypes(ctx, { sceneId: 1, rendId: 2 })).toEqual({ typeNames: [] })
-    })
-
-    it('returns empty when scene / renderer / obj cannot be resolved', () => {
-        expect(getRendererChangeTypes(makeCtx({ noScene: true }), { sceneId: 1, rendId: 2 }))
-            .toEqual({ typeNames: [] })
-        expect(getRendererChangeTypes(makeCtx({ noRenderer: true }), { sceneId: 1, rendId: 2 }))
-            .toEqual({ typeNames: [] })
-        expect(getRendererChangeTypes(makeCtx({ noObj: true }), { sceneId: 1, rendId: 2 }))
-            .toEqual({ typeNames: [] })
     })
 })

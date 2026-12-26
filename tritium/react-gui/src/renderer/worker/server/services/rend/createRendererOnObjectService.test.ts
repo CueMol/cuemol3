@@ -20,13 +20,8 @@ const applyPolicyMock = applyMapCenterPolicy as unknown as ReturnType<typeof vi.
 import { setupRenderer } from '@renderer/worker/server/services/rend/setupRenderer'
 const setupMock = setupRenderer as unknown as ReturnType<typeof vi.fn>
 
-interface FixtureOpts {
-    sceneExists?: boolean
-    objExists?: boolean
-}
-
-function buildFixture(opts: FixtureOpts = {}) {
-    const obj = opts.objExists === false ? null : { uid: 10, name: 'mol1' }
+function buildFixture() {
+    const obj = { uid: 10, name: 'mol1' }
     const startUndoTxn = vi.fn()
     const commitUndoTxn = vi.fn()
     const rollbackUndoTxn = vi.fn()
@@ -35,7 +30,7 @@ function buildFixture(opts: FixtureOpts = {}) {
         startUndoTxn, commitUndoTxn, rollbackUndoTxn,
     }
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (opts.sceneExists === false ? null : scene)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
         cmdMgr: { getCmd: vi.fn() },
         strMgr: {},
     } as unknown as WorkerContext
@@ -142,23 +137,6 @@ describe('createRendererOnObject.service', () => {
         expect(res.ok).toBe(true)
         // A preset creates its own group; nesting is unsupported.
         expect(groupSetter).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when scene cannot be resolved', () => {
-        const f = buildFixture({ sceneExists: false })
-        const res = services.createRendererOnObject(f.ctx, {
-            sceneId: 99, objId: 10, rendOpts: baseOpts,
-        })
-        expect(res.ok).toBe(false)
-        expect(f.startUndoTxn).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when target object cannot be resolved', () => {
-        const f = buildFixture({ objExists: false })
-        const res = services.createRendererOnObject(f.ctx, {
-            sceneId: 1, objId: 99, rendOpts: baseOpts,
-        })
-        expect(res.ok).toBe(false)
     })
 
     it('returns ok:false when setupRenderer returns null', () => {

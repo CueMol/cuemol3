@@ -11,13 +11,13 @@ interface RendStub {
  * Build a ctx whose scene resolves a target renderer to a parent object that
  * enumerates `siblings`. Mirrors UXP `getClientObj()` + `getRendNameList`.
  */
-function makeCtx(siblings: RendStub[], opts?: { noParent?: boolean }) {
+function makeCtx(siblings: RendStub[]) {
   const parent = {
     getRendCount: () => siblings.length,
     getRendererByIndex: (i: number) => siblings[i] ?? null,
   }
   const targetRend = {
-    getClientObj: () => (opts?.noParent ? null : parent),
+    getClientObj: () => parent,
   }
   return {
     sceMgr: {
@@ -45,28 +45,6 @@ describe('getSiblingRendererNames service', () => {
       typeNames: ['tube', 'ribbon', 'cartoon', 'nucl'],
     })
     expect(result.names).toEqual(['tube1', 'cartoon1', 'nucl1'])
-  })
-
-  it('returns an empty list when the scene is missing', () => {
-    const ctx = makeCtx([{ type_name: 'tube', name: 'tube1' }])
-    expect(
-      services.getSiblingRendererNames(ctx, {
-        sceneId: 99,
-        nodeId: 3,
-        typeNames: ['tube'],
-      }).names,
-    ).toEqual([])
-  })
-
-  it('returns an empty list when the renderer has no parent object', () => {
-    const ctx = makeCtx([{ type_name: 'tube', name: 'tube1' }], { noParent: true })
-    expect(
-      services.getSiblingRendererNames(ctx, {
-        sceneId: 7,
-        nodeId: 3,
-        typeNames: ['tube'],
-      }).names,
-    ).toEqual([])
   })
 
   it('returns an empty list when no sibling type matches', () => {

@@ -79,9 +79,6 @@ headless が使うのは、まさにこの churn の高い層 (catalog、console
 - **mock が呼ばれたことの確認**。550 ファイルのうち 264 が `vi.mock` を使い、`expect` 10,218 個の
   うち 2,566 個 (25%) が `toHaveBeenCalled*`。「`removeAt` を呼ぶ」のような forwarding の確認は、
   実装を書き写しているだけで、仕様が壊れても気付けず、実装を変えるたびに直す必要がある。
-- **薄い barrel に対する大量のテスト**。`anim.service.ts` (61 行) に 4 ファイル 2,277 行 119 件、
-  `rend.service.ts` (57 行) に 10 ファイル 1,881 行 102 件、`props.service.ts` (21 行) に
-  2 ファイル 837 行 54 件。中身は barrel の先の module を試しているので、置き場と単位が合っていない。
 
 **不足している部分**:
 
@@ -155,8 +152,7 @@ PR で書く (型で守れるものには書かない)。
 - 残すもの: wire 形式 / channel 名 / payload の契約、tolerant な読み込みの fallback、undo txn の
   粒度、ラウンドトリップ、状態同期のループ防止、過去に実際に壊れた挙動 (件名や comment に
   bug の番号や経緯があるもの)。
-- 進め方: 領域ごとの PR。残りを大きい順に (anim の 4 本、rend の 10 本、
-  inspector の section 系、`DragNumericField`、`animationPanel`)。
+- 進め方: 領域ごとの PR。残りは (inspector の section 系、`DragNumericField`、`animationPanel`)。
   領域ごとに「消す件・畳む件・残す件と理由」の一覧を先に出し、**ユーザーが確認してから消す**。
   coloring で確認済みの基準: 同じ解決関数を通る「見つからない」は消す (理由は型が守る)。塗りの行の
   削除・更新のように、worker 側で直接試すものが無くなる件は forwarding でも残す。表の組み合わせは

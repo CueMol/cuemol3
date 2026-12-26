@@ -10,10 +10,6 @@ interface FixtureOpts {
     typeName?: string
     /** renderer.name. */
     rendName?: string
-    /** When false, scene lookup returns null. */
-    sceneExists?: boolean
-    /** When false, scene.getRenderer returns null. */
-    rendExists?: boolean
     /** Mock JSON returned by styleMgr.getStyleNamesJSON keyed by sceneId. */
     styleNamesJSON?: Record<number, string>
     /** When false, drop `coloring` from rend (suppresses Coloring section). */
@@ -25,8 +21,6 @@ function makeFixture(opts: FixtureOpts = {}) {
         initialStyle = 'DefaultCartoon,DefaultHSCPaint',
         typeName = 'cartoon',
         rendName = 'rend1',
-        sceneExists = true,
-        rendExists = true,
         styleNamesJSON = {},
         hasColoring = true,
     } = opts
@@ -50,14 +44,14 @@ function makeFixture(opts: FixtureOpts = {}) {
 
     const scene = {
         uid: 7,
-        getRenderer: vi.fn(() => (rendExists ? rend : null)),
+        getRenderer: vi.fn(() => rend),
         startUndoTxn, commitUndoTxn, rollbackUndoTxn,
     }
 
     const getStyleNamesJSON = vi.fn((id: number) => styleNamesJSON[id] ?? '[]')
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
         styleMgr: { getStyleNamesJSON },
     } as unknown as WorkerContext
 
@@ -143,18 +137,6 @@ describe('getRendererStyleEntries', () => {
         const res = okOf(services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.typeStyles.map((e) => e.name)).toEqual(['Default*selection'])
     })
-
-    it('returns ok:false when scene / renderer / type_name is missing', () => {
-        for (const o of [
-            { sceneExists: false },
-            { rendExists: false },
-            { typeName: '' },
-        ] as const) {
-            const { ctx } = makeFixture(o)
-            const res = services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 })
-            expect(res).toMatchObject({ ok: false })
-        }
-    })
 })
 
 describe('applyRendererStyle', () => {
@@ -209,18 +191,6 @@ describe('applyRendererStyle', () => {
         })
         expect(res).toMatchObject({ ok: false })
         expect(applyStyles).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false on scene / renderer lookup failure', () => {
-        const a = makeFixture({ sceneExists: false })
-        expect(services.applyRendererStyle(a.ctx, {
-            sceneId: 7, rendId: 100, styleName: 'X', pattern: 'a$', flags: '',
-        })).toMatchObject({ ok: false })
-
-        const b = makeFixture({ rendExists: false })
-        expect(services.applyRendererStyle(b.ctx, {
-            sceneId: 7, rendId: 100, styleName: 'X', pattern: 'a$', flags: '',
-        })).toMatchObject({ ok: false })
     })
 })
 
@@ -284,13 +254,6 @@ describe("getRendererStyleEditInfo", () => {
         expect(res.typeMatch.map((e) => e.name)).toEqual(["DefaultSimple"])
     })
 
-    it("returns ok:false on scene / renderer lookup failure", () => {
-        for (const o of [{ sceneExists: false }, { rendExists: false }] as const) {
-            const { ctx } = makeFixture(o)
-            expect(services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 }).ok).toBe(false)
-        }
-    })
-
     it("handles empty rend.style without breaking", () => {
         const { ctx } = makeFixture({
             initialStyle: "",
@@ -334,17 +297,5 @@ describe("applyRendererStyleList", () => {
             sceneId: 7, rendId: 100, styleNames: [],
         })
         expect(applyStyles).toHaveBeenCalledWith("")
-    })
-
-    it("returns ok:false when scene / renderer lookup fails", () => {
-        const a = makeFixture({ sceneExists: false })
-        expect(services.applyRendererStyleList(a.ctx, {
-            sceneId: 7, rendId: 100, styleNames: ["A"],
-        })).toMatchObject({ ok: false })
-
-        const b = makeFixture({ rendExists: false })
-        expect(services.applyRendererStyleList(b.ctx, {
-            sceneId: 7, rendId: 100, styleNames: ["A"],
-        })).toMatchObject({ ok: false })
     })
 })
