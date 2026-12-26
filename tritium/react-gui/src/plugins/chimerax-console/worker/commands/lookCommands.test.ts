@@ -14,7 +14,7 @@ import type { CmdContext } from '@plugins/console/worker/dialect-api'
 
 const { log } = vi.hoisted(() => ({ log: [] as string[] }))
 
-vi.mock('../display', async (importOriginal) => ({
+vi.mock('../runOp', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     log.push(name === 'set_node_prop' ? `${args.prop}=${args.value}` : name)

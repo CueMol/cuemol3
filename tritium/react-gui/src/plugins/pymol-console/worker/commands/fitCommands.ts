@@ -19,8 +19,9 @@ import { getSceneOrNull, makeSel, getSelHitCount } from '@renderer/worker/server
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { SuperposeAlgo } from '@renderer/worker/shared/superposeTypes'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, resolveMolSelection, runOp, toNumber } from './helpers'
-import type { MolSelection } from './helpers'
+import { isDefaulted, runOp, toNumber } from './helpers'
+import { resolveMolSelection } from './names'
+import type { MolSelection } from './names'
 
 /** The molecule and native selection an RMSD call takes. */
 function nativeOf(ctx: WorkerContext, sceneId: number, t: MolSelection): { mol: unknown; sel: unknown } | null {

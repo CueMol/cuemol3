@@ -27,10 +27,16 @@ const obj = (uid: number) => ({ uid, model: uid, name: `m${uid}`, className: 'Mo
 vi.mock('../display', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ownedOn: () => new Map(),
+}))
+vi.mock('../runOp', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     state.ops.push({ name, args })
     return { ok: true, data: name === 'measure_geometry' ? { exactValue: 3.14159 } : undefined }
   },
+}))
+vi.mock('../targets', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   targetsOf: (_ctx: unknown, _s: number, spec: string) => ({ ok: true, targets: (state.targets[spec] ?? []).map((uid) => ({ obj: obj(uid), sel: '*' })) }),
   forEachAtom: (_ctx: unknown, _s: number, _uid: number, _expr: string, visit: (a: unknown) => boolean | void) => {
     for (let i = 0; i < state.atoms; i++) {

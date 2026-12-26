@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import { fetchKind, parseEmdbFetchCode } from './fileCommands'
 import { contactMode } from './measureCommands'
-import { fileStem } from './helpers'
+import { pymolFileStem } from './helpers'
 
 describe('fetch type', () => {
   it.each([
@@ -53,7 +53,7 @@ describe('distance mode', () => {
 
 describe('object names from file names', () => {
   it('drops a compression suffix as PyMOL does', () => {
-    expect(fileStem('/data/1crn.pdb.gz')).toBe('1crn')
-    expect(fileStem('map.ccp4')).toBe('map')
+    expect(pymolFileStem('/data/1crn.pdb.gz')).toBe('1crn')
+    expect(pymolFileStem('map.ccp4')).toBe('map')
   })
 })

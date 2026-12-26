@@ -6,7 +6,7 @@
 import { setNodeVisible } from '@renderer/worker/server/services/sceneTree/sceneTree'
 import { deleteNode as deleteNodeService, renameNode as renameNodeService } from '@renderer/worker/server/services/sceneTree/sceneOps'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
-import { NO_NODE } from '../errors'
+import { NO_NODE, withReason } from '../errors'
 import { defineOp } from '../op'
 import { boolean, enumOf, newName, nodeId, optional, string } from '../params'
 import { pasteNode } from '@renderer/worker/server/services/clipboard/paste'
@@ -201,7 +201,7 @@ export const pasteNodeOp = defineOp({
       bytes: new TextEncoder().encode(args.xml),
       ...(args.target === null ? {} : onGroup ? { targetGroupId: args.target } : { targetObjId: args.target }),
     })
-    return res.ok ? { ok: true, data: { name: res.newName } } : { ok: false, error: `The ${args.kind} could not be pasted. Check the XML and the target.` }
+    return res.ok ? { ok: true, data: { name: res.newName } } : { ok: false, error: withReason(`The ${args.kind} could not be pasted. Check the XML and the target.`, res) }
   },
 })
 

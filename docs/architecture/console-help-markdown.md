@@ -18,7 +18,7 @@ console panel と `tritium_cli` は、`format: 'markdown'` の付いた出力だ
 ## 運ぶ形
 
 - worker のコマンドは `CmdContext.printMarkdown(text)` で出す (`plugins/console/worker/runtime/types.ts`)。
-  `EntrySink.push` が entry に `format: 'markdown'` を付ける (`runtime/runCommand.ts`)。
+  `EntrySink.push` が entry に `format: 'markdown'` を付ける (`runtime/submission.ts`)。
 - entry の型は `ConsoleEntry.format?` (`plugins/console/shared/consoleTypes.ts`)、
   wire は `ConsoleWireEntry.format?` (`@cuemol/console-kit` `localApi.ts`)。`/console/run` の応答で CLI にもそのまま届く。
 - text は Markdown 原文のまま。ログファイル (`commandLog.ts`) にも原文が残る。
@@ -46,7 +46,7 @@ console panel と `tritium_cli` は、`format: 'markdown'` の付いた出力だ
 
 ## help の構成 (native)
 
-`plugins/console/worker/dialects/native/index.ts`。組み立ての共通部は `plugins/console/worker/help/helpMarkdown.ts`。
+`plugins/console/worker/dialects/native/commands.ts`。組み立ての共通部は `plugins/console/worker/help/helpMarkdown.ts`。
 
 | 入力 | 出力 |
 |---|---|

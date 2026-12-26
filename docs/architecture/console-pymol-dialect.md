@@ -97,8 +97,9 @@ PyMOL にある名前は `Warning: <理由>; skipped` を出して skip し、�
 ### 構成
 
 `plugins/pymol-console/` の `worker/` の下に `index.ts` (`PYMOL_DIALECT`)、`dialect.service.ts` (起動時の登録)、`sources.ts` (補完の候補源)、`sel/` (selection 翻訳、§2)、
-`commands/` (`registry.ts` の `PYM_COMMANDS` と `help`、共通の `helpers.ts` (名前 -> uid、glob (照合は native と共通の `catalog/refs.ts` の `globToRegExp`)、
-`moleculeSelections`、`OWNED = 'pym:'`)・`namedSelections.ts`・`pymolColors.ts`、領域ごとの `*Commands.ts` (§3))。
+`commands/` (`registry.ts` の `PYM_COMMANDS` と `help`、共通の補助 (`helpers.ts`: 引数の変換と `runOp`。他の補助を import しない / `names.ts`: 名前 -> uid、glob
+(照合は native と共通の `catalog/refs.ts` の `globToRegExp`)、`moleculeSelections` / `shown.ts`: `OWNED = 'pym:'` と
+表示状態、side chain helper / `colours.ts` / `objects.ts`)・`namedSelections.ts`・`pymolColors.ts`、領域ごとの `*Commands.ts` (§3))。
 
 PyMOL の引数は spec にそのまま書き写し (PyMOL に無い引数は足さない)、CueMol で効かない引数
 (`state` / `animate` / `discrete` / `quiet` など) も受け取る。既定以外の値を渡されたときだけ
@@ -133,12 +134,12 @@ CueMol 式)。`-` / `+` の意味は語の切れ方で決まる: 単独の語な
 キーワードは PyMOL と同じく一意な前方一致 (3 文字以上: `poly` `org` `solv` `het`) と点付きの略記 (`pol.` `org.`
 `sol.` `ino.` `bb.` `sc.`) でも読む。比較は 1 語 (`b<20`) や値が付いた演算子 (`q <0.50`) でも読む。値の `\*` は文字
 としての `*`。名前も、その名前のものが無ければ一意な前方一致で object / named selection を引く (`pykF_Mut` で
-`pykF_Muts`。`helpers.ts` の `completeName`)。
+`pykF_Muts`。`names.ts` の `completeName`)。
 
 マクロは翻訳時の展開で、StyleManager に alias を登録しない (worker の状態が scene と `.qsc` に入り、
 ユーザー定義名に shadow されるため)。
 
-**名前の扱い** (`helpers.ts` の `moleculeSelections`): PyMOL は scene 全体で評価し object 名も項になるが、
+**名前の扱い** (`names.ts` の `moleculeSelections`): PyMOL は scene 全体で評価し object 名も項になるが、
 CueMol は分子ごとに評価し裸の語を named selection と読む。そこで分子ごとに翻訳し直し、object 名は
 その分子で `all`、他の分子で `none` にする。対象の分子は、式の構造から「一致しうる分子」を求めて決める
 (`selectionScope`: `and` は積、`or` は和、`within` / `-` は左辺、`not` と距離の演算子はどの分子でも。

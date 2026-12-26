@@ -46,7 +46,8 @@ import {
 } from '@renderer/worker/server/plugin-api/scene'
 import type { MapRendererEntry, WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, moleculeSelections, resolveObjects, runOp, toNumber } from './helpers'
+import { isDefaulted, runOp, toNumber } from './helpers'
+import { moleculeSelections, resolveObjects } from './names'
 
 /** PyMOL's two mesh commands, as the CueMol renderer type each becomes. */
 const MESH_TYPES = {

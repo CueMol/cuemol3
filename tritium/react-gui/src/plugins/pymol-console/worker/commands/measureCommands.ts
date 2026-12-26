@@ -27,8 +27,9 @@
 import { measureAtomCount, getSceneOrNull, makeSel, getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
 import type { MeasureMode, WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, moleculeSelections, runOp, toNumber } from './helpers'
-import type { MoleculeSelection } from './helpers'
+import { isDefaulted, runOp, toNumber } from './helpers'
+import { moleculeSelections } from './names'
+import type { MoleculeSelection } from './names'
 import { applyDashLook } from './sceneSettings'
 
 /**

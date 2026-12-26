@@ -175,7 +175,8 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { cancelStream } from '@renderer/worker/server/services/helpers/streamFetchToReader'
-import { currentDir, runCommand } from './runCommand'
+import { currentDir } from './workDir'
+import { runCommand } from './runCommand'
 import { cancelRun } from './runControl'
 
 // Temp dirs a test makes, removed after it.

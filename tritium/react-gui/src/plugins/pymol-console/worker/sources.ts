@@ -14,7 +14,7 @@
 
 import { getSceneOrNull, getGenericProps, getSelDefs, listSceneObjects } from '@renderer/worker/server/plugin-api/scene'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
-import { pymolName, sceneRenderers } from './commands/helpers'
+import { pymolName, sceneRenderers } from './commands/names'
 import { selectionKeywords } from './sel/translate'
 import { loadFormatNames } from './commands/fileCommands'
 import { mapRendererNames } from './commands/mapCommands'

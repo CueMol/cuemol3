@@ -41,7 +41,7 @@ const { state } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('../display', async (importOriginal) => ({
+vi.mock('../runOp', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     state.ops.push({ name, args })
@@ -49,11 +49,20 @@ vi.mock('../display', async (importOriginal) => ({
     if (name === 'set_node_prop' && args.prop === 'showsel') state.showsel.set(Number(args.nodeId), String(args.value))
     return { ok: true }
   },
+}))
+vi.mock('../display', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   ownedOn: () => new Map(state.owned),
   ensureOwned: async () => ({ ok: true, ids: new Map(state.owned) }),
+}))
+vi.mock('../targets', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   emitContext: () => ({ chainsHit: () => state.chains, anyHit: () => true }),
   targetsOf: () => ({ ok: true, targets: [{ obj: { uid: 10, model: 1, name: 'm', className: 'MolCoord' }, sel: state.sel }] }),
   wholeMapsOf: (_ctx: unknown, _s: number, spec: string) => MAPS.filter((m) => `#${m.model}` === spec),
+}))
+vi.mock('../paint', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   readPaint: async (_ctx: unknown, _cc: unknown, id: number) => state.paint.get(id) ?? null,
   replacePaint: async (_ctx: unknown, _cc: unknown, id: number, rows: { selStr: string; colorValue: string }[]) => {
     state.replaced.set(id, rows)

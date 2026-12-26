@@ -30,7 +30,7 @@ vi.mock('@plugins/console/worker/dialect-api', async (importOriginal) => ({
 }))
 
 import { SELECT_COMMANDS, inlineOwnName } from './selectCommands'
-import { moleculeSelections } from './helpers'
+import { moleculeSelections } from './names'
 import type { CmdContext } from './types'
 
 const defs: Record<string, string> = { water: 'rprop type=water', sele: 'chain A' }

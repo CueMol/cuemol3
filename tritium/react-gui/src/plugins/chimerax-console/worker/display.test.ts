@@ -133,7 +133,7 @@ vi.mock('./autoStyle', () => ({
 
 import { CHX_COMMANDS } from './commands/registry'
 import { bindLine, resolveWords } from './cli/syntax'
-import { wholeMapsOf } from './display'
+import { wholeMapsOf } from './targets'
 import { resetModelNumbers } from './models'
 
 // No view: the camera is not read (keepingSilhouettes).

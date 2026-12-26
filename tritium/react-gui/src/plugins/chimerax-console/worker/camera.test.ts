@@ -24,7 +24,9 @@ vi.mock('@renderer/worker/server/services/map/mapFitBox', () => ({
   },
 }))
 
-vi.mock('./display', () => ({ isObjectVisible: (_ctx: unknown, _scene: number, uid: number) => !hidden.has(uid) }))
+vi.mock('./display', () => ({
+  isObjectVisible: (_ctx: unknown, _scene: number, uid: number) => !hidden.has(uid),
+}))
 
 import { framingOf } from './camera'
 

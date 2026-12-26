@@ -11,9 +11,12 @@
 import { describe, it, expect, vi } from 'vitest'
 
 const { ops } = vi.hoisted(() => ({ ops: [] as { name: string; args: Record<string, unknown> }[] }))
+vi.mock('./names', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./names')>()),
+  moleculeSelections: () => ({ ok: true, items: [{ obj: { uid: 10, name: 'mol' }, selStr: 'resi 10:20' }], named: false }),
+}))
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
-  moleculeSelections: () => ({ ok: true, items: [{ obj: { uid: 10, name: 'mol' }, selStr: 'resi 10:20' }], named: false }),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     ops.push({ name, args })
     return { ok: true }

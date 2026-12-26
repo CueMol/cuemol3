@@ -17,7 +17,8 @@
 import { writePng } from './miscCommands'
 import { getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
 import type { PymCommand } from './types'
-import { isDefaulted, resolveMolSelection, resolvePath, runOp } from './helpers'
+import { isDefaulted, resolvePath, runOp } from './helpers'
+import { resolveMolSelection } from './names'
 
 /** File formats this console can write, by the format name PyMOL uses. */
 const MOL_WRITERS: Readonly<Record<string, string>> = {

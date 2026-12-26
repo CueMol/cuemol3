@@ -22,25 +22,31 @@ const { ops, framed, rendSel, cameras, measurements } = vi.hoisted(() => ({
   measurements: [] as { rendId: number; rendName: string; objId: number; objName: string }[],
 }))
 
-vi.mock('./helpers', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./helpers')>()),
+vi.mock('./names', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./names')>()),
   resolveObjects: () => [],
   resolveRenderers: () => measurements,
   molecules: () => [{ uid: 10, name: 'mol' }],
-  renderersOf: () => [{ id: 20, name: 'pym:cartoon' }],
   moleculeSelections: () => ({
     ok: true,
     items: [{ obj: { uid: 10, name: 'mol' }, selStr: 'resi 10:20' }, { obj: { uid: 11, name: 'lig' }, selStr: 'resi 10:20' }],
     named: false,
   }),
+}))
+vi.mock('./shown', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shown')>()),
+  renderersOf: () => [{ id: 20, name: 'pym:cartoon' }],
+  writeShown: async (_ctx: unknown, _cc: unknown, rendId: number, _name: string, selection: string) => {
+    ops.push({ name: 'set_renderer_selection', args: { rendId, selection } })
+    return true
+  },
+}))
+vi.mock('./helpers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./helpers')>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     ops.push({ name, args })
     if (name === 'save_camera') cameras.push(args.name as string)
     return { ok: true }
-  },
-  writeShown: async (_ctx: unknown, _cc: unknown, rendId: number, _name: string, selection: string) => {
-    ops.push({ name: 'set_renderer_selection', args: { rendId, selection } })
-    return true
   },
 }))
 vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({

@@ -11,7 +11,9 @@
 import { getSceneTree, getSelDefs } from '@renderer/worker/server/plugin-api/scene'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { PymCommand } from './types'
-import { formatNameList, isDefaulted, pymolName, resolveObjects, resolveRenderers, setVisible, toBoolean } from './helpers'
+import { formatNameList, isDefaulted, toBoolean } from './helpers'
+import { pymolName, resolveObjects, resolveRenderers } from './names'
+import { setVisible } from './objects'
 import { matchNamedSelections, showNamedSelection } from './namedSelections'
 import { groupMembers, setGroup } from './scopedSelections'
 

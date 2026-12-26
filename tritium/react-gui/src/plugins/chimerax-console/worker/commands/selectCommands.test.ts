@@ -32,18 +32,20 @@ const { state } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('../display', async (importOriginal) => ({
+vi.mock('../runOp', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     state.ops.push({ name, args })
     if (state.live && name === 'set_mol_selection') state.sel.set(Number(args.objId), String(args.selection))
     return { ok: true, data: name === 'count_selection' ? { atomCount: 1 } : undefined }
   },
+}))
+vi.mock('../targets', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   targetsOf: () => ({
     ok: true,
     targets: [...state.targets].map(([uid, sel]) => ({ obj: { uid, model: uid, name: `m${uid}`, className: 'MolCoord' }, sel })),
   }),
-  // The specification is read up to a space (a stand-in for where a real one ends).
   readSpec: (_ctx: unknown, _s: number, text: string) => ({ ok: true, node: { kind: 'selector', name: text, pos: 0 }, consumed: text.includes(' ') ? text.indexOf(' ') : text.length }),
   targetsOfNode: (_ctx: unknown, _s: number, node: unknown) => {
     state.node = node

@@ -18,14 +18,20 @@ vi.mock('@renderer/worker/server/services/file/headlessOpen', () => ({
 }))
 vi.mock('./repCommands', () => ({ adoptPresetRenderers: async () => {}, repOfRendererType: () => null }))
 vi.mock('./repSettings', () => ({ applyRememberedToObject: async () => {} }))
-vi.mock('./helpers', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./helpers')>()),
+vi.mock('./names', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./names')>()),
   molecules: (_ctx: unknown, _scene: number, name: string) => [{ uid: name === 'nm__models' ? 50 : 10, name }],
   resolveObjects: () => [],
+}))
+vi.mock('./objects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./objects')>()),
   duplicateObject: async (_ctx: unknown, _cc: unknown, obj: { uid: number }, name: string) => {
     ops.push({ name: 'duplicate', args: { nodeId: obj.uid, name } })
     return { uid: 60 + ops.filter((o) => o.name === 'duplicate').length, name }
   },
+}))
+vi.mock('./helpers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./helpers')>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     ops.push({ name, args })
     if (name === 'get_models') {

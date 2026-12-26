@@ -18,7 +18,7 @@ import { focusMolSelection, framingTarget } from '@renderer/worker/server/servic
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView'
 import { settleViewAnim } from '@renderer/worker/server/services/view/viewAnim'
-import { VIEW_UNREADABLE } from '../errors'
+import { VIEW_UNREADABLE, withReason } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { boolean, enumOf, objectId, optional, quat, real, selection, vec3 } from '../params'
@@ -123,7 +123,7 @@ function viewRotation(ctx: WorkerContext, viewId: number): number[] | null {
 /** The view's camera as an op reports it. */
 function viewState(ctx: WorkerContext, viewId: number): OpOutcome {
   const x = getViewXform(ctx, { viewId })
-  if (!x.ok) return { ok: false, error: VIEW_UNREADABLE }
+  if (!x.ok) return { ok: false, error: withReason(VIEW_UNREADABLE, x) }
   const rotation = viewRotation(ctx, viewId)
   if (!rotation) return { ok: false, error: VIEW_UNREADABLE }
   const r = (v: number) => Math.round(v * 100) / 100
@@ -201,7 +201,7 @@ export const setView = defineOp({
         ...(distance !== null ? { distance } : {}),
         ...(args.center !== null ? { center: { x: args.center[0], y: args.center[1], z: args.center[2] } } : {}),
       })
-      if (!res.ok) return { ok: false, error: 'The view could not be changed.' }
+      if (!res.ok) return { ok: false, error: withReason('The view could not be changed.', res) }
     }
     return viewState(ctx, oc.viewId)
   },

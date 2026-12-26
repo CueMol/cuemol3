@@ -18,10 +18,12 @@
 import { getSelHitCount, getMolChains } from '@renderer/worker/server/plugin-api/scene'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, moleculeSelections, molecules, resolveOneObject, runOp, setMolSelection } from './helpers'
+import { isDefaulted, runOp } from './helpers'
+import { moleculeSelections, molecules, resolveOneObject } from './names'
+import { setMolSelection } from './objects'
 import { selectionStyleSet } from './namedSelections'
 import { setScopedSelection } from './scopedSelections'
-import type { MoleculeSelection } from './helpers'
+import type { MoleculeSelection } from './names'
 
 /**
  * Show a PyMOL selection on the molecules it covers, and clear it on the

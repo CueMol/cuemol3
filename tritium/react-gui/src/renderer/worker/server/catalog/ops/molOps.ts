@@ -23,7 +23,7 @@ import { DEFAULT_SCENE_STYLE_SET } from '@renderer/worker/server/services/select
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { DEFAULT_SUPERPOSE_ALGO, USALIGN_PIVOTS } from '@renderer/worker/shared/superposeTypes'
 import type { SuperposeStats } from '@renderer/worker/shared/superposeTypes'
-import { NO_OBJECT } from '../errors'
+import { NO_OBJECT, withReason } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { boolean, enumOf, newName, objectId, optional, real, rendererType, selection, string } from '../params'
@@ -457,7 +457,7 @@ export const saveSelection = defineOp({
       const set = findOrCreateSceneSet(ctx, oc.sceneId, setName)
       if (set === null) return
       const done = setStyleSetSelection(ctx, { sceneId: oc.sceneId, styleSetId: set.styleSetId, name: args.name, value: args.selection.trim() })
-      res = done.ok ? { ok: true } : { ok: false, error: `The selection could not be kept in ${setName} (is it read only?).` }
+      res = done.ok ? { ok: true } : { ok: false, error: withReason(`The selection could not be kept in ${setName} (is it read only?).`, done) }
     })
     return res
   },

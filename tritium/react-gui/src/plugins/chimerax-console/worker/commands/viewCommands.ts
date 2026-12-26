@@ -39,7 +39,8 @@ import {
   turnedRotation,
 } from '../camera'
 import type { CameraState } from '../camera'
-import { runOp, targetsOf } from '../display'
+import { runOp } from '../runOp'
+import { targetsOf } from '../targets'
 import { unsupported } from './warn'
 
 // --- Helpers ---

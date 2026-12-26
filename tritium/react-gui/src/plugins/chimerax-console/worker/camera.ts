@@ -15,7 +15,7 @@ import type { WorkerContext, Framing } from '@renderer/worker/server/plugin-api/
 import { framingOf as framingOfAtoms, matrixToQuat, quatAxisAngle, quatMul } from '@renderer/worker/server/plugin-api/scene'
 import type { Quat } from '@renderer/worker/server/plugin-api/scene'
 export type { Framing } from '@renderer/worker/server/plugin-api/scene'
-import type { Target } from './display'
+import type { Target } from './targets'
 import { isObjectVisible } from './display'
 
 interface Vec {

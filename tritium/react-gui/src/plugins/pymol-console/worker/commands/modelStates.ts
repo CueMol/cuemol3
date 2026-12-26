@@ -18,7 +18,10 @@ import { buildHeadlessFileOpenOptions } from '@renderer/worker/server/plugin-api
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { FileOpenOptions } from '@renderer/worker/shared/fileOpenTypes'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { duplicateObject, molecules, OWNED, resolveObjects, runOp } from './helpers'
+import { duplicateObject } from './objects'
+import { molecules, resolveObjects } from './names'
+import { OWNED } from './shown'
+import { runOp } from './helpers'
 import { adoptPresetRenderers, repOfRendererType } from './repCommands'
 import { applyRememberedToObject } from './repSettings'
 

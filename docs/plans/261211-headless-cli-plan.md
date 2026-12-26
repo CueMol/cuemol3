@@ -93,6 +93,8 @@ host が注入する口 (描画、window、submission) と境界の規則は
 
 ### 3.5 GL に依存する機能
 
+- GL が要る op は、全 op の結合テストの除外の一覧 (`worker/integration/opMatrix.ts` の `NOT_RUN` で理由が
+  `gl` のもの) にある: 今は `capture_view` と `export_image`。view host の無い engine で他の 131 個は通る。
 - `export_image` / `capture_view` / picking 系は「headless では使えない。`render` を使う」と明示の
   エラーにする。黙って空の画像を書かない。
 - view のサイズは canvas が無いので、`--size 1280x720` のような仮想サイズを view に与える
