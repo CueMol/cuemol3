@@ -30,7 +30,7 @@ vi.mock('@renderer/state/workspace', async () =>
 vi.mock('@renderer/state/inspector', async () =>
     (await import('@renderer/__test__/helpers/paneEnv')).mockInspectorModule())
 vi.mock('@renderer/commands/CommandRegistry', () => ({ useCommands: () => ({ dispatch }) }))
-vi.mock('@renderer/hooks/useClipboardScope', () => ({ useClipboardScope: () => undefined }))
+vi.mock('@renderer/utils/useClipboardScope', () => ({ useClipboardScope: () => undefined }))
 vi.mock('@renderer/features/camera/useCameraCtxMenu', () => ({
     useCameraCtxMenu: () => openMenu,
 }))

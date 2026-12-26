@@ -16,7 +16,7 @@ import { useShowContextMenu } from '@renderer/shell/menu/ContextMenuProvider'
 import type { MenuNode } from '@shared/menuNodes'
 import { ColorSwatch, CueColorField } from '@renderer/h3-kit/colorpicker'
 import { scrollRowIntoView, useListKeyNav, useRowReorderDnd } from '@renderer/h3-kit/list'
-import { useColumnResize } from '@renderer/hooks/useColumnResize'
+import { useColumnResize } from '@renderer/features/coloring/colorPane/useColumnResize'
 import type { PaintEntryDto } from '@renderer/worker/server/services/coloring/coloring.service'
 import { PaintSelCell } from '@renderer/features/coloring/PaintSelCell'
 import {

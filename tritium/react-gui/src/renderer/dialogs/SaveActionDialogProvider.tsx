@@ -1,6 +1,6 @@
 import React from 'react'
 import { SaveActionDialog } from './SaveActionDialog'
-import { createDialogHook } from '@renderer/hooks/useDialogFactory'
+import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 
 // React import is required by the JSX runtime used at test time; do not remove.
 void React

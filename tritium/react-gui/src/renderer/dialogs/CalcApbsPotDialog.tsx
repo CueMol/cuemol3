@@ -24,7 +24,7 @@ import React, { useEffect, useState } from 'react'
 import { Button, Callout, ProgressBar } from '@blueprintjs/core'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
 import { useApbsConfig } from '@renderer/contexts/ApbsConfigContext'
-import { useCalcApbsJob, isApbsJobActive } from '@renderer/hooks/useCalcApbsJob'
+import { useCalcApbsJob, isApbsJobActive } from '@renderer/dialogs/useCalcApbsJob'
 import {
     Field,
     FieldSection,

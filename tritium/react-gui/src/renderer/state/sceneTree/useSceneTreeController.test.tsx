@@ -37,7 +37,7 @@ vi.mock('@renderer/features/scene/useSceneContextMenu', () => ({
 // Capture what the controller registers as its clipboard scope, so the
 // keyboard path can be driven without the DOM plumbing (covered separately
 // in editClipboard.test.ts).
-vi.mock('@renderer/hooks/useClipboardScope', () => ({
+vi.mock('@renderer/utils/useClipboardScope', () => ({
   useClipboardScope: (
     id: string,
     handlers: { cut: () => void; copy: () => void; paste: () => void },

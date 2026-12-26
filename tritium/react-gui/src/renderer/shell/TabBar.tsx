@@ -21,7 +21,7 @@
 import React from "react";
 import { AppIcon } from "@renderer/h3-kit/primitives";
 import type { TabData } from "@renderer/types";
-import type { DropTarget, TabDragDropAPI } from "@renderer/hooks/useTabDragDrop";
+import type { DropTarget, TabDragDropAPI } from "@renderer/shell/useTabDragDrop";
 
 // ------------------------------------------------------------
 // Types

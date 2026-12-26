@@ -32,7 +32,7 @@ vi.mock('@renderer/state/layout', () => ({
     useLayoutDispatch: () => ({ setInspectorOpen: () => undefined }),
 }))
 vi.mock('@renderer/commands/CommandRegistry', () => ({ useCommands: () => ({ dispatch }) }))
-vi.mock('@renderer/hooks/useClipboardScope', () => ({ useClipboardScope: () => undefined }))
+vi.mock('@renderer/utils/useClipboardScope', () => ({ useClipboardScope: () => undefined }))
 vi.mock('@renderer/features/camera/useCameraCtxMenu', () => ({
     useCameraCtxMenu: () => vi.fn(() => Promise.resolve()),
 }))

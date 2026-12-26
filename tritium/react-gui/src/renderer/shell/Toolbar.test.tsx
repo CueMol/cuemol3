@@ -42,7 +42,7 @@ vi.mock('@renderer/plugin-host', () => ({
 }))
 
 import { Toolbar } from '@renderer/shell/Toolbar'
-import type { UndoRedoState } from '@renderer/hooks/useUndoRedoState'
+import type { UndoRedoState } from '@renderer/state/undoRedo/useUndoRedoState'
 
 /** Mount the toolbar over the given provider state. */
 function mountToolbar(undoRedo: UndoRedoState, hasScene = true) {

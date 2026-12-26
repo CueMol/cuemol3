@@ -595,7 +595,7 @@ useEffect(() => {
 }, [/* identity-stable deps only */])
 ```
 
-`hooks/useActiveViewState.ts` uses this pattern for `getActiveSceneInfo`.
+`state/activeView/useActiveViewState.ts` uses this pattern for `getActiveSceneInfo`.
 
 ### React 18 + fake timers
 
@@ -699,13 +699,13 @@ Do not edit generated wrapper files — they are overwritten at build time.
 
 ## Per-dialog factory pattern
 
-`hooks/useDialogFactory.tsx` exports `createDialogHook<TArgs, TResult>({ render, name })` which returns a `Provider` and `useShow` pair. Each dialog gets its own provider file under `components/dialogs/XxxDialogProvider.tsx` (or `components/.../XxxDialogProvider.tsx` for nested groups), and `contexts/DialogContext.tsx` mounts them as a composite.
+`dialogs/useDialogFactory.tsx` exports `createDialogHook<TArgs, TResult>({ render, name })` which returns a `Provider` and `useShow` pair. Each dialog gets its own provider file under `components/dialogs/XxxDialogProvider.tsx` (or `components/.../XxxDialogProvider.tsx` for nested groups), and `contexts/DialogContext.tsx` mounts them as a composite.
 
 ```tsx
 // components/dialogs/AboutDialogProvider.tsx
 import React from 'react'
 import { AboutDialog } from './AboutDialog'
-import { createDialogHook } from '../../hooks/useDialogFactory'
+import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 void React  // required by classic JSX runtime in vitest
 
 export const { Provider: AboutDialogProvider, useShow: useShowAboutDialog } =

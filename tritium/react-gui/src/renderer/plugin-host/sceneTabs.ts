@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
-import { useNewSceneAction } from '@renderer/hooks/useNewSceneAction'
+import { useNewSceneAction } from '@renderer/state/workspace/useNewSceneAction'
 import { molViewTabsOf, useWorkspaceDispatch, useWorkspaceTabs } from '@renderer/state/workspace'
 import type { OpenScene, SceneTabs } from '@renderer/worker/shared/sceneTabOps'
 

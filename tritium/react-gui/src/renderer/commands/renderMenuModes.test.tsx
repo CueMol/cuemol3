@@ -17,7 +17,7 @@ import React from 'react'
 import { CommandProvider } from '@renderer/commands/CommandRegistry'
 import { IPC } from '@shared/ipcChannels'
 import { APP_MENU } from '@shared/menuTemplate'
-import { useMenuDispatch } from '@renderer/hooks/useMenuDispatch'
+import { useMenuDispatch } from '@renderer/shell/useMenuDispatch'
 import { useRenderCommands } from '@renderer/commands/useRenderCommands'
 import { makeRenderHook, setupElectronAPI, teardownElectronAPI } from '@renderer/__test__/helpers/testHarness'
 

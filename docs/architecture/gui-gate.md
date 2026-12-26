@@ -110,7 +110,7 @@ tab がいくつ開いているか、裏に molview tab があるかは見ない
   - `sceneTabs.ts` の `settle()` は tab の state の反映を待つだけで、worker への送信は待たないので、この順序の保証には使わない。
 - これを使うのは、前面にない既存の molview に戻す経路だけである。前面の molview をそのまま使う場合と新しい scene を作る場合は、以前と同じく待たない。
 
-### 4.3 resolver は `makeResolveOpenTarget` 1 つ (`hooks/useEnsureActiveScene.ts`)
+### 4.3 resolver は `makeResolveOpenTarget` 1 つ (`state/workspace/useEnsureActiveScene.ts`)
 
 - 以前は、`makeEnsureActiveScene` (Get PDB・CLI・MCP・agent) と `makeResolveOpenTarget` (File > Open・ドロップ・shell open) に、同じ判定が重複していた。
 - 今は `makeResolveOpenTarget(deps)` が唯一の実装で、依存 (`getActiveSceneInfo`、`resolveMolView`、`activateMolView`、`newScene`、`isSceneJustCreated`) を受け取る。

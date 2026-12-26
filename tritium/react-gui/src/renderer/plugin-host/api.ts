@@ -71,7 +71,7 @@ export type {
   UseLiveFetchResult,
 } from '@renderer/hooks/cuemol/useLiveFetch'
 export { useActiveScene } from '@renderer/state/workspace'
-export { useEnsureActiveScene } from '@renderer/hooks/useEnsureActiveScene'
+export { useEnsureActiveScene } from '@renderer/state/workspace/useEnsureActiveScene'
 // The open scenes by name: list, make, show and close them (the console's
 // scene commands).
 export { useSceneTabs } from './sceneTabs'
@@ -95,7 +95,7 @@ export type { StartupHold } from './startupGate'
 export { PaneSectionHeader } from '@renderer/shell/PaneSectionHeader'
 
 // --- Dialogs ---
-export { createDialogHook, createConfirmCancelDialog } from '@renderer/hooks/useDialogFactory'
+export { createDialogHook, createConfirmCancelDialog } from '@renderer/dialogs/useDialogFactory'
 export { DialogShell } from '@renderer/dialogs/DialogShell'
 export { useShowErrorAlert } from '@renderer/dialogs/ErrorAlertDialogProvider'
 export { useStreamProgressDialog } from '@renderer/dialogs/StreamProgressDialogProvider'

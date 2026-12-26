@@ -6,7 +6,7 @@ undo の 1 step (`UndoManager` の 1 transaction) は、複数の `EditInfo` の
 実装:
 - C++: `src/qsys/UndoManager.{hpp,cpp}` (`runStep`、`dropHistory`、`takeHistoryDropped`)、
   `src/qsys/Scene.cpp` (`undo` / `redo` / `rollbackUndoTxn`)
-- tritium: `renderer/worker/server/services/undo/historyStep.ts`、`hooks/useUndoRedoState.ts`、
+- tritium: `renderer/worker/server/services/undo/historyStep.ts`、`state/undoRedo/useUndoRedoState.ts`、
   console の `runCommand.ts`
 
 テスト: `src/tests/qsys/test_undomanager.cpp`、`renderer/worker/server/services/undo/undoStepHistory.test.ts`。

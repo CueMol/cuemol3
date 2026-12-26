@@ -17,7 +17,7 @@ const busyState = vi.hoisted(() => ({
     initial: false,
     set: null as ((busy: boolean) => void) | null,
 }));
-vi.mock("@renderer/hooks/useCueMolBusy", async () => {
+vi.mock("@renderer/shell/useCueMolBusy", async () => {
     const { useState } = await import("react");
     return {
         useCueMolBusy: () => {
@@ -27,7 +27,7 @@ vi.mock("@renderer/hooks/useCueMolBusy", async () => {
         },
     };
 });
-vi.mock("@renderer/hooks/useBusyCursor", () => ({ useBusyCursor: () => undefined }));
+vi.mock("@renderer/shell/useBusyCursor", () => ({ useBusyCursor: () => undefined }));
 // No long task reported: the bar falls back to the plain Busy flag.
 vi.mock("@renderer/hooks/cuemol/useLongTask", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@renderer/hooks/cuemol/useLongTask")>()),

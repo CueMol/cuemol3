@@ -23,7 +23,7 @@ vi.mock('@renderer/state/workspace', () => ({ useActiveScene: () => ({ activeSce
 vi.mock('@renderer/contexts/UndoRedoLockContext', () => ({ useUndoRedoLocked: () => false }))
 vi.mock('@renderer/commands/CommandRegistry', () => ({ useCommands: () => ({ dispatch }) }))
 vi.mock('@renderer/shell/menu/ContextMenuProvider', () => ({ useShowContextMenu: () => vi.fn() }))
-vi.mock('@renderer/hooks/useClipboardScope', () => ({ useClipboardScope: () => undefined }))
+vi.mock('@renderer/utils/useClipboardScope', () => ({ useClipboardScope: () => undefined }))
 vi.mock('@renderer/features/actions/useActionSteps', () => ({
   useActionSteps: () => ({ steps, refetch: () => undefined }),
 }))

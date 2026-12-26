@@ -29,7 +29,7 @@ import {
   ModalOpenCounterProvider,
   ModalOpenCounterTestProvider,
 } from '@renderer/contexts/ModalOpenCounterContext'
-import { createDialogHook } from '@renderer/hooks/useDialogFactory'
+import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 import {
   mountTree,
   flushPromises,

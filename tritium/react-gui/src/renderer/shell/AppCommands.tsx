@@ -7,7 +7,7 @@
  */
 
 import React from 'react'
-import { useCommandRegistrations } from '@renderer/hooks/useCommandRegistrations'
+import { useCommandRegistrations } from '@renderer/shell/useCommandRegistrations'
 import { useToolPaletteMenuSync } from '@renderer/shell/menu/useToolPaletteMenuSync'
 import { useGuiGateMenuSync } from '@renderer/shell/menu/useGuiGateMenuSync'
 

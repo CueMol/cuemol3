@@ -41,7 +41,7 @@ import { useLatestRef } from "@renderer/hooks/react/useLatestRef";
 import { useAnimTransport } from "./useAnimTransport";
 import { useAnimEdit } from "./useAnimEdit";
 import { useInspectorActions } from "@renderer/state/inspector";
-import { useClipboardScope } from "@renderer/hooks/useClipboardScope";
+import { useClipboardScope } from "@renderer/utils/useClipboardScope";
 import { useShowErrorAlert } from "@renderer/dialogs/ErrorAlertDialogProvider";
 import { AnimTransport } from "@renderer/features/animation/anim/AnimTransport";
 import { AnimTimeRuler } from "@renderer/features/animation/anim/AnimTimeRuler";

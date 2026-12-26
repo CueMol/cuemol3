@@ -3,7 +3,7 @@ import { NewRendererDialog, type NewRendererDialogResult } from './NewRendererDi
 
 // React import is required by the JSX runtime used at test time; do not remove.
 void React
-import { createDialogHook } from '@renderer/hooks/useDialogFactory'
+import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 import type { PresetTypeEntry } from '@renderer/dialogs/fopen-opt-dlgs/types'
 
 export interface NewRendererDialogArgs {

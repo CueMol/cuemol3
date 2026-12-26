@@ -157,7 +157,8 @@ barrel は公開面であり、そこに無いものを試すのがその test �
 | `state/` `shell/` `dialogs/` | アプリ状態 / chrome / ダイアログ機構。`hooks/` には置かない |
 | `utils/` | hook でない汎用ヘルパで、誰も所有しないもの |
 
-`hooks/` 直下への新規追加は禁止。所有者か上記グループを選ぶ。
+`hooks/` 直下に hook は無い (2026-12 に残りの 21 本を所有者へ移した)。新規追加も禁止で、所有者か上記グループを選ぶ。
+`hooks/sceneTree/` と `hooks/sceneContextMenu/` は scene tree の操作で、複数の feature と `state/` が使う。
 
 ---
 

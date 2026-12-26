@@ -17,9 +17,9 @@ import { addRecent } from './addRecent'
 import { useShowFileOpenOptionDialog } from '@renderer/dialogs/fopen-opt-dlgs/FileOpenOptionDialogProvider'
 import { useShowErrorAlert } from '@renderer/dialogs/ErrorAlertDialogProvider'
 import { fetchPresetTypes } from '@renderer/features/file-io/fetchPresetTypes'
-import { makeIsSceneJustCreated, makeResolveOpenTarget } from '@renderer/hooks/useEnsureActiveScene'
-import type { OpenTargetDeps } from '@renderer/hooks/useEnsureActiveScene'
-import type { NewSceneAction, OpenSceneFileAction } from '@renderer/hooks/useNewSceneAction'
+import { makeIsSceneJustCreated, makeResolveOpenTarget } from '@renderer/state/workspace/useEnsureActiveScene'
+import type { OpenTargetDeps } from '@renderer/state/workspace/useEnsureActiveScene'
+import type { NewSceneAction, OpenSceneFileAction } from '@renderer/state/workspace/useNewSceneAction'
 import type { FileOpenedData } from '@shared/types/fileEvents'
 import type { OpenResult } from './CommandMap'
 import { usePlugins } from '@renderer/plugin-host'
@@ -185,7 +185,7 @@ export function useSceneCommands({
     // Resolve where an opened object goes: the active scene, or a scene of its
     // own when the caller asked for one. Creates the scene only on commit, so
     // a cancelled option dialog leaves no tab behind -- see
-    // hooks/useEnsureActiveScene.ts.
+    // state/workspace/useEnsureActiveScene.ts.
     const resolveOpenTarget = useMemo(
         () => makeResolveOpenTarget({
             getActiveSceneInfo, resolveMolView, activateMolView, newScene,

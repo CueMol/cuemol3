@@ -31,7 +31,7 @@ const cm = vi.hoisted(() => ({
 const scene = vi.hoisted(() => ({ activeMolViewId: undefined as number | undefined, activeSceneId: undefined as number | undefined }))
 
 vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({ useCueMol: () => ({ cm, cueMolReady: true }) }))
-vi.mock('@renderer/hooks/useSceneExportCaps', () => ({ useSceneExportCaps: () => ['png', 'umbreon'] }))
+vi.mock('@renderer/state/activeView/useSceneExportCaps', () => ({ useSceneExportCaps: () => ['png', 'umbreon'] }))
 // The mirrored values also refresh on a C++ property change; each
 // subscription is captured so a test can fire it.
 const listeners = vi.hoisted(() => ({ all: [] as Record<string, unknown>[] }))

@@ -1,7 +1,7 @@
 /**
  * @file commands/useEditCommands.ts
  * @description Registers edit-layer commands (save, save-as) targeting the
- * active scene. Undo / Redo are owned by `hooks/useUndoRedoState.ts`, which
+ * active scene. Undo / Redo are owned by `state/undoRedo/useUndoRedoState.ts`, which
  * also tracks their availability and the history dropdown.
  *
  * Save / Save As mirror UXP `Qm2Main.onSaveScene` / `onSaveSceneAs`

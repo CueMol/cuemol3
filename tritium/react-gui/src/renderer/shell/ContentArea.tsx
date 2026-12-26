@@ -28,7 +28,7 @@
  */
 
 import React from "react";
-import { useTabDragDrop } from "@renderer/hooks/useTabDragDrop";
+import { useTabDragDrop } from "@renderer/shell/useTabDragDrop";
 import { useWorkspaceDispatch, useWorkspaceTabs } from "@renderer/state/workspace";
 import { TabBar } from "./TabBar";
 import { ContentPane } from "./ContentPane";

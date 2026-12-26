@@ -9,7 +9,7 @@
 
 import React, { createContext, useContext } from 'react'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
-import { useUndoRedoState, type UndoRedoState } from '@renderer/hooks/useUndoRedoState'
+import { useUndoRedoState, type UndoRedoState } from '@renderer/state/undoRedo/useUndoRedoState'
 import { useActiveScene } from '@renderer/state/workspace'
 
 const Context = createContext<UndoRedoState | null>(null)
