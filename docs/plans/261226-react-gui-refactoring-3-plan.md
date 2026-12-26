@@ -6,7 +6,8 @@ import 規則とテストの基準は [../architecture/react-gui-layering.md](..
 
 状態: **未着手**。範囲 (op catalog と console、PyMOL / ChimeraX dialect、画面側の残り) と
 進め方 (§3) は 2026-12-26 に決めた。作業 branch は `refactor/react-gui-3`。
-[review](../reviews/261226-react-gui-refactoring-3-plan-review.md) の 5 点を反映済み。
+[review](../reviews/261226-react-gui-refactoring-3-plan-review.md) の 5 点を反映済みで、
+[2 回目の review](../reviews/261226-react-gui-refactoring-3-plan-review-2.md) は追加の修正なし。
 
 ## 0. 方針
 
