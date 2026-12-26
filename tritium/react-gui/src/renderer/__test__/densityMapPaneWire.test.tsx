@@ -11,7 +11,7 @@
  *   - "Redraw" button                    -> redrawMapCenter { sceneId, rendId, viewId }
  *   - coloring scope: the pane edits the solid color only. The mode menu has
  *     no multi-gradient entry and no gradient editor is embedded (both moved
- *     to the Coloring panel); the swatch is disabled outside solid colormode
+ *     to the Coloring panel); the swatch is disabled in multigrad colormode
  *     while "Solid color" stays available as the way back.
  *
  * (showUnitCellRenderer / Cell is already pinned by symmetryPaneWire.test.tsx
@@ -27,6 +27,7 @@ import { act } from 'react'
 
 void React
 
+vi.mock('@renderer/dialogs/ErrorAlertDialogProvider', () => ({ useShowErrorAlert: () => async () => {} }))
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
 
@@ -130,6 +131,9 @@ function makeCm(useAbsLevel: boolean, colormode = 'solid'): MockCm {
                     mapStats: { min: 0, max: 10, mean: 5, sigma: 1, quantStep: 0 },
                 })
             }
+            if (name === 'getSceneModelVolume') {
+                return Promise.resolve({ ok: true, atoms: 0, volume: 0, names: [] })
+            }
             if (name === 'getMultiGradHistogram') {
                 return Promise.resolve({ ok: true, histo: [], nmax: 0 })
             }
@@ -154,7 +158,7 @@ function buttonByText(container: HTMLElement, text: string): HTMLButtonElement {
 }
 
 function mutationCalls(cm: MockCm): Array<[string, unknown]> {
-    const reads = new Set(['listMapRenderers', 'getMapRendererState', 'getMapHistogramInfo', 'getMapHistogram'])
+    const reads = new Set(['listMapRenderers', 'getMapRendererState', 'getMapHistogramInfo', 'getMapHistogram', 'getSceneModelVolume'])
     return cm.invokeService.mock.calls.filter(
         (c) => !reads.has(c[0] as string),
     ) as Array<[string, unknown]>

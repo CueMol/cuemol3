@@ -221,6 +221,19 @@ TEST_F(MapRegionTest, SigLevelResolvesByMapKind)
     EXPECT_FALSE(m_pRend->isPropDefault("siglevel"));
 }
 
+// The level for an enclosed volume counts grid points (ChimeraX
+// fastEncloseVolume): the 4 A cell on a 4-point grid has 1 A^3 voxels, and the
+// values -3..3 come in groups of 9 or 10, so asking for 16 A^3 lands on the
+// smallest level enclosing at least that much (the top two groups, 18 A^3).
+TEST_F(MapRegionTest, LevelForEnclosedVolumeCountsGridPoints)
+{
+    EXPECT_NEAR(m_pMap->getVoxelVolume(), 1.0, 1e-12);
+    const double lv = m_pMap->getLevelForEnclosedVolume(16.0);
+    EXPECT_GT(lv, 1.0);  // above the third group, at most the second's
+    EXPECT_LE(lv, 2.0);  // value (snapped down to its 8-bit bin)
+    EXPECT_NEAR(m_pMap->getEnclosedVolumeAtLevel(lv), 18.0, 1e-9);
+}
+
 // The cryo-EM style is where the EM level default lives: applying it writes
 // siglevel as a default-flagged value, a reset restores the style value rather
 // than the class default, and the crystallographic style falls back to the

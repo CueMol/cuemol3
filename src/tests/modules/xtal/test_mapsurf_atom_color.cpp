@@ -3,7 +3,9 @@
 // Molecule-mode colouring of the map isosurface: a vertex takes the colour of
 // the target molecule's atom nearest to it, on both the display-list and the
 // GPU path. Every vertex is compared with the nearest atom found by brute
-// force (../surface/atom_color_test_util.hpp).
+// force (../surface/atom_color_test_util.hpp). With colormol_range (ChimeraX
+// "color zone"), a vertex farther than that from every atom takes the solid
+// color instead.
 //
 
 #include "../surface/atom_color_test_util.hpp"
@@ -99,4 +101,41 @@ TEST_F(MapSurfColorFixture, DisplayListAndGpuTakeTheNearestAtomColor)
     }
     EXPECT_EQ(nbad, 0) << "gpu";
     EXPECT_GT(ngpu, 10) << "gpu";
+}
+
+TEST_F(MapSurfColorFixture, ColorRangeLeavesFarVerticesInTheSolidColor)
+{
+    const double R = 1.5;
+    const ColorPtr green(gfx::SolidColor::createRGB(0.0, 1.0, 0.0));
+    m_pMSR->setColor(green);
+    m_pMSR->setColorMolRange(R);
+
+    // distance in 3D (Vector4D::length() also counts w)
+    auto dist = [](const Vector4D &a, const Vector4D &b) {
+        const double x = a.x() - b.x(), y = a.y() - b.y(), z = a.z() - b.z();
+        return std::sqrt(x * x + y * y + z * z);
+    };
+    RecordDC dl(true);
+    m_pMSR->render(&dl);
+    int nnear = 0, nfar = 0, nbad = 0;
+    for (const auto &v : dl.m_verts) {
+        const double d = std::min(dist(v.first, POS0), dist(v.first, POS1));
+        if (std::abs(d - R) < 1e-2)
+            continue;
+        quint32 want = green->getCode();
+        if (d < R) {
+            want = expectedCode(v.first);
+            if (want == 0)
+                continue;
+            ++nnear;
+        }
+        else {
+            ++nfar;
+        }
+        if (v.second != want)
+            ++nbad;
+    }
+    EXPECT_EQ(nbad, 0);
+    EXPECT_GT(nnear, 10);
+    EXPECT_GT(nfar, 10);
 }

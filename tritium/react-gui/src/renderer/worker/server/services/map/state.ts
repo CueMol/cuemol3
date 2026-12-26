@@ -52,7 +52,16 @@ export function getMapRendererState(
         region_mode_resolved: string;
         dust_size: number;
         dust_metric: string;
-        getClientObj: () => { den_sigma: number; map_type_resolved?: string } | null;
+        bndry_molname: string;
+        bndry_sel: { toString: () => string } | null;
+        bndry_rng: number;
+        colormol_range: number;
+        target: string;
+        getClientObj: () => {
+            den_sigma: number;
+            map_type_resolved?: string;
+            getEnclosedVolumeAtLevel?: (level: number) => number;
+        } | null;
     };
 
     const denSigma = safeRead(() => {
@@ -87,6 +96,35 @@ export function getMapRendererState(
         return { size, metric };
     }, null);
 
+    const enclosedVolume = safeRead<number | null>(() => {
+        const obj = r.getClientObj();
+        if (!obj || typeof obj.getEnclosedVolumeAtLevel !== 'function') return null;
+        const v = obj.getEnclosedVolumeAtLevel(r.level);
+        return Number.isFinite(v) ? v : null;
+    }, null);
+
+    const zone = safeRead<MapRendererState['zone']>(() => {
+        const molName = r.bndry_molname as unknown;
+        const range = r.bndry_rng as unknown;
+        if (typeof molName !== 'string' || typeof range !== 'number') return null;
+        const sel = r.bndry_sel;
+        const rangeIsDefault = safeRead(() => parseGenericProps(JSON.parse(rend.getPropsJSON()))
+            .find((e) => e.key === 'bndry_rng')?.isdefault ?? false, false);
+        return { molName, selection: sel ? sel.toString() : '', range, rangeIsDefault };
+    }, null);
+
+    // Only the isosurface colours by atoms (contour and gpu renderers have no colormol_range).
+    const colorZone = safeRead<MapRendererState['colorZone']>(() => {
+        const range = r.colormol_range as unknown;
+        if (typeof range !== 'number') return null;
+        const molName = r.target as unknown;
+        return {
+            on: (r.colormode as unknown) === 'molecule',
+            molName: typeof molName === 'string' ? molName : '',
+            range,
+        };
+    }, null);
+
     return {
         state: {
             alpha: safeRead(() => r.alpha, 1),
@@ -111,6 +149,9 @@ export function getMapRendererState(
             regionResolved,
             mapType,
             dust,
+            enclosedVolume,
+            zone,
+            colorZone,
             defaults,
         },
     };

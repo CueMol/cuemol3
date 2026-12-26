@@ -151,8 +151,6 @@ const VOLUME_REFUSED: Readonly<Record<string, string>> = {
   surfaceLevels: 'a CueMol map renderer draws one level; give level once',
   meshLevels: 'a CueMol map renderer draws one level; give level once',
   imageLevels: 'image style is not supported',
-  encloseVolume: 'a level from an enclosed volume is not supported',
-  fastEncloseVolume: 'a level from an enclosed volume is not supported',
   showOutlineBox: 'not supported yet',
 }
 
@@ -177,6 +175,37 @@ function readStatLevel(args: Record<string, string>): { ok: true; level: StatLev
   return { ok: true, level: { kind, factor } }
 }
 
+/**
+ * The volume given by `encloseVolume` / `fastEncloseVolume` (the first of a
+ * comma-separated list; a CueMol renderer draws one level), or null when
+ * neither is given. CueMol counts grid points for both (`fastEncloseVolume`).
+ */
+function readEncloseVolume(args: Record<string, string>, cc: CmdContext): { ok: true; volume: number | null } | { ok: false; error: string } {
+  const given = (['encloseVolume', 'fastEncloseVolume'] as const).filter((k) => args[k] !== '')
+  if (given.length === 0) return { ok: true, volume: null }
+  if (given.length > 1 || args.level !== '' || args.sdLevel !== '' || args.rmsLevel !== '') {
+    return { ok: false, error: 'Error: volume: give one of level, sdLevel, rmsLevel, encloseVolume and fastEncloseVolume (a CueMol map renderer draws one level)' }
+  }
+  const k = given[0]
+  const parts = args[k].split(',')
+  const volume = Number(parts[0])
+  if (!(Number.isFinite(volume) && volume > 0)) return { ok: false, error: `Error: volume: ${k} is a volume greater than 0` }
+  if (parts.length > 1) cc.warn(`volume: a CueMol map renderer draws one level; only the first ${k} value is used`)
+  if (k === 'encloseVolume') cc.warn('volume: encloseVolume counts grid points over the whole map in CueMol (as fastEncloseVolume does)')
+  return { ok: true, volume }
+}
+
+/** The level of a map enclosing a volume (`DensityMap::getLevelForEnclosedVolume`), or null when it cannot be read. */
+function levelForVolume(ctx: WorkerContext, sceneId: number, objUid: number, volume: number): string | null {
+  const map = getSceneOrNull(ctx, sceneId)?.getObject(objUid) as unknown as { getLevelForEnclosedVolume?: (v: number) => number } | null
+  try {
+    const v = map?.getLevelForEnclosedVolume?.(volume)
+    return typeof v === 'number' && Number.isFinite(v) ? String(v) : null
+  } catch {
+    return null
+  }
+}
+
 /** The map's own value for a level given in its statistics (`volumecommand.py` `level_and_color_settings`). */
 function levelFromStats(ctx: WorkerContext, sceneId: number, objUid: number, l: StatLevel): string | null {
   const props = getGenericProps(ctx, { sceneId, nodeId: objUid, nodeType: 'object' })
@@ -195,6 +224,8 @@ const volume = chxCommand({
     { name: 'level', type: FloatArg, role: 'keyword' },
     { name: 'sdLevel', type: StringArg, role: 'keyword' },
     { name: 'rmsLevel', type: StringArg, role: 'keyword' },
+    { name: 'encloseVolume', type: StringArg, role: 'keyword' },
+    { name: 'fastEncloseVolume', type: StringArg, role: 'keyword' },
     { name: 'capFaces', type: BoolArg, role: 'keyword' },
     { name: 'style', type: EnumOf(['mesh', 'surface', 'image']), role: 'keyword' },
     { name: 'color', type: ColorArg, role: 'keyword' },
@@ -207,7 +238,7 @@ const volume = chxCommand({
     ...VOLUME_IGNORED.map((name) => ({ name, type: StringArg, role: 'keyword' as const, ignored: true })),
   ],
   mutates: true,
-  summary: 'Set how density maps are drawn: level (or sdLevel / rmsLevel), style mesh/surface, color, transparency, step, region all, show / hide.',
+  summary: 'Set how density maps are drawn: level (or sdLevel / rmsLevel / encloseVolume), style mesh/surface, color, transparency, step, region all, show / hide.',
   async run(ctx, args, cc): Promise<CmdOutcome> {
     warnIgnored(cc, 'volume', args, VOLUME_IGNORED)
     for (const k of Object.keys(VOLUME_REFUSED)) {
@@ -230,6 +261,8 @@ const volume = chxCommand({
     }
     const statLevel = readStatLevel(args)
     if (!statLevel.ok) return statLevel
+    const enclose = readEncloseVolume(args, cc)
+    if (!enclose.ok) return enclose
     const color = args.color === '' ? null : splitColorArg(args.color)
     if (color && color.alpha !== null && color.alpha < 1) cc.warn('volume: transparency in a colour is not supported; give transparency')
     const found = mapsOf(ctx, cc.sceneId, args.volumes)
@@ -254,8 +287,11 @@ const volume = chxCommand({
           const res = await setProp(ctx, cc, id, 'region_mode', 'full')
           if (!res.ok) return res
         }
-        const level = args.level !== '' ? args.level : statLevel.level ? levelFromStats(ctx, cc.sceneId, m.obj.uid, statLevel.level) : null
+        const level = args.level !== '' ? args.level
+          : statLevel.level ? levelFromStats(ctx, cc.sceneId, m.obj.uid, statLevel.level)
+          : enclose.volume !== null ? levelForVolume(ctx, cc.sceneId, m.obj.uid, enclose.volume) : null
         if (statLevel.level && level === null) return { ok: false, error: `Error: volume: the statistics of "${m.obj.name}" could not be read` }
+        if (enclose.volume !== null && level === null) return { ok: false, error: `Error: volume: the level enclosing a volume could not be found for "${m.obj.name}"` }
         if (level !== null) {
           const res = await setProp(ctx, cc, id, 'level', level)
           if (!res.ok) return res
@@ -300,7 +336,8 @@ const volumeZone = chxCommand({
   mutates: true,
   summary: 'Draw only the part of maps near some atoms (atoms of one model).',
   async run(ctx, args, cc): Promise<CmdOutcome> {
-    warnIgnored(cc, 'volume zone', args, ['minimalBounds'])
+    // minimalBounds: the full region is already cut to the boundary's box
+    // (`computeFullRegion`), so it changes nothing here.
     if (args.nearAtoms === '') return { ok: false, error: 'Error: volume zone: give nearAtoms' }
     if (args.newMap === 'true') return unsupported('Error: volume zone: newMap true is not supported (CueMol does not cut out a new map)')
     if (args.invert === 'true') return unsupported('Error: volume zone: invert is not supported')
@@ -333,6 +370,42 @@ export async function zoneMaps(ctx: WorkerContext, cc: CmdContext, cmd: string, 
       }
     }
   }
+  return { ok: true }
+}
+
+/**
+ * Colour the surfaces of maps by the atoms near them (`color zone` on a
+ * map): each isosurface renderer takes the colours of one molecule's atoms
+ * within `distance` (`set_map_atom_color`), the rest of the surface keeps its own
+ * colour, or `farColor` when given. A map drawn as a mesh only is skipped
+ * with a warning (CueMol colours a mesh in one colour).
+ */
+export async function colorZoneMaps(ctx: WorkerContext, cc: CmdContext, maps: readonly NumberedObject[], nearSpec: string, distance: string, farColor: string | null): Promise<CmdOutcome> {
+  const near = targetsOf(ctx, cc.sceneId, nearSpec)
+  if (!near.ok) return near
+  if (near.targets.length === 0) return { ok: false, error: 'Error: color zone: no atoms specified' }
+  if (near.targets.length > 1) {
+    return { ok: false, error: 'Error: color zone: the atoms must be in one model (CueMol colours a map by one molecule\'s atoms)' }
+  }
+  const t = near.targets[0]
+  let coloured = 0
+  for (const m of maps) {
+    const surfaces = mapRenderers(ctx, cc.sceneId, m.uid).filter((r) => r.type === 'isosurf')
+    if (surfaces.length === 0) {
+      cc.warn(`color zone: #${m.model} is drawn as a mesh, which CueMol colours in one colour; skipped (volume #${m.model} style surface)`)
+      continue
+    }
+    for (const r of surfaces) {
+      const res = await runOp(ctx, cc, 'set_map_atom_color', { rendId: r.id, molName: t.obj.name, selection: t.sel, range: Number(distance) })
+      if (!res.ok) return res
+      if (farColor !== null) {
+        const far = await runOp(ctx, cc, 'set_map_contour', { rendId: r.id, level: null, extent: null, color: farColor, alpha: null })
+        if (!far.ok) return far
+      }
+      coloured++
+    }
+  }
+  if (coloured === 0) return { ok: false, error: 'Error: color zone: no map surface to colour' }
   return { ok: true }
 }
 

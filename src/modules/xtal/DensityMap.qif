@@ -57,6 +57,16 @@ runtime_class DensityMap extends ScalarObject
   /// Density level enclosing the top fraction of the grid points
   real getLevelAtTopFraction(real frac);
 
+  /// Volume of one grid cell (A^3)
+  real getVoxelVolume();
+
+  /// Density level enclosing a volume (A^3), counted in grid points
+  /// (ChimeraX fastEncloseVolume)
+  real getLevelForEnclosedVolume(real volume);
+
+  /// Volume (A^3) enclosed at a density level
+  real getEnclosedVolumeAtLevel(real level);
+
 };
 
 #endif

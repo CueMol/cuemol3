@@ -210,6 +210,10 @@ describe('getMapRendererState', () => {
             mapType: '',
             // a renderer without the dust props (contour / gpu_mapmesh)
             dust: null,
+            enclosedVolume: null,
+            // nor the zone / colouring-by-atoms props
+            zone: null,
+            colorZone: null,
             defaults: { alpha: true, siglevel: false, extent: false, dust_size: false },
         })
     })

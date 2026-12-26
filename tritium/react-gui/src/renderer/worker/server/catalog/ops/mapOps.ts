@@ -7,6 +7,8 @@
 import { listMapRenderers as listMapRenderersService } from '@renderer/worker/server/services/map/renderers'
 import { getMapRendererState } from '@renderer/worker/server/services/map/state'
 import { setMapRendererProp } from '@renderer/worker/server/services/map/props'
+import { showFullMapRegion } from '@renderer/worker/server/services/map/volume'
+import { setMapAtomColor, setMapZone } from '@renderer/worker/server/services/map/zone'
 import { streamLoadDensityMap } from '@renderer/worker/server/services/map/streamLoad'
 import { fetchEmdbMap, resolveEmdbId } from '@renderer/worker/server/services/map/fetchEmdbMap'
 import { PDB_ID_RE, pickMapUrl } from '@renderer/worker/shared/pdbUrls'
@@ -14,7 +16,7 @@ import { mapUrlFetch } from '@renderer/worker/shared/dbSources'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
-import { boolean, color, enumOf, newName, optional, real, rendererId, string } from '../params'
+import { boolean, color, enumOf, newName, optional, real, rendererId, selection, string } from '../params'
 
 
 export const fetchMap = defineOp({
@@ -188,4 +190,68 @@ export const setMapContour = defineOp({
   },
 })
 
-export const MAP_OPS = [fetchMap, fetchEmdb, fetchMapUrl, listMapRenderers, setMapContour]
+export const showFullMap = defineOp({
+  name: 'show_full_map',
+  description:
+    'Show the whole of a density map (ChimeraX "Show Full Region"): draw its full region, drop any ' +
+    'zone around atoms, and fit the view to the map\'s whole box.',
+  params: {
+    rendId: rendererId('Uid of the map renderer (contour or isosurf), from list_map_contours.'),
+  },
+  mutates: true,
+  expose: { tool: 'map', console: true },
+  group: 'maps',
+  run(ctx, args, oc) {
+    return normalizeServiceResult(
+      showFullMapRegion(ctx, { sceneId: oc.sceneId, rendId: args.rendId, viewId: oc.viewId }),
+      'The whole map could not be shown.',
+    )
+  },
+})
+
+export const setMapZoneOp = defineOp({
+  name: 'set_map_zone',
+  description:
+    'Draw a density map only near some atoms of one molecule (ChimeraX "volume zone"), or the whole ' +
+    'map again. The map is not changed: only what is drawn.',
+  params: {
+    rendId: rendererId('Uid of the map renderer (contour or isosurf), from list_map_contours.'),
+    molName: optional(string('Name of the molecule object. Null draws the whole map again.')),
+    selection: optional(selection('The atoms of that molecule to draw the map near. Empty is all of them; null leaves the atoms as they are.')),
+    range: optional(real('Draw the map within this many angstroms of the atoms (ChimeraX uses 3). Null leaves it.')),
+  },
+  mutates: true,
+  expose: { tool: 'map', console: true },
+  group: 'maps',
+  run(ctx, args, oc) {
+    return normalizeServiceResult(
+      setMapZone(ctx, { sceneId: oc.sceneId, rendId: args.rendId, molName: args.molName, selection: args.selection, range: args.range }),
+      'The zone could not be set.',
+    )
+  },
+})
+
+export const setMapAtomColorOp = defineOp({
+  name: 'set_map_atom_color',
+  description:
+    'Colour a density map surface (isosurf) by the atoms near it (ChimeraX "color zone"): each point ' +
+    'takes the colour of the nearest atom within the distance, in the colours the molecule is drawn ' +
+    'with now; farther points keep the surface colour. Null molName goes back to the surface colour.',
+  params: {
+    rendId: rendererId('Uid of the isosurf renderer of the map, from list_map_contours.'),
+    molName: optional(string('Name of the molecule object. Null colours the surface with its own colour again.')),
+    selection: optional(selection('The atoms of that molecule that colour the map. Empty is all of them; null leaves them as they are.')),
+    range: optional(real('Farthest an atom colours the surface, in angstroms (ChimeraX uses 2; 0 is no limit). Null leaves it.')),
+  },
+  mutates: true,
+  expose: { tool: 'map', console: true },
+  group: 'maps',
+  run(ctx, args, oc) {
+    return normalizeServiceResult(
+      setMapAtomColor(ctx, { sceneId: oc.sceneId, rendId: args.rendId, molName: args.molName, selection: args.selection, range: args.range }),
+      'The map could not be coloured by the atoms.',
+    )
+  },
+})
+
+export const MAP_OPS = [fetchMap, fetchEmdb, fetchMapUrl, listMapRenderers, setMapContour, showFullMap, setMapZoneOp, setMapAtomColorOp]

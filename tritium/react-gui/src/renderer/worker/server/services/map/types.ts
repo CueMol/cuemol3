@@ -104,6 +104,23 @@ export interface MapRendererState {
      */
     dust: { size: number; metric: string } | null;
     /**
+     * Volume (A^3) the contour encloses at `level`, counted in grid points
+     * (`DensityMap::getEnclosedVolumeAtLevel`); null for a scalar object that
+     * cannot say (or an older addon).
+     */
+    enclosedVolume: number | null;
+    /**
+     * The molecule boundary (`bndry_molname`, `bndry_sel`, `bndry_rng`):
+     * `molName` '' when the whole map is drawn. `rangeIsDefault`: the range
+     * was never set (the pane then starts at ChimeraX's 3 A, not CueMol's 5).
+     */
+    zone: { molName: string; selection: string; range: number; rangeIsDefault: boolean } | null;
+    /**
+     * Colouring by nearby atoms (`colormode` molecule with `target`, `sel`,
+     * `colormol_range`); null on a renderer that cannot (contour, gpu).
+     */
+    colorZone: { on: boolean; molName: string; range: number } | null;
+    /**
      * Per-prop default flags (flag-based, from the C++ default state) for the
      * realtime-drag props. The panel freezes these at drag start so the commit /
      * abort restore can revert the default flag, not just the value.
@@ -166,6 +183,36 @@ export interface SetMapRendererPropArgs {
 
 export type SetMapRendererPropResult = Result;
 
+export interface GetSceneModelVolumeArgs {
+    sceneId: number;
+}
+
+/** The scene's molecules counted together: heavy atoms (no waters) and their volume (A^3). */
+export type GetSceneModelVolumeResult = Result<{
+    atoms: number;
+    volume: number;
+    /** Names of the molecules counted. */
+    names: string[];
+}>;
+
+export interface SetMapLevelByVolumeArgs {
+    sceneId: number;
+    rendId: number;
+    /** The volume (A^3) the contour is to enclose. */
+    volume: number;
+}
+
+export type SetMapLevelByVolumeResult = Result<{ level: number }>;
+
+export interface ShowFullMapRegionArgs {
+    sceneId: number;
+    rendId: number;
+    /** The view to fit to the whole map; omitted, the view stays. */
+    viewId?: number;
+}
+
+export type ShowFullMapRegionResult = Result;
+
 export interface RedrawMapCenterArgs {
     sceneId: number;
     rendId: number;
@@ -203,3 +250,32 @@ export type GetMapHistogramInfoResult = Result<{
     voxelCount: number | null;
     peakCount: number | null;
 }>;
+
+export interface SetMapZoneArgs {
+    sceneId: number;
+    rendId: number;
+    /** The molecule to draw the map near; null draws the whole map again. */
+    molName: string | null;
+    /** The atoms of that molecule ('' is all of them); null or omitted keeps the current ones. */
+    selection?: string | null;
+    /** Take the molecule's current selection as the atoms. */
+    fromMolSelection?: boolean;
+    /** Distance from the atoms (A); null or omitted keeps the current one. */
+    range?: number | null;
+}
+
+export type SetMapZoneResult = Result;
+
+export interface SetMapAtomColorArgs {
+    sceneId: number;
+    rendId: number;
+    /** The molecule whose atoms colour the map; null goes back to the renderer's colour. */
+    molName: string | null;
+    /** The atoms of that molecule ('' is all of them); null or omitted keeps the current ones. */
+    selection?: string | null;
+    /** Farthest an atom colours a vertex (A, 0 no limit); null or omitted keeps the current one. */
+    range?: number | null;
+}
+
+/** `copiedFrom`: the renderer whose colouring the map took, null when the molecule shows none. */
+export type SetMapAtomColorResult = Result<{ copiedFrom: string | null }>;

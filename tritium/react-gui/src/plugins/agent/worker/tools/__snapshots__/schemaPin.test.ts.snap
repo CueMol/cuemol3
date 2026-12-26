@@ -723,10 +723,22 @@ capture_view tells you which way it went.",
     "parameters": "{"type":"object","properties":{"objId":{"type":"integer","description":"Uid of the object with frames."},"frame":{"type":"integer","description":"The frame, from 0 to the number of frames minus 1."}},"required":["objId","frame"],"additionalProperties":false}",
   },
   {
+    "description": "Colour a density map surface (isosurf) by the atoms near it (ChimeraX "color zone"): each point takes the colour of the nearest atom within the distance, in the colours the molecule is drawn with now; farther points keep the surface colour. Null molName goes back to the surface colour.",
+    "mutates": true,
+    "name": "set_map_atom_color",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the isosurf renderer of the map, from list_map_contours."},"molName":{"type":["string","null"],"description":"Name of the molecule object. Null colours the surface with its own colour again."},"selection":{"type":["string","null"],"description":"The atoms of that molecule that colour the map. Empty is all of them; null leaves them as they are."},"range":{"type":["number","null"],"description":"Farthest an atom colours the surface, in angstroms (ChimeraX uses 2; 0 is no limit). Null leaves it."}},"required":["rendId","molName","selection","range"],"additionalProperties":false}",
+  },
+  {
     "description": "Change how one map contour is drawn: its level (in sigma, or percent for an EM map), the extent of the box drawn around the view centre (angstroms), its colour and opacity. Give only what should change.",
     "mutates": true,
     "name": "set_map_contour",
     "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the contour renderer, from list_map_contours."},"level":{"type":["number","null"],"description":"Contour level in sigma (percent for an EM map). Null leaves it."},"extent":{"type":["number","null"],"description":"Half-size of the drawn box in angstroms. Null leaves it."},"color":{"type":["string","null"],"description":"Contour colour. Null leaves it."},"alpha":{"type":["number","null"],"description":"Opacity, 0 to 1. Null leaves it."}},"required":["rendId","level","extent","color","alpha"],"additionalProperties":false}",
+  },
+  {
+    "description": "Draw a density map only near some atoms of one molecule (ChimeraX "volume zone"), or the whole map again. The map is not changed: only what is drawn.",
+    "mutates": true,
+    "name": "set_map_zone",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the map renderer (contour or isosurf), from list_map_contours."},"molName":{"type":["string","null"],"description":"Name of the molecule object. Null draws the whole map again."},"selection":{"type":["string","null"],"description":"The atoms of that molecule to draw the map near. Empty is all of them; null leaves the atoms as they are."},"range":{"type":["number","null"],"description":"Draw the map within this many angstroms of the atoms (ChimeraX uses 3). Null leaves it."}},"required":["rendId","molName","selection","range"],"additionalProperties":false}",
   },
   {
     "description": "Set one MolCoord object's current selection, which is what the user sees highlighted. An empty expression clears it. This does not change what any renderer draws; use set_renderer_selection for that.",
@@ -830,6 +842,12 @@ Give only what should change; with nothing given it just reports the current val
     "mutates": true,
     "name": "set_visible",
     "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the object, renderer, or renderer group."},"nodeType":{"type":"string","enum":["object","renderer","rendGroup"],"description":"What nodeId refers to. Must match what get_scene_state reported."},"visible":{"type":"boolean","description":"True to show, false to hide."}},"required":["nodeId","nodeType","visible"],"additionalProperties":false}",
+  },
+  {
+    "description": "Show the whole of a density map (ChimeraX "Show Full Region"): draw its full region, drop any zone around atoms, and fit the view to the map's whole box.",
+    "mutates": true,
+    "name": "show_full_map",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the map renderer (contour or isosurf), from list_map_contours."}},"required":["rendId"],"additionalProperties":false}",
   },
   {
     "description": "For a crystal structure: draw its symmetry mates within a distance of the view centre, or fill the unit cell, and optionally the unit cell box.",

@@ -37,7 +37,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { getObjectColoringClassName } from '@renderer/worker/server/services/coloring/colorTargets'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
-import { ColorArg, EnumOf, FloatArg, ListOf, Or, RestOfLine, SpecArg, StringArg } from '../cli/argTypes'
+import { ColorArg, EnumOf, FloatArg, ListOf, Or, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'
 import type { ChxCommand } from '../cli/command'
 import { BUILTIN_COLORS, ELEMENT_COLORS } from '../colorTables'
@@ -51,7 +51,7 @@ import { unsupported, warnIgnored } from './warn'
 import { modifyColor } from '../colorModify'
 import type { Adjuster, ModifyOp } from '../colorModify'
 import { NONE } from '../spec/emit'
-import { colorMaps } from './mapCommands'
+import { colorMaps, colorZoneMaps } from './mapCommands'
 
 /** The colourings by name the console does. */
 const SPECIAL = ['byhetero', 'byelement', 'bychain', 'bymodel', 'bynucleotide']
@@ -397,17 +397,44 @@ const rainbow: ChxCommand = chxCommand({
 })
 
 /**
- * `color zone`: not supported yet. A map isosurface can take the colour of
- * the nearest atoms (`colormode molecule`), but with that colouring
- * CueMol's image export fails (`ImgSceneExporter::write` throws), so every
- * later `save` would fail; it waits for that to be fixed in C++.
+ * `color zone <surfaces> near <atoms> [distance 2] [farColor c|keep]`
+ * (`std_commands/color.py` `color_zone`): a map surface takes the colours of
+ * the nearest atoms within `distance`; the rest keeps its colour, or takes
+ * `farColor`. Only map surfaces (isosurf) are coloured this way
+ * (`colorZoneMaps`); a molecular surface is coloured with `color` on its
+ * atoms. The atoms' colours are copied from how the molecule is drawn now,
+ * once (ChimeraX follows later colour changes while `update` is on).
+ * `sharpEdges` (cutting triangles at the zone border) is not done.
  */
 const colorZone: ChxCommand = chxCommand({
   words: ['color', 'zone'],
-  args: [{ name: 'rest', type: RestOfLine, role: 'optional' }],
-  mutates: false,
-  summary: 'Not supported yet: colour surfaces by nearby atoms.',
-  run: () => unsupported('Error: color zone is not supported yet (colouring a map surface by atoms breaks image export in CueMol for now)'),
+  args: [
+    { name: 'surfaces', type: SpecArg, role: 'required' },
+    { name: 'near', type: SpecArg, role: 'keyword' },
+    { name: 'distance', type: FloatArg, role: 'keyword', default: '2' },
+    { name: 'farColor', type: StringArg, role: 'keyword' },
+    { name: 'sharpEdges', type: StringArg, role: 'keyword', ignored: true },
+    { name: 'bondPointSpacing', type: StringArg, role: 'keyword', ignored: true },
+    { name: 'update', type: StringArg, role: 'keyword', ignored: true },
+  ],
+  mutates: true,
+  summary: 'Colour map surfaces by the atoms near them.',
+  async run(ctx, args, cc) {
+    warnIgnored(cc, 'color zone', args, ['sharpEdges', 'bondPointSpacing', 'update'])
+    if (args.near === '') return { ok: false, error: 'Error: color zone: give near' }
+    if (!(Number(args.distance) > 0)) return { ok: false, error: 'Error: color zone: distance must be greater than 0' }
+    let far: string | null = null
+    if (args.farColor !== '' && args.farColor.toLowerCase() !== 'keep') {
+      const c = readColor(args.farColor)
+      if (!c) return { ok: false, error: `Error: color zone: farColor: not a colour: ${args.farColor}` }
+      far = c.hex
+    }
+    const maps = wholeMapsOf(ctx, cc.sceneId, args.surfaces)
+    if (maps.length === 0) {
+      return unsupported('Error: color zone: CueMol colours only map surfaces by nearby atoms (colour a molecular surface with color on its atoms)')
+    }
+    return colorZoneMaps(ctx, cc, maps, args.near, args.distance, far)
+  },
 })
 
 /** The adjusters `color modify` takes (ChimeraX `ADJUST_TYPES`). */

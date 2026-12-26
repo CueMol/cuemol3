@@ -166,6 +166,12 @@
   min-width: 0;
 }
 
+/* The value input gives up width before it runs under the buttons (a pane
+   with a scrollbar is narrower than the input's basis allows). */
+.mg-level-head .h3-form-numeric {
+  flex-shrink: 1;
+}
+
 /* Strip + min/max. The grid's row gap is tight (--form-row-gap), so the
    strip takes its own clearance from the Level row above. */
 .mg-level {

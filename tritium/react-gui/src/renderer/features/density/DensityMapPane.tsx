@@ -53,12 +53,15 @@ import {
 import { AppIcon } from '@renderer/h3-kit/primitives'
 import { PaneSectionHeader } from '@renderer/shell/PaneSectionHeader'
 import { DragRow, type MapPropWriteOpts } from '@renderer/features/density/densityMap/DragRow'
+import { MapZoneRows } from '@renderer/features/density/densityMap/MapZoneRows'
 import { useDensityMapPanel } from './useDensityMapPanel'
 import { levelControlFor } from './levelControl'
-import { FieldGrid, NumericField, SwitchField, decimalsOf } from '@renderer/h3-kit/form'
+import { FieldGrid, FieldGridRow, FormButton, NumericField, SwitchField, decimalsOf } from '@renderer/h3-kit/form'
 import { HIDE_DUST_DEFAULT_SIZE } from '@renderer/features/inspector/rows'
 import { LevelHistogramField } from '@renderer/h3-kit/gradient'
 import { useLevelHistogram } from './useLevelHistogram'
+import { useSceneModelVolume } from './useSceneModelVolume'
+import { A3_PER_DALTON, MODEL_VOLUME_FACTOR, formatVolume } from '@renderer/worker/shared/mapVolume'
 import type {
     MapRendererEntry,
     MapRendererPropName,
@@ -212,6 +215,30 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
         })
     }, [cm, activeSceneId, activeMolViewId, selectedRendId])
 
+    /** Show the whole map (ChimeraX "Show Full Region"): full region, no zone, view on the map's box. */
+    const onFullRegion = useCallback(() => {
+        if (!cm || activeSceneId === undefined || selectedRendId === undefined) return
+        fireService(cm, 'showFullMapRegion', {
+            sceneId: activeSceneId,
+            rendId: selectedRendId,
+            viewId: activeMolViewId,
+        })
+    }, [cm, activeSceneId, activeMolViewId, selectedRendId])
+
+    /** Set the level to the one enclosing `volume` (A^3) -- ChimeraX `encloseVolume`. */
+    const setLevelByVolume = useCallback((volume: number) => {
+        if (!cm || activeSceneId === undefined || selectedRendId === undefined) return
+        if (!(volume > 0)) return
+        fireService(cm, 'setMapLevelByVolume', { sceneId: activeSceneId, rendId: selectedRendId, volume })
+    }, [cm, activeSceneId, selectedRendId])
+
+    // --- Enclosed volume: as a mass (kDa), and from the scene's models ---
+    const model = useSceneModelVolume({ cm, sceneId: activeSceneId })
+    const [modelFactor, setModelFactor] = useState(MODEL_VOLUME_FACTOR)
+    const showVolume = state?.mapType === 'em' && state.enclosedVolume !== null
+    const [volumeDraft, setVolumeDraft] = useState<number | null>(null)
+    useEffect(() => { setVolumeDraft(null) }, [selectedRendId])
+
     const onShowCell = useCallback(() => {
         if (!cm || activeSceneId === undefined || !selectedEntry) return
         fireService(cm, 'showUnitCellRenderer', {
@@ -350,7 +377,7 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                 onToggleCollapse={onToggleCollapse}
             />
             {!collapsed && (
-                <div className="sp-pane-fill">
+                <div className="sp-pane-scroll denmap-pane-body">
                     {/* Renderer selector + mode menu */}
                     <div className="denmap-row">
                         <HTMLSelect
@@ -394,16 +421,20 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                         <Button small onClick={onShowCell} disabled={disabled}>
                             Cell
                         </Button>
+                        <Button small onClick={onFullRegion} disabled={disabled} title="Show the full region of the map, without a zone, and fit the view to it">
+                            Full
+                        </Button>
                     </div>
 
                     {/* Solid-color row. The swatch stays in place but goes
-                      * inactive outside solid colormode -- the renderer would
-                      * not draw the color it writes. */}
+                      * inactive in multigrad colormode -- the renderer would
+                      * not draw the color it writes. Coloured by atoms, it is
+                      * the colour of the surface beyond the atoms' distance. */}
                     <div className="denmap-row">
                         <CueColorField
                             value={state?.color ?? ''}
                             onCommit={(v) => setProp('color', v)}
-                            disabled={disabled || !isSolid}
+                            disabled={disabled || !(isSolid || state?.colormode === 'molecule')}
                         />
                     </div>
 
@@ -465,6 +496,53 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                             onWidthChange={levelHisto.setWidthPx}
                             onFit={levelHisto.fit}
                         />
+                        {/* The level as the volume it encloses (ChimeraX encloseVolume),
+                          * shown and typed as a mass; and the level enclosing a
+                          * multiple of the scene's models. Cryo-EM maps only. */}
+                        {showVolume ? (
+                            <FieldGridRow label="Volume">
+                                <NumericField
+                                    slider={false}
+                                    value={volumeDraft ?? (state.enclosedVolume ?? 0) / A3_PER_DALTON / 1000}
+                                    decimals={0}
+                                    onChange={setVolumeDraft}
+                                    onRelease={(kda) => {
+                                        setVolumeDraft(null)
+                                        const shown = Math.round((state.enclosedVolume ?? 0) / A3_PER_DALTON / 1000)
+                                        if (kda !== shown) setLevelByVolume(kda * 1000 * A3_PER_DALTON)
+                                    }}
+                                    min={0}
+                                    step={10}
+                                    unit="kDa"
+                                    disabled={disabled}
+                                />
+                            </FieldGridRow>
+                        ) : null}
+                        {showVolume && model.volume > 0 ? (
+                            <FieldGridRow label="Model">
+                                <div className="denmap-row denmap-inline-row">
+                                    <NumericField
+                                        slider={false}
+                                        value={modelFactor}
+                                        decimals={2}
+                                        onChange={setModelFactor}
+                                        onRelease={setModelFactor}
+                                        min={0.05}
+                                        max={5}
+                                        step={0.05}
+                                        unit="x"
+                                        disabled={disabled}
+                                    />
+                                    <FormButton
+                                        onClick={() => setLevelByVolume(modelFactor * model.volume)}
+                                        disabled={disabled}
+                                        title={`Enclose ${modelFactor} x the volume of ${model.names.join(', ')} (${formatVolume(model.volume)})`}
+                                    >
+                                        Apply
+                                    </FormButton>
+                                </div>
+                            </FieldGridRow>
+                        ) : null}
                         {/* Hide dust (isosurf and contour): tuned together with the
                           * level, so it sits right under it. One row: a switch
                           * over dust_size (0 is off; on writes the ChimeraX
@@ -490,6 +568,15 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                                 disabled={disabled || state.dust.size <= 0}
                             />
                         ) : null}
+                        {/* The map near a molecule: zone and colouring by the atoms. */}
+                        <MapZoneRows
+                            cm={cm}
+                            sceneId={activeSceneId}
+                            rendId={selectedRendId}
+                            state={state}
+                            molNames={model.names}
+                            disabled={disabled}
+                        />
                     </FieldGrid>
                 </div>
             )}

@@ -45,7 +45,7 @@ ChimeraX のソース (`~/ext/ChimeraX/src/bundles/`) のうち、写したも�
   - 想定外 (書式の誤り、atom spec の誤り、存在しない model、ChimeraX にも無い名前、実行時の失敗) は今どおり止める。
     飛ばしたコマンドが作るはずだった model を後のコマンドが指した場合 (`molmap` を飛ばした後の `vol #3 ...`) も、
     参照の誤りとして止める。
-  - `volume` の断るキーワード (`encloseVolume` など) は、他のキーワードと独立した表示設定なので、そのキーワード
+  - `volume` の断るキーワード (`showOutlineBox true` など) は、他のキーワードと独立した表示設定なので、そのキーワード
     だけ warn して飛ばし、残り (`color` など) は適用する。出力そのものが変わるキーワード (`save` の
     `selectedOnly`、`align` の `each` など) は、コマンドごと飛ばす。
 - **分離**: console の内部は `@plugins/console/worker/dialect-api` (と `shared/dialectMeta`) からしか使わず、
@@ -361,7 +361,7 @@ renderer で表し、**その selection と paint が表示の状態そのもの
 | `nucleotides` | `[spec] atoms\|fill\|slab\|tube/slab\|ladder\|stubs`、`shape` `dimensions` など (無視) | `set_node_prop` (`base_type`)、`set_visible` | §5 の「核酸の塩基」。核酸に当たらなければ何もしない (ChimeraX と同じ) |
 | `style` | `[spec] stick\|ball\|sphere`、`ringFill on\|off\|thin\|thick`、`dashes` (無視) | `set_renderer_selection`、`set_node_prop` (`ring` `thickness` `ringcolor`) | `ringFill` は `chx:stick` / `chx:ball` の環の板 (`ring`、色は `$molcol`)。thin は厚さ 0.05 Å、thick は renderer の `bondw` (ChimeraX の thick は stick の幅に合わせる)。`thickness=0` は環を描かなくなるので使わない。renderer に 1 つの値なので model 全体だけ (一部なら warn) |
 | `color` | `[spec] [色 \| byhetero \| byelement \| bychain \| bymodel \| bynucleotide \| fromatoms \| fromcartoons]`、`target`、`transparency` (地図だけ)、`halfbond` / `what` (無視) | `set_renderer_coloring`、`clear_paint`、`add_paint_at`、`set_map_contour` (地図) | target の既定は ChimeraX と同じ `acsbpf` (`s` はある surface に塗る)。target に `s` があり色が普通の色なら、model の番号だけで名指した地図 (`wholeMapsOf`) の等値面 (mesh も) にも塗り、`transparency` (percent) か色の alpha を不透明度にする (`color.py` の `_set_model_colors`)。分子の原子・cartoon・分子表面の `transparency` は warn して無視 (`transparency` コマンドを使う)。色は名前、hex (`#rgb` から 16 桁まで、alpha 付きも)、`rgb()` `rgba()` `hsl()` `hsla()` `gray()` (数値は整数なら 0-255、小数点付きなら 0-1、`%`、色相は `deg` / `rad` / `grad` / `turn`)、`r,g,b[,a]` の百分率 (`colors.ts`)。CueMol の paint は alpha を持たないので、色が alpha を述べていれば warn して不透明で塗る |
-| `color zone` | | | not supported yet。地図の等値面には近くの原子の色で塗る色付け (`colormode molecule`) があるが、その色付けにすると CueMol の画像の書き出し (`ImgSceneExporter::write`) が例外になり、以後の `save` がすべて失敗する (C++ の不具合。直るまで使わない) |
+| `color zone` | `surfaces near [distance]` (既定 2)、`farColor 色\|keep`、`sharpEdges` `bondPointSpacing` `update` (無視) | `set_map_atom_color`、`set_map_contour` (`farColor`) | 地図の等値面 (isosurf) を、近くの原子の色で塗る (`mapCommands.ts` の `colorZoneMaps`、[cryo-em-map-mode](cryo-em-map-mode.md) の「分子の周り」)。色は分子が今描かれている色を 1 度だけ写す (ChimeraX は `update true` で以後の色の変更にも付いていく)。`distance` より遠い所は renderer の色、`farColor` があれば その色。原子は 1 つの molecule のもの (またがれば断る)。mesh (contour) だけの地図は 1 色でしか塗れないので warn して飛ばし、塗れる地図が 1 つも無ければ error。分子の表面 (dsurface) は `unsupported` で断る (原子に `color` すれば表面も塗れる)。`sharpEdges` (zone の縁で三角形を切る) はしない |
 | `color modify` | `[spec] adjuster [+\|-\|*] [number] [what]`、`target` | `add_paint_at` | `hue` `saturation` `lightness` (HLS)、`whiteness` `blackness` (HWB)、`red` `green` `blue` を ChimeraX の `color_modify` と同じ式で変える (`colorModify.ts`。ChimeraX は float32 で計算するので、0.5 付近の成分は 1 違いうる)。ChimeraX は原子ごとの色を変えるが、ここでは target が届く renderer の paint の entry を、色を変えて spec と交わらせ、同じ順で表の先頭に差し込む (atom は元の entry の色を変えた色になる)。paint でない renderer は変えずに warn。`$molcol` の行 (AlphaFold のモデルの pLDDT。原子ごとに色が違う) は変えずに warn。`contrast` は not supported yet |
 | `color list` | `[all\|custom\|builtin]` | (読み取り) | ChimeraX の書式 (`148 builtin colors: aliceblue, ... and yellowgreen.`)。custom の色は持たないので `No custom colors.` |
 | `color byattribute` / `color bfactor` | `attrName` (byattribute だけ)、`[spec] [what]`、`target`、`palette`、`range`、`average` `noValueColor` `transparency` `key` (無視) | `set_renderer_coloring`、`clear_paint`、`add_paint_at` | §5。`N atoms, atom bfactor range lo to hi` と出す |
@@ -388,8 +388,8 @@ renderer で表し、**その selection と paint が表示の状態そのもの
 | `unitcell outline` | `[spec]`、`close`、`origin` (無視) | `show_unit_cell` / `delete_node` | 結晶の情報を持つ object (構造でも地図でも) に単位胞の枠 (`*unitcell` renderer) を描く。`close true` はその renderer を消す。情報の無い object は飛ばす (全部無ければ error) |
 | `unitcell` | `[structures]`、`outline`、`cells` `offset` `origin` `symFromFile` `spacegroup` `ncs` `pack` (無視) | `show_symmetry` (`extent: null`、`unitCell`) | **表示だけ**の近似。ChimeraX は結晶の対称のコピーを新しい model として開いて単位胞を埋める (`unit_cell/unitcellcmd.py`)。CueMol の `show_symmetry` は symm renderer で単位胞を埋めて描くだけで model を作らないので、毎回 warn する。後のコマンドがコピーの model 番号を指すと、参照の誤りとして止まる |
 | `unitcell delete` | `[structures]`、`outline` | `delete_node` | `*symm` renderer を消す (`outline true` なら `*unitcell` も) |
-| `volume` | `[spec]`、`level`、`sdLevel`、`rmsLevel`、`style mesh\|surface`、`color`、`transparency`、`step`、`region all`、`capFaces`、`show` / `hide` | `set_node_prop` (`level` `lod` `region_mode`)、`set_map_contour`、`set_renderer_type`、`set_visible` | 下記 |
-| `volume zone` / `volume unzone` | `volumes nearAtoms range`、`newMap` `invert` は断る | `set_node_prop` (`bndry_*` `region_mode`) | 下記 |
+| `volume` | `[spec]`、`level`、`sdLevel`、`rmsLevel`、`encloseVolume`、`fastEncloseVolume`、`style mesh\|surface`、`color`、`transparency`、`step`、`region all`、`capFaces`、`show` / `hide` | `set_node_prop` (`level` `lod` `region_mode`)、`set_map_contour`、`set_renderer_type`、`set_visible` | 下記 |
+| `volume zone` / `volume unzone` | `volumes nearAtoms range`、`minimalBounds` (受けて何もしない)、`newMap` `invert` は断る | `set_node_prop` (`bndry_*` `region_mode`) | 下記 |
 | `volume <演算>` (`gaussian` `subtract` `add` `scale` `box` `cover` `morph` `resample` ほか) | | | 新しい地図を作る演算なので断る (知らないコマンドのままにしない) |
 | `select` | `[spec]`、`residues`、`minimumLength` などは warn | `set_mol_selection`、`count_selection` | 各分子の選択を置き換え、spec の届かない分子の選択は消す (ChimeraX の選択は全体で 1 つ)。`N atoms selected` と出す |
 | `select zone` | `near range [find]`、`extend`、`residues` | `set_mol_selection`、`count_selection` | 下記 |
@@ -536,6 +536,12 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
   (`den_sigma`) から `μ + xσ`、`x·√(μ² + σ²)` (`volumecommand.py` の `level_and_color_settings`)。CueMol の `siglevel` には
   入れない (EM の地図では上位の割合で、σ ではない)。統計は地図全体で、ChimeraX は今の表示範囲と step の格子 (地図全体を
   描いていれば同じ)。`level` と同時には指定できない。
+- `encloseVolume V` / `fastEncloseVolume V` (V は Å³): その体積を囲む level を `level` に書く
+  (`DensityMap.getLevelForEnclosedVolume`、[cryo-em-map-mode](cryo-em-map-mode.md) の「囲む体積で level を決める」)。
+  どちらも「level 以上の格子点の数 × 1 格子点の体積」で数える ChimeraX の `fastEncloseVolume` の方法で、地図全体の
+  格子点を 8 bit の histogram の分解能で数える。ChimeraX の `encloseVolume` は等値面の体積を二分探索するので、
+  `encloseVolume` では違いを warn する。値を複数並べると 1 つ目だけを使い warn。`level` / `sdLevel` / `rmsLevel` /
+  もう一方と同時には指定できない。
 - `capFaces true|false`: surface の renderer の `cap_mode` (`on` / `off`)。
 - `style mesh|surface`: `set_renderer_type` で `contour` と `isosurf` を切り替える (XML で書き出して種類だけ変えて読み直す
   ので、level や色は保たれる。uid は変わる)。`image` は断る。
@@ -555,7 +561,8 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
 - `volume zone`: 地図の renderer の分子の境界 (`bndry_molname` / `bndry_sel` / `bndry_rng`) に書く。表示範囲 (`region_mode`)
   には触らない (ChimeraX の zone も region を変えない)。境界は 1 つの molecule の選択式なので、`nearAtoms` が 2 つ以上の
   molecule にまたがれば断る。境界は molecule を名前で引くが、C++ は同じ名前の地図などを飛ばして分子を選ぶ
-  (`Scene::getObjectByNameAs`)。`newMap true` と `invert` は断る (飛ばして続ける)。
+  (`Scene::getObjectByNameAs`)。`newMap true` と `invert` は断る (飛ばして続ける)。`minimalBounds true` は warn せずに受ける
+  (full の表示範囲は既に境界の箱で切っている (`computeFullRegion`) ので、結果が同じ)。
 - `volume unzone`: `bndry_molname` を空にする (`MapRenderer::setupMolBndry` は名前が空のときだけ境界を外す。CueMol の
   空の選択式は「全原子」なので、`bndry_sel` を空にしても分子全体の周りに広がるだけ)。ChimeraX と同じく表示範囲も全体に
   戻す (`region_mode = full`)。
@@ -616,7 +623,8 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
 - `models.test.ts`: 番号を詰めず、使い回さないこと
 - `commands/mapCommands.test.ts`: `volume` の `level` が地図の値のまま、`transparency` が `alpha = 1 - t` で書かれ、box の
   `contour` の `step > 1` と 1・2・4・8 以外の `step` を何も書かずに断り、`region all` なら `lod` を書くこと、`volume zone` が
-  境界の 3 つを書き、2 つの molecule にまたがれば断り、`unzone` が `bndry_molname` を空にして `region_mode` を `full` にすること
+  境界の 3 つを書き、2 つの molecule にまたがれば断り、`unzone` が `bndry_molname` を空にして `region_mode` を `full` にすること、
+  `color zone` が mesh だけの地図を飛ばし、等値面には分子・原子・距離を `set_map_atom_color` で、`farColor` を色で書くこと
 - `commands/lookCommands.test.ts`: `lighting` の preset ごとの AO と、近似する preset が warn し `flat` が輪郭線を入れること、
   `preset` の名前の照合 (`pub` は ambiguous)、Initial Styles が表面を隠してから auto style を当てること
 - `commands/fileCommands.test.ts`: `open ... from rcsb_bio` が会合体を順に取り、2 番以降の失敗で止まり、`maxAssemblies` で
@@ -647,7 +655,8 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
 - `commands/reprCommands.test.ts`: 新しい surface に cartoon の paint 表がコピーされ、ChX の renderer が無い分子では
   何もしないこと。`commands/colorCommands.test.ts`: `fromatoms` が paint の surface の先頭に spec と交わった entry を
   差し込み、paint でない surface は変えずに warn すること
-- `commands/mapCommands.test.ts`: `volume` の断るキーワードを warn して飛ばし `color` を適用すること、EDS の地図の既定
+- `commands/mapCommands.test.ts`: `volume` の断るキーワードを warn して飛ばし `color` を適用すること、`encloseVolume` /
+  `fastEncloseVolume` が囲む level を書き `encloseVolume` だけ近似を warn すること、EDS の地図の既定
   (`region_mode full`、細いメッシュ、灰色、上位 1% の level)
 - `commands/silhouettes.test.ts`: 輪郭線を `edges` で書き、後から作った renderer に同じ輪郭線を写すこと
 - `commands/displayCommands.test.ts` (追加分): `nucleotides` が `chx:nuclbase` の `base_type` と表示だけを変え、核酸の

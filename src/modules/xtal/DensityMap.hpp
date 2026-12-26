@@ -214,6 +214,20 @@ namespace xtal {
     /// within one quantization step).
     double getTopFractionAtLevel(double level) const;
 
+    /// Volume of one grid cell (A^3): the unit cell's volume over the
+    /// product of the column, row and section intervals; 0 when unknown
+    double getVoxelVolume() const;
+
+    /// Density level whose isosurface encloses the given volume (A^3),
+    /// counted as the grid points at or above the level times the voxel
+    /// volume (ChimeraX fastEncloseVolume), over the whole map, at the
+    /// 8-bit histogram's resolution
+    double getLevelForEnclosedVolume(double volume) const;
+
+    /// Volume (A^3) enclosed at a level: the inverse of
+    /// getLevelForEnclosedVolume()
+    double getEnclosedVolumeAtLevel(double level) const;
+
   protected:
     /// ScalarObject histogram hook: the 256-bin byte histogram is a
     /// lossless base histogram of the quantized samples

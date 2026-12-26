@@ -14,12 +14,22 @@ import type {
   GetMapHistogramResult,
   GetMapRendererStateArgs,
   GetMapRendererStateResult,
+  GetSceneModelVolumeArgs,
+  GetSceneModelVolumeResult,
   ListMapRenderersArgs,
   ListMapRenderersResult,
   RedrawMapCenterArgs,
   RedrawMapCenterResult,
   SetMapRendererPropArgs,
   SetMapRendererPropResult,
+  SetMapLevelByVolumeArgs,
+  SetMapLevelByVolumeResult,
+  ShowFullMapRegionArgs,
+  ShowFullMapRegionResult,
+  SetMapZoneArgs,
+  SetMapZoneResult,
+  SetMapAtomColorArgs,
+  SetMapAtomColorResult,
 } from '@renderer/worker/server/services/map/map.service'
 
 export interface MapCalls {
@@ -29,6 +39,11 @@ export interface MapCalls {
   redrawMapCenter:            { args: RedrawMapCenterArgs; result: RedrawMapCenterResult }
   getMapHistogram:            { args: GetMapHistogramArgs; result: GetMapHistogramResult }
   getMapHistogramInfo:        { args: GetMapHistogramInfoArgs; result: GetMapHistogramInfoResult }
+  getSceneModelVolume:        { args: GetSceneModelVolumeArgs; result: GetSceneModelVolumeResult }
+  setMapLevelByVolume:        { args: SetMapLevelByVolumeArgs; result: SetMapLevelByVolumeResult }
+  showFullMapRegion:          { args: ShowFullMapRegionArgs; result: ShowFullMapRegionResult }
+  setMapZone:                 { args: SetMapZoneArgs; result: SetMapZoneResult }
+  setMapAtomColor:            { args: SetMapAtomColorArgs; result: SetMapAtomColorResult }
 }
 
 export const MAP_KEYS = [
@@ -38,4 +53,9 @@ export const MAP_KEYS = [
   'redrawMapCenter',
   'getMapHistogram',
   'getMapHistogramInfo',
+  'getSceneModelVolume',
+  'setMapLevelByVolume',
+  'showFullMapRegion',
+  'setMapZone',
+  'setMapAtomColor',
 ] as const satisfies readonly (keyof MapCalls)[]

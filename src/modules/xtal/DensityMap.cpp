@@ -320,6 +320,35 @@ double DensityMap::getTopFractionAtLevel(double level) const
   return double(acc) / double(ntotal);
 }
 
+double DensityMap::getVoxelVolume() const
+{
+  if (m_nColInt<=0 || m_nRowInt<=0 || m_nSecInt<=0)
+    return 0.0;
+  const double d2r = M_PI/180.0;
+  const double ca = cos(m_xtalInfo.alpha()*d2r);
+  const double cb = cos(m_xtalInfo.beta()*d2r);
+  const double cg = cos(m_xtalInfo.gamma()*d2r);
+  const double f = 1.0 - ca*ca - cb*cb - cg*cg + 2.0*ca*cb*cg;
+  if (!(f>0.0))
+    return 0.0;
+  const double vcell = m_xtalInfo.a()*m_xtalInfo.b()*m_xtalInfo.c()*sqrt(f);
+  return vcell / (double(m_nColInt)*double(m_nRowInt)*double(m_nSecInt));
+}
+
+double DensityMap::getLevelForEnclosedVolume(double volume) const
+{
+  const double vox = getVoxelVolume();
+  const double npts = double(m_map.size());
+  if (!(vox>0.0) || !(npts>0.0))
+    return m_dMaxMap;
+  return getLevelAtTopFraction(volume / (vox*npts));
+}
+
+double DensityMap::getEnclosedVolumeAtLevel(double level) const
+{
+  return getTopFractionAtLevel(level) * double(m_map.size()) * getVoxelVolume();
+}
+
 
 // setup column, row, section params
 void DensityMap::setMapParams(int stacol, int starow, int stasect,
