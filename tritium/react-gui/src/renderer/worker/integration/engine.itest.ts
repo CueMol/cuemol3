@@ -184,6 +184,21 @@ describe('action log', () => {
   }
 })
 
+describe('the window around the engine', () => {
+  // A scene command stops the worker call; the window makes the scene and
+  // the rest of the text is sent again, against the new scene.
+  it('a scene command splits a submission, and the rest runs in the new scene', async () => {
+    await e.submit('native', `load ${CRAMBIN}`)
+    const first = e.activeScene()!
+    await e.submit('native', `create_scene second\nload ${CRAMBIN}\ndelete_atoms 1CRN, resi 1:10`)
+    const second = e.activeScene()!
+    expect(second.sceneId).not.toBe(first.sceneId)
+    expect((await e.tabs.list()).map((s) => s.name)).toContain('second')
+    expect(await atoms(second, '1CRN')).toBeLessThan(327)
+    expect(await atoms(first, '1CRN')).toBe(327)
+  })
+})
+
 describe('console dialects', () => {
   /** How many atoms each drawn renderer type shows, leaving out those that show none. */
   async function shownAtoms(s: TestScene): Promise<Record<string, number>> {
