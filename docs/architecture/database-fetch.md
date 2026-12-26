@@ -5,8 +5,7 @@ accession ID と取得元のデータベースから、構造を取得して開�
 ChX console の `open` (`open pdbe:1crn`、`open alphafold:P29474`、`open ccd:ATP`、`open 1crn fromDatabase pdbj` など) が使う。
 AlphaFold のモデルは開くと pLDDT で塗る ([bfac-multigradient](bfac-multigradient.md) §4)。
 
-URL は ChimeraX の取得処理に合わせた (`~/ext/ChimeraX/src/bundles/` の `mmcif`・`pdb`・`alphafold`・
-`pubchem`)。同じ接頭辞で同じものを取る。例外は CCD (`ccd`): ChimeraX は CCD の mmCIF (`chem_comp_atom`) を
+URL は ChimeraX の取得処理に合わせた。同じ接頭辞で同じものを取る。例外は CCD (`ccd`): ChimeraX は CCD の mmCIF (`chem_comp_atom`) を
 読むが、CueMol の mmCIF の reader は `_atom_site` しか読まないので、RCSB が配る理想座標の SDF を取る。
 
 ## 1. 取得元の表 (`renderer/worker/shared/dbSources.ts`)
@@ -29,7 +28,7 @@ URL は ChimeraX の取得処理に合わせた (`~/ext/ChimeraX/src/bundles/` �
   SDF の 1 行目がコードなので、SDF の reader はそれを残基名にする (`resn ATP` で選べる)。
 - **PDBj は形式によらず gzip で返す** (`application/gzip`。どの窓口も同じ)。そのため `fetch_url` に `gzip` を
   足した (§2)。
-- AlphaFold の ID は ChimeraX の `_parse_alphafold_id` と同じに読む。fragment の既定は 1、DB の版の既定は
+- AlphaFold の ID は ChimeraX と同じに読む。fragment の既定は 1、DB の版の既定は
   ChimeraX の設定と同じ 6 (`ALPHAFOLD_DB_VERSION`)。UniProt の名前 (`NOS3_HUMAN`) は UniProt への問い合わせが
   要るので断る。
 - AlphaFold のファイルは curl の既定の User-Agent だと 403 になる (ブラウザの User-Agent なら 200)。アプリの
@@ -85,7 +84,7 @@ libcuemol2 側で行う (`ObjReader::read` が入力を `qlib::GzipInStream` で
 
 ## 3. ChX の `open` (`plugins/chimerax-console/worker/openTarget.ts`)
 
-名前が何を指すかは ChimeraX の `open_command/cmd.py` (`fetches_vs_files` / `fetch_info`) と同じ順に決める:
+名前が何を指すかは ChimeraX と同じ順に決める:
 
 1. `fromDatabase db` があれば、その取得元から取る。**同じ名前のファイルがあっても取る** (取得元を明示した
    コマンドの結果が作業ディレクトリで変わらないように。ChimeraX も `database_name` があるときは
@@ -99,11 +98,11 @@ libcuemol2 側で行う (`ObjReader::read` が入力を `qlib::GzipInStream` で
 取得:
 - 取得元 (`pdb` を含む) は `fetch_entry`。ID の形は `open` でも先に検査して、何かを走らせる前に断る。
 - `emdb` / `emdb_us` は WWPDB、`emdb_europe` は EBI、`emdb_japan` は PDBJ で `fetch_emdb`。
-- `rcsb_bio` / `pdbe_bio` (`open 3d6y from rcsb_bio maxAssemblies 1`) は、ChimeraX の `pdb_bio/fetch_pdb_bio.py` と同じ
+- `rcsb_bio` / `pdbe_bio` (`open 3d6y from rcsb_bio maxAssemblies 1`) は、ChimeraX と同じ
   生物学的会合体のファイル (RCSB は `https://files.rcsb.org/download/<id>-assembly<n>.cif`、PDBe は
   `https://www.ebi.ac.uk/pdbe/static/entry/download/<id>-assembly-<n>.cif.gz`) を、1 番から順に `fetch_url` で開く
   (`dbSources.ts` の `assemblyFetch`。ChX の扱いは [console-chimerax-dialect](console-chimerax-dialect.md) §6)。
-- `eds` (`open 1a0m from eds`、`eds:1a0m`) は、ChimeraX の `map/eds_fetch.py` と同じ PDBe の 2Fo-Fc の地図
+- `eds` (`open 1a0m from eds`、`eds:1a0m`) は、ChimeraX と同じ PDBe の 2Fo-Fc の地図
   `https://www.ebi.ac.uk/pdbe/coordinates/files/<id>.ccp4` を `fetch_map_url` で開く (`dbSources.ts` の
   `edsMapFetch`)。`fetch_map` は使わない: 取得元を省くと RCSB の validation report の係数から地図を作り、
   `EBI_MTZ` でも PDBe の係数から作り直す別の経路で、ChimeraX が開くファイルと同じにならない。
@@ -116,8 +115,7 @@ URL と EMDB では使わない (warn)。ファイルを開くときは今まで
 当て、`Opened <name> as #N` と言う (`fileCommands.ts` の `adopt`)。
 
 **AlphaFold の pLDDT の色**: ChimeraX は AlphaFold のモデルを開くと、B-factor の列 (pLDDT) で
-`alphafold` colormap に沿って塗る (`alphafold/fetch.py` の `_color_by_confidence`、colormap は
-`core/colors.py`: 0 赤、50 オレンジ、70 黄、90 cornflowerblue、100 青の連続な補間)。`fetch_entry` の取得処理が
+`alphafold` colormap に沿って塗る (colormap は 0 赤、50 オレンジ、70 黄、90 cornflowerblue、100 青の連続な補間)。`fetch_entry` の取得処理が
 分子の coloring を pLDDT の `BfacColoring` (多色のグラデーション) にする ([bfac-multigradient](bfac-multigradient.md) §4)
 ので、ChX は auto style の後に atom と cartoon の renderer の paint を `("*", $molcol)` の 1 行に置き換えて、
 分子の coloring を見せる (`colorCommands.ts` の `colorByPlddt`。分子全体を塗るので先に表を消す)。分子の coloring が

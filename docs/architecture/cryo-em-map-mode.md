@@ -27,7 +27,7 @@ UXP には無かった機能なので migration ADR ではなくここに置く�
 | `MapRenderer` | `region_mode_resolved` (string, readonly) | `"box"` / `"full"` | 実効値 (GUI 用) |
 | `MapRenderer` | `use_pbc` (既存) | bool | 意味不変 |
 | `MapSurfRenderer` | `lod` (enum) | `auto` / `step1` / `step2` / `step4` / `step8` | MC の stride。`auto`: box では `binning`、full では budget から決定 |
-| `MapSurfRenderer` | `lod_budget` (integer) | 既定 16 (Mcell) | full モードの MC セル数上限 (ChimeraX `voxel_limit` 相当) |
+| `MapSurfRenderer` | `lod_budget` (integer) | 既定 16 (Mcell) | full モードの MC セル数上限 (ChimeraX の voxel の上限に相当) |
 | `MapRenderer` | `siglevel` (real, 永続化) | 既定 1.1 (class) / 1.0 (`CryoEM*` style) | contour level の **native 単位の値**: `xtal` では σ 倍数、`em` では「グリッド点の上位 N% を囲む level」の N (ChimeraX の初期 contour 規則)。絶対 level は描画時に `MapRenderer::resolveLevel()` が map kind で解決する |
 | `MapRenderer` | `level` (real, nopersist) | | `siglevel` の絶対密度単位 view。書くと map kind で逆変換 (EM は `DensityMap::getTopFractionAtLevel()`) して `siglevel` を **modified** にする (以前は default flag を落とさず、EM の初期 level が `.qsc` に保存されなかった) |
 | `MapRenderer` | `use_abslevel` (bool) | 既定 false (class) / true (`CryoEM*` style) | UI の表示単位フラグ: native (σ / %) か絶対値か。描画には影響しない。EM は ChimeraX と同じく絶対値表示が既定 |
@@ -118,13 +118,13 @@ PBC 判定の置換と `m_nStep` の設定以外は触っていない。
 `makerangeFull()` (`MapRenderer::computeFullRegion()` で region と stride を決めてから整列する):
 1. region = 格納ブロック全体 (絶対セル格子 index) を、**パディング済み view box** (下記) と
    molecule boundary の bbox ± `bndry_rng` で切り取る。view box がブロックと交差しなければブロック全体
-2. stride `s` = 明示 `lod`、または `lodStepForBudget()` (ChimeraX `limit_voxels`): **その region の**
+2. stride `s` = 明示 `lod`、または `lodStepForBudget()` (ChimeraX と同じ考え方): **その region の**
    セル数が `lod_budget << 20` を超える間 `s *= 2` (等方・2 の冪、上限 64)。16 Mcell 既定で全域なら
    256³ → 1、300³ / 512³ → 2、1024³ → 4。region が小さいほど stride が下がる
 3. `lodAlignRange()`: サンプルノードを **ブロック start 基準で s の倍数に整列**
-   (ChimeraX `step_aligned_region`)。region を動かしても同じノードを踏むので、隣接 region 間で面が連続する。
+   (ChimeraX と同じ)。region を動かしても同じノードを踏むので、隣接 region 間で面が連続する。
    span はブロック最後の整列ノードを越えない (どのキューブもブロック外を読まない)
-4. `m_bPBC = false`、`m_bCapDisplay = true` (表示経路でも region 境界を閉じる = ChimeraX `cap_faces`)
+4. `m_bPBC = false`、`m_bCapDisplay = true` (表示経路でも region 境界を閉じる = ChimeraX の cap faces)
 
 ### zoom 連動 refine (`zoom_refine`, 既定 true)
 
@@ -225,7 +225,7 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
 - file-open ダイアログ (`fopen-opt-dlgs/panes/Ccp4MapOptionsPane.tsx`): "Map type" (auto / crystallographic /
   cryo-EM; reader property ではなく読込後に `obj.map_type` へ書く `applyMapTypeChoice`) と "Subsample"
   (reader の `subsample`)。ダイアログは `probeMapHeader` service (`CCP4MapReader.probeHeader`) でヘッダを
-  読み、grid サイズと格納メモリを表示、256 Mvoxel (ChimeraX `voxel_limit_for_open`) を超えると警告と
+  読み、grid サイズと格納メモリを表示、256 Mvoxel (ChimeraX が開くときの上限と同じ) を超えると警告と
   推奨 subsample (`suggestSubsample`) を出す
 - 読込後 (`file/loadObject.ts`): `applyMapTypeChoice` でダイアログの map kind を object に書いてから
   `setupRenderer` が map kind の default style を apply する (EM なら `CryoEM*` = top 1%)。level の直書きは無い。
@@ -346,7 +346,7 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
 - `max_voxels` (既定 0 = 無制限): 格納 voxel 数がこれを超えると割当て前に例外
 - `probeHeader(path)` (qif): 1024 byte だけ読み JSON (nc/nr/ns, mode, nvoxels, storage_bytes, ispg, nversion,
   exttyp, origin, dmin/dmax/dmean/rms) を返す。`.gz` は decode して読む。GUI が open 前に大 map の確認や
-  subsample 提案を出すための材料 (ChimeraX `voxel_limit_for_open` 相当; ダイアログ自体は未実装)
+  subsample 提案を出すための材料 (ChimeraX が開くときの上限に相当; ダイアログ自体は未実装)
 
 ### QDF 永続化
 

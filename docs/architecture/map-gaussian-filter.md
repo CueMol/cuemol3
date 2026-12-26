@@ -86,7 +86,7 @@ reader の property `keep_float` (既定 true) と `float_max_voxels` (既定 64
    `DensityMap` が結果の統計を取り直し、8 bit に量子化し、`OBE_CHANGED` (descr `mapDataChanged`) を出す。
 
 - 3D の FFT にしているのは、cache で 1 step が逆 FFT 1 回になることと、直交でない単位胞と球形の分解能の上限を
-  正しく扱えるため (ChimeraX は軸ごとの 1D FFT で、重みが軸ごとの積に分かれるものしか扱えない)。
+  正しく扱えるため (軸ごとの 1D FFT では、重みが軸ごとの積に分かれるものしか扱えない)。
 - **`s²`**: FFT の周波数の index は FFT した箱に対する指数で、単位胞の Miller 指数ではない。0 埋めした map や
   単位胞の一部だけの map では両者が違うので、**実数の指数** `h = ih * nint / nfft` (軸ごと) に直してから、
   逆格子の計量テンソルで `s²` を計算する (`CrystalInfo::invressq(double, double, double)`)。
@@ -185,8 +185,6 @@ file は 8 bit のときの約 4 倍になる。
   preview ごとに重み付けと逆 FFT をする構成、分解能の上限、-200 〜 200 Å² の範囲を引き継いだ。tool を attach する
   形と `HKLList` (構造因子そのもの) は持たず、property と float の map にした。重みの overflow の守りは
   dev201608 には無い。
-- ChimeraX `map_filter` (`gaussian.py`、`vopcommand.py`、`filtergui.py`): 計算は float32、周期でない前提の
-  0 埋め、modal でない panel と Immediate update を参考にした。
 
 ## 9. テスト
 

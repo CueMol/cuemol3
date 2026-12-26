@@ -53,8 +53,7 @@ slab が distance の 2 倍を超えるとこの面はカメラの後ろに来�
     直径を slab に書く。ChimeraX の `view ... clip false` は slab を書かないので distance も動かさない)
 - **カメラの補間は distance も動かす** (`MomentumScroll` の `setCameraAnim`、`anim` の `CamMotion`)。fit で広がった
   distance のカメラへ移るときに、slab だけが広がって手前が切れないため。
-- PyMOL と ChimeraX も同じ考え方: クリップ範囲はカメラ距離で切り詰めず (描画の直前に安全な値へ直す。PyMOL
-  `UpdateFrontBackSafe`、ChimeraX `_clamp_near_far`)、fit のときに構造がカメラの前に収まる距離を選ぶ。
+- PyMOL と ChimeraX も同じ考え方: クリップ範囲はカメラ距離で切り詰めず (描画の直前に安全な値へ直す)、fit のときに構造がカメラの前に収まる距離を選ぶ。
 - 対象外: `ImgSceneExporter.cpp` は distance を 200 に固定して書き出す (この変更より前から)。
 
 ## center view (開いたとき)
