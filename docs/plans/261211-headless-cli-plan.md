@@ -15,6 +15,8 @@ GUI の window を開かずに、GUI の console と同じコマンド (native /
 [op catalog と console](../architecture/op-catalog.md)、
 [cuetty の Linux 持ち運び版](../architecture/cuetty-linux-portable.md) (配り方の前例)、
 [X11 sysdep](../architecture/x11-sysdep-build.md) (Linux の libcuemol2 が GL sysdep なしで tritium を支える理由)。
+この host を足すだけで済むように先にコードを整える作業は
+[react-gui リファクタリング第 2 期](261226-react-gui-refactoring-2-plan.md) の Phase A にある。
 
 ## 1. 今の構造と、headless で動かない理由
 
