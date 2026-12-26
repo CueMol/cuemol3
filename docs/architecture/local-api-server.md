@@ -192,7 +192,7 @@ window に頼む (`OpContext.window`、[op-catalog.md](op-catalog.md) §3)。答
 - **実行**: panel と同じ worker service (`runCommand` / `complete`) を、アクティブなタブに対して
   呼ぶ。1 submission = 1 undo txn、排他 (`txnBusy()`) も panel と同じ。`load x.qsc` は panel と同じく
   File > Open の経路で開く。client の切断 (Ctrl-C) は `cancelRun` (= Stop)。panel と共通の
-  `renderer/runSubmission.ts` を通るので、scene コマンド (§5.2) も同じに動く。
+  `shared/runSubmission.ts` を通るので、scene コマンド (§5.2) も同じに動く。
 - **作業ディレクトリ**: client が持つ。request の `cwd` で相対パスを解決し、`cd` の結果を応答の
   `cwd` で返す。worker は client のための状態を持たず、panel の作業ディレクトリ (module 変数) も
   動かさない (`RunCommandArgs.cwd` / `CompleteArgs.cwd`)。PyMOL の log と `lastRay` は panel と共有。
@@ -290,12 +290,12 @@ ES module `dist/tritium_cli.mjs` に bundle する (`task build_tritium` に含�
 `close_scene [scene] [, discardChanges]`。scene は番号 (`list_scenes` の順)、`#uid`、名前で指定し、名前は Tab で
 補完する。scene はタブなので worker では作れない: command は `CmdContext.requestScene` で要求を
 返して submission をそこで終え (`RunCommandOutcome.sceneRequest` と残りの `rest`)、renderer の
-`runSubmission` が `doSceneRequest` (`renderer/sceneRequest.ts`) でタブを操作してから、残りを
+`runSubmission` が `doSceneRequest` (`shared/sceneRequest.ts`) でタブを操作してから、残りを
 その時点のアクティブ scene に対して送り直す。よって `create_scene; fetch 1crn` は新しい scene に入り、
 undo txn は scene ごとに分かれる。
 
-- タブの操作そのもの (scene の解決、一覧、作成、切り替え、閉じる) は plugin host の `sceneTabOps.ts`
-  にあり、scene タブの op が使う `WindowHostResponder` (`plugin-host/`) と共有する。各 front end は結果を
+- タブの操作そのもの (scene の解決、一覧、作成、切り替え、閉じる) は `worker/shared/sceneTabOps.ts`
+  にあり、scene タブの op への応答 (`worker/shared/answerWindowRequest.ts`、`WindowHostResponder` が呼ぶ) と共有する。各 front end は結果を
   行 (console) か JSON (MCP) に整形するだけ。タブ操作は plugin API `useSceneTabs()` (各操作は
   tab strip に反映されてから resolve する)。
 - 保存確認の dialog は出さない (terminal から操作中に GUI で止まるため): 未保存の scene は

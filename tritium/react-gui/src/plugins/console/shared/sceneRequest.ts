@@ -1,16 +1,15 @@
 /**
- * @file plugins/console/renderer/sceneRequest.ts
+ * @file plugins/console/shared/sceneRequest.ts
  * @description Doing what a scene command asked for (`list_scenes`, `create_scene`,
  * `switch_scene`, `close_scene`), on the tab strip.
  *
- * The worker parsed the command; the plugin host's scene tab operations do
- * it, the same ones MCP's scene tools use. This only turns their answers
+ * The worker parsed the command; the scene tab operations do it, the same ones MCP's scene tools use. This only turns their answers
  * into lines.
  */
 
-import { closeScene, createScene, listScenes, switchScene } from '@renderer/plugin-host/api'
-import type { NumberedScene, SceneTabs } from '@renderer/plugin-host/api'
-import type { SceneRequest } from '../shared/consoleTypes'
+import { closeScene, createScene, listScenes, switchScene } from '@renderer/worker/shared/sceneTabOps'
+import type { NumberedScene, SceneTabs } from '@renderer/worker/shared/sceneTabOps'
+import type { SceneRequest } from './consoleTypes'
 
 /** The lines to print, or why it could not be done. */
 export type SceneRequestOutcome = { ok: true; lines: string[] } | { ok: false; error: string }

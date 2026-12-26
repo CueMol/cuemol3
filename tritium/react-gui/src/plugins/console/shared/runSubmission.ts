@@ -1,5 +1,5 @@
 /**
- * @file plugins/console/renderer/runSubmission.ts
+ * @file plugins/console/shared/runSubmission.ts
  * @description Running one submission to the end, for the panel and for
  * the command line alike.
  *
@@ -8,21 +8,26 @@
  * the tab strip, and the rest goes to the worker again, against whatever
  * scene is active by then. So `create_scene; fetch 1crn` fetches into the new
  * scene, and each scene's commands are one undo transaction in that scene.
+ *
+ * What it needs of the app around it comes in as a `SubmissionHost`, so it
+ * runs wherever there is a worker to call and scenes to switch between.
  */
 
-import type { AsyncCueMol, SceneTabs } from '@renderer/plugin-host/api'
-import { IPC } from '@shared/ipcChannels'
-import { consoleServices } from '../calls'
-import type { ConsoleEntry, DialectId } from '../shared/consoleTypes'
+import type { SceneTabs } from '@renderer/worker/shared/sceneTabOps'
+import type { ConsoleEntry, DialectId, RunCommandArgs, RunCommandResult } from './consoleTypes'
 import { doSceneRequest } from './sceneRequest'
 
-export interface SubmissionDeps {
-  cm: AsyncCueMol
+/** What a submission needs of the app it runs in. */
+export interface SubmissionHost {
+  /** The worker's `runCommand`; `quiet` keeps it out of the busy indicator. */
+  runCommand: (args: RunCommandArgs, opts?: { quiet: boolean }) => Promise<RunCommandResult>
   /** The scene and view to run in: the front molview, else the last one in front, else a new one. */
   ensureActiveScene: () => Promise<{ scene_uid: number; view_id: number } | undefined>
   tabs: SceneTabs
   /** Open a scene file the way File > Open does (`load x.qsc`), without an alert; the reason when it failed. */
   openScene: (filePath: string) => Promise<{ ok: true; warnings?: string[] } | { ok: false; error?: string }>
+  /** Quit the app; `force` skips the save prompts. Returns at once, before it has quit. */
+  quit: (force: boolean) => void
 }
 
 export interface SubmissionArgs {
@@ -47,7 +52,7 @@ export interface SubmissionResult {
   cwd?: string
 }
 
-export async function runSubmission(deps: SubmissionDeps, args: SubmissionArgs): Promise<SubmissionResult> {
+export async function runSubmission(host: SubmissionHost, args: SubmissionArgs): Promise<SubmissionResult> {
   const entries: ConsoleEntry[] = []
   let cwd = args.cwd
   const failed = (text: string): SubmissionResult => {
@@ -61,9 +66,7 @@ export async function runSubmission(deps: SubmissionDeps, args: SubmissionArgs):
   // run the file from the top (and its scene commands) every time.
   let scriptPath = args.scriptPath
   const run = (target: { scene_uid: number; view_id: number }, text: string) =>
-    consoleServices.invoke(
-      deps.cm,
-      'runCommand',
+    host.runCommand(
       {
         dialect: args.dialect,
         sceneId: target.scene_uid,
@@ -82,10 +85,10 @@ export async function runSubmission(deps: SubmissionDeps, args: SubmissionArgs):
     // first without a scene: a tab command (list_scenes) runs without one and
     // leaves the strip alone, and only a command that needs a scene gets one
     // resolved -- the molview last in front, or a new one.
-    const noActive = !(await deps.tabs.list()).some((sc) => sc.active)
+    const noActive = !(await host.tabs.list()).some((sc) => sc.active)
     let res = noActive ? await run({ scene_uid: 0, view_id: 0 }, text) : null
     if (res === null || (!res.ok && res.code === 'not-found')) {
-      const target = await deps.ensureActiveScene()
+      const target = await host.ensureActiveScene()
       if (!target) return failed('Error: no scene to run against')
       res = await run(target, text)
     }
@@ -97,21 +100,21 @@ export async function runSubmission(deps: SubmissionDeps, args: SubmissionArgs):
 
     // `load x.qsc`: always alone on its line, so nothing follows it.
     if (res.openScene) {
-      const opened = await deps.openScene(res.openScene)
+      const opened = await host.openScene(res.openScene)
       if (!opened.ok) return failed(`Error: could not open ${res.openScene}${opened.error ? `: ${opened.error}` : ''}`)
       for (const w of opened.warnings ?? []) entries.push({ kind: 'warning', text: w })
     }
     if (!res.sceneRequest) return { entries, aborted: false, interrupted: false, cwd }
 
-    // `quit` / `exit`: main runs the save prompts and quits. Not awaited, so
+    // `quit` / `exit`: the host runs the save prompts and quits. Not awaited, so
     // this run is answered (to the panel, or to tritium_cli) before the
     // window goes; whatever followed is dropped.
     if (res.sceneRequest.op === 'quit') {
-      void window.electronAPI?.invoke(IPC.APP_QUIT, { force: res.sceneRequest.force })
+      host.quit(res.sceneRequest.force)
       return { entries, aborted: false, interrupted: false, cwd }
     }
 
-    const done = await doSceneRequest(deps.tabs, res.sceneRequest)
+    const done = await doSceneRequest(host.tabs, res.sceneRequest)
     if (!done.ok) return failed(done.error)
     for (const line of done.lines) entries.push({ kind: 'output', text: line })
     if (!res.rest) return { entries, aborted: false, interrupted: false, cwd }

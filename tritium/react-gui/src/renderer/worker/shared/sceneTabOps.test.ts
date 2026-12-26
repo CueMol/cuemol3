@@ -1,11 +1,11 @@
 /**
- * @file renderer/plugin-host/sceneTabOps.test.ts
+ * @file worker/shared/sceneTabOps.test.ts
  * @description How a scene command names a scene, and that closing never
  * throws unsaved changes away unasked -- for the console and MCP alike.
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import type { OpenScene, SceneTabs } from './sceneTabs'
+import type { OpenScene, SceneTabs } from './sceneTabOps'
 import { closeScene, resolveScene } from './sceneTabOps'
 
 function scene(sceneId: number, name: string, extra: Partial<OpenScene> = {}): OpenScene {

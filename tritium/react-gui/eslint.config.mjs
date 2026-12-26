@@ -474,6 +474,20 @@ export default tseslint.config(
     rules: restrict(...PLUGIN_RENDERER_PATTERNS, NO_DIALECT_PLUGINS),
   },
 
+  // What the console shares between its halves runs in any host too: no React,
+  // no plugin host, no browser global. The app comes in as a SubmissionHost.
+  {
+    files: ['src/plugins/console/shared/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      ...restrict(...PLUGIN_WORKER_PATTERNS, NO_DIALECT_PLUGINS, {
+        group: ['@renderer/worker/server/**', '../worker/**', '../renderer/**', '../calls', '@shared/ipcChannels', '@main/**', 'electron'],
+        message: 'console/shared is loaded by any host: take what the app provides as an argument (SubmissionHost).',
+      }),
+      'no-restricted-globals': ['error', ...HOST_GLOBALS],
+    },
+  },
+
   // --- Tests may reach anywhere ---
   {
     files: ['src/renderer/hooks/react/**'],

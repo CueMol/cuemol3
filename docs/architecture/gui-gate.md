@@ -123,7 +123,7 @@ tab がいくつ開いているか、裏に molview tab があるかは見ない
 - 新しい scene を作るのも、tab を切り替えるのも commit のときだけである。option dialog を cancel すれば画面は変わらない。
 - Get PDB・agent・MCP・CLI は `'active'` 固定なので、`'new'` の再利用には巻き込まれない。
 
-### 4.4 scene を使わないコマンド (`plugins/console/renderer/runSubmission.ts`)
+### 4.4 scene を使わないコマンド (`plugins/console/shared/runSubmission.ts`)
 
 - `list_scenes`・`create_scene`・`switch_scene`・`close_scene` は、scene を解決せずに実行する。
 - 前面に molview が無いとき (tab が無い、または Settings) は、まず scene 無し (`sceneId: 0`) で worker に送る。worker が `not-found` を返したとき (scene が必要なコマンド) にだけ、`ensureActiveScene()` で解決し直して送る。
@@ -142,6 +142,6 @@ tab がいくつ開いているか、裏に molview tab があるかは見ない
 - `shared/menuStateApply.test.ts`: gate が molview → other → molview と変わるたびに、対象の項目と recent の項目が判定し直されること。項目自身の状態 (Undo の可否) との積になること。
 - `state/workspace/workspaceReducer.test.ts`: `lastMolViewTabId` が、close で前面になった molview も記録し、閉じた tab を指さないこと。
 - `hooks/resolveOpenTarget.test.ts`: Settings が前面のとき、`'active'` は commit まで切り替えず、有効化を待ってから返り、失敗したら reject すること。`'new'` は裏の scene を再利用しないこと。
-- `plugins/console/renderer/runSubmission.test.ts`: 前面に molview が無いとき、tab コマンドが `ensureActiveScene` を呼ばずに終わること。
+- `plugins/console/shared/runSubmission.test.ts`: 前面に molview が無いとき、tab コマンドが `ensureActiveScene` を呼ばずに終わること。
 - `shell/welcomePane.test.tsx`: welcome 画面に出すショートカットが、メニューに実在し、tab が無い状態で使えること。
 - 無効のときの見た目は目視で確認した。テストは書いていない。

@@ -15,11 +15,8 @@ import {
   useActiveScene,
   useCliAccessGranted,
   useCueMol,
-  useEnsureActiveScene,
   useLocalApiEndpoint,
-  useOpenSceneFile,
   usePluginPrefs,
-  useSceneTabs,
   startupSettled,
   useTrackedEndpointCalls,
 } from '@renderer/plugin-host/api'
@@ -37,29 +34,27 @@ import { isDialectId } from '../shared/dialectMeta'
 import { useDialectMetas } from './useDialectMetas'
 import { beginCliRun } from './cliActivity'
 import { consoleSession } from './consoleSessionStore'
-import { runSubmission } from './runSubmission'
+import { runSubmission } from '../shared/runSubmission'
+import { useSubmissionHost } from './useSubmissionHost'
 
 /** Marks a command-line submission in the panel's transcript. */
 export const CLI_ECHO_PREFIX = '[cli] '
 
 export function useConsoleEndpoint(): void {
   const { cm } = useCueMol()
-  const ensureActiveScene = useEnsureActiveScene()
+  const host = useSubmissionHost()
   const { activeSceneId, activeMolViewId } = useActiveScene()
   const { prefs } = usePluginPrefs(CONSOLE_PLUGIN_ID)
   // The dialects a client may use: native and those of switched-on plugins.
   const metas = useDialectMetas()
   // As for a panel run: the worker holds a transaction open.
   const calls = useTrackedEndpointCalls()
-  const tabs = useSceneTabs()
-  const openSceneFile = useOpenSceneFile()
-  const openScene = openSceneFile
 
   const cliLaunched = useCliAccessGranted()
 
   useLocalApiEndpoint('console', cm !== null && (prefs[REMOTE_ACCESS_PREF] === true || cliLaunched), {
     async handle({ reqId, kind, payload }) {
-      if (!cm) throw new Error('CueMol is not ready yet.')
+      if (!cm || !host) throw new Error('CueMol is not ready yet.')
       if (kind === 'info') {
         const { version, build } = await cm.getAppInfo()
         const answer: ConsoleInfoResponse = {
@@ -111,7 +106,7 @@ export function useConsoleEndpoint(): void {
           return cancelled
         }
         const res = await runSubmission(
-          { cm, ensureActiveScene, tabs, openScene },
+          host,
           // A script can run for minutes; the busy indicator is not the place.
           {
             dialect: p.dialect,

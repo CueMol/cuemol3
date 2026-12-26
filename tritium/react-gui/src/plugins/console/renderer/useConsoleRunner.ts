@@ -7,17 +7,18 @@
  * only its active tab: a run started from the console has to survive the user
  * switching to Output to watch the log.
  *
- * The target scene is resolved through `useEnsureActiveScene`, so `load` as
+ * The target scene is resolved through the host's `ensureActiveScene`, so `load` as
  * the first thing typed into a fresh window creates the tab it needs rather
  * than failing.
  */
 
 import { useCallback, useEffect, useRef } from 'react'
-import { useCueMol, useEnsureActiveScene, useOpenSceneFile, useSceneTabs, useSuppressUndoRedo } from '@renderer/plugin-host/api'
+import { useCueMol, useSuppressUndoRedo } from '@renderer/plugin-host/api'
 import { consoleServices } from '../calls'
 import type { DialectId } from '../shared/consoleTypes'
 import { consoleSession, useConsoleSession } from './consoleSessionStore'
-import { runSubmission } from './runSubmission'
+import { runSubmission } from '../shared/runSubmission'
+import { useSubmissionHost } from './useSubmissionHost'
 
 /** A fresh run id. `crypto.randomUUID` is missing on some older hosts. */
 function makeRunId(): string {
@@ -44,11 +45,8 @@ export type ScriptRunner = (scriptPath: string, dialect: DialectId) => Promise<{
  */
 export function useConsoleRunner(): { runScript: ScriptRunner } {
   const { cm } = useCueMol()
-  const ensureActiveScene = useEnsureActiveScene()
-  const tabs = useSceneTabs()
+  const host = useSubmissionHost()
   const { running } = useConsoleSession()
-  const openSceneFile = useOpenSceneFile()
-  const openScene = openSceneFile
 
   // A transaction is open in the worker for the length of a submission;
   // undoing into it would land the scene somewhere nobody has seen.
@@ -61,7 +59,7 @@ export function useConsoleRunner(): { runScript: ScriptRunner } {
 
   const run = useCallback(
     (text: string, dialect: DialectId) => {
-      if (!cm) {
+      if (!host) {
         consoleSession.failed('Error: CueMol is not ready yet')
         return
       }
@@ -72,7 +70,7 @@ export function useConsoleRunner(): { runScript: ScriptRunner } {
       void (async () => {
         try {
           const res = await runSubmission(
-            { cm, ensureActiveScene, tabs, openScene },
+            host,
             { dialect, text, runId, stopped: () => stoppedRef.current },
           )
           consoleSession.finish(res.entries)
@@ -85,19 +83,19 @@ export function useConsoleRunner(): { runScript: ScriptRunner } {
         }
       })()
     },
-    [cm, ensureActiveScene, tabs, openScene],
+    [host],
   )
 
   const runScript = useCallback<ScriptRunner>(
     async (scriptPath, dialect) => {
-      if (!cm) return { stopped: false, failed: true }
+      if (!host) return { stopped: false, failed: true }
       consoleSession.begin()
       const runId = `startup-${makeRunId()}`
       runIdRef.current = runId
       stoppedRef.current = false
       try {
         const res = await runSubmission(
-          { cm, ensureActiveScene, tabs, openScene },
+          host,
           {
             dialect,
             text: '',
@@ -124,7 +122,7 @@ export function useConsoleRunner(): { runScript: ScriptRunner } {
         if (runIdRef.current === runId) runIdRef.current = null
       }
     },
-    [cm, ensureActiveScene, tabs, openScene],
+    [host],
   )
 
   const stop = useCallback(() => {

@@ -1,17 +1,44 @@
 /**
- * @file renderer/plugin-host/sceneTabOps.ts
+ * @file worker/shared/sceneTabOps.ts
  * @description The scene (tab) commands, carried out on the tab strip:
  * list, create, switch to and close a scene.
  *
  * The console and MCP both offer these, and a scene is a tab, so they run in
- * the window rather than as worker ops. Both front ends call these and only
+ * the window rather than as worker ops. The strip itself is the caller's
+ * (`SceneTabs`): the app's tabs, or a host's stand-in for them. Both front ends call these and only
  * format the answer: lines for the console, JSON for MCP. Nothing prompts --
  * either may be driven with nobody at the window -- so a scene with unsaved
  * changes is closed only when the caller says to discard them.
  */
 
-import { findBySpec } from '@renderer/worker/shared/numbered'
-import type { OpenScene, SceneTabs } from './sceneTabs'
+import { findBySpec } from './numbered'
+
+/** One open scene. */
+export interface OpenScene {
+  sceneId: number
+  name: string
+  /** Its views that have a tab, in strip order. */
+  viewIds: number[]
+  /** Whether the visible tab shows it. */
+  active: boolean
+  /** Whether it has changes that were not saved. */
+  modified: boolean
+}
+
+export interface SceneTabs {
+  /** The open scenes, in the order their first tabs appear. */
+  list(): Promise<OpenScene[]>
+  /** Make a scene (named, or with the next default name) in a new tab, and show it. */
+  create(name?: string): Promise<{ sceneId: number; name: string } | null>
+  /** Show the scene's first tab. */
+  activate(sceneId: number): Promise<void>
+  /**
+   * Close every tab of the scene, without the save prompt: the caller has
+   * decided what happens to unsaved changes. Resolves false when a tab
+   * stayed open.
+   */
+  close(sceneId: number): Promise<boolean>
+}
 
 export type SceneTabResult<T> = { ok: true; data: T } | { ok: false; error: string }
 

@@ -78,6 +78,12 @@ src/
   テストだけ (ESLint)。`registerAllServices(svc, modules)` は表を引数で受け取るので、別の host は
   別の方法で作った表を渡せる。service 以外を足す module (dialect、plugin の op) は `register()` を
   export し、登録時に engine ごとに 1 回呼ばれる。
+- **console の submission と window への応答も host に依らない**。`plugins/console/shared/runSubmission.ts` は
+  アプリに求めるもの (worker の `runCommand`、scene の確保、scene タブ、`.qsc` を開く、`quit`) を
+  `SubmissionHost` で受け取り、GUI の実装は `plugins/console/renderer/useSubmissionHost.ts` が渡す
+  (panel と `tritium_cli` の endpoint で共有)。op が window に頼む scene タブの操作への答えは
+  `worker/shared/answerWindowRequest.ts` が `SceneTabs` (`worker/shared/sceneTabOps.ts`) を受け取って
+  組み立てる。`console/shared` が React・plugin host・ブラウザ global に触ると ESLint が error にする。
 - **`worker/shared` は両スレッドが load する**ので `@cuemol/core`・React・
   `electron` を持てない。wire DTO と純関数だけ。
 - **renderer は main を直接 import しない**。`window.electronAPI` 経由のみ。

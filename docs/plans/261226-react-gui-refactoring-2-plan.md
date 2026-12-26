@@ -59,18 +59,6 @@ headless が使うのは、まさにこの churn の高い層 (catalog、console
 
 grep と読んだ範囲での確認で、動かして確かめたものではない。
 
-### H3. submission の経路が renderer の中にある
-
-console の 1 回の submit を実行する `plugins/console/renderer/runSubmission.ts` (124 行) と
-`sceneRequest.ts` (51 行) は、依存を引数で受け取る形になっているが、置き場が `renderer/` で、
-型を `@renderer/plugin-host/api` (`AsyncCueMol`、`SceneTabs`) から、`quit` を `@shared/ipcChannels`
-と `window.electronAPI` から取っている。headless の計画 §3.4 はこの 2 本を GUI と共有するとしている。
-
-同じことが window への依頼にもある。worker が `WINDOW_REQUEST_CHANNEL` で頼む「scene タブの
-一覧・作成・切り替え・閉じる、`.qsc` を開く」に答えるのは React の component
-(`plugin-host/WindowHostResponder.tsx`) で、答えの組み立てが hook (`useSceneTabs` /
-`useOpenSceneFile`) の中にある。dialect の一覧も renderer の plugin manifest から来る。
-
 ### H4. CLI が HTTP を直接呼ぶ
 
 `tritium/cli/src/tritium_cli.ts` (908 行) と `runs.ts` が `connection.ts` の `post('/console/...')` を
@@ -197,7 +185,6 @@ A・B・T の後に採否を決める。
 
 | Phase | 内容 | headless との関係 | 規模 | 危険 |
 |---|---|---|---|---|
-| A4 | submission と window への応答を host に依らない場所へ (H3) | 前提 | 中 | 低 |
 | A5 | CLI の送り先を interface にまとめる (H4) | 前提 (`tritium/cli`) | 小-中 | 低 |
 | B1 | service の結果を `Result<T>` に統一 (P1) | エラーの文言の質 | 中 | 低 |
 | B2 | plugin の worker 用の入口 `plugin-api` (P3) | Node で動く面の確定 | 中 | 低 |
@@ -207,32 +194,10 @@ A・B・T の後に採否を決める。
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: (A4・A5・B1・B2・B3 は互いに独立) -> T3。
+順序: (A5・B1・B2・B3 は互いに独立) -> T3。
 T3 を最後にするのは、B1 と B3 が「失敗の入口の繰り返し」と「op の名前の確認」の一部を
 型で不要にするため。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
 PR で書く (型で守れるものには書かない)。
-
-headless の計画の spike (§4 の 1) は、このリファクタリングの外で行う。行うなら **A4 の前**が
-よい。spike の結果は A4 で切る線を確定させる (§6 の判断 1)。
-
-### A4: submission と window への応答を host に依らない場所へ
-
-- `runSubmission.ts` と `sceneRequest.ts` を `plugins/console/renderer/` から
-  `plugins/console/shared/` (renderer と Node の両方が読める場所) へ移す。依存は 1 つの
-  interface で受ける: service の呼び出し、`ensureActiveScene`、scene タブの操作、`.qsc` を開く、
-  `quit`。`@renderer/plugin-host/api`、`@shared/ipcChannels`、`window.electronAPI` を import しない。
-  GUI 側は `useConsoleEndpoint` / `useConsoleRunner` がこの interface の実装を渡す。
-- scene タブの型 (`SceneTabs`、`NumberedScene`) と、番号で scene を選ぶ純関数 (`listScenes` /
-  `createScene` / `switchScene` / `closeScene` のうち React に依らない部分) を
-  `worker/shared/` へ移し、`plugin-host/api` は re-export する (plugin から見た入口は変えない)。
-- `WindowHostResponder.tsx` から、`WindowKind` ごとの答えの組み立てを純関数
-  (`answerWindowRequest(kind, args, tabs)`) に切り出す。component は hook から `tabs` を作って
-  渡すだけにする。headless の「window の代役」はこの関数に Node の `tabs` を渡せば済む。
-- dialect の一覧: worker が登録済みの dialect を返す service を「正」とし、renderer の manifest
-  (`contributes.extensions['console.dialect']`) は有効 / 無効の絞り込みだけに使う形にできるか、
-  着手時に確かめる。挙動が変わるなら見送り、headless の計画どおり静的な一覧にする。
-- pin するもの: 既存の `runSubmission.test.ts`、`sceneTabOps.test.ts`、`main/localApi/consoleEndpoint.test.ts`
-  がそのまま通ること。足すのは 1 件: 「`quit` を含む submission が、注入した `quit` を 1 回呼ぶ」。
 
 ### A5: CLI の送り先を interface にまとめる (`tritium/cli`)
 
@@ -365,15 +330,11 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 
 ## 6. 残っている判断
 
-1. **headless の spike を先に挟むか**。headless 化はこのリファクタリングではやらないので、
-   既定は「spike を待たずに A4 へ進む」。engine の切り出しは GUI にも結合テストにも
-   益がある。ただし spike をしていないので、host に求める interface の形は headless の実装時に
-   直す可能性がある。それを避けたければ、A4 の前に spike だけ先に行う。
-2. **A5 を今回に含めるか**。`tritium/cli` は react-gui の外だが、headless の前提で挙動不変なので
+1. **A5 を今回に含めるか**。`tritium/cli` は react-gui の外だが、headless の前提で挙動不変なので
    含める案にした。headless の実装の PR に回してもよい。
-3. **B3 で見つかる記録のずれの扱い**。推奨は、型付けの PR ではずれを明示的な cast で残し、
+2. **B3 で見つかる記録のずれの扱い**。推奨は、型付けの PR ではずれを明示的な cast で残し、
    一覧を報告してから 1 件ずつ修正の PR を出す。T2 の候補 3 が先にずれを見つけた場合も同じ。
-4. **B3 を型付けで進めるか**。最初の試し (2-3 個の op) の結果で決める。費用が見合わなければ
+3. **B3 を型付けで進めるか**。最初の試し (2-3 個の op) の結果で決める。費用が見合わなければ
    実行時の検査 1 件で代える (B3 の冒頭)。
 
 ## 7. 計測の再現

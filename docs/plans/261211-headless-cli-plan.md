@@ -27,8 +27,8 @@ GUI の window を開かずに、GUI の console と同じコマンド (native /
   直接使う。ブラウザ専用 API に触るのは描画系 (`gfx_manager.ts`、`gfx/`、`textRender.ts`) にほぼ限られる。
 - view は GL なしで作れる: `createNewSceneAndView` に `bindView: false` がある。`tritium/core` の Jest も
   Node 上で view を作っている。
-- window への依存は薄い: `plugins/console/renderer/runSubmission.ts` は依存 (`cm`、`ensureActiveScene`、
-  `tabs`、`openScene`) を引数で受け取り、window に直接触るのは `quit` の `window.electronAPI` 1 か所。
+- window への依存は薄い: `plugins/console/shared/runSubmission.ts` は必要なものを
+  `SubmissionHost` (`runCommand`、`ensureActiveScene`、`tabs`、`openScene`、`quit`) で受け取り、window に触らない。
 
 ## 2. 方式
 
@@ -85,8 +85,9 @@ GUI の window を開かずに、GUI の console と同じコマンド (native /
   `close_scene`)。plugin API の `SceneTabs` と同じ形にする。
 - `ensureActiveScene` (scene が無ければ `bindView: false` で作る)、`.qsc` を開く経路 (`loadScene`)、
   `WINDOW_REQUEST_CHANNEL` の応答 (`catalog/windowHost.ts`)、`quit` (プロセス終了。保存確認は出さない)。
-- `runSubmission.ts` と `sceneRequest.ts` は GUI と共有する。worker の呼び出しと `quit` を注入できる形に
-  切り出し、renderer の型 (`@renderer/plugin-host/api`) に依らない場所へ移す。
+- `runSubmission.ts` と `sceneRequest.ts` (`plugins/console/shared/`) は GUI と共有する。Node の
+  `SubmissionHost` を渡す。`WINDOW_REQUEST_CHANNEL` の応答は `worker/shared/answerWindowRequest.ts` に Node の
+  `SceneTabs` を渡す。
 - dialect の一覧は今 renderer の plugin manifest (`contributes.extensions['console.dialect']`) から来る。
   headless では全 dialect 有効の静的な一覧にする (worker は登録された dialect を全部持っている)。
 - 起動 script (`~/.cuemol/` の dotfile、[user-dotfiles.md](../architecture/user-dotfiles.md)) を GUI と

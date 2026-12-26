@@ -80,10 +80,9 @@ export { revealBottomTab } from './bottomTabReveal'
 export { useOpenSceneFile } from './openSceneFile'
 export { useTrackedEndpointCalls } from './trackedCalls'
 export type { TrackedEndpointCalls } from './trackedCalls'
-export { closeScene, createScene, listScenes, resolveScene, switchScene } from './sceneTabOps'
-export type { NumberedScene, SceneSpec, SceneTabResult } from './sceneTabOps'
-export type { OpenSceneFileResult } from './openSceneFile'
-export type { OpenScene, SceneTabs } from './sceneTabs'
+export { closeScene, createScene, listScenes, resolveScene, switchScene } from '@renderer/worker/shared/sceneTabOps'
+export type { NumberedScene, OpenScene, SceneSpec, SceneTabResult, SceneTabs } from '@renderer/worker/shared/sceneTabOps'
+export type { OpenSceneFileResult } from '@renderer/worker/shared/answerWindowRequest'
 // Hold Undo / Redo off while the plugin is in the middle of an edit the user
 // must not be able to unwind halfway.
 export { useSuppressUndoRedo } from '@renderer/contexts/UndoRedoLockContext'

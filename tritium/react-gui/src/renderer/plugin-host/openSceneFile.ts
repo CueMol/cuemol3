@@ -13,11 +13,7 @@
 import { useCallback } from 'react'
 import { useCommands } from '@renderer/commands/CommandRegistry'
 import { CmdId } from '@renderer/commands/ids'
-
-/** Where the file went: the scene it opened into, or that it did not open. */
-export type OpenSceneFileResult =
-  | { ok: true; sceneId?: number; warnings?: string[] }
-  | { ok: false; error?: string }
+import type { OpenSceneFileResult } from '@renderer/worker/shared/answerWindowRequest'
 
 /** A function that opens a scene file into a tab (the current one when it is new and empty). */
 export function useOpenSceneFile(): (filePath: string) => Promise<OpenSceneFileResult> {
