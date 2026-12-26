@@ -15,10 +15,8 @@
  */
 
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getSceneOrNull, makeSel, getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { SuperposeAlgo } from '@renderer/worker/shared/superposeTypes'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, resolveMolSelection, runOp, toNumber } from './helpers'

@@ -16,9 +16,8 @@
  * - A scene saved and opened again is numbered afresh.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { listSceneObjects } from '@renderer/worker/server/services/scene/listSceneObjects'
-import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
+import type { WorkerContext, SceneObjectEntry } from '@renderer/worker/server/plugin-api/scene'
+import { listSceneObjects } from '@renderer/worker/server/plugin-api/scene'
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
 
 /** One object with its model number. */

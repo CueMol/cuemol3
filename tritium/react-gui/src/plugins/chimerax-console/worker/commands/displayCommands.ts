@@ -10,9 +10,9 @@
  * `set_renderer_selection` (`display.ts`).
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getGenericProps } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
 import { BoolArg, EnumOf, FloatArg, IntArg, ListOf, NoArg, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'
 import type { ChxCommand } from '../cli/command'

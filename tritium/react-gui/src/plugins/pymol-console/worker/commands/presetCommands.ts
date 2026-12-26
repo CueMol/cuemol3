@@ -21,7 +21,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import type { CmdOutcome, CmdContext, PymCommand } from './types'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 
 /** PyMOL's ligand selection, as this console reads it. */
 const LIG = 'organic'

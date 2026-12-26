@@ -7,10 +7,9 @@
  * same way from each.
  */
 
-import { findOp, invokeOp } from '@renderer/worker/server/catalog'
-import type { OpContext } from '@renderer/worker/server/catalog'
-import type { OpArgsMap, OpName } from '@renderer/worker/server/catalog/opArgs'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { findOp, invokeOp } from '@renderer/worker/server/plugin-api/catalog'
+import type { OpContext, OpArgsMap, OpName } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext } from './types'
 
 /**

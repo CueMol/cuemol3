@@ -11,8 +11,8 @@
  * cuts the selection out of the source.
  */
 
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { duplicateObject, isDefaulted, moleculeSelections, molecules, resolveObjects, runOp } from './helpers'
 import type { MoleculeSelection } from './helpers'

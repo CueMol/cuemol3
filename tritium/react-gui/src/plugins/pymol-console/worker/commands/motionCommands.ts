@@ -15,7 +15,7 @@
  * with an 8.4 s cycle (their defaults).
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import {
   appendMotion,
   consoleMotionRecorded,

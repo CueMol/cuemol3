@@ -9,7 +9,7 @@
  * calls here (`paintSelection`), with PyMOL's colours.
  */
 
-import { getMolChains } from '@renderer/worker/server/services/select/getMolStructure'
+import { getMolChains } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdOutcome, PymCommand } from './types'
 import { isAllSelection, isDefaulted, moleculeSelections, molecules } from './helpers'
 import { paintSelection } from './repCommands'

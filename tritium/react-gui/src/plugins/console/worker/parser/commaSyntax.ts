@@ -14,7 +14,7 @@
  * The runtime never reads a line itself.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CompletionContext, CompletionOutcome } from '../completion/engine'
 import type { BindResult, ConsoleCommand, DialectLine, DialectSyntax } from '../runtime/types'
 import { BindError, bindArgs } from './bindArgs'

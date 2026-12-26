@@ -8,10 +8,9 @@
  * (`color site red`), which CueMol reads as a reference. Read only.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getSelDefs, getStyleSetContents } from '@renderer/worker/server/plugin-api/scene'
 // Read-only helpers: listing the named selections is no operation of its own (op-catalog.md 3.1).
-import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
-import { getStyleSetContents } from '@renderer/worker/server/services/style/styleSetEdit'
 import { chxNames } from './chxNames'
 
 /** One named selection and the style set that keeps it. */

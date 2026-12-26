@@ -22,9 +22,9 @@
  * unit are listed.
  */
 
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import { recordedPropPath } from '@renderer/worker/server/catalog/refs'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getGenericProps } from '@renderer/worker/server/plugin-api/scene'
+import { recordedPropPath } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from './types'
 import { OWNED, molecules, renderersOf, runOp, showMolColour, toNumber } from './helpers'
 import { parseRgb } from './colorCommands'

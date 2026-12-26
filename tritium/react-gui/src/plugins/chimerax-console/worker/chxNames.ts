@@ -12,8 +12,8 @@
  * table dropped the next time a table is read.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 
 const tables = new Map<number, Map<string, string>>()
 

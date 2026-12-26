@@ -8,8 +8,8 @@
 //
 // Filters the list the same way every other create-side list does, through
 // helpers/rendererFilter.
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { isInitialRendererType } from '@renderer/worker/server/services/helpers/rendererFilter';
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
+import { isInitialRendererType } from '@renderer/worker/server/plugin-api/scene';
 
 
 export interface GetTrajectoryRendererInfoResult {

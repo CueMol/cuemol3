@@ -10,11 +10,11 @@
  * loop a tool of its own without declaring an op.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import type { OpImage, OpOutcome, StrictObjectSchema, TxnSegments } from '@renderer/worker/server/catalog'
-import { paramsSchema } from '@renderer/worker/server/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import type { OpImage, OpOutcome, StrictObjectSchema, TxnSegments } from '@renderer/worker/server/plugin-api/catalog'
+import { paramsSchema } from '@renderer/worker/server/plugin-api/catalog'
+export type { StrictObjectSchema } from '@renderer/worker/server/plugin-api/catalog'
 
-export type { StrictObjectSchema } from '@renderer/worker/server/catalog'
 
 /** A picture a tool hands the model to look at, alongside its JSON result. */
 export type ToolImage = OpImage

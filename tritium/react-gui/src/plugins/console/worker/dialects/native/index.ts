@@ -12,32 +12,20 @@
  * CueMol selection has spaces in it: `zoom 1crn, chain A and resid 10:20`.
  */
 
-import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
-import { getNewRendererOptions } from '@renderer/worker/server/services/rend/getNewRendererOptions'
-import { getRendererChangeTypes } from '@renderer/worker/server/services/rend/getRendererChangeTypes'
-import { getCompatibleRendererNames } from '@renderer/worker/server/services/file/getCompatibleRendererNames'
-import { refWord, resolvePath, splitPathWords } from '../../runtime/paths'
-import { unquoteArg } from '@renderer/worker/server/catalog/cmlFormat'
-import { openTarget, readerTarget } from '@renderer/worker/server/catalog/fileLoad'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { consoleCommandOps } from '@renderer/worker/server/catalog'
-import type { AnyOp } from '@renderer/worker/server/catalog'
-import type { Param } from '@renderer/worker/server/catalog/params'
-import { commandHelp, table } from '../../help/helpMarkdown'
-import { OP_GROUPS } from '@renderer/worker/server/catalog/op'
-import type { OpGroup } from '@renderer/worker/server/catalog/op'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { NATIVE_META } from '../../../shared/dialectMeta'
-import { usageLine } from '../../parser/bindArgs'
-import { commaSyntax } from '../../parser/commaSyntax'
-import { lookupCommand } from '../../parser/commandLookup'
-import type { CompletionItem, ConsoleCommand, ConsoleDialect, SourceContext } from '../../runtime/types'
-import { NATIVE_BUILTINS, NATIVE_SCRIPT_EXT } from './builtins'
-import { catalogCommands } from './fromCatalog'
-import type { CommandOrigin } from './fromCatalog'
 import {
+  getSelDefs,
+  getNewRendererOptions,
+  getRendererChangeTypes,
+  getCompatibleRendererNames,
+  getGenericProps,
+  getSceneOrNull,
+} from '@renderer/worker/server/plugin-api/scene'
+import {
+  unquoteArg,
+  openTarget,
+  readerTarget,
+  consoleCommandOps,
+  OP_GROUPS,
   expandPropPath,
   isObjectOfClass,
   isWildcardRef,
@@ -48,9 +36,20 @@ import {
   resolveRefs,
   sceneNodes,
   VIEW_PREFIX,
-} from '@renderer/worker/server/catalog/refs'
-import type { RefKind } from '@renderer/worker/server/catalog/refs'
-import type { PropTarget } from '@renderer/worker/server/catalog/refs'
+} from '@renderer/worker/server/plugin-api/catalog'
+import type { AnyOp, Param, OpGroup, RefKind, PropTarget } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { refWord, resolvePath, splitPathWords } from '../../runtime/paths'
+import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
+import { commandHelp, table } from '../../help/helpMarkdown'
+import { NATIVE_META } from '../../../shared/dialectMeta'
+import { usageLine } from '../../parser/bindArgs'
+import { commaSyntax } from '../../parser/commaSyntax'
+import { lookupCommand } from '../../parser/commandLookup'
+import type { CompletionItem, ConsoleCommand, ConsoleDialect, SourceContext } from '../../runtime/types'
+import { NATIVE_BUILTINS, NATIVE_SCRIPT_EXT } from './builtins'
+import { catalogCommands } from './fromCatalog'
+import type { CommandOrigin } from './fromCatalog'
 
 /** The commands made from the catalogue, and the op each runs (for `help`). */
 interface Generated {

@@ -14,26 +14,25 @@
  */
 
 import { fail } from '@renderer/worker/shared/result';
-import { defineOp } from '@renderer/worker/server/catalog';
-import type { AnyOp, OpTable } from '@renderer/worker/server/catalog';
-import { applyRendererArgs } from '@renderer/worker/server/catalog/fileLoad';
-import { callerPath } from '@renderer/worker/server/catalog/outputFile';
 import {
-    boolean,
-    enumOf,
-    integer,
-    newName,
-    objectId,
-    optional,
-    path,
-    paths,
-    rendererType,
-    selection,
-    string,
-} from '@renderer/worker/server/catalog/params';
-import { buildHeadlessFileOpenOptions } from '@renderer/worker/server/services/file/headlessOpen';
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import type { RendNameScope } from '@renderer/worker/server/services/rend/defaultRendererName';
+  defineOp,
+  applyRendererArgs,
+  callerPath,
+  boolean,
+  enumOf,
+  integer,
+  newName,
+  objectId,
+  optional,
+  path,
+  paths,
+  rendererType,
+  selection,
+  string,
+} from '@renderer/worker/server/plugin-api/catalog';
+import type { AnyOp, OpTable } from '@renderer/worker/server/plugin-api/catalog';
+import { buildHeadlessFileOpenOptions, getSceneOrNull } from '@renderer/worker/server/plugin-api/scene';
+import type { RendNameScope } from '@renderer/worker/server/plugin-api/scene';
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult';
 import { fileStem } from '@shared/fileExt';
 import { TOPOLOGY_READER_BY_EXT, TRAJ_READER_BY_EXT, fileExt } from '../trajFormats';

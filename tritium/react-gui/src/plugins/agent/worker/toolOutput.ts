@@ -8,7 +8,7 @@
  * AI SDK's side: the picture beside the text, and the transcript line.
  */
 
-import { MAX_ARRAY_ITEMS, MAX_OUTPUT_CHARS, serializeToolOutput } from '@renderer/worker/server/catalog'
+import { MAX_ARRAY_ITEMS, MAX_OUTPUT_CHARS, serializeToolOutput } from '@renderer/worker/server/plugin-api/catalog'
 import type { Tool } from 'ai'
 import type { ToolImage, ToolOutcome } from './tools/types'
 

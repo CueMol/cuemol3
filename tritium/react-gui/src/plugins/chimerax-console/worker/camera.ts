@@ -11,9 +11,9 @@
  * too) and written with the `set_view` op, centre, zoom and slab together.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { framingOf as framingOfAtoms } from '@renderer/worker/server/services/view/framing'
-import type { Framing } from '@renderer/worker/server/services/view/framing'
+import type { WorkerContext, Framing } from '@renderer/worker/server/plugin-api/scene'
+import { framingOf as framingOfAtoms } from '@renderer/worker/server/plugin-api/scene'
+export type { Framing } from '@renderer/worker/server/plugin-api/scene'
 import type { Target } from './display'
 import { isObjectVisible } from './display'
 
@@ -24,7 +24,6 @@ interface Vec {
 }
 
 /** What `set_view` is given: the centre, zoom and slab that frame the targets. */
-export type { Framing } from '@renderer/worker/server/services/view/framing'
 
 /**
  * The framing of every target's atoms and every map's drawn contours

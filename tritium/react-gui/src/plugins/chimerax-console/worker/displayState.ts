@@ -17,9 +17,8 @@
  * (added since) are taken in the same way.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { makeSel, getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
 import * as ads from './atomDisplayState'
 import type { AtomStyle, DisplayState } from './atomDisplayState'

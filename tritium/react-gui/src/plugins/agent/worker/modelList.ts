@@ -13,7 +13,7 @@
 
 import { fail, ok } from '@renderer/worker/shared/result'
 import type { Result } from '@renderer/worker/shared/result'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { Provider } from '../shared/modelSpec'
 import type { AgentListModelsArgs, ListedModel } from '../shared/agentTypes'
 

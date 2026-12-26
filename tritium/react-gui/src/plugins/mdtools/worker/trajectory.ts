@@ -20,8 +20,8 @@
 // surfaces are described by the minimal local interfaces below.
 
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
+import { withUndoTxn } from '@renderer/worker/server/plugin-api/edit';
 import { appendTrajFile, fileExt, TRAJ_READER_BY_EXT } from './trajBlocks';
 import { recordAddTrajBlock, recordMoveTrajBlock, recordRemoveTrajBlock } from './recordTraj';
 

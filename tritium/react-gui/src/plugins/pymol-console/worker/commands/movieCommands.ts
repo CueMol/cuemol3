@@ -15,9 +15,8 @@
  * `set_frame` and `animate` ops; neither is an undo step.
  */
 
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
+import type { SceneObjectEntry, WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, PymCommand } from './types'
 import { isAllSelection, resolveObjects, runOp, toNumber } from './helpers'
 import { stopConsoleLoop } from '@plugins/console/worker/dialect-api'

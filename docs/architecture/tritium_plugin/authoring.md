@@ -135,8 +135,8 @@ src/plugins/objlist/
  * @description How many objects the scene holds.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import { fail, ok } from '@renderer/worker/shared/result'
 import type { Result } from '@renderer/worker/shared/result'
 

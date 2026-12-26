@@ -13,7 +13,7 @@
  * MCP clients and the AI agent reach trajectories either way.
  */
 
-import { registerPluginOps } from '@renderer/worker/server/catalog';
+import { registerPluginOps } from '@renderer/worker/server/plugin-api/catalog';
 import { TRAJ_OPS } from './trajOps';
 
 import { attachTrajectory, listAttachTargets } from './attachTrajectory';

@@ -12,9 +12,8 @@
  * change is one recorded step (C++ records the label edits for undo).
  */
 
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { selectionAtomIds } from '@renderer/worker/server/services/navi/atomLabels'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getSceneOrNull, selectionAtomIds } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, PymCommand } from './types'
 import { moleculeSelections } from './helpers'
 import type { MoleculeSelection } from './helpers'

@@ -20,7 +20,7 @@
  * a warning says so every time.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdOutcome } from '@plugins/console/worker/dialect-api'
 import { ColorArg, FloatArg, IntArg, SpecArg, StringArg } from '../cli/argTypes'
 import { splitColorArg } from '../colors'

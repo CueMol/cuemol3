@@ -131,7 +131,24 @@ const PLUGIN_WORKER_PATTERNS = [
     group: ['react', 'react-dom', '@blueprintjs/**', '@renderer/worker/client/**', '**/worker/client/**'],
     message: 'Wrong thread: a plugin worker service may not reach the renderer thread or React.',
   },
+  {
+    regex: '^@renderer/worker/server/(?!plugin-api/(scene|edit|catalog|actions)$)',
+    message:
+      'A plugin uses the worker through @renderer/worker/server/plugin-api/{scene,edit,catalog,actions}; export what is missing there.',
+  },
 ]
+
+/** plugin-api re-exports core modules, so core importing it would close a cycle. */
+const PLUGIN_API_IS_FOR_PLUGINS = {
+  group: ['@renderer/worker/server/plugin-api/**', '**/plugin-api/**'],
+  message: 'plugin-api is the entry for plugins; core imports the module itself.',
+}
+
+/** A dialect writes through catalog ops, as MCP and the agent do, so that what it does is recorded. */
+const DIALECT_WRITES_THROUGH_OPS = {
+  group: ['@renderer/worker/server/plugin-api/edit', '@renderer/worker/server/plugin-api/actions'],
+  message: 'A dialect changes the scene through op catalog ops (runOp / invokeOp), not through worker services.',
+}
 
 /** Relative specifiers that climb three or more levels. */
 const NO_DEEP_RELATIVE = {
@@ -303,13 +320,13 @@ export default tseslint.config(
   // --- Layer: the Web Worker thread has no UI and no DOM ---
   {
     files: ['src/renderer/worker/server/**/*.ts'],
-    rules: restrict(...WORKER_SERVER_PATTERNS),
+    rules: restrict(...WORKER_SERVER_PATTERNS, PLUGIN_API_IS_FOR_PLUGINS),
   },
   // The engine reaches drawing only through the injected ViewHost.
   {
     files: ['src/renderer/worker/server/**/*.ts'],
     ignores: DRAWING_HOST,
-    rules: restrict(...WORKER_SERVER_PATTERNS, NO_DRAWING_HOST),
+    rules: restrict(...WORKER_SERVER_PATTERNS, PLUGIN_API_IS_FOR_PLUGINS, NO_DRAWING_HOST),
   },
 
   // --- Worker code does not depend on the browser (see HOST_GLOBALS) ---
@@ -417,9 +434,8 @@ export default tseslint.config(
   },
 
   // --- A dialect plugin uses the console's dialect-api only, and not the other plugin ---
-  // The PyMOL dialect writes through op catalog ops (runOp), as ChX does; a
-  // worker service is imported only for a read the catalog does not make an
-  // op of (op-catalog.md 3.1), listed here.
+  // The PyMOL dialect writes through op catalog ops (runOp), as ChX does; what
+  // it reads outside the catalog (op-catalog.md 3.1) comes from plugin-api/scene.
   {
     files: ['src/plugins/pymol-console/worker/**/*.ts'],
     rules: restrict(
@@ -429,19 +445,14 @@ export default tseslint.config(
         group: ['@plugins/chimerax-console', '@plugins/chimerax-console/**'],
         message: 'The dialect plugins do not import each other.',
       },
-      {
-        regex:
-          '^@renderer/worker/server/services/(?!(props/read|file/getCompatibleRendererNames|file/headlessOpen|helpers/atomintr|helpers/makeSel|helpers/pickReaderName|helpers/readerFilter|helpers/sceneResolver|helpers/simplifySel|map/renderers|map/state|map/types|navi/atomLabels|rend/getNewRendererOptions|scene/exportImage|scene/listSceneObjects|sceneTree/sceneTree|select/getMolStructure|select/getSelDefs|select/getSelHitCount|style/styleSetEdit|view/framing)$)',
-        message:
-          'The PyMOL dialect writes through op catalog ops (runOp), not worker services; only the read-only helpers listed in eslint.config.mjs may be imported.',
-      },
+      DIALECT_WRITES_THROUGH_OPS,
     ),
   },
 
   // --- The ChX (ChimeraX) dialect goes through the op catalog ---
   // Its commands run catalog ops (invokeOp), as MCP, the agent and the
-  // native console do; a worker service is imported only for a read the
-  // catalog does not make an op of (op-catalog.md 3.1), listed here.
+  // native console do; what it reads outside the catalog (op-catalog.md 3.1)
+  // comes from plugin-api/scene.
   {
     files: ['src/plugins/chimerax-console/worker/**/*.ts'],
     rules: restrict(
@@ -451,12 +462,7 @@ export default tseslint.config(
         group: ['@plugins/pymol-console', '@plugins/pymol-console/**'],
         message: 'The dialect plugins do not import each other.',
       },
-      {
-        regex:
-          '^@renderer/worker/server/services/(?!(props/read|coloring/colorTargets|file/getCompatibleRendererNames|helpers/sceneResolver|helpers/makeSel|helpers/simplifySel|map/mapFitBox|scene/listSceneObjects|select/getSelDefs|style/styleSetEdit|view/framing)$)',
-        message:
-          'The ChX dialect runs op catalog ops (invokeOp), not worker services; only the read-only helpers listed in eslint.config.mjs may be imported.',
-      },
+      DIALECT_WRITES_THROUGH_OPS,
     ),
   },
 

@@ -31,15 +31,15 @@ import {
   txnBusy,
   txnLabel,
   windowHost,
-} from '@renderer/worker/server/catalog'
-import type { OpContext, OpOutcome } from '@renderer/worker/server/catalog'
-import { MCP_INSTRUCTIONS } from '@renderer/worker/server/catalog/guide'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { cancelStream } from '@renderer/worker/server/services/helpers/streamFetchToReader'
+  MCP_INSTRUCTIONS,
+} from '@renderer/worker/server/plugin-api/catalog'
+import type { OpContext, OpOutcome } from '@renderer/worker/server/plugin-api/catalog'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
+import { cancelStream } from '@renderer/worker/server/plugin-api/edit'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { mcpErrorResult } from '@shared/mcpResult'
 import { fail, ok } from '@renderer/worker/shared/result'
 import type { Result } from '@renderer/worker/shared/result'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type {
   CallToolArgs,
   CallToolOutcome,

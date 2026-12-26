@@ -30,8 +30,7 @@ Electron なしの Node で動かす host を作る。今回は、その host �
 - **やらない (headless の計画の側)**: Node の host そのもの、window の代役の Node 実装、
   `--headless` の引数、GL 依存の op が返すエラーの文言、packaging、`install.sh`、spike。
 
-headless に直接は効かないが、同じ層を触るので一緒に片付けるもの (plugin の worker の入口) を Phase B に置く。テストの整理 (Phase T) は
-A・B と並行して進める。renderer の UI の残りは最後で、採否は別に決める。
+残っているのはテストの整理 (Phase T) と、採否を別に決める C (dialect の共通部品、renderer の UI の残り)。
 
 ## 1. 現状 (2026-12-26 の実測)
 
@@ -55,14 +54,6 @@ ESLint は 0 error / 67 warning で、境界違反は無い。
 headless が使うのは、まさにこの churn の高い層 (catalog、console の runtime、dialect) である。
 
 ## 3. headless とは独立に見つかった問題
-
-### P3. plugin の worker 側に、core への入口が無い
-
-renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの import 62 件)。worker 側には
-入口が無く、plugin の worker は core の worker を **61 個の別々の module** から直接 import している
-(`services/helpers/*` 54 件、`services/select/*` 19 件、`services/props/*` 14 件、`catalog/refs`
-12 件ほか)。headless の bundle には plugin の worker (console、dialect 2 つ、mdtools の op) が
-丸ごと入るので、「plugin が core の何に依ってよいか」は「Node で動かなければならない面」と同じになる。
 
 ### P4. dialect plugin 2 つが、同じ種類の補助を別々に持つ
 
@@ -132,8 +123,8 @@ renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの
 
 ## 4. 提案する Phase
 
-決まっていること (2026-12-26): 範囲は A・B・T まで。C (dialect の共通部品、renderer の残り) は
-A・B・T の後に採否を決める。
+決まっていること (2026-12-26): 範囲は T まで。C (dialect の共通部品、renderer の残り) は
+T の後に採否を決める。
 カバレッジは `@vitest/coverage-v8` で測る (導入済み。CI に入れず、閾値も置かない。
 [react-gui-layering.md](../architecture/react-gui-layering.md) の「テストの配置」)。
 
@@ -147,27 +138,13 @@ A・B・T の後に採否を決める。
 
 | Phase | 内容 | headless との関係 | 規模 | 危険 |
 |---|---|---|---|---|
-| B2 | plugin の worker 用の入口 `plugin-api` (P3) | Node で動く面の確定 | 中 | 低 |
 | T3 | 過剰を畳む (P5) | 無し | 大 | 中 |
 | C1 | dialect の共通部品 (P4) | 無し | 中-大 | 中 |
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: B2 -> T3。
 「op の名前の確認」は型で守られている (`OpArgsMap`)。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
 PR で書く (型で守れるものには書かない)。
-
-### B2: plugin の worker 用の入口
-
-- `renderer/worker/server/plugin-api.ts` を作り、plugin の worker が使ってよいものだけを
-  re-export する。中身は、いま import されている 61 module を分類して決める: 公開する (scene /
-  object の解決、selection、property の読み取り、txn、`Result`、op の定義と実行)、core に戻す、
-  plugin の中に移す。**公開するものは node で動く側 (`HOST_GLOBALS` の規則の対象) にあることを条件にする**。
-- ESLint の `PLUGIN_WORKER_PATTERNS` を「`plugin-api` と `worker/shared/**` だけ」に絞る。
-  ChimeraX dialect の「読み取り専用の補助だけ」という既存の制限は、`plugin-api` の読み取り用の
-  export 群として残す。
-- `docs/architecture/tritium_plugin/api.md` の「worker 側で使うもの」を書き直す。
-- 完了条件: plugin の worker から `@renderer/worker/server/services/**` の名指しが 0 件。
 
 ### T3: 過剰を畳む
 
@@ -192,7 +169,7 @@ PR で書く (型で守れるものには書かない)。
 
 - 最初に棚卸しをする: 2 つの dialect の補助を、同じ計算をしているもの / 似ているが語彙が違う
   もの / 片方にしか要らないもの、に分ける。この結果で範囲を決め直す。
-- 同じ計算をしているものだけを移す。CueMol の状態を読むものは B2 の `plugin-api`、console の
+- 同じ計算をしているものだけを移す。CueMol の状態を読むものは `worker/server/plugin-api/scene`、console の
   都合のものは `console/worker/dialect-api`、視点の quaternion / 行列は `services/view/` の純関数。
 - dialect 同士を import させる規則の緩和はしない。語彙が違うだけに見えるものは統合しない
   (第 1 期の「clipboard の 5 つの名前生成」と同じで、統合が挙動の変更になる)。

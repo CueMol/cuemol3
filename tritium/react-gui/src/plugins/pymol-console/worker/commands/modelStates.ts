@@ -14,9 +14,9 @@
  * loaded came from (`noteSource`).
  */
 
-import { buildHeadlessFileOpenOptions } from '@renderer/worker/server/services/file/headlessOpen'
+import { buildHeadlessFileOpenOptions } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { FileOpenOptions } from '@renderer/worker/shared/fileOpenTypes'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { duplicateObject, molecules, OWNED, resolveObjects, runOp } from './helpers'
 import { adoptPresetRenderers, repOfRendererType } from './repCommands'

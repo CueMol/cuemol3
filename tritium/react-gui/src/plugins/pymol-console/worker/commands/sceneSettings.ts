@@ -21,8 +21,8 @@
  * draws them live, which is what a script asking for them wants to see.
  */
 
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getGenericProps } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from './types'
 import { frontColour, molecules, renderersOf, runOp, toNumber } from './helpers'
 import { parseRgb } from './colorCommands'

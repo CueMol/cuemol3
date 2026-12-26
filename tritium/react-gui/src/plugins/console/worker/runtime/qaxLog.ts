@@ -16,13 +16,16 @@
  */
 
 import * as fs from 'fs'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { actionRows, onActionsChanged } from '@renderer/worker/server/actions/actionLog'
-import type { ActionRow, ActionSource } from '@renderer/worker/server/actions/actionLog'
-import { rowToQax } from '@renderer/worker/server/actions/export'
-import { parseQax, writeQax } from '@renderer/worker/server/actions/qax/codec'
-import type { QaxAction } from '@renderer/worker/server/actions/qax/model'
-import { QAX_VERSION } from '@renderer/worker/server/actions/qax/model'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import {
+  actionRows,
+  onActionsChanged,
+  rowToQax,
+  parseQax,
+  writeQax,
+  QAX_VERSION,
+} from '@renderer/worker/server/plugin-api/actions'
+import type { ActionRow, ActionSource, QaxAction } from '@renderer/worker/server/plugin-api/actions'
 import { registeredMetas } from '../dialects/registry'
 
 /**

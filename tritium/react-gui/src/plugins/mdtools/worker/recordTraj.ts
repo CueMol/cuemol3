@@ -12,9 +12,9 @@
  * The argument names here are the ops' parameter names.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
+import { recordedRendererName, recordOp } from '@renderer/worker/server/plugin-api/edit';
 import type { RendererOptions } from '@renderer/worker/shared/fileOpenTypes';
-import { recordedRendererName, recordOp } from '@renderer/worker/server/actions/serviceOps';
 
 /** The op names, shared with `./trajOps.ts`. */
 export const TRAJ_OP = {

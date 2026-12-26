@@ -17,13 +17,13 @@
  * atoms only.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
 import { BoolArg, ColorArg, EnumOf, FloatArg, IntArg, ListOf, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'
 import type { ChxCommand } from '../cli/command'
 import { splitColorArg } from '../colors'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { pixelSize, readCamera } from '../camera'
 import { atomRenderers, cartoonRenderers, ensureOwned, ensurePaint, forEachAtom, ownedOn, runOp, targetsOf, wholeMapsOf } from '../display'
 import { isMolecule, numberedObjects } from '../models'

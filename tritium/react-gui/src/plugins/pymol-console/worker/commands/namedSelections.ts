@@ -8,8 +8,8 @@
  * object or renderer answers to it.
  */
 
-import { getStyleSetContents } from '@renderer/worker/server/services/style/styleSetEdit'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getStyleSetContents } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext } from './types'
 import { globToRegExp, isAllSelection, molecules, runOp, setMolSelection } from './helpers'
 import { scopedSelectionNames, setScopedSelection } from './scopedSelections'

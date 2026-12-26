@@ -33,10 +33,9 @@
  *   (`vopcommand.py`), a third of the crystallographic B CueMol uses.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { objectNodes, rendererNodesOf } from '@renderer/worker/server/catalog/refs'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { objectNodes, rendererNodesOf } from '@renderer/worker/server/plugin-api/catalog'
+import { getGenericProps, getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
 import { BoolArg, ColorArg, EnumOf, FloatArg, NoArg, RestOfLine, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'

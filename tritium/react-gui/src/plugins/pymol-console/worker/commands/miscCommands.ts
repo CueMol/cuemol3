@@ -9,8 +9,8 @@
  */
 
 import * as path from 'path'
-import { getSceneExportInfo } from '@renderer/worker/server/services/scene/exportImage'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getSceneExportInfo } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { closeLog, currentLog, openLog, writeLog } from '@plugins/console/worker/dialect-api'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, resolvePath, runOp, toNumber } from './helpers'

@@ -17,9 +17,9 @@
  */
 
 import * as fs from 'fs'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getCompatibleRendererNames } from '@renderer/worker/server/plugin-api/scene'
 // Read only: which renderers a file's reader can feed, to tell a molecule.
-import { getCompatibleRendererNames } from '@renderer/worker/server/services/file/getCompatibleRendererNames'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
 import { resolvePath } from '@plugins/console/worker/dialect-api'
 import { BoolArg, FileNameArg, FileNamesArg, IntArg, SpecArg, splitRepeated, StringArg } from '../cli/argTypes'

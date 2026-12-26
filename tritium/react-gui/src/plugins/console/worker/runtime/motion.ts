@@ -21,11 +21,9 @@
  *   - a stop from the Animation panel does not touch loop.
  */
 
-import type { OpArgsMap } from '@renderer/worker/server/catalog/opArgs'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { getAnimMgrOrNull } from '@renderer/worker/server/services/anim/resolve'
-import { readMgrState } from '@renderer/worker/server/services/anim/read'
+import type { OpArgsMap } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getSceneOrNull, getAnimMgrOrNull, readMgrState } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext } from './types'
 import { runOp, type OpRun } from './opContext'
 

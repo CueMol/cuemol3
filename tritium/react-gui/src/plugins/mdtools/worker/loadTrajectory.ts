@@ -25,16 +25,14 @@
 // surfaces are described by the minimal local interfaces below (the generated
 // wrapper types add nothing over these casts).
 import { fileStem } from '@shared/fileExt';
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
+import { setupRenderer, undoTxnResult, baseName, reportTask } from '@renderer/worker/server/plugin-api/edit';
+import { OBJREADER_CATEGORY } from '@renderer/worker/server/plugin-api/scene';
 import type { RendererOptions } from '@renderer/worker/shared/fileOpenTypes';
-import { setupRenderer } from '@renderer/worker/server/services/rend/setupRenderer';
-import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
-import { OBJREADER_CATEGORY } from '@renderer/worker/server/services/helpers/pickReaderName';
 import { fail, ok, type Result } from '@renderer/worker/shared/result';
 import { appendTrajFile, applyLoadSel, fileExt, unsupportedTrajFormat } from './trajBlocks';
 import { recordLoadTrajectory } from './recordTraj';
 import { TOPOLOGY_READER_BY_EXT } from '../trajFormats';
-import { baseName, reportTask } from '@renderer/worker/server/services/helpers/taskReport';
 
 const log = console;
 

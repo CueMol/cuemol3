@@ -29,11 +29,21 @@
 
 import { isStepCount, streamText } from 'ai'
 import type { ModelMessage } from 'ai'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
+import { cancelStream } from '@renderer/worker/server/plugin-api/edit'
+import {
+  pathsInText,
+  runExclusive,
+  TXN_BUSY_MESSAGE,
+  TxnSegments,
+  txnBusy,
+  txnLabel,
+  buildSceneSnapshot,
+  formatSceneSnapshot,
+} from '@renderer/worker/server/plugin-api/catalog'
 import type { Scene } from '@cuemol/core/src/wrappers/Scene'
 import { fail, ok } from '@renderer/worker/shared/result'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { cancelStream } from '@renderer/worker/server/services/helpers/streamFetchToReader'
 import type {
   AgentProgressUpdate,
   AgentRunTurnArgs,
@@ -50,8 +60,6 @@ import {
   usesStrictTools,
 } from './modelProvider'
 import type { CreateModel } from './modelProvider'
-import { pathsInText, runExclusive, TXN_BUSY_MESSAGE, TxnSegments, txnBusy, txnLabel } from '@renderer/worker/server/catalog'
-import { buildSceneSnapshot, formatSceneSnapshot } from '@renderer/worker/server/catalog/ops/sceneSnapshot'
 import { SYSTEM_PROMPT } from './prompt/systemPrompt'
 import { allAgentTools, activeToolNames, buildAiSdkTools, toolsetsEnabledIn } from './tools/index'
 import type { AgentTool, TurnContext } from './tools/types'

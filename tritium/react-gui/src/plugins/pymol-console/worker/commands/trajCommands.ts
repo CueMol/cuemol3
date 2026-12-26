@@ -20,11 +20,11 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
-import { listSceneObjects } from '@renderer/worker/server/services/scene/listSceneObjects'
+import { listSceneObjects } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { fileStem, isAllSelection, isDefaulted, resolveOneObject, resolvePath, runOp } from './helpers'
 import { translateSelection } from '../sel/translate'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 /** The op `load_traj` runs (MD Tools plugin). */
 const ADD_TRAJ_BLOCK = 'add_traj_block'

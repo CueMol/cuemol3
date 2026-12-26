@@ -14,12 +14,9 @@ import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolResidue } from '@cuemol/core/src/wrappers/MolResidue';
 import type { ResidRangeSet } from '@cuemol/core/src/wrappers/ResidRangeSet';
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { getSceneOrNull, getViewSceneObjOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
-import { recordOp } from '@renderer/worker/server/actions/serviceOps';
-import { withViewAnim } from '@renderer/worker/server/services/view/viewAnim';
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
+import { getSceneOrNull, getViewSceneObjOrNull, makeSel } from '@renderer/worker/server/plugin-api/scene';
+import { withUndoTxn, recordOp, withViewAnim } from '@renderer/worker/server/plugin-api/edit';
 
 // --- toggleResidueSelection ---
 

@@ -190,7 +190,9 @@ The rules that bite while editing core code:
 
 - **Core must not import a plugin's internals.** ESLint (`NO_PLUGIN_INTERNALS`) rejects
   `@plugins/*/**` from `src/renderer/**`; only `plugin-host/PluginProvider.tsx` imports the
-  `@plugins/index` registry. A plugin reaches core through `@renderer/plugin-host/api`.
+  `@plugins/index` registry. A plugin reaches core through `@renderer/plugin-host/api`,
+  and its `worker/` half through `@renderer/worker/server/plugin-api/{scene,edit,catalog,actions}`
+  (ESLint rejects any other `worker/server` module there; a console dialect gets `scene` and `catalog` only).
 - **The typed maps stay closed.** `CmdId` / `CommandMap` / `ServiceMap` are for built-ins only.
   A plugin uses the string lane instead: `registerAny` / `dispatchAny` for commands, and worker
   services registered under `plugin.<id>.<name>` (the prefix is applied by the plugin glob in

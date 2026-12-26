@@ -13,9 +13,9 @@
  * automatic styling with the style named (`atomic/presets.py`).
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { objectNodes, rendererNodesOf } from '@renderer/worker/server/catalog/refs'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { objectNodes, rendererNodesOf } from '@renderer/worker/server/plugin-api/catalog'
+import { getGenericProps } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
 import { BoolArg, EnumOf, FloatArg, IntArg, RestOfLine, SpecArg, StringArg } from '../cli/argTypes'
 import { readCamera } from '../camera'

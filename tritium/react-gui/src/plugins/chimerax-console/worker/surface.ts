@@ -22,9 +22,8 @@
  * keeps the default colouring.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import { simplifySel } from '@renderer/worker/server/services/helpers/simplifySel'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getGenericProps, simplifySel } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
 import { ATOM_STYLES, CARTOONS, emitContext, intersect, ownedOn, readPaint, replacePaint, runOp } from './display'
 import type { PaintRow, Target } from './display'

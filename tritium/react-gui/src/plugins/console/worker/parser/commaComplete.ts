@@ -26,7 +26,7 @@
  * declaring anything.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { ConsoleEntry } from '../../shared/consoleTypes'
 import { interpretShortcut } from './shortcut'
 import { expandGlob, pathWord, refWord, splitPathWords } from '../runtime/paths'

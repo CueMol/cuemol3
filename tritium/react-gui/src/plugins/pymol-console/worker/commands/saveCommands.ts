@@ -15,7 +15,7 @@
  */
 
 import { writePng } from './miscCommands'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
+import { getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
 import type { PymCommand } from './types'
 import { isDefaulted, resolveMolSelection, resolvePath, runOp } from './helpers'
 

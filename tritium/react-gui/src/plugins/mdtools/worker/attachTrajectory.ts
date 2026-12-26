@@ -30,14 +30,11 @@
  */
 
 import * as fs from 'fs';
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
-import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
+import { undoTxnResult, focusAllViewsOnNode, baseName, reportTask } from '@renderer/worker/server/plugin-api/edit';
+import { safeRead, listSceneObjects, hasNoCoords } from '@renderer/worker/server/plugin-api/scene';
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses';
-import { listSceneObjects } from '@renderer/worker/server/services/scene/listSceneObjects';
 import { fail, ok, type Result } from '@renderer/worker/shared/result';
-import { hasNoCoords } from '@renderer/worker/server/services/helpers/hasNoCoords';
-import { focusAllViewsOnNode } from '@renderer/worker/server/services/sceneTree/sceneOps';
 import {
     appendCoordFile,
     appendStructFrame,
@@ -49,7 +46,6 @@ import {
 } from './trajBlocks';
 import { COORD_BLOCK_READER_BY_TOPOLOGY } from '../trajFormats';
 import { recordAddTrajBlock } from './recordTraj';
-import { baseName, reportTask } from '@renderer/worker/server/services/helpers/taskReport';
 
 const log = console;
 

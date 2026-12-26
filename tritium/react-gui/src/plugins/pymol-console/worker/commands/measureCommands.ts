@@ -24,12 +24,8 @@
  * point of asking.
  */
 
-import { measureAtomCount } from '@renderer/worker/server/services/helpers/atomintr'
-import type { MeasureMode } from '@renderer/worker/server/services/helpers/atomintr'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { measureAtomCount, getSceneOrNull, makeSel, getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
+import type { MeasureMode, WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, moleculeSelections, runOp, toNumber } from './helpers'
 import type { MoleculeSelection } from './helpers'

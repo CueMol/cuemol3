@@ -14,23 +14,38 @@
  * its CueMol name (see `refs.ts`).
  */
 
-import { invokeOp } from '@renderer/worker/server/catalog'
-import type { AnyOp, OpOutcome, OpAlias, OpTable } from '@renderer/worker/server/catalog'
-import type { AtomSpec, Param, ParamMap } from '@renderer/worker/server/catalog/params'
-import { numberListSize } from '@renderer/worker/server/catalog/params'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import {
+  invokeOp,
+  numberListSize,
+  unquoteArg,
+  SCENE_FILE_RE,
+  checkArg,
+  parseBoolText,
+  parseNumberText,
+  expandPropPath,
+  isWildcardRef,
+  nodePath,
+  resolveRef,
+  resolveRefs,
+} from '@renderer/worker/server/plugin-api/catalog'
+import type {
+  AnyOp,
+  OpOutcome,
+  OpAlias,
+  OpTable,
+  AtomSpec,
+  Param,
+  ParamMap,
+  SceneNodeEntry,
+  RefKind,
+} from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { readPathList, resolvePath, splitPathWords } from '../../runtime/paths'
 import type { PathWord } from '../../runtime/paths'
-import { unquoteArg } from '@renderer/worker/server/catalog/cmlFormat'
-import { SCENE_FILE_RE } from '@renderer/worker/server/catalog/fileLoad'
 import type { ArgCompletion, CmdContext, CmdOutcome, ConsoleCommand, ParamSpec } from '../../runtime/types'
 import { formatData } from './formatData'
 import { table } from '../../help/helpMarkdown'
 import { opContextOf } from '../../runtime/opContext'
-import { checkArg, parseBoolText, parseNumberText } from '@renderer/worker/server/catalog/argValues'
-import { expandPropPath, isWildcardRef, nodePath, resolveRef, resolveRefs } from '@renderer/worker/server/catalog/refs'
-import type { SceneNodeEntry } from '@renderer/worker/server/catalog/refs'
-import type { RefKind } from '@renderer/worker/server/catalog/refs'
 
 /** The first sentence of a description, for `help`. */
 function firstSentence(text: string): string {

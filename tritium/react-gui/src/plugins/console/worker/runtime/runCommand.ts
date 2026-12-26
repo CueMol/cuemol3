@@ -25,12 +25,11 @@
  * before every command, script lines included.
  */
 
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { redo } from '@renderer/worker/server/services/undo/redo'
-import { undo } from '@renderer/worker/server/services/undo/undo'
-import { runExclusive, runInTxn, TXN_BUSY_MESSAGE, txnBusy, txnLabel } from '@renderer/worker/server/catalog'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
+import { redo, undo, withoutTaskReport } from '@renderer/worker/server/plugin-api/edit'
+import { runExclusive, runInTxn, TXN_BUSY_MESSAGE, txnBusy, txnLabel } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { fail, failFrom, ok } from '@renderer/worker/shared/result'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type {
   ConsoleEntry,
   RunCommandArgs,
@@ -44,7 +43,6 @@ import { NATIVE_META, scriptOwner } from '../../shared/dialectMeta'
 import { resolvePath } from './paths'
 import { beginRun, endRun, isStopped, noteRunStream } from './runControl'
 import { writeLog } from './commandLog'
-import { withoutTaskReport } from '@renderer/worker/server/services/helpers/taskReport'
 import { isQaxPath, readQaxFile, runQaxItems } from './runQax'
 import type { QaxRunner } from './runQax'
 import type { CmdContext, CmdOutcome, ConsoleCommand, ConsoleDialect, DialectLine } from './types'

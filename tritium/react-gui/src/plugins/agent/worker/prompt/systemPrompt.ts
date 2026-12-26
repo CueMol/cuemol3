@@ -11,9 +11,7 @@
  * (`catalog/guide.ts`); what is here is about an agent turn.
  */
 
-import { TOOLSETS } from '@renderer/worker/server/catalog'
-import { TOOL_RULES } from '@renderer/worker/server/catalog/guide'
-import { SELECTION_CHEAT_SHEET } from '@renderer/worker/server/catalog/selectionCheatSheet'
+import { TOOLSETS, TOOL_RULES, SELECTION_CHEAT_SHEET } from '@renderer/worker/server/plugin-api/catalog'
 
 export const SYSTEM_PROMPT = `
 You are the assistant inside CueMol, a molecular structure viewer. The user

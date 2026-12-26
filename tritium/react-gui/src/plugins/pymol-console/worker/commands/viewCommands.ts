@@ -14,14 +14,17 @@
  */
 
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
+import {
+  getSceneOrNull,
+  getSelHitCount,
+  fitDistanceForSlab,
+  framingOf,
+  principalAxes,
+} from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext, AtomTarget } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { ALL, OWNED, formatNameList, isDefaulted, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, readShown, runOp, setVisible, toNumber, writeShown } from './helpers'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { camToPymol, formatViewMatrix, matrixToQuat, parseViewMatrix, pymolToCam } from './viewMatrix'
-import { fitDistanceForSlab, framingOf, principalAxes } from '@renderer/worker/server/services/view/framing'
-import type { AtomTarget } from '@renderer/worker/server/services/view/framing'
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
 import type { CamState } from './viewMatrix'

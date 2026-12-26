@@ -31,16 +31,18 @@
  * too, and hiding the atoms leaves them.
  */
 
-import type { OpArgsMap, OpName } from '@renderer/worker/server/catalog/opArgs'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { objectNodes, rendererNodesOf } from '@renderer/worker/server/catalog/refs'
+import type { OpArgsMap, OpName } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { objectNodes, rendererNodesOf } from '@renderer/worker/server/plugin-api/catalog'
+import {
+  getGenericProps,
+  getColoringClassName,
+  simplifySel,
+  makeSel,
+  getSceneOrNull,
+} from '@renderer/worker/server/plugin-api/scene'
 // Read-only helpers (op-catalog.md 3.1: reading a property or a paint state
 // is not an operation of its own).
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import { getColoringClassName } from '@renderer/worker/server/services/coloring/colorTargets'
-import { simplifySel } from '@renderer/worker/server/services/helpers/simplifySel'
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
 import { runOp as runConsoleOp } from '@plugins/console/worker/dialect-api'
 import { ALL, emitFor, NONE } from './spec/emit'

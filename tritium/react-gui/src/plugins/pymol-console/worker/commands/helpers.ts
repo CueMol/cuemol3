@@ -9,22 +9,27 @@
  * and paths without each command inventing its own rules.
  */
 
-import { globToRegExp } from '@renderer/worker/server/catalog/glob'
-import { objectNodes, rendererNodesOf } from '@renderer/worker/server/catalog/refs'
-import { parseBoolText, parseNumberText } from '@renderer/worker/server/catalog/argValues'
-import type { OpArgsMap, OpName } from '@renderer/worker/server/catalog/opArgs'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { listSceneObjects } from '@renderer/worker/server/services/scene/listSceneObjects'
-import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
+import {
+  globToRegExp,
+  objectNodes,
+  rendererNodesOf,
+  parseBoolText,
+  parseNumberText,
+} from '@renderer/worker/server/plugin-api/catalog'
+import type { OpArgsMap, OpName } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext, SceneObjectEntry } from '@renderer/worker/server/plugin-api/scene'
+import {
+  listSceneObjects,
+  getSelDefs,
+  getSelHitCount,
+  getGenericProps,
+  getSceneOrNull,
+} from '@renderer/worker/server/plugin-api/scene'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
 import { selectionNames, selectionScope, translateSelection } from '../sel/translate'
 import { SelParseError } from '../sel/parse'
 import { scopedSelection, scopedSelectionNames } from './scopedSelections'
-import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { runOp as runConsoleOp } from '@plugins/console/worker/dialect-api'
 import type { CmdContext, OpRun } from '@plugins/console/worker/dialect-api'
 import { pymolColourValue } from './pymolColors'
