@@ -1,7 +1,7 @@
 # headless 環境で console を使う (`tritium_cli --headless`)
 
 Status: **未実装 (調査済み、着手前)**。2026-12-11 にコードを読んで作った計画で、動かして確かめた
-ものは無い。「未確認の点」を最初の spike で確かめてから先へ進む。
+ものは、下の「未確認の点」に書いた engine の起動だけ。残りの「未確認の点」を最初の spike で確かめてから先へ進む。
 
 GUI の window を開かずに、GUI の console と同じコマンド (native / PyMOL / ChimeraX dialect) を
 使えるようにする。worker の service 群を Node で直接動かす「headless host」を作る。対象は 2 つで、
@@ -15,8 +15,8 @@ GUI の window を開かずに、GUI の console と同じコマンド (native /
 [op catalog と console](../architecture/op-catalog.md)、
 [cuetty の Linux 持ち運び版](../architecture/cuetty-linux-portable.md) (配り方の前例)、
 [X11 sysdep](../architecture/x11-sysdep-build.md) (Linux の libcuemol2 が GL sysdep なしで tritium を支える理由)。
-この host を足すだけで済むように先にコードを整える作業は
-[react-gui リファクタリング第 2 期](261226-react-gui-refactoring-2-plan.md) の Phase A にある。
+host が注入する口 (描画、window、submission) と境界の規則は
+[react-gui のレイヤ](../architecture/react-gui-layering.md) の「プロセス/スレッド境界」にある。
 
 ## 1. 今の構造と、headless で動かない理由
 
@@ -65,14 +65,17 @@ GUI の window を開かずに、GUI の console と同じコマンド (native /
 
 ### 3.3 headless worker host
 
-- `WorkerService` を、`self.postMessage` の代わりに Node 側の callback を渡して生成し、
-  `registerAllServices` を通す。`GfxManager` は作らず、`bindCanvas` は呼ばない。
-- worker からの push (event、log、progress) は callback に届くので、log と progress を stderr に出す。
-- `performIdleTasks()` は今 rAF ループ (`gfx/ViewLoopController.ts`) が回している。Node では timer で回す
-  (アニメーション、非同期タスク)。
-- service の登録は `import.meta.glob` (vite 専用、`services/serviceModules.ts`) なので、headless 用の bundle は
-  vite の Node 向け build で作るか、登録の一覧を生成する。今の CLI の esbuild bundle
-  (`cli/scripts/build.mjs`) にはそのまま載らない。
+- 起動の形は結合テストの `worker/integration/startEngine.ts` と同じ: message を受ける callback を渡して
+  `WorkerService` を作り、`registerAllServices(svc, modules)` に service の表を渡し、`initCueMol()` を呼ぶ。
+  呼び出しは `svc.invoke(name, id, args)`、返事は callback に届く。
+- view host は渡さない。`NULL_VIEW_HOST` (`worker/server/types/ViewHost.ts`) で動き、scene と view は
+  作れるが描かない。`bindCanvas` は呼ばない。
+- worker からの push (event、log、progress) も callback に届くので、log と progress を stderr に出す。
+- `performIdleTasks()` は GUI では描画の host の rAF ループ (`gfx/ViewLoopController.ts`) が回している。
+  Node では headless host が timer で回す (アニメーション、非同期タスク)。
+- service の表は引数なので、engine の側は変えなくてよい。GUI の表 (`services/serviceModules.ts`) は
+  `import.meta.glob` (vite 専用) で作るため、今の CLI の esbuild bundle (`cli/scripts/build.mjs`) には
+  そのまま載らない。headless 用の bundle を vite の Node 向け build で作るか、表を生成する。
 
 ### 3.4 window の代役 (Node 実装)
 
@@ -217,15 +220,14 @@ RewriteRule ^install\.sh$ https://github.com/CueMol/cuemol3/releases/latest/down
 - **umbreon の `render_image` が Node で完走するか**。`UmbreonBackend` は in-process の経路
   (`beginInProcess`) を持つが、render window (`render.html`) や main への依存が残っていないかは
   読めていない。最大の不確定要素。
-- **addon が素の Node で動くか**。node-addon-api ベースで見込みは高い。`EcTimerImpl` が
+- **addon がアプリの Electron の Node モードと、配布する Node で動くか**。開発環境の Node では、結合テスト
+  (`task test_tritium_integration`) が view host の無い engine を addon の上で動かしている。`EcTimerImpl` が
   `uv_default_loop()` を直接使うので、host は main thread で動かす (worker_threads に入れない)。
 - **view を bind しないまま動かない op がどれだけあるか**。カメラ系 (`zoom` / `turn` / `fit_slab`) と、
   `__current` カメラの同期 (`syncCurrentCam`) を確かめる。
 - **macOS で、GUI にログインしていない ssh のセッションから動くか**。Node モードの Electron と
   addon が WindowServer や Metal / CoreGraphics の初期化に触らないか、umbreon (Embree / OIDN) が
   そのセッションで走るか。
-- worker の service のうち、起動時に browser の global を前提にするものが無いか (grep では描画系だけ
-  だったが、module の評価時に触るものは動かさないと分からない)。
 
 ## 6. 決めること
 

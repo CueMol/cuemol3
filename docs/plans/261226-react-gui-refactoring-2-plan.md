@@ -84,7 +84,7 @@ C (dialect の共通部品、renderer の残り) は採否を決めてから着�
 |---|---|---|---|---|
 | C1 | dialect の共通部品 (P4) | 無し | 中-大 | 中 |
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
-| D | architecture への書き起こし、この plan の削除 | - | 小 | - |
+| D | 済んだものの architecture への書き起こし、この plan の削除 | - | 小 | - |
 
 ### C1: dialect の共通部品
 
@@ -109,8 +109,6 @@ C (dialect の共通部品、renderer の残り) は採否を決めてから着�
 
 ### D: 文書
 
-- [headless の計画](261211-headless-cli-plan.md) の §1・§3.3・§3.4 を、切り出した後の module 名と
-  interface に合わせて書き直す (「切り出す」と書いてある項目が「済んでいる」になる)。
 - この plan から済んだ項目を消し、全部済んだらファイルと `_index.md` の行を消す。
 
 ## 5. 採らない案
