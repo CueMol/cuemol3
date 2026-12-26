@@ -12,7 +12,8 @@
  */
 
 import type { WorkerContext, Framing } from '@renderer/worker/server/plugin-api/scene'
-import { framingOf as framingOfAtoms } from '@renderer/worker/server/plugin-api/scene'
+import { framingOf as framingOfAtoms, matrixToQuat, quatAxisAngle, quatMul } from '@renderer/worker/server/plugin-api/scene'
+import type { Quat } from '@renderer/worker/server/plugin-api/scene'
 export type { Framing } from '@renderer/worker/server/plugin-api/scene'
 import type { Target } from './display'
 import { isObjectVisible } from './display'
@@ -36,8 +37,7 @@ export function framingOf(ctx: WorkerContext, sceneId: number, viewId: number, t
 
 // --- The camera as ChimeraX states it (`turn`, `move`, `view matrix`, `zoom`) ---
 
-/** A quaternion in CueMol's order: `a` the scalar part. */
-export type Quat = [number, number, number, number]
+export type { Quat } from '@renderer/worker/server/plugin-api/scene'
 
 /** The view's camera, read only. */
 export interface CameraState {
@@ -95,25 +95,6 @@ export function pixelSize(cam: CameraState): number {
   return cam.zoom / Math.max(1, cam.height)
 }
 
-/** Hamilton product. */
-export function quatMul(p: Quat, q: Quat): Quat {
-  const [a1, b1, c1, d1] = p
-  const [a2, b2, c2, d2] = q
-  return [
-    a1 * a2 - b1 * b2 - c1 * c2 - d1 * d2,
-    a1 * b2 + b1 * a2 + c1 * d2 - d1 * c2,
-    a1 * c2 - b1 * d2 + c1 * a2 + d1 * b2,
-    a1 * d2 + b1 * c2 - c1 * b2 + d1 * a2,
-  ]
-}
-
-/** The rotation by `deg` degrees about the unit axis `u`. */
-export function quatAxisAngle(u: [number, number, number], deg: number): Quat {
-  const h = (deg * Math.PI) / 360
-  const s = Math.sin(h)
-  return [Math.cos(h), u[0] * s, u[1] * s, u[2] * s]
-}
-
 /**
  * The view rotation after the scene turns by `deg` about the screen axis
  * `u`, as ChimeraX's `turn` (the camera turns the other way): screen = R^T
@@ -123,30 +104,9 @@ export function turnedRotation(q: Quat, u: [number, number, number], deg: number
   return quatMul(q, quatAxisAngle(u, -deg))
 }
 
-/** The quaternion of a rotation matrix given by its columns (Shepperd's method). */
+/** The quaternion of a rotation matrix given by its columns: CueMol's matrix has them as rows. */
 export function quatFromColumns(x: Vec, y: Vec, z: Vec): Quat {
-  const m = [
-    [x.x, y.x, z.x],
-    [x.y, y.y, z.y],
-    [x.z, y.z, z.z],
-  ]
-  const tr = m[0][0] + m[1][1] + m[2][2]
-  let q: Quat
-  if (tr > 0) {
-    const s = Math.sqrt(tr + 1) * 2
-    q = [s / 4, (m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s]
-  } else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) {
-    const s = Math.sqrt(1 + m[0][0] - m[1][1] - m[2][2]) * 2
-    q = [(m[2][1] - m[1][2]) / s, s / 4, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s]
-  } else if (m[1][1] > m[2][2]) {
-    const s = Math.sqrt(1 + m[1][1] - m[0][0] - m[2][2]) * 2
-    q = [(m[0][2] - m[2][0]) / s, (m[0][1] + m[1][0]) / s, s / 4, (m[1][2] + m[2][1]) / s]
-  } else {
-    const s = Math.sqrt(1 + m[2][2] - m[0][0] - m[1][1]) * 2
-    q = [(m[1][0] - m[0][1]) / s, (m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, s / 4]
-  }
-  const n = Math.hypot(...q)
-  return q.map((v) => v / n) as Quat
+  return matrixToQuat([x, y, z].map((v) => [v.x, v.y, v.z]))
 }
 
 /** ChimeraX's horizontal field of view, in degrees (`Camera.field_of_view`). */
