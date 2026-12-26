@@ -166,3 +166,16 @@ ESLint flat config は、**後のブロックが同じ rule の options を merg
 テストからは全レイヤに触れてよい (`no-restricted-imports` は off)。
 逆に **production コードからテストヘルパを import するのは禁止**
 (`__test__/**`, `testHarness*`, `worker/testing/**`)。
+
+### カバレッジ
+
+`cd build_scripts && task coverage_tritium_react_gui` (中身は `npm run test:coverage`、
+`@vitest/coverage-v8`)。結果は `tritium/react-gui/coverage/` (git 管理外) に出る:
+`index.html` と、file ごとの数字の `coverage-summary.json`。どのテストからも読み込まれない
+file も 0% として数える。
+
+**測る道具であって、合格条件ではない。** CI では走らせず、閾値も置かない。閾値は数字を
+埋めるためのテストを増やし、CLAUDE.md の「テスト方針」(検知力で選ぶ最小集合) と逆に働く。
+使うのは、テストを足す・畳む前後で、どの領域が薄いか・変更の多い層に当たっているかを
+見るときである。`@vitest/coverage-v8` の版は vitest 本体と同じ版に固定する (peer の指定が
+patch まで一致を求める)。

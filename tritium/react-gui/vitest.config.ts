@@ -28,5 +28,22 @@ export default defineConfig({
     // being migrated out of src/renderer/__test__/.
     include: ["src/**/*.test.{ts,tsx}"],
     globals: false,
+    // A measuring tool for sorting out where tests are thin or redundant
+    // (`npm run test:coverage`). Not run in CI and deliberately without
+    // thresholds: a number to reach invites tests written to reach it.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/**/*.test.{ts,tsx}",
+        "src/**/*.d.ts",
+        "src/renderer/__test__/**",
+        "src/renderer/worker/testing/**",
+      ],
+      // Count files no test loads, too: they are the least covered of all.
+      all: true,
+      reporter: ["text-summary", "json-summary", "html"],
+      reportsDirectory: "coverage",
+    },
   },
 });
