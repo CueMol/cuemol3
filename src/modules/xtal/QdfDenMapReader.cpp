@@ -66,11 +66,13 @@ bool QdfDenMapReader::read(qlib::InStream &ins)
   // MAP1: one bmap chunk; MAP2: the samples split into several bmap
   // chunks of whole sections (maps with more than 2^31 voxels)
   LString sft = getFileType();
-  if (!sft.equals("MAP1") && !sft.equals("MAP2")) {
+  // MAP3: the float samples are the data (chunked as MAP2)
+  if (!sft.equals("MAP1") && !sft.equals("MAP2") && !sft.equals("MAP3")) {
     MB_THROW(qlib::FileFormatException, "QdfDen invalid file format signature: "+sft);
     return false;
   }
-  m_bSplit = sft.equals("MAP2");
+  m_bFloat = sft.equals("MAP3");
+  m_bSplit = sft.equals("MAP2") || m_bFloat;
 
   readData();
 
@@ -116,7 +118,7 @@ void QdfDenMapReader::readData()
   o.readRecordDef();
   o.startRecord();
   int nmode = o.readInt8("mode");
-  if (nmode!=1) {
+  if (nmode!=(m_bFloat ? 2 : 1)) {
     MB_THROW(qlib::FileFormatException, "unsupported map mode");
     return;
   }
@@ -167,6 +169,9 @@ void QdfDenMapReader::readData()
     }
   }
 
+  if (m_bFloat && o.isDefined("dres"))
+    m_pObj->setDataResolution(o.readFloat32("dres"));
+
   o.endRecord();
 
   m_pObj->setMapParams(stx, sty, stz, intx, inty, intz);
@@ -181,14 +186,50 @@ void QdfDenMapReader::readData()
   // The samples are read section by section straight into the map
   // storage (no whole-map temporary buffer). Same quantization as the
   // historical setMapByteArray() path.
+  m_nx = nx;
+  m_ny = ny;
+  m_nz = nz;
+
+  if (m_bFloat) {
+    // Float samples: read row by row into the float storage; the
+    // statistics and the 8-bit samples are rebuilt from them.
+    m_pObj->beginFloatMap(nx, ny, nz);
+    for (int ic=0; ic<nchunk; ++ic) {
+      const int k0 = ic*nsecChunk;
+      const int k1 = qlib::min(nz, k0 + nsecChunk);
+      const size_t nexpect = nslice*size_t(k1-k0);
+
+      int ndata = readDataDef("fmap");
+      if (ndata<0 || size_t(ndata)!=nexpect) {
+        MB_THROW(qlib::FileFormatException, "inconsistent data (ndata!=nx*ny*nsec)");
+        return;
+      }
+      o.readRecordDef();
+
+      const bool bSwap = o.isIntByteSwap();
+      for (int iz=k0; iz<k1; iz++) {
+        float *pslice = m_pObj->sliceFloats(iz);
+        for (int iy=0; iy<ny; iy++) {
+          float *prow = pslice + size_t(iy)*size_t(nx);
+          o.readFxRecords(nx, prow, int(size_t(nx)*sizeof(float)));
+          if (bSwap) {
+            for (int ix=0; ix<nx; ix++) {
+              char *p = reinterpret_cast<char *>(prow + ix);
+              std::swap(p[0], p[3]);
+              std::swap(p[1], p[2]);
+            }
+          }
+        }
+      }
+    }
+    m_pObj->endFloatMap();
+    return;
+  }
+
   DensityMap::MapQuant q;
   q.base = rmin;
   q.step = (double(rmax) - double(rmin))/256.0;
   m_pObj->beginByteMap(nx, ny, nz, q);
-
-  m_nx = nx;
-  m_ny = ny;
-  m_nz = nz;
 
   for (int ic=0; ic<nchunk; ++ic) {
     const int k0 = ic*nsecChunk;

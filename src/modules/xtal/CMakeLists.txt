@@ -35,6 +35,7 @@ SET(XTAL_SRCS
   MmcifMapReader.cpp
   CifParser.cpp
   MapFFT.cpp
+  MapFilter.cpp
 )
 
 

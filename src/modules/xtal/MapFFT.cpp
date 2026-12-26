@@ -31,6 +31,9 @@ using symm::SymOpDB;
 
 MapFFT::MapFFT()
 {
+    // default policy of every reader that maps reflections (MTZ, mmCIF)
+    m_bKeepFloat = true;
+    m_dFloatMaxVoxels = DensityMap::getFloatKeepMaxVoxels();
     m_nrefl = -1;
     m_maxH = -1;
     m_maxK = -1;
@@ -509,7 +512,9 @@ void MapFFT::doFFT()
     try {
         // ATTN: FFT axis is different from the map axis,
         // so axis permutation is required.
-        m_pMap->setMapFloatArray(out, m_nc, m_nb, m_na, 2, 1, 0);
+        const double nvox = double(m_na) * double(m_nb) * double(m_nc);
+        const bool bKeep = m_pMap->wantsFloatMap(m_bKeepFloat, m_dFloatMaxVoxels, nvox);
+        m_pMap->setMapFloatArray(out, m_nc, m_nb, m_na, 2, 1, 0, bKeep);
     } catch (...) {
         fftwf_free(out);
         throw;
@@ -522,6 +527,22 @@ void MapFFT::doFFT()
 
     // setup crystal lattice parameters
     m_pMap->setXtalParams(m_cella, m_cellb, m_cellc, m_alpha, m_beta, m_gamma, m_nSG);
+
+    // The grid is finer than the data: the shells beyond the reflections'
+    // resolution limit hold only rounding noise, which a sharpening filter
+    // must not amplify. The limit is taken from the reflections themselves
+    // (m_mapr may be an estimate from the largest index of each axis).
+    {
+        const symm::CrystalInfo ci(m_cella, m_cellb, m_cellc, m_alpha, m_beta, m_gamma, m_nSG);
+        double s2max = 0.0;
+        for (int i = 0; i < m_nrefl; ++i) {
+            if (m_vFWT[i] == 0.0f)
+                continue;
+            s2max = qlib::max(s2max, ci.invressq(m_vh[i], m_vk[i], m_vl[i]));
+        }
+        if (s2max > 0.0)
+            m_pMap->setDataResolution(1.0 / sqrt(s2max));
+    }
 }
 
 }  // namespace xtal

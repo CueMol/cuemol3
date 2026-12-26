@@ -52,6 +52,13 @@ private:
   /// (false: always measure the range first)
   bool m_bUseHdrStats;
 
+  /// Keep the float32 samples as the map's source data (the reciprocal
+  /// space filter needs them)
+  bool m_bKeepFloat;
+
+  /// Largest map (grid points) whose float samples are kept (0 = no limit)
+  double m_dFloatMaxVoxels;
+
   ///////////////////////////////////////////
 public:
   /// default constructor

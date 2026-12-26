@@ -262,3 +262,14 @@ void CrystalInfo::readQdfData(const DataTab &in)
   }
 }
 
+
+double CrystalInfo::invressq(double h, double k, double l) const
+{
+  // The rows of the fractionalization matrix are the reciprocal basis
+  // vectors a*, b*, c*, so s = h a* + k b* + l c* = F^T (h, k, l).
+  const Matrix3D &f = getFracMat();
+  const double sx = h*f.aij(1,1) + k*f.aij(2,1) + l*f.aij(3,1);
+  const double sy = h*f.aij(1,2) + k*f.aij(2,2) + l*f.aij(3,2);
+  const double sz = h*f.aij(1,3) + k*f.aij(2,3) + l*f.aij(3,3);
+  return sx*sx + sy*sy + sz*sz;
+}

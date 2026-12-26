@@ -553,6 +553,13 @@ void MapRenderer::objectChanged(qsys::ObjectEvent &ev)
       invalidateGeomCache();
   }
 
+  // The samples of the client map were rebuilt (reciprocal-space filter):
+  // the statistics, the level they resolve to and the geometry all changed.
+  if (ev.getType() == qsys::ObjectEvent::OBE_CHANGED &&
+      ev.getTarget() == getClientObjID() &&
+      ev.getDescr().equals("mapDataChanged"))
+    invalidateGeomCache();
+
   super_t::objectChanged(ev);
 }
 

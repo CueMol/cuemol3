@@ -39,6 +39,30 @@ runtime_class DensityMap extends ScalarObject
   /// Map origin in orthogonal coordinates (angstrom)
   property object<Vector> origin => redirect(getOrigin, XXX) (readonly);
 
+  /// Reciprocal-space filter: the map is multiplied by exp(-B s^2 / 4)
+  /// in reciprocal space (B in angstrom^2; positive blurs, negative
+  /// sharpens, 0 turns the filter off). Needs the float samples.
+  property real filter_bfactor => redirect(getFilterBfactor, setFilterBfactor);
+  default filter_bfactor = 0.0;
+
+  /// Resolution limit (angstrom) of a sharpening filter: components beyond
+  /// it are zeroed. 0 uses filter_dmin_auto.
+  property real filter_dmin => redirect(getFilterDmin, setFilterDmin);
+  default filter_dmin = 0.0;
+
+  /// The limit used when filter_dmin is 0
+  property real filter_dmin_auto => redirect(getFilterDminAuto, XXX) (readonly);
+
+  /// True when the map keeps its float32 samples (the filter needs them)
+  property boolean has_float_map => redirect(hasFloatMap, XXX) (readonly);
+
+  /// Defer the filter calculation between the two calls (see DensityMap.hpp)
+  void beginFilterUpdate();
+  void endFilterUpdate();
+
+  /// Drop the filter's cached spectrum and work arrays
+  void releaseFilterCache();
+
   // Methods
   //string getNormHistogramJSON();
   //string getHistogramJSON(real min, real max, integer nbin);

@@ -21,6 +21,15 @@ runtime_class MTZ2MapReader extends ObjReader
   property real max_res => m_dResMax (readonly);
 
   property real gridsize => m_grid;
+
+  /// Keep the float32 samples as the map's source data (needed by the
+  /// reciprocal-space filter), for maps up to float_max_voxels grid points
+  property boolean keep_float => m_bKeepFloat;
+  default keep_float = true;
+
+  /// Largest map (grid points) whose float samples are kept (0 = no limit)
+  property real float_max_voxels => m_dFloatMaxVoxels;
+  default float_max_voxels = 64.0e6;
   property string clmn_F => m_strClmnF;
   property string clmn_PHI => m_strClmnPHI;
   property string clmn_WT => m_strClmnWT;
