@@ -25,20 +25,28 @@ const { ops, spec } = vi.hoisted(() => ({
 
 const OWNED = new Map([['chx:stick', 1], ['chx:ball', 2], ['chx:sphere', 3], ['chx:cartoon', 4], ['chx:nucl', 5], ['chx:nuclbase', 6]])
 
-vi.mock('../display', async (importOriginal) => ({
+vi.mock('../runOp', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     ops.push({ name, args })
     return { ok: true }
   },
+}))
+vi.mock('../display', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   ensureOwned: async () => ({ ok: true, ids: new Map(OWNED) }),
+}))
+vi.mock('../selAlgebra', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   writeSel: async (_ctx: unknown, _cc: unknown, rendId: number, selection: string) => {
     ops.push({ name: 'set_renderer_selection', args: { rendId, selection } })
     return { ok: true }
   },
+}))
+vi.mock('../targets', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   targetsOf: () => ({ ok: true, targets: spec.sel === null ? [] : [{ obj: { uid: 10, model: 1, name: 'a', className: 'MolCoord' }, sel: spec.sel }] }),
   wholeMapsOf: () => spec.maps,
-  // The molecule has every kind of residue, so every section applies.
   emitContext: () => ({ anyHit: () => true }),
 }))
 vi.mock('../models', () => ({

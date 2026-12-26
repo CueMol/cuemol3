@@ -17,12 +17,15 @@ import type { CmdContext } from '@plugins/console/worker/dialect-api'
 
 const { ops } = vi.hoisted(() => ({ ops: [] as { name: string; args: Record<string, unknown> }[] }))
 
-vi.mock('../display', async (importOriginal) => ({
+vi.mock('../runOp', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     ops.push({ name, args })
     return { ok: true }
   },
+}))
+vi.mock('../targets', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   targetsOf: () => ({ ok: true, targets: [] }),
   wholeMapsOf: () => [],
 }))

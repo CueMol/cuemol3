@@ -20,7 +20,7 @@ vi.mock('@renderer/worker/server/services/scene/listSceneObjects', () => ({
 }))
 vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({ getSelHitCount: () => ({ count: 1 }) }))
 
-import { moleculeSelections, pymolName, resolveObjects } from './helpers'
+import { moleculeSelections, pymolName, resolveObjects } from './names'
 
 const ctx = {
   styleMgr: { getStrData: () => '', getStrDataDefsJSON: () => '[]' },

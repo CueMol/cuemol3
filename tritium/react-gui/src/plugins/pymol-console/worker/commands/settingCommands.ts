@@ -20,21 +20,9 @@ import { getGenericProps, getSelHitCount } from '@renderer/worker/server/plugin-
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { GenericPropEntry, PropTargetType } from '@renderer/worker/shared/genericProps'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import {
-  isAllSelection,
-  isDefaulted,
-  moleculeSelections,
-  molecules,
-  refreshSideChainHelper,
-  resolveObjects,
-  resolveOneObject,
-  resolveRenderers,
-  runOp,
-  setSideChainHelper,
-  sideChainHelperOn,
-  toBoolean,
-  toNumber,
-} from './helpers'
+import { isAllSelection, isDefaulted, runOp, toBoolean, toNumber } from './helpers'
+import { moleculeSelections, molecules, resolveObjects, resolveOneObject, resolveRenderers } from './names'
+import { refreshSideChainHelper, setSideChainHelper, sideChainHelperOn } from './shown'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
 import { REP_SETTINGS, getRepSetting, onOff, resetProp, setRepSetting, unsetRepSetting } from './repSettings'

@@ -101,7 +101,7 @@ core の 143 個を `run` の本体の行数で分けると:
 
 ## 3. 進め方 (決定済み)
 
-- **PR は 2 本**。1 本目は worker 側 (G2・G1・F1・F2 と、E2 の確認待ちの 4 件。E0・E1 と E2 の分類は済み)、2 本目は目視が要る画面側
+- **PR は 2 本**。1 本目は worker 側 (F1・F2 と、E2 の確認待ちの 4 件。E0・E1・G2・G1 と E2 の分類は済み)、2 本目は目視が要る画面側
   (F3・H1・H3・H2)。1 本目を merge してから 2 本目を作る (PR を積まない)。
 - 1 本の branch に step ごとの commit を積む。push と PR の作成は指示を受けてから。
 - **E2 で GUI と console の結果が違う op を見つけたら、その場では直さない**。一覧
@@ -136,27 +136,6 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 2. `set_frame` の範囲外の frame: そのままにする案。
 3. `reset_prop <node>.*` で変更済みが `name` / `sel` だけのとき: 何もせず成功にする。
 4. `set_coloring_prop` の存在しない property 名: service が理由つきの失敗を返すようにする。
-
-### G2: dialect の file 系 command を結合テストで通す
-
-1. PyMOL と ChimeraX で 1 件ずつ: `load` (PDB と、テスト内で作った `.cif.gz`)、`save` (座標と scene)、
-   読み直して原子数が合うこと。scene (`.qsc`) の読み直しは `startEngine.ts` の `e.submit()` で流す
-   (dialect の `load x.qsc` / `open x.qsc` は `{ openScene }` を返すだけで、開くのは host)。
-2. network が要る `fetch` は対象外。URL の組み立ては既存の単体テストが見る。
-
-- pin するもの: G1 で `helpers.ts` / `display.ts` を分けても、file の読み書きの経路が変わらないこと。
-
-### G1: dialect の補助を主題ごとに分ける (移動だけ)
-
-| 今 | 分けた後 |
-|---|---|
-| `pymol-console/worker/commands/helpers.ts` (633 行) | `names.ts` (object / renderer の名前解決: `pymolName`・`namesIt`・`sceneRenderers`・`renderersOf`)、`shown.ts` (表示状態: `shownProp`・`readShown`・`writeShown`・side chain helper)、`colours.ts` (`showMolColour`・`definePymolColour`・`sceneColourNames`・`frontColour`)、残りは `helpers.ts` |
-| `chimerax-console/worker/display.ts` (497 行) | `targets.ts` (`readSpec`・`targetsOf`・`targetsOfNode`・`wholeMapsOf`)、`selAlgebra.ts` (`union`・`minus`・`intersect`・`readSel`・`writeSel`)、`paint.ts` (`paintCount`・`ensurePaint`・`readPaint`・`replacePaint`・`prependPaint`)、残りは `display.ts` |
-
-1. 関数を移し、import を書き換える。関数の中身と名前は変えない。
-2. 元の file からの再 export は置かない (呼ぶ側を全部書き換える)。
-3. PyMOL の `helpers.ts` にある `fileStem` は、`.gz` を落とす点で `@shared/fileExt` のものと違う。
-   名前を `pymolFileStem` に変えて違いを明示する。統合はしない。
 
 ### F1: `native/index.ts` を help と補完に分ける
 

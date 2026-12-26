@@ -12,9 +12,12 @@ import * as path from 'path'
 
 const { ops } = vi.hoisted(() => ({ ops: [] as { name: string; args: Record<string, unknown> }[] }))
 
+vi.mock('./names', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./names')>()),
+  resolveMolSelection: () => ({ ok: true, target: { obj: { uid: 5, name: 'mol' }, selStr: 'resi 1:20' } }),
+}))
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
-  resolveMolSelection: () => ({ ok: true, target: { obj: { uid: 5, name: 'mol' }, selStr: 'resi 1:20' } }),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     ops.push({ name, args })
     return { ok: true }

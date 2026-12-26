@@ -48,26 +48,22 @@ const { state } = vi.hoisted(() => ({
 
 const OWNED = new Map([['chx:stick', 1], ['chx:ball', 2], ['chx:sphere', 3], ['chx:cartoon', 4], ['chx:nucl', 5]])
 
-vi.mock('../display', async (importOriginal) => ({
+vi.mock('../runOp', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     state.ops.push({ name, args })
     return { ok: true }
   },
+}))
+vi.mock('../display', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   ensureOwned: async () => ({ ok: true, ids: new Map(OWNED) }),
-  ensurePaint: async () => ({ ok: true }),
-  // Every renderer already has entries from an earlier colour.
-  paintCount: () => 3,
-  wholeMapsOf: () => state.maps,
-  targetsOf: () => ({
-    ok: true,
-    targets: state.maps.length > 0 ? [] : (state.bfac ? [10, 20] : [10]).map((uid) => ({ obj: { uid, model: uid, name: 'm', className: 'MolCoord' }, sel: state.sel })),
-  }),
-  forEachAtom: (_ctx: unknown, _s: number, uid: number, _expr: string, visit: (a: { bfac: number; occ: number }) => void) => {
-    for (const b of state.bfac?.[uid] ?? []) visit({ bfac: b, occ: 1 })
-  },
   ownedOn: () => new Map(OWNED),
-  // The atom renderers' colours: the sphere's table.
+}))
+vi.mock('../paint', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ensurePaint: async () => ({ ok: true }),
+  paintCount: () => 3,
   readPaint: async (_ctx: unknown, _cc: unknown, id: number) => (id === 3 ? [{ selStr: '*', colorValue: '#ff0000' }] : null),
   isPaintColoring: () => state.surfacePainted,
   replacePaint: async (_ctx: unknown, _cc: unknown, id: number, rows: { selStr: string; colorValue: string }[]) => {
@@ -77,6 +73,17 @@ vi.mock('../display', async (importOriginal) => ({
   prependPaint: async (_ctx: unknown, _cc: unknown, id: number, rows: { selStr: string; colorValue: string }[]) => {
     state.paintWrites.push({ op: 'prepend', id, rows })
     return { ok: true }
+  },
+}))
+vi.mock('../targets', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  wholeMapsOf: () => state.maps,
+  targetsOf: () => ({
+    ok: true,
+    targets: state.maps.length > 0 ? [] : (state.bfac ? [10, 20] : [10]).map((uid) => ({ obj: { uid, model: uid, name: 'm', className: 'MolCoord' }, sel: state.sel })),
+  }),
+  forEachAtom: (_ctx: unknown, _s: number, uid: number, _expr: string, visit: (a: { bfac: number; occ: number }) => void) => {
+    for (const b of state.bfac?.[uid] ?? []) visit({ bfac: b, occ: 1 })
   },
 }))
 vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({

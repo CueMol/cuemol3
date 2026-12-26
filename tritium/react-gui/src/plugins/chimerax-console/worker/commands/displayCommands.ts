@@ -16,25 +16,12 @@ import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api
 import { BoolArg, EnumOf, FloatArg, IntArg, ListOf, NoArg, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'
 import type { ChxCommand } from '../cli/command'
-import {
-  CARTOONS,
-  atomRenderers,
-  baseMode,
-  cartoonRenderers,
-  emitContext,
-  ensureOwned,
-  intersect,
-  minus,
-  NUCL_BASE,
-  ownedOn,
-  readSel,
-  runOp,
-  targetsOf,
-  union,
-  wholeMapsOf,
-  writeSel,
-} from '../display'
-import type { AtomStyle, BaseMode, Target } from '../display'
+import { CARTOONS, atomRenderers, baseMode, cartoonRenderers, ensureOwned, NUCL_BASE, ownedOn } from '../display'
+import { emitContext, targetsOf, wholeMapsOf } from '../targets'
+import { intersect, minus, readSel, union, writeSel } from '../selAlgebra'
+import { runOp } from '../runOp'
+import type { AtomStyle, BaseMode } from '../display'
+import type { Target } from '../targets'
 import { numberedObjects } from '../models'
 import type { NumberedObject } from '../models'
 import { hideSurfaces, showSurfaces } from '../surface'

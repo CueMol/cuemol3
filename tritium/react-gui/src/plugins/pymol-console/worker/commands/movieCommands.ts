@@ -18,7 +18,8 @@
 import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import type { SceneObjectEntry, WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, PymCommand } from './types'
-import { isAllSelection, resolveObjects, runOp, toNumber } from './helpers'
+import { isAllSelection, runOp, toNumber } from './helpers'
+import { resolveObjects } from './names'
 import { stopConsoleLoop } from '@plugins/console/worker/dialect-api'
 
 /** An object's frame count: MorphMol and Trajectory both have one. */

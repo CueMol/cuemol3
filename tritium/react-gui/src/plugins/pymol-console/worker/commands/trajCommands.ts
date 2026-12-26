@@ -23,7 +23,8 @@ import { isMoleculeClass } from '@renderer/worker/shared/objectClasses'
 import { listSceneObjects } from '@renderer/worker/server/plugin-api/scene'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { fileStem, isAllSelection, isDefaulted, resolveOneObject, resolvePath, runOp } from './helpers'
+import { pymolFileStem, isAllSelection, isDefaulted, resolvePath, runOp } from './helpers'
+import { resolveOneObject } from './names'
 import { translateSelection } from '../sel/translate'
 
 /** The op `load_traj` runs (MD Tools plugin). */
@@ -82,7 +83,7 @@ function targetMolecule(
     return { ok: true, objId: one.obj.uid, name: one.obj.name }
   }
   const mols = listSceneObjects(ctx, { sceneId }).objects.filter((o) => isMoleculeClass(o.className) && o.className !== 'MorphMol')
-  const stem = fileStem(filePath)
+  const stem = pymolFileStem(filePath)
   const named = mols.find((o) => o.name === stem)
   // Uids grow as objects are made, so the largest is the latest.
   const latest = named ?? mols.reduce<(typeof mols)[number] | undefined>((a, o) => (a === undefined || o.uid > a.uid ? o : a), undefined)

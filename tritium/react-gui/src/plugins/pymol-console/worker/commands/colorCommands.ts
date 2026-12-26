@@ -15,8 +15,9 @@
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { isDefaulted, moleculeSelections, PYM_STYLE_SET, runOp, toNumber } from './helpers'
-import type { MoleculeSelection } from './helpers'
+import { isDefaulted, PYM_STYLE_SET, runOp, toNumber } from './helpers'
+import { moleculeSelections } from './names'
+import type { MoleculeSelection } from './names'
 import { PYMOL_COLORS, pymolColourValue } from './pymolColors'
 
 
