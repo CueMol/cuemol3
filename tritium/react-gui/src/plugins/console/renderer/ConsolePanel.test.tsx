@@ -4,8 +4,9 @@
  * worker and its answer is shown, and the arrow key brings the last line
  * back.
  *
- * Ctrl-R searches that history (the steps themselves are console-kit's
- * historySearch.test.ts; here, that the panel drives them and runs the match).
+ * What each key does is `consoleKeys.test.ts`; here, that the panel drives
+ * those rules on a real textarea: a Tab's candidates are listed and walked,
+ * and Ctrl-R's match is run.
  *
  * The history is the half worth pinning. It is pure state that no type
  * checks, it is how people actually use a console, and losing it fails
@@ -160,27 +161,6 @@ describe('ConsolePanel', () => {
     tree.unmount()
   })
 
-  it('completes the word before the caret and keeps what follows it, as bash does', async () => {
-    const invokePluginService = vi.fn(() => Promise.resolve({ ok: true, replacement: 'load f, cartoon, ', messages: [] }))
-    const cm = { invokePluginService } as unknown as AsyncCueMol
-    const tree = mountTree(<ConsolePanel cm={cm} activeSceneId={1} activeMolViewId={2} />)
-    act(() => consoleSession.setRunner(vi.fn()))
-
-    const prompt = promptOf(tree.container)
-    act(() => type(prompt, 'load f, car, protein'))
-    prompt.setSelectionRange(11, 11) // after "car"
-    act(() => {
-      prompt.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
-    })
-    await act(async () => flushPromises())
-
-    const args = (invokePluginService.mock.calls[0] as unknown as [string, string, { line: string }])[2]
-    expect(args.line).toBe('load f, car')
-    // The `, ` the completion ends with is already there after the caret.
-    expect(promptOf(tree.container).value).toBe('load f, cartoon, protein')
-    tree.unmount()
-  })
-
   it('keeps Tab inside the prompt rather than letting it move focus', () => {
     const cm = {
       invokePluginService: vi.fn(() =>
@@ -237,21 +217,6 @@ describe('ConsolePanel', () => {
 
     expect(promptOf(tree.container).disabled).toBe(false)
     expect(tree.container.textContent).toContain('Running...')
-    tree.unmount()
-  })
-
-  it('brings the previous line back with the up arrow', () => {
-    historyOf(NATIVE_META).pushHistory('fetch 1crn')
-    const tree = mountTree(<ConsolePanel cm={null} />)
-    act(() => consoleSession.setRunner(vi.fn()))
-
-    const prompt = promptOf(tree.container)
-    act(() => {
-      prompt.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
-      )
-    })
-    expect(promptOf(tree.container).value).toBe('fetch 1crn')
     tree.unmount()
   })
 })

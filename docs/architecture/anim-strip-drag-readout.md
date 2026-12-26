@@ -23,7 +23,7 @@ UXP の animation panel には時間軸上の strip が無い (strip モデル�
   canvas 幅で clamp すると、range を越えて伸ばしたときに badge が取り残される。
 - drop した時点 (`DragPreview.committed`) で消す。
 
-## snap (`AnimationPanel.tsx` の `handleStripEditDown`)
+## snap (`features/animation/stripDrag.ts` の `stripDragDelta`)
 
 - grid は ruler の目盛り間隔 (`niceTickStepMs`) の 1/10 (`snapStepMs`)。拡大するほど細かくなる
   (既定の倍率では 100 ms)。

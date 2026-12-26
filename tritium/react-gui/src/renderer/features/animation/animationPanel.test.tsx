@@ -323,30 +323,6 @@ describe("AnimationPanel editing", () => {
     unmount();
   });
 
-  it("does not drag a chained element before its reference's end (relative start >= 0)", () => {
-    // B is chained after A with relative start 0 (abs 1000). Dragging far left
-    // must stop at relative 0, not run negative -- a relative time is measured
-    // from the reference's END, so a negative one is not a supported state.
-    mockTimeline = timeline([
-      el({ uid: 1, name: "A", index: 0, startMs: 0, endMs: 1000, absStartMs: 0, absEndMs: 1000 }),
-      el({
-        uid: 2, name: "B", index: 1, timeRefName: "A",
-        startMs: 0, endMs: 1000, absStartMs: 1000, absEndMs: 2000,
-      }),
-    ]);
-    const { container, unmount } = mount();
-    const strip = container.querySelector('.anim-strip[data-uid="2"]') as HTMLElement;
-    act(() => strip.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: 300 })));
-    act(() => document.dispatchEvent(new MouseEvent("mousemove", { clientX: 0 })));
-    act(() => document.dispatchEvent(new MouseEvent("mouseup", { clientX: 0 })));
-    expect(mockEdit.setElementTime).toHaveBeenCalledTimes(1);
-    const [uid, startMs, endMs] = mockEdit.setElementTime.mock.calls[0];
-    expect(uid).toBe(2); // the chained element (index 1)
-    expect(startMs).toBe(0); // floored at the reference's end
-    expect(endMs).toBe(1000); // duration preserved
-    unmount();
-  });
-
   it("selects the following element after a delete so the button stays live", () => {
     inspector.showAnimElement.mockClear();
     inspector.clearAnimElement.mockClear();
@@ -607,6 +583,8 @@ describe("AnimationPanel chain state and failures", () => {
     const strip = () => container.querySelector('.anim-strip[data-uid="1"]') as HTMLElement;
     dragStrip(container, 1, 100, 200); // +1000 ms -> committed {1000, 2000}
     expect(strip().style.left).toBe("100px");
+    // One write, on release, of the relative span.
+    expect(mockEdit.setElementTime.mock.calls).toEqual([[1, 1000, 2000]]);
 
     // Some other event refetched first: identity-new, same old spans. Held.
     mockTimeline = timeline([...mockTimeline!.elements]);
@@ -626,36 +604,6 @@ describe("AnimationPanel chain state and failures", () => {
     ]);
     rerender(root);
     expect(strip().style.left).toBe("50px");
-    unmount();
-  });
-
-  it("snaps to a tenth of the ruler tick; Alt drags freely in whole milliseconds", () => {
-    const { container, unmount } = mount();
-    // Zoom in once: 0.1 * 1.4 px/ms, so 100 px is 714.28... ms, and the
-    // ruler tick is 1000 ms -> a 100 ms snap grid.
-    const zoomIn = Array.from(container.querySelectorAll(".anim-zoom button")).find((b) =>
-      b.getAttribute("title")?.startsWith("Zoom in"),
-    ) as HTMLButtonElement;
-    act(() => zoomIn.click());
-    dragStrip(container, 1, 100, 200);
-    expect(mockEdit.setElementTime).toHaveBeenLastCalledWith(1, 700, 1700);
-    dragStrip(container, 1, 100, 200, true);
-    expect(mockEdit.setElementTime).toHaveBeenLastCalledWith(1, 714, 1714);
-    unmount();
-  });
-
-  it("resize-left stops at the axis and never crosses the end", () => {
-    const { container, unmount } = mount();
-    const grip = () =>
-      container.querySelector('.anim-strip[data-uid="1"] .anim-strip-grip-left') as HTMLElement;
-    act(() => grip().dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: 100 })));
-    act(() => document.dispatchEvent(new MouseEvent("mousemove", { clientX: 0 })));
-    act(() => document.dispatchEvent(new MouseEvent("mouseup", { clientX: 0 })));
-    expect(mockEdit.setElementTime).toHaveBeenLastCalledWith(1, 0, 1000);
-    act(() => grip().dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: 100 })));
-    act(() => document.dispatchEvent(new MouseEvent("mousemove", { clientX: 300 })));
-    act(() => document.dispatchEvent(new MouseEvent("mouseup", { clientX: 300 })));
-    expect(mockEdit.setElementTime).toHaveBeenLastCalledWith(1, 1000, 1000);
     unmount();
   });
 

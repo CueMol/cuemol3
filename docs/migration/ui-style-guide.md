@@ -403,7 +403,7 @@ UXP機能を tritium に起こす / 新規コンポーネントを追加する�
 - [ ] panel/section header・タブ strip・リスト行は `.panel-header` (+`-icon`/`-name`) / `.mode-bar` / `.section-header` / `.h3-list-row` を使い、box を重複定義していないか (§構造 role)
 - [ ] 既存 role に収まらない場合のみ、コンポーネントに直書きせず `_variables.css` + `_typography.css` に新 role を足したか
 - [ ] **dark / light 両テーマで確認したか** (`task run_tritium` 後にテーマ切替)。先に `task inspect_tritium_ui -- --target <pane/dialog>` で両テーマ・複数サイズの切れ/はみ出し/重なり/サイズ token を自動確認する ([ui-layout-inspect](../architecture/ui-layout-inspect.md))
-- [ ] `npm run lint:style` を通したか (ベースライン件数を増やしていないか)
+- [ ] `npm run lint:style` を通したか (0 件のままか)
 - [ ] 新しく `div` + CSS を書く前に、既存パターン (CLAUDE.md「新規ダイアログの追加パターン」、`SettingsPane`/`SettingRow` の宣言的UI、`components/` の既存コンポーネント) を探したか
 
 ---
@@ -418,13 +418,9 @@ UXP機能を tritium に起こす / 新規コンポーネントを追加する�
 
 > **lint の限界 (現状) と今後**: `declaration-strict-value` は「`var()` を使っているか」しか見ず、**「role を選んだか / 生 `--fs-*` を px 逆算で使ったか」「`line-height` が生値か」は検出できない** (= 原則2 は lint で守れない。レビューと本ガイドで担保する)。`line-height` を検査対象に追加し、component CSS での生 `--fs-*` 直参照を warn する強化は、未移行ファイル (現状 `font-size: var(--fs-*)` が約 118 箇所、生 `line-height` が数箇所) を role へ一掃した後にまとめて入れる予定 (今入れると警告が殺到しベースライン方針と矛盾するため保留)。
 
-### 既知の残存ベースライン (14件)
+### ベースラインは 0 件
 
-スケールに押し込むのが過剰な**正当な単発/文脈値**。新規追加でこの件数を増やさないこと:
-- スライダー stepper の意図的オーバーラップ `margin: -7px`
-- macOS traffic-light 確保幅 `padding-right: 140px`
-- 空状態パディング `48px` / `24px`、設定コンテンツ `20px`、タブ `7px`
-- ステータスバー項目ギャップ `14px`、メニューバーギャップ `32px`
-- pill/badge の `border-radius: 8px`、HTMLSelect の chevron clearance `22px`
-
-これらは将来スクリーンショット目視レビュー付きの別パスで、必要なら大型 spacing トークン追加とともに再検討する。
+`npm run lint:style` は 0 件で、この状態を保つ。スケールに押し込むのが過剰な**正当な単発/文脈値**
+(スライダー stepper の意図的オーバーラップ `margin: -7px`、空状態パディング `48px` / `24px`、
+設定コンテンツ `20px`、pill/badge の `border-radius: 8px` など) は、その行に理由つきの
+`stylelint-disable-next-line` を付けてある。新しい値を足すときは、token を選ぶか、同じく理由を書いて外す。

@@ -148,7 +148,7 @@ core (@cuemol/core): C++ addon + auto-generated TypeScript wrappers
 - **UI 実装前に必ずカタログ (`h3-kit/form/` ＋ 実物確認は `components/panes/CatalogPane1/2/3`) を一覧し、使えそうな既存 component を探して極力再利用する (最優先)**: 参照画像や欲しい見た目に一致する既存部品を CatalogPane で特定してから使う (例: **ステッパー付き数値ボックス = `SliderField`** (`slider={false}` で slider 無し)、drag 数値 = `DragNumericField`、2 桁 cell = `NumberCell`)。既存パターンを別 component に自作で再実装しない (例: `NumericField` は既定でステッパーを隠す設計なので、ステッパーが欲しければ `NumericField` に足すのではなく `SliderField` を使う)。真に無い場合のみカタログへ追加する。カタログ調査を飛ばして Blueprint 直叩き/独自 CSS で作り直すと、既存の verified 実装と食い違い、サイズ・デザインが合わず手戻りが発生する。
 - **ラベルの階層も component で決める (微調整しない)**: pane 内の**最上位グループ見出し** (例 `Molecule`/`Term`) は `FieldSection` の `title` (= `.type-group-label` role)、**下位の行ラベル**は `Field`/`.type-label`。section 間余白は親 container の `gap: var(--form-section-gap)` 1 回のみ。weight/大文字/字間/spacing を consumer 側で個別に足さない (詳細は ui-style-guide.md §0)。
 - 色・余白・サイズ・角丸は `_variables.css` のトークン経由 (生 hex/px 禁止)。テキストは `.type-*` role で選ぶ (px 逆算しない)。構造は `.panel-header` / `.section-header` / `.list-row`。inline `style={{}}` は動的値のみ。
-- dark/light 両テーマで確認。検証: `cd tritium/react-gui && npm run lint:style` (または `task lint_tritium_style`)。新規追加でベースライン件数を増やさない。
+- dark/light 両テーマで確認。検証: `cd tritium/react-gui && npm run lint:style` (または `task lint_tritium_style`)。0 件を保つ (意図的な例外は理由つきの `stylelint-disable-next-line`)。
 - 詳細 (トークン一覧・カタログ component 表・typography role・do/don't・移植チェックリスト) は ui-style-guide.md を見る。
 
 **macOS ネイティブメニュー**

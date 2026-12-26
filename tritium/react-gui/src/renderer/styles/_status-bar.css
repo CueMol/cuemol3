@@ -16,7 +16,7 @@
 .status-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--statusbar-gap);
 }
 
 .status-center {
@@ -25,7 +25,7 @@
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--statusbar-gap);
   pointer-events: none;
 }
 

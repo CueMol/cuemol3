@@ -6,7 +6,7 @@
  * reaches. This is what checks that each op still reaches one, with
  * arguments the service and the library accept.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { allOps } from '@renderer/worker/server/catalog'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
@@ -57,6 +57,11 @@ describe('the op catalogue', () => {
 
   it('runs every op once', async () => {
     const failed: string[] = []
+    // A wrapper read as a class it is not (helpers/wrapperCast.ts).
+    const miscast = new Set<string>()
+    const warn = vi.spyOn(console, 'warn').mockImplementation((...a: unknown[]) => {
+      if (String(a[0]).startsWith('wrapperCast:')) miscast.add(String(a[0]))
+    })
     for (const row of ROWS) {
       try {
         const s = await sceneFor(row.base)
@@ -84,6 +89,8 @@ describe('the op catalogue', () => {
         failed.push(`${row.op}: (setup) ${err instanceof Error ? err.message.split('\n').slice(0, 4).join(' | ') : String(err)}`)
       }
     }
+    warn.mockRestore()
     expect(failed).toEqual([])
+    expect([...miscast]).toEqual([])
   }, 120_000)
 })

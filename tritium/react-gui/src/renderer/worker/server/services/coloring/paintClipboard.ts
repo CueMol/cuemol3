@@ -27,7 +27,7 @@ import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
 import type { PaintTarget } from './colorTargets';
-import { coloringOpTarget, materializeColoringIfDefault, resolvePaintTarget } from './colorTargets';
+import { coloringOpTarget, materializeColoringIfDefault, resolvePaintTarget, coloringHost } from './colorTargets';
 import type {
     PaintClipboardEntry,
     CopyPaintEntriesArgs,
@@ -37,11 +37,10 @@ import type {
     ClearPaintEntriesArgs,
     PaintMutationResult,
 } from './types';
-import { asMolRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /** The live PaintColoring of a target, refetched after materialization. */
 function liveColoring(rend: Renderer): PaintColoring {
-    return asMolRenderer(rend).coloring as PaintColoring;
+    return coloringHost(rend).coloring as PaintColoring;
 }
 
 /** Sorted, de-duplicated, in-range row indices. */

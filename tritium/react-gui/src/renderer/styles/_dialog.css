@@ -62,6 +62,7 @@
 .bp5-dialog-body .bp5-button:not(.h3-form-btn):not(.h3-form-segmented > .bp5-button),
 .bp5-dialog-footer .bp5-button:not(.h3-form-btn) {
   min-height: 26px;
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- off the spacing scale; centres the label in the 26px button */
   padding: 3px var(--space-4);
   font-size: var(--fs-xl);
 }

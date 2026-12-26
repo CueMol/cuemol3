@@ -295,7 +295,12 @@ if (typeof (obj as unknown as Record<string, unknown>).fitView === 'function') {
 When a service needs a wrapper as the subclass it is (`scene.getObject()` is typed `Object`,
 `scene.getRenderer()` `Renderer`), say so with `asMolCoord()` / `asMolRenderer()` / `asRenderer()` /
 `asMolSelection()` from `server/services/helpers/wrapperCast.ts` (a plugin's worker: `plugin-api/scene`),
-not with `as unknown as`. They check nothing at run time.
+not with `as unknown as`. A real wrapper (one with `getClassName()`) is checked against the hand-written
+class table `WRAPPER_PARENT` there: a mismatch throws, except `asMolRenderer()`, which only warns. A new
+wrapper class below `MolCoord` / `Renderer` / `MolSelection` needs a row in that table
+(`integration/wrapperCast.itest.ts` fails until it has one). For a member several unrelated classes
+carry (`coloring`, `fitView`), read through a structural type instead (`coloringHost()` in
+`coloring/colorTargets.ts`).
 
 Wrap property reads that may throw in a small `safeRead` helper rather than letting the service crash — getters can throw `"Property X is read only"` or `"Method not found"` for missing-on-subclass cases.
 
