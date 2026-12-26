@@ -24,10 +24,6 @@ interface MakeFixtureOpts {
     initialStyle?: string
     /** Initial type_name; "molsurf" triggers the colormode side-effect. */
     typeName?: string
-    /** If false, ctx.sceMgr.getScene returns null. */
-    sceneExists?: boolean
-    /** If false, scene.getRenderer returns null. */
-    rendExists?: boolean
     /** Mock JSON returned by styleMgr.getStyleNamesJSON, keyed by sceneId. */
     styleNamesJSON?: Record<number, string>
     /**
@@ -44,8 +40,6 @@ function makeFixture(opts: MakeFixtureOpts = {}) {
     const {
         initialStyle = 'DefaultCartoon,DefaultHSCPaint',
         typeName = 'cartoon',
-        sceneExists = true,
-        rendExists = true,
     } = opts
 
     const applyStyles = vi.fn()
@@ -98,7 +92,7 @@ function makeFixture(opts: MakeFixtureOpts = {}) {
 
     const scene = {
         uid: 7,
-        getRenderer: vi.fn(() => (rendExists ? rend : null)),
+        getRenderer: vi.fn(() => rend),
         getSceneDataJSON: vi.fn(() => JSON.stringify([
             { type: '', ID: 1, name: 'scene' },
             ...(opts.sceneObjects ?? []).map((o, i) => ({
@@ -123,7 +117,7 @@ function makeFixture(opts: MakeFixtureOpts = {}) {
     const getStyleNamesJSON = vi.fn((id: number) => styleNamesJSON[id] ?? '[]')
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
         svc: { createObj },
         // No theme named: okabeito, which the scene already defines, so the
         // paint copies nothing.
@@ -158,35 +152,6 @@ describe('setRendererColoring — style-* path', () => {
         expect(applyStyles).toHaveBeenCalledWith('DefaultCartoon,DefaultCPKColoring')
         expect(resetProp).toHaveBeenCalledWith('coloring')
     })
-
-    it('CPK dark gray pushes DarkCPKColoring', () => {
-        const { ctx, applyStyles } = makeFixture({ initialStyle: 'DefaultCartoon' })
-        services.setRendererColoring(ctx, baseArgs('style-DarkCPKColoring'))
-        expect(applyStyles).toHaveBeenCalledWith('DefaultCartoon,DarkCPKColoring')
-    })
-
-    it('CPK light gray pushes LightCPKColoring', () => {
-        const { ctx, applyStyles } = makeFixture({ initialStyle: 'DefaultCartoon' })
-        services.setRendererColoring(ctx, baseArgs('style-LightCPKColoring'))
-        expect(applyStyles).toHaveBeenCalledWith('DefaultCartoon,LightCPKColoring')
-    })
-
-    it('molsurf forces colormode = "molecule" before applyStyles', () => {
-        const { ctx, setColormode, applyStyles } = makeFixture({
-            initialStyle: '',
-            typeName: 'molsurf',
-        })
-        services.setRendererColoring(ctx, baseArgs('style-DefaultCPKColoring'))
-        expect(setColormode).toHaveBeenCalledWith('molecule')
-        expect(applyStyles).toHaveBeenCalled()
-    })
-
-    it('wraps style-* mutations in withUndoTxn ("Change coloring style")', () => {
-        const { ctx, startUndoTxn, commitUndoTxn } = makeFixture()
-        services.setRendererColoring(ctx, baseArgs('style-DefaultCPKColoring'))
-        expect(startUndoTxn).toHaveBeenCalledWith('Change coloring style')
-        expect(commitUndoTxn).toHaveBeenCalledTimes(1)
-    })
 })
 
 describe('setRendererColoring — paint-type-* path', () => {
@@ -200,49 +165,22 @@ describe('setRendererColoring — paint-type-* path', () => {
         expect(setColoring).toHaveBeenCalledWith({ __coloring: 'BfacColoring' })
         expect(applyStyles).not.toHaveBeenCalled()
     })
-
-    it('paint-type-rainbow creates RainbowColoring', () => {
-        const { ctx, createObj, setColoring } = makeFixture()
-        services.setRendererColoring(ctx, baseArgs('paint-type-rainbow'))
-        expect(createObj).toHaveBeenCalledWith('RainbowColoring')
-        expect(setColoring).toHaveBeenCalledWith({ __coloring: 'RainbowColoring' })
-    })
-
-    it('wraps paint-type-* mutations in withUndoTxn ("Change coloring")', () => {
-        const { ctx, startUndoTxn, commitUndoTxn } = makeFixture()
-        services.setRendererColoring(ctx, baseArgs('paint-type-bfac'))
-        expect(startUndoTxn).toHaveBeenCalledWith('Change coloring')
-        expect(commitUndoTxn).toHaveBeenCalledTimes(1)
-    })
 })
 
-describe('setRendererColoring — dynamic style-* (Phase 3c-2 path)', () => {
-    beforeEach(() => vi.clearAllMocks())
-
-    it('arbitrary style name flows through the same applyStyles path', () => {
-        const { ctx, applyStyles, resetProp } = makeFixture({
-            initialStyle: 'DefaultRibbon,DefaultHSCPaint',
-        })
-        // Mirrors a Paint(SS) entry returned by getPaintColoringStyles.
-        const res = services.setRendererColoring(ctx, {
-            sceneId: 1,
-            rendId: 100,
-            coloringId: 'style-CustomHelixPaint',
-        })
-        expect(res).toEqual({ ok: true })
-        expect(applyStyles).toHaveBeenCalledWith('DefaultRibbon,CustomHelixPaint')
-        expect(resetProp).toHaveBeenCalledWith('coloring')
-    })
-
-    it('empty style suffix rejects (defensive)', () => {
-        const { ctx, applyStyles } = makeFixture()
-        const res = services.setRendererColoring(ctx, {
-            sceneId: 1,
-            rendId: 100,
-            coloringId: 'style-' as `style-${string}`,
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(applyStyles).not.toHaveBeenCalled()
+describe('setRendererColoring — undo label', () => {
+    it('names the step after the kind of choice', () => {
+        for (const [coloringId, label] of [
+            ['style-DefaultCPKColoring', 'Change coloring style'],
+            ['paint-type-bfac', 'Change coloring'],
+            ['paint-type-paint', 'Change coloring'],
+            ['paint-type-solid', 'Change coloring'],
+            ['paint-type-resetdef', 'Reset coloring'],
+        ] as const) {
+            const { ctx, startUndoTxn, commitUndoTxn } = makeFixture()
+            services.setRendererColoring(ctx, baseArgs(coloringId))
+            expect(startUndoTxn, coloringId).toHaveBeenCalledExactlyOnceWith(label)
+            expect(commitUndoTxn, coloringId).toHaveBeenCalledTimes(1)
+        }
     })
 })
 
@@ -302,26 +240,6 @@ describe('getPaintColoringStyles', () => {
     })
 })
 
-describe('setRendererColoring — failure modes', () => {
-    beforeEach(() => vi.clearAllMocks())
-
-    it('returns ok:false when scene lookup fails', () => {
-        const { ctx, applyStyles, setColoring } = makeFixture({ sceneExists: false })
-        const res = services.setRendererColoring(ctx, baseArgs('style-DefaultCPKColoring'))
-        expect(res).toMatchObject({ ok: false })
-        expect(applyStyles).not.toHaveBeenCalled()
-        expect(setColoring).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when renderer lookup fails', () => {
-        const { ctx, applyStyles, setColoring } = makeFixture({ rendExists: false })
-        const res = services.setRendererColoring(ctx, baseArgs('paint-type-rainbow'))
-        expect(res).toMatchObject({ ok: false })
-        expect(applyStyles).not.toHaveBeenCalled()
-        expect(setColoring).not.toHaveBeenCalled()
-    })
-})
-
 // -------------------------------------------------------------
 // Coloring panel -- paint-type-* cases + listing,
 // state fetch, Paint CRUD, default-color write.
@@ -356,7 +274,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeColor', () => {
     }
 })
 
-describe('setRendererColoring — Phase 1 new cases', () => {
+describe('setRendererColoring — Default / Solid', () => {
     beforeEach(() => vi.clearAllMocks())
 
     // The Default entry must hand back the default PAINTING, not a bare
@@ -391,27 +309,6 @@ describe('setRendererColoring — Phase 1 new cases', () => {
         expect(createObj).toHaveBeenCalledWith('SolidColoring')
         expect(setColoring).toHaveBeenCalledWith({ __coloring: 'SolidColoring' })
         expect(resetProp).not.toHaveBeenCalled()
-    })
-
-    it('paint-type-resetdef also routes through resetProp("coloring")', () => {
-        const { ctx, resetProp } = makeFixture()
-        const res = services.setRendererColoring(ctx, baseArgs('paint-type-resetdef'))
-        expect(res).toEqual({ ok: true })
-        expect(resetProp).toHaveBeenCalledWith('coloring')
-    })
-
-    it('wraps the new paint-type-* cases in withUndoTxn', () => {
-        const { ctx, startUndoTxn } = makeFixture()
-        services.setRendererColoring(ctx, baseArgs('paint-type-paint'))
-        expect(startUndoTxn).toHaveBeenCalledWith('Change coloring')
-
-        const f2 = makeFixture()
-        services.setRendererColoring(f2.ctx, baseArgs('paint-type-solid'))
-        expect(f2.startUndoTxn).toHaveBeenCalledWith('Change coloring')
-
-        const f3 = makeFixture()
-        services.setRendererColoring(f3.ctx, baseArgs('paint-type-resetdef'))
-        expect(f3.startUndoTxn).toHaveBeenCalledWith('Reset coloring')
     })
 })
 
@@ -465,30 +362,6 @@ describe('setRendererColoring — isosurf (MOLFANC) cases', () => {
             expect(setColoring).toHaveBeenCalledWith({ __coloring: 'SolidColoring' })
         },
     )
-
-    it('paint-type-resetdef on molsurf resets both coloring and colormode', () => {
-        const { ctx, resetProp } = makeFixture({ typeName: 'molsurf' })
-        services.setRendererColoring(ctx, baseArgs('paint-type-resetdef'))
-        expect(resetProp).toHaveBeenCalledWith('coloring')
-        expect(resetProp).toHaveBeenCalledWith('colormode')
-    })
-
-    it('paint-type-solid leaves colormode alone on a renderer that has none', () => {
-        const { ctx, setColormode, setColoring } = makeFixture({ typeName: 'cartoon' })
-        services.setRendererColoring(ctx, baseArgs('paint-type-solid'))
-        expect(setColoring).toHaveBeenCalledWith({ __coloring: 'SolidColoring' })
-        expect(setColormode).not.toHaveBeenCalled()
-    })
-
-    it('paint-type-resetdef resets both coloring and colormode', () => {
-        const { ctx, resetProp } = makeFixture({
-            typeName: 'isosurf',
-            initialTarget: '',
-        })
-        services.setRendererColoring(ctx, baseArgs('paint-type-resetdef'))
-        expect(resetProp).toHaveBeenCalledWith('coloring')
-        expect(resetProp).toHaveBeenCalledWith('colormode')
-    })
 })
 
 describe('setRendererColoringTarget', () => {
@@ -509,17 +382,6 @@ describe('setRendererColoringTarget', () => {
         expect(setProp).toHaveBeenCalledWith('target', 'mol2')
         expect(startUndoTxn).toHaveBeenCalledWith('Change coloring target')
         expect(commitUndoTxn).toHaveBeenCalledTimes(1)
-    })
-
-    it('refuses renderers without a target property', () => {
-        const { ctx, setProp } = makeFixture({ typeName: 'cartoon' })
-        const res = services.setRendererColoringTarget(ctx, {
-            sceneId: 1,
-            rendId: 100,
-            targetName: 'mol2',
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(setProp).not.toHaveBeenCalled()
     })
 })
 
@@ -557,11 +419,9 @@ interface ObjectSpec {
 interface MakeRichOpts {
     /** Top-level objects each with renderers. */
     objects: ObjectSpec[]
-    sceneExists?: boolean
 }
 
 function makeRichFixture(opts: MakeRichOpts) {
-    const { sceneExists = true } = opts
 
     const sceneDataJSON: unknown[] = [{ type: '', ID: 1, name: 'scene' }]
     const rendById = new Map<number, RendSpec>()
@@ -743,7 +603,7 @@ function makeRichFixture(opts: MakeRichOpts) {
     )
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
         svc: { createObj },
         styleMgr: { getStyleNamesJSON: vi.fn(() => '[]'), getStrData: () => '', getColorDefsJSON: () => JSON.stringify(['okabeito_1', 'okabeito_2']), hasStyleSet: () => 99 },
     } as unknown as WorkerContext
@@ -793,12 +653,6 @@ describe('listPaintCapableRenderers', () => {
             targetKind: 'renderer', rendId: 200, name: 'rx', typeName: 'simple',
             objId: 20, objName: 'mol2',
         })
-    })
-
-    it('returns ok:false when scene lookup fails', () => {
-        const { ctx } = makeRichFixture({ objects: [], sceneExists: false })
-        expect(services.listPaintCapableRenderers(ctx, { sceneId: 99 }))
-            .toMatchObject({ ok: false })
     })
 
     it('excludes the "*selection" renderer (UXP paint_coloring_filter)', () => {
@@ -865,22 +719,6 @@ describe('getRendererColoringState', () => {
         expect(res.className).toBe('')
         expect(res.defaultColor).toBe('#123456')
         expect(res.paintEntries).toEqual([])
-    })
-
-    it('does not read paint entries for non-PaintColoring classes', () => {
-        const { ctx, rendWrappers } = makeRichFixture({
-            objects: [{
-                id: 10, name: 'mol1', rends: [{
-                    id: 100, name: 'r1', typeName: 'cartoon',
-                    coloringClass: 'CPKColoring',
-                    defaultColor: '#000000',
-                }],
-            }],
-        })
-        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
-        expect(res.className).toBe('CPKColoring')
-        expect(res.paintEntries).toEqual([])
-        expect(rendWrappers.get(100)!.spies.getSelAt).not.toHaveBeenCalled()
     })
 
     it('reports hasColoring and the MOLFANC target for isosurf', () => {
@@ -1010,15 +848,6 @@ describe('Paint entry CRUD', () => {
         )
     })
 
-    it('addPaintEntry rejects when selection compile fails (empty selStr)', () => {
-        const { ctx, rendWrappers } = paintFixture()
-        const res = services.addPaintEntry(ctx, {
-            sceneId: 1, rendId: 100, idx: 0, selStr: '', colorValue: '#FFF',
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(rendWrappers.get(100)!.spies.append).not.toHaveBeenCalled()
-    })
-
     it('removePaintEntry calls removeAt and wraps in undo', () => {
         const { ctx, rendWrappers, startUndoTxn } = paintFixture()
         const res = services.removePaintEntry(ctx, { sceneId: 1, rendId: 100, idx: 1 })
@@ -1120,25 +949,6 @@ describe('Paint entry CRUD', () => {
 describe('setRendererDefaultColor', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('writes compiled color into rend.defaultcolor under undo', () => {
-        const { ctx, rendWrappers, startUndoTxn } = makeRichFixture({
-            objects: [{
-                id: 10, name: 'mol1', rends: [{
-                    id: 100, name: 'r1', typeName: 'simple',
-                    coloringClass: null, defaultColor: '#000000',
-                }],
-            }],
-        })
-        const res = services.setRendererDefaultColor(ctx, {
-            sceneId: 1, rendId: 100, colorValue: '#FF00FF',
-        })
-        expect(res).toEqual({ ok: true })
-        expect(rendWrappers.get(100)!.spies.setDefaultColor).toHaveBeenCalledWith(
-            expect.objectContaining({ __color: '#FF00FF' }),
-        )
-        expect(startUndoTxn).toHaveBeenCalledWith('Change default color')
-    })
-
     // `$molcol` compiles to a MolColorRef, which carries no colour of its own
     // -- it says "ask the molecule". A surface in its flat "solid" colormode
     // has no atom to ask and paints the MolColorRef gray fallback instead, so
@@ -1148,7 +958,7 @@ describe('setRendererDefaultColor', () => {
         ['$molcol', true],
         ['#FF00FF', false],
     ])('%s on a solid-mode molsurf switches to molecule: %s', (colorValue, switches) => {
-        const { ctx, rendWrappers } = makeRichFixture({
+        const { ctx, rendWrappers, startUndoTxn } = makeRichFixture({
             objects: [{
                 id: 10, name: 'mol1', rends: [{
                     id: 100, name: 'surf', typeName: 'molsurf',
@@ -1160,6 +970,7 @@ describe('setRendererDefaultColor', () => {
         const res = services.setRendererDefaultColor(ctx, {
             sceneId: 1, rendId: 100, colorValue,
         })
+        expect(startUndoTxn).toHaveBeenCalledWith('Change default color')
         expect(res).toEqual({ ok: true })
         const spies = rendWrappers.get(100)!.spies
         expect(spies.setDefaultColor).toHaveBeenCalledWith(
@@ -1204,26 +1015,6 @@ describe('targetKind: "object" routes to scene.getObject', () => {
         expect(res.paintEntries).toEqual([
             { idx: 0, selStr: 'A', colorValue: '#FF0000' },
         ])
-    })
-
-    it('addPaintEntry on object-level PaintColoring', () => {
-        const f = objFixture()
-        const res = services.addPaintEntry(f.ctx, {
-            sceneId: 1, rendId: 10, targetKind: 'object',
-            idx: 1, selStr: 'B', colorValue: '#00FF00',
-        })
-        expect(res).toEqual({ ok: true })
-        expect(f.scene.getObject).toHaveBeenCalledWith(10)
-    })
-
-    it('setRendererDefaultColor on object', () => {
-        const f = objFixture()
-        const res = services.setRendererDefaultColor(f.ctx, {
-            sceneId: 1, rendId: 10, targetKind: 'object',
-            colorValue: '#ABCDEF',
-        })
-        expect(res).toEqual({ ok: true })
-        expect(f.scene.getObject).toHaveBeenCalledWith(10)
     })
 
     it('setRendererColoring "paint-type-paint" on object', () => {
@@ -1380,48 +1171,20 @@ describe('setColoringProp', () => {
         expect(f.startUndoTxn).toHaveBeenCalledWith('Change coloring property')
     })
 
-    it('writes a string-enum prop via coloring.setProp', () => {
-        const f = cpkFixture()
-        services.setColoringProp(f.ctx, {
-            sceneId: 1, rendId: 100,
-            propName: 'mode', propValue: 'chain',
-        })
-        expect(f.rendWrappers.get(100)!.spies.setProp)
-            .toHaveBeenCalledWith('mode', 'chain')
-    })
-
     it('compiles colour-whitelisted props through makeColor and passes .wrapped', () => {
-        const f = cpkFixture()
-        services.setColoringProp(f.ctx, {
-            sceneId: 1, rendId: 100,
-            propName: 'col_C', propValue: '#FF0000',
-        })
         // makeColor was mocked to return `{ __color, __uid }`; the worker
         // unwraps via `.wrapped`. Our mock objects have no `.wrapped`
         // member so we receive `undefined` -- the contract being pinned is
         // that the value passed is NOT the raw string "#FF0000".
-        const call = f.rendWrappers.get(100)!.spies.setProp.mock.calls[0]
-        expect(call[0]).toBe('col_C')
-        expect(call[1]).not.toBe('#FF0000')
-    })
-
-    it('routes lowcol / highcol through makeColor too (Bfac deck)', () => {
-        const f = makeRichFixture({
-            objects: [{
-                id: 10, name: 'mol1', rends: [{
-                    id: 100, name: 'r1', typeName: 'cartoon',
-                    coloringClass: 'BfacColoring',
-                    coloringProps: {},
-                }],
-            }],
-        })
-        services.setColoringProp(f.ctx, {
-            sceneId: 1, rendId: 100,
-            propName: 'lowcol', propValue: '#0000FF',
-        })
-        const call = f.rendWrappers.get(100)!.spies.setProp.mock.calls[0]
-        expect(call[0]).toBe('lowcol')
-        expect(call[1]).not.toBe('#0000FF')
+        for (const propName of ['col_C', 'lowcol', 'highcol'] as const) {
+            const f = cpkFixture()
+            services.setColoringProp(f.ctx, {
+                sceneId: 1, rendId: 100, propName, propValue: '#FF0000',
+            })
+            const call = f.rendWrappers.get(100)!.spies.setProp.mock.calls[0]
+            expect(call[0]).toBe(propName)
+            expect(call[1]).not.toBe('#FF0000')
+        }
     })
 
     it('materializes default coloring before writing (UXP guard)', () => {
@@ -1434,38 +1197,6 @@ describe('setColoringProp', () => {
         expect(f.rendWrappers.get(100)!.spies.hasPropDefault)
             .toHaveBeenCalledWith('coloring')
         expect(f.rendWrappers.get(100)!.spies.setColoring).toHaveBeenCalled()
-    })
-
-    it('rejects when coloring class is unset', () => {
-        const f = makeRichFixture({
-            objects: [{
-                id: 10, name: 'mol1', rends: [{
-                    id: 100, name: 'r1', typeName: 'simple',
-                    coloringClass: null,
-                }],
-            }],
-        })
-        const res = services.setColoringProp(f.ctx, {
-            sceneId: 1, rendId: 100,
-            propName: 'mode', propValue: 'bfac',
-        })
-        expect(res).toMatchObject({ ok: false })
-    })
-
-    it('targetKind "object" routes the write to scene.getObject', () => {
-        const f = makeRichFixture({
-            objects: [{
-                id: 10, name: 'mol1',
-                coloringClass: 'CPKColoring',
-                coloringProps: {},
-                rends: [],
-            }],
-        })
-        services.setColoringProp(f.ctx, {
-            sceneId: 1, rendId: 10, targetKind: 'object',
-            propName: 'sat', propValue: 0.7,
-        })
-        expect(f.scene.getObject).toHaveBeenCalledWith(10)
     })
 })
 
@@ -1578,28 +1309,19 @@ describe('getRendererColoringState -- Elepot deck routing', () => {
         })
     })
 
-    it('omits elepotParams when surface but colormode != "potential"', () => {
-        const { ctx } = makeElepotFixture({
-            typeName: 'molsurf', colormode: 'molecule',
-        })
-        const res = okOf(services.getRendererColoringState(ctx, {
-            sceneId: 1, rendId: 100,
-        }))
-        expect(res.elepotParams).toBeUndefined()
-        expect(res.surfaceType).toBe('molsurf')
-        expect(res.colormode).toBe('molecule')
-    })
-
-    it('omits elepotParams on non-surface renderers even with potential mode', () => {
-        const { ctx } = makeElepotFixture({
-            typeName: 'cartoon', colormode: 'potential',
-        })
-        const res = okOf(services.getRendererColoringState(ctx, {
-            sceneId: 1, rendId: 100,
-        }))
-        expect(res.elepotParams).toBeUndefined()
-        expect(res.surfaceType).toBe('cartoon')
-        expect(res.colormode).toBe('')
+    it('omits elepotParams unless it is a surface in potential mode', () => {
+        for (const [typeName, colormode, reported] of [
+            ['molsurf', 'molecule', 'molecule'],
+            ['cartoon', 'potential', ''],
+        ] as const) {
+            const { ctx } = makeElepotFixture({ typeName, colormode })
+            const res = okOf(services.getRendererColoringState(ctx, {
+                sceneId: 1, rendId: 100,
+            }))
+            expect(res.elepotParams).toBeUndefined()
+            expect(res.surfaceType).toBe(typeName)
+            expect(res.colormode).toBe(reported)
+        }
     })
 
     it('accepts dsurface as an Elepot-capable surface', () => {
@@ -1633,13 +1355,6 @@ describe('listElePotMapObjects', () => {
             { objId: 12, name: 'pot2' },
         ])
     })
-
-    it('returns an empty list when the scene has no ElePotMap', () => {
-        const { ctx } = makeElepotFixture()
-        const res = okOf(services.listElePotMapObjects(ctx, { sceneId: 1 }))
-        expect(res.ok).toBe(true)
-        expect(res.objects).toEqual([])
-    })
 })
 
 describe('setRendererElepotProp', () => {
@@ -1656,22 +1371,6 @@ describe('setRendererElepotProp', () => {
         expect(f.scene.commitUndoTxn).toHaveBeenCalled()
     })
 
-    it('writes a boolean ramp_above prop', () => {
-        const f = makeElepotFixture()
-        services.setRendererElepotProp(f.ctx, {
-            sceneId: 1, rendId: 100, propName: 'ramp_above', propValue: true,
-        })
-        expect(f.setProp).toHaveBeenCalledWith('ramp_above', true)
-    })
-
-    it('writes the elepot object name as a string', () => {
-        const f = makeElepotFixture()
-        services.setRendererElepotProp(f.ctx, {
-            sceneId: 1, rendId: 100, propName: 'elepot', propValue: 'pot1',
-        })
-        expect(f.setProp).toHaveBeenCalledWith('elepot', 'pot1')
-    })
-
     it('compiles colour-valued props through makeColor (not the raw string)', () => {
         const f = makeElepotFixture()
         services.setRendererElepotProp(f.ctx, {
@@ -1683,15 +1382,6 @@ describe('setRendererElepotProp', () => {
         // unwraps via .wrapped, which our mock leaves undefined. The
         // contract being pinned is that the raw string is not passed.
         expect(call[1]).not.toBe('#0000FF')
-    })
-
-    it('rejects on non-surface renderers', () => {
-        const f = makeElepotFixture({ typeName: 'cartoon' })
-        const res = services.setRendererElepotProp(f.ctx, {
-            sceneId: 1, rendId: 100, propName: 'highpar', propValue: 1,
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(f.setProp).not.toHaveBeenCalled()
     })
 })
 
@@ -1773,32 +1463,26 @@ describe('setRendererColoring — leaving a special colormode', () => {
         'paint-type-paint',
     ]
 
-    for (const typeName of ['dsurface', 'molsurf', 'isosurf', 'contour']) {
+    it.each(['dsurface', 'molsurf', 'isosurf', 'contour'])('%s: every coloring choice leaves the special mode', (typeName) => {
         for (const coloringId of MOLECULE_COLORINGS) {
-            it(`${typeName}: ${coloringId} leaves the special mode for "molecule"`, () => {
-                const { ctx, setColormode } = makeFixture({ typeName })
-                const res = services.setRendererColoring(ctx, baseArgs(coloringId))
-                expect(res).toEqual({ ok: true })
-                expect(setColormode).toHaveBeenCalledWith('molecule')
-            })
+            const { ctx, setColormode } = makeFixture({ typeName })
+            expect(services.setRendererColoring(ctx, baseArgs(coloringId)), coloringId).toEqual({ ok: true })
+            expect(setColormode, coloringId).toHaveBeenCalledWith('molecule')
         }
 
-        it(`${typeName}: a style coloring also leaves the special mode`, () => {
-            const { ctx, setColormode } = makeFixture({
-                typeName,
-                styleNamesJSON: { 7: JSON.stringify(['DefaultHSCPaint']) },
-            })
-            services.setRendererColoring(ctx, baseArgs('style-DefaultHSCPaint'))
-            expect(setColormode).toHaveBeenCalledWith('molecule')
+        const styled = makeFixture({
+            typeName,
+            styleNamesJSON: { 7: JSON.stringify(['DefaultHSCPaint']) },
         })
+        services.setRendererColoring(styled.ctx, baseArgs('style-DefaultHSCPaint'))
+        expect(styled.setColormode).toHaveBeenCalledWith('molecule')
 
-        it(`${typeName}: Reset to default style resets colormode too`, () => {
-            const { ctx, resetProp } = makeFixture({ typeName })
-            services.setRendererColoring(ctx, baseArgs('paint-type-resetdef'))
-            expect(resetProp).toHaveBeenCalledWith('coloring')
-            expect(resetProp).toHaveBeenCalledWith('colormode')
-        })
-    }
+        // Reset to default style gives the colormode back to the style too.
+        const reset = makeFixture({ typeName })
+        services.setRendererColoring(reset.ctx, baseArgs('paint-type-resetdef'))
+        expect(reset.resetProp).toHaveBeenCalledWith('coloring')
+        expect(reset.resetProp).toHaveBeenCalledWith('colormode')
+    })
 
     // The reference molecule is only seeded where molecule mode needs one. The
     // direct-surface pair are MolRenderers that colour from getClientMol(), so
@@ -1829,7 +1513,7 @@ describe('setRendererColoring — leaving a special colormode', () => {
     // property would throw at the wrapper.
     it('never writes colormode on a renderer that does not have one', () => {
         const { ctx, setColormode } = makeFixture({ typeName: 'cartoon' })
-        for (const id of MOLECULE_COLORINGS) {
+        for (const id of [...MOLECULE_COLORINGS, 'paint-type-solid'] as const) {
             services.setRendererColoring(ctx, baseArgs(id))
         }
         expect(setColormode).not.toHaveBeenCalled()

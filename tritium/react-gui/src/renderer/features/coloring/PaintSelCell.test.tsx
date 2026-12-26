@@ -98,16 +98,6 @@ describe('PaintSelCell', () => {
         document.body.innerHTML = ''
     })
 
-    it('reflects the value prop in the input', async () => {
-        const onCommit = vi.fn()
-        const { container, unmount } = mountTree(
-            <PaintSelCell sceneID={1} value="chain A" onCommit={onCommit} />,
-        )
-        await flushPromises()
-        expect(getInput(container).value).toBe('chain A')
-        unmount()
-    })
-
     it('does not commit on keystroke (draft-only)', async () => {
         const onCommit = vi.fn()
         const { container, unmount } = mountTree(
@@ -202,16 +192,6 @@ describe('PaintSelCell', () => {
         await act(async () => { blur(input) })
         expect(onCommit).toHaveBeenCalledWith('*')
         expect(getHistory()).not.toContain('*')
-        unmount()
-    })
-
-    it('forwards molID to MolSelList getSelDefs', async () => {
-        const onCommit = vi.fn()
-        const { unmount } = mountTree(
-            <PaintSelCell sceneID={7} molID={42} value="" onCommit={onCommit} />,
-        )
-        await flushPromises()
-        expect(mockCm.invokeService).toHaveBeenCalledWith('getSelDefs', { sceneId: 7, molId: 42 })
         unmount()
     })
 

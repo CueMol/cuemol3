@@ -258,10 +258,4 @@ describe('ColorPane MOLFANC wire (isosurf)', () => {
         })
         unmount()
     })
-
-    it('the Coloring mol selector is hidden outside molecule mode', async () => {
-        const { container, unmount } = await mountWith(ISOSURF_SOLID)
-        expect(findMolSelector(container)).toBeNull()
-        unmount()
-    })
 })

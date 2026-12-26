@@ -183,18 +183,6 @@ describe('ColorPane multigrad wire', () => {
         unmount()
     })
 
-    it('shows the guidance note for a map renderer outside multigrad mode', async () => {
-        const { container, unmount } = await mountWith({
-            ...MAP_REND_MULTIGRAD,
-            colormode: 'solid',
-        })
-        expect(container.querySelector('.mg-stopbar')).toBeNull()
-        expect(
-            container.querySelector('.mg-guide-note')?.textContent ?? '',
-        ).toContain('Multi-gradient')
-        unmount()
-    })
-
     it('map renderer dropdown offers only Multi-gradient and fires the switch', async () => {
         const sent = setupPopupMenu(['Multi-gradient coloring'])
         const { cm, container, unmount } = await mountWith({
@@ -237,26 +225,6 @@ describe('ColorPane multigrad wire', () => {
                 { value: 5, color: '#FFFFFF' },
                 { value: 10, color: 'white' },
             ],
-        })
-        unmount()
-    })
-
-    it('Delete all commits an empty node list', async () => {
-        const { cm, container, unmount } = await mountWith(MAP_REND_MULTIGRAD)
-        const btn = Array.from(container.querySelectorAll('button')).find(
-            (b) => b.textContent === 'Delete all',
-        ) as HTMLButtonElement
-        await act(async () => { btn.click() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('setMultiGradNodes', {
-            sceneId: SCENE_ID,
-            rendId: REND_ID,
-            targetKind: 'renderer',
-            gradient: 'renderer',
-            mode: 'commit',
-            originalNodes: undefined,
-            label: 'Delete all gradient nodes',
-            nodes: [],
         })
         unmount()
     })
@@ -327,29 +295,6 @@ describe('ColorPane multigrad wire', () => {
             min: expect.closeTo(-2.6, 5),
             max: expect.closeTo(12.6, 5),
             nbins: 76,
-        })
-        unmount()
-    })
-
-    it('pan shifts the histogram request by a quarter span', async () => {
-        const { cm, container, unmount } = await mountWith(MAP_REND_MULTIGRAD)
-        const panRight = Array.from(container.querySelectorAll('button')).find(
-            (b) => b.textContent === '>',
-        ) as HTMLButtonElement
-        await act(async () => { panRight.click() })
-        await act(async () => {
-            await new Promise((r) => setTimeout(r, 200))
-        })
-        // fit domain [0,10] shifted right by 25% of the span -> [2.5, 12.5];
-        // 2.5/12.5 already sit on the nice 0.1 grid -> 100 bins
-        expect(cm.invokeService).toHaveBeenCalledWith('getMultiGradHistogram', {
-            sceneId: SCENE_ID,
-            rendId: REND_ID,
-            targetKind: 'renderer',
-            gradient: 'renderer',
-            min: expect.closeTo(2.5, 5),
-            max: expect.closeTo(12.5, 5),
-            nbins: 100,
         })
         unmount()
     })

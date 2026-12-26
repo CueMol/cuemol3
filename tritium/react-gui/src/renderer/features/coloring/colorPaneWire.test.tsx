@@ -310,69 +310,6 @@ describe('ColorPane wire', () => {
         unmount()
     })
 
-    // The seven element labels differ enough in length that per-row labels
-    // ellipsised to different widths once the pane narrowed, leaving the
-    // swatches unaligned. A shared grid label column is what keeps them lined
-    // up, so pin the layout (all seven rows in ONE grid), not just the wire.
-    it('CPK deck lays its seven rows out in a single shared-label grid', async () => {
-        const { container, unmount } = await mountWith({
-            ok: true,
-            className: 'CPKColoring',
-            cpkColors: {
-                colC: '#aaaaaa', colN: '#0000ff', colO: '#ff0000',
-                colS: '#ffff00', colP: '#ff8000', colH: '#ffffff', colX: '#888888',
-            },
-        })
-        const grids = container.querySelectorAll('.h3-form-grid')
-        expect(grids).toHaveLength(1)
-        const labels = Array.from(
-            grids[0].querySelectorAll('.h3-form-grid-label'),
-        ).map((l) => l.textContent)
-        expect(labels).toEqual([
-            'Carbon', 'Nitrogen', 'Oxygen', 'Sulfur',
-            'Phosphorus', 'Hydrogen', 'Others',
-        ])
-        unmount()
-    })
-
-    // --- Enum control kind: Rainbow Mode -> setColoringProp string value ---
-    it('Rainbow Mode enum commit fires setColoringProp with propName mode', async () => {
-        const { cm, container, unmount } = await mountWith({
-            ok: true,
-            className: 'RainbowColoring',
-            rainbowParams: {
-                mode: 'mol', incrMode: 'chain',
-                startHue: 0, endHue: 240, brightness: 1, saturation: 1,
-            },
-        })
-        // The Mode EnumField is the <select> whose options are the rainbow
-        // modes (mol/chain). Pin it by its option values (the WIRE-relevant
-        // control), not by the bespoke `.color-deck-scroll` wrapper class --
-        // T2's form-kit reunification may rename the deck wrapper or swap
-        // EnumField for SelectField, but both still render a native <select>
-        // carrying these option values. (A bare `select` would also match the
-        // top renderer-picker select, which is why we disambiguate by content.)
-        const select = Array.from(
-            container.querySelectorAll('select'),
-        ).find((s) =>
-            s.querySelector('option[value="mol"]'),
-        ) as HTMLSelectElement
-        await act(async () => {
-            const setter = Object.getOwnPropertyDescriptor(
-                HTMLSelectElement.prototype, 'value',
-            )!.set!
-            setter.call(select, 'chain')
-            select.dispatchEvent(new Event('change', { bubbles: true }))
-        })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('setColoringProp', {
-            ...TARGET,
-            propName: 'mode',
-            propValue: 'chain',
-        })
-        unmount()
-    })
-
     // --- Scale transform: Brightness shows value*100, commits value/100 ---
     // params.brightness stored as 0.5 -> SliderField shows 50 (scale=100).
     // Typing 80 must commit 0.8 (80/100) through setColoringProp('bri', ...).
@@ -448,32 +385,6 @@ describe('ColorPane wire', () => {
 
         // No mutation fired: invalid input is silently reverted.
         expect(mutationCalls(cm)).toEqual([])
-        unmount()
-    })
-
-    // --- Bfac valid number commits setColoringProp with the raw value ---
-    it('Bfac lowpar number field commits setColoringProp with propName lowpar on valid input', async () => {
-        const { cm, container, unmount } = await mountWith({
-            ok: true,
-            className: 'BfacColoring',
-            bfacParams: {
-                mode: 'bfac', autoMode: 'none',
-                lowColor: '#0000ff', highColor: '#ff0000',
-                lowParam: 10, highParam: 50,
-            },
-        })
-        const low = container.querySelector(
-            'input.color-inline-input, input.h3-form-numeric, input.h3-form-reject-num',
-        ) as HTMLInputElement
-        await act(async () => { low.focus() })
-        await act(async () => { setInputValue(low, '25') })
-        await act(async () => { blurInput(low) })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('setColoringProp', {
-            ...TARGET,
-            propName: 'lowpar',
-            propValue: 25,
-        })
         unmount()
     })
 
@@ -803,69 +714,6 @@ describe('ColorPane wire', () => {
             fromIdx: 1,
             toIdx: 0,
         })
-        unmount()
-    })
-
-    // The Selection / Color split is drag-resizable, standing in for UXP's
-    // `<splitter class="tree-splitter"/>` between the two treecols.
-    it('the Selection column has a drag handle sizing the colgroup', async () => {
-        const { container, unmount } = await mountWith({
-            ok: true,
-            className: 'PaintColoring',
-            paintEntries: PAINT_ROWS,
-        })
-        const handle = container.querySelector('.color-resize-handle')
-        expect(handle).toBeTruthy()
-        const col = container.querySelector('.color-table colgroup col') as HTMLElement
-        const before = col.style.width
-        await act(async () => {
-            handle!.dispatchEvent(
-                new MouseEvent('mousedown', { bubbles: true, clientX: 100 }),
-            )
-            document.dispatchEvent(
-                new MouseEvent('mousemove', { bubbles: true, clientX: 160 }),
-            )
-            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-        })
-        expect(col.style.width).not.toBe(before)
-        unmount()
-    })
-
-    // A wide Selection column must never push the table past its wrapper.
-    // The wrapper is `overflow-x: hidden`, and focusing an input inside an
-    // overflowing container makes the browser scroll it sideways -- which is
-    // what clipped the left edge of the selected row's outline.
-    it('clamps the Selection column so the Color column stays usable', async () => {
-        const { container, unmount } = await mountWith({
-            ok: true,
-            className: 'PaintColoring',
-            paintEntries: PAINT_ROWS,
-        })
-        const wrap = container.querySelector('.color-table-wrap') as HTMLElement
-        // jsdom reports 0 for clientWidth; feed the observer a real width.
-        Object.defineProperty(wrap, 'clientWidth', {
-            value: 200,
-            configurable: true,
-        })
-        const handle = container.querySelector('.color-resize-handle')!
-        await act(async () => {
-            handle.dispatchEvent(
-                new MouseEvent('mousedown', { bubbles: true, clientX: 0 }),
-            )
-            // Drag far past the wrapper's own width.
-            document.dispatchEvent(
-                new MouseEvent('mousemove', { bubbles: true, clientX: 900 }),
-            )
-            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
-        })
-        const col = container.querySelector('.color-table colgroup col') as HTMLElement
-        const w = parseFloat(col.style.width)
-        // Either the observer never fired (jsdom without ResizeObserver, so
-        // the raw width is used) or the clamp left room for the Color column.
-        if (typeof ResizeObserver !== 'undefined') {
-            expect(w).toBeLessThanOrEqual(200)
-        }
-        expect(w).toBeGreaterThan(0)
         unmount()
     })
 

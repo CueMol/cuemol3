@@ -133,58 +133,14 @@ describe('useRendererColoringState', () => {
         h.unmount()
     })
 
-    it('does not fetch when rendId is null', async () => {
-        const cm = makeCm()
-        const h = mountHook(cm, null)
-        await flush()
-        expect(cm.invokeService).not.toHaveBeenCalled()
-        h.unmount()
-    })
-
-    it('refetches on coloring PROPCHG', async () => {
-        const cm = makeCm()
-        const h = mountHook(cm)
-        await flush()
-        cm.invokeService.mockClear()
-        // Mimic a PROPCHG event for `coloring` from the C++ side.
-        act(() => {
-            cm.fireEvent({ obj: { propname: 'coloring' } })
-        })
-        // The hook debounces; advance time to allow the timer to fire.
-        await act(async () => {
-            await new Promise((r) => setTimeout(r, 50))
-        })
-        await flush()
-        expect(cm.invokeService).toHaveBeenCalledWith(
-            'getRendererColoringState',
-            { sceneId: SCENE_ID, rendId: REND_ID, targetKind: 'renderer' },
-        )
-        h.unmount()
-    })
-
-    it('refetches on defaultcolor PROPCHG', async () => {
-        const cm = makeCm()
-        const h = mountHook(cm)
-        await flush()
-        cm.invokeService.mockClear()
-        act(() => {
-            cm.fireEvent({ obj: { propname: 'defaultcolor' } })
-        })
-        await act(async () => {
-            await new Promise((r) => setTimeout(r, 50))
-        })
-        await flush()
-        expect(cm.invokeService).toHaveBeenCalled()
-        h.unmount()
-    })
-
-    it('refetches on Elepot renderer-level PROPCHG (colormode / elepot / lowcol / lowpar / ramp_above)', async () => {
+    it('refetches on Elepot renderer-level and coloring PROPCHG', async () => {
         // The Elepot deck's props live on the surface renderer (not on a
         // ColoringScheme), so their PROPCHG events surface with the
         // renderer-side propname. The hook must whitelist them; otherwise
         // committing a slider, swatch, or selector silently no-ops in the UI
         // (reported as a regression after the coloring wiring landed).
         for (const propname of [
+            'coloring', 'defaultcolor',
             'colormode', 'elepot', 'ramp_above',
             'lowcol', 'midcol', 'highcol',
             'lowpar', 'midpar', 'highpar',
@@ -203,22 +159,6 @@ describe('useRendererColoringState', () => {
             expect(cm.invokeService).toHaveBeenCalled()
             h.unmount()
         }
-    })
-
-    it('ignores unrelated PROPCHG events (e.g. "visible")', async () => {
-        const cm = makeCm()
-        const h = mountHook(cm)
-        await flush()
-        cm.invokeService.mockClear()
-        act(() => {
-            cm.fireEvent({ obj: { propname: 'visible' } })
-        })
-        await act(async () => {
-            await new Promise((r) => setTimeout(r, 50))
-        })
-        await flush()
-        expect(cm.invokeService).not.toHaveBeenCalled()
-        h.unmount()
     })
 
     it('removes the listener on unmount', async () => {

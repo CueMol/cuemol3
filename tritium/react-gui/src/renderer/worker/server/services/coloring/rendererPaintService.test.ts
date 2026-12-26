@@ -7,24 +7,12 @@ interface FixtureOpts {
     coloringClass?: string
     /** When true, mol.sel.isEmpty() returns true. */
     selIsEmpty?: boolean
-    /** When true, mol.sel is null (no selection at all). */
-    selIsNull?: boolean
-    /** When true, scene lookup returns null. */
-    sceneExists?: boolean
-    /** When true, scene.getRenderer returns the renderer; else null. */
-    rendExists?: boolean
-    /** When true, rend.getClientObj() returns null (no parent mol). */
-    molExists?: boolean
 }
 
 function makeFixture(opts: FixtureOpts = {}) {
     const {
         coloringClass = 'PaintColoring',
         selIsEmpty = false,
-        selIsNull = false,
-        sceneExists = true,
-        rendExists = true,
-        molExists = true,
     } = opts
 
     const insertBefore = vi.fn()
@@ -34,8 +22,8 @@ function makeFixture(opts: FixtureOpts = {}) {
     }
 
     const isEmpty = vi.fn(() => selIsEmpty)
-    const sel = selIsNull ? null : { isEmpty }
-    const mol = molExists ? { sel } : null
+    const sel = { isEmpty }
+    const mol = { sel }
 
     const rend = {
         coloring,
@@ -48,7 +36,7 @@ function makeFixture(opts: FixtureOpts = {}) {
 
     const scene = {
         uid: 7,
-        getRenderer: vi.fn(() => (rendExists ? rend : null)),
+        getRenderer: vi.fn(() => rend),
         startUndoTxn,
         commitUndoTxn,
         rollbackUndoTxn,
@@ -57,7 +45,7 @@ function makeFixture(opts: FixtureOpts = {}) {
     const compileColor = vi.fn((str: string, _uid: number) => ({ __color: str }))
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
         styleMgr: { compileColor },
     } as unknown as WorkerContext
 
@@ -105,36 +93,6 @@ describe('paintRendererSelection', () => {
         expect(res).toMatchObject({ ok: false })
         expect(insertBefore).not.toHaveBeenCalled()
     })
-
-    it('returns ok:false when mol.sel is null', () => {
-        const { ctx, insertBefore } = makeFixture({ selIsNull: true })
-        const res = services.paintRendererSelection(ctx, {
-            sceneId: 1, rendId: 100, colorValue: '#FFF',
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(insertBefore).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when parent mol cannot be resolved', () => {
-        const { ctx, insertBefore } = makeFixture({ molExists: false })
-        const res = services.paintRendererSelection(ctx, {
-            sceneId: 1, rendId: 100, colorValue: '#FFF',
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(insertBefore).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when scene / renderer lookup fails', () => {
-        const a = makeFixture({ sceneExists: false })
-        expect(services.paintRendererSelection(a.ctx, {
-            sceneId: 1, rendId: 100, colorValue: '#FFF',
-        })).toMatchObject({ ok: false })
-
-        const b = makeFixture({ rendExists: false })
-        expect(services.paintRendererSelection(b.ctx, {
-            sceneId: 1, rendId: 100, colorValue: '#FFF',
-        })).toMatchObject({ ok: false })
-    })
 })
 
 describe('getRendererPaintInfo', () => {
@@ -157,19 +115,6 @@ describe('getRendererPaintInfo', () => {
         expect(services.getRendererPaintInfo(ctx, { sceneId: 1, rendId: 100 }))
             .toEqual({ canPaint: false })
     })
-
-    it('returns canPaint:false when scene / renderer / mol lookup fails', () => {
-        for (const o of [
-            { sceneExists: false },
-            { rendExists: false },
-            { molExists: false },
-            { selIsNull: true },
-        ] as const) {
-            const { ctx } = makeFixture(o)
-            expect(services.getRendererPaintInfo(ctx, { sceneId: 1, rendId: 100 }))
-                .toEqual({ canPaint: false })
-        }
-    })
 })
 
 // --- paintObjectSelection / getObjectPaintInfo ---
@@ -181,25 +126,19 @@ describe('getRendererPaintInfo', () => {
 interface ObjFixtureOpts {
     coloringClass?: string
     selIsEmpty?: boolean
-    selIsNull?: boolean
-    sceneExists?: boolean
-    molExists?: boolean
 }
 
 function makeObjFixture(opts: ObjFixtureOpts = {}) {
     const {
         coloringClass = 'PaintColoring',
         selIsEmpty = false,
-        selIsNull = false,
-        sceneExists = true,
-        molExists = true,
     } = opts
 
     const insertBefore = vi.fn()
     const coloring = { getClassName: () => coloringClass, insertBefore }
     const isEmpty = vi.fn(() => selIsEmpty)
-    const sel = selIsNull ? null : { isEmpty }
-    const mol = molExists ? { sel, coloring } : null
+    const sel = { isEmpty }
+    const mol = { sel, coloring }
 
     const startUndoTxn = vi.fn()
     const commitUndoTxn = vi.fn()
@@ -213,7 +152,7 @@ function makeObjFixture(opts: ObjFixtureOpts = {}) {
 
     const compileColor = vi.fn((str: string, _uid: number) => ({ __color: str }))
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (sceneExists ? scene : null)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
         styleMgr: { compileColor },
     } as unknown as WorkerContext
 
@@ -244,25 +183,6 @@ describe('paintObjectSelection', () => {
         expect(res).toMatchObject({ ok: false })
         expect(insertBefore).not.toHaveBeenCalled()
     })
-
-    it('returns ok:false when object sel is empty', () => {
-        const { ctx, insertBefore } = makeObjFixture({ selIsEmpty: true })
-        const res = services.paintObjectSelection(ctx, {
-            sceneId: 1, objId: 10, colorValue: '#FFF',
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(insertBefore).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when scene / object lookup fails', () => {
-        for (const o of [{ sceneExists: false }, { molExists: false }] as const) {
-            const { ctx, insertBefore } = makeObjFixture(o)
-            expect(services.paintObjectSelection(ctx, {
-                sceneId: 1, objId: 10, colorValue: '#FFF',
-            })).toMatchObject({ ok: false })
-            expect(insertBefore).not.toHaveBeenCalled()
-        }
-    })
 })
 
 describe('getObjectPaintInfo', () => {
@@ -285,13 +205,8 @@ describe('getObjectPaintInfo', () => {
             .toEqual({ canPaint: true })
     })
 
-    it.each([
-        ['empty sel', { selIsEmpty: true }],
-        ['null sel', { selIsNull: true }],
-        ['missing mol', { molExists: false }],
-        ['missing scene', { sceneExists: false }],
-    ] as const)('canPaint:false when %s', (_label, opts) => {
-        const { ctx } = makeObjFixture(opts)
+    it('canPaint:false when sel is empty', () => {
+        const { ctx } = makeObjFixture({ selIsEmpty: true })
         expect(services.getObjectPaintInfo(ctx, { sceneId: 1, objId: 10 }))
             .toEqual({ canPaint: false })
     })

@@ -162,12 +162,6 @@ describe('copyPaintEntries', () => {
         expect(coloring.getSelAt.mock.calls.map((c) => c[0])).toEqual([0, 2])
     })
 
-    it('returns nothing to copy for an empty selection', () => {
-        const { ctx } = makeFixture()
-        expect(services.copyPaintEntries(ctx, { ...TARGET, idxs: [] }))
-            .toMatchObject({ ok: false })
-    })
-
     it('refuses when the target has no PaintColoring', () => {
         const { ctx } = makeFixture({ coloringClass: 'CPKColoring' })
         expect(services.copyPaintEntries(ctx, { ...TARGET, idxs: [0] }))
@@ -198,14 +192,6 @@ describe('cutPaintEntries', () => {
         services.cutPaintEntries(ctx, { ...TARGET, idxs: [1] })
         expect(setColoring).toHaveBeenCalledWith(coloring)
     })
-
-    it('deletes nothing when the read half finds no rows', () => {
-        const { ctx, removeAt, startUndoTxn } = makeFixture()
-        expect(services.cutPaintEntries(ctx, { ...TARGET, idxs: [7] }))
-            .toMatchObject({ ok: false })
-        expect(removeAt).not.toHaveBeenCalled()
-        expect(startUndoTxn).not.toHaveBeenCalled()
-    })
 })
 
 describe('removePaintEntries', () => {
@@ -219,14 +205,6 @@ describe('removePaintEntries', () => {
         expect(list.map(selOf)).toEqual(['B'])
         expect(startUndoTxn).toHaveBeenCalledExactlyOnceWith('Delete paint entry')
         expect(commitUndoTxn).toHaveBeenCalledTimes(1)
-    })
-
-    it('deleting one row is just the one-element case', () => {
-        const { ctx, list, removeAt } = makeFixture()
-        expect(services.removePaintEntries(ctx, { ...TARGET, idxs: [1] }))
-            .toEqual({ ok: true })
-        expect(removeAt.mock.calls.map((c) => c[0])).toEqual([1])
-        expect(list.map(selOf)).toEqual(['A', 'C'])
     })
 
     it('materializes a style-default coloring before deleting', () => {
@@ -312,14 +290,6 @@ describe('clearPaintEntries', () => {
         expect(list).toHaveLength(0)
         expect(startUndoTxn).toHaveBeenCalledExactlyOnceWith('Delete all paint entries')
         expect(commitUndoTxn).toHaveBeenCalledTimes(1)
-    })
-
-    it('refuses when the target cannot be resolved', () => {
-        for (const o of [{ sceneExists: false }, { rendExists: false }] as const) {
-            const { ctx, clear } = makeFixture(o)
-            expect(services.clearPaintEntries(ctx, TARGET)).toMatchObject({ ok: false })
-            expect(clear).not.toHaveBeenCalled()
-        }
     })
 })
 

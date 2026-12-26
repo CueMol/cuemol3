@@ -73,8 +73,7 @@ headless が使うのは、まさにこの churn の高い層 (catalog、console
   `renders` / `shows` / `disables` / `enables` / `hides` で始まる。例: inspector の section の
   テストは「行が出る」「simple のとき無効になる」を property ごとに繰り返す
   (`atomIntrRendererSection.test.tsx` は 117 行の schema に対して 586 行)。目視で確定する種類のもの。
-- **同じ経路を別の値で繰り返す**。`rendererColoringService.test.ts` (1,836 行、89 件) は
-  `CPK molcol` / `CPK dark gray` / `CPK light gray` を別々の件にしている。
+- **同じ経路を別の値で繰り返す**。同じ property の書き込みを、値の型や名前ごとに別々の件にしている。
 - **失敗の入口の繰り返し**。「scene が見つからないと `ok:false`」の類の件が 99 件ある。
   どの service も同じ `getSceneOrNull` を通る。
 - **mock が呼ばれたことの確認**。550 ファイルのうち 264 が `vi.mock` を使い、`expect` 10,218 個の
@@ -156,10 +155,13 @@ PR で書く (型で守れるものには書かない)。
 - 残すもの: wire 形式 / channel 名 / payload の契約、tolerant な読み込みの fallback、undo txn の
   粒度、ラウンドトリップ、状態同期のループ防止、過去に実際に壊れた挙動 (件名や comment に
   bug の番号や経緯があるもの)。
-- 進め方: 領域ごとの PR。大きい順 (`rendererColoringService`、anim の 4 本、rend の 10 本、
-  inspector の section 系、`colorPaneWire`、`DragNumericField`、`animationPanel`)。
+- 進め方: 領域ごとの PR。残りを大きい順に (anim の 4 本、rend の 10 本、
+  inspector の section 系、`DragNumericField`、`animationPanel`)。
   領域ごとに「消す件・畳む件・残す件と理由」の一覧を先に出し、**ユーザーが確認してから消す**。
-  最初は coloring の 1 領域だけ一覧を出し、基準が合っているかを確かめてから残りへ進む。
+  coloring で確認済みの基準: 同じ解決関数を通る「見つからない」は消す (理由は型が守る)。塗りの行の
+  削除・更新のように、worker 側で直接試すものが無くなる件は forwarding でも残す。表の組み合わせは
+  減らさずに 1 件へ畳む。消した前後で worker 側の実行される行が減らないことと、実装を壊して
+  検知されることを確かめる。
 - 値違いの繰り返しは、消すのではなく `it.each` の 1 件に畳む (検知力は変えずに行数を減らす)。
 - 完了の記録: テストの行数・件数・所要時間と、カバレッジ (`task coverage_tritium_react_gui`) を前後で残す。数値目標は置かない。
   カバレッジの割合が下がること自体は問題にしない (下がった行が、残した契約のどれにも

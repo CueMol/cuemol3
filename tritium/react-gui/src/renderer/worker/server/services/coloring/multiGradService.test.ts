@@ -181,15 +181,6 @@ describe('setMultiGradNodes', () => {
         expect(scene.rollbackUndoTxn).toHaveBeenCalledTimes(1)
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
-
-    it('fails on a renderer without multi_grad', () => {
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => ({}))
-        const res = setMultiGradNodes(makeCtx(scene), {
-            sceneId: 100, rendId: 1, nodes: NODES,
-        })
-        expect(res.ok).toBe(false)
-    })
 })
 
 // --- getMultiGradState ---
@@ -386,16 +377,6 @@ describe('getMultiGradHistogram', () => {
         // the capped full-range rebin is skipped entirely
         expect(getHistogramJSON).toHaveBeenCalledTimes(1)
     })
-
-    it('fails when the color map is unresolved', () => {
-        const scene = makeUndoScene(100)
-        const { rend } = makeMultiGradRend({ mapObj: null })
-        scene.getRenderer = vi.fn(() => rend)
-        const res = getMultiGradHistogram(makeCtx(scene), {
-            sceneId: 100, rendId: 1, min: 0, max: 1, nbins: 8,
-        })
-        expect(res.ok).toBe(false)
-    })
 })
 
 // --- setMultiGradColorMap ---
@@ -484,16 +465,6 @@ describe("setRendererColoring 'paint-type-multigrad'", () => {
         })
         expect(res.ok).toBe(true)
         expect(setNodesJSON).not.toHaveBeenCalled()
-    })
-
-    it('refuses a renderer without multi_grad', () => {
-        const scene = sceneWithMap()
-        scene.getRenderer = vi.fn(() => ({}))
-        const res = setRendererColoring(makeCtx(scene), {
-            sceneId: 100, rendId: 1, coloringId: 'paint-type-multigrad',
-        })
-        expect(res.ok).toBe(false)
-        expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 })
 
