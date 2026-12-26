@@ -292,6 +292,11 @@ if (typeof (obj as unknown as Record<string, unknown>).fitView === 'function') {
 }
 ```
 
+When a service needs a wrapper as the subclass it is (`scene.getObject()` is typed `Object`,
+`scene.getRenderer()` `Renderer`), say so with `asMolCoord()` / `asMolRenderer()` / `asRenderer()` /
+`asMolSelection()` from `server/services/helpers/wrapperCast.ts` (a plugin's worker: `plugin-api/scene`),
+not with `as unknown as`. They check nothing at run time.
+
 Wrap property reads that may throw in a small `safeRead` helper rather than letting the service crash — getters can throw `"Property X is read only"` or `"Method not found"` for missing-on-subclass cases.
 
 ### Nested (dot-path) properties: read through them, never write through them

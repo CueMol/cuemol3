@@ -22,6 +22,7 @@ export { OBJREADER_CATEGORY, pickReaderName } from '../services/helpers/pickRead
 export { isHiddenObjReader } from '../services/helpers/readerFilter'
 export { isInitialRendererType } from '../services/helpers/rendererFilter'
 export { safeRead } from '../services/helpers/safeRead'
+export { asMolCoord, asMolCoordOrNull, asMolRenderer, asMolSelection, asMolSelectionOrNull, asRenderer, asRendererOrNull } from '../services/helpers/wrapperCast'
 export { getSceneOrNull, getViewSceneObjOrNull } from '../services/helpers/sceneResolver'
 export { simplifySel } from '../services/helpers/simplifySel'
 export { listMapRenderers } from '../services/map/renderers'

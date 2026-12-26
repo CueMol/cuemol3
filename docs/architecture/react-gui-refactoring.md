@@ -361,7 +361,12 @@ IPC 数も、アニメーションを持つ scene を headless で用意する�
 | op の記録と呼び出し | op catalog の型 (`OpArgsMap`) で名前と引数を守る |
 | service の失敗 | 全 service が理由 (`error`) を返す |
 | plugin の worker | core への入口を `plugin-api/{scene,edit,catalog,actions}` に絞った |
-| テスト | 実物の addon を通る結合テスト 12 件を追加。過剰な単体テストを 4,300 件から 4,006 件に整理 |
+| dialect の共通部品 | 棚卸しの結果、同じ計算は視点の回転 (行列と quaternion) だけだった。`services/view/quat.ts` に置き、両 dialect が `plugin-api/scene` 経由で使う。名前解決・表示状態・色は語彙が違うので統合していない |
+| `hooks/` 直下 | 21 本を所有者 (`state/`・`shell/`・`dialogs/`・`utils/`・feature) へ移し、直下は空になった |
+| ESLint | warning 0。`no-floating-promises` と `exhaustive-deps` を error に上げた |
+| wrapper の型変換 | `MolCoord`・`MolRenderer`・`MolSelection`・`Renderer` への 67 か所を `helpers/wrapperCast.ts` の `asMolCoord()` などに寄せた (型だけ。実行時の確認はしない) |
+| 大きな component | `GetPdbDialog` (709 -> 496 行) から表示部品を `GetPdbInfo.tsx` へ、`AnimElementInspector` (804 -> 477 行) から type ごとの section を `anim/AnimTypeSections.tsx` へ |
+| テスト | 実物の addon を通る結合テスト 13 件を追加。過剰な単体テストを 4,300 件から 4,006 件に整理 |
 
 単体テストの行数は 90,118 から 85,472 になった。全体のカバレッジは行 75.4% / 分岐 78.1% / 関数 67.9% で、
 着手時 (75.3% / 77.2% / 67.9%) から下がっていない。
