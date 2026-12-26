@@ -342,7 +342,7 @@ console に出す (記録の漏れを見つけるため)。
 
 ### 4.1 再生 (`run x.qax` / `@x.qax`)
 
-- 1 行に `run x.qax` か `@x.qax` だけが書かれている場合 (`runCommand.ts` の
+- 1 行に `run x.qax` か `@x.qax` だけが書かれている場合 (`runtime/standalone.ts` の
   `runQaxStandalone`):
   - action ごとに 1 txn として実行する。
   - txn の label には、記録された `label` を使う。無ければ `qax: <file>`。行の source は `qax`。

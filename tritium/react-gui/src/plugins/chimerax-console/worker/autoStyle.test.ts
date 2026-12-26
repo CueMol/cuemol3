@@ -29,10 +29,16 @@ const IDS = ['chx:stick', 'chx:ball', 'chx:sphere', 'chx:cartoon', 'chx:nucl']
 vi.mock('./display', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ensureOwned: async () => ({ ok: true, ids: new Map(IDS.map((n, i) => [n, i])) }),
+}))
+vi.mock('./selAlgebra', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   writeSel: async (_ctx: unknown, _cc: unknown, id: number, sel: string) => {
     state.written.set(IDS[id], sel)
     return { ok: true }
   },
+}))
+vi.mock('./targets', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   forEachAtom: (_ctx: unknown, _s: number, _uid: number, _expr: string, visit: (a: unknown) => void) => {
     for (let i = 0; i < state.residues; i++) visit({ chainName: 'A', residIndex: String(i + 1), residName: 'ALA', name: 'CA' })
   },

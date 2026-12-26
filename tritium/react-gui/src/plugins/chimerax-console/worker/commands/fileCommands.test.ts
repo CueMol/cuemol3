@@ -28,7 +28,7 @@ const { state } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('../display', async (importOriginal) => ({
+vi.mock('../runOp', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     state.ops.push({ name, args })

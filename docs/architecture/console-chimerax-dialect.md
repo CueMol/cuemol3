@@ -13,7 +13,7 @@ dialect の一覧、`DialectSyntax`、runtime (1 submit = 1 txn、Stop、script�
   ([op-catalog.md](op-catalog.md) §5)。パーサとコマンドは TS で Web Worker に置く (`plugins/chimerax-console/worker/`)。
   plugin をオフにすると、console の切り替えと `tritium_cli` から消える。
 - **コマンドは ChimeraX の文法を読み、op catalog の op の列に変える層**。op は `invokeOp` で呼ぶ
-  (`display.ts` の `runOp`、`opContextOf(cc, 'chx')`)。agent・MCP・native console と同じ操作の定義を通るので、
+  (`runOp.ts` の `runOp`、`opContextOf(cc, 'chx')`)。agent・MCP・native console と同じ操作の定義を通るので、
   引数と selection の検査、ファイルの書き込み先の制限、操作の記録 (action log に native の op として残る) が揃う。
   ChX 独自の記録形式は無い。
 - worker service を直接呼ぶのは、op にしない読み取り専用の補助 ([op-catalog.md](op-catalog.md) §3.1) だけ:
@@ -26,7 +26,7 @@ dialect の一覧、`DialectSyntax`、runtime (1 submit = 1 txn、Stop、script�
   1 か所でそれ以降が止まると見た目の再現がそこで途切れるため。
   - 想定内の未対応 (断るキーワード・値・コマンド、ChX の atom spec で断る書き方、ChimeraX にあって ChX に無い
     コマンド) は、結果に `unsupported` の印を付けて返す (`commands/warn.ts` の `unsupported()`、spec は
-    `SpecError` / `ArgError` の `unsupported`)。console 共通の実行部 (`runtime/runCommand.ts` の `runLines`) が
+    `SpecError` / `ArgError` の `unsupported`)。console 共通の実行部 (`runtime/runLines.ts` の `runLines`) が
     `Warning: <理由>; skipped` と出して次のコマンドへ進む。
   - ChimeraX にあって ChX に無いコマンドは、ChimeraX 1.12 のソースの bundle の metadata から生成した名前の一覧
     (`chimeraxCommands.ts`。先頭の語 203 と、複数語の名前 233) で判定する (dialect の `unsupportedCommand`)。完全一致か、
@@ -133,7 +133,7 @@ dialect の一覧、`DialectSyntax`、runtime (1 submit = 1 txn、Stop、script�
   | `#< d` / `#> d` | W が何かに当たれば `*`、でなければ `none` / その逆 |
 
   境界は ChimeraX が `<=`、CueMol が `<` (距離がちょうど d の原子だけが違う)。model の名前が重なると、`around` の
-  対象が別の model になりうる。chain・model 単位の zone の読み取りは `display.ts` の `emitContext` (原子を数えるだけ)。
+  対象が別の model になりうる。chain・model 単位の zone の読み取りは `targets.ts` の `emitContext` (原子を数えるだけ)。
 - **属性 test** (`@@` 原子、`::` 残基、`//` chain、`##` model。`,` で並べたものは全部を満たすもの):
 
   | ChimeraX | CueMol |
@@ -168,6 +168,10 @@ dialect の一覧、`DialectSyntax`、runtime (1 submit = 1 txn、Stop、script�
 - 制約: scene を保存して開き直すと番号は振り直しになる (ChimeraX の session とは違う)。
 
 ## 5. 表示の状態 (`display.ts`)
+
+`display.ts` は console が持つ renderer と表示の状態を扱う。そこから分けた file: 指定が指すもの
+(`readSpec`・`targetsOf`・`wholeMapsOf`・`emitContext`) は `targets.ts`、選択式の集合演算と renderer の選択の
+読み書きは `selAlgebra.ts`、塗りの行の読み書きは `paint.ts`、op の呼び出しは `runOp.ts`。
 
 ChimeraX は原子ごとに display と style、残基ごとに ribbon の表示を持つ。ChX はこれを molecule ごとの自前の
 renderer で表し、**その selection と paint が表示の状態そのもの**とする。メモリにも別の保存先にも写しを持たない。
@@ -460,7 +464,7 @@ ChimeraX の fit との差 (近似): 余白は CueMol が箱の各辺 20%、Chim
 (`camera.ts`)。名指したもの (無ければ全部) に地図の object があれば、その表示中の等値面の範囲 (scene pane の Focus と
 同じ、`mapFitBox.ts` の `displayedMapFitBox`。余白は付けずに受け取る) も同じ箱に入れる。地図を名指すのは model の番号
 だけの指定 (`#1`、`#1-3`) と空の指定で、chain・残基・原子・selector を含む指定 (`/b:16-24` や、それを中に持つ名前) は
-原子だけに届き、地図には届かない (ChimeraX の volume は原子を持たない。`display.ts` の `wholeMapsOf`)。隠した object
+原子だけに届き、地図には届かない (ChimeraX の volume は原子を持たない。`targets.ts` の `wholeMapsOf`)。隠した object
 (`hide ... models`) は数えない (ChimeraX も表示中のものに合わせる)。何も残らなければ「nothing to show」のエラーで、
 視点は変えない。その箱は view の回転後の座標で、
 原子を view の軸に投影した座標と同じ (`View::convXYTrans` / `convZTrans`) ので、そのまま合わせ、余白は最後に 1 回だけ
@@ -479,7 +483,7 @@ ChimeraX の fit との差 (近似): 余白は CueMol が箱の各辺 20%、Chim
 **`select zone`**: 順序が意味を決めるので ChimeraX と同じ順に組む。対象 (`find`、省略時は
 全部) から `near` を除き、`near` から `range` 以内の原子 (原子単位の zone、`@<`) を取り、`extend` なら `near` を足し、
 最後に `residues` なら残基全体に広げる (`byres`)。spec の木を組んで (`and` / `not` / `zone` / `or`) から分子ごとに
-式にする (`display.ts` の `readSpec` / `targetsOfNode`)。`residues` を `:<` (残基単位の zone) に置き換えてから
+式にする (`targets.ts` の `readSpec` / `targetsOfNode`)。`residues` を `:<` (残基単位の zone) に置き換えてから
 `find` との積を取ると、`find` が残基の一部 (`@CB`) のとき CB しか残らず、ChimeraX (距離内の CB を含む残基の
 全原子) と違う。`near` が何にも当たらなければ error。
 

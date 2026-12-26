@@ -20,10 +20,16 @@ const { services } = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('./names', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./names')>()),
+  molecules: () => [{ uid: 10, name: 'mol', className: 'MolCoord' }],
+}))
+vi.mock('./shown', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shown')>()),
+  renderersOf: () => services.renderers,
+}))
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
-  molecules: () => [{ uid: 10, name: 'mol', className: 'MolCoord' }],
-  renderersOf: () => services.renderers,
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     services.ops.push({ name, args })
     return { ok: true }

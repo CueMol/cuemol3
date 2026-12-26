@@ -11,7 +11,8 @@
 
 import { getMolChains } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdOutcome, PymCommand } from './types'
-import { isAllSelection, isDefaulted, moleculeSelections, molecules } from './helpers'
+import { isAllSelection, isDefaulted } from './helpers'
+import { moleculeSelections, molecules } from './names'
 import { paintSelection } from './repCommands'
 import { rainbowColour } from './colorCommands'
 

@@ -34,18 +34,9 @@ import {
 import { adoptPresetRenderers } from './repCommands'
 import { applyRememberedToObject } from './repSettings'
 import { consoleRendererArgs, loadMultiplexed, noteSource } from './modelStates'
-import {
-  fileStem,
-  isAllSelection,
-  isDefaulted,
-  molecules,
-  pymolName,
-  renderersOf,
-  resolveObjects,
-  resolvePath,
-  resolveRenderers,
-  runOp,
-} from './helpers'
+import { pymolFileStem, isAllSelection, isDefaulted, resolvePath, runOp } from './helpers'
+import { molecules, pymolName, resolveObjects, resolveRenderers } from './names'
+import { renderersOf } from './shown'
 import { isTrajFile, loadTrajInto } from './trajCommands'
 
 /** Arguments PyMOL's `load` takes that have no counterpart here. */
@@ -187,7 +178,7 @@ async function loadUrl(ctx: WorkerContext, args: Record<string, string>, cc: Cmd
   if (readerName === '') {
     return { ok: false, error: `Error: no reader for ${leaf}; give format=<reader>` }
   }
-  const objectName = args.object !== '' ? args.object : fileStem(leaf)
+  const objectName = args.object !== '' ? args.object : pymolFileStem(leaf)
   if (isMultiplexed(args.multiplex)) return loadMultiplexed(ctx, cc, { url, reader: readerName }, objectName, args.zoom)
   const rend = consoleRendererArgs(buildHeadlessFileOpenOptions(ctx, {
     readerName,
@@ -286,7 +277,7 @@ const load: PymCommand = {
     if (!compat.readerName) {
       return { ok: false, error: `Error: no reader handles ${path.basename(filePath)}` }
     }
-    const objectName = args.object !== '' ? args.object : fileStem(filePath)
+    const objectName = args.object !== '' ? args.object : pymolFileStem(filePath)
     if (isMultiplexed(args.multiplex)) {
       return loadMultiplexed(ctx, cc, { path: filePath, reader: compat.readerName }, objectName, args.zoom)
     }

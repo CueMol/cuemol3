@@ -15,7 +15,7 @@ import { ok } from '@renderer/worker/shared/result'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CompleteArgs, CompleteResult } from '../../shared/consoleTypes'
 import { dialectOf } from '../dialects'
-import { currentDir } from '../runtime/runCommand'
+import { currentDir } from '../runtime/workDir'
 
 export function complete(ctx: WorkerContext, args: CompleteArgs): CompleteResult {
   const dialect = dialectOf(args.dialect)

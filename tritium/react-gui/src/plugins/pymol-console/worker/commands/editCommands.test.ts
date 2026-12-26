@@ -22,15 +22,21 @@ const { state } = vi.hoisted(() => ({
 }))
 
 vi.mock('@renderer/worker/server/services/select/getSelHitCount', () => ({ getSelHitCount: () => ({ count: 3 }) }))
-vi.mock('./helpers', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./helpers')>()),
+vi.mock('./names', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./names')>()),
   moleculeSelections: () => ({ ok: true, items: state.items, named: false }),
   molecules: () => [{ uid: 10, name: 'src' }],
+  resolveObjects: () => [],
+}))
+vi.mock('./objects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./objects')>()),
   duplicateObject: async (_ctx: unknown, _cc: unknown, obj: { uid: number }, name: string) => {
     state.ops.push({ name: 'duplicate', args: { nodeId: obj.uid, name } })
     return { uid: 20 + state.copies++, name }
   },
-  resolveObjects: () => [],
+}))
+vi.mock('./helpers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./helpers')>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     state.ops.push({ name, args })
     if (name === 'get_symmetry_mates') {

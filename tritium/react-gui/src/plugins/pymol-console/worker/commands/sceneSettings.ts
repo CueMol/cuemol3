@@ -24,7 +24,10 @@
 import { getGenericProps } from '@renderer/worker/server/plugin-api/scene'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from './types'
-import { frontColour, molecules, renderersOf, runOp, toNumber } from './helpers'
+import { frontColour } from './colours'
+import { molecules } from './names'
+import { renderersOf } from './shown'
+import { runOp, toNumber } from './helpers'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
 

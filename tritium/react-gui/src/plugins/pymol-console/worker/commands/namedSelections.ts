@@ -11,7 +11,9 @@
 import { getStyleSetContents } from '@renderer/worker/server/plugin-api/scene'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext } from './types'
-import { globToRegExp, isAllSelection, molecules, runOp, setMolSelection } from './helpers'
+import { globToRegExp, isAllSelection, runOp } from './helpers'
+import { molecules } from './names'
+import { setMolSelection } from './objects'
 import { scopedSelectionNames, setScopedSelection } from './scopedSelections'
 
 /** One named selection and the style set that holds it. */

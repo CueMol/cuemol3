@@ -12,13 +12,13 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
-import { fail } from '@renderer/worker/shared/result';
+import { fail, ok } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { ColoringScheme } from '@cuemol/core/src/wrappers/ColoringScheme';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
+import { undoTxnResult, withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { remove as styleRemove, push as stylePush } from '@renderer/worker/server/services/helpers/styleutil';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
@@ -526,18 +526,24 @@ export function setColoringProp(
         value = ac.wrapped;
     }
 
-    withUndoTxn(scene, 'Change coloring property', () => {
+    return undoTxnResult(scene, 'Change coloring property', () => {
+        materializeColoringIfDefault(rend);
+        const live = asMolRenderer(rend).coloring;
+        if (!live) return ok();
+        try {
+            live.setProp(args.propName, value);
+        } catch (e) {
+            // C++ throws with an empty message for a property the scheme lacks.
+            const why = e instanceof Error ? e.message.trim() : '';
+            return fail(why !== '' ? why : `the colouring has no property "${args.propName}", or it does not take that value`, 'invalid-args');
+        }
         recordOp(ctx, scene.uid, 'set_coloring_prop', {
             ...coloringOpTarget(args),
             prop: args.propName,
             value: String(args.propValue),
         }, ['nodeId']);
-        materializeColoringIfDefault(rend);
-        const live = asMolRenderer(rend).coloring;
-        if (!live) return;
-        live.setProp(args.propName, value);
+        return ok();
     });
-    return { ok: true };
 }
 
 /**

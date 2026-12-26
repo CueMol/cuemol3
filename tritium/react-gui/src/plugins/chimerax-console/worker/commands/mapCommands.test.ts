@@ -29,12 +29,15 @@ const { state } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('../display', async (importOriginal) => ({
+vi.mock('../runOp', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runOp: async (_ctx: unknown, _cc: unknown, name: string, args: Record<string, unknown>) => {
     state.ops.push({ name, args })
     return { ok: true, data: name === 'set_renderer_type' ? { rendererId: 51 } : undefined }
   },
+}))
+vi.mock('../targets', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   targetsOf: () => ({
     ok: true,
     targets: state.near.map((uid) => ({ obj: { uid, model: uid / 10, name: `m${uid}`, className: 'MolCoord' }, sel: 'resi 20' })),

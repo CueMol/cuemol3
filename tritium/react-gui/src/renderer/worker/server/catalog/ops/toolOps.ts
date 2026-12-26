@@ -19,6 +19,7 @@ import {
 import type { MorphFrameInfo } from '@renderer/worker/server/services/morph/morphMol'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { checkPosition, pickByNumber } from '@renderer/worker/shared/numbered'
+import { withReason } from '../errors'
 import { defineOp } from '../op'
 import { callerPath } from '../outputFile'
 import { enumOf, integer, objectId, optional, path, real, rendererId, vec3 } from '../params'
@@ -115,7 +116,7 @@ export const morphFrames = defineOp({
   format: (data) => frameLines((data as { frames: MorphFrameInfo[] }).frames),
   run(ctx, args, oc) {
     const res = getMorphFrames(ctx, { sceneId: oc.sceneId, objId: args.objId })
-    if (!res.ok) return { ok: false, error: 'The frames could not be read.' }
+    if (!res.ok) return { ok: false, error: withReason('The frames could not be read.', res) }
     if (!res.isMorphMol) return { ok: false, error: 'This object has no morphing frames; add one with add_morph_frame.' }
     return { ok: true, data: { frames: res.frames } }
   },
@@ -144,7 +145,7 @@ export const morphAdd = defineOp({
     }
     let objId = args.objId
     const frames = getMorphFrames(ctx, { sceneId: oc.sceneId, objId })
-    if (!frames.ok) return { ok: false, error: 'The object could not be read.' }
+    if (!frames.ok) return { ok: false, error: withReason('The object could not be read.', frames) }
     if (!frames.isMorphMol) {
       const conv = convertToMorphMol(ctx, { sceneId: oc.sceneId, objId })
       if (!conv.ok || conv.morphObjId === undefined) {

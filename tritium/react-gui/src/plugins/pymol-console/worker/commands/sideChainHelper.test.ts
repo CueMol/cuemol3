@@ -33,7 +33,7 @@ vi.mock('@plugins/console/worker/dialect-api', async (importOriginal) => ({
   },
 }))
 
-import { readShown, refreshSideChainHelper, setSideChainHelper } from './helpers'
+import { readShown, refreshSideChainHelper, setSideChainHelper } from './shown'
 import type { CmdContext } from './types'
 
 const ctx = {} as WorkerContext

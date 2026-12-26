@@ -21,7 +21,7 @@ scene の object が「分子」かどうかを、クラス名から決める規
 - UI の分子の選択 (`h3-kit/ObjectSelect.tsx` の `objectFilters.molCoord`。ColorPane の「Coloring mol」、Selection
   pane、MolStruct pane、`MolPicker` を使うダイアログなど)
 
-PyM / ChX console の helper (`plugins/pymol-console/worker/commands/helpers.ts`、
+PyM / ChX console の helper (`plugins/pymol-console/worker/commands/names.ts`、
 `plugins/chimerax-console/worker/models.ts`) は、まだ自前の判定 (`MolCoord` か `...Mol`) のままで、`Trajectory` を
 含めていない。
 

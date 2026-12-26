@@ -142,6 +142,15 @@ describe('ops', () => {
     expect(await atoms(s, '1CRN', 'chain B')).toBe(0)
   })
 
+  // The C++ setter throws, with an empty message, for a property the
+  // colouring does not have; the caller must still be told what went wrong.
+  it('a write the library refuses comes back as a failure with a reason', async () => {
+    const s = await crambin()
+    const lines = (await node(s, 'lines')).id
+    const res = await e.op(s, 'set_coloring_prop', { nodeId: lines, nodeType: 'renderer', prop: 'no_such_prop', value: '1' })
+    expect(res).toMatchObject({ ok: false, error: expect.stringContaining('no_such_prop') })
+  })
+
   it('a distance is the one the coordinates give', async () => {
     const s = await e.newScene()
     const said = await e.console('chimerax', s, `open ${CRAMBIN}\ndistance #1:1@CA #1:2@CA`)
@@ -181,6 +190,95 @@ describe('action log', () => {
     const r = await e.call('getActionSteps', { sceneId: s.sceneId })
     if (!r.ok) throw new Error(r.error)
     return r.steps
+  }
+})
+
+describe('the window around the engine', () => {
+  // A scene command stops the worker call; the window makes the scene and
+  // the rest of the text is sent again, against the new scene.
+  it('a scene command splits a submission, and the rest runs in the new scene', async () => {
+    await e.submit('native', `load ${CRAMBIN}`)
+    const first = e.activeScene()!
+    await e.submit('native', `create_scene second\nload ${CRAMBIN}\ndelete_atoms 1CRN, resi 1:10`)
+    const second = e.activeScene()!
+    expect(second.sceneId).not.toBe(first.sceneId)
+    expect((await e.tabs.list()).map((s) => s.name)).toContain('second')
+    expect(await atoms(second, '1CRN')).toBeLessThan(327)
+    expect(await atoms(first, '1CRN')).toBe(327)
+  })
+})
+
+describe('completion', () => {
+  /** What Tab offers (or completes the line to) after `line`, in the native dialect. */
+  async function tab(s: TestScene, line: string): Promise<string[]> {
+    const res = await e.complete('native', s, line)
+    return res.candidates?.map((c) => c.label) ?? (res.replacement === null ? [] : [res.replacement])
+  }
+
+  // The candidates are read from the scene on every Tab: names of what is
+  // in it, colours it defines, and the levels of a property path.
+  it('offers the names in the scene, by the kind the argument takes', async () => {
+    const s = await crambin()
+    await e.console('native', s, `load ${CRAMBIN}, name=second\ndefine_color mycolour, #ff0000`)
+    expect(await tab(s, 'delete_atoms ')).toEqual(expect.arrayContaining(['1CRN', 'second']))
+    expect(await tab(s, 'set_default_color 1CRN/lines, myc')).toEqual(['set_default_color 1CRN/lines, mycolour'])
+    expect(await tab(s, 'set_prop 1CRN/lines.')).toContain('1CRN/lines.width')
+  })
+})
+
+describe('a console submission', () => {
+  // Everything a submission does is one undo step, also when it runs a
+  // script file; a command that fails stops it, and what ran stays.
+  it('is one undo step, script file included, and stops at the first failure', async () => {
+    const s = await crambin()
+    const script = join(e.tmp, 'edits.cue')
+    writeFileSync(script, 'delete_atoms 1CRN, resi 1:5\ndelete_atoms 1CRN, resi 6:10\n')
+    await e.console('native', s, `rename_chain 1CRN, resi 40:46, B\nrun ${script}`)
+    expect(await atoms(s, '1CRN', 'resi 1:10')).toBe(0)
+    await e.call('undo', { sceneId: s.sceneId })
+    expect(await atoms(s, '1CRN', 'resi 1:10')).toBeGreaterThan(0)
+    expect(await atoms(s, '1CRN', 'chain B')).toBe(0)
+
+    await expect(e.console('native', s, 'delete_atoms 1CRN, resi 1:5\nno_such_command\ndelete_atoms 1CRN, resi 6:10')).rejects.toThrow(/no_such_command/)
+    expect(await atoms(s, '1CRN', 'resi 1:5')).toBe(0)
+    expect(await atoms(s, '1CRN', 'resi 6:10')).toBeGreaterThan(0)
+  })
+})
+
+describe('files through a dialect', () => {
+  // Each dialect reads and writes files with its own command, and a scene
+  // file is opened by the window, not the worker. One path per dialect:
+  // a molecule in (plain and gzip-compressed), part of it out, the scene
+  // out, and the scene back in a new tab.
+  const cases = [
+    { dialect: 'pymol', load: 'load', savePart: (f: string) => `save ${f}, resi 1-10` },
+    { dialect: 'chimerax', load: 'open', savePart: (f: string) => `select #1:1-10\nsave ${f} models #1 selectedOnly true` },
+  ]
+  for (const c of cases) {
+    it(`${c.dialect}: load, save a part, save the scene and open it again`, async () => {
+      const gz = join(e.tmp, `${c.dialect}.cif.gz`)
+      writeFileSync(gz, gzipSync(readFileSync(join(TEST_DATA, '1crn.cif'))))
+      const part = join(e.tmp, `${c.dialect}-part.pdb`)
+      const qsc = join(e.tmp, `${c.dialect}.qsc`)
+
+      await e.tabs.create()
+      const first = e.activeScene()!
+      await e.submit(c.dialect, `${c.load} ${CRAMBIN}\n${c.load} ${gz}\n${c.savePart(part)}`)
+      // Saving the scene resets its undo history, so it is a submission of its own.
+      await e.submit(c.dialect, `save ${qsc}`)
+      const names = flatten(await tree(first)).filter((n) => n.type === 'object').map((n) => n.name)
+      expect(names).toHaveLength(2)
+      expect(await atoms(first, names[1])).toBe(327)
+
+      await e.submit(c.dialect, `${c.load} ${part}`)
+      const partName = flatten(await tree(first)).filter((n) => n.type === 'object').map((n) => n.name)[2]
+      expect(await atoms(first, partName)).toBe(await atoms(first, names[0], 'resi 1:10'))
+
+      await e.submit(c.dialect, `${c.load} ${qsc}`)
+      const reopened = e.activeScene()!
+      expect(reopened.sceneId).not.toBe(first.sceneId)
+      expect(flatten(await tree(reopened)).filter((n) => n.type === 'object').map((n) => n.name)).toEqual(names)
+    })
   }
 })
 

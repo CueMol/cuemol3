@@ -24,7 +24,7 @@ import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { numbered } from '@renderer/worker/shared/numbered'
 import { CURRENT_CAMERA_NAME } from '@renderer/worker/shared/cameraTypes'
 import { MOVE_DEST_PARAMS, moveTarget, moveText } from '../moveDest'
-import { VIEW_UNREADABLE } from '../errors'
+import { VIEW_UNREADABLE, withReason } from '../errors'
 import { defineOp } from '../op'
 import { boolean, newName, optional, path, real, string } from '../params'
 import { callerPath, outputPath } from '../outputFile'
@@ -66,7 +66,7 @@ export const saveCamera = defineOp({
     if (!res.ok) return res
     if (args.withVisibility) {
       const vis = saveViewToCamera(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, name: args.name.trim(), withVisFlags: true })
-      if (!vis.ok) return { ok: false, error: 'The camera was saved, but its visibility could not be.' }
+      if (!vis.ok) return { ok: false, error: withReason('The camera was saved, but its visibility could not be.', vis) }
     }
     return { ok: true, data: { name: args.name.trim(), overwritten: res.overwritten } }
   },
@@ -127,7 +127,7 @@ export const setProjection = defineOp({
     const res = args.perspective === null
       ? getViewProjection(ctx, { viewId: oc.viewId })
       : setViewProjection(ctx, { viewId: oc.viewId, perspective: args.perspective })
-    if (!res.ok) return { ok: false, error: VIEW_UNREADABLE }
+    if (!res.ok) return { ok: false, error: withReason(VIEW_UNREADABLE, res) }
     return { ok: true, data: { perspective: res.perspective } }
   },
 })
@@ -151,7 +151,7 @@ export const panView = defineOp({
   aliases: [{ name: 'pan', summary: 'Slide the view: pan 10, 0' }],
   run(ctx, args, oc) {
     const res = translateView(ctx, { viewId: oc.viewId, dx: args.dx, dy: args.dy, dz: args.dz ?? 0, dragging: false })
-    if (!res.ok) return { ok: false, error: VIEW_UNREADABLE }
+    if (!res.ok) return { ok: false, error: withReason(VIEW_UNREADABLE, res) }
     return { ok: true, data: { center: [res.centerX, res.centerY, res.centerZ] } }
   },
 })
@@ -261,7 +261,7 @@ export const loadCameraFile = defineOp({
   format: (r) => [`camera ${String((r as { name?: string }).name ?? '')}`],
   run(ctx, args, oc): OpOutcome {
     const res = loadCameraFromFile(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, path: callerPath(args.path) })
-    return res.ok ? { ok: true, data: { name: res.name } } : { ok: false, error: `${args.path} could not be loaded as a camera file.` }
+    return res.ok ? { ok: true, data: { name: res.name } } : { ok: false, error: withReason(`${args.path} could not be loaded as a camera file.`, res) }
   },
 })
 

@@ -14,8 +14,10 @@
 import { getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
-import { duplicateObject, isDefaulted, moleculeSelections, molecules, resolveObjects, runOp } from './helpers'
-import type { MoleculeSelection } from './helpers'
+import { duplicateObject } from './objects'
+import { isDefaulted, runOp } from './helpers'
+import { moleculeSelections, molecules, resolveObjects } from './names'
+import type { MoleculeSelection } from './names'
 import { setGroup } from './scopedSelections'
 
 /** The molecules a selection matches at least one atom of. */
