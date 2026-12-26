@@ -394,6 +394,12 @@ architecture, it belongs here.
   (開いた破片は中心への扇形で閉じる) で測る。mesh cache を破片の大きい順に並べて表示を先頭に絞り、`dust_size`
   の変更では marching cubes をしない。inspector の `Hide dust` block、Density map pane の `Dust` の行、ChX の
   `surface dust` / `undust` と `surface zone maxComponents`。
+- [density map の Gaussian blur / sharpen (B-factor フィルタ)](map-gaussian-filter.md) (日本語) --
+  map を FFT して逆空間で `exp(-B s² / 4)` を掛ける。`DensityMap` が float32 の元の標本を持ち (8 bit は保存しない
+  表示用の cache)、`filter_bfactor` / `filter_dmin` で作り直す。0 埋めと実数の指数による `s²`、sharpen の
+  overflow の守り、realtime commit で逆 FFT を 2 回走らせない遅延、QDF の `MAP3`、Density map pane の Filter、
+  op `set_map_filter`、ChX の `volume gaussian` / `volume sharpen`。
+
 - [Density map pane の Level ヒストグラム](density-level-histogram.md) (日本語) --
   Level の入力欄と、密度ヒストグラム上の level の縦線 (ChimeraX Volume Viewer 風)。操作 (ドラッグ / Shift /
   クリックで移す / ズーム・Fit)、`level` を絶対値で書く理由、入力欄と縦線が renderer の state を経路に

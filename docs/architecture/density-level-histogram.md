@@ -15,8 +15,11 @@ pane の数値欄は上から Transp、Extent、Level。Level は `FieldGrid` �
 ```
 
 - 1 行目は入力欄と表示範囲のボタン。入力欄は今のモードの単位 (native なら sigma か cryo-EM の
-  上位格子点 %、absolute なら絶対値) で、Enter / blur で確定する (`NumericField`、表示は step より
-  1 桁細かい `decimals`)。
+  上位格子点 %、absolute なら絶対値) で、Enter / blur で確定する (`SliderField` の slider なし + `fill`、
+  表示は step より 1 桁細かい `precision`)。入力欄の右の上下のボタンは level を 1 step ずつ動かす
+  (押し続けると連続して動き、離したときに 1 回だけ書く)。行は自分のラベルを持ち、上の行とラベルの列を
+  共有しない (level は桁が多いので、入力欄に行の空き幅を使わせる)。表示範囲のボタンは虫眼鏡のアイコン
+  (level の増減と取り違えないため)。
 - 2 行目のヒストグラムは**横軸が絶対密度**。縦軸は `log(1 + n)` (`histogramBarFraction`)。
   グリッドの行間は詰まっているので、帯は上に `--space-2` の余白を持つ。
 - 3 行目は表示範囲の min / max と、その間に別単位での level の caption
