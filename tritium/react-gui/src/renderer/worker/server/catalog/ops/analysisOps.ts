@@ -14,7 +14,7 @@ import {
   getSceneExportInfo,
 } from '@renderer/worker/server/services/scene/exportImage'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
-import { VIEW_UNREADABLE } from '../errors'
+import { VIEW_UNREADABLE, withReason } from '../errors'
 import { defineOp } from '../op'
 import { outputPath } from '../outputFile'
 import { boolean, integer, objectId, optional, path, real, selection, string } from '../params'
@@ -116,7 +116,7 @@ export function writePng(
   h: number | null,
 ): { ok: true; data: { path: string; width: number; height: number } } | { ok: false; error: string } {
   const info = getSceneExportInfo(ctx, { sceneId, viewId })
-  if (!info.ok) return { ok: false, error: 'The view could not be read for export.' }
+  if (!info.ok) return { ok: false, error: withReason('The view could not be read for export.', info) }
 
   const width = w ?? info.width
   const height = h ?? info.height
@@ -202,7 +202,7 @@ export const captureView = defineOp({
         width,
         height,
       })
-      if (!result.ok) return { ok: false, error: 'The view could not be rendered.' }
+      if (!result.ok) return { ok: false, error: withReason('The view could not be rendered.', result) }
       const base64 = fs.readFileSync(filePath).toString('base64')
       return {
         ok: true,

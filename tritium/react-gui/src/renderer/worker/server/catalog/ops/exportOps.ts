@@ -13,6 +13,7 @@ import { redrawMapCenter } from '@renderer/worker/server/services/map/props'
 import { MAP_RENDERER_TYPES } from '@renderer/worker/server/services/map/types'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
+import { withReason } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { boolean, enumOf, integer, optional, path, rendererId } from '../params'
@@ -64,7 +65,7 @@ export const exportSceneOp = defineOp({
     const target = outputPath(oc, args.path, EXPORT_EXT[format])
     if ('error' in target) return { ok: false, error: target.error }
     const info = getSceneExportInfo(ctx, { sceneId: oc.sceneId, viewId: oc.viewId })
-    if (!info.ok) return { ok: false, error: 'The view could not be read for export.' }
+    if (!info.ok) return { ok: false, error: withReason('The view could not be read for export.', info) }
     const res = exportScene(ctx, {
       sceneId: oc.sceneId,
       viewId: oc.viewId,
@@ -76,6 +77,6 @@ export const exportSceneOp = defineOp({
       ...(args.dpi !== null ? { resoln: args.dpi } : {}),
       ...(args.selection !== null ? { showSel: args.selection } : {}),
     })
-    return res.ok ? { ok: true, data: { path: target.path } } : { ok: false, error: `The ${format} file could not be written.` }
+    return res.ok ? { ok: true, data: { path: target.path } } : { ok: false, error: withReason(`The ${format} file could not be written.`, res) }
   },
 })

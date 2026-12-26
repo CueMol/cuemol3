@@ -20,7 +20,7 @@ import { goTime, pause, play, stop } from '@renderer/worker/server/services/anim
 import { focusOnNode, focusOnNodes } from '@renderer/worker/server/services/sceneTree/sceneOps'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
-import { NO_OBJECT, NO_RENDERER } from '../errors'
+import { NO_OBJECT, NO_RENDERER, withReason } from '../errors'
 import { defineOp } from '../op'
 import { boolean, color, coloringTarget, enumOf, integer, nodeId, nodeIds, objectId, optional, path, real, rendererId, selection, string } from '../params'
 import { outputPath } from '../outputFile'
@@ -172,7 +172,7 @@ export const saveSceneOp = defineOp({
       ...(args.base64 !== null ? { base64: args.base64 } : {}),
     }
     const res = saveScene(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, filePath: target.path, options })
-    return res.ok ? { ok: true, data: { path: target.path } } : { ok: false, error: `The scene could not be saved to ${target.path}.` }
+    return res.ok ? { ok: true, data: { path: target.path } } : { ok: false, error: withReason(`The scene could not be saved to ${target.path}.`, res) }
   },
 })
 
@@ -220,7 +220,7 @@ export const saveObject = defineOp({
       ...(args.selection !== null ? { selection: args.selection } : {}),
       ...(args.link !== null ? { link: args.link } : {}),
     })
-    return res.ok ? { ok: true, data: { path: target.path, format: writer.name } } : { ok: false, error: `The object could not be written to ${target.path}.` }
+    return res.ok ? { ok: true, data: { path: target.path, format: writer.name } } : { ok: false, error: withReason(`The object could not be written to ${target.path}.`, res) }
   },
 })
 

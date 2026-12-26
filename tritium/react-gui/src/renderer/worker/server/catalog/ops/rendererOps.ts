@@ -26,7 +26,7 @@ import {
 } from '@renderer/worker/server/services/helpers/defPaintColoring'
 import type { RendColoringId } from '@shared/types/sceneCtxMenu'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
-import { NO_OBJECT, NO_RENDERER } from '../errors'
+import { NO_OBJECT, NO_RENDERER, withReason } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { boolean, color, coloringTarget, enumOf, newName, objectId, optional, rendererId, rendererType, selection, string } from '../params'
@@ -159,7 +159,7 @@ export const createRenderer = defineOp({
       // Applied only when given; null keeps the view and the map centre.
       mapCenterPolicy: args.mapCenterPolicy ?? undefined,
     })
-    if (!result.ok) return { ok: false, error: 'The renderer could not be created.' }
+    if (!result.ok) return { ok: false, error: withReason('The renderer could not be created.', result) }
     return { ok: true, data: { rendererId: result.newRendId, name: result.newName } }
   },
 })
@@ -199,7 +199,7 @@ export const createPresetRenderer = defineOp({
       objId: args.objId,
       rendOpts: { ...rendererOptions(options.objName, '', args.name, null, args.centerView ?? false), presetName: args.preset } as never,
     })
-    if (!result.ok) return { ok: false, error: 'The preset renderer could not be created.' }
+    if (!result.ok) return { ok: false, error: withReason('The preset renderer could not be created.', result) }
     return { ok: true, data: { rendererId: result.newRendId, name: result.newName } }
   },
 })
@@ -456,7 +456,7 @@ export const changeRendererType = defineOp({
       }
     }
     const result = changeRendererTypeService(ctx, { sceneId: oc.sceneId, rendId: args.rendId, newType: args.rendererType })
-    if (!result.ok) return { ok: false, error: 'The renderer type could not be changed.' }
+    if (!result.ok) return { ok: false, error: withReason('The renderer type could not be changed.', result) }
     return { ok: true, data: { rendererId: result.newRendId, name: result.newName } }
   },
 })

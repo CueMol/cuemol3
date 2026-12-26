@@ -14,6 +14,7 @@ import { getMolSurfRegenInfo, regenMolSurf } from '@renderer/worker/server/servi
 import { listAtomIntrDefs, removeAtomIntrDefs } from '@renderer/worker/server/services/rend/atomIntrEdit'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { numbered, pickByNumber } from '@renderer/worker/shared/numbered'
+import { withReason } from '../errors'
 import { defineOp } from '../op'
 import { enumOf, integer, newName, objectId, optional, real, rendererId } from '../params'
 
@@ -114,6 +115,6 @@ export const removeInteraction = defineOp({
     const entry = pickByNumber(list.entries, args.number, 'interaction', 'list_interactions')
     if (typeof entry === 'string') return { ok: false, error: entry }
     const res = removeAtomIntrDefs(ctx, { sceneId: oc.sceneId, rendId: args.rendId, ids: [entry.id] })
-    return res.ok ? { ok: true } : { ok: false, error: 'The interaction could not be removed.' }
+    return res.ok ? { ok: true } : { ok: false, error: withReason('The interaction could not be removed.', res) }
   },
 })

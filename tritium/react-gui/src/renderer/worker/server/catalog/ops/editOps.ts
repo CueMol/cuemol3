@@ -25,7 +25,7 @@ import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneRe
 import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { resolvePropPath } from '../refs'
-import { NO_MOLCOORD } from '../errors'
+import { NO_MOLCOORD, withReason } from '../errors'
 import { defineOp } from '../op'
 import { atoms, boolean, enumOf, integer, newName, objectId, optional, propPath, real, selection, string } from '../params'
 import type { AtomSpec } from '../params'
@@ -55,7 +55,7 @@ export const resetProp = defineOp({
     if (!target.ok) return { ok: false, error: target.error }
     const node = { sceneId: oc.sceneId, nodeId: target.nodeId, nodeType: target.nodeType }
     const props = getGenericProps(ctx, node)
-    if (!props.ok) return { ok: false, error: 'The properties could not be read.' }
+    if (!props.ok) return { ok: false, error: withReason('The properties could not be read.', props) }
     let names = [target.prop]
     if (target.prop === '*') {
       names = props.entries.filter((e) => !e.isContainer && !e.readonly && e.hasdefault && !e.isdefault).map((e) => e.key)
@@ -68,7 +68,7 @@ export const resetProp = defineOp({
       if (!entry.hasdefault) return { ok: false, error: `${args.path} has no default to reset to.` }
     }
     const res = resetGenericProps(ctx, { ...node, propNames: names })
-    return res.ok ? { ok: true } : { ok: false, error: `${args.path} could not be reset (does it have a default?).` }
+    return res.ok ? { ok: true } : { ok: false, error: withReason(`${args.path} could not be reset (does it have a default?).`, res) }
   },
 })
 
@@ -83,7 +83,8 @@ export const clearUndo = defineOp({
   outsideTxn: () => true,
   format: () => [],
   run(ctx, _args, oc) {
-    return clearUndoData(ctx, { sceneId: oc.sceneId }).ok ? { ok: true } : { ok: false, error: 'The undo data could not be cleared.' }
+    const res = clearUndoData(ctx, { sceneId: oc.sceneId })
+    return res.ok ? { ok: true } : { ok: false, error: withReason('The undo data could not be cleared.', res) }
   },
 })
 
