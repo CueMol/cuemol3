@@ -17,18 +17,17 @@ import { LOAD_RENDERER_PARAMS } from '../fileLoad'
 import { findOrCreateSceneSet, setStyleSetSelection } from '@renderer/worker/server/services/style/styleSetEdit'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord'
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection'
 import type { SymmOpManager } from '@cuemol/core/src/wrappers/SymmOpManager'
 import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn'
 import { DEFAULT_SCENE_STYLE_SET } from '@renderer/worker/server/services/select/saveSelDef'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { DEFAULT_SUPERPOSE_ALGO, USALIGN_PIVOTS } from '@renderer/worker/shared/superposeTypes'
 import type { SuperposeStats } from '@renderer/worker/shared/superposeTypes'
-import { failedWith, NO_OBJECT } from '../errors'
+import { NO_OBJECT } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { boolean, enumOf, newName, objectId, optional, real, rendererType, selection, string } from '../params'
+import { asMolCoordOrNull, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast'
 
 /** The renderer arguments of a load, without a map's centring. */
 const { mapCenterPolicy: _mapCenter, ...LOAD_RENDERER_PARAMS_NO_MAP } = LOAD_RENDERER_PARAMS
@@ -101,8 +100,7 @@ export const superpose = defineOp({
     })
     // A failure must stay a failure (CLI and MCP read ok); only a success
     // carries the statistics.
-    const norm = normalizeServiceResult(res, 'The superposition failed. Check the ids and selections.')
-    if (!norm.ok) return norm
+    if (!res.ok) return res
     return res.stats ? { ok: true, data: res.stats } : { ok: true }
   },
 })
@@ -135,7 +133,7 @@ export const makeSurface = defineOp({
       probeRadius: args.probeRadius ?? SURF_PROBE,
       ...(args.backend !== null ? { backend: args.backend } : {}),
     })
-    if (!res.ok) return failedWith(res, 'The surface could not be made.')
+    if (!res.ok) return res
     return { ok: true, data: { objectId: res.newObjId, name: res.newObjName } }
   },
 })
@@ -153,10 +151,7 @@ export const deleteAtoms = defineOp({
   group: 'molecule',
   run(ctx, args, oc) {
     if (args.selection.trim() === '') return { ok: false, error: 'Give a selection; it would delete every atom.' }
-    return normalizeServiceResult(
-      deleteMolAtoms(ctx, { sceneId: oc.sceneId, objId: args.objId, selStr: args.selection }),
-      'The atoms could not be deleted.',
-    )
+    return normalizeServiceResult(deleteMolAtoms(ctx, { sceneId: oc.sceneId, objId: args.objId, selStr: args.selection }))
   },
 })
 
@@ -173,10 +168,7 @@ export const renameChain = defineOp({
   expose: { tool: 'molops', console: true },
   group: 'molecule',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      changeChainName(ctx, { sceneId: oc.sceneId, objId: args.objId, selStr: args.selection, chainName: args.chain }),
-      'The chain could not be renamed.',
-    )
+    return normalizeServiceResult(changeChainName(ctx, { sceneId: oc.sceneId, objId: args.objId, selStr: args.selection, chainName: args.chain }))
   },
 })
 
@@ -196,16 +188,13 @@ export const mergeMolecules = defineOp({
   expose: { tool: 'molops', console: true },
   group: 'molecule',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      mergeMol(ctx, {
+    return normalizeServiceResult(mergeMol(ctx, {
         sceneId: oc.sceneId,
         fromObjId: args.fromId,
         toObjId: args.toId,
         selStr: args.selection ?? '*',
         copy: args.copy ?? false,
-      }),
-      'The atoms could not be merged.',
-    )
+      }))
   },
 })
 
@@ -227,28 +216,22 @@ export const setSecondaryStructure = defineOp({
   group: 'molecule',
   run(ctx, args, oc) {
     if (args.selection === null) {
-      return normalizeServiceResult(
-        reassignProt2ndry(ctx, {
+      return normalizeServiceResult(reassignProt2ndry(ctx, {
           sceneId: oc.sceneId,
           objId: args.objId,
           mode: 'recalc',
           ...(args.ignoreBulge !== null ? { ignBulge: args.ignoreBulge } : {}),
           ...(args.helixGapAngle !== null ? { helixGapAngle: args.helixGapAngle } : {}),
-        }),
-        'The secondary structure could not be computed.',
-      )
+        }))
     }
     if (args.type === null) return { ok: false, error: 'With a selection, give the type to assign.' }
-    return normalizeServiceResult(
-      reassignProt2ndry(ctx, {
+    return normalizeServiceResult(reassignProt2ndry(ctx, {
         sceneId: oc.sceneId,
         objId: args.objId,
         mode: 'assign',
         selStr: args.selection,
         secType: SEC_TYPES.indexOf(args.type),
-      }),
-      'The secondary structure could not be assigned.',
-    )
+      }))
   },
 })
 
@@ -273,9 +256,9 @@ export const showSymmetry = defineOp({
       viewId: oc.viewId,
       extent: args.extent ?? 'unitcell',
     })
-    const norm = normalizeServiceResult(res, 'Symmetry could not be shown; does the object have crystal information?')
+    const norm = normalizeServiceResult(res)
     if (!norm.ok || !args.unitCell) return norm
-    return normalizeServiceResult(showUnitCellRenderer(ctx, { sceneId: oc.sceneId, objId: args.objId }), 'The unit cell could not be drawn.')
+    return normalizeServiceResult(showUnitCellRenderer(ctx, { sceneId: oc.sceneId, objId: args.objId }))
   },
 })
 
@@ -317,7 +300,7 @@ export const createSymmetryCopy = defineOp({
         ...(args.preset !== null ? { presetName: args.preset } : {}),
       },
     })
-    return res.ok ? { ok: true, data: { objectId: res.newObjId, name: res.newObjName } } : { ok: false, error: res.error ?? 'The copy could not be made.' }
+    return res.ok ? { ok: true, data: { objectId: res.newObjId, name: res.newObjName } } : res
   },
 })
 
@@ -375,14 +358,14 @@ export const moveAtoms = defineOp({
   group: 'molecule',
   run(ctx, args, oc): OpOutcome {
     const scene = getSceneOrNull(ctx, oc.sceneId)
-    const mol = scene?.getObject(args.objId) as unknown as MolCoord | null
+    const mol = asMolCoordOrNull(scene?.getObject(args.objId))
     if (!mol) return { ok: false, error: NO_OBJECT }
     const matrix = matrixOf(ctx, args.matrix)
     if (!matrix) return { ok: false, error: 'matrix must be 16 numbers.' }
     const sel = makeSel(ctx, '*', oc.sceneId)
     if (!sel) return { ok: false, error: 'The atoms could not be selected.' }
     try {
-      mol.xformByMat(matrix, sel as unknown as MolSelection)
+      mol.xformByMat(matrix, asMolSelection(sel))
     } catch (e) {
       return { ok: false, error: String(e).replace(/^Error: /, '') }
     }
@@ -414,7 +397,7 @@ export const getModels = defineOp({
   expose: { tool: false, console: false },
   group: 'molecule',
   run(ctx, args, oc): OpOutcome {
-    const mol = getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId) as unknown as MolCoord | null
+    const mol = asMolCoordOrNull(getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId))
     if (!mol || typeof (mol as unknown as { getChainsJSON?: unknown }).getChainsJSON !== 'function') {
       return { ok: false, error: NO_OBJECT }
     }
@@ -441,7 +424,7 @@ export const showUnitCell = defineOp({
   expose: { tool: 'xtal', console: true },
   group: 'molecule',
   run(ctx, args, oc) {
-    return normalizeServiceResult(showUnitCellRenderer(ctx, { sceneId: oc.sceneId, objId: args.objId }), 'The unit cell could not be drawn.')
+    return normalizeServiceResult(showUnitCellRenderer(ctx, { sceneId: oc.sceneId, objId: args.objId }))
   },
 })
 

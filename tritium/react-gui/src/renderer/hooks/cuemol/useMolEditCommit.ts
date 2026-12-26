@@ -40,7 +40,7 @@ export interface MolEditCommit<TRes extends { ok?: boolean; error?: string }> {
     /** Performs the (typed) worker service call and resolves its result. */
     invoke: () => Promise<TRes | undefined>
     /** Called once on `res.ok`; performs history pushes + `onConfirm`. */
-    onSuccess: (res: TRes) => void
+    onSuccess: (res: TRes & { ok: true }) => void
     /** Error text when `res.ok` is false and `res.error` is absent. */
     fallbackError: string
 }
@@ -112,7 +112,7 @@ export function useMolEditCommit<TRes extends { ok?: boolean; error?: string }>(
             const res = await commit.invoke()
             setSubmitting(false)
             if (res?.ok) {
-                commit.onSuccess(res)
+                commit.onSuccess(res as TRes & { ok: true })
             } else {
                 setErrorMsg(res?.error ?? commit.fallbackError)
             }

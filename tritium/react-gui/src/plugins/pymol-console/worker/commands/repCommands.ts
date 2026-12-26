@@ -22,13 +22,14 @@
  * rewrote their selection would be worse than one that does nothing.
  */
 
-import { getNewRendererOptions } from '@renderer/worker/server/services/rend/getNewRendererOptions'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
-import { simplifySel } from '@renderer/worker/server/services/helpers/simplifySel'
+import {
+  getNewRendererOptions,
+  getGenericProps,
+  getSelHitCount,
+  simplifySel,
+} from '@renderer/worker/server/plugin-api/scene'
+import type { SceneObjectEntry, WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
-import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { OWNED, SURFACE_BASE, isAllSelection, moleculeSelections, molecules, renderersOf, resolveObjects, resolveRenderers, readShown, refreshSideChainHelper, runOp, setVisible, showMolColour, shownProp, sideChainHelperOn, writeShown } from './helpers'
 import type { MoleculeSelection } from './helpers'

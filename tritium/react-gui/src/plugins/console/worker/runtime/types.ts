@@ -16,8 +16,8 @@
  * nothing about how the line was parsed.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import type { OpGroup } from '@renderer/worker/server/catalog/op'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import type { OpGroup } from '@renderer/worker/server/plugin-api/catalog'
 import type { ArgMode } from '../parser/parseArgs'
 import type { ParamSpec } from '../parser/bindArgs'
 import type { SceneRequest } from '../../shared/consoleTypes'

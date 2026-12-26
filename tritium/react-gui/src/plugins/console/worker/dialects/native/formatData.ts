@@ -10,7 +10,7 @@
  * fit, a list of records one line each, and a cap on the whole.
  */
 
-import { wrapList } from '@renderer/worker/server/catalog/consoleFormat'
+import { wrapList } from '@renderer/worker/server/plugin-api/catalog'
 
 /** Longest one record is allowed to print before it is cut. */
 const RECORD_CHARS = 100

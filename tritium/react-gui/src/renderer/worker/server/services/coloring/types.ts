@@ -7,7 +7,7 @@
  * the service file re-exports them verbatim, so external importers
  * (`worker/shared/calls/`, `ColorPane.tsx`, the coloring hooks) are unchanged.
  */
-import type { Result } from '@renderer/worker/shared/result';
+import type { Fail, Ok, Result } from '@renderer/worker/shared/result';
 import type { RendColoringId } from '@shared/types/sceneCtxMenu';
 import type { PaintTheme } from '@renderer/worker/server/services/helpers/defPaintColoring';
 
@@ -33,12 +33,11 @@ export interface PaintColoringStyleEntry {
     label: string;
 }
 
-export interface GetPaintColoringStylesResult {
-    ok: boolean;
+export type GetPaintColoringStylesResult = Result<{
     entries: PaintColoringStyleEntry[];
     /** Palette themes whose colours the menu offers (`paint-theme-<colour>`). */
     themes: PaintTheme[];
-}
+}>;
 
 export interface SetRendererColoringArgs {
     sceneId: number;
@@ -48,9 +47,7 @@ export interface SetRendererColoringArgs {
     targetKind?: ColoringTargetKind;
 }
 
-export interface SetRendererColoringResult {
-    ok: boolean;
-}
+export type SetRendererColoringResult = Result;
 
 export interface PaintRendererSelectionArgs {
     sceneId: number;
@@ -65,9 +62,7 @@ export interface PaintRendererSelectionArgs {
     selStr?: string;
 }
 
-export interface PaintRendererSelectionResult {
-    ok: boolean;
-}
+export type PaintRendererSelectionResult = Result;
 
 export interface GetRendererPaintInfoArgs {
     sceneId: number;
@@ -92,9 +87,7 @@ export interface PaintObjectSelectionArgs {
     selStr?: string;
 }
 
-export interface PaintObjectSelectionResult {
-    ok: boolean;
-}
+export type PaintObjectSelectionResult = Result;
 
 export interface GetObjectPaintInfoArgs {
     sceneId: number;
@@ -137,10 +130,9 @@ export interface PaintCapableRendererEntry {
     objName: string;
 }
 
-export interface ListPaintCapableRenderersResult {
-    ok: boolean;
+export type ListPaintCapableRenderersResult = Result<{
     renderers: PaintCapableRendererEntry[];
-}
+}>;
 
 export interface GetRendererColoringStateArgs {
     sceneId: number;
@@ -215,8 +207,7 @@ export interface BfacParams {
     highParam: number;
 }
 
-export interface GetRendererColoringStateResult {
-    ok: boolean;
+export type GetRendererColoringStateResult = Result<{
     /** Coloring class name (e.g. "PaintColoring"), or "" when coloring is null. */
     className: string;
     /** Stringified renderer.defaultcolor (falls back to "" if unreadable). */
@@ -256,7 +247,7 @@ export interface GetRendererColoringStateResult {
      * (molsurf / dsurface / isosurf); drives the "Coloring mol" selector.
      */
     molFancTarget?: string;
-}
+}>;
 
 export interface AddPaintEntryArgs {
     sceneId: number;
@@ -269,9 +260,7 @@ export interface AddPaintEntryArgs {
     colorValue: string;
 }
 
-export interface PaintMutationResult {
-    ok: boolean;
-}
+export type PaintMutationResult = Result;
 
 export interface RemovePaintEntryArgs {
     sceneId: number;
@@ -326,10 +315,9 @@ export interface CopyPaintEntriesArgs {
  * clipboard. Empty when nothing could be read (the caller then leaves the
  * clipboard untouched).
  */
-export interface CopyPaintEntriesResult {
-    ok: boolean;
+export type CopyPaintEntriesResult = Result<{
     entries: PaintClipboardEntry[];
-}
+}>;
 
 export interface PastePaintEntriesArgs {
     sceneId: number;
@@ -344,13 +332,12 @@ export interface PastePaintEntriesArgs {
     entries: PaintClipboardEntry[];
 }
 
-export interface PastePaintEntriesResult {
-    ok: boolean;
+export type PastePaintEntriesResult = Result<{
     /** Rows actually inserted; entries that fail to compile are skipped. */
     count: number;
     /** Index of the first pasted row, or -1 when nothing was inserted. */
     startIdx: number;
-}
+}>;
 
 export interface ClearPaintEntriesArgs {
     sceneId: number;
@@ -365,9 +352,7 @@ export interface SetRendererDefaultColorArgs {
     colorValue: string;
 }
 
-export interface SetRendererDefaultColorResult {
-    ok: boolean;
-}
+export type SetRendererDefaultColorResult = Result;
 
 export interface SetColoringPropArgs {
     sceneId: number;
@@ -384,9 +369,7 @@ export interface SetColoringPropArgs {
     propValue: string | number;
 }
 
-export interface SetColoringPropResult {
-    ok: boolean;
-}
+export type SetColoringPropResult = Result;
 
 export interface ListElePotMapObjectsArgs {
     sceneId: number;
@@ -399,10 +382,9 @@ export interface ElePotMapObjectEntry {
     name: string;
 }
 
-export interface ListElePotMapObjectsResult {
-    ok: boolean;
+export type ListElePotMapObjectsResult = Result<{
     objects: ElePotMapObjectEntry[];
-}
+}>;
 
 export interface SetRendererElepotPropArgs {
     sceneId: number;
@@ -422,9 +404,7 @@ export interface SetRendererElepotPropArgs {
     propValue: string | number | boolean;
 }
 
-export interface SetRendererElepotPropResult {
-    ok: boolean;
-}
+export type SetRendererElepotPropResult = Result;
 
 export interface SetRendererColoringTargetArgs {
     sceneId: number;
@@ -434,9 +414,7 @@ export interface SetRendererColoringTargetArgs {
     targetName: string;
 }
 
-export interface SetRendererColoringTargetResult {
-    ok: boolean;
-}
+export type SetRendererColoringTargetResult = Result;
 
 // --- Multi-gradient (multigrad) deck ---
 
@@ -507,8 +485,7 @@ export interface GetMultiGradStateArgs {
     gradient?: MultiGradSource;
 }
 
-export interface GetMultiGradStateResult {
-    ok: boolean;
+export interface MultiGradStatePayload {
     /** True iff the renderer exposes a `multi_grad` property. */
     capable: boolean;
     /** Renderer colormode as a string (e.g. "solid", "multigrad"). */
@@ -533,6 +510,9 @@ export interface GetMultiGradStateResult {
     mapPeakCount: number | null;
 }
 
+/** A failure carries the empty state, which the deck draws as "not capable". */
+export type GetMultiGradStateResult = Ok<MultiGradStatePayload> | (Fail & MultiGradStatePayload);
+
 export interface GetMultiGradHistogramArgs {
     sceneId: number;
     rendId: number;
@@ -552,8 +532,7 @@ export interface GetMultiGradHistogramArgs {
     nbins: number;
 }
 
-export interface GetMultiGradHistogramResult {
-    ok: boolean;
+export type GetMultiGradHistogramResult = Result<{
     /** Bin counts over [min, max]; length nbins. */
     histo: number[];
     /** Max bin count within the requested range (normalization factor). */
@@ -566,7 +545,7 @@ export interface GetMultiGradHistogramResult {
      * exceed the bin cap).
      */
     globalNmax: number | null;
-}
+}>;
 
 export interface SetMultiGradNodesArgs {
     sceneId: number;
@@ -603,6 +582,4 @@ export interface SetMultiGradColorMapArgs {
     mapName: string;
 }
 
-export interface SetMultiGradColorMapResult {
-    ok: boolean;
-}
+export type SetMultiGradColorMapResult = Result;

@@ -64,6 +64,7 @@ export const SequencePanel: BottomTabComponent = ({
     const { rows } = useMolSequenceData({ cm, sceneId: activeSceneId })
     // Subscribe to theme so canvas redraws picks up the new color set.
     const { theme } = useTheme()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `theme` is the trigger: the colours are read from CSS variables
     const colors = useMemo<ThemeColors>(() => readThemeColors(), [theme])
 
     // Cell metrics are stable for a given font; compute once and reuse.

@@ -4,7 +4,6 @@ import type { StyleManager } from '@cuemol/core/src/wrappers/StyleManager';
 import type { TopparManager } from '@cuemol/core/src/wrappers/TopparManager';
 import type { ViewInputConfig } from '@cuemol/core/src/wrappers/ViewInputConfig';
 import * as event from '@renderer/worker/shared/eventConst';
-import { renderText } from './textRender';
 import { isValidUid } from '@renderer/worker/shared/uid';
 import * as fs from 'fs';
 import type { StyleSet } from '@cuemol/core/src/wrappers/StyleSet';
@@ -253,17 +252,16 @@ export function setViewInputConfigStyle(cm: CueMol, styleName: string): boolean 
  */
 export function registerWorkerEventListener(
     evtMgr: ScrEventManager,
-    cm: CueMol,
     postMessage: (data: any[]) => void,
+    renderText: (textRender: unknown) => void,
 ): number {
     evtMgr.append('renderText', event.SEM_EXTND, event.SEM_OTHER, event.SEM_ANY);
     return evtMgr.addListener((...args: any[]) => {
         const category = args[1];
         if (category === 'renderText') {
-            // Handle synchronously in the Worker thread using OffscreenCanvas 2D.
-            // The native TextRender object cannot be transferred via postMessage.
+            // Handled synchronously by the view host in this thread. The native TextRender object cannot be transferred via postMessage.
             const trObj = args[5];
-            renderText(cm, trObj);
+            renderText(trObj);
             return;
         }
         try {

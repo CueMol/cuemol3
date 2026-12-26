@@ -9,7 +9,7 @@ import type { AnimAddType, AnimMgrState } from "@renderer/types";
 import type { AnimElementType } from "@renderer/types";
 import { type GenericPropEntry } from "@renderer/worker/server/services/helpers/parseGenericProps";
 import type { PropWriteMode } from "@renderer/worker/shared/genericProps";
-import type { Fail, Ok, Result } from "@renderer/worker/shared/result";
+import { fail, type Fail, type Ok, type Result } from "@renderer/worker/shared/result";
 // --- detail shapes ---
 
 /** Renderer-side default fps for the ms<->frame ruler readout. */
@@ -23,17 +23,12 @@ export const DEFAULT_FPS = 30;
 export type AnimElementFail = Fail & { gone?: true };
 
 export function goneFail(): AnimElementFail {
-  return {
-    ok: false,
-    error: "animation element no longer exists",
-    code: "not-found",
-    gone: true,
-  };
+  return { ...fail("animation element no longer exists", "not-found"), gone: true };
 }
 
 /** The scene or its animation manager did not resolve. */
 export function noMgrFail(): Fail {
-  return { ok: false, error: "scene or animation manager not found", code: "not-found" };
+  return fail("scene or animation manager not found", "not-found");
 }
 
 export interface AnimListTimelineArgs {

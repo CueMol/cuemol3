@@ -76,7 +76,7 @@ Electron filter-index constraint above).
   `isExportItemUnavailable`; `shared/types/menuState.ts` `MenuState.exportCaps`;
   `shared/menuStateApply.ts` (`MenuItemLike.visible`, `mergeMenuState`,
   `applyMenuStateTo` export gate).
-- Tests: `__test__/sceneExportCaps.test.ts` (probe cat-2 filter / umbreon
+- Tests: `worker/server/services/scene/sceneExportCaps.test.ts` (probe cat-2 filter / umbreon
   absence / parse failure; menu gate hide / show / fail-open).
 - UXP parity reference: `uxp_gui/cuemol2/base/content/fileopen.js`
   `makeFilter(fp, 2)` / `onExportScene` -- dynamic enumeration, used there for

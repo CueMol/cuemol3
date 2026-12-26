@@ -10,9 +10,8 @@
  * undo txn to roll back.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { OBJREADER_CATEGORY } from '@renderer/worker/server/services/helpers/pickReaderName';
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
+import { OBJREADER_CATEGORY, makeSel } from '@renderer/worker/server/plugin-api/scene';
 import { SINGLE_FRAME_READERS, TRAJ_READER_BY_EXT, fileExt } from '../trajFormats';
 
 export { TRAJ_READER_BY_EXT, fileExt };

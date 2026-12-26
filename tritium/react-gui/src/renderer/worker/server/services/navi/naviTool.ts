@@ -1,4 +1,5 @@
 // Runs in Web Worker thread. Wrappers are sync (no await on C++ wrappers).
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
@@ -259,14 +260,14 @@ function applyHoverHighlight(ctx: WorkerContext, viewId: number, raw: HitTestRes
 }
 
 /** Remove the hover highlight (pointer left the view, drag started, ...). */
-export function naviHoverClear(ctx: WorkerContext, args: NaviHoverClearArgs): { ok: boolean } {
+export function naviHoverClear(ctx: WorkerContext, args: NaviHoverClearArgs): Result {
     const view = ctx.sceMgr.getView(args.viewId) as GUIView | null;
-    if (!view) return { ok: false };
+    if (!view) return fail('view not found', 'not-found');
     try {
         view.clearHoverHit();
         return { ok: true };
-    } catch {
-        return { ok: false };
+    } catch (e) {
+        return failFrom(e);
     }
 }
 

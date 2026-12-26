@@ -34,8 +34,8 @@ vi.mock('@renderer/state/statusMessage', async () => {
     },
   }
 })
-vi.mock('@renderer/hooks/useCueMolBusy', () => ({ useCueMolBusy: () => false }))
-vi.mock('@renderer/hooks/useBusyCursor', () => ({ useBusyCursor: () => undefined }))
+vi.mock('@renderer/shell/useCueMolBusy', () => ({ useCueMolBusy: () => false }))
+vi.mock('@renderer/shell/useBusyCursor', () => ({ useBusyCursor: () => undefined }))
 vi.mock('@renderer/hooks/cuemol/useLongTask', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@renderer/hooks/cuemol/useLongTask')>()),
   useLongTask: () => null,

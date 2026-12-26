@@ -55,7 +55,7 @@ renderer/worker/
 │   └── apis/   # AsyncCueMol method groups (lifecycleApi, viewApi, ...)
 ├── server/   # runs in Web Worker thread
 │   ├── worker_launcher.ts (entry), WorkerService.ts, gfx_manager.ts
-│   └── services/   # *.service.ts auto-registered by import.meta.glob
+│   └── services/   # *.service.ts, collected by services/serviceModules.ts
 └── shared/   # imported from both threads
     ├── calls/   # the renderer <-> worker contract, one slice per domain
     │            #   (scene.ts, anim.ts, ...), assembled in calls/index.ts
@@ -127,7 +127,7 @@ To create a new C++ object in a service: `ctx.svc.createObj('ClassName') as TheW
 
 ## Worker service module system
 
-Services live in `react-gui/src/renderer/worker/server/services/*.service.ts` and are auto-registered via `import.meta.glob` at startup.
+Services live in `react-gui/src/renderer/worker/server/services/*.service.ts` and are collected by `services/serviceModules.ts` (the only `import.meta.glob` in worker code) and registered at startup.
 
 All service files use the **multi-service pattern**:
 
@@ -137,7 +137,7 @@ function actionTwo(ctx, args) { ... }
 export const services = { actionOne, actionTwo };
 ```
 
-A single-action file simply exports `services = { actionOne }`. `services/index.ts` registers every entry of `services` it finds and skips files that don't export it.
+A single-action file simply exports `services = { actionOne }`. `services/index.ts` registers every entry of `services` it is given. A module that adds something else (a console dialect, a plugin's ops) exports `register()` instead or as well.
 
 ### WorkerContext
 
@@ -190,11 +190,13 @@ The rules that bite while editing core code:
 
 - **Core must not import a plugin's internals.** ESLint (`NO_PLUGIN_INTERNALS`) rejects
   `@plugins/*/**` from `src/renderer/**`; only `plugin-host/PluginProvider.tsx` imports the
-  `@plugins/index` registry. A plugin reaches core through `@renderer/plugin-host/api`.
+  `@plugins/index` registry. A plugin reaches core through `@renderer/plugin-host/api`,
+  and its `worker/` half through `@renderer/worker/server/plugin-api/{scene,edit,catalog,actions}`
+  (ESLint rejects any other `worker/server` module there; a console dialect gets `scene` and `catalog` only).
 - **The typed maps stay closed.** `CmdId` / `CommandMap` / `ServiceMap` are for built-ins only.
   A plugin uses the string lane instead: `registerAny` / `dispatchAny` for commands, and worker
   services registered under `plugin.<id>.<name>` (the prefix is applied by the plugin glob in
-  `worker/server/services/index.ts`, so `calls/index.test.ts` still checks built-ins one-for-one).
+  `worker/server/services/serviceModules.ts`, so `calls/index.test.ts` still checks built-ins one-for-one).
 - **A contributed menu row carries its command in the channel** (`menu:plugin:<commandId>`),
   because main builds the native menu and cannot see the renderer's plugin registry. Both menu
   surfaces build from `buildAppMenu()` in `shared/pluginMenu.ts`.
@@ -242,7 +244,11 @@ failFrom(e, 'io')         // wrap a caught exception (uses Error.message)
   logs it as a contract violation (`threw instead of returning fail()`): on the
   renderer side a rejection now means "bug or worker crash", never an expected
   failure.
-- `Fail.error` is required, so `tsc` flags any bare `{ ok: false }`.
+- `Fail.error` is required, so `tsc` flags any bare `{ ok: false }`. Declare a
+  service's result as `Result<{...}>`, never as an interface with `ok: boolean`;
+  the caller shows `error` as it is, so there is no fallback text on that side.
+- `OkOf<R>` names the success branch. In a test, `okOf(res)` / `errorOf(res)`
+  from `@renderer/worker/testing` read one branch.
 - Renderer callers branch on `res.ok` (`if (!res.ok) showErrorAlert(res.error)`),
   and on `res.code === 'canceled'` where a user cancel must stay silent.
 - Keep a failure-side payload (`Ok<A> | (Fail & B)`) as a documented exception
@@ -285,6 +291,11 @@ if (typeof (obj as unknown as Record<string, unknown>).fitView === 'function') {
     (obj as unknown as MolCoord).fitView(view, false);
 }
 ```
+
+When a service needs a wrapper as the subclass it is (`scene.getObject()` is typed `Object`,
+`scene.getRenderer()` `Renderer`), say so with `asMolCoord()` / `asMolRenderer()` / `asRenderer()` /
+`asMolSelection()` from `server/services/helpers/wrapperCast.ts` (a plugin's worker: `plugin-api/scene`),
+not with `as unknown as`. They check nothing at run time.
 
 Wrap property reads that may throw in a small `safeRead` helper rather than letting the service crash — getters can throw `"Property X is read only"` or `"Method not found"` for missing-on-subclass cases.
 
@@ -537,11 +548,15 @@ Also note the "runs synchronously inside the Web Worker" wording under *Worker d
 cd tritium/react-gui && npm test    # vitest run
 ```
 
-**必要最低限にする** (root `CLAUDE.md` の「テスト方針」)。既に 390 ファイル / 3700 件以上あり、
+**必要最低限にする** (root `CLAUDE.md` の「テスト方針」)。既に 540 ファイル / 4000 件以上あり、
 これ以上の増加は開発コストに直結する。1 機能につき数件、契約 (wire 形式・fallback・txn 粒度・
 ループ防止) を pin するものだけを書き、forwarding や見た目のテストは書かない。
 
-Tests use **Vitest + jsdom**. Files go in `src/renderer/__test__/*.test.{ts,tsx}`. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `__test__/helpers/testHarness.tsx`.
+Tests use **Vitest**: worker, main and shared suites run in the `node` environment, the rest in jsdom (two projects in `vitest.config.ts`). A test file goes next to the module it covers (`Foo.test.ts` beside `Foo.ts`); ESLint rejects one in `__test__/`, which holds shared helpers and fixtures only. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `src/renderer/__test__/helpers/testHarness.tsx`.
+
+`*.itest.ts` in `src/renderer/worker/integration/` runs the worker engine on the real addon
+(`npm run test:integration`; needs libcuemol2 and `tritium/core` built, so not part of `npm test`).
+See "テストの配置" in `docs/architecture/react-gui-layering.md`.
 
 ### Required mocks
 
@@ -559,7 +574,7 @@ vi.mock('../hooks/useCueMol', () => ({
 To mock `window.electronAPI`, use the typed `invoke` / `onPush` helper:
 
 ```ts
-import { setupElectronAPI, teardownElectronAPI } from './helpers/testHarness'
+import { setupElectronAPI, teardownElectronAPI } from '@renderer/__test__/helpers/testHarness'
 
 beforeEach(() => { api = setupElectronAPI() })
 afterEach(() => { teardownElectronAPI() })
@@ -585,7 +600,7 @@ useEffect(() => {
 }, [/* identity-stable deps only */])
 ```
 
-`hooks/useActiveViewState.ts` uses this pattern for `getActiveSceneInfo`.
+`state/activeView/useActiveViewState.ts` uses this pattern for `getActiveSceneInfo`.
 
 ### React 18 + fake timers
 
@@ -644,7 +659,7 @@ vi.mock('../worker/server/services/helpers/makeSel', () => ({ makeSel: vi.fn(() 
 import { setupRenderer } from '../worker/server/services/setupRenderer.service'
 ```
 
-Use this when pinning a cross-layer invariant (e.g. "field X gates whether wrapper Y is touched"). See `__test__/setupRendererService.test.ts` for a four-case example covering true/false toggle, special-value short-circuit, and class-name short-circuit.
+Use this when pinning a cross-layer invariant (e.g. "field X gates whether wrapper Y is touched"). See `worker/server/services/rend/setupRendererService.test.ts` for a four-case example covering true/false toggle, special-value short-circuit, and class-name short-circuit.
 
 ### アプリを自動操作する E2E (Playwright `_electron` 等) の終了処理
 
@@ -689,13 +704,13 @@ Do not edit generated wrapper files — they are overwritten at build time.
 
 ## Per-dialog factory pattern
 
-`hooks/useDialogFactory.tsx` exports `createDialogHook<TArgs, TResult>({ render, name })` which returns a `Provider` and `useShow` pair. Each dialog gets its own provider file under `components/dialogs/XxxDialogProvider.tsx` (or `components/.../XxxDialogProvider.tsx` for nested groups), and `contexts/DialogContext.tsx` mounts them as a composite.
+`dialogs/useDialogFactory.tsx` exports `createDialogHook<TArgs, TResult>({ render, name })` which returns a `Provider` and `useShow` pair. Each dialog gets its own provider file under `components/dialogs/XxxDialogProvider.tsx` (or `components/.../XxxDialogProvider.tsx` for nested groups), and `contexts/DialogContext.tsx` mounts them as a composite.
 
 ```tsx
 // components/dialogs/AboutDialogProvider.tsx
 import React from 'react'
 import { AboutDialog } from './AboutDialog'
-import { createDialogHook } from '../../hooks/useDialogFactory'
+import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 void React  // required by classic JSX runtime in vitest
 
 export const { Provider: AboutDialogProvider, useShow: useShowAboutDialog } =

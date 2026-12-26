@@ -13,14 +13,15 @@ Trajectory pane) と同じ mdtools plugin の service を通るので、どこ�
 
 op catalog は core の op (`catalog/ops/*.ts`) に加えて、plugin が登録した op を持つ。
 
-- plugin の worker モジュールが、service が登録されるとき (worker の起動時) に
+- plugin の worker モジュールが export する `register` が、service が登録されるとき (worker の起動時) に
   `registerPluginOps(pluginId, ops)` (`renderer/worker/server/catalog/index.ts`) を呼ぶ。
   mdtools は `plugins/mdtools/worker/mdtools.service.ts` で `TRAJ_OPS` (`trajOps.ts`) を登録する。
   plugin から core への向きなので、ESLint の依存の制約 (core は plugin を import しない) に合う。
-- 名前が既にある op は登録を断る (例外)。
+- 名前が既にある op は登録を断る (例外)。同じ plugin が同じ一覧をもう一度登録するのは何もしない
+  (1 つの process に engine を 2 つ作る場合)。
 - 一覧は関数で読む: `allOps()` / `findOp()` / `toolOps()` / `toolsetOps(id)` / `mcpOps()` /
-  `consoleCommandOps()`。worker の service は glob の順に評価されるので、console や agent のモジュールは
-  mdtools より先に読まれる。一覧を module の評価時に固定すると、後から登録した op が入らない。
+  `consoleCommandOps()`。登録は全 module が読まれた後に行われるので、console や agent のモジュールは
+  登録より先に評価される。一覧を module の評価時に固定すると、後から登録した op が入らない。
   - catalog は登録のたびに一覧を作り直し、次の登録まで同じ配列を返す。native dialect のコマンド表
     (`dialects/native/index.ts` の `nativeTables`) と agent の tool 表 (`plugins/agent/worker/tools/index.ts` の
     `toolTables`) は、catalog の配列が変わったときだけ作り直す。

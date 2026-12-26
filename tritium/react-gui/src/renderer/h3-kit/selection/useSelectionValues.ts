@@ -73,7 +73,7 @@ export function useSelectionValues(
                 sceneId: sid,
                 molId: mid,
             });
-            const chainNames = (chainsRes?.chains ?? []).map((c) => c.name);
+            const chainNames = (chainsRes?.ok ? chainsRes.chains : []).map((c) => c.name);
             if (kind === 'chain') return dedup(chainNames);
 
             // resname: collect residue names across all chains.
@@ -85,7 +85,7 @@ export function useSelectionValues(
                         molId: mid,
                         chainName,
                     });
-                    for (const r of res?.residues ?? []) {
+                    for (const r of res?.ok ? res.residues : []) {
                         if (r.name) out.add(r.name);
                     }
                 }
@@ -103,7 +103,7 @@ export function useSelectionValues(
                     molId: mid,
                     chainName,
                 });
-                for (const r of res?.residues ?? []) {
+                for (const r of res?.ok ? res.residues : []) {
                     if (sampled >= ATOM_SAMPLE_RESIDUES) break;
                     sampled += 1;
                     const atomsRes = await cm.invokeService('getMolAtoms', {
@@ -112,7 +112,7 @@ export function useSelectionValues(
                         chainName,
                         residueIndex: r.index,
                     });
-                    for (const a of atomsRes?.atoms ?? []) {
+                    for (const a of atomsRes?.ok ? atomsRes.atoms : []) {
                         const v = kind === 'aname' ? a.name : a.elem;
                         if (v) out.add(v);
                     }

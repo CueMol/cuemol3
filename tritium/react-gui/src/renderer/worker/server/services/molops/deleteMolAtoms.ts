@@ -11,14 +11,13 @@
  * performs the C++ mutation so it can be wrapped in a single undo step.
  */
 
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { resolveMolTool } from '@renderer/worker/server/services/molops/molAnlTool';
 import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { ok, fail, type Result } from '@renderer/worker/shared/result';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface DeleteMolAtomsArgs {
     sceneId: number;
@@ -47,8 +46,8 @@ export function deleteMolAtoms(
             recordOp(ctx, scene.uid, 'delete_atoms', { objId: args.objId, selection: args.selStr }, ['objId']);
         }
         return mgr.deleteAtoms(
-            mol as unknown as MolCoord,
-            sel as unknown as MolSelection,
+            asMolCoord(mol),
+            asMolSelection(sel),
         )
             ? ok()
             : fail('atom deletion was rejected', 'native');

@@ -74,9 +74,9 @@ function samePosition(a: AnimMgrState | null, b: AnimMgrState): boolean {
   );
 }
 
-function postProgress(sceneId: number, mgr: AnimMgrState): void {
+function postProgress(ctx: WorkerContext, sceneId: number, mgr: AnimMgrState): void {
   const update: AnimProgressUpdate = { sceneId, mgr };
-  (self as unknown as Worker).postMessage([ANIM_PROGRESS_CHANNEL, update]);
+  ctx.svc.pushMessage(ANIM_PROGRESS_CHANNEL, update);
 }
 
 /**
@@ -100,7 +100,7 @@ export function pumpAnimProgress(ctx: WorkerContext, now: number = Date.now()): 
     if (!ended && now - entry.lastPushMs < PROGRESS_MIN_GAP_MS) continue;
     entry.last = state;
     entry.lastPushMs = now;
-    postProgress(sceneId, state);
+    postProgress(ctx, sceneId, state);
     if (ended) playingScenes.delete(sceneId);
   }
 }

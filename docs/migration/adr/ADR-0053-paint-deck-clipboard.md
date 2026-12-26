@@ -131,7 +131,7 @@ clipboard 上の順序を保つ (UXP は `adds.reverse()` してから前挿入�
   `_copyPaintEntryImpl` (:1088) / `_pasteImpl` (:1121) /
   `_getPaintSelImpl` (:1176) / `onDeleteCmd` の delete-all 分岐 (:909-943)、
   `coloring-deck-paint.xul`、`components/jsmods/cuemol2ui-lib/qsc-copipe.js`。
-- テスト: `__test__/paintClipboardService.test.ts` (worker 側 15 case —
+- テスト: `worker/server/services/coloring/paintClipboardService.test.ts` (worker 側 15 case —
   文字列再コンパイル / 逆順挿入 / 降順削除 / txn ラベル / materialize)、
-  `__test__/colorPaneWire.test.tsx` に wire 5 case (ボタン → service 名 +
+  `features/coloring/colorPaneWire.test.tsx` に wire 5 case (ボタン → service 名 +
   payload、Paste の gate)。

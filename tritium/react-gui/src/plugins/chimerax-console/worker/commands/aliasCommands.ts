@@ -21,7 +21,7 @@
  */
 
 import type { CmdOutcome, CmdContext, ConsoleCommand } from '@plugins/console/worker/dialect-api'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { RestOfLine, StringArg } from '../cli/argTypes'
 import { chxCommand, isChxCommand } from '../cli/command'
 import type { ChxCommand } from '../cli/command'

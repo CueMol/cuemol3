@@ -70,9 +70,9 @@ export async function runSceneExportFlow(
     // Seed the default file name from the scene name and the image options
     // from the live view size (UXP parity).
     const info = await cm.invokeService('getSceneExportInfo', { sceneId, viewId })
-    const baseName = (info?.sceneName ?? '').trim() || 'scene'
-    const viewW = info && info.width > 0 ? info.width : 1024
-    const viewH = info && info.height > 0 ? info.height : 768
+    const baseName = (info?.ok ? info.sceneName : '').trim() || 'scene'
+    const viewW = info?.ok && info.width > 0 ? info.width : 1024
+    const viewH = info?.ok && info.height > 0 ? info.height : 768
 
     // 1) choose the file (extension scoped to this exporter).
     const dlg = await window.electronAPI.invoke(IPC.DIALOG_SCENE_EXPORT, {

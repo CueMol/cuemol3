@@ -5,6 +5,7 @@
  * worker -> renderer `render-progress` push payload.
  */
 
+import type { Result } from '@renderer/worker/shared/result';
 import type { RenderSettingsSnapshot } from "@renderer/data/renderResult";
 
 /** Push-channel name for worker -> renderer render updates. */
@@ -57,19 +58,15 @@ export interface RenderStartArgs {
   encodeOnly?: { frameCount: number };
 }
 
-export interface RenderStartResult {
-  ok: boolean;
+export type RenderStartResult = Result<{
   jobId: string;
-  error?: string;
-}
+}>;
 
 export interface RenderCancelArgs {
   jobId: string;
 }
 
-export interface RenderCancelResult {
-  ok: boolean;
-}
+export type RenderCancelResult = Result;
 
 /** Coarse phase of a running render. */
 export type RenderUpdatePhase = "exporting" | "running" | "blending" | "encoding";

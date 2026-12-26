@@ -12,7 +12,7 @@
  */
 
 import { ok } from '@renderer/worker/shared/result'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CompleteArgs, CompleteResult } from '../../shared/consoleTypes'
 import { dialectOf } from '../dialects'
 import { currentDir } from '../runtime/runCommand'

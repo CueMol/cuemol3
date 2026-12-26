@@ -85,18 +85,18 @@ export const DragRow: React.FC<{
             if (stored === original / scale) {
                 // Back on the starting value: nothing to commit, but a
                 // previewed object may still sit on an earlier frame.
-                if (previewed) onWrite(stored, { mode: 'abort', originalWasDefault: wasDefault })
+                if (previewed) void onWrite(stored, { mode: 'abort', originalWasDefault: wasDefault })
                 return
             }
             // Realtime: restore the pre-drag value (and default flag) before the
             // single undo step. Non-realtime: plain commit (current behavior).
             if (realtime)
-                onWrite(stored, {
+                void onWrite(stored, {
                     mode: 'commit',
                     originalValue: original / scale,
                     originalWasDefault: wasDefault,
                 })
-            else onWrite(stored)
+            else void onWrite(stored)
         },
         onAbort: (original, wasDefault) =>
             onWrite(original / scale, { mode: 'abort', originalWasDefault: wasDefault }),

@@ -143,7 +143,7 @@ describe('toggleResidueSelection', () => {
         const result = toggleResidueSelection(ctx, {
             sceneId: 100, molId: 11, chainName: 'A', residueIndex: '999',
         })
-        expect(result).toEqual({ ok: false })
+        expect(result).toMatchObject({ ok: false })
         expect(setSel).not.toHaveBeenCalled()
     })
 
@@ -155,7 +155,7 @@ describe('toggleResidueSelection', () => {
         const result = toggleResidueSelection(ctx, {
             sceneId: 100, molId: 11, chainName: 'A', residueIndex: '1',
         })
-        expect(result).toEqual({ ok: false })
+        expect(result).toMatchObject({ ok: false })
         expect(setSel).not.toHaveBeenCalled()
     })
 
@@ -165,7 +165,7 @@ describe('toggleResidueSelection', () => {
             toggleResidueSelection(ctx, {
                 sceneId: 100, molId: 11, chainName: 'A', residueIndex: '1',
             }),
-        ).toEqual({ ok: false })
+        ).toMatchObject({ ok: false })
     })
 })
 
@@ -228,7 +228,7 @@ describe('rangeSelectResidues', () => {
             sceneId: 100, molId: 11, chainName: 'A',
             fromIndex: '999', toIndex: '1', toggle: false,
         })
-        expect(result).toEqual({ ok: false })
+        expect(result).toMatchObject({ ok: false })
     })
 })
 
@@ -272,7 +272,7 @@ describe('centerOnResidue', () => {
         const result = centerOnResidue(ctx, {
             sceneId: 100, viewId: 7, molId: 11, chainName: 'A', residueIndex: '99',
         })
-        expect(result).toEqual({ ok: false })
+        expect(result).toMatchObject({ ok: false })
         expect(setViewCenter).not.toHaveBeenCalled()
     })
 
@@ -283,7 +283,7 @@ describe('centerOnResidue', () => {
         const result = centerOnResidue(ctx, {
             sceneId: 100, viewId: 7, molId: 11, chainName: 'A', residueIndex: '1',
         })
-        expect(result).toEqual({ ok: false })
+        expect(result).toMatchObject({ ok: false })
         expect(setViewCenter).not.toHaveBeenCalled()
     })
 
@@ -292,7 +292,7 @@ describe('centerOnResidue', () => {
         const result = centerOnResidue(ctx, {
             sceneId: 999, viewId: 7, molId: 11, chainName: 'A', residueIndex: '1',
         })
-        expect(result).toEqual({ ok: false })
+        expect(result).toMatchObject({ ok: false })
         expect(setViewCenter).not.toHaveBeenCalled()
     })
 })

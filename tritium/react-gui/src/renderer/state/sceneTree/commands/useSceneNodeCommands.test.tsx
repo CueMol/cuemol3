@@ -125,7 +125,7 @@ describe('scene-node commands', () => {
 
   it('reports UXP\'s wording for a refused multi-copy, and says it did not land', async () => {
     const scene = makeScene({
-      bulkCopyNodes: vi.fn().mockResolvedValue({ ok: false, reason: 'mixed' }),
+      bulkCopyNodes: vi.fn().mockResolvedValue({ ok: false, error: 'Multiple items with different types selected.' }),
     })
     const h = mount(scene)
     let landed: unknown
@@ -138,7 +138,7 @@ describe('scene-node commands', () => {
     h.unmount()
 
     const objects = makeScene({
-      bulkCopyNodes: vi.fn().mockResolvedValue({ ok: false, reason: 'objectUnsupported' }),
+      bulkCopyNodes: vi.fn().mockResolvedValue({ ok: false, error: 'Multiple copy of object: not supported.' }),
     })
     const h2 = mount(objects)
     await act(async () => { await h2.dispatch(CmdId.SceneNodeCopy, { ids: ['10', '11'] }) })

@@ -131,7 +131,24 @@ const PLUGIN_WORKER_PATTERNS = [
     group: ['react', 'react-dom', '@blueprintjs/**', '@renderer/worker/client/**', '**/worker/client/**'],
     message: 'Wrong thread: a plugin worker service may not reach the renderer thread or React.',
   },
+  {
+    regex: '^@renderer/worker/server/(?!plugin-api/(scene|edit|catalog|actions)$)',
+    message:
+      'A plugin uses the worker through @renderer/worker/server/plugin-api/{scene,edit,catalog,actions}; export what is missing there.',
+  },
 ]
+
+/** plugin-api re-exports core modules, so core importing it would close a cycle. */
+const PLUGIN_API_IS_FOR_PLUGINS = {
+  group: ['@renderer/worker/server/plugin-api/**', '**/plugin-api/**'],
+  message: 'plugin-api is the entry for plugins; core imports the module itself.',
+}
+
+/** A dialect writes through catalog ops, as MCP and the agent do, so that what it does is recorded. */
+const DIALECT_WRITES_THROUGH_OPS = {
+  group: ['@renderer/worker/server/plugin-api/edit', '@renderer/worker/server/plugin-api/actions'],
+  message: 'A dialect changes the scene through op catalog ops (runOp / invokeOp), not through worker services.',
+}
 
 /** Relative specifiers that climb three or more levels. */
 const NO_DEEP_RELATIVE = {
@@ -177,6 +194,54 @@ const PLUGIN_RENDERER_PATTERNS = [
   NO_DEEP_RELATIVE,
 ]
 
+/**
+ * Browser globals the worker's service, op and dialect code may not touch, so
+ * that it runs in any host (the Web Worker today, plain Node in the tests).
+ * What belongs to the host is injected: a push to the renderer goes through
+ * `ctx.svc.pushMessage`.
+ */
+const HOST_GLOBALS = [
+  'window', 'document', 'navigator', 'self', 'postMessage',
+  'OffscreenCanvas', 'requestAnimationFrame', 'cancelAnimationFrame',
+].map((name) => ({
+  name,
+  message:
+    'Worker code must not depend on its host. Push through ctx.svc.pushMessage; drawing and the frame loop belong to gfx/.',
+}))
+
+/** The Web Worker's own half of worker/server: its entry and the drawing code. */
+const DRAWING_HOST = [
+  'src/renderer/worker/server/worker_launcher.ts',
+  'src/renderer/worker/server/gfx_manager.ts',
+  'src/renderer/worker/server/gfx/**',
+  'src/renderer/worker/server/textRender.ts',
+]
+
+const NO_DRAWING_HOST = {
+  group: ['**/gfx_manager', '**/server/gfx/**', './gfx/**', '../gfx/**', '**/textRender'],
+  message: 'The engine draws only through the injected ViewHost (types/ViewHost.ts).',
+}
+
+/** What code on the worker thread may not import. */
+const WORKER_SERVER_PATTERNS = [
+  {
+    group: [
+      '@renderer/components/**', '@renderer/hooks/**', '@renderer/contexts/**',
+      '@renderer/commands/**', '@renderer/h3-kit/**',
+      '**/components/**', '**/hooks/**', '**/contexts/**', '**/h3-kit/**',
+    ],
+    message: 'worker/server runs in the Web Worker: import DTOs from worker/shared, never from the UI tree.',
+  },
+  {
+    group: ['react', 'react-dom', '@blueprintjs/**', '@renderer/worker/client/**', '**/worker/client/**', '../client/**'],
+    message: 'Wrong thread: worker/server may not reach the renderer thread or React.',
+  },
+  // The op catalogue lives here and every plugin consumes it; a core
+  // module reaching back into one would make that plugin's dialect part
+  // of the core interface.
+  NO_PLUGIN_INTERNALS,
+]
+
 const restrict = (...patterns) => ({
   '@typescript-eslint/no-restricted-imports': [
     'error',
@@ -197,6 +262,7 @@ export default tseslint.config(
       '**/*.d.ts',
       'electron.vite.config.ts',
       'vitest.config.ts',
+      'vitest.integration.config.ts',
       'eslint.config.mjs',
     ],
   },
@@ -218,9 +284,9 @@ export default tseslint.config(
       // A rejected promise with no handler reaches the global
       // `unhandledrejection` listener, which mounts the crash overlay. Every
       // fire-and-forget call must state its failure policy (`.catch` / `void`).
-      '@typescript-eslint/no-floating-promises': 'warn',
+      '@typescript-eslint/no-floating-promises': 'error',
       'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
+      'react-hooks/exhaustive-deps': 'error',
       // `any` is unavoidable at the generated C++ wrapper boundary and is not
       // what this config is for.
       '@typescript-eslint/no-explicit-any': 'off',
@@ -254,24 +320,39 @@ export default tseslint.config(
   // --- Layer: the Web Worker thread has no UI and no DOM ---
   {
     files: ['src/renderer/worker/server/**/*.ts'],
-    rules: restrict(
-      {
-        group: [
-          '@renderer/components/**', '@renderer/hooks/**', '@renderer/contexts/**',
-          '@renderer/commands/**', '@renderer/h3-kit/**',
-          '**/components/**', '**/hooks/**', '**/contexts/**', '**/h3-kit/**',
-        ],
-        message: 'worker/server runs in the Web Worker: import DTOs from worker/shared, never from the UI tree.',
-      },
-      {
-        group: ['react', 'react-dom', '@blueprintjs/**', '@renderer/worker/client/**', '**/worker/client/**', '../client/**'],
-        message: 'Wrong thread: worker/server may not reach the renderer thread or React.',
-      },
-      // The op catalogue lives here and every plugin consumes it; a core
-      // module reaching back into one would make that plugin's dialect part
-      // of the core interface.
-      NO_PLUGIN_INTERNALS,
-    ),
+    rules: restrict(...WORKER_SERVER_PATTERNS, PLUGIN_API_IS_FOR_PLUGINS),
+  },
+  // The engine reaches drawing only through the injected ViewHost.
+  {
+    files: ['src/renderer/worker/server/**/*.ts'],
+    ignores: DRAWING_HOST,
+    rules: restrict(...WORKER_SERVER_PATTERNS, PLUGIN_API_IS_FOR_PLUGINS, NO_DRAWING_HOST),
+  },
+
+  // --- Worker code does not depend on the browser (see HOST_GLOBALS) ---
+  // Only the Web Worker entry and the drawing modules are the host itself.
+  {
+    files: ['src/renderer/worker/server/**/*.ts', 'src/plugins/*/worker/**/*.ts'],
+    ignores: [...DRAWING_HOST, '**/*.test.ts'],
+    rules: { 'no-restricted-globals': ['error', ...HOST_GLOBALS] },
+  },
+
+  // --- The engine does not depend on the bundler ---
+  // Modules are collected in serviceModules.ts, which only a host's entry imports.
+  {
+    files: ['src/renderer/worker/server/**/*.ts', 'src/plugins/*/worker/**/*.ts'],
+    ignores: [
+      'src/renderer/worker/server/services/serviceModules.ts',
+      'src/renderer/worker/server/worker_launcher.ts',
+      '**/*.test.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'MetaProperty', message: 'Worker code must not use import.meta; collect modules in services/serviceModules.ts.' },
+        { selector: 'ImportDeclaration[source.value=/serviceModules$/]', message: "Only a host's entry imports serviceModules.ts; take the table as an argument." },
+      ],
+    },
   },
 
   // --- Layer: worker/shared is loaded by BOTH threads ---
@@ -353,9 +434,8 @@ export default tseslint.config(
   },
 
   // --- A dialect plugin uses the console's dialect-api only, and not the other plugin ---
-  // The PyMOL dialect writes through op catalog ops (runOp), as ChX does; a
-  // worker service is imported only for a read the catalog does not make an
-  // op of (op-catalog.md 3.1), listed here.
+  // The PyMOL dialect writes through op catalog ops (runOp), as ChX does; what
+  // it reads outside the catalog (op-catalog.md 3.1) comes from plugin-api/scene.
   {
     files: ['src/plugins/pymol-console/worker/**/*.ts'],
     rules: restrict(
@@ -365,19 +445,14 @@ export default tseslint.config(
         group: ['@plugins/chimerax-console', '@plugins/chimerax-console/**'],
         message: 'The dialect plugins do not import each other.',
       },
-      {
-        regex:
-          '^@renderer/worker/server/services/(?!(props/read|file/getCompatibleRendererNames|file/headlessOpen|helpers/atomintr|helpers/makeSel|helpers/pickReaderName|helpers/readerFilter|helpers/sceneResolver|helpers/simplifySel|map/renderers|map/state|map/types|navi/atomLabels|rend/getNewRendererOptions|scene/exportImage|scene/listSceneObjects|sceneTree/sceneTree|select/getMolStructure|select/getSelDefs|select/getSelHitCount|style/styleSetEdit|view/framing)$)',
-        message:
-          'The PyMOL dialect writes through op catalog ops (runOp), not worker services; only the read-only helpers listed in eslint.config.mjs may be imported.',
-      },
+      DIALECT_WRITES_THROUGH_OPS,
     ),
   },
 
   // --- The ChX (ChimeraX) dialect goes through the op catalog ---
   // Its commands run catalog ops (invokeOp), as MCP, the agent and the
-  // native console do; a worker service is imported only for a read the
-  // catalog does not make an op of (op-catalog.md 3.1), listed here.
+  // native console do; what it reads outside the catalog (op-catalog.md 3.1)
+  // comes from plugin-api/scene.
   {
     files: ['src/plugins/chimerax-console/worker/**/*.ts'],
     rules: restrict(
@@ -387,12 +462,7 @@ export default tseslint.config(
         group: ['@plugins/pymol-console', '@plugins/pymol-console/**'],
         message: 'The dialect plugins do not import each other.',
       },
-      {
-        regex:
-          '^@renderer/worker/server/services/(?!(props/read|coloring/colorTargets|file/getCompatibleRendererNames|helpers/sceneResolver|helpers/makeSel|helpers/simplifySel|map/mapFitBox|scene/listSceneObjects|select/getSelDefs|style/styleSetEdit|view/framing)$)',
-        message:
-          'The ChX dialect runs op catalog ops (invokeOp), not worker services; only the read-only helpers listed in eslint.config.mjs may be imported.',
-      },
+      DIALECT_WRITES_THROUGH_OPS,
     ),
   },
 
@@ -410,6 +480,20 @@ export default tseslint.config(
     rules: restrict(...PLUGIN_RENDERER_PATTERNS, NO_DIALECT_PLUGINS),
   },
 
+  // What the console shares between its halves runs in any host too: no React,
+  // no plugin host, no browser global. The app comes in as a SubmissionHost.
+  {
+    files: ['src/plugins/console/shared/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      ...restrict(...PLUGIN_WORKER_PATTERNS, NO_DIALECT_PLUGINS, {
+        group: ['@renderer/worker/server/**', '../worker/**', '../renderer/**', '../calls', '@shared/ipcChannels', '@main/**', 'electron'],
+        message: 'console/shared is loaded by any host: take what the app provides as an argument (SubmissionHost).',
+      }),
+      'no-restricted-globals': ['error', ...HOST_GLOBALS],
+    },
+  },
+
   // --- Tests may reach anywhere ---
   {
     files: ['src/renderer/hooks/react/**'],
@@ -422,7 +506,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/**/*.test.{ts,tsx}', 'src/**/__test__/**', 'src/renderer/worker/testing/**'],
+    files: [
+      'src/**/*.test.{ts,tsx}',
+      'src/**/__test__/**',
+      'src/renderer/worker/testing/**',
+      'src/renderer/worker/integration/**',
+    ],
     rules: {
       '@typescript-eslint/no-restricted-imports': 'off',
       '@typescript-eslint/no-floating-promises': 'off',
@@ -432,6 +521,16 @@ export default tseslint.config(
       // literal runs of spaces in fixture-matching regexes.
       '@typescript-eslint/no-this-alias': 'off',
       'no-regex-spaces': 'off',
+    },
+  },
+  // --- A test lives next to its module; __test__/ holds shared helpers only ---
+  {
+    files: ['src/**/__test__/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'Program', message: 'Put the test next to the module it covers, not in __test__/.' },
+      ],
     },
   },
 )

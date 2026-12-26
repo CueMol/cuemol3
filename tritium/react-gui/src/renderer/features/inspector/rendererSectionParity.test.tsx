@@ -10,7 +10,8 @@
  * The page's sections are mutually exclusive -- opening one closes the rest --
  * so each is opened in turn and two things recorded for it: what it shows
  * (row labels, the control kind each row renders, whether it is disabled /
- * modified / resettable, the options of a select, the value shown) and what it
+ * modified / resettable, the options of a select, the value, placeholder and
+ * unit shown) and what it
  * writes (one interaction per row -- the resulting `onSet` / `onSetMany`
  * calls). Both go into a snapshot.
  *
@@ -117,7 +118,7 @@ function rowManifest(container: HTMLElement): string[] {
       if (disabled) flags.push('disabled')
       const sel = row.querySelector('select')
       const options = sel
-        ? ` options=[${Array.from(sel.options).map((o) => o.value).join('|')}] selected=${sel.value}`
+        ? ` options=[${Array.from(sel.options).map((o) => (o.text === o.value ? o.value : `${o.value}:${o.text}`)).join('|')}] selected=${sel.value}`
         : ''
       // On a gated row the first input is the gate, whose "value" is the
       // HTML default for a checkbox and says nothing. Record whether it is
@@ -128,7 +129,10 @@ function rowManifest(container: HTMLElement): string[] {
       const gated = gate ? ` gate=${gate.checked ? 'on' : 'off'}` : ''
       const input = gate ? null : row.querySelector('input')
       const shown = !sel && input ? ` value=${JSON.stringify(input.value)}` : ''
-      return `${label} [${kind}]${flags.length ? ` {${flags.join(',')}}` : ''}${options}${gated}${shown}`
+      const unitText = row.querySelector('.h3-form-drag-unit')?.textContent
+      const unit = unitText ? ` unit=${unitText}` : ''
+      const hint = input?.placeholder ? ` placeholder=${JSON.stringify(input.placeholder)}` : ''
+      return `${label} [${kind}]${flags.length ? ` {${flags.join(',')}}` : ''}${options}${gated}${shown}${hint}${unit}`
     },
   )
 }
@@ -199,7 +203,7 @@ function interactionLog(container: HTMLElement): string[] {
     }
     const wrote = [
       ...calls.set.slice(before.set).map(
-        (c) => `set ${c.key}=${JSON.stringify(c.value)}${c.mode ? ` (${c.mode})` : ''}`,
+        (c) => `set ${c.key}:${c.type}=${JSON.stringify(c.value)}${c.mode ? ` (${c.mode})` : ''}`,
       ),
       ...calls.setMany.slice(before.many).map((w) => `setMany ${JSON.stringify(w)}`),
     ]

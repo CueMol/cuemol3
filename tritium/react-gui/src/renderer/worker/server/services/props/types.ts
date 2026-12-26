@@ -5,6 +5,7 @@
  * The entries themselves are a boundary DTO in `worker/shared/genericProps`,
  * re-exported here so the inspector keeps one import.
  */
+import type { Result } from '@renderer/worker/shared/result';
 import type { GenericPropEntry, PropTargetType, PropWriteMode } from '@renderer/worker/shared/genericProps';
 // The wire DTOs live in worker/shared/genericProps.ts (both threads use
 // them); re-exported here so existing importers of this service keep working.
@@ -23,8 +24,7 @@ export interface GetGenericPropsArgs {
     nodeType: PropTargetType;
 }
 
-export interface GetGenericPropsResult {
-    ok: boolean;
+export type GetGenericPropsResult = Result<{
     entries: GenericPropEntry[];
     /** Node name shown in the inspector header. */
     displayName: string;
@@ -37,7 +37,7 @@ export interface GetGenericPropsResult {
      * hit count. See {@link resolveSelContextMol}.
      */
     molId?: number;
-}
+}>;
 
 
 export interface SetGenericPropArgs {
@@ -81,13 +81,10 @@ export interface SetGenericPropArgs {
     cascadeGroupVisibility?: boolean;
 }
 
-export interface SetGenericPropResult {
-    ok: boolean;
+export type SetGenericPropResult = Result<{
     /** Fresh full property list after the write; empty on failure. */
     entries: GenericPropEntry[];
-    /** Why the write failed, when C++ refused the value with a reason. */
-    error?: string;
-}
+}>;
 
 export interface ResetGenericPropsArgs {
     sceneId: number;

@@ -6,6 +6,7 @@
  * allows a multi-selection, and a group selected together with its own
  * members must not put those members on the clipboard twice.
  */
+import { fail } from '@renderer/worker/shared/result';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { ByteArray } from '@cuemol/core/src/wrappers/ByteArray';
@@ -38,28 +39,28 @@ export function xmlToBytes(ctx: WorkerContext, xml: ByteArray): Uint8Array | nul
  */
 export function copyNode(ctx: WorkerContext, args: CopyNodeArgs): CopyNodeResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, kind: null };
+    if (!scene) return fail('scene not found', 'not-found');
 
     let target: LScrObject | null = null;
     let kind: ClipboardKind;
 
     if (args.nodeType === 'object') {
         const obj = scene.getObject(args.nodeId) as CueMolObject | null;
-        if (!obj) return { ok: false, kind: null };
+        if (!obj) return fail('object not found', 'not-found');
         target = obj as unknown as LScrObject;
         kind = 'object';
     } else if (args.nodeType === 'camera') {
-        if (!args.cameraName) return { ok: false, kind: null };
+        if (!args.cameraName) return fail('no camera name given', 'invalid-args');
         const cam = (safeRead(() =>
             scene.getCameraRef(args.cameraName!),
         ) as unknown as LScrObject | null) ?? null;
-        if (!cam) return { ok: false, kind: null };
+        if (!cam) return fail(`no camera named "${args.cameraName}"`, 'not-found');
         target = cam;
         kind = 'camera';
     } else if (args.nodeType === 'anim') {
         const mgr = getAnimMgrOrNull(scene);
         const found = mgr ? findByUid(mgr, args.nodeId) : null;
-        if (!found) return { ok: false, kind: null };
+        if (!found) return fail('animation element not found', 'not-found');
         target = found.obj as unknown as LScrObject;
         kind = 'anim';
     } else if (args.nodeType === 'style') {
@@ -67,14 +68,14 @@ export function copyNode(ctx: WorkerContext, args: CopyNodeArgs): CopyNodeResult
         // toXML; the ctxmenu already disables Copy for those rows, but
         // we mirror the early-return here for defence in depth.
         if (args.scopeId === undefined || args.scopeId === 0) {
-            return { ok: false, kind: null };
+            return fail('a global style set cannot be copied', 'unsupported');
         }
         const styleMgr = ctx.svc.getService('StyleManager') as unknown as
             | { getStyleSet: (id: number) => LScrObject | null }
             | null;
-        if (!styleMgr) return { ok: false, kind: null };
+        if (!styleMgr) return fail('the style manager is unavailable', 'unsupported');
         const set = styleMgr.getStyleSet(args.nodeId);
-        if (!set) return { ok: false, kind: null };
+        if (!set) return fail('style set not found', 'not-found');
         target = set;
         kind = 'style';
     } else if (args.nodeType === 'rendGroup') {
@@ -84,29 +85,29 @@ export function copyNode(ctx: WorkerContext, args: CopyNodeArgs): CopyNodeResult
         // enumerated live by group-name match; rendGrpToXML takes native
         // addon objects, so unwrap each TS wrapper via `.wrapped`.
         const grp = scene.getRenderer(args.nodeId) as Renderer | null;
-        if (!grp) return { ok: false, kind: null };
+        if (!grp) return fail('renderer group not found', 'not-found');
         const grpName = safeRead(() => grp.name) ?? '';
         const children = listGroupChildRenderers(scene, grp);
         const natives = children.map(
             (r) => (r as unknown as { wrapped: unknown }).wrapped,
         );
         const xml = ctx.strMgr.rendGrpToXML(natives, grpName);
-        if (!xml) return { ok: false, kind: null };
+        if (!xml) return fail('the node could not be serialized', 'native');
         const bytes = xmlToBytes(ctx, xml);
-        if (!bytes) return { ok: false, kind: null };
+        if (!bytes) return fail('the node could not be serialized', 'native');
         return { ok: true, kind: 'renderer', form: 'rendArray', bytes };
     } else {
         // single renderer
         const rend = scene.getRenderer(args.nodeId) as Renderer | null;
-        if (!rend) return { ok: false, kind: null };
+        if (!rend) return fail('renderer not found', 'not-found');
         target = rend as unknown as LScrObject;
         kind = 'renderer';
     }
 
     const xml = ctx.strMgr.toXML(target);
-    if (!xml) return { ok: false, kind: null };
+    if (!xml) return fail('the node could not be serialized', 'native');
     const bytes = xmlToBytes(ctx, xml);
-    if (!bytes) return { ok: false, kind: null };
+    if (!bytes) return fail('the node could not be serialized', 'native');
 
     return { ok: true, kind, form: 'single', bytes };
 }
@@ -132,16 +133,16 @@ function normalizeNodeType(type: string): string {
  */
 export function copyNodes(ctx: WorkerContext, args: CopyNodesArgs): CopyNodesResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, kind: null };
-    if (args.nodeIds.length === 0) return { ok: false, kind: null };
+    if (!scene) return fail('scene not found', 'not-found');
+    if (args.nodeIds.length === 0) return fail('no nodes given', 'invalid-args');
 
     const kinds = new Set(args.nodeTypes.map(normalizeNodeType));
-    if (kinds.size !== 1) return { ok: false, kind: null, reason: 'mixed' };
+    if (kinds.size !== 1) return fail('Multiple items with different types selected.', 'unsupported');
     const [only] = [...kinds];
     if (only !== 'renderer') {
         // Objects are the only other multi-selectable kind; UXP declines
         // them explicitly, and styles / cameras never reach the multi menu.
-        return { ok: false, kind: null, reason: 'objectUnsupported' };
+        return fail('Multiple copy of object: not supported.', 'unsupported');
     }
 
     // A selected group contributes its member renderers, matching what a
@@ -165,7 +166,7 @@ export function copyNodes(ctx: WorkerContext, args: CopyNodesArgs): CopyNodesRes
     // nodeTypes is read positionally; a short array would silently reclassify
     // the tail as plain renderers.
     if (args.nodeTypes.length !== args.nodeIds.length) {
-        return { ok: false, kind: null, reason: 'nodeTypesMismatch' };
+        return fail('nodeTypes and nodeIds differ in length', 'invalid-args');
     }
     for (let i = 0; i < args.nodeIds.length; ++i) {
         const rend = scene.getRenderer(args.nodeIds[i]) as Renderer | null;
@@ -176,12 +177,12 @@ export function copyNodes(ctx: WorkerContext, args: CopyNodesArgs): CopyNodesRes
             pushRend(rend);
         }
     }
-    if (natives.length === 0) return { ok: false, kind: null };
+    if (natives.length === 0) return fail('no renderer was found to copy', 'not-found');
 
     const xml = ctx.strMgr.arrayToXML(natives);
-    if (!xml) return { ok: false, kind: null };
+    if (!xml) return fail('the node could not be serialized', 'native');
     const bytes = xmlToBytes(ctx, xml);
-    if (!bytes) return { ok: false, kind: null };
+    if (!bytes) return fail('the node could not be serialized', 'native');
 
     return { ok: true, kind: 'renderer', form: 'rendArray', bytes };
 }

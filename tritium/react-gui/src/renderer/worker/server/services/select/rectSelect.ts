@@ -6,6 +6,7 @@
 // union of the matched atoms. The grouping / assignment / undo-txn tail is
 // shared with lassoSelect (see ./applySelectionHits).
 
+import { fail } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getViewSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import {
@@ -37,13 +38,13 @@ export type RectSelectResult = SelectionResult;
  */
 export function rectSelect(ctx: WorkerContext, args: RectSelectArgs): RectSelectResult {
     const vs = getViewSceneOrNull(ctx, args.viewId);
-    if (!vs) return { ok: false, selectedObjIds: [], selStrs: [] };
+    if (!vs) return fail('view not found', 'not-found');
     const { view, scene } = vs;
 
     const hits = parseSelectionHits(
         view.hitTestRect(args.left, args.top, args.width, args.height, false),
     );
-    if (hits.length === 0) return { ok: false, selectedObjIds: [], selStrs: [] };
+    if (hits.length === 0) return fail('no atom was hit', 'not-found');
 
     return applySelectionHits(ctx, scene, hits, args.mode);
 }

@@ -10,6 +10,7 @@
  * `map_type` decides which default style its renderers carry, and a name
  * label renderer's `format` applies to all its labels.
  */
+import { fail, failFrom } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -32,6 +33,7 @@ import type {
     SetGenericPropResult,
     SetGenericPropsArgs,
 } from './types';
+import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * A name label renderer's `format` written from the GUI applies to all its
@@ -92,15 +94,14 @@ export function setGenericProp(
     ctx: WorkerContext,
     args: SetGenericPropArgs,
 ): SetGenericPropResult {
-    const fail: SetGenericPropResult = { ok: false, entries: [] };
     const { scene, target } = resolvePropTarget(ctx, args);
-    if (!scene || !target) return fail;
+    if (!scene || !target) return fail('scene or node not found', 'not-found');
 
     // Refused before any transaction opens (an empty committed one clears the
     // redo stack), and on the value as given, before any trim.
     if (args.op === 'set' && args.propName === 'name') {
         const reason = invalidNameReason(String(args.value ?? ''));
-        if (reason) return { ...fail, error: reason };
+        if (reason) return fail(reason, 'invalid-args');
     }
 
     // Live preview during a drag: write without an undo txn (the 3D view still
@@ -111,7 +112,7 @@ export function setGenericProp(
             target.setProp(args.propName, args.value);
         } catch (e) {
             console.warn('setGenericProp (preview) failed:', e);
-            return fail;
+            return failFrom(e);
         }
         // Skip the full re-dump: the parent drives the field from its local
         // draft during a drag and does not need normalised entries per frame.
@@ -123,13 +124,13 @@ export function setGenericProp(
     // default before the drag; otherwise restore the original value. This undoes
     // the one-way default-flag flip a preview frame leaves behind.
     if (args.mode === 'abort' && args.op === 'set') {
-        if (args.originalWasDefault && NON_RESETTABLE_KEYS.has(args.propName)) return fail;
+        if (args.originalWasDefault && NON_RESETTABLE_KEYS.has(args.propName)) return fail(`${args.propName} cannot be reset`, 'unsupported');
         try {
             if (args.originalWasDefault) target.resetProp(args.propName);
             else target.setProp(args.propName, args.value);
         } catch (e) {
             console.warn('setGenericProp (abort) failed:', e);
-            return fail;
+            return failFrom(e);
         }
         return { ok: true, entries: [] };
     }
@@ -141,7 +142,7 @@ export function setGenericProp(
     // empty committed transaction clears the redo stack.
     if (args.op === 'reset' && NON_RESETTABLE_KEYS.has(args.propName)) {
         console.warn(`setGenericProp: refusing reset of non-resettable "${args.propName}"`);
-        return fail;
+        return fail(`${args.propName} cannot be reset`, 'unsupported');
     }
 
     const label =
@@ -160,11 +161,11 @@ export function setGenericProp(
         args.propName === 'name'
     ) {
         const newName = String(args.value ?? '').trim();
-        if (newName.length === 0) return fail;
-        const grp = target as unknown as Renderer;
+        if (newName.length === 0) return fail('the name is empty', 'invalid-args');
+        const grp = asRenderer(target);
         const dup = safeRead(() => scene.getRendByName(newName) as Renderer | null);
         if (dup && safeRead(() => dup.uid) !== safeRead(() => grp.uid)) {
-            return fail;
+            return fail(`a renderer named "${newName}" already exists`, 'invalid-args');
         }
         grpRename = {
             children: listGroupChildRenderers(scene, grp),
@@ -183,7 +184,7 @@ export function setGenericProp(
         args.cascadeGroupVisibility === true &&
         args.propName === 'visible' &&
         args.nodeType === 'rendGroup'
-            ? listGroupChildRenderers(scene, target as unknown as Renderer)
+            ? listGroupChildRenderers(scene, asRenderer(target))
             : null;
 
     // Group membership is an unvalidated name reference, so a `group` write
@@ -197,12 +198,12 @@ export function setGenericProp(
     ) {
         const reason = checkGroupAssignment(
             scene,
-            target as unknown as Renderer,
+            asRenderer(target),
             String(args.value ?? ''),
         );
         if (reason) {
             console.warn(`setGenericProp: refusing group write -- ${reason}`);
-            return fail;
+            return fail(reason, 'invalid-args');
         }
     }
 
@@ -284,7 +285,7 @@ export function setGenericProp(
         }
         console.warn('setGenericProp failed:', e);
         const reason = propSetterReason(e);
-        return reason ? { ...fail, error: reason } : fail;
+        return reason ? fail(reason, 'invalid-args') : failFrom(e);
     }
 
     // Re-dump so the renderer sees normalised values (C++ may clamp /
@@ -304,16 +305,15 @@ export function resetGenericProps(
     ctx: WorkerContext,
     args: ResetGenericPropsArgs,
 ): SetGenericPropResult {
-    const fail: SetGenericPropResult = { ok: false, entries: [] };
     const { scene, target } = resolvePropTarget(ctx, args);
-    if (!scene || !target || args.propNames.length === 0) return fail;
+    if (!scene || !target || args.propNames.length === 0) return fail('scene or node not found, or no property given', 'not-found');
 
     // `name` / `sel` are never reset (UXP resetAllToDefault skips them too).
     const propNames = args.propNames.filter((n) => !NON_RESETTABLE_KEYS.has(n));
     if (propNames.length !== args.propNames.length) {
         console.warn('resetGenericProps: skipping non-resettable name / sel');
     }
-    if (propNames.length === 0) return fail;
+    if (propNames.length === 0) return fail('none of the properties can be reset', 'unsupported');
 
     const label =
         propNames.length === 1
@@ -339,7 +339,7 @@ export function resetGenericProps(
         });
     } catch (e) {
         console.warn('resetGenericProps failed:', e);
-        return fail;
+        return failFrom(e);
     }
 
     return { ok: true, entries: safeRead(() => collectProps(target)) ?? [] };
@@ -361,17 +361,16 @@ export function setGenericProps(
     ctx: WorkerContext,
     args: SetGenericPropsArgs,
 ): SetGenericPropResult {
-    const fail: SetGenericPropResult = { ok: false, entries: [] };
     const { scene, target } = resolvePropTarget(ctx, args);
-    if (!scene || !target || args.writes.length === 0) return fail;
+    if (!scene || !target || args.writes.length === 0) return fail('scene or node not found, or no property given', 'not-found');
     if (args.writes.some((w) => w.op === 'reset' && NON_RESETTABLE_KEYS.has(w.propName))) {
         console.warn('setGenericProps: refusing a reset of non-resettable name / sel');
-        return fail;
+        return fail('name and sel cannot be reset', 'unsupported');
     }
     for (const w of args.writes) {
         if (w.op === 'reset' || w.propName !== 'name') continue;
         const reason = invalidNameReason(String(w.value ?? ''));
-        if (reason) return { ...fail, error: reason };
+        if (reason) return fail(reason, 'invalid-args');
     }
 
     const label =
@@ -400,7 +399,7 @@ export function setGenericProps(
         });
     } catch (e) {
         console.warn('setGenericProps failed:', e);
-        return fail;
+        return failFrom(e);
     }
 
     return { ok: true, entries: safeRead(() => collectProps(target)) ?? [] };

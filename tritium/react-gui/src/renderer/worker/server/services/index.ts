@@ -1,36 +1,33 @@
+/**
+ * @file worker/server/services/index.ts
+ * @description Installs service modules on an engine.
+ *
+ * The modules come from the host as a table (`serviceModules.ts` for the Web
+ * Worker), so nothing here depends on how they were collected.
+ */
+
 import type { WorkerService } from '@renderer/worker/server/WorkerService';
 import type { ServiceFn, ServiceKey } from '@renderer/worker/shared/calls';
 import { pluginServiceName } from '@renderer/worker/shared/pluginCalls';
 
 type AnyServiceFn = ServiceFn<ServiceKey>;
 
-interface ServiceModule {
-    name?: string;
-    default?: AnyServiceFn;
+/** What a `*.service.ts` module exports. */
+export interface ServiceModule {
+    /** The callable services, by name. */
     services?: Record<string, AnyServiceFn>;
+    /**
+     * Adds what the module contributes other than services: a console dialect,
+     * ops for the catalogue. Called once per engine, so it must stand being
+     * called again.
+     */
+    register?: () => void;
 }
 
-const modules = import.meta.glob(['./*.service.ts', './*/*.service.ts'], { eager: true }) as Record<
-    string,
-    ServiceModule
->;
-
-/**
- * Services contributed by the built-in plugins (`src/plugins/<id>/worker/`).
- *
- * A separate glob from the core one on purpose: these register under a
- * namespaced name and are NOT declared in `ServiceMap`, so keeping the two
- * sets apart is what lets `calls/index.test.ts` go on asserting an exact
- * one-for-one match between the map and the core registrations.
- */
-const pluginModules = import.meta.glob(['../../../../plugins/*/worker/*.service.ts'], {
-    eager: true,
-}) as Record<string, ServiceModule>;
-
-/** `.../plugins/<id>/worker/<name>.service.ts` gives `<id>`. */
-function pluginIdFromPath(path: string): string | null {
-    const m = /\/plugins\/([^/]+)\/worker\//.exec(path);
-    return m ? m[1] : null;
+/** The service modules of a build, in registration order. */
+export interface ServiceModules {
+    core: readonly { path: string; module: ServiceModule }[];
+    plugins: readonly { path: string; pluginId: string; module: ServiceModule }[];
 }
 
 /** Install every `services` entry a module exports, under `nameOf(entry)`. */
@@ -40,13 +37,14 @@ function registerModule(
     m: ServiceModule,
     nameOf: (serviceName: string) => string,
 ): void {
-    if (!m.services || typeof m.services !== 'object') {
-        console.warn(`services: skipping ${path} (no 'services' export)`);
+    if (!m.services && !m.register) {
+        console.warn(`services: skipping ${path} (no 'services' or 'register' export)`);
         return;
     }
-    for (const [serviceName, fn] of Object.entries(m.services)) {
+    m.register?.();
+    for (const [serviceName, fn] of Object.entries(m.services ?? {})) {
         if (typeof fn !== 'function') continue;
-        // The glob iterates over string keys at runtime; cast to the typed
+        // The table has string keys at runtime; cast to the typed
         // ServiceKey domain so `svc.register` enforces ServiceFn<K>. A name
         // not in ServiceMap would compile but produce a runtime warning at
         // first invocation (unknown method) -- which is exactly the state a
@@ -55,19 +53,12 @@ function registerModule(
     }
 }
 
-export function registerAllServices(svc: WorkerService): void {
-    for (const path of Object.keys(modules).sort()) {
-        registerModule(svc, path, modules[path], (name) => name);
+/** Install every module of the table: core services by name, a plugin's under its prefix. */
+export function registerAllServices(svc: WorkerService, modules: ServiceModules): void {
+    for (const { path, module } of modules.core) {
+        registerModule(svc, path, module, (name) => name);
     }
-
-    for (const path of Object.keys(pluginModules).sort()) {
-        const pluginId = pluginIdFromPath(path);
-        if (!pluginId) {
-            console.warn(`services: skipping ${path} (cannot read the plugin id from the path)`);
-            continue;
-        }
-        registerModule(svc, path, pluginModules[path], (name) =>
-            pluginServiceName(pluginId, name),
-        );
+    for (const { path, pluginId, module } of modules.plugins) {
+        registerModule(svc, path, module, (name) => pluginServiceName(pluginId, name));
     }
 }

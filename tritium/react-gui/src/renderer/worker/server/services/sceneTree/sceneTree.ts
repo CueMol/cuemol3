@@ -1,4 +1,5 @@
 // Runs in Web Worker thread. Wrappers are sync (no await on C++ wrappers).
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -16,10 +17,9 @@ export interface GetSceneTreeArgs {
     sceneId: number;
 }
 
-export interface GetSceneTreeResult {
-    ok: boolean;
+export type GetSceneTreeResult = Result<{
     tree: SceneTreeNode | null;
-}
+}>;
 
 export interface SetNodeVisibleArgs {
     sceneId: number;
@@ -28,9 +28,7 @@ export interface SetNodeVisibleArgs {
     visible: boolean;
 }
 
-export interface SetNodeVisibleResult {
-    ok: boolean;
-}
+export type SetNodeVisibleResult = Result;
 
 export interface SetNodeUiCollapsedArgs {
     sceneId: number;
@@ -40,9 +38,7 @@ export interface SetNodeUiCollapsedArgs {
     collapsed: boolean;
 }
 
-export interface SetNodeUiCollapsedResult {
-    ok: boolean;
-}
+export type SetNodeUiCollapsedResult = Result;
 
 /** Why `json` does not parse, or that it parses into something else. */
 function jsonError(json: string): string {
@@ -56,14 +52,14 @@ function jsonError(json: string): string {
 
 export function getSceneTree(ctx: WorkerContext, args: GetSceneTreeArgs): GetSceneTreeResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, tree: null };
+    if (!scene) return fail('scene not found', 'not-found');
     const json = scene.getSceneDataJSON();
     const tree = parseSceneTreeJSON(json);
     if (!tree) {
         // Every pane that lists the scene goes empty on this, with the
         // molecules still drawn; say so, or nothing tells why.
         console.warn(`[worker] getSceneTree: scene ${args.sceneId} gave JSON that cannot be read:`, jsonError(json));
-        return { ok: false, tree: null };
+        return fail('the scene data could not be read', 'native');
     }
     // Cameras and style sets are not part of the tree: the Camera pane
     // (`listCameras`) and the Style Sets pane (`listStyleSets`) show them.
@@ -80,10 +76,10 @@ export function setNodeVisible(
         args.nodeType !== 'renderer' &&
         args.nodeType !== 'rendGroup'
     ) {
-        return { ok: false };
+        return fail('that kind of node has no visibility', 'unsupported');
     }
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
 
     if (args.nodeType === 'rendGroup') {
         // A group's visible flag has no effect on 3D drawing by itself
@@ -91,7 +87,7 @@ export function setNodeVisible(
         // each renderer's own flag), so cascade the value to every member
         // renderer inside one txn -- UXP `toggleVisibleRendGrp` parity.
         const grp = scene.getRenderer(args.nodeId) as Renderer | null;
-        if (!grp) return { ok: false };
+        if (!grp) return fail('renderer group not found', 'not-found');
         withUndoTxn(scene, 'Change group visibility', () => {
             recordOp(ctx, scene.uid, 'set_visible', { nodeId: args.nodeId, nodeType: 'rendGroup', visible: args.visible }, ['nodeId']);
             grp.visible = args.visible;
@@ -102,9 +98,10 @@ export function setNodeVisible(
         return { ok: true };
     }
 
+    const { nodeType } = args;
     const label = args.visible ? 'Show' : 'Hide';
     withUndoTxn(scene, label, () => {
-        recordOp(ctx, scene.uid, 'set_visible', { nodeId: args.nodeId, nodeType: args.nodeType, visible: args.visible }, ['nodeId']);
+        recordOp(ctx, scene.uid, 'set_visible', { nodeId: args.nodeId, nodeType, visible: args.visible }, ['nodeId']);
         if (args.nodeType === 'object') {
             const obj = scene.getObject(args.nodeId) as CueMolObject;
             if (!obj) return;
@@ -131,15 +128,15 @@ export function setNodeUiCollapsed(
     args: SetNodeUiCollapsedArgs,
 ): SetNodeUiCollapsedResult {
     if (args.nodeType !== 'object' && args.nodeType !== 'rendGroup') {
-        return { ok: false };
+        return fail('that kind of node cannot be collapsed', 'unsupported');
     }
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const target =
         args.nodeType === 'object'
             ? scene.getObject(args.nodeId)
             : scene.getRenderer(args.nodeId);
-    if (!target) return { ok: false };
+    if (!target) return fail('node not found', 'not-found');
     (target as unknown as { ui_collapsed: boolean }).ui_collapsed =
         args.collapsed;
     return { ok: true };

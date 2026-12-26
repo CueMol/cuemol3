@@ -57,7 +57,7 @@ export const RenderConfigProvider: React.FC<RenderConfigProviderProps> = ({
   const guard = useStaleGuard();
   useEffect(() => {
     const token = guard.next();
-    (async () => {
+    void (async () => {
       try {
         const [ui, appInfo] = await Promise.all([
           window.electronAPI?.invoke(IPC.UI_LOAD),
@@ -81,7 +81,7 @@ export const RenderConfigProvider: React.FC<RenderConfigProviderProps> = ({
   const setBinary = useCallback((key: keyof RenderBinaries, value: string) => {
     setBinaries((prev) => ({ ...prev, [key]: value }));
     // Persist immediately -- path changes are infrequent; no debounce needed.
-    window.electronAPI?.invoke(IPC.UI_SAVE, { [key]: value });
+    void window.electronAPI?.invoke(IPC.UI_SAVE, { [key]: value });
   }, []);
 
   const value = useMemo<RenderConfigContextValue>(

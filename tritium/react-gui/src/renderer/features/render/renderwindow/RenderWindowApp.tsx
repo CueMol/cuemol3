@@ -31,7 +31,7 @@ import { RenderPanel } from "@renderer/features/render/RenderPanel";
 import { RenderSettingsPane } from "./RenderSettingsPane";
 import { useRenderSettings } from "@renderer/features/render/useRenderSettings";
 import { useHatchTemplate } from "@renderer/features/render/useHatchTemplate";
-import { useTextContextMenu } from "@renderer/hooks/useTextContextMenu";
+import { useTextContextMenu } from "@renderer/shell/useTextContextMenu";
 import type { HatchLookEditorProps } from "@renderer/features/inspector/HatchLookEditor";
 import { useMovieOutputPrefs } from "@renderer/features/render/useMovieOutputPrefs";
 import { isRenderJobActive } from "@renderer/features/render/useRenderJob";

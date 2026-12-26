@@ -8,6 +8,7 @@
 // the camera captures it (`include`) and the stored visibility (`visible`).
 //
 // Cameras are keyed by name at the Scene API level (see cameraOps.service).
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Camera } from '@cuemol/core/src/wrappers/Camera';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -44,10 +45,9 @@ export interface GetCameraVisFlagsArgs {
     cameraName: string;
 }
 
-export interface GetCameraVisFlagsResult {
-    ok: boolean;
+export type GetCameraVisFlagsResult = Result<{
     entries: VisFlagEntry[];
-}
+}>;
 
 export interface SetCameraVisFlagsArgs {
     sceneId: number;
@@ -55,11 +55,7 @@ export interface SetCameraVisFlagsArgs {
     entries: VisFlagEntry[];
 }
 
-export interface SetCameraVisFlagsResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
-}
+export type SetCameraVisFlagsResult = Result;
 
 /** One record of the camera's stored vis set (`getVisSetJSON` value shape). */
 interface VisSetRecord {
@@ -104,9 +100,9 @@ export function getCameraVisFlags(
     args: GetCameraVisFlagsArgs,
 ): GetCameraVisFlagsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, entries: [] };
+    if (!scene) return fail('scene not found', 'not-found');
     const cam = getCameraRef(scene, args.cameraName);
-    if (!cam) return { ok: false, entries: [] };
+    if (!cam) return fail(`no camera named "${args.cameraName}"`, 'not-found');
 
     // Stored set: { "<uid>": { uid, type, include, visible }, ... } ({} when empty).
     let stored: Record<string, VisSetRecord> = {};
@@ -143,11 +139,11 @@ export function setCameraVisFlags(
     args: SetCameraVisFlagsArgs,
 ): SetCameraVisFlagsResult {
     // `__current` holds the view state only (C++ drops any flags given to it).
-    if (isReservedCameraName(args.cameraName)) return { ok: false, error: RESERVED_CAMERA_ERROR };
+    if (isReservedCameraName(args.cameraName)) return fail(RESERVED_CAMERA_ERROR);
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const cam = getCameraRef(scene, args.cameraName);
-    if (!cam) return { ok: false };
+    if (!cam) return fail(`no camera named "${args.cameraName}"`, 'not-found');
 
     // Rebuild the set from the dialog state: clear, then append the included
     // rows. The dialog lists every scene element, so a clear+rebuild yields

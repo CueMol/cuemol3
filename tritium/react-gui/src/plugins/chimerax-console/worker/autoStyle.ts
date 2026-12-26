@@ -26,7 +26,7 @@
  *   (ChimeraX colours each sequence with a seeded random colour), and say so.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
 import { chainColor, modelColor } from './colorSchemes'
 import { CARTOONS, ensureOwned, forEachAtom, minus, NUCL_BASE, writeSel } from './display'

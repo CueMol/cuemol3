@@ -17,6 +17,7 @@
  * wrapped in one undo step.
  */
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Vector } from '@cuemol/core/src/wrappers/Vector';
 import type { MolSurfObj } from '@cuemol/core/src/wrappers/MolSurfObj';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
@@ -41,13 +42,10 @@ export interface CutSurfByPlaneArgs {
     density: number;
 }
 
-export interface CutSurfByPlaneResult {
-    ok: boolean;
-    /** Populated with the failure reason when ok=false. */
-    error?: string;
+export type CutSurfByPlaneResult = Result<{
     /** UID of the new section object when mode === 'separate'. */
     sectObjId?: number;
-}
+}>;
 
 /**
  * Pick the first available name from `sect_<base>`, `sect1_<base>`, ... --
@@ -81,12 +79,12 @@ export function cutSurfByPlane(
     args: CutSurfByPlaneArgs,
 ): CutSurfByPlaneResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
     const view = getViewOrNull(ctx, args.viewId) as GUIView | null;
-    if (!view) return { ok: false, error: 'view not found' };
+    if (!view) return fail('view not found', 'not-found');
 
     const tgt = scene.getObject(args.objId) as MolSurfObj | null;
-    if (!tgt) return { ok: false, error: 'surface object not found' };
+    if (!tgt) return fail('surface object not found', 'not-found');
 
     let density = args.density;
     if (!Number.isFinite(density) || density < 0.1) density = 5.0;
@@ -115,9 +113,9 @@ export function cutSurfByPlane(
     let sectName = '';
     if (args.mode === 'separate') {
         const xml = ctx.strMgr.toXML(tgt as unknown as LScrObject);
-        if (!xml) return { ok: false, error: 'failed to clone surface' };
+        if (!xml) return fail('failed to clone surface');
         sectObj = ctx.strMgr.fromXML(xml, scene.uid) as unknown as MolSurfObj | null;
-        if (!sectObj) return { ok: false, error: 'failed to clone surface' };
+        if (!sectObj) return fail('failed to clone surface');
         const baseName = (tgt as unknown as { name: string }).name;
         sectName = uniqSectName(baseName, (n) => !!scene.getObjectByName(n));
     }
@@ -139,7 +137,7 @@ export function cutSurfByPlane(
             }
         });
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
 
     return args.mode === 'separate'

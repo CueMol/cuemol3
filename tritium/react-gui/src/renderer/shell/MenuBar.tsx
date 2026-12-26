@@ -21,7 +21,7 @@ import type { AppMenuRole } from '@shared/menuTemplate'
 import { buildAppMenu } from '@shared/pluginMenu'
 import { usePluginContributions } from '@renderer/plugin-host'
 import { IPC } from '@shared/ipcChannels'
-import { useMenuDispatch } from '@renderer/hooks/useMenuDispatch'
+import { useMenuDispatch } from '@renderer/shell/useMenuDispatch'
 import { MenuPanel } from '@renderer/shell/menu/MenuPanel'
 import { resolveAppMenuNodes } from '@renderer/shell/menu/resolveAppMenu'
 import type { MenuBarPick } from '@renderer/shell/menu/resolveAppMenu'
@@ -152,7 +152,7 @@ const MenuBarComponent: React.FC = () => {
  * reaches this function with an edit role any more.
  */
 function handleRole(role: AppMenuRole): void {
-  window.electronAPI?.invoke(IPC.MENU_INVOKE_ROLE, role)
+  void window.electronAPI?.invoke(IPC.MENU_INVOKE_ROLE, role)
 }
 
 /**

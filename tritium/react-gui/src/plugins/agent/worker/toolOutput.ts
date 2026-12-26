@@ -6,14 +6,9 @@
  * The JSON text and its size bounds are the catalogue's
  * (`catalog/toolOutput.ts`), shared with the MCP server; what is here is the
  * AI SDK's side: the picture beside the text, and the transcript line.
- *
- * Reading the three result dialects the services speak is not specific to a
- * model, so that half lives in `worker/shared/serviceResult` and is
- * re-exported here for the tools that already call it.
  */
 
-import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
-import { MAX_ARRAY_ITEMS, MAX_OUTPUT_CHARS, serializeToolOutput } from '@renderer/worker/server/catalog'
+import { MAX_ARRAY_ITEMS, MAX_OUTPUT_CHARS, serializeToolOutput } from '@renderer/worker/server/plugin-api/catalog'
 import type { Tool } from 'ai'
 import type { ToolImage, ToolOutcome } from './tools/types'
 
@@ -24,7 +19,7 @@ import type { ToolImage, ToolOutcome } from './tools/types'
  */
 type ToolResultOutput = Awaited<ReturnType<NonNullable<Tool['toModelOutput']>>>
 
-export { MAX_ARRAY_ITEMS, MAX_OUTPUT_CHARS, normalizeServiceResult, serializeToolOutput }
+export { MAX_ARRAY_ITEMS, MAX_OUTPUT_CHARS, serializeToolOutput }
 
 /** What `runQueued` resolves to: the JSON text, plus the picture if there is one. */
 export type ToolRunOutput = string | { text: string; image: ToolImage }

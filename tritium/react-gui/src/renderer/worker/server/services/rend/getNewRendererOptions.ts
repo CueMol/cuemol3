@@ -6,6 +6,7 @@
 // `setupRendByObjID` flow stuffs into its `data[]` array before showing
 // the dialog (`renderer.js`).
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
@@ -25,8 +26,7 @@ export interface GetNewRendererOptionsArgs {
     sourceNodeType: 'object' | 'renderer' | 'rendGroup';
 }
 
-export interface GetNewRendererOptionsResult {
-    ok: boolean;
+export type GetNewRendererOptionsResult = Result<{
     /** Uid of the resolved target object -- the new renderer attaches here. */
     targetObjId: number;
     /** Group name to assign to the new renderer (empty when not in a group). */
@@ -48,20 +48,7 @@ export interface GetNewRendererOptionsResult {
      *  dialog's Presets optgroup. Empty when the flow targets a group (a
      *  preset creates its own group and cannot nest into another). */
     presetTypes: PresetTypeEntry[];
-}
-
-const EMPTY: GetNewRendererOptionsResult = {
-    ok: false,
-    targetObjId: -1,
-    groupName: '',
-    rendererTypes: [],
-    defaultName: '',
-    objName: '',
-    objClassName: '',
-    isMol: false,
-    currentSel: '',
-    presetTypes: [],
-};
+}>;
 
 /**
  * The first of `${type}1`, `${type}2`, ... that no renderer in the scene is
@@ -124,9 +111,9 @@ export function getNewRendererOptions(
     args: GetNewRendererOptionsArgs,
 ): GetNewRendererOptionsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return EMPTY;
+    if (!scene) return fail('scene not found', 'not-found');
     const resolved = resolveTarget(scene, args);
-    if (!resolved) return EMPTY;
+    if (!resolved) return fail('object not found', 'not-found');
     const { obj, groupName } = resolved;
 
     let objName = '';

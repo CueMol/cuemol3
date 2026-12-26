@@ -20,7 +20,7 @@ import {
 } from '@renderer/__test__/helpers/testHarness'
 import { CommandProvider } from '@renderer/commands/CommandRegistry'
 import { UndoRedoLockProvider, useSuppressUndoRedo } from './UndoRedoLockContext'
-import { useUndoRedoState } from '@renderer/hooks/useUndoRedoState'
+import { useUndoRedoState } from '@renderer/state/undoRedo/useUndoRedoState'
 
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))

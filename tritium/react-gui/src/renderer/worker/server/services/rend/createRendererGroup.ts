@@ -5,12 +5,13 @@
 // `groupN` name (scene-wide), `obj.createRenderer('*group')`, assign the
 // chosen name, all inside a "Create renderer group: <name>" undo txn.
 
-import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { withUndoTxn } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import { asRendererOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface CreateRendererGroupArgs {
     sceneId: number;
@@ -24,13 +25,12 @@ export interface CreateRendererGroupArgs {
     name?: string;
 }
 
-export interface CreateRendererGroupResult {
-    ok: boolean;
+export type CreateRendererGroupResult = Result<{
     /** Uid of the new `*group` renderer on success. */
     newRendId?: number;
     /** Final resolved name (after auto-generation, if applicable). */
     newName?: string;
-}
+}>;
 
 /** Pick `group1`, `group2`, ... -- UXP `makeUniqName2` starts at i=1. */
 function uniqDefaultGroupName(exists: (name: string) => boolean): string {
@@ -46,9 +46,9 @@ export function createRendererGroup(
     args: CreateRendererGroupArgs,
 ): CreateRendererGroupResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const obj = scene.getObject(args.objId) as CueMolObject | null;
-    if (!obj) return { ok: false };
+    if (!obj) return fail('object not found', 'not-found');
 
     // UXP `onNewRendGrp` uses scene-wide getRendByName for uniqueness so
     // group names don't collide with sibling renderers on other objects.
@@ -59,19 +59,19 @@ export function createRendererGroup(
     if (requested.length === 0) {
         finalName = uniqDefaultGroupName(exists);
     } else {
-        if (exists(requested)) return { ok: false };
+        if (exists(requested)) return fail(`a renderer named "${requested}" already exists`, 'invalid-args');
         finalName = requested;
     }
 
     let newRendId = -1;
     withUndoTxn(scene, `Create renderer group: ${finalName}`, () => {
-        const rend = obj.createRenderer('*group') as unknown as Renderer | null;
+        const rend = asRendererOrNull(obj.createRenderer('*group'));
         if (!rend) return;
         recordOp(ctx, scene.uid, 'create_group', { objId: args.objId, name: finalName }, ['objId']);
         try { rend.name = finalName; } catch { /* '*group' should accept name set */ }
         newRendId = (rend as unknown as { uid: number }).uid;
     });
 
-    if (newRendId < 0) return { ok: false };
+    if (newRendId < 0) return fail('the renderer could not be created', 'native');
     return { ok: true, newRendId, newName: finalName };
 }

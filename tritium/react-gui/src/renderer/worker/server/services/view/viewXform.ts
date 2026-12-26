@@ -12,6 +12,7 @@
  * Rotation is applied relatively via `view.rotateView` (degrees); there is no
  * absolute rotation scalar -- see ADR-0025.
  */
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { Vector } from '@cuemol/core/src/wrappers/Vector';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -41,15 +42,14 @@ export interface GetViewXformArgs {
     viewId: number;
 }
 
-export interface ViewXformResult {
-    ok: boolean;
+export type ViewXformResult = Result<{
     zoom: number;
     slab: number;
     distance: number;
     centerX: number;
     centerY: number;
     centerZ: number;
-}
+}>;
 
 export interface SetViewXformArgs {
     viewId: number;
@@ -65,9 +65,7 @@ export interface SetViewXformArgs {
     rotation?: { a: number; x: number; y: number; z: number };
 }
 
-export interface SetViewXformResult {
-    ok: boolean;
-}
+export type SetViewXformResult = Result;
 
 export interface NudgeViewXformArgs {
     viewId: number;
@@ -79,13 +77,12 @@ export interface NudgeViewXformArgs {
     distance?: number;
 }
 
-export interface NudgeViewXformResult {
-    ok: boolean;
+export type NudgeViewXformResult = Result<{
     /** The values the view holds after the write (limits applied). */
     zoom: number;
     slab: number;
     distance: number;
-}
+}>;
 
 export interface RotateViewArgs {
     viewId: number;
@@ -94,9 +91,7 @@ export interface RotateViewArgs {
     rotZ: number;
 }
 
-export interface RotateViewResult {
-    ok: boolean;
-}
+export type RotateViewResult = Result;
 
 export interface TranslateViewArgs {
     viewId: number;
@@ -111,26 +106,15 @@ export interface TranslateViewArgs {
     dragging?: boolean;
 }
 
-export interface TranslateViewResult {
-    ok: boolean;
+export type TranslateViewResult = Result<{
     /** Resulting absolute world-space view center after the pan (live display). */
     centerX: number;
     centerY: number;
     centerZ: number;
-}
+}>;
 
 /** Minimum allowed zoom (matches the UXP fakedial-panel lower bound). */
 const ZOOM_MIN = 0.01;
-
-const EMPTY_XFORM: ViewXformResult = {
-    ok: false,
-    zoom: 0,
-    slab: 0,
-    distance: 0,
-    centerX: 0,
-    centerY: 0,
-    centerZ: 0,
-};
 
 function getViewAccess(ctx: WorkerContext, viewId: number): ViewXformAccess | null {
     const view = ctx.sceMgr.getView(viewId) as GUIView | null;
@@ -153,7 +137,7 @@ function getViewForWrite(ctx: WorkerContext, viewId: number): ViewXformAccess | 
 
 export function getViewXform(ctx: WorkerContext, args: GetViewXformArgs): ViewXformResult {
     const view = getViewAccess(ctx, args.viewId);
-    if (!view) return EMPTY_XFORM;
+    if (!view) return fail('view not found', 'not-found');
     const center = view.center;
     return {
         ok: true,
@@ -168,7 +152,7 @@ export function getViewXform(ctx: WorkerContext, args: GetViewXformArgs): ViewXf
 
 export function setViewXform(ctx: WorkerContext, args: SetViewXformArgs): SetViewXformResult {
     const view = getViewForWrite(ctx, args.viewId);
-    if (!view) return { ok: false };
+    if (!view) return fail('view not found', 'not-found');
     if (args.rotation !== undefined) {
         const q = ctx.svc.createObj('Quat') as unknown as { a: number; x: number; y: number; z: number };
         q.a = args.rotation.a;
@@ -199,7 +183,7 @@ export function setViewXform(ctx: WorkerContext, args: SetViewXformArgs): SetVie
  */
 export function nudgeViewXform(ctx: WorkerContext, args: NudgeViewXformArgs): NudgeViewXformResult {
     const view = getViewForWrite(ctx, args.viewId);
-    if (!view) return { ok: false, zoom: 0, slab: 0, distance: 0 };
+    if (!view) return fail('view not found', 'not-found');
     if (args.distance) view.distance = Math.max(0, view.distance + args.distance);
     if (args.slab) view.slab = Math.max(0, view.slab + args.slab);
     if (args.zoom) view.zoom = Math.max(ZOOM_MIN, view.zoom + args.zoom);
@@ -218,7 +202,7 @@ function sceneIdOfView(view: unknown): number | null {
 
 export function rotateView(ctx: WorkerContext, args: RotateViewArgs): RotateViewResult {
     const view = getViewForWrite(ctx, args.viewId);
-    if (!view) return { ok: false };
+    if (!view) return fail('view not found', 'not-found');
     view.rotateView(args.rotX, args.rotY, args.rotZ);
     const sceneId = sceneIdOfView(view);
     if (sceneId !== null) {
@@ -238,7 +222,7 @@ export function rotateView(ctx: WorkerContext, args: RotateViewArgs): RotateView
  */
 export function translateView(ctx: WorkerContext, args: TranslateViewArgs): TranslateViewResult {
     const view = getViewForWrite(ctx, args.viewId);
-    if (!view) return { ok: false, centerX: 0, centerY: 0, centerZ: 0 };
+    if (!view) return fail('view not found', 'not-found');
     if (args.dragging ?? true) view.translateViewDrag(args.dx, args.dy, args.dz);
     else view.translateView(args.dx, args.dy, args.dz);
     const sceneId = sceneIdOfView(view);

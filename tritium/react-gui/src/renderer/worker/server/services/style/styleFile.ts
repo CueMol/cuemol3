@@ -13,6 +13,7 @@
 // (via DIALOG_STYLE_OPEN / DIALOG_STYLE_SAVE IPCs) and forwarding the
 // resolved absolute path here. The worker does not own the dialog.
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { withUndoTxn } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
@@ -39,22 +40,20 @@ export interface LoadStyleSetFromFileArgs {
     path: string;
 }
 
-export interface LoadStyleSetFromFileResult {
-    ok: boolean;
+export type LoadStyleSetFromFileResult = Result<{
     /** New StyleSet uid, or -1 on failure (matches the C++ contract). */
     newId: number;
-}
+}>;
 
 export function loadStyleSetFromFile(
     ctx: WorkerContext,
     args: LoadStyleSetFromFileArgs,
 ): LoadStyleSetFromFileResult {
-    const empty: LoadStyleSetFromFileResult = { ok: false, newId: -1 };
-    if (args.path.length === 0) return empty;
+    if (args.path.length === 0) return fail('no file path given', 'invalid-args');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const mgr = getStyleMgr(ctx);
-    if (!mgr) return empty;
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
 
     let newId = -1;
     withUndoTxn(scene, 'Load style file', () => {
@@ -64,7 +63,7 @@ export function loadStyleSetFromFile(
         // default. The user can toggle off later via the ctxmenu item.
         newId = mgr.loadStyleSetFromFile(args.sceneId, args.path, true);
     });
-    if (!isValidUid(newId)) return empty;
+    if (!isValidUid(newId)) return fail(`${args.path} could not be read as a style file`, 'io');
     try { mgr.firePendingEvents?.(); } catch { /* ignore */ }
     return { ok: true, newId };
 }
@@ -80,19 +79,17 @@ export interface SaveStyleSetToFileArgs {
     path: string;
 }
 
-export interface SaveStyleSetToFileResult {
-    ok: boolean;
-}
+export type SaveStyleSetToFileResult = Result;
 
 export function saveStyleSetToFile(
     ctx: WorkerContext,
     args: SaveStyleSetToFileArgs,
 ): SaveStyleSetToFileResult {
-    if (args.path.length === 0) return { ok: false };
+    if (args.path.length === 0) return fail('no file path given', 'invalid-args');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const mgr = getStyleMgr(ctx);
-    if (!mgr) return { ok: false };
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
 
     const name = styleSetNameOf(ctx, scene.uid, args.styleSetId);
     let ok = false;
@@ -102,7 +99,7 @@ export function saveStyleSetToFile(
         if (name !== null) recordOp(ctx, scene.uid, 'save_style_file', { styleSet: name, path: args.path });
         ok = mgr.saveStyleSetToFile(args.scopeId, args.styleSetId, args.path);
     });
-    return { ok };
+    return ok ? { ok: true } : fail(`the style set could not be written to ${args.path}`, 'io');
 }
 
 // --- saveStyleSetToCurrentSrc (overwrite) ---
@@ -113,25 +110,23 @@ export interface SaveStyleSetToCurrentSrcArgs {
     styleSetId: number;
 }
 
-export interface SaveStyleSetToCurrentSrcResult {
-    ok: boolean;
+export type SaveStyleSetToCurrentSrcResult = Result<{
     /**
      * True when the style had a `src` and we performed the save in place.
      * False when there was no src -- the renderer should fall back to the
      * Save As flow (matches UXP `onStySaveFile`'s "perform save-as" branch).
      */
     saved: boolean;
-}
+}>;
 
 export function saveStyleSetToCurrentSrc(
     ctx: WorkerContext,
     args: SaveStyleSetToCurrentSrcArgs,
 ): SaveStyleSetToCurrentSrcResult {
-    const empty: SaveStyleSetToCurrentSrcResult = { ok: false, saved: false };
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const mgr = getStyleMgr(ctx);
-    if (!mgr) return empty;
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
 
     const src = mgr.getStyleSetSource(args.styleSetId);
     if (!src) {
@@ -146,5 +141,5 @@ export function saveStyleSetToCurrentSrc(
         if (name !== null) recordOp(ctx, scene.uid, 'save_style_file', { styleSet: name, path: null });
         ok = mgr.saveStyleSetToFile(args.scopeId, args.styleSetId, src);
     });
-    return { ok, saved: ok };
+    return ok ? { ok: true, saved: true } : fail(`the style set could not be written to ${src}`, 'io');
 }

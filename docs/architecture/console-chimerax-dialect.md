@@ -7,16 +7,6 @@ dialect の一覧、`DialectSyntax`、runtime (1 submit = 1 txn、Stop、script�
 [op-catalog.md](op-catalog.md) §5 にある。ここには ChX にしか無い部分を書く。
 まだ無いコマンドの候補は [残りの計画](../plans/261103-chimerax-console-plan.md) にある。
 
-ChimeraX のソース (`~/ext/ChimeraX/src/bundles/`) のうち、写したものの出どころ:
-
-| ChimeraX | ChX |
-|---|---|
-| `core/src/commands/cli.py` (コマンド名・引数・型) | `worker/cli/` |
-| `core/src/commands/_atomspec.peg`、`atomspec.py` | `worker/spec/` |
-| `atomic/src/selectors.py`、`std_commands/src/selectors.py` | `spec/selectors.ts` |
-| `core/src/colors.py` (CSS4 の色名)、`atomic/src/colors.py` (Jmol の元素色) | `colorTables.ts` (生成したデータ) |
-| `std_commands/bundle_info.xml` (コマンドの登録順) | `commands/registry.ts` |
-
 ## 1. 位置づけ
 
 - built-in plugin `chimerax-console` (表示名「ChX console」、既定オン) として、console plugin に dialect を足す
@@ -66,27 +56,27 @@ ChimeraX のソース (`~/ext/ChimeraX/src/bundles/`) のうち、写したも�
 
 - **split** (`cli/syntax.ts` の `splitLines`): 改行と、引用符の外の `;` で分ける。コマンド名の位置の `#` から行末は
   コメント。引数の中の `#` は model (`#1`) か色 (`#ff0000`)。行末 `\` の継続は無い (Windows パスが壊れるため)。
-- **コマンド名** (`resolveWords`。cli.py の `_find_command_name`): 語ごとに完全一致、無ければ**登録順で最初の
+- **コマンド名** (`resolveWords`): 語ごとに完全一致、無ければ**登録順で最初の
   前方一致**を採る。ambiguous の error にはしない (`col` -> `color`、`del` -> `delete`、`c` -> `camera`、`car` -> `cartoon`)。続く語を
   sub-command として探し (`cartoon hide`)、当たらない語でコマンド名は終わる。打った語の大文字小文字は変えずに
-  比べる (cli.py の `subcommands.get(word)` / `startswith(word)`): `select C & :sti` の `C` (炭素) は `select clear` の
+  比べる: `select C & :sti` の `C` (炭素) は `select clear` の
   省略にならず、`Open` は知らないコマンド (ChimeraX と同じ)。registry は ChimeraX の登録順に並べ、
   `help` は名前順に出す。
-- **引数** (`bindLine`。cli.py:3010-3080): 必須の位置引数 -> 任意の位置引数 -> keyword の順。
+- **引数** (`bindLine`): 必須の位置引数 -> 任意の位置引数 -> keyword の順。
   - 任意の位置引数は、読めない語か、keyword の前方一致の語で終わる。ただし atom specification の引数
-    (`mayBeEmpty`。cli.py の `Or(ObjectsArg, EmptyArg)`) は、無くても次の任意の引数へ進む (`color red`、`col byh`)。
+    (`mayBeEmpty`) は、無くても次の任意の引数へ進む (`color red`、`col byh`)。
   - keyword は前方一致。打った語の大文字小文字は変えず、keyword そのものか keyword を小文字にしたものが打った語で
-    始まれば当たる (cli.py の `_start_of_keywords`: 「`show O` を直すため」)。`color C & :ber red` の `C` や `show O` の
+    始まれば当たる (ChimeraX と同じ。`show O` を正しく読むため)。`color C & :ber red` の `C` や `show O` の
     `O` は、`color` / `objects` の省略ではなく spec になる。候補が 1 つならそれ、複数なら camelCase の語数が最少の
     ものが 1 つならそれ。
-    同じ keyword を 2 回書くと error。snake_case で打った語 (`bg_color`) は、ChimeraX の `user_kw` と同じく camelCase
+    同じ keyword を 2 回書くと error。snake_case で打った語 (`bg_color`) は、ChimeraX と同じく camelCase
     (`bgColor`) に直してから照合する (`_` で分け、2 語目以降の頭を大文字に)。
   - 失敗は行の下に caret を付けて示す。
 - **型** (`cli/argTypes.ts`): `StringArg` (escape を処理する)、`FileNameArg` (引用符を外すだけで escape を処理しない。
-  cli.py:1208 と同じく `"C:\Users\x.png"` を壊さない)、`FileNamesArg` (次の keyword までファイル名を続けて読む。
-  cli.py の `OpenFileNamesArg`。`repeats` の型で、値は `\n` でつないで渡し `splitRepeated` で分ける)、`BoolArg`、
+  ChimeraX と同じく `"C:\Users\x.png"` を壊さない)、`FileNamesArg` (次の keyword までファイル名を続けて読む。
+  `repeats` の型で、値は `\n` でつないで渡し `splitRepeated` で分ける)、`BoolArg`、
   `IntArg` / `FloatArg`、`EnumOf` (完全一致を優先、一意な前方一致、ambiguous は error)、`Or`、`ListOf` (カンマ区切り。
-  cli.py の `Aggregate.parse` と同じく、まず引用符の外の次のカンマまでを切り出し、その部分だけを中の型に読ませる。
+  ChimeraX と同じく、まず引用符の外の次のカンマまでを切り出し、その部分だけを中の型に読ませる。
   語全体を読む `EnumOf` に `atoms,ribbon` を 1 語として渡さないため)、`NoArg`、`ColorArg`、`SpecArg`、`RestOfLine`。
   値は正規化した文字列で `run` に渡る (enum は正式名、bool は `true` / `false`、色は `#rrggbb`、spec はその文字列)。
 - **色** (`colors.ts`): builtin の色名 (大小無視、`spring green` のように空白入りも。3 語まで) と `#rgb` /
@@ -110,13 +100,13 @@ ChimeraX のソース (`~/ext/ChimeraX/src/bundles/`) のうち、写したも�
 |---|---|
 | `#1`、`#1,3-5` (model)、`#!1` | model 番号で object を選ぶ。`#!1` (sub-model を含まない model 1) は、CueMol の object に sub-model が無いので `#1` と同じ |
 | `/A,B` | `chain A,B` |
-| `/a-h` (chain の範囲) | その model に実在する chain ID のうち範囲に入るもの (`chain a,b,...`)。ChimeraX と同じく文字列として比べ (`atomspec.py` の `string_matcher`)、大文字小文字は、構造に小文字の chain ID があるときだけ区別する (`structure.py` の `lower_case_chains`) |
+| `/a-h` (chain の範囲) | その model に実在する chain ID のうち範囲に入るもの (`chain a,b,...`)。ChimeraX と同じく文字列として比べ、大文字小文字は、構造に小文字の chain ID があるときだけ区別する |
 | `:10-20,30`、`:10A`、`:10A-20B` | `resi 10:20`、`resi 30`、`resi 10A`、`resi 10A:20B` |
 | `:ALA`、`:5HT` | `resn ALA`、`resn 5HT` |
 | `@CA,CB` | `name CA,CB` |
 | `all` / `protein` / `nucleic` / `ligand` / `solvent` / `helix` / `strand` / `coil` | `*` / `protein` / `nucleic` / `ligand` / `water` / `helix` / `sheet` / `coil` |
 | `sel` (今の選択) | 各分子の今の選択 (object の `sel`) の式。選択の無い分子では `none`。選択を書き換えるコマンド (`select sel ...`) でも、書き換える前の値から読む |
-| `selAtoms` (ChimeraX `shortcuts.py`) | scene のどこかに選択があれば `sel` と同じ式、どの分子にも選択が無ければ全原子 (`*`) |
+| `selAtoms` | scene のどこかに選択があれば `sel` と同じ式、どの分子にも選択が無ければ全原子 (`*`) |
 | ChX の名前 (`name X spec` で定義したもの) | その spec の文字列を、使う場所で object ごとに翻訳したもの (下記「名前」) |
 | scene の名前付き selection の名前 (GUI などで作ったもの) | その名前 (CueMol の参照)。行を読む直前に、runtime が `bind` に渡す scene から名前の一覧を読む (`names.ts`、`withSceneSelectors`)。同じ名前が ChX の名前にもあれば、ChX の名前を使う |
 | `backbone` / `mainchain`、`sidechain` / `sideonly` | 原子名で展開した式 |
@@ -124,14 +114,14 @@ ChimeraX のソース (`~/ext/ChimeraX/src/bundles/`) のうち、写したも�
 | `HC` (近似) | protein の炭素に付いた水素を、標準残基の極性水素の名前の裏で (`atomClasses.ts` の `NONPOLAR_H`。ChimeraX は IDATM 型) |
 | 元素記号 (`C`、`Fe`) | `elem Fe` |
 
-- 残基番号か残基名かは `atomspec.py` の `_Part._parse_as_res_id` と同じ: 範囲の両端が `[-+]?数字[英字1つ]?` なら
+- 残基番号か残基名かは ChimeraX と同じ: 範囲の両端が `[-+]?数字[英字1つ]?` なら
   残基番号 (末尾の英字は insertion code)、そうでなければ残基名。数字は整数に直して書く (CueMol の `SEL_INSRES` は
   `010A` を受け付けない)。範囲の端の `start` / `end` は `-99999` / `99999` にする (CueMol に開いた範囲は無い)。
 - **wildcard** (`*` `?` `[...]`、`[!...]`): chain・残基名・原子名で、CueMol の正規表現 (PCRE) にする。`@C*` は
   `name /(?i)^C.*$/`。ChimeraX の名前の照合は大文字小文字を区別しないが、CueMol の正規表現は区別するので `(?i)` を付ける。
   `/` は `\/` に逃がす。文字としての `*` を CueMol の名前にそのまま渡すと、何にも当たらない (CueMol の名前の照合は
   完全一致) ので、必ず正規表現にする。
-- **zone** (`X @< 5`、`atomspec.py` の `_ZoneSelector`): ChimeraX と同じく全 model を探す。model m では
+- **zone** (`X @< 5`): ChimeraX と同じく全 model を探す。model m では
   `(X_m) expand d` に、他の model k ごとの `(X_k) around d ["name_k"]` を足したもの (W とする) を使う。`expand` は
   基準の原子も含む (ChimeraX の `<` と同じ)。
 
@@ -170,7 +160,7 @@ ChimeraX のソース (`~/ext/ChimeraX/src/bundles/`) のうち、写したも�
 
 ## 4. model 番号 (`models.ts`)
 
-- ChimeraX は新しい model に使われていない最小の番号を振る (`core/models.py` の `Models.next_id`)。close した
+- ChimeraX は新しい model に使われていない最小の番号を振る。close した
   model の番号は次に開いたものが使う (`#1 #2 #3` から `#2` を閉じて開くと `#2`)。開いている model の番号は
   変わらない。scene ごとに `objUid -> N` を worker のメモリに持つ。これは scene の状態ではない、名前の付け方の補助表。
 - 初見の object (GUI で開いたもの、undo / redo で戻ったもの、開き直した scene のもの) には scene 内の順で空いて
@@ -203,9 +193,9 @@ renderer で表し、**その selection と paint が表示の状態そのもの
   `hide <spec> atoms`: 3 つから引く。`style <spec> <s>`: 表示中の原子のうち spec に当たるものを他の 2 つから引いて
   `<s>` に足す。`cartoon` / `cartoon hide`: ribbon の 2 つと `chx:nuclbase` に足す / 引く。`show` / `hide ... models` は object の
   `set_visible`。
-- `show <spec> <what> only` (show.py の `only`): 指定した分子の中で、同じ種類の表示を spec 以外から引いてから spec を
+- `show <spec> <what> only`: 指定した分子の中で、同じ種類の表示を spec 以外から引いてから spec を
   足す (atoms は 3 つの atom renderer、cartoons は ribbon の 2 つ、surfaces は `showsel`)。`models` を含むときは、
-  ChimeraX の `show_models` と同じく、scene の指定外の object を `set_visible` で隠す (spec を省いたときは全部が
+  ChimeraX と同じく、scene の指定外の object を `set_visible` で隠す (spec を省いたときは全部が
   指定なので隠すものは無い)。`hide` に `only` は無い (ChimeraX と同じ)。
 - **色**: target の atom 系 (a / b) は 3 つの atom renderer に**同じ** paint entry を、cartoon 系 (c / r) は ribbon の
   2 つに入れる (`add_paint_at` で先頭に。後から入れた色が勝つ)。renderer をまとめて作ってあるので、`color red
@@ -220,12 +210,12 @@ renderer で表し、**その selection と paint が表示の状態そのもの
 - `byhetero` は炭素以外、`byelement` は炭素も、元素ごとの entry (Jmol の色) を入れる。atom の renderer だけに入れ、
   cartoon の色は変えない (ChimeraX と同じ)。entry を作る元素は生体分子と ligand に多いものに限る (`PAINTED_ELEMENTS`)。
 - `bychain` / `bymodel` は atom・cartoon・surface のどれにも入れる (`colorSchemes.ts`)。
-  - `bychain`: spec の触れる chain ごとに `chain X` との積の entry。色は ChimeraX の表 (`atomic/colors.py`
-    `chain_colors`、a-z と 0-9、大文字小文字を区別しない)。表に無い chain id には、ChimeraX は id を seed にした Python の
+  - `bychain`: spec の触れる chain ごとに `chain X` との積の entry。色は ChimeraX の表
+    (a-z と 0-9、大文字小文字を区別しない)。表に無い chain id には、ChimeraX は id を seed にした Python の
     乱数で色を作るので再現できない。同じ範囲 (128-255) の色を id の hash から作り、違うことを warn する。
   - `bymodel`: model の色 (`atomic_color_names`: #1 tan、sky blue、plum、light green、salmon、light gray、deep pink、
     gold、dodger blue、purple)。11 番目以降は表を回して warn する (ChimeraX は他と見分けやすい色を作る)。
-  - `bynucleotide`: 核酸の残基を塩基の種類で塗る (ChimeraX の `nucleotide_colors`、NDB の色を薄めたもの: A 赤、T 青、
+  - `bynucleotide`: 核酸の残基を塩基の種類で塗る (ChimeraX の色。NDB の色を薄めたもの: A 赤、T 青、
     G 緑、C 黄、U 水色、I 深緑、PSU 薄灰、その他は灰色)。残基名の選択 (`resn A,DA` など) の entry。核酸以外は塗らない
     ので、分子全体でも表を消さずに重ねる。
   - `bypolymer` / `byidentity` は「not supported yet」(配列ごとのランダムな色。ランダムに色を付ける機能自体を作らない)。
@@ -235,8 +225,8 @@ renderer で表し、**その selection と paint が表示の状態そのもの
   並べ、位置 (0..1) を 64 段に量子化し、同じ色の連続した残基を `resi a:b` の 1 つの entry にまとめる (1 chain あたり最大
   64 entry)。`chains` は model ごとに chain id 順、`structures` は model ごとに 1 色。palette は組み込みの名前
   (`rainbow` (既定、青から赤) `grayscale` `red-white-blue` `blue-white-red` `cyan-white-maroon` `cyan-gray-maroon`
-  `lipophilicity` と別名)、`c1:c2:...`、位置付きの `v1,c1:v2,c2:...`、先頭の `^` で反転 (`colorarg.py` `ColormapArg`)。
-  組み込みの名前には、値の位置を持つもの (`core/colors.py` の `_builtin_colormaps`) もある: `alphafold` (pLDDT
+  `lipophilicity` と別名)、`c1:c2:...`、位置付きの `v1,c1:v2,c2:...`、先頭の `^` で反転。
+  組み込みの名前には、値の位置を持つものもある: `alphafold` (pLDDT
   0,50,70,90,100)、`esmfold` (0〜1)、`pae` / `paegreen` (0〜30)、`paecontacts` (0〜20) (`colorSchemes.ts` の
   `VALUE_PALETTES`)。位置付きと同じく、`range` を省けばその値の範囲で塗る。
 - `color byattribute bfactor|occupancy` と `color bfactor` (その別名) は、原子の値を palette (既定 `blue-white-red`) に
@@ -244,7 +234,7 @@ renderer で表し、**その selection と paint が表示の状態そのもの
   操作と両立させるため): range を 50 段に分け、`(spec) and (bfac > t)` の entry を低い順に先頭へ入れる
   (`colorSchemes.ts` の `valueEntries`)。分子の coloring (`BfacColoring` の多色のグラデーション) は使わず、`mol.coloring` にも触らない。選ぶ原子と range は近似しない:
   - range は `range lo,hi` があればそれ、palette が位置付き (`v1,c1:...`) ならその値、無ければ
-    **全対象の model の spec に当たる原子をまとめて**最小・最大を 1 回求める (ChimeraX の `_value_colors`)。
+    **全対象の model の spec に当たる原子をまとめて**最小・最大を 1 回求める (ChimeraX と同じ)。
     model ごとに求めると同じ値が model で別の色になり、分子全体から求めると `color bfactor /A` で chain A が palette の
     一部の色になる。値が 1 つしか無ければ ChimeraX と同じく前後に 1 広げる。`range full` は値の最小・最大。
   - cartoon は、paint の selection が原子で決まるので、残基の代表原子の値で塗られる (ChimeraX は残基の平均)。
@@ -262,7 +252,7 @@ renderer で表し、**その selection と paint が表示の状態そのもの
 - **surface の色・透明度**: `color` の target `s` (既定の `acsbpf` も) は、**ある** `chx:surface:*` に atom と同じ paint
   entry を入れる (色を付けるだけで surface は作らない)。surface の色付けは `colormode=molecule` で、その renderer の
   paint を使う。透明度は renderer の `alpha` (§6 `transparency`)。
-- **新しい surface の色**: ChimeraX は新しい chain の表面を ribbon の色で塗る (`molsurf.py` `surface_initial_color`)
+- **新しい surface の色**: ChimeraX は新しい chain の表面を ribbon の色で塗る
   ので、新しい `chx:surface:*` には、その分子の `chx:cartoon` の paint 表を順番どおりにコピーする (`display.ts` の
   `readPaint` / `replacePaint`。読み取りは `list_paint` op)。cartoon が paint でなければ atom renderer の表を使う。
   ChimeraX は chain ごとに平均色 1 色、こちらは残基ごとの色なので、`color bychain` の後は同じ絵、`rainbow` などの後は
@@ -280,7 +270,7 @@ renderer で表し、**その selection と paint が表示の状態そのもの
   (`CA`、無ければ `C4'`、どちらも無い ligand・水・イオンは残基の最初の原子) に `aid` の selection で付ける。原子を指す
   spec (`/A:10@CB`) も先に残基に広げる (`byres`)。ChimeraX の既定の位置 (残基の中心) とは異なり、ラベルは代表原子の
   位置に出る。
-  - spec を省いた `label` は新しいラベルを作らない (ChimeraX の `label3d.py` と同じ。1 つも無ければ "label command
+  - spec を省いた `label` は新しいラベルを作らない (ChimeraX と同じ。1 つも無ければ "label command
     requires an atom specifier to create labels")。色・大きさ・`font` (`font_name`)・`height` は今あるラベル renderer に
     書く。`text` / `attribute` は、今あるラベルの原子 (`NameLabelRenderer.getLabelAtomIDsJSON`) だけに
     `set_atom_labels` で書き直す (ChX のラベルはラベルごとに書式を持ち、renderer の `format` より優先されるため)。
@@ -294,7 +284,7 @@ renderer で表し、**その selection と paint が表示の状態そのもの
   結び付けるので、cartoon を隠しても板が残り、原子を隠すと板が消える。ChX では cartoon を隠すと板も消え、原子を
   隠しても板は残る。板の形 (ChimeraX の箱・楕円) と寸法は `nucl` のもの。`base_type` は renderer に 1 つなので、
   spec が分子の核酸の一部だけのときは warn して飛ばす。
-- **`open` の auto style** (`autoStyle.ts`、ChimeraX の `structure.py` `apply_auto_styling`): 開いた molecule を
+- **`open` の auto style** (`autoStyle.ts`): 開いた molecule を
   polymer の chain 数・原子数・polymer の残基数で分け (閾値は ChimeraX と同じ)、5 つの renderer の selection と paint を
   書く。
 
@@ -350,43 +340,43 @@ renderer で表し、**その selection と paint が表示の状態そのもの
 | コマンド | 引数 | op | 備考 |
 |---|---|---|---|
 | `open` | `names` (空白で区切って複数。次の keyword まで)、`name`、`format`、`fromDatabase` | `fetch_entry`、`fetch_url`、`fetch_emdb`、`load_file`、`create_renderer`、`set_renderer_styles`、`set_renderer_selection`、`set_renderer_coloring`、`add_paint_at` | 4 文字の PDB id、`db:id` (`pdb` `pdbe` `pdbj` `redo` `alphafold` `pubchem` `ccd` `emdb` ほか)、`id fromDatabase db`、http(s) の URL はデータベースから取得する ([database-fetch](database-fetch.md) §3。ファイルとの優先順位は ChimeraX と同じ)。AlphaFold は開いた後に pLDDT で塗る。`.cxc` は script として実行。`.qsc` は scene として開く (txn の外、行に単独)。molecule は ribbon (`chx:cartoon`) で読み、ChimeraX の auto style で表示と色を決める (§5)。molecule でないもの (map) は File > Open と同じに開く。`Opened <name> as #N` と言う。複数の名前は順に開き、1 つ失敗したらそこで止める。`name` は名前が 1 つのときだけ、`.qsc` は単独のときだけ。`eds` は PDBe の 2Fo-Fc の地図を `fetch_map_url` で ([database-fetch](database-fetch.md) §3)。名前は ChimeraX と同じ `eds <id>`、表示は ChimeraX の X 線の地図の既定 (`volume` の下記)。視点は「**open の視点**」 |
-| `open ... from rcsb_bio / pdbe_bio` | `maxAssemblies` | `fetch_url` | 生物学的会合体を 1 番から順に、無くなるまで (`maxAssemblies` があればその数まで) 別の model として開く (ChimeraX の `pdb_bio/fetch_pdb_bio.py`)。1 番が取れなければ error、2 番以降で取れなくなったらそこで終わる。URL は `dbSources.ts` の `assemblyFetch` ([database-fetch](database-fetch.md) §3)。`from pdb_nmr` (NMR-STAR の拘束) は reader が無いので断る |
+| `open ... from rcsb_bio / pdbe_bio` | `maxAssemblies` | `fetch_url` | 生物学的会合体を 1 番から順に、無くなるまで (`maxAssemblies` があればその数まで) 別の model として開く。1 番が取れなければ error、2 番以降で取れなくなったらそこで終わる。URL は `dbSources.ts` の `assemblyFetch` ([database-fetch](database-fetch.md) §3)。`from pdb_nmr` (NMR-STAR の拘束) は reader が無いので断る |
 | `alphafold fetch` | `uniprotId`、`pae` (warn)、`alignTo` `trim` `ignoreCache` `version` (無視) | `open alphafold:<id>` と同じ | pLDDT の色も同じ。UniProt の entry 名 (`O51E2_HUMAN`) は UniProt の REST (`rest.uniprot.org/uniprotkb/search?query=id:...`) で accession を引いてから開き、model の名前を `AlphaFold <entry 名>` にする |
 | `close` | `[models]` | `delete_node` | spec が無ければ全部 |
 | `close session` | | `delete_node` | 全 object を閉じる。ChimeraX は設定も戻すが、CueMol に session ごとの設定は無いので戻さない |
 | `delete` | `atoms`、`attachedHyds` (無視) | `delete_atoms` | |
-| `show` / `hide` (別名 `display`、`~show` / `~display`) | `[spec] [what]`、`target`、`only` (show だけ) | `set_renderer_selection`、`set_visible`、`create_renderer`・`set_node_prop` (surface) | what: `atoms` `bonds` `cartoons` `ribbons` `surfaces` `models` (`pseudobonds` は warn)。target の文字 `a b c r m s p`。surface は §5。`models` は、spec が model の番号だけで名指す地図 (`wholeMapsOf`) にも効く。what も target も無いときは、spec が原子に届けば atoms、届かなければ models (`show.py` の `what_objects`。地図への `show #1` は地図を出す)。別名は ChimeraX と同じく同じコマンド (`std_commands/__init__.py`) で、`di` が `distance` のままになるよう `distance` の後に登録する |
+| `show` / `hide` (別名 `display`、`~show` / `~display`) | `[spec] [what]`、`target`、`only` (show だけ) | `set_renderer_selection`、`set_visible`、`create_renderer`・`set_node_prop` (surface) | what: `atoms` `bonds` `cartoons` `ribbons` `surfaces` `models` (`pseudobonds` は warn)。target の文字 `a b c r m s p`。surface は §5。`models` は、spec が model の番号だけで名指す地図 (`wholeMapsOf`) にも効く。what も target も無いときは、spec が原子に届けば atoms、届かなければ models (地図への `show #1` は地図を出す)。別名は ChimeraX と同じく同じコマンド で、`di` が `distance` のままになるよう `distance` の後に登録する |
 | `cartoon` / `cartoon hide` | `[spec]`、`smooth` (無視)、`suppressBackboneDisplay` | `set_renderer_selection` | ChX は cartoon で主鎖の原子を隠さないので、`suppressBackboneDisplay false` は黙って受け、`true` だけ not supported yet と warn |
 | `cartoon style` | `[spec]`、`width`、`thickness`、`xsection`、`modeHelix`、`radius`、`arrows`、`arrowsHelix`、`arrowScale`、`sides`、`divisions`、`barScale` `barSides` `worm` (無視) | `set_node_prop` (`helix.*` `sheet.*` `coil.*` `section.*`)、`set_renderer_type`、`reset_prop` | 下記。option が無ければ今の断面を ChimeraX の名前で出す |
 | `nucleotides` | `[spec] atoms\|fill\|slab\|tube/slab\|ladder\|stubs`、`shape` `dimensions` など (無視) | `set_node_prop` (`base_type`)、`set_visible` | §5 の「核酸の塩基」。核酸に当たらなければ何もしない (ChimeraX と同じ) |
 | `style` | `[spec] stick\|ball\|sphere`、`ringFill on\|off\|thin\|thick`、`dashes` (無視) | `set_renderer_selection`、`set_node_prop` (`ring` `thickness` `ringcolor`) | `ringFill` は `chx:stick` / `chx:ball` の環の板 (`ring`、色は `$molcol`)。thin は厚さ 0.05 Å、thick は renderer の `bondw` (ChimeraX の thick は stick の幅に合わせる)。`thickness=0` は環を描かなくなるので使わない。renderer に 1 つの値なので model 全体だけ (一部なら warn) |
-| `color` | `[spec] [色 \| byhetero \| byelement \| bychain \| bymodel \| bynucleotide \| fromatoms \| fromcartoons]`、`target`、`transparency` (地図だけ)、`halfbond` / `what` (無視) | `set_renderer_coloring`、`clear_paint`、`add_paint_at`、`set_map_contour` (地図) | target の既定は ChimeraX と同じ `acsbpf` (`s` はある surface に塗る)。target に `s` があり色が普通の色なら、model の番号だけで名指した地図 (`wholeMapsOf`) の等値面 (mesh も) にも塗り、`transparency` (percent) か色の alpha を不透明度にする (`color.py` の `_set_model_colors`)。分子の原子・cartoon・分子表面の `transparency` は warn して無視 (`transparency` コマンドを使う)。色は名前、hex (`#rgb` から 16 桁まで、alpha 付きも)、`rgb()` `rgba()` `hsl()` `hsla()` `gray()` (数値は整数なら 0-255、小数点付きなら 0-1、`%`、色相は `deg` / `rad` / `grad` / `turn`)、`r,g,b[,a]` の百分率 (`colors.ts`)。CueMol の paint は alpha を持たないので、色が alpha を述べていれば warn して不透明で塗る |
+| `color` | `[spec] [色 \| byhetero \| byelement \| bychain \| bymodel \| bynucleotide \| fromatoms \| fromcartoons]`、`target`、`transparency` (地図だけ)、`halfbond` / `what` (無視) | `set_renderer_coloring`、`clear_paint`、`add_paint_at`、`set_map_contour` (地図) | target の既定は ChimeraX と同じ `acsbpf` (`s` はある surface に塗る)。target に `s` があり色が普通の色なら、model の番号だけで名指した地図 (`wholeMapsOf`) の等値面 (mesh も) にも塗り、`transparency` (percent) か色の alpha を不透明度にする。分子の原子・cartoon・分子表面の `transparency` は warn して無視 (`transparency` コマンドを使う)。色は名前、hex (`#rgb` から 16 桁まで、alpha 付きも)、`rgb()` `rgba()` `hsl()` `hsla()` `gray()` (数値は整数なら 0-255、小数点付きなら 0-1、`%`、色相は `deg` / `rad` / `grad` / `turn`)、`r,g,b[,a]` の百分率 (`colors.ts`)。CueMol の paint は alpha を持たないので、色が alpha を述べていれば warn して不透明で塗る |
 | `color zone` | | | not supported yet。地図の等値面には近くの原子の色で塗る色付け (`colormode molecule`) があるが、その色付けにすると CueMol の画像の書き出し (`ImgSceneExporter::write`) が例外になり、以後の `save` がすべて失敗する (C++ の不具合。直るまで使わない) |
-| `color modify` | `[spec] adjuster [+\|-\|*] [number] [what]`、`target` | `add_paint_at` | `hue` `saturation` `lightness` (HLS)、`whiteness` `blackness` (HWB)、`red` `green` `blue` を ChimeraX の `color_modify` と同じ式で変える (`colorModify.ts`。ChimeraX は float32 で計算するので、0.5 付近の成分は 1 違いうる)。ChimeraX は原子ごとの色を変えるが、ここでは target が届く renderer の paint の entry を、色を変えて spec と交わらせ、同じ順で表の先頭に差し込む (atom は元の entry の色を変えた色になる)。paint でない renderer は変えずに warn。`$molcol` の行 (AlphaFold のモデルの pLDDT。原子ごとに色が違う) は変えずに warn。`contrast` は not supported yet |
+| `color modify` | `[spec] adjuster [+\|-\|*] [number] [what]`、`target` | `add_paint_at` | `hue` `saturation` `lightness` (HLS)、`whiteness` `blackness` (HWB)、`red` `green` `blue` を ChimeraX と同じ式で変える (`colorModify.ts`。ChimeraX は float32 で計算するので、0.5 付近の成分は 1 違いうる)。ChimeraX は原子ごとの色を変えるが、ここでは target が届く renderer の paint の entry を、色を変えて spec と交わらせ、同じ順で表の先頭に差し込む (atom は元の entry の色を変えた色になる)。paint でない renderer は変えずに warn。`$molcol` の行 (AlphaFold のモデルの pLDDT。原子ごとに色が違う) は変えずに warn。`contrast` は not supported yet |
 | `color list` | `[all\|custom\|builtin]` | (読み取り) | ChimeraX の書式 (`148 builtin colors: aliceblue, ... and yellowgreen.`)。custom の色は持たないので `No custom colors.` |
 | `color byattribute` / `color bfactor` | `attrName` (byattribute だけ)、`[spec] [what]`、`target`、`palette`、`range`、`average` `noValueColor` `transparency` `key` (無視) | `set_renderer_coloring`、`clear_paint`、`add_paint_at` | §5。`N atoms, atom bfactor range lo to hi` と出す |
 | `colour` | `color` と同じ | | ChimeraX の英綴りの別名 |
-| `rainbow` | `[spec] [residues\|chains\|structures]`、`target`、`palette`、`transparency` (無視) | `set_renderer_coloring`、`add_paint_at` | §5。`polymers` は not supported yet (配列を比べない)。palette には ChimeraX の組み込みの名前のほか、ColorBrewer の名前 (`pastel2-4`、数を省くと既定の数。`colorBrewer.ts` は ChimeraX の `colorbrewer.json` から作った表) と、COLOURlovers の palette の番号 (`palette 130451`。worker の `fetch` で `colourlovers.com/api/palette/<id>` を取る。取れなければ error) を受ける (`color byattribute` も同じ) |
-| `view` | `[spec \| 名前] [frames]`、`clip`、`cofr`、`orient`、`pad` (無視) | `set_view`、`apply_camera` | 下記。`orient` は向きを初期値 (`rotation: [1,0,0,0]`) に戻してから合わせる (ChimeraX の `initial_camera_view`) |
+| `rainbow` | `[spec] [residues\|chains\|structures]`、`target`、`palette`、`transparency` (無視) | `set_renderer_coloring`、`add_paint_at` | §5。`polymers` は not supported yet (配列を比べない)。palette には ChimeraX の組み込みの名前のほか、ColorBrewer の名前 (`pastel2-4`、数を省くと既定の数。`colorBrewer.ts` は ChimeraX の ColorBrewer の表から作った表) と、COLOURlovers の palette の番号 (`palette 130451`。worker の `fetch` で `colourlovers.com/api/palette/<id>` を取る。取れなければ error) を受ける (`color byattribute` も同じ) |
+| `view` | `[spec \| 名前] [frames]`、`clip`、`cofr`、`orient`、`pad` (無視) | `set_view`、`apply_camera` | 下記。`orient` は向きを初期値 (`rotation: [1,0,0,0]`) に戻してから合わせる (ChimeraX と同じ) |
 | `view initial` | `[models]` | | 何もしないことを 1 行で言う (ChX は model を動かさないので、既に最初の位置) |
 | `view name` / `view list` / `view delete` | `name` / `name\|all` | `save_camera`、`list_cameras`、`delete_camera` | ChimeraX の予約語 (`clip` `cofr` `delete` `list` `matrix` ...) を前方一致で含む名前は断る。CueMol のカメラは視点だけで、ChimeraX のように model の位置は戻さない |
 | `view matrix` | `camera M` (12 数値)、`models` / `coordinateSystem` は断る | `set_view` ×2、`set_projection` | 下記 |
 | `turn` | `[axis] [angle] [frames]` (既定 y、90°)、`rock` `wobble` `wobbleAspect` | `set_view` (`rotation`)。frames / rock / wobble があれば `add_anim` ほか | 下記。`center` `coordinateSystem` `models` `atoms` は断る |
-| `roll` / `rock` / `wobble` / `stop` | `turn.py` と同じ引数 | `add_anim`、`set_anim_time`、`set_anim_prop`、`set_anim_options`、`animate` | animation element に置き換えて timeline に足す。[rock-spin-anim.md](rock-spin-anim.md) |
+| `roll` / `rock` / `wobble` / `stop` | ChimeraX と同じ引数 | `add_anim`、`set_anim_time`、`set_anim_prop`、`set_anim_options`、`animate` | animation element に置き換えて timeline に足す。[rock-spin-anim.md](rock-spin-anim.md) |
 | `move` | `axis [distance] [frames]` (Å、既定 1) | `set_view` (`center`) | 下記。`coordinateSystem` `models` `atoms` は断る |
 | `cofr` | 引数無し / `centerOfView` | (読み取り) | `Center of rotation: x y z  center of view` と出す。CueMol は view の中心で回すので、対象や点を指定する形は「視点が動いてしまう」として断り、`view <spec>` を案内する |
 | `zoom` | `[factor] [frames]`、`pixelSize` | `set_view` (`zoom`) | CueMol の zoom は view の高さ (Å) なので `zoom / factor`。1 pixel = zoom / 高さ (px) Å。引数無しは `Pixel size at center of rotation is ...`。`frames` は warn (ChimeraX は倍率を frames 全体で達成するので掛けない) |
 | `set` | `bgColor`、`silhouettes` `silhouetteWidth` `silhouetteColor` | `set_node_prop` | 引数無しは背景色を出す。他の keyword は warn |
-| `graphics` | `bgColor` (`backgroundColor` も) | `set_node_prop` | `set bgColor` と同じ。引数無しは背景色を出す (`std_commands/graphics.py`) |
+| `graphics` | `bgColor` (`backgroundColor` も) | `set_node_prop` | `set bgColor` と同じ。引数無しは背景色を出す |
 | `wait` | `[frames]` | | 何もしない (console はコマンドを一度に適用するので、待つ動きが無い) |
 | `graphics silhouettes` | `[true\|false]`、`width` `color`、`depthJump` (無視) | `set_node_prop` (`egtype` `eglinew` `egcolor`) | 下記 |
 | `lighting model` | `models ...` | | not supported yet (CueMol の照明は scene 全体の 1 つの設定で、model ごとに持てない) |
 | `lighting` | `[default\|simple\|soft\|gentle\|full\|flat]`、`multiShadow`、`shadows`、`depthCue`、光源の向き・強さ・色 (無視) | `set_node_prop` (scene の `aoEnabled`)、輪郭線は `graphics silhouettes` と同じ | 下記 (ChX の方針の例外: 近似) |
 | `camera` | `[mono\|ortho]`、`fieldOfView`、`eyeSeparation` など (無視) | `set_projection`、`set_view` | 引数無しは今の投影を出す。他の mode (`360` `stereo` `dome` など) は断る。`fieldOfView` (水平の角度) は、CueMol の透視投影が見える高さ `zoom` を目から `distance` の所に置くので、zoom を保ったまま `distance = zoom x 縦横比 / (2 tan(fov/2))` を書く (`view matrix` の換算の逆)。正投影の間は効かないと warn |
-| `ribbon` / `~ribbon` | `cartoon` / `cartoon hide` と同じ | (中のコマンドの op) | ChimeraX の alias (`std_commands/ribbon.py`)。行の残りを付けて `cartoon ...` として実行する |
+| `ribbon` / `~ribbon` | `cartoon` / `cartoon hide` と同じ | (中のコマンドの op) | ChimeraX の alias。行の残りを付けて `cartoon ...` として実行する |
 | `preset` | `[category] name` | (中のコマンドの op) | 下記 |
 | `unitcell outline` | `[spec]`、`close`、`origin` (無視) | `show_unit_cell` / `delete_node` | 結晶の情報を持つ object (構造でも地図でも) に単位胞の枠 (`*unitcell` renderer) を描く。`close true` はその renderer を消す。情報の無い object は飛ばす (全部無ければ error) |
-| `unitcell` | `[structures]`、`outline`、`cells` `offset` `origin` `symFromFile` `spacegroup` `ncs` `pack` (無視) | `show_symmetry` (`extent: null`、`unitCell`) | **表示だけ**の近似。ChimeraX は結晶の対称のコピーを新しい model として開いて単位胞を埋める (`unit_cell/unitcellcmd.py`)。CueMol の `show_symmetry` は symm renderer で単位胞を埋めて描くだけで model を作らないので、毎回 warn する。後のコマンドがコピーの model 番号を指すと、参照の誤りとして止まる |
+| `unitcell` | `[structures]`、`outline`、`cells` `offset` `origin` `symFromFile` `spacegroup` `ncs` `pack` (無視) | `show_symmetry` (`extent: null`、`unitCell`) | **表示だけ**の近似。ChimeraX は結晶の対称のコピーを新しい model として開いて単位胞を埋める。CueMol の `show_symmetry` は symm renderer で単位胞を埋めて描くだけで model を作らないので、毎回 warn する。後のコマンドがコピーの model 番号を指すと、参照の誤りとして止まる |
 | `unitcell delete` | `[structures]`、`outline` | `delete_node` | `*symm` renderer を消す (`outline true` なら `*unitcell` も) |
 | `volume` | `[spec]`、`level`、`sdLevel`、`rmsLevel`、`style mesh\|surface`、`color`、`transparency`、`step`、`region all`、`capFaces`、`show` / `hide` | `set_node_prop` (`level` `lod` `region_mode`)、`set_map_contour`、`set_renderer_type`、`set_visible` | 下記 |
 | `volume zone` / `volume unzone` | `volumes nearAtoms range`、`newMap` `invert` は断る | `set_node_prop` (`bndry_*` `region_mode`) | 下記 |
@@ -403,7 +393,7 @@ renderer で表し、**その selection と paint が表示の状態そのもの
 | `surface hidePatches` / `~surface`、`surface close` | `[spec]` | `set_node_prop` (`showsel`) / `delete_node` | |
 | `surface cap` | `true\|false`、`offset` `subdivision` (warn して無視)、`mesh` (`true` は warn して無視) | `set_node_prop` (scene の `clip_cap`) | slab の手前の面で切れた表面に蓋をする ([slab-surface-cap](slab-surface-cap.md))。ChimeraX と同じく全部の表面に 1 つの設定。蓋の塗り方は renderer ごとの `clip_cap_mode` のまま。CueMol は蓋を面の上に描くので `offset` は無く、色の格子は renderer の `clip_cap_grid`、mesh には蓋を付けない |
 | `surface dust` / `surface undust` | `[surfaces]`、`size` (既定 5)、`metric` (`size` `area` `volume` `"size rank"` など)、`update` (`false` は warn して無視) | `set_node_prop` (`dust_metric` `dust_size`) / `reset_prop` | 地図の isosurf と contour (mesh) の renderer の dust ([map-surface-dust](map-surface-dust.md))。地図はモデル全体を指す spec だけで拾う (`wholeMapsOf`)。mesh は大きさの metric (`size` `"size rank"`) だけを受け、面積・体積の metric の mesh、`gpu_mapmesh` だけの地図、分子表面、表面 object は `unsupported` で断る (ほかに対象があれば warn して skip)。`undust` は 2 つのプロパティを既定値に戻す。対象の表面が無ければ error |
-| `surface zone` / `surface unzone` | `surfaces nearAtoms [distance]` (既定 2)、`maxComponents`、`bondPointSpacing` `update` (無視) | `set_node_prop` (`showsel`、地図では `bndry_*` と `dust_*`) | 地図の表面は、`volume zone` / `unzone` と同じ地図の renderer の境界 (`mapCommands.ts` の `zoneMaps` / `unzoneMaps`)。地図の isosurf と contour では、zone が dust を解除し (ChimeraX の zone の mask と同じ)、`maxComponents n` は dust の `size_rank` / `n` を書く (ChimeraX の `show_only_largest_blobs`)。`unzone` も地図の dust を既定値に戻す。分子の `chx:surface:*` の `showsel` を「今の `showsel` と、`nearAtoms` から `distance` 以内の原子 (同じ分子は `expand`、別の分子は `around`)」の積にする。ChimeraX は角がすべて距離内の三角形を残すが、dsurface は原子ごとの patch なので原子の中心の距離で決まる (近似)。分子の表面と `gpu_mapmesh` の地図には連結成分の処理が無いので、`maxComponents` は warn して距離の zone だけ当てる。`unzone` は zone の前に表示していた patch を覚えていないので、全部を表示する。表面が無ければ error |
+| `surface zone` / `surface unzone` | `surfaces nearAtoms [distance]` (既定 2)、`maxComponents`、`bondPointSpacing` `update` (無視) | `set_node_prop` (`showsel`、地図では `bndry_*` と `dust_*`) | 地図の表面は、`volume zone` / `unzone` と同じ地図の renderer の境界 (`mapCommands.ts` の `zoneMaps` / `unzoneMaps`)。地図の isosurf と contour では、zone が dust を解除し (ChimeraX の zone の mask と同じ)、`maxComponents n` は dust の `size_rank` / `n` を書く (ChimeraX と同じ)。`unzone` も地図の dust を既定値に戻す。分子の `chx:surface:*` の `showsel` を「今の `showsel` と、`nearAtoms` から `distance` 以内の原子 (同じ分子は `expand`、別の分子は `around`)」の積にする。ChimeraX は角がすべて距離内の三角形を残すが、dsurface は原子ごとの patch なので原子の中心の距離で決まる (近似)。分子の表面と `gpu_mapmesh` の地図には連結成分の処理が無いので、`maxComponents` は warn して距離の zone だけ当てる。`unzone` は zone の前に表示していた patch を覚えていないので、全部を表示する。表面が無ければ error |
 | `transparency` | `[spec] percent [what]`、`target` (既定 `s`) | `set_node_prop` (`alpha`) | `alpha = 1 - percent/100`。target の a / b は 3 つの atom renderer、c / r は ribbon の 2 つ、s は surface。CueMol の透明度は renderer 単位で原子ごとではないので、spec が model の一部のときは断る |
 | `size` | `[spec]`、`stickRadius`、`atomRadius` / `ballScale` は断る、`pseudobondRadius` `verbose` (無視) | `set_node_prop` (`bondw` `sphr`) | stick の太さ (Å) を `chx:stick` と `chx:ball` の `bondw` に、stick の原子は結合と同じ太さなので `chx:stick` の `sphr` にも書く。renderer に 1 つの値なので model 全体だけ (一部なら断る)。`ballScale` (原子半径への倍率) は CueMol の ball の球が元素によらない一定の半径なので、`atomRadius` は原子ごとの半径を置く先が無いので断る。`pseudobondRadius` だけの行は warn して何もしない (エラーにしない) |
 | `label` | `[spec] [atoms\|residues]` (既定 residues)、`text`、`attribute`、`color`、`size` (`font_size`)、`onTop` (`label_on_top`)、`height`、`font` (`font_name`)、`bgColor` `offset` (無視) | `set_atom_labels`、`set_node_prop` | 書式は残基 `{resn} {resi}`、原子 `{name}`。`text` は文字どおり (`{` `}` は escape)。`attribute` は残基の `name` `number` `chain_id`、原子の `name` `element` `bfactor` `occupancy` `alt_loc`。実数は ChimeraX の `%.3g` に合わせて `{bfac:.3g}`。`pseudobonds` `bonds` `models` のラベルは断る |
@@ -419,7 +409,7 @@ renderer で表し、**その selection と paint が表示の状態そのもの
 
 **alias** (`commands/aliasCommands.ts`): worker のメモリに表を持つ (ChimeraX と同じく session の間だけ、全 scene 共通)。
 
-- 定義は `;` を含めて行の残り全部 (alias.py の `WholeRestOfLine`)。`splitLines` は `alias` で始まる行を `;` で分けない。
+- 定義は `;` を含めて行の残り全部。`splitLines` は `alias` で始まる行を `;` で分けない。
 - 呼び出しは、その行を走らせる直前の `resolve` で表を引く (`resolveChx`)。runtime は submit や `.cxc` の全文を先に
   分けるので、分ける段階で展開すると、同じスクリプトの前の行で定義した alias を使えない。
 - 呼び出しは 1 つのコマンドとして bind され、その `run` が `$1`-`$9` / `$*` を展開し、分けて、同じ txn の中で順に
@@ -452,11 +442,11 @@ renderer で表し、**その selection と paint が表示の状態そのもの
   `edges` の renderer の `eglinew` を pixel の大きさの比で掛け直し、pixel での太さを保つ (`registry.ts` で全コマンドを
   `keepingSilhouettes` で包む。alias や preset の中のコマンドは外側だけが行う)。GUI のマウスでの zoom には追従しない
   (`width` を指定したときはこのことを warn)。`width` を省いて**新しく有効にする** renderer には、ChimeraX の
-  既定の太さ (1 pixel、`graphics/opengl.py` の `Silhouette.thickness`) を今の zoom で換算して書く。CueMol の既定
+  既定の太さ (1 pixel) を今の zoom で換算して書く。CueMol の既定
   (`eglinew` 0.01 Å) は今の zoom で 1 pixel に満たず、ほとんど見えないため。既に有効な renderer の太さは変えない。
 
 **open の視点**: ChimeraX は model が 1 つも無い状態で最初の model を足したときだけ、向きを初期値に戻して全体に
-合わせる (`models.py` の `add` -> `View.initial_camera_view`)。ChX の `open` も、開く前の scene に object が無く、何か
+合わせる。ChX の `open` も、開く前の scene に object が無く、何か
 追加されたときだけ、`set_view` で `rotation: [1, 0, 0, 0]` にしてから `focus_nodes` (scene pane の Focus ボタンと同じ
 `focusOnNodes`) に追加した object を渡す (`fileCommands.ts` の `initialView`)。分子は表示中の原子、地図は表示中の等値面の
 範囲に合う ([cryo-em-map-mode](cryo-em-map-mode.md))。2 つ目以降の open は ChimeraX と同じく視点を動かさないので、ChX の
@@ -486,7 +476,7 @@ ChimeraX の fit との差 (近似): 余白は CueMol が箱の各辺 20%、Chim
   view の中心のまわりで回り、収め直すと回転の中心も動くので再現できず、理由を言って断る。
 - `frames` は、名前付き view でも spec でも、すぐに切り替えて無視すると warn する (CueMol に camera を補間する経路が無い)。
 
-**`select zone`** (zonesel.py の `zone_items`): 順序が意味を決めるので ChimeraX と同じ順に組む。対象 (`find`、省略時は
+**`select zone`**: 順序が意味を決めるので ChimeraX と同じ順に組む。対象 (`find`、省略時は
 全部) から `near` を除き、`near` から `range` 以内の原子 (原子単位の zone、`@<`) を取り、`extend` なら `near` を足し、
 最後に `residues` なら残基全体に広げる (`byres`)。spec の木を組んで (`and` / `not` / `zone` / `or`) から分子ごとに
 式にする (`display.ts` の `readSpec` / `targetsOfNode`)。`residues` を `:<` (残基単位の zone) に置き換えてから
@@ -499,19 +489,19 @@ ChimeraX の fit との差 (近似): 余白は CueMol が箱の各辺 20%、Chim
 なく、保存も undo もされない)。選択が他の経路で変わったとき (今の選択が履歴の最後の up の後と違う) は、履歴を捨てて
 何もしない。
 
-**`cartoon style`** (cartoon.py の `cartoon_style`): ChimeraX と同じく、spec の残基が含む二次構造の種類 (helix、
+**`cartoon style`**: ChimeraX と同じく、spec の残基が含む二次構造の種類 (helix、
 strand、coil、nucleic) について、その構造全体の断面を変える (残基ごとではない。CueMol の断面も renderer の種類ごとの
 設定)。protein は `chx:cartoon` の `helix` / `sheet` / `coil`、nucleic は `chx:nucl` の `section` に書く。
 
 - 寸法: ChimeraX の `width` / `thickness` は断面の全幅・全厚 (Å)。CueMol の断面は第 1 軸が `2 x width`、第 2 軸が
   `2 x width x tuber` で、protein の ribbon では第 2 軸が幅広の側 (DefaultRibbon は `width 0.2`、`tuber 6`)。そこで
   `width = T / 2`、`tuber = W / T`。片方だけ指定されたら、もう一方の今の寸法を保つ。ChimeraX の既定 (2.0 x 0.4) は
-  `0.2 / 5` になる。nucleic も同じ換算: ChimeraX は nucleic の断面を protein から 90 度回して持ち (cartoon.py: "Invert
-  width and thickness"、ribbon.py: `scale_nucleic = (0.2, 1.0)`)、CueMol の `nucl` も第 2 軸が幅広の側
+  `0.2 / 5` になる。nucleic も同じ換算: ChimeraX は nucleic の断面を protein から 90 度回して持ち
+  (幅と厚みを入れ替え、倍率は `(0.2, 1.0)`)、CueMol の `nucl` も第 2 軸が幅広の側
   (DefaultNucl `width 0.5`、`tuber 2.5`) なので、`width` は同じ第 2 軸に写る。coil は円で、`thickness` が直径
   (`width = T / 2`、`tuber = 1`)。coil は `width` を使わない (ChimeraX と同じ)。
 - `xsection`: `oval` / `round` は `elliptical`、`rectangle` / `square` は `rectangle`、`barbell` / `piping` は `fancy1`
-  に `sharp = 1/6`。ChimeraX の piping (ribbon.py の `_xsection_piping`) は両端の円柱を、その半分 (`ratio 0.5`) の厚みの
+  に `sharp = 1/6`。ChimeraX の piping は両端の円柱を、その半分 (`ratio 0.5`) の厚みの
   板が円周の `asin(0.5) = 30` 度の位置でつなぐ形で、CueMol の `fancy1` (`TubeSection::setupMolScrSection`、板が
   `180 x sharp` 度でつながる) は同じ作り方なので `sharp = 30 / 180`。piping は ChimeraX と同じく coil には使わない。
 - 報告 (option 無し) は、種類ごとに `xsection` (ChimeraX の名前。CueMol だけの形はその名前) と全幅・全厚を出す。
@@ -526,14 +516,14 @@ strand、coil、nucleic) について、その構造全体の断面を変える 
   `modeHelix default` (と `wrap`、warn) は `ribbon` に戻し、helix の断面を style の値に戻す (`reset_prop`)。renderer に
   1 つの設定なので、spec が分子の protein の一部だけなら warn して飛ばす。
 
-**`volume`** (`commands/mapCommands.ts`、ChimeraX の `map/volumecommand.py`): 地図は File > Open で付いた renderer
+**`volume`** (`commands/mapCommands.ts`): 地図は File > Open で付いた renderer
 (`contour` が mesh、`isosurf` が surface) をそのまま使い、`chx:` の renderer は作らない。spec の object のうち地図の
 renderer を持つものの、その renderer 全部に書く (spec を省くと全地図)。
 
 - `level`: renderer の `level` (地図の値そのもの。書くと CueMol が `siglevel` に換算する)。ChimeraX は等値面を複数持てるが、
   CueMol の renderer は 1 つなので、`surfaceLevels` などの複数指定は断る。
 - `sdLevel x` / `rmsLevel x`: ChimeraX と同じく地図の値に換算して `level` に書く。平均 μ (`den_mean`)・標準偏差 σ
-  (`den_sigma`) から `μ + xσ`、`x·√(μ² + σ²)` (`volumecommand.py` の `level_and_color_settings`)。CueMol の `siglevel` には
+  (`den_sigma`) から `μ + xσ`、`x·√(μ² + σ²)`。CueMol の `siglevel` には
   入れない (EM の地図では上位の割合で、σ ではない)。統計は地図全体で、ChimeraX は今の表示範囲と step の格子 (地図全体を
   描いていれば同じ)。`level` と同時には指定できない。
 - `capFaces true|false`: surface の renderer の `cap_mode` (`on` / `off`)。
@@ -546,11 +536,11 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
   `style surface` があれば受ける)。
 - `region all`: `region_mode = full`。格子の範囲の指定は warn して飛ばす (CueMol は中心 +- extent の箱か全体だけ)。
 - `show` / `hide`: renderer の `set_visible`。`showOutlineBox true` は warn して飛ばし、`subdivide` など見た目の細部は warn。
-- **EDS の地図の既定** (`open <id> from eds`): ChimeraX が取得した X 線の地図の見せ方 (`eds_fetch.py`) に合わせ、地図の
+- **EDS の地図の既定** (`open <id> from eds`): ChimeraX が取得した X 線の地図の見せ方 に合わせ、地図の
   renderer に `region_mode = full`、色 `#b2b2b2` (ChimeraX の最初の地図の色)、メッシュの線の太さ `width = 0.5`
   (CueMol の既定は 1。CueMol のメッシュは lighting しない一様な線なので、1 pixel では地図全体が塊に見える。ChimeraX の
   lighting された柱のようなメッシュには合わせない)、level = 上位 1% の格子点を囲む値
-  (`DensityMap.getLevelAtTopFraction(0.01)`、`volume.py` の `initial_surface_levels`) を書く (`mapCommands.ts` の
+  (`DensityMap.getLevelAtTopFraction(0.01)`) を書く (`mapCommands.ts` の
   `applyXrayMapDefaults`)。GUI の X 線の地図の既定 (青、1σ 前後、視点のまわりの箱) はモデル構築向けなので変えない。
 - `volume zone`: 地図の renderer の分子の境界 (`bndry_molname` / `bndry_sel` / `bndry_rng`) に書く。表示範囲 (`region_mode`)
   には触らない (ChimeraX の zone も region を変えない)。境界は 1 つの molecule の選択式なので、`nearAtoms` が 2 つ以上の
@@ -563,7 +553,7 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
   描かない (ChimeraX も同じ: 周期の隣まで描くのは `volume cover` だけ)。box の表示範囲は、結晶の地図なら PBC で
   折り返すので描ける。1a0m の EDS の地図 (単位胞 1 つ分) では、分子の一部 (水 HOH 20 など) がデータの範囲の外にある。
 
-**`lighting`** (`commands/lookCommands.ts`、ChimeraX の `std_commands/lighting.py`): **ChX の方針 (意味が一致しないものは
+**`lighting`** (`commands/lookCommands.ts`): **ChX の方針 (意味が一致しないものは
 断る) の、明示した例外**。CueMol の scene が持つのは画面空間の ambient occlusion (`aoEnabled`) と renderer の輪郭線だけで、
 光源の向き・強さ・影は無い。断ると tutorial の 19 行が止まり、見た目を寄せる以外に使い道の無いコマンドなので、AO の on / off
 で近似し、近似するものでは必ず違いを warn する。
@@ -579,17 +569,17 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
 `depthCue true` は何もしない (CueMol の fog は slab と連動して常に効いている、`GUIView::computeSlabPlanes`)。
 `depthCue false` は fog を切れないので warn。引数無しは AO の on / off を出す。
 
-**`preset`** (`commands/lookCommands.ts`): ChimeraX の preset (`preset_mgr`) はコマンドの列を実行する仕組みなので、ChX も
+**`preset`** (`commands/lookCommands.ts`): ChimeraX の preset はコマンドの列を実行する仕組みなので、ChX も
 既にある ChX のコマンドを、alias と同じ仕組み (`runChxLines`。同じ txn の中で順に解決・実行し、txn の外で走るべき
-コマンドは先に断る) で実行する。名前の照合は `preset_mgr/cmd.py` の `text_match` と同じ (完全一致 -> 前方一致 -> 部分一致、
+コマンドは先に断る) で実行する。名前の照合は ChimeraX と同じ (完全一致 -> 前方一致 -> 部分一致、
 大文字小文字を区別しない。category を付けると、その中で照合する)。`preset pub` は ChimeraX と同じく 2 つに当たって error。
 
 | category | preset | ChX |
 |---|---|---|
-| Initial Styles | Original Look、Sticks、Cartoon、Space-Filling (chain colors / single color) | ChimeraX の `atomic/presets.py` と同じく、表面を隠してから (`chx:surface:*` の `showsel` を `none`)、auto style を当てる (`autoStyle.ts`。Original Look は大きさから決め、他は non-polymer / small / medium / large polymer を指定する。指定したときは短いペプチドでも cartoon にする (ChimeraX の `explicit_style`))。auto style の最初の色は分子全体を塗るので、paint の表を空にしてから入れる |
+| Initial Styles | Original Look、Sticks、Cartoon、Space-Filling (chain colors / single color) | ChimeraX と同じく、表面を隠してから (`chx:surface:*` の `showsel` を `none`)、auto style を当てる (`autoStyle.ts`。Original Look は大きさから決め、他は non-polymer / small / medium / large polymer を指定する。指定したときは短いペプチドでも cartoon にする (ChimeraX と同じ))。auto style の最初の色は分子全体を塗るので、paint の表を空にしてから入れる |
 | Molecular Surfaces | ghostly white、chain ID coloring (opaque) | sphere の polymer と溶媒の原子を stick にし (`nospheres`)、`surface`、`color ... target s`、`transparency ... target s` を実行 |
 | | atomic coloring (transparent) | `surface; color fromatoms target s; transparency 70 target s` |
-| Cartoons/Nucleotides | ribbons/slabs、cylinders/stubs、licorice/ovals | `nospheres` の後、ChimeraX の `preset_mgr/builtin.py` のコマンド列 (略記を書き下し、`~worm` は除く) を実行する。`show nucleic; hide protein \| solvent \| H; surface hidePatches; cartoon; cartoon style ...` に続けて、ribbons/slabs は `nucleotides tube/slab`、cylinders/stubs は `cartoon style protein modeHelix tube radius 2` と `nucleotides stubs`、licorice/ovals は `nucleotides tube/slab`。`arrows` `sides` など `cartoon style` が受けない値は warn |
+| Cartoons/Nucleotides | ribbons/slabs、cylinders/stubs、licorice/ovals | `nospheres` の後、ChimeraX の組み込み preset のコマンド列 (略記を書き下し、`~worm` は除く) を実行する。`show nucleic; hide protein \| solvent \| H; surface hidePatches; cartoon; cartoon style ...` に続けて、ribbons/slabs は `nucleotides tube/slab`、cylinders/stubs は `cartoon style protein modeHelix tube radius 2` と `nucleotides stubs`、licorice/ovals は `nucleotides tube/slab`。`arrows` `sides` など `cartoon style` が受けない値は warn |
 | Overall Look | publication 1 / 2、interactive | `set bgColor`、`graphics silhouettes`、`lighting depthCue` を実行 (`interactive` の背景は ChimeraX の既定の黒) |
 
 利用者定義の preset と、`nih_presets` の preset は無い (名前が当たらない)。

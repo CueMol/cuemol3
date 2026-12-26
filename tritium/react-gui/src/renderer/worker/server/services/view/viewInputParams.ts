@@ -10,6 +10,7 @@
 // They are properties of the singleton, so they are global -- one
 // setter affects all views. No undo transaction (global app config).
 
+import { fail, failFrom, type Fail, type Ok, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { ViewInputConfig } from '@cuemol/core/src/wrappers/ViewInputConfig';
 
@@ -26,10 +27,12 @@ export interface ViewInputParams {
     viewAnimMsec: number;
 }
 
-export interface ViewInputParamsResult {
-    ok: boolean;
+export interface ViewInputParamsPayload {
     params: ViewInputParams;
 }
+
+/** A failure carries the built-in defaults. */
+export type ViewInputParamsResult = Ok<ViewInputParamsPayload> | (Fail & ViewInputParamsPayload);
 
 export interface SetViewInputParamsArgs {
     tbrad?: number;
@@ -51,13 +54,13 @@ export function getViewInputParams(ctx: WorkerContext, _args: Record<string, nev
     const vic = getVic(ctx);
     if (!vic) {
         log.warn('getViewInputParams: ViewInputConfig unavailable');
-        return { ok: false, params: FALLBACK };
+        return { ...fail('the view input settings are unavailable', 'unsupported'), params: FALLBACK };
     }
     try {
         return { ok: true, params: { tbrad: vic.tbrad, hitprec: vic.hitprec, viewAnimMsec: vic.view_anim_msec } };
     } catch (e) {
         log.warn('getViewInputParams read failed:', e);
-        return { ok: false, params: FALLBACK };
+        return { ...failFrom(e), params: FALLBACK };
     }
 }
 
@@ -67,18 +70,18 @@ export function getViewInputParams(ctx: WorkerContext, _args: Record<string, nev
  * Persisted by the renderer in electron-store (UiState.gpuPicking), not in
  * the user style file, so only the live singleton is written here.
  */
-export function setGpuPickEnabled(ctx: WorkerContext, args: SetGpuPickEnabledArgs): { ok: boolean } {
+export function setGpuPickEnabled(ctx: WorkerContext, args: SetGpuPickEnabledArgs): Result {
     const vic = getVic(ctx);
     if (!vic) {
         log.error('setGpuPickEnabled: ViewInputConfig unavailable');
-        return { ok: false };
+        return fail('the view input settings are unavailable', 'unsupported');
     }
     try {
         vic.gpu_pick = Boolean(args.enabled);
         return { ok: true };
     } catch (e) {
         log.error('setGpuPickEnabled failed:', e);
-        return { ok: false };
+        return failFrom(e);
     }
 }
 
@@ -87,11 +90,11 @@ export function setGpuPickEnabled(ctx: WorkerContext, args: SetGpuPickEnabledArg
  * "user" style set. Ignores non-positive / non-finite values (UXP `newval>0`
  * guard).
  */
-export function setViewInputParams(ctx: WorkerContext, args: SetViewInputParamsArgs): { ok: boolean } {
+export function setViewInputParams(ctx: WorkerContext, args: SetViewInputParamsArgs): Result {
     const vic = getVic(ctx);
     if (!vic) {
         log.error('setViewInputParams: ViewInputConfig unavailable');
-        return { ok: false };
+        return fail('the view input settings are unavailable', 'unsupported');
     }
     const valid = (v: number | undefined): v is number => v !== undefined && Number.isFinite(v) && v > 0;
     try {
@@ -112,6 +115,6 @@ export function setViewInputParams(ctx: WorkerContext, args: SetViewInputParamsA
         return { ok: true };
     } catch (e) {
         log.error('setViewInputParams failed:', e);
-        return { ok: false };
+        return failFrom(e);
     }
 }

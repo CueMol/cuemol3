@@ -6,8 +6,8 @@ scene tree の Focus ボタン、object や renderer を開いたときの cente
 
 ## 何に合わせるか
 
-- **分子の object**: 表示中の renderer (`visible`) が描く原子に合わせる (`displayedSel`)。ChimeraX が表示中のもの
-  (`drawing_bounds`) に合わせるのと同じ考え方で、表示していない部分 (隠した水など) に合わせても意味が薄いため。
+- **分子の object**: 表示中の renderer (`visible`) が描く原子に合わせる (`displayedSel`)。
+  表示していない部分 (隠した水など) に合わせても意味が薄いため。
   - 表示中の renderer の `sel` を `(a) or (b)` で結び、`makeSel` で作る。`dsurface` は `showsel` との積。
   - renderer の既定の選択は空の `SelCommand` で、`toString()` は空文字列だが全原子を選ぶ (`SelCommand.cpp`)。結ぶ前に
     空文字列は `*` にする (`() or (...)` という不正な式にしない)。
@@ -28,7 +28,7 @@ scene tree の Focus ボタン、object や renderer を開いたときの cente
     ように、周りの数残基が入る大きさにする。地図の `DensityMap::fitView` も同じ下限を使う。
 - 箱の奥行きが distance の 2 倍を超えるときは、distance を奥行きの半分に広げてから slab を書く (下の
   「slab と distance」)。
-- ChimeraX の fit (視錐台に箱の角を収め、窓の 5% の余白) との差は
+- ChX console の `open` / `view` での視点の合わせ方は
   [console-chimerax-dialect](console-chimerax-dialect.md) の「open の視点」に書いた。
 
 ## slab と distance
@@ -53,8 +53,7 @@ slab が distance の 2 倍を超えるとこの面はカメラの後ろに来�
     直径を slab に書く。ChimeraX の `view ... clip false` は slab を書かないので distance も動かさない)
 - **カメラの補間は distance も動かす** (`MomentumScroll` の `setCameraAnim`、`anim` の `CamMotion`)。fit で広がった
   distance のカメラへ移るときに、slab だけが広がって手前が切れないため。
-- PyMOL と ChimeraX も同じ考え方: クリップ範囲はカメラ距離で切り詰めず (描画の直前に安全な値へ直す。PyMOL
-  `UpdateFrontBackSafe`、ChimeraX `_clamp_near_far`)、fit のときに構造がカメラの前に収まる距離を選ぶ。
+- 考え方: クリップ範囲はカメラ距離で切り詰めず (描画の直前に安全な値へ直す)、fit のときに構造がカメラの前に収まる距離を選ぶ。
 - 対象外: `ImgSceneExporter.cpp` は distance を 200 に固定して書き出す (この変更より前から)。
 
 ## center view (開いたとき)
@@ -76,7 +75,7 @@ slab が distance の 2 倍を超えるとこの面はカメラの後ろに来�
   同じ行列を使う)、`src/tests/modules/anim/test_cammotion.cpp` (`CamMotion` の distance)。
 - C++: `src/tests/modules/molstr/test_selscope_fitview.cpp` (原子 1 個の fit が `FIT_MIN_ZOOM`)、
   `src/tests/modules/xtal/test_maprenderer_region.cpp` (地図のデータの箱と、level 以上の格子点の箱)。
-- TS: `renderer/__test__/sceneOpsService.test.ts` (表示中の renderer だけ、空の選択は全原子)、
-  `renderer/__test__/setupRendererService.test.ts` (center view は selection の設定の後に各 view に fit)、
+- TS: `renderer/worker/server/services/sceneTree/sceneOpsService.test.ts` (表示中の renderer だけ、空の選択は全原子)、
+  `renderer/worker/server/services/rend/setupRendererService.test.ts` (center view は selection の設定の後に各 view に fit)、
   `renderer/worker/server/services/view/framing.test.ts` (`fitDistanceForSlab`)、
   `plugins/pymol-console/worker/commands/viewCommands.test.ts` (`zoom` は書く slab で distance を決める)。

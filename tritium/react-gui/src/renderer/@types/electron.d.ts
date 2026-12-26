@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 // Pulls in Vite's ImportMeta augmentation, which is what types
-// `import.meta.glob` -- used by worker/server/services/index.ts to
+// `import.meta.glob` -- used by worker/server/services/serviceModules.ts to
 // auto-register the service modules.
 
 declare module '*.module.css' {

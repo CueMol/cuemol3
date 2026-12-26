@@ -42,7 +42,7 @@ vi.mock('@renderer/features/scene/useSceneTree', () => ({
 vi.mock('@renderer/features/scene/useSceneContextMenu', () => ({
   useSceneContextMenu: () => ({ openContextMenu: vi.fn() }),
 }))
-vi.mock('@renderer/hooks/useClipboardScope', () => ({ useClipboardScope: () => undefined }))
+vi.mock('@renderer/utils/useClipboardScope', () => ({ useClipboardScope: () => undefined }))
 vi.mock('@renderer/commands/CommandRegistry', () => ({ useCommands: () => ({ dispatch: vi.fn() }) }))
 // The handlers themselves are covered by their own tests; here only that
 // they are mounted, with the tree and the scene they need.

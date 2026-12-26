@@ -12,10 +12,10 @@
  * (`runCommand.ts`).
  */
 
-import { cancelStream } from '@renderer/worker/server/services/helpers/streamFetchToReader'
+import { cancelStream } from '@renderer/worker/server/plugin-api/edit'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { ok } from '@renderer/worker/shared/result'
 import type { Result } from '@renderer/worker/shared/result'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CancelRunArgs } from '../../shared/consoleTypes'
 
 interface RunState {

@@ -51,7 +51,10 @@ const { COMMANDS, candidates } = vi.hoisted(() => {
 })
 
 // What a load opens, without a stream manager behind the worker.
-vi.mock('@renderer/worker/server/catalog/fileLoad', () => ({ openableExtensions: () => ['pdb'] }))
+vi.mock('@renderer/worker/server/catalog/fileLoad', async (original) => ({
+  ...(await original<object>()),
+  openableExtensions: () => ['pdb'],
+}))
 
 import { completeLine as completeComma } from './commaComplete'
 import type { CompletionContext } from '../completion/engine'

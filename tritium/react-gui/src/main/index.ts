@@ -140,7 +140,7 @@ app.on('web-contents-created', (_event, contents) => {
   })
 })
 
-app.whenReady().then(() => {
+void app.whenReady().then(() => {
   // app.quit() above is asynchronous, so this can still run in the instance
   // that lost the lock. It must not create a window or touch shared state.
   if (!gotSingleInstanceLock) return

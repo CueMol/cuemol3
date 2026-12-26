@@ -1,0 +1,226 @@
+/**
+ * @file worker/integration/engine.itest.ts
+ * @description The worker services, the op catalogue and the console dialects
+ * on the real C++ library.
+ *
+ * The unit tests assume the property names, enum ids and wrapper signatures
+ * their fakes have; these are the few paths that check the assumption, one
+ * per contract. Add one for a new kind of path, not for a new value.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
+import { startEngine, TEST_DATA, type Engine, type TestScene } from './startEngine'
+import { okOf } from '@renderer/worker/testing'
+
+const CRAMBIN = join(TEST_DATA, '1CRN.pdb')
+
+let e: Engine
+beforeAll(() => { e = startEngine() })
+afterAll(() => { e.dispose() })
+
+async function tree(s: TestScene): Promise<SceneTreeNode> {
+  const r = okOf(await e.call('getSceneTree', { sceneId: s.sceneId }))
+  if (!r.tree) throw new Error('no scene tree')
+  return r.tree
+}
+
+function flatten(n: SceneTreeNode): SceneTreeNode[] {
+  return [n, ...(n.children ?? []).flatMap(flatten)]
+}
+
+async function node(s: TestScene, name: string): Promise<SceneTreeNode> {
+  const found = flatten(await tree(s)).find((n) => n.name === name)
+  if (!found) throw new Error(`no node named ${name}`)
+  return found
+}
+
+const nodeType = (n: SceneTreeNode) => (n.type === 'object' ? 'object' : 'renderer')
+
+async function prop(s: TestScene, n: SceneTreeNode, key: string): Promise<unknown> {
+  const r = okOf(await e.call('getGenericProps', { sceneId: s.sceneId, nodeId: n.id, nodeType: nodeType(n) }))
+  return r.entries.find((p) => p.key === key)?.value
+}
+
+/** Every object and renderer with all its properties, without uids. */
+async function snapshot(s: TestScene) {
+  const out: unknown[] = []
+  for (const n of flatten(await tree(s))) {
+    if (n.type === 'scene') continue
+    const r = okOf(await e.call('getGenericProps', { sceneId: s.sceneId, nodeId: n.id, nodeType: nodeType(n) }))
+    out.push({
+      name: n.name,
+      className: n.className,
+      visible: n.visible,
+      props: r.entries.filter((p) => !/uids?$|^ui_order$|^src$/.test(p.key)).map((p) => [p.key, p.value]),
+    })
+  }
+  return out
+}
+
+/** A scene with crambin and one plain renderer `lines` on it. */
+async function crambin(): Promise<TestScene> {
+  const s = await e.newScene()
+  await e.console('native', s, `load ${CRAMBIN}\ncreate_renderer 1CRN, simple, lines`)
+  return s
+}
+
+async function atoms(s: TestScene, molName: string, selStr = '*'): Promise<number | null> {
+  const molId = (await node(s, molName)).id
+  return (await e.call('getSelHitCount', { sceneId: s.sceneId, molId, selStr })).count
+}
+
+describe('services', () => {
+  it('a property write is one undo step, and undo restores it', async () => {
+    const s = await crambin()
+    const rend = await node(s, 'lines')
+    const before = await prop(s, rend, 'width')
+    const set = await e.call('setGenericProp', {
+      sceneId: s.sceneId, nodeId: rend.id, nodeType: 'renderer',
+      propName: 'width', op: 'set', valueType: 'real', value: 3.5,
+    })
+    expect(set.ok).toBe(true)
+    expect(await prop(s, rend, 'width')).toBe(3.5)
+    await e.call('undo', { sceneId: s.sceneId })
+    expect(await prop(s, rend, 'width')).toBe(before)
+    expect((await node(s, 'lines')).id).toBe(rend.id)
+  })
+
+  it('a selection string compiles and counts the atoms it names', async () => {
+    const s = await crambin()
+    expect(await atoms(s, '1CRN', 'resn CYS & name SG')).toBe(6)
+    expect(await atoms(s, '1CRN', 'name (')).toBeNull()
+  })
+
+  it('a coloring mode replaces the coloring object of a renderer', async () => {
+    const s = await crambin()
+    const rendId = (await node(s, 'lines')).id
+    const set = await e.call('setRendererColoring', {
+      sceneId: s.sceneId, rendId, coloringId: 'paint-type-rainbow',
+    })
+    expect(set.ok).toBe(true)
+    const state = okOf(await e.call('getRendererColoringState', { sceneId: s.sceneId, rendId }))
+    expect(state.className).toBe('RainbowColoring')
+    expect(state.rainbowParams?.mode).toBe('mol')
+  })
+
+  // Two readers claim .cif.gz, so the content decides, and it has to be
+  // read through the decompressor to decide anything. Compressed here: the
+  // repository's own .gz sample is in Git LFS, which CI does not fetch.
+  it('a gzip-compressed file is opened by the reader its content names', async () => {
+    const s = await e.newScene()
+    const gz = join(e.tmp, 'crambin.cif.gz')
+    writeFileSync(gz, gzipSync(readFileSync(join(TEST_DATA, '1crn.cif'))))
+    await e.console('native', s, `load ${gz}`)
+    expect(await atoms(s, 'crambin.cif')).toBe(327)
+  })
+
+  it('a saved scene reads back with the same nodes and properties', async () => {
+    const s = await crambin()
+    await e.console('native', s, 'set_node_prop 1CRN/lines, width, 2.5')
+    const filePath = join(e.tmp, 'saved.qsc')
+    expect((await e.call('saveScene', { ...s, filePath, options: { embedAll: true } })).ok).toBe(true)
+    const opened = await e.call('openSceneFile', { filePath, dpr: 1 })
+    if (!opened.ok) throw new Error(opened.error)
+    const back = { sceneId: opened.scene_uid, viewId: opened.view_uid }
+    expect(await snapshot(back)).toEqual(await snapshot(s))
+  })
+})
+
+describe('ops', () => {
+  it('molecule edits change the atoms, and undo takes back one op at a time', async () => {
+    const s = await crambin()
+    await e.console('native', s, 'rename_chain 1CRN, resi 1:10, B')
+    await e.console('native', s, 'delete_atoms 1CRN, chain A')
+    expect(await atoms(s, '1CRN')).toBe(70)
+    await e.call('undo', { sceneId: s.sceneId })
+    expect(await atoms(s, '1CRN')).toBe(327)
+    expect(await atoms(s, '1CRN', 'chain B')).toBe(70)
+    await e.call('undo', { sceneId: s.sceneId })
+    expect(await atoms(s, '1CRN', 'chain B')).toBe(0)
+  })
+
+  it('a distance is the one the coordinates give', async () => {
+    const s = await e.newScene()
+    const said = await e.console('chimerax', s, `open ${CRAMBIN}\ndistance #1:1@CA #1:2@CA`)
+    expect(said).toContain('3.794')
+  })
+})
+
+describe('action log', () => {
+  it('GUI edits written to qax replay to the same scene', async () => {
+    const [a, b] = [await crambin(), await crambin()]
+    const loaded = (await steps(a)).length
+    const mol = (await node(a, '1CRN')).id
+    const lines = (await node(a, 'lines')).id
+    const at = { sceneId: a.sceneId }
+
+    const results = {
+      prop: await e.call('setGenericProp', {
+        ...at, nodeId: lines, nodeType: 'renderer', propName: 'width', op: 'set', valueType: 'real', value: 4,
+      }),
+      coloring: await e.call('setRendererColoring', { ...at, rendId: lines, coloringId: 'paint-type-bfac' }),
+      sel: await e.call('applyMolSelString', { ...at, molId: mol, selStr: 'resi 1:10' }),
+      rendSel: await e.call('setRendererSelection', { ...at, rendId: lines, selKind: 'current' }),
+      visible: await e.call('setNodeVisible', { ...at, nodeId: lines, nodeType: 'renderer', visible: false }),
+      rename: await e.call('renameNode', { ...at, nodeId: lines, nodeType: 'renderer', newName: 'renamed' }),
+    }
+    for (const [what, r] of Object.entries(results)) expect(r.ok, what).toBe(true)
+
+    const filePath = join(e.tmp, 'steps.qax')
+    const stepIds = (await steps(a)).slice(loaded).map((x) => x.id)
+    const written = await e.call('exportActionSteps', { ...at, stepIds, filePath })
+    expect(written).toMatchObject({ ok: true, count: stepIds.length })
+    await e.console('native', b, `run ${filePath}`)
+    expect(await snapshot(b)).toEqual(await snapshot(a))
+  })
+
+  async function steps(s: TestScene) {
+    const r = await e.call('getActionSteps', { sceneId: s.sceneId })
+    if (!r.ok) throw new Error(r.error)
+    return r.steps
+  }
+})
+
+describe('console dialects', () => {
+  /** How many atoms each drawn renderer type shows, leaving out those that show none. */
+  async function shownAtoms(s: TestScene): Promise<Record<string, number>> {
+    const molId = (await node(s, '1CRN')).id
+    const out: Record<string, number> = {}
+    for (const n of flatten(await tree(s))) {
+      if (n.type !== 'renderer' || !n.effectiveVisible || n.className === '*selection') continue
+      const selStr = String(await prop(s, n, 'sel'))
+      const { count } = await e.call('getSelHitCount', { sceneId: s.sceneId, molId, selStr })
+      if (count) out[n.className] = (out[n.className] ?? 0) + count
+    }
+    return out
+  }
+
+  // The same request in each language: the first ten residues as a ribbon and
+  // nothing else.
+  it.each([
+    ['native', [
+      `load ${CRAMBIN}`,
+      'set_visible 1CRN/defaultpym_1, false',
+      'create_renderer 1CRN, ribbon, r, resi 1:10',
+    ]],
+    ['pymol', [`load ${CRAMBIN}`, 'hide everything', 'show cartoon, resi 1-10']],
+    ['chimerax', [`open ${CRAMBIN}`, 'hide atoms', 'hide cartoons', 'show :1-10 cartoons']],
+  ])('a %s script draws the same residues', async (dialect, lines) => {
+    const s = await e.newScene()
+    await e.console(dialect, s, lines.join('\n'))
+    expect(await shownAtoms(s)).toEqual({ ribbon: 70 })
+  })
+
+  it.each([
+    ['pymol', (f: string) => [`load ${CRAMBIN}`, `save ${f}, resi 1-10`, `load ${f}, part`]],
+    ['chimerax', (f: string) => [`open ${CRAMBIN}`, 'select :1-10', `save ${f} selectedOnly true`, `open ${f} name part`]],
+  ])('a %s save writes only the atoms selected', async (dialect, script) => {
+    const s = await e.newScene()
+    await e.console(dialect, s, script(join(e.tmp, `${dialect}.pdb`)).join('\n'))
+    expect(await atoms(s, 'part')).toBe(70)
+    expect(await atoms(s, '1CRN')).toBe(327)
+  })
+})

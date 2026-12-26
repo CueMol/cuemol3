@@ -5,7 +5,7 @@
  * The builder model keeps a single "current selection" expression and applies
  * unary transforms and binary set operations against a "term". All functions
  * here are pure (React-independent) and unit-tested in isolation
- * (`__test__/selectionExpr.test.ts`).
+ * (`h3-kit/selection/selectionExpr.test.ts`).
  *
  * Grammar reference: `src/modules/molstr/parser_sel.yxx` / `scanner_sel.lxx`.
  *  - around / expand are POSTFIX:   `(current) around <d>`

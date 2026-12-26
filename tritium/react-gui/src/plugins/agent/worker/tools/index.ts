@@ -12,9 +12,8 @@
 
 import { jsonSchema, tool } from 'ai'
 import type { ToolSet } from 'ai'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import type { ModelMessage } from 'ai'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import {
   allOps,
   invokeOp,
@@ -25,9 +24,10 @@ import {
   toolSchema,
   toolsetOps,
   windowHost,
-} from '@renderer/worker/server/catalog'
-import type { AnyOp, OpContext } from '@renderer/worker/server/catalog'
-import { normalizeServiceResult, serializeToolOutput, toolModelOutput } from '../toolOutput'
+} from '@renderer/worker/server/plugin-api/catalog'
+import type { AnyOp, OpContext } from '@renderer/worker/server/plugin-api/catalog'
+import type { ModelMessage } from 'ai'
+import { serializeToolOutput, toolModelOutput } from '../toolOutput'
 import type { ToolRunOutput } from '../toolOutput'
 import type { AgentTool, ToolOutcome, TurnContext } from './types'
 
@@ -284,10 +284,7 @@ function runQueued(
       }
       outcome = await t.run(ctx, input, { ...turn, callId: toolCallId })
     } catch (e) {
-      outcome = normalizeServiceResult(
-        null,
-        e instanceof Error ? e.message : `${t.name} failed.`,
-      )
+      outcome = { ok: false, error: e instanceof Error ? e.message : `${t.name} failed.` }
     }
     // A mutating tool that succeeded changed the scene: the turn reports it,
     // and the transaction it ran in is committed rather than rolled back.

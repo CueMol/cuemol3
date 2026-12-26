@@ -443,8 +443,8 @@ interface StreamProgressApi {
 | フォーム部品・リスト・アイコン | `@renderer/h3-kit/form` / `/list` / `/primitives` などの barrel から直接 |
 | イベント定数 (`SEM_*`) | `@renderer/event` |
 | core の worker service | `cm.invokeService('name', args)` |
-| service 結果 3 方言の吸収 | `@renderer/worker/shared/serviceResult` の `normalizeServiceResult` |
-| ダイアログ無しで `FileOpenOptions` を組む | `@renderer/worker/server/services/file/headlessOpen` の `buildHeadlessFileOpenOptions` |
+| service の `Result` を op の結果 (`{ ok, data }`) にする | `@renderer/worker/shared/serviceResult` の `normalizeServiceResult` |
+| ダイアログ無しで `FileOpenOptions` を組む | (worker 側) `@renderer/worker/server/plugin-api/scene` の `buildHeadlessFileOpenOptions` |
 | 入力欄の ↑/↓ 履歴 recall | `@renderer/utils/commandRecall` の `recallUp` / `recallDown` (履歴の保存は `createLruStringHistory` で plugin ごとに) |
 | worker service の DTO 型 | `import type` で `@renderer/worker/server/...` から (値の import は禁止) |
 | `Result` / `ok` / `fail` | `@renderer/worker/shared/result` |
@@ -455,15 +455,23 @@ interface StreamProgressApi {
 
 ## worker 側で使うもの
 
-plugin の `worker/` は renderer とは別レイヤなので、barrel ではなく core の worker
-ヘルパを直接使う。
+plugin の `worker/` が使ってよい core の worker module は、`@renderer/worker/server/plugin-api/` の
+4 ファイルと `@renderer/worker/shared/` だけ (ESLint の `PLUGIN_WORKER_PATTERNS`。テストは対象外)。
+足りないものは該当するファイルに re-export を足してから使う。core の側はこの入口を import しない
+(循環になるため、これも ESLint で止める)。
+
+| ファイル | 中身 | console の dialect |
+|---|---|---|
+| `plugin-api/scene` | 読み取りだけ。`WorkerContext` 型、`getSceneOrNull` / `getViewSceneObjOrNull`、`makeSel`、object・renderer・property・選択・視点の状態 | 使える |
+| `plugin-api/edit` | シーンを変えるもの。`withUndoTxn` / `undoTxnResult`、`recordOp`、`setupRenderer`、長い処理の報告 (`reportTask`) | **使えない** (書き込みは catalog の op で行い、記録を残す) |
+| `plugin-api/catalog` | op の定義 (`defineOp`、引数の型、`registerPluginOps`) と実行 (`invokeOp`)、tool や command の説明の生成 | 使える |
+| `plugin-api/actions` | action log と qax の読み書き | **使えない** |
+
+1 ファイルにまとめていないのは、dialect の「読むだけ」の制限を import 先の path で守るため。
+載せるのは node で動く側の module だけにする (描画と window に触るものは載せない)。
 
 | | |
 |---|---|
-| `WorkerContext` 型 | `@renderer/worker/server/types/WorkerContext` |
-| シーン / オブジェクト解決 | `@renderer/worker/server/services/helpers/sceneResolver` の `getSceneOrNull` / `getViewSceneObjOrNull` |
-| 選択文字列のコンパイル | `@renderer/worker/server/services/helpers/makeSel` |
-| undo トランザクション | `@renderer/worker/server/services/withUndoTxn` の `withUndoTxn` / `undoTxnResult` |
 | push channel 名 | `@renderer/worker/shared/pluginCalls` の `pluginChannelName` |
 | 戻り値 | `@renderer/worker/shared/result` の `ok` / `fail` / `failFrom` |
 | C++ wrapper の型 | `@cuemol/core/src/wrappers/<Class>` (型のみ) |

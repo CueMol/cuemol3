@@ -10,7 +10,7 @@ import React from 'react'
 import { DialogShell } from '@renderer/dialogs/DialogShell'
 import { MarkdownBlock } from '@renderer/h3-kit/markdown'
 import { Button } from '@blueprintjs/core'
-import { createConfirmCancelDialog } from '@renderer/hooks/useDialogFactory'
+import { createConfirmCancelDialog } from '@renderer/dialogs/useDialogFactory'
 
 interface Props {
   visible: boolean

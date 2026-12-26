@@ -8,11 +8,10 @@
  * part of this phase.
  */
 
-import { getSceneTree } from '@renderer/worker/server/services/sceneTree/sceneTree'
-import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
+import { getSceneTree, getSelDefs } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { PymCommand } from './types'
 import { formatNameList, isDefaulted, pymolName, resolveObjects, resolveRenderers, setVisible, toBoolean } from './helpers'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { matchNamedSelections, showNamedSelection } from './namedSelections'
 import { groupMembers, setGroup } from './scopedSelections'
 

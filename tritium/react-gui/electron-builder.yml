@@ -159,7 +159,7 @@ mac:
   category: public.app-category.education
   # OS and arch are literal, not ${arch}: the point of the override is to name
   # one spelling per machine, and each target above declares exactly one arch
-  # (pinned by __test__/artifactNaming.test.ts, which is what makes a literal
+  # (pinned by src/main/artifactNaming.test.ts, which is what makes a literal
   # safe here). CM_FULL_VERSION is the 4-part QM_VERSION exported by
   # packaging/package.sh -- ${version} would drop the build number.
   artifactName: ${productName}-${env.CM_FULL_VERSION}-macOS-arm64-Installer.${ext}

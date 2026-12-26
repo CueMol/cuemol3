@@ -53,7 +53,7 @@ function byName(a: AnyOp, b: AnyOp): number {
 }
 
 /** The core ops, before any plugin adds its own. */
-const CORE_OPS: readonly AnyOp[] = [
+const CORE_OPS = [
   ...SCENE_OPS,
   ...SELECTION_OPS,
   ...RENDERER_OPS,
@@ -77,6 +77,9 @@ const CORE_OPS: readonly AnyOp[] = [
   ...SCENE_TAB_OPS,
 ]
 
+/** The core ops' types, for `OpArgsMap`. */
+export type CoreOp = (typeof CORE_OPS)[number]
+
 /** The lists made from the catalogue, rebuilt only when a plugin adds ops. */
 interface Views {
   all: readonly AnyOp[]
@@ -99,25 +102,30 @@ function buildViews(ops: readonly AnyOp[]): Views {
 
 let views: Views = buildViews(CORE_OPS)
 
+/** The ops each plugin has added, by plugin id. */
+const pluginOps = new Map<string, readonly AnyOp[]>()
+
 /**
  * Add a plugin's ops to the catalogue.
  *
- * Called by the plugin's worker module when the worker registers services,
- * before any caller runs, so every caller sees the same catalogue. The lists
- * below are read through functions because a module that loads before the
- * plugin's (the glob order of the worker services) would otherwise keep the
- * core ops alone.
+ * Called by the plugin's worker module (its `register` export) when services
+ * are registered, before any caller runs, so every caller sees the same
+ * catalogue. The lists below are read through functions because every module
+ * loads before that and would otherwise keep the core ops alone. A second
+ * engine in the process registers the same ops again, which changes nothing.
  *
  * @param pluginId - the plugin adding them, for the error on a name clash
  * @param ops - its ops
  * @throws when an op name is already in the catalogue
  */
 export function registerPluginOps(pluginId: string, ops: readonly AnyOp[]): void {
+  if (pluginOps.get(pluginId) === ops) return
   for (const op of ops) {
     if (views.byName.has(op.name)) {
       throw new Error(`plugin ${pluginId}: op "${op.name}" is already in the catalogue`)
     }
   }
+  pluginOps.set(pluginId, ops)
   views = buildViews([...views.all, ...ops])
 }
 

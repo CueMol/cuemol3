@@ -13,8 +13,7 @@
  * can be wrapped in a single undo step (rollback on failure).
  */
 
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -22,6 +21,7 @@ import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneRe
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /** Secondary structure kinds of set_secondary_structure, indexed by secType. */
 const SEC_TYPES = ['coil', 'strand', 'helix', 'helix310', 'helixpi'] as const;
@@ -44,26 +44,22 @@ export interface ReassignProt2ndryArgs {
     secType?: number;
 }
 
-export interface ReassignProt2ndryResult {
-    ok: boolean;
-    /** Populated with the failure reason when ok=false. */
-    error?: string;
-}
+export type ReassignProt2ndryResult = Result;
 
 export function reassignProt2ndry(
     ctx: WorkerContext,
     args: ReassignProt2ndryArgs,
 ): ReassignProt2ndryResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
 
     const mol = scene.getObject(args.objId) as CueMolObject | null;
-    if (!mol) return { ok: false, error: 'molecule not found' };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
-    if (!mgr) return { ok: false, error: 'MolAnlManager unavailable' };
+    if (!mgr) return fail('MolAnlManager unavailable');
 
-    const m = mol as unknown as MolCoord;
+    const m = asMolCoord(mol);
 
     try {
         if (args.mode === 'recalc') {
@@ -79,7 +75,7 @@ export function reassignProt2ndry(
             });
         } else {
             const sel = makeSel(ctx, args.selStr ?? '', scene.uid);
-            if (!sel) return { ok: false, error: 'invalid selection' };
+            if (!sel) return fail('invalid selection', 'invalid-args');
             withUndoTxn(scene, 'Assign protein secondary str', () => {
                 const type = SEC_TYPES[args.secType ?? 0];
                 if (type !== undefined) {
@@ -91,11 +87,11 @@ export function reassignProt2ndry(
                         helixGapAngle: null,
                     }, ['objId']);
                 }
-                mgr.setProt2ndry(m, sel as unknown as MolSelection, args.secType ?? 0);
+                mgr.setProt2ndry(m, asMolSelection(sel), args.secType ?? 0);
             });
         }
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
     return { ok: true };
 }

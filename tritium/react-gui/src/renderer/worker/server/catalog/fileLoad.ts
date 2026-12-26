@@ -199,7 +199,7 @@ export function loadObjectFile(
     contentFirst: target.contentFirst,
     readerName: target.readerName,
   })
-  const outcome = normalizeServiceResult(result, `"${target.filePath}" could not be opened.`)
+  const outcome = normalizeServiceResult(result)
   // A topology read without coordinates (a .psf or .prmtop alone): every atom is at the origin.
   if (outcome.ok && result.ok && result.noCoords) {
     return {

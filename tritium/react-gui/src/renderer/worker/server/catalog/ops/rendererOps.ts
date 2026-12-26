@@ -17,7 +17,6 @@ import { setColoringProp, setRendererColoring } from '@renderer/worker/server/se
 import { paintObjectSelection, paintRendererSelection } from '@renderer/worker/server/services/coloring/paintCrud'
 import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import { getColoringClassName, getMolFromRenderer, getObjectColoringClassName } from '@renderer/worker/server/services/coloring/colorTargets'
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord'
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import {
@@ -31,6 +30,7 @@ import { NO_OBJECT, NO_RENDERER } from '../errors'
 import { defineOp } from '../op'
 import type { OpOutcome } from '../op'
 import { boolean, color, coloringTarget, enumOf, newName, objectId, optional, rendererId, rendererType, selection, string } from '../params'
+import { asMolCoord } from '@renderer/worker/server/services/helpers/wrapperCast'
 
 /** The colouring modes that are not style names. */
 const PAINT_TYPES = [
@@ -231,10 +231,7 @@ export const setRendererSelection = defineOp({
       value: args.selection,
       mode: 'commit',
     })
-    return normalizeServiceResult(
-      result,
-      'The selection could not be applied to that renderer. Check the id and the expression.',
-    )
+    return normalizeServiceResult(result)
   },
 })
 
@@ -323,7 +320,7 @@ export const setRendererColoringOp = defineOp({
       coloringId,
       targetKind: args.nodeType,
     })
-    return normalizeServiceResult(result, `The colouring could not be applied to that ${args.nodeType}.`)
+    return normalizeServiceResult(result)
   },
 })
 
@@ -349,16 +346,13 @@ export const setColoringPropOp = defineOp({
   expose: { tool: 'coloring', console: true },
   group: 'coloring',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      setColoringProp(ctx, {
+    return normalizeServiceResult(setColoringProp(ctx, {
         sceneId: oc.sceneId,
         rendId: args.nodeId,
         targetKind: args.nodeType,
         propName: args.prop,
         propValue: coloringPropValue(args.value),
-      }),
-      `That colouring property could not be set (does the ${args.nodeType} have a colouring with "${args.prop}"?).`,
-    )
+      }))
   },
 })
 
@@ -393,7 +387,7 @@ export const paintSelection = defineOp({
     const onObject = args.nodeType === 'object'
     const node = onObject ? scene.getObject(args.nodeId) : scene.getRenderer(args.nodeId)
     if (!node) return { ok: false, error: onObject ? NO_OBJECT : NO_RENDERER }
-    const mol = onObject ? (node as unknown as MolCoord) : getMolFromRenderer(node as Renderer)
+    const mol = onObject ? asMolCoord(node) : getMolFromRenderer(node as Renderer)
     if (!mol) {
       return { ok: false, error: `That ${args.nodeType} is not on a MolCoord object, so it cannot be painted.` }
     }

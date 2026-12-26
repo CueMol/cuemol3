@@ -265,12 +265,15 @@ export interface Op<P extends ParamMap = ParamMap> {
  */
 export type AnyOp = Op<any>
 
-/** Declare an op; the identity, there for inference of `run`'s arguments. */
 /** An op's description as a tool caller (the agent, an MCP client) reads it. */
 export function toolDescription(op: Pick<Op, 'description' | 'toolNote'>): string {
   return op.toolNote ? `${op.description}\n\n${op.toolNote}` : op.description
 }
 
-export function defineOp<P extends ParamMap>(op: Op<P>): Op<P> {
+/**
+ * Declare an op; the identity, there for inference: of `run`'s arguments, and
+ * of the name as a literal, which `OpArgsMap` (opArgs.ts) is keyed by.
+ */
+export function defineOp<const N extends string, P extends ParamMap>(op: Op<P> & { name: N }): Op<P> & { name: N } {
   return op
 }

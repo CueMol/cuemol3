@@ -101,9 +101,9 @@ boolean.
 
 ### Tests
 
-- `renderer/__test__/windowCloseFlow.test.tsx` — per-tab walk + proceed/
+- `renderer/hooks/windowCloseFlow.test.tsx` — per-tab walk + proceed/
   cancel reply contract
-- `renderer/__test__/quitState.test.ts` — per-window state isolation,
+- `main/quitState.test.ts` — per-window state isolation,
   `appQuitting` toggle
 
 ### UXP parity

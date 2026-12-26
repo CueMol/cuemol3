@@ -36,6 +36,7 @@ import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/li
 import {
     DEFAULT_SUPERPOSE_ALGO,
     USALIGN_PIVOTS,
+    type UsalignPivot,
     type SuperposeAlgo,
 } from '@renderer/worker/shared/superposeTypes'
 import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard'
@@ -81,7 +82,7 @@ export function MolSuperposeDialog({
     const { cm } = useCueMol()
 
     const [algo, setAlgo] = useState<SuperposeAlgo>(DEFAULT_SUPERPOSE_ALGO)
-    const [pivot, setPivot] = useState<string>('auto')
+    const [pivot, setPivot] = useState<UsalignPivot>('auto')
     const [refObjId, setRefObjId] = useState<number | undefined>(undefined)
     const [movObjId, setMovObjId] = useState<number | undefined>(undefined)
     const [refSel, setRefSel] = useState<string>('')
@@ -187,7 +188,7 @@ export function MolSuperposeDialog({
                             <FieldGridRow label="Pivot atom">
                                 <SelectField
                                     value={pivot}
-                                    onChange={setPivot}
+                                    onChange={(v) => setPivot(v as UsalignPivot)}
                                     disabled={submitting || algo !== 'USalign'}
                                     aria-label="US-align pivot atom"
                                 >

@@ -22,9 +22,9 @@
 
 import type { CmdOutcome, CmdContext, MotionElement } from '@plugins/console/worker/dialect-api'
 import { appendMotion, playFrom, startConsoleLoop, stopConsoleLoop, timelineLengthMs, timelinePlaying, timelineSize } from '@plugins/console/worker/dialect-api'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { objectNodes, rendererNodesOf } from '@renderer/worker/server/catalog/refs'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { objectNodes, rendererNodesOf } from '@renderer/worker/server/plugin-api/catalog'
+import { getGenericProps } from '@renderer/worker/server/plugin-api/scene'
 import { AxisArg, BoolArg, ColorArg, EnumOf, FloatArg, IntArg, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'
 import type { ChxCommand } from '../cli/command'

@@ -38,12 +38,13 @@
  * points on a cryo-EM one.
  */
 
-import { getNewRendererOptions } from '@renderer/worker/server/services/rend/getNewRendererOptions'
-import { listMapRenderers } from '@renderer/worker/server/services/map/renderers'
-import { getMapRendererState } from '@renderer/worker/server/services/map/state'
-import type { MapRendererEntry } from '@renderer/worker/server/services/map/types'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import {
+  getNewRendererOptions,
+  listMapRenderers,
+  getMapRendererState,
+  getSceneOrNull,
+} from '@renderer/worker/server/plugin-api/scene'
+import type { MapRendererEntry, WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, moleculeSelections, resolveObjects, runOp, toNumber } from './helpers'
 

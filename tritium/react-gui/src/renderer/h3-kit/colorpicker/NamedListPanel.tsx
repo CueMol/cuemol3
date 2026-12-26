@@ -53,7 +53,7 @@ export const NamedListPanel: React.FC<NamedListPanelProps> = ({
             setEntries([])
             return
         }
-        ;(async () => {
+        void (async () => {
             const res = await cm.invokeService('getNamedColors', {
                 sceneId: sceneId ?? 0,
             })

@@ -33,7 +33,7 @@ zsh と変えた点:
 |---|---|
 | `tritium/console-kit/src/historySearch.ts` | 検索の状態と遷移 (`startSearch` / `typeSearch` / `repeatSearch` / `backspaceSearch`) と表示 (`searchLine`: 行・caret・一致の長さ、`searchPrompt`)。DOM も端末も知らない純粋な関数 |
 | GUI `plugins/console/renderer/ConsolePanel.tsx` | キーを遷移に変え、prompt と上の帯に出す |
-| CLI `tritium/cli/src/tritium_cli.ts` (`installCompletion`) | 同上を端末で。補完と同じ `_ttyWrite` の包みの中 |
+| CLI `tritium/cli/src/lineEditor.ts` (`installCompletion`) | 同上を端末で。補完と同じ `_ttyWrite` の包みの中 |
 
 前回の検索語は client が持ち、検索語が空でないときだけ更新する (空のまま抜けても消さない)。
 
@@ -67,4 +67,4 @@ zsh と変えた点:
 
 - `console-kit/src/historySearch.test.ts`: 一致のたどり方、`Ctrl-R` の繰り返し、`Backspace`、失敗中、前回の検索語
 - `ConsolePanel.test.tsx`: `Ctrl-R` → 文字 → `Enter` で一致した行を実行、`Esc` で元の行
-- `__test__/menuKeyBindings.test.tsx`: `data-own-keys` の中の `Ctrl+R` はメニューを呼ばない
+- `shell/keybindings/menuKeyBindings.test.tsx`: `data-own-keys` の中の `Ctrl+R` はメニューを呼ばない

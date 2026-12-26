@@ -26,6 +26,7 @@ import {
   collectAnimObjs,
 } from "./resolve";
 import { recordOp } from "@renderer/worker/server/actions/serviceOps";
+import type { OpArgsMap } from "@renderer/worker/server/catalog/opArgs";
 import { undoTxnResult } from "../withUndoTxn";
 import { checkTimeRef, type TimeRefGraph } from "./timeRefGraph";
 import { applyTiming, isTiming, planNameWrite, planTimeRefWrite } from "./elementWrites";
@@ -78,12 +79,17 @@ export function animElementSpec(mgr: AnimMgr, uid: number): string | null {
 }
 
 /** The anim element properties `set_anim_prop` takes, by their op name. */
-const ANIM_OP_PROPS: ReadonlySet<string> = new Set<AnimElementPropKey>([
+type AnimOpProp = OpArgsMap['set_anim_prop']['prop'];
+const ANIM_OP_PROPS: ReadonlySet<string> = new Set<AnimOpProp>([
   "name", "timeRefName", "endcam", "rend", "mol",
   "disabled", "ignorerotate", "ignorecenter", "ignorezoom", "ignoreslab", "hide", "fade",
   "quadric", "angle", "tgtAlpha", "direction", "distance", "startValue", "endValue", "axis",
   "pattern", "cycles", "phase", "aspect", "envelope",
 ]);
+
+function isAnimOpProp(prop: string): prop is AnimOpProp {
+  return ANIM_OP_PROPS.has(prop);
+}
 
 /** RockSpin `aspect` each pattern starts from (rock has no secondary axis). */
 export const ROCK_PATTERN_ASPECT: Readonly<Record<RockPattern, number | null>> = {
@@ -115,7 +121,7 @@ export function recordAnimPropWrite(
   prop: string,
   value: unknown,
 ): void {
-  if (!ANIM_OP_PROPS.has(prop) || value === undefined) return;
+  if (!isAnimOpProp(prop) || value === undefined) return;
   const element = animElementSpec(mgr, uid);
   if (element === null) return;
   recordOp(ctx, sceneId, "set_anim_prop", { element, prop, value: animValueText(value) });

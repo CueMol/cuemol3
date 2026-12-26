@@ -8,7 +8,7 @@
  * transaction descriptions (index 0 = most recent); picking entry `i` jumps
  * `i+1` steps via `onPick(i)`. Mirrors UXP `populateUndoMenu` / `popupUndo`.
  *
- * State (availability + descriptions) is owned by `hooks/useUndoRedoState.ts`
+ * State (availability + descriptions) is owned by `state/undoRedo/useUndoRedoState.ts`
  * and threaded down through `Toolbar`.
  */
 

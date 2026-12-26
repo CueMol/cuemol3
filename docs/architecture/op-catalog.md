@@ -130,6 +130,11 @@ defineOp({
   toolset `scene`、`console: false`) がこれを使い、作成・切り替えの後は `retarget(sceneId, viewId)` で
   呼び出し元に以後の対象を伝える (agent は turn の対象を移す。MCP は call ごとにアクティブなタブを
   見るので要らない)。console は同名の builtin を持つ (§5) ので、これらの op は出さない。
+- op の名前と引数は型でつながっている (`catalog/opArgs.ts` の `OpArgsMap`: op 名 -> 呼び出しの引数。
+  `null` を取れる引数は省略できる)。service が記録する `recordOp` と、console の dialect が op を呼ぶ
+  `runOp` はこれを受けるので、op の名前や引数名を変えると、ずれた箇所が compile error になる。
+  map は `defineOp` が残す名前の literal と `CORE_OPS` から導く。plugin の op は、登録する一覧の隣で
+  `PluginOpArgs` を declaration merging で広げて加える (`mdtools/worker/trajOps.ts`)。
 - `invokeOp` が唯一の実行入口: selection 引数を実行前に検査し (どの呼び出し元でも同じ)、throw を
   失敗に変え、成功した `mutates` op で `markMutated` を呼ぶ。
 - 引数の読み方: console は文字列を、MCP と agent は JSON を、それぞれ型に読んでから同じ `checkArg`
@@ -200,7 +205,7 @@ key `historyKey`・script ファイル `scripts: { ext, submit }[]`・`tritium_c
   **有効な** plugin の meta を並べ、panel (切り替え・prompt・履歴)・`/console/info` の `dialects`・endpoint での
   dialect の検証がそれを読む。plugin をオフにすると、その dialect は panel と `tritium_cli` から消え、endpoint が断る。
   保存された pref が今は無い dialect を指していれば、既定 (native) に落とす。
-- worker: dialect の plugin の `worker/dialect.service.ts` が起動時に `registerDialect` (`dialect-api.ts`) で実装を登録する
+- worker: dialect の plugin の `worker/dialect.service.ts` の `register` が起動時に `registerDialect` (`dialect-api.ts`) で実装を登録する
   (`dialects/registry.ts`)。worker は plugin のオン / オフを知らず、登録された dialect を全部持つ。undo label・action source・
   script の持ち主 (`scriptOwner`) は登録された dialect の meta から引く。
 - 制約: オフの dialect の script (`.pml`) を native で走らせると、「その dialect に切り替えて」と言う

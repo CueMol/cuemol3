@@ -1,4 +1,5 @@
 // Runs in Web Worker thread. Wrappers are sync (no await on C++ wrappers).
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { syncActionRows } from '@renderer/worker/server/actions/actionLog';
 import { stepHistory, type HistoryStepResult } from './historyStep';
@@ -22,9 +23,9 @@ export interface ClearUndoDataArgs {
  * UXP `Qm2Main.clearUndoData`). Not wrapped in a txn -- it clears the txn
  * stack itself. C++ fires SCE_SCENE_UNDOINFO, so subscribed UI refreshes.
  */
-export function clearUndoData(ctx: WorkerContext, args: ClearUndoDataArgs): { ok: boolean } {
+export function clearUndoData(ctx: WorkerContext, args: ClearUndoDataArgs): Result {
     const scene = ctx.sceMgr.getScene(args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     scene.clearUndoData();
     syncActionRows(scene, args.sceneId);
     return { ok: true };

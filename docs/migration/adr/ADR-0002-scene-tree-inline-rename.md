@@ -124,5 +124,5 @@ Enter = 開く の慣習があり OS 間で意味がぶれる。頻度の低い�
 実装は `ScenePane.tsx` からタイマー一式 (`RENAME_CLICK_DELAY_MS` / `scheduleRename` /
 `clearRenameTimer` / `selectedIdAtScheduleRef` と double-click との競合回避) を削除。
 `handleNodeClick` は常に `onSelect` を呼ぶだけになった。回帰防止は
-`__test__/scenePaneRenameKeys.test.tsx`「選択済み行の再クリックは (待っても)
+`features/scene/scenePaneRenameKeys.test.tsx`「選択済み行の再クリックは (待っても)
 `beginInlineRename` を呼ばない」。トリガ 1 / 2 と単一コントローラの判断は不変。

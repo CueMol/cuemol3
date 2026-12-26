@@ -2,7 +2,7 @@
 
 電顕の地図を等値面で描くと、本体の周りにノイズの小さな破片 (dust) が浮く。`isosurf` (`MapSurfRenderer`) は、
 等値面をつながった破片に分けて大きさを測り、小さな破片を隠せる。`contour` (`MapMeshRenderer`) の mesh も、同じ
-仕組みで線のつながりごとに隠せる (下の「contour の mesh」)。ChimeraX の `surface dust` に当たる機能で、
+仕組みで線のつながりごとに隠せる (下の「contour の mesh」)。
 GUI (renderer の inspector と Density map pane) と ChX console (`surface dust` / `surface undust`、`surface zone` の
 `maxComponents`) から使う。UXP には無かった機能なので migration ADR ではなくここに置く。
 
@@ -52,7 +52,7 @@ hash より速く、結果がスレッド数に依らない。
 
 Å の座標で測る (cell-grid -> world の `calcXformMat()` をかける。格子が直交でない結晶の地図でも正しい)。
 
-- `size`: 破片の頂点を囲む world 座標の箱の一番長い辺 (ChimeraX の `blob_size` と同じ)。
+- `size`: 破片の頂点を囲む world 座標の箱の一番長い辺。
 - `area`: 三角形の面積の和。
 - `volume`: 破片の world の箱の中心 `p0` からの符号付き体積 `sum((v0 - p0) . ((v1 - p0) x (v2 - p0))) / 6` の絶対値。
   - 閉じた破片では囲む体積そのもの。開いた破片では、穴の縁から `p0` へ扇形を張って蓋をした体積になる。
@@ -60,7 +60,7 @@ hash より速く、結果がスレッド数に依らない。
     `cap_mode = off` など。「開いていれば 0」に
     すると、`volume` 系で本体ごと消える。
   - `p0` を引くのは、大きな ORIGIN を持つ EM の地図で、小さな破片の体積が桁落ちしないようにするため。
-  - ChimeraX の `boundary_loops` + `cap_volume` (穴のループごとに重心へ蓋) は入れていない。境界の辺をループに
+  - 穴のループごとに重心へ蓋をする処理は入れていない。境界の辺をループに
     組む処理が要るわりに、使われ方 (図作りのコーパスでは `size` と `size rank` だけ) に対して効果が小さい。
 
 ## mesh cache の並べ替えと、軽い更新
@@ -73,7 +73,7 @@ probe の範囲) は、先頭 K 個の破片の cell-grid の箱 (`Comp::box`) �
 
 | 変わったもの | 処理 |
 |---|---|
-| level、範囲、LoD、center、cap など (`invalidateGeomCache()`) | marching cubes から作り直し、dust もかけ直す (ChimeraX の `update true`) |
+| level、範囲、LoD、center、cap など (`invalidateGeomCache()`) | marching cubes から作り直し、dust もかけ直す |
 | `dust_size` (破片の情報があるとき) | K を求め直すだけ (`applyDustCut()`)。GPU mesh と display list を作り直し、marching cubes はしない |
 | `dust_metric` (破片の情報があるとき) | 保持した 3 つの値で破片を並べ替え、`m_meshCache` を詰め直す (`reorderDustComps()`、O(頂点数)) |
 | 上の 2 つで、破片の情報が無いとき | `invalidateGeomCache()` |
@@ -112,23 +112,23 @@ probe の範囲) は、先頭 K 個の破片の cell-grid の箱 (`Comp::box`) �
 間に隙間があった。今は stride 分の大きさの蓋を出す。dust ではこの小片が key でつながらず、孤立した破片として
 消えて穴が空くため、同時に直した。
 
-## ChimeraX と違う点
+## 測り方の注意
 
-- 大きさを測るのは、範囲 (box / full の境界、`bndry_*` の zone) と LoD で切り出した後の mesh。ChimeraX の
-  `surface dust` は zone で隠れた部分も含めて測る (`surface zone ... maxComponents` は zone の後で測るので、そちらと
-  は一致する)。
+- 大きさを測るのは、範囲 (box / full の境界、`bndry_*` の zone) と LoD で切り出した後の mesh。zone で隠れた部分は測らない
+  (ChX console の `surface dust` は、ChimeraX では zone で隠れた部分も含めて測るので、そこは一致しない。
+  `surface zone ... maxComponents` は zone の後で測るので一致する)。
 - box 表示 (結晶の地図の既定) では、box の端で切れた大きな密度が小さな破片に見えて隠れることがある。center を
   動かすと box が変わり、破片の判定も変わる。
 - LoD の stride が粗いと、stride より小さい破片は marching cubes の段階で消え、大きさの値も少し変わる。
   `zoom_refine` で stride が変わると、かけ直される。
 - cap が有効なら、cap の面も破片の一部として測る。
-- `volume` の開いた破片の扱い (上記)。ChimeraX が 0 とする非多様体の破片も、CueMol は値を持つ。
+- `volume` の開いた破片の扱い (上記)。非多様体の破片も値を持つ。
 
 ## GUI
 
 - **renderer の inspector** (`features/inspector/rows/HideDustRows.tsx`、`ISOSURF_SECTIONS` の custom block):
   `Hide dust` のスイッチ、`Dust size`、`Dust metric`。スイッチはプロパティではなく `dust_size > 0` の表示で、on に
-  すると ChimeraX の既定の 5 (`HIDE_DUST_DEFAULT_SIZE`) を書き、off にすると `dust_size` を既定値に戻す
+  すると既定の 5 (`HIDE_DUST_DEFAULT_SIZE`) を書き、off にすると `dust_size` を既定値に戻す
   (`.qsc` に書かれない状態)。大きさと metric は on のときだけ編集できる。`Dust size` の単位は metric で変わる
   (Å / Å² / Å³、rank は単位なしで 1 刻み)。上限は `1e9` (`NumericField` は手入力も上限で切り詰めるため、
   `volume` の Å³ で足りる大きさにする)。

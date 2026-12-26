@@ -5,7 +5,7 @@
  * Extracted from `ScenePane.tsx`: `planSceneNodeMove` is a ~110-line pure
  * function (no React) that resolves a (source, target, orientation) drag
  * into a `MoveSceneNodeArgs`, mirroring UXP `workspace_panel_dnd.js`. It is
- * exercised end-to-end by `__test__/scenePaneDnd.test.tsx` via `ScenePane`.
+ * exercised end-to-end by `features/scene/scenePaneDnd.test.tsx` via `ScenePane`.
  *
  * @module sceneTreeDnd
  */

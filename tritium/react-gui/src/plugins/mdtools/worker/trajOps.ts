@@ -13,26 +13,26 @@
  * Blocks are numbered from 0, in frame order, as `list_traj_blocks` shows.
  */
 
-import { defineOp } from '@renderer/worker/server/catalog';
-import type { AnyOp, OpTable } from '@renderer/worker/server/catalog';
-import { applyRendererArgs } from '@renderer/worker/server/catalog/fileLoad';
-import { callerPath } from '@renderer/worker/server/catalog/outputFile';
+import { fail } from '@renderer/worker/shared/result';
 import {
-    boolean,
-    enumOf,
-    integer,
-    newName,
-    objectId,
-    optional,
-    path,
-    paths,
-    rendererType,
-    selection,
-    string,
-} from '@renderer/worker/server/catalog/params';
-import { buildHeadlessFileOpenOptions } from '@renderer/worker/server/services/file/headlessOpen';
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import type { RendNameScope } from '@renderer/worker/server/services/rend/defaultRendererName';
+  defineOp,
+  applyRendererArgs,
+  callerPath,
+  boolean,
+  enumOf,
+  integer,
+  newName,
+  objectId,
+  optional,
+  path,
+  paths,
+  rendererType,
+  selection,
+  string,
+} from '@renderer/worker/server/plugin-api/catalog';
+import type { AnyOp, OpTable } from '@renderer/worker/server/plugin-api/catalog';
+import { buildHeadlessFileOpenOptions, getSceneOrNull } from '@renderer/worker/server/plugin-api/scene';
+import type { RendNameScope } from '@renderer/worker/server/plugin-api/scene';
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult';
 import { fileStem } from '@shared/fileExt';
 import { TOPOLOGY_READER_BY_EXT, TRAJ_READER_BY_EXT, fileExt } from '../trajFormats';
@@ -100,7 +100,7 @@ export const loadTrajectoryOp = defineOp({
     run(ctx, args, oc) {
         const topology = callerPath(args.topology);
         const readerName = TOPOLOGY_READER_BY_EXT[fileExt(topology)];
-        if (!readerName) return { ok: false, error: `${topology} is not a topology file (${TOPOLOGY_EXTS}).` };
+        if (!readerName) return fail(`${topology} is not a topology file (${TOPOLOGY_EXTS}).`);
         const options = buildHeadlessFileOpenOptions(ctx, {
             readerName,
             objectName: args.name?.trim() || fileStem(topology),
@@ -119,7 +119,7 @@ export const loadTrajectoryOp = defineOp({
             loadSel: args.loadSel,
             renderer: options.renderer,
         });
-        if (!res.ok) return { ok: false, error: res.error };
+        if (!res.ok) return fail(res.error);
         return { ok: true, data: { objId: res.objId, nframe: nframeOf(ctx, oc.sceneId, res.objId) } };
     },
 });
@@ -156,7 +156,7 @@ export const addTrajBlockOp = defineOp({
             loadSel: args.loadSel,
             replace: args.replace ?? false,
         });
-        return normalizeServiceResult(res, 'The trajectory files could not be added.');
+        return normalizeServiceResult(res);
     },
 });
 
@@ -171,7 +171,7 @@ export const listTrajBlocksOp = defineOp({
     group: 'animation',
     run(ctx, args, oc) {
         const state = getTrajectoryState(ctx, { sceneId: oc.sceneId, objId: args.objId });
-        if (!state.ok) return { ok: false, error: 'That object is not a trajectory.' };
+        if (!state.ok) return fail('That object is not a trajectory.');
         return {
             ok: true,
             data: {
@@ -203,10 +203,7 @@ export const removeTrajBlockOp = defineOp({
     describe: (a, n) => `Remove block ${a.index} of ${n('objId')}`,
     format: framesLine,
     run(ctx, args, oc) {
-        return normalizeServiceResult(
-            removeTrajectoryBlock(ctx, { sceneId: oc.sceneId, objId: args.objId, index: args.index }),
-            'The block could not be removed.',
-        );
+        return normalizeServiceResult(removeTrajectoryBlock(ctx, { sceneId: oc.sceneId, objId: args.objId, index: args.index }));
     },
 });
 
@@ -226,12 +223,14 @@ export const moveTrajBlockOp = defineOp({
     describe: (a, n) => `Move block ${a.index} of ${n('objId')} by ${a.by}`,
     format: framesLine,
     run(ctx, args, oc) {
-        return normalizeServiceResult(
-            moveTrajectoryBlock(ctx, { sceneId: oc.sceneId, objId: args.objId, from: args.index, to: args.index + args.by }),
-            'The block could not be moved.',
-        );
+        return normalizeServiceResult(moveTrajectoryBlock(ctx, { sceneId: oc.sceneId, objId: args.objId, from: args.index, to: args.index + args.by }));
     },
 });
 
 /** Every op this plugin adds. */
-export const TRAJ_OPS: readonly AnyOp[] = [loadTrajectoryOp, addTrajBlockOp, listTrajBlocksOp, removeTrajBlockOp, moveTrajBlockOp];
+export const TRAJ_OPS = [loadTrajectoryOp, addTrajBlockOp, listTrajBlocksOp, removeTrajBlockOp, moveTrajBlockOp];
+
+declare module '@renderer/worker/server/catalog/opArgs' {
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+    interface PluginOpArgs extends ArgsByName<(typeof TRAJ_OPS)[number]> {}
+}

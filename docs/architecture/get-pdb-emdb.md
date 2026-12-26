@@ -119,7 +119,7 @@ level を EMDB API で引いてから (level の指定があれば引かない) 
 
 - `worker/shared/pdbUrls.test.ts` — accession の正規化 (`EMD` prefix 必須)、EMDB map URL
 - `worker/shared/pdbEntryInfo.test.ts` — map 種類の判定順 (EMDB 優先)、存在しない ID の除外、推奨 level の fallback
-- `__test__/streamLoadDensityMapService.test.ts` — em: gzip のみ設定、renderer 作成前に `map_type = 'em'`、level の受け渡し、`fetch_emdb` として op が読める引数で記録
-- `__test__/resolveEmdbId.test.ts` — `fetch_emdb` の `id`: コードはそのまま、PDB ID は最初の EMDB map、map の無い entry は失敗
-- `__test__/setupEmMapRenderer.test.ts` — isosurface 1 つ、`CryoEMIsoSurf`、level は `level` に書く (`siglevel` ではない)
+- `worker/server/services/map/streamLoadDensityMapService.test.ts` — em: gzip のみ設定、renderer 作成前に `map_type = 'em'`、level の受け渡し、`fetch_emdb` として op が読める引数で記録
+- `worker/server/services/map/resolveEmdbId.test.ts` — `fetch_emdb` の `id`: コードはそのまま、PDB ID は最初の EMDB map、map の無い entry は失敗
+- `worker/server/services/map/setupEmMapRenderer.test.ts` — isosurface 1 つ、`CryoEMIsoSurf`、level は `level` に書く (`siglevel` ではない)
 - `plugins/getpdb/renderer/GetPdbDialog.test.tsx` — EM entry で Cryo-EM maps が出て、PDB 形式が無い entry は mmCIF に固定され、結果の `emMaps` に推奨 level が入る

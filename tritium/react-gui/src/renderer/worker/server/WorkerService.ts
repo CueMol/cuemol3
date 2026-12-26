@@ -5,7 +5,7 @@ import { NO_REPLY_SEQ } from '../shared/protocol';
 import { getModule } from '@cuemol/core';
 import { CueMol } from '@cuemol/core/src/cuemol';
 import type { CueMolInternal } from '@cuemol/core/src/interfaces';
-import { GfxManager } from './gfx_manager';
+import { NULL_VIEW_HOST, type CreateViewHost, type ViewHost } from './types/ViewHost';
 import type { SceneManager } from '@cuemol/core/src/wrappers/SceneManager';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { CmdMgr } from '@cuemol/core/src/wrappers/CmdMgr';
@@ -62,9 +62,12 @@ type AnyServiceFn = (ctx: WorkerContext, args: any) => any | Promise<any>;
  * method implementations live in sibling modules:
  *   - `inputEvents.ts`      -- pointer / wheel / gesture handling
  *   - `workerLifecycle.ts`  -- user-style / input-config / event wiring
- *   - `textRender.ts`       -- OffscreenCanvas text rasterisation
  * The `ctx.svc` facade (`createObj` / `getService` / `pushMessage` /
- * `fromTypedArray` / `addView`) and the canvas/view delegation stay here.
+ * `fromTypedArray` / `addView`) stays here.
+ *
+ * This is the engine: it knows no canvas, GL context or frame loop. Drawing
+ * is a `ViewHost` the entry point injects, so the same class runs in the Web
+ * Worker and, without one, in plain Node.
  */
 export class WorkerService {
 
@@ -72,7 +75,9 @@ export class WorkerService {
     private _registered: { [K in ServiceKey]?: AnyServiceFn } = {};
     private _internal: CueMolInternal;
     private _cm: CueMol;
-    private _gfx_mgr: GfxManager | null = null;
+    private _createViewHost: CreateViewHost;
+    /** Null until `initCueMol`. */
+    private _viewHost: ViewHost | null = null;
     private _postMessage: (data: any[]) => void;
     private _close: () => void;
     private _sceMgr: SceneManager | null = null;
@@ -85,12 +90,14 @@ export class WorkerService {
 
     constructor(
         postMessage: (data: any[]) => void,
-        close: () => void = () => { }
+        close: () => void = () => { },
+        createViewHost: CreateViewHost = () => NULL_VIEW_HOST,
     ) {
         this._internal = getModule();
         this._cm = new CueMol({ internal: this._internal });
         this._postMessage = postMessage;
         this._close = close;
+        this._createViewHost = createViewHost;
         log.info('_internal:', this._internal);
 
         this._methods = {
@@ -291,7 +298,7 @@ export class WorkerService {
     /**
      * Initialize the C++ library, then resolve the core service singletons
      * (`SceneManager` / `CmdMgr` / `StreamManager` / `StyleManager` /
-     * `ScrEventManager`) and the `GfxManager`, and wire the event listener.
+     * `ScrEventManager`) and the view host, and wire the event listener.
      * Must be the first worker call; all other methods assume it has run.
      */
     initCueMol(loadPath?: string): boolean {
@@ -301,14 +308,16 @@ export class WorkerService {
         // Before the dot / user styles load: only these sets are bundled.
         markBundledStylesReadOnly(this._cm);
 
-        // Animation playback runs on a C++ timer the render loop pumps; this
-        // is where the worker notices it moved and tells the renderer. The
-        // context is built per frame so the sampler resolves the manager from
-        // whatever scene is live, rather than holding one.
-        this._gfx_mgr = new GfxManager(
-            this._internal,
-            () => pumpAnimProgress(this._buildContext(NO_REPLY_SEQ)),
-        );
+        // Animation playback runs on a C++ timer the host's frame loop pumps;
+        // `afterIdle` is where the worker notices it moved and tells the
+        // renderer. The context is built per frame so the sampler resolves the
+        // manager from whatever scene is live, rather than holding one.
+        const viewHost = this._createViewHost({
+            internal: this._internal,
+            cm: this._cm,
+            afterIdle: () => pumpAnimProgress(this._buildContext(NO_REPLY_SEQ)),
+        });
+        this._viewHost = viewHost;
         this._sceMgr = this._cm.getSceneManager();
         this._cmdMgr = this._cm.getService('CmdMgr') as CmdMgr;
         this._strMgr = this._cm.getService('StreamManager') as StreamManager;
@@ -316,7 +325,9 @@ export class WorkerService {
         this._evtMgr = this._cm.getService('ScrEventManager') as ScrEventManager;
 
         this._evtListenerId = registerWorkerEventListener(
-            this._evtMgr, this._cm, this._postMessage,
+            this._evtMgr,
+            this._postMessage,
+            (textRender) => viewHost.renderText(textRender),
         );
 
         // The undo history moved (a commit, undo, redo, a clear): the Action
@@ -386,31 +397,18 @@ export class WorkerService {
     }
 
     /**
-     * One-time WebGL init: bind the transferred OffscreenCanvas to the
-     * GfxManager and activate the given view. Calling twice throws (the
-     * canvas can only be transferred once); use `addView` for extra views.
+     * One-time init: hand the transferred OffscreenCanvas to the view host and
+     * activate the given view. Calling twice throws (the canvas can only be
+     * transferred once); use `addView` for extra views.
      */
     bindCanvas(canvas: any, view_id: number, dpr: number, width: number, height: number): boolean {
-        if (this._gfx_mgr) {
-            console.log('bindCanvas:', view_id, dpr, width, height);
-            this._gfx_mgr.bindCanvas(canvas, view_id, dpr);
-            // Size the backing store before the first frame. The transferred
-            // canvas arrives at its attribute size (300x150 unless set), and a
-            // frame drawn at that size is stretched over the whole pane until
-            // the first `resized` lands -- a huge, blocky centre mark for a
-            // moment at launch. With the size known, activateView syncs the
-            // view and draws the first frame right.
-            if (width > 0 && height > 0) {
-                canvas.width = width * dpr;
-                canvas.height = height * dpr;
-                this._gfx_mgr.setLogicalSize(width, height);
-            }
-            this._gfx_mgr.activateView(view_id);
-            return true;
-        } else {
-            console.error('bindCanvas: gfx mgr not initialized');
+        if (!this._viewHost) {
+            console.error('bindCanvas: view host not initialized');
             return false;
         }
+        console.log('bindCanvas:', view_id, dpr, width, height);
+        this._viewHost.bindCanvas(canvas, view_id, dpr, width, height);
+        return true;
     }
 
     /**
@@ -418,15 +416,13 @@ export class WorkerService {
      * Used for new scene tabs (`bindCanvas` is the one-time init).
      */
     addView(view_id: number, dpr: number): boolean {
-        if (this._gfx_mgr) {
-            console.log('addView:', view_id, dpr);
-            this._gfx_mgr.addView(view_id, dpr);
-            this._gfx_mgr.activateView(view_id);
-            return true;
-        } else {
-            console.error('addView: gfx mgr not initialized');
+        if (!this._viewHost) {
+            console.error('addView: view host not initialized');
             return false;
         }
+        console.log('addView:', view_id, dpr);
+        this._viewHost.addView(view_id, dpr);
+        return true;
     }
 
     /**
@@ -438,11 +434,11 @@ export class WorkerService {
      * driving is left alone (see pauseInactivePlayback).
      */
     activateView(view_id: number): void {
-        if (!this._gfx_mgr) {
-            console.error('activateView: gfx mgr not initialized');
+        if (!this._viewHost) {
+            console.error('activateView: view host not initialized');
             return;
         }
-        this._gfx_mgr.activateView(view_id);
+        this._viewHost.activateView(view_id);
 
         if (!this._sceMgr) return;
         let activeSceneUid: number | undefined;
@@ -459,7 +455,6 @@ export class WorkerService {
         pauseInactivePlayback(this._buildContext(NO_REPLY_SEQ), activeSceneUid, isSceneBeingRendered);
     }
 
-    /** Detach a view from the GfxManager (used when a scene tab closes). */
     /**
      * Close a molview tab's view, in the order that makes it safe.
      *
@@ -478,8 +473,8 @@ export class WorkerService {
      * whatever was opened next, and every closed scene stayed in memory.
      */
     removeView(view_id: number): boolean {
-        if (!this._gfx_mgr) {
-            console.error('removeView: gfx mgr not initialized');
+        if (!this._viewHost) {
+            console.error('removeView: view host not initialized');
             return false;
         }
         console.log('removeView:', view_id);
@@ -507,7 +502,7 @@ export class WorkerService {
         }
 
         // 2. Off the canvas.
-        this._gfx_mgr.removeView(view_id);
+        this._viewHost.removeView(view_id);
 
         // 3. Destroy: the scene with its last view, else just the view.
         if (scene && sceMgr) {
@@ -546,8 +541,8 @@ export class WorkerService {
      * @param dpr - device pixel ratio; the backing store is sized to w*dpr x h*dpr
      */
     resized(view_id: number, w: number, h: number, dpr: number): void {
-        if (this._sceMgr === null || this._gfx_mgr === null) {
-            console.error('resized: scene manager or gfx manager not initialized');
+        if (this._sceMgr === null || this._viewHost === null) {
+            console.error('resized: scene manager or view host not initialized');
             return;
         }
         // Resolve the view BEFORE touching the canvas. Resizing the backing
@@ -556,10 +551,7 @@ export class WorkerService {
         // redraw to follow it.
         const view = this._resolveView(view_id);
         if (!view) return;
-        this._gfx_mgr.canvas.width = w * dpr;
-        this._gfx_mgr.canvas.height = h * dpr;
-        // Store logical size so that activateView can sync new views to the canvas dimensions
-        this._gfx_mgr.setLogicalSize(w, h);
+        this._viewHost.resize(w, h, dpr);
         view.sizeChanged(w, h);
         // Force immediate redraw to avoid blank frame after canvas buffer clear
         view.checkAndUpdate();

@@ -134,7 +134,7 @@ function writeNodeProp(
     value,
     mode: 'commit',
   })
-  return normalizeServiceResult(result, `"${propName}" could not be written.`)
+  return normalizeServiceResult(result)
 }
 
 /** A property value as text: a string as it is, anything else as JSON. */

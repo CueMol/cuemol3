@@ -7,6 +7,7 @@
  * services the worker actually registers.
  */
 
+import type { Result } from '@renderer/worker/shared/result';
 import type {
   BondEditListBondsArgs,
   BondEditListBondsResult,
@@ -48,7 +49,7 @@ import type {
 export interface NaviCalls {
   naviHitTest:                { args: NaviHitTestArgs; result: NaviHitTestResult }
   naviHover:                  { args: NaviHoverArgs; result: NaviHoverResult }
-  naviHoverClear:             { args: NaviHoverClearArgs; result: { ok: boolean } }
+  naviHoverClear:             { args: NaviHoverClearArgs; result: Result }
   naviClickAtom:              { args: NaviClickAtomArgs; result: NaviClickAtomResult }
   naviResidSel:               { args: NaviResidSelArgs; result: NaviResidSelResult }
   measurePick:                { args: MeasurePickArgs; result: MeasurePickResult }
@@ -58,11 +59,11 @@ export interface NaviCalls {
   bondEditReset:              { args: BondEditResetArgs; result: BondEditResetResult }
   bondEditListBonds:          { args: BondEditListBondsArgs; result: BondEditListBondsResult }
   bondEditRemoveBond:         { args: BondEditRemoveBondArgs; result: BondEditRemoveBondResult }
-  naviCenterAt:               { args: NaviCenterAtArgs; result: { ok: boolean } }
-  naviCenterAtSymm:           { args: NaviCenterAtSymmArgs; result: { ok: boolean } }
+  naviCenterAt:               { args: NaviCenterAtArgs; result: Result }
+  naviCenterAtSymm:           { args: NaviCenterAtSymmArgs; result: Result }
   naviCtxSelect:              { args: NaviCtxSelectArgs; result: NaviCtxSelResult }
   naviCtxAddSelect:           { args: NaviCtxSelectArgs; result: NaviCtxSelResult }
-  naviCtxUnselect:            { args: NaviCtxObjArgs; result: { ok: boolean } }
+  naviCtxUnselect:            { args: NaviCtxObjArgs; result: Result }
   naviCtxInvertSel:           { args: NaviCtxObjArgs; result: NaviCtxSelResult }
   naviCtxToggleSidechain:     { args: NaviCtxObjArgs; result: NaviCtxSelResult }
   naviCtxAround:              { args: NaviCtxAroundArgs; result: NaviCtxSelResult }

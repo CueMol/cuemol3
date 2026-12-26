@@ -263,7 +263,7 @@ backup を戻して `failed` を書き、旧 app を起動する。backup から
 - Windows のヘルパーとランチャーは実機でしか確かめられない (UAC・Program Files)。テストで見るのは、
   生成した `swap.ps1` が PowerShell で parse でき、空白・`'`・非 ASCII を含むパスが崩れないこと
   (`win/swapScript.test.ts`)と、ランチャーとアプリの契約 (GUID が appId から導いた値と一致する、
-  staging の名前、`/S --updated` で `/D=` を渡さない。react-gui の `__test__/updaterLauncher.test.ts`)。
+  staging の名前、`/S --updated` で `/D=` を渡さない。react-gui の `src/main/updaterLauncher.test.ts`)。
   `.nsi` のコンパイルはパッケージングで確かめる。
 
 ## 9. 既知の制約

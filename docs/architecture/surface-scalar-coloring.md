@@ -163,7 +163,7 @@ No UI change was needed. `ColorPane` gates the Multi-gradient item on a
 enum definition from the live wrapper, writes `color_mapname`, and calls
 `getColorMapObj()` for the map statistics / histogram; the direct surface
 pair now answers all four. Only the fixtures changed:
-`__test__/rendererColoringService.test.ts` (`COLORMODE_ENUMDEF`) and
+`worker/server/services/coloring/rendererColoringService.test.ts` (`COLORMODE_ENUMDEF`) and
 `features/inspector/__fixtures__/rendererProps.json` (`colormode.enumdef`
 of the direct surfaces). `dialog.dsurf` in
 [`mapping/other_dlgs.md`](../migration/mapping/other_dlgs.md) and

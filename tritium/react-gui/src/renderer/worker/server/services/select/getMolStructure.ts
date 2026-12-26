@@ -28,10 +28,9 @@ export interface MolChainEntry {
     name: string;
 }
 
-export interface GetMolChainsResult {
-    ok: boolean;
+export type GetMolChainsResult = Result<{
     chains: MolChainEntry[];
-}
+}>;
 
 export interface GetMolResiduesArgs {
     sceneId: number;
@@ -57,10 +56,9 @@ export interface MolResidueEntry {
     sel: boolean;
 }
 
-export interface GetMolResiduesResult {
-    ok: boolean;
+export type GetMolResiduesResult = Result<{
     residues: MolResidueEntry[];
-}
+}>;
 
 export interface GetMolAtomsArgs {
     sceneId: number;
@@ -75,10 +73,9 @@ export interface MolAtomEntry {
     elem: string;
 }
 
-export interface GetMolAtomsResult {
-    ok: boolean;
+export type GetMolAtomsResult = Result<{
     atoms: MolAtomEntry[];
-}
+}>;
 
 /**
  * Probe a Scene object for MolCoord-like behaviour via duck typing on
@@ -115,15 +112,15 @@ function parseChainsJSON(json: string): MolChainEntry[] {
 
 export function getMolChains(ctx: WorkerContext, args: GetMolChainsArgs): GetMolChainsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, chains: [] };
+    if (!scene) return fail('scene not found', 'not-found');
     const obj = scene.getObject(args.molId) as CueMolObject | null;
-    if (!isMolCoordLike(obj)) return { ok: false, chains: [] };
+    if (!isMolCoordLike(obj)) return fail('the object is not a molecule', 'unsupported');
 
     let json: string;
     try {
         json = obj.getChainsJSON();
-    } catch {
-        return { ok: false, chains: [] };
+    } catch (e) {
+        return failFrom(e);
     }
     return { ok: true, chains: parseChainsJSON(json) };
 }
@@ -164,23 +161,23 @@ export function getMolResidues(
     args: GetMolResiduesArgs,
 ): GetMolResiduesResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, residues: [] };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.molId) as MolCoord | null;
-    if (!mol) return { ok: false, residues: [] };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     let chain: MolChain | null;
     try {
         chain = mol.getChain(args.chainName) as MolChain | null;
-    } catch {
-        return { ok: false, residues: [] };
+    } catch (e) {
+        return failFrom(e);
     }
-    if (!chain) return { ok: false, residues: [] };
+    if (!chain) return fail(`no chain "${args.chainName}"`, 'not-found');
 
     let json: string;
     try {
         json = chain.getResidsJSON();
-    } catch {
-        return { ok: false, residues: [] };
+    } catch (e) {
+        return failFrom(e);
     }
     return { ok: true, residues: parseResiduesJSON(json) };
 }
@@ -217,32 +214,32 @@ export function getMolAtoms(
     args: GetMolAtomsArgs,
 ): GetMolAtomsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, atoms: [] };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.molId) as MolCoord | null;
-    if (!mol) return { ok: false, atoms: [] };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     let chain: MolChain | null;
     try {
         chain = mol.getChain(args.chainName) as MolChain | null;
-    } catch {
-        return { ok: false, atoms: [] };
+    } catch (e) {
+        return failFrom(e);
     }
-    if (!chain) return { ok: false, atoms: [] };
+    if (!chain) return fail(`no chain "${args.chainName}"`, 'not-found');
 
     let residue: MolResidue | null;
     try {
         // MolChain.getResidue takes a ResidIndex string ("10" / "10A").
         residue = chain.getResidue(args.residueIndex) as MolResidue | null;
-    } catch {
-        return { ok: false, atoms: [] };
+    } catch (e) {
+        return failFrom(e);
     }
-    if (!residue) return { ok: false, atoms: [] };
+    if (!residue) return fail('residue not found', 'not-found');
 
     let json: string;
     try {
         json = residue.getAtomsJSON();
-    } catch {
-        return { ok: false, atoms: [] };
+    } catch (e) {
+        return failFrom(e);
     }
     return { ok: true, atoms: parseAtomsJSON(json) };
 }

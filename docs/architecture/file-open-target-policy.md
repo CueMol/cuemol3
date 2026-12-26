@@ -74,7 +74,7 @@ useMenuDispatch (Open Recent) ─────────→ dispatch(OpenObjByP
 |---|---|
 | 設定値・ラベル・正規化 | `renderer/data/openFileTarget.ts` |
 | provider | `renderer/contexts/FileOpenPrefsContext.tsx` |
-| 解決 (plan/commit) | `renderer/hooks/useEnsureActiveScene.ts` `makeResolveOpenTarget` |
+| 解決 (plan/commit) | `renderer/state/workspace/useEnsureActiveScene.ts` `makeResolveOpenTarget` |
 | 分岐の適用 | `renderer/commands/useSceneCommands.ts` `OpenObjByPath` |
 | バッチ固定 | `renderer/features/file-io/useOpenFilePaths.ts` |
 | Settings 行 | `features/settings/settings/settingsConfig.ts` (General > Files) |

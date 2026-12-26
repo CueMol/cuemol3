@@ -115,7 +115,7 @@ export function useRealtimeDragProp(
         }
         inFlightRef.current = true
         pendingRef.current = null
-        Promise.resolve(cbRef.current.onPreview(value)).finally(() => {
+        void Promise.resolve(cbRef.current.onPreview(value)).finally(() => {
             inFlightRef.current = false
             const next = pendingRef.current
             pendingRef.current = null

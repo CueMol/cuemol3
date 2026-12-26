@@ -251,7 +251,7 @@ left panel (side panel) の pane 境界は **`--bg-pane-title` の見出し帯 +
 
 `--text-strong` > `--text-primary` > `--text-secondary` > `--text-muted` > `--text-disabled`
 の順に暗くなる 1 本の階梯。dark では対 `--bg-surface` の WCAG コントラスト比の
-下限を `__test__/textContrast.test.ts` が pin している (順序も検査)。
+下限を `styles/textContrast.test.ts` が pin している (順序も検査)。
 
 - **インタラクティブな記号・アイコンに `--text-muted` を当てない**。ツリーの
   開閉 caret、アイコンだけのボタン、ドロップダウンの caret のように「それ自体が

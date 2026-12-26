@@ -32,7 +32,7 @@ Recurring operations are [Task](https://taskfile.dev) targets run from
 | `task run_gtest` | C++ unit tests (ctest) |
 | `task build_tritium` / `run_tritium` | Build / run the tritium app |
 | `task run_tritium_cli` | Run `tritium_cli` against the dev app (starts it if needed; `-- -c '...'` for one-shot) |
-| `task test_tritium` | tritium tests (core Jest + react-gui Vitest) |
+| `task test_tritium` | tritium tests (core Jest + react-gui Vitest + the engine integration tests on the built addon) |
 | `task bump_version_build` | Bump build number `x.y.z.BUILD` (edits all 3 version files) |
 | `task bump_version_rev` | Bump revision number `x.y.REV.build` |
 
@@ -180,11 +180,11 @@ core (@cuemol/core): C++ addon + auto-generated TypeScript wrappers
 
 **Refactoring 前の degrade 検出テスト**
 
-大きな構造変更 (ファイル分割・型システム入れ替え・状態同期パターン変更) の前に、**touch する境界の観測契約** を pin するテストを `__test__/` に先に書く (これも境界ごとに 1 件程度。網羅ではない)。例: 「`invoke(IPC.X, payload)` は `ipcRenderer.invoke(channel, payload)` に流れる」「`useActiveViewState` は activeMolViewId 変化時に 3 getter を呼んで `MENU_UPDATE_STATE` を発火する」など。実装の中身ではなく **wire 形式 / IPC channel 名 / payload shape / 観測される call 順序** を pin することで、内部を入れ替えても同じテストが pass し続ける形にする
+大きな構造変更 (ファイル分割・型システム入れ替え・状態同期パターン変更) の前に、**touch する境界の観測契約** を pin するテストを対象 module の隣に先に書く (これも境界ごとに 1 件程度。網羅ではない)。例: 「`invoke(IPC.X, payload)` は `ipcRenderer.invoke(channel, payload)` に流れる」「`useActiveViewState` は activeMolViewId 変化時に 3 getter を呼んで `MENU_UPDATE_STATE` を発火する」など。実装の中身ではなく **wire 形式 / IPC channel 名 / payload shape / 観測される call 順序** を pin することで、内部を入れ替えても同じテストが pass し続ける形にする
 
 **新規ダイアログの追加パターン**
 - `components/.../XxxDialog.tsx` — Blueprint `Dialog` 本体 (props: `visible`, `onConfirm`/`onCancel` 等の既存パターン)
-- `components/.../XxxDialogProvider.tsx` — `createDialogHook` (`hooks/useDialogFactory.tsx`) で `Provider` / `useShowXxxDialog` を生やす (約 15 行)
+- `components/.../XxxDialogProvider.tsx` — `createDialogHook` (`dialogs/useDialogFactory.tsx`) で `Provider` / `useShowXxxDialog` を生やす (約 15 行)
 - `contexts/DialogContext.tsx` の `composeProviders([...])` 配列に `XxxDialogProvider` を 1 行追加
 - `commands/ids.ts` に `CmdId.UiXxxDialog`、`commands/CommandMap.ts` に対応する `{ args; result }` 行
 - 対応 `commands/useXxxCommands.ts` で `useShowXxxDialog()` を呼んで `useRegisterCommand`

@@ -13,6 +13,7 @@ import { applyReaderOptions } from '@renderer/worker/server/services/helpers/app
 import { fail, failFrom, ok, type Result } from '@renderer/worker/shared/result';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { formatLoad, recordOp, recordedRendererName } from '@renderer/worker/server/actions/serviceOps';
+import type { StructureFormat, StructureSource } from '@renderer/worker/shared/dbSources';
 import { pickCoordUrl } from '@renderer/worker/shared/pdbUrls';
 import { setPlddtMolColoring } from '@renderer/worker/server/services/coloring/plddtColoring';
 
@@ -33,7 +34,7 @@ export interface StreamLoadFromUrlArgs {
      * coloured by pLDDT (`setPlddtMolColoring`). `defaultName` is the name the entry
      * opens as when none is given, so a recorded name is kept only when it differs.
      */
-    entry?: { source: string; id: string; format: string | null; defaultName: string };
+    entry?: { source: StructureSource; id: string; format: StructureFormat | null; defaultName: string };
 }
 
 /** `{ objId }` on success; a cancel is `fail(..., 'canceled')`. */
@@ -43,9 +44,7 @@ export interface CancelStreamLoadArgs {
     reqId: string;
 }
 
-export interface CancelStreamLoadResult {
-    ok: boolean;
-}
+export type CancelStreamLoadResult = Result;
 
 /**
  * The PDB entry and format `fetch_pdb` would download this URL as, or null
@@ -130,19 +129,19 @@ export async function streamLoadFromUrl(
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail(`scene ${args.sceneId} not found`, 'not-found');
     return undoTxnResult(scene, 'Get PDB', () => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         (obj as any).name = args.objectName;
         // Before the scene changes (see requiredRenderer.ts).
         if (args.options.renderer.requireRenderer) {
             const bad = requiredRendererError(ctx, scene.uid, obj, args.options.renderer);
             if (bad) return fail(bad, 'invalid-args');
         }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         (scene as any).addObject(obj);
         recordFetch(ctx, scene.uid, args);
 
         if (args.options.renderer.objectName) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+             
             (obj as any).name = args.options.renderer.objectName;
         }
         const rend = setupRenderer(ctx, obj, args.options.renderer, true);
@@ -159,5 +158,5 @@ export function cancelStreamLoad(
     _ctx: WorkerContext,
     args: CancelStreamLoadArgs,
 ): CancelStreamLoadResult {
-    return { ok: cancelStream(args.reqId) };
+    return cancelStream(args.reqId) ? ok() : fail('no such download', 'not-found');
 }

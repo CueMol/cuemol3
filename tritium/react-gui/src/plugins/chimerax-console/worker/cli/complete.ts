@@ -14,7 +14,7 @@
  * (`completion/engine.ts`).
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { complain, fileOffers, settle } from '@plugins/console/worker/dialect-api'
 import type { CompletionContext, CompletionOutcome, Group, Offer } from '@plugins/console/worker/dialect-api'
 import { isChxCommand } from './command'

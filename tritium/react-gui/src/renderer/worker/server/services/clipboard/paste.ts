@@ -7,6 +7,7 @@
  * every name is made unique against the target scene (names.ts) and every
  * reference is resolved against it rather than followed.
  */
+import { fail } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
@@ -26,6 +27,7 @@ import {
     uniqueRendererName,
     uniqueStyleName,
 } from './names';
+import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 /**
  * Restore a serialized payload into the destination scene.
  *
@@ -35,18 +37,17 @@ import {
  * or a rendgroup row (`targetGroupId`). Wrapped in an undo transaction.
  */
 export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeResult {
-    const empty: PasteNodeResult = { ok: false, newId: null, newName: '' };
-    if (!args.bytes || args.bytes.length === 0) return empty;
+    if (!args.bytes || args.bytes.length === 0) return fail('nothing to paste', 'invalid-args');
 
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
 
     // Rebuild the C++ ByteArray the XML readers expect. Everything below
     // then runs exactly as it did when the payload came from a worker-local
     // clipboard, which is why an externally-produced payload needs no
     // special case.
     const xml = ctx.svc.copyFromTypedArray(args.bytes) as ByteArray | null;
-    if (!xml) return empty;
+    if (!xml) return fail('the pasted data could not be read', 'native');
     const entry = {
         kind: args.kind,
         xml,
@@ -82,7 +83,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
                 });
             },
         });
-        if (!res.ok) return empty;
+        if (!res.ok) return fail(res.error, res.code);
         const name = safeRead(() => {
             const mgr = scene.getAnimMgr() as unknown as { getAt: (i: number) => { name: string } };
             return mgr.getAt(res.index).name;
@@ -115,7 +116,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             newName = finalName;
             ok = true;
         });
-        if (!ok) return empty;
+        if (!ok) return fail('the pasted data could not be read as that kind of node', 'native');
         return { ok: true, newId: null, newName };
     }
 
@@ -134,7 +135,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
                   ) => boolean;
               }
             | null;
-        if (!styleMgr) return empty;
+        if (!styleMgr) return fail('the style manager is unavailable', 'unsupported');
 
         let newName = '';
         let newId: number = -1;
@@ -158,7 +159,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
                 newId = typeof setView.uid === 'number' ? setView.uid : -1;
             }
         });
-        if (!ok) return empty;
+        if (!ok) return fail('the pasted data could not be read as that kind of node', 'native');
         return { ok: true, newId, newName };
     }
 
@@ -179,7 +180,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             newId = scene.addObject(obj as unknown as CueMolObject);
             newName = finalName;
         });
-        if (newId < 0) return empty;
+        if (newId < 0) return fail('the object could not be pasted', 'native');
         return { ok: true, newId, newName };
     }
 
@@ -190,16 +191,16 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
     let txnLabel = 'Paste renderer';
     if (args.targetGroupId !== undefined) {
         const group = scene.getRenderer(args.targetGroupId) as Renderer | null;
-        if (!group) return empty;
+        if (!group) return fail('renderer group not found', 'not-found');
         target = safeRead(() => group.getClientObj() as CueMolObject | null) ?? null;
-        if (!target) return empty;
+        if (!target) return fail('target object not found', 'not-found');
         destGroupName = safeRead(() => group.name) ?? '';
         txnLabel = 'Paste renderer into group';
     } else if (args.targetObjId !== undefined) {
         target = scene.getObject(args.targetObjId) as CueMolObject | null;
-        if (!target) return empty;
+        if (!target) return fail('target object not found', 'not-found');
     } else {
-        return empty;
+        return fail('no object to paste the renderer into', 'invalid-args');
     }
 
     if (entry.form === 'rendArray') {
@@ -258,7 +259,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             // Report the group as the pasted node when one was involved.
             if (destGrp !== '') newName = destGrp;
         });
-        if (!ok) return empty;
+        if (!ok) return fail('the pasted data could not be read as that kind of node', 'native');
         return { ok: true, newId: newId >= 0 ? newId : null, newName };
     }
 
@@ -270,7 +271,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             | LScrObject
             | null;
         if (!restored) return;
-        const rend = restored as unknown as Renderer;
+        const rend = asRenderer(restored);
         // Same as the array path above and UXP pasteRendImpl: the restored
         // renderer's own name, uniquified against the destination object.
         const wanted = (safeRead(() => rend.name) ?? '') || 'rend';
@@ -284,6 +285,6 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
         newName = finalName;
         newId = safeRead(() => (rend as unknown as { uid: number }).uid) ?? -1;
     });
-    if (newName === '') return empty;
+    if (newName === '') return fail('the renderer could not be pasted', 'native');
     return { ok: true, newId, newName };
 }

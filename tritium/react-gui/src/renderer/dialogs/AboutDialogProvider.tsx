@@ -3,7 +3,7 @@ import { AboutDialog } from './AboutDialog'
 
 // React import is required by the JSX runtime used at test time; do not remove.
 void React
-import { createDialogHook } from '@renderer/hooks/useDialogFactory'
+import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 
 export const { Provider: AboutDialogProvider, useShow: useShowAboutDialog } =
   createDialogHook<void, void>({

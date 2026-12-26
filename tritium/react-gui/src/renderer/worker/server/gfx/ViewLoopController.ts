@@ -97,7 +97,7 @@ export class ViewLoopController {
                         stack: typeof e?.stack === 'string' ? e.stack : undefined,
                         type: 'render-loop',
                     }]);
-                } catch (_postErr) { /* worker may already be torn down */ }
+                } catch { /* worker may already be torn down */ }
                 throw err;
             }
         };

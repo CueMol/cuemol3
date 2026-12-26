@@ -11,6 +11,7 @@
  * enumeration is needed here -- only the scene name + live view size used to
  * seed the file name and the image-options dialog.
  */
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
@@ -39,26 +40,22 @@ export interface ExportSceneArgs {
     showSel?: boolean;
 }
 
-export interface ExportSceneResult {
-    ok: boolean;
-}
+export type ExportSceneResult = Result;
 
 export interface GetSceneExportInfoArgs {
     sceneId: number;
     viewId: number;
 }
 
-export interface GetSceneExportInfoResult {
-    ok: boolean;
+export type GetSceneExportInfoResult = Result<{
     /** Scene name, used to seed the default export filename (UXP parity). */
     sceneName: string;
     /** Live view pixel size, used to seed the image-options dialog. */
     width: number;
     height: number;
-}
+}>;
 
-export interface GetAvailableSceneExportersResult {
-    ok: boolean;
+export type GetAvailableSceneExportersResult = Result<{
     /**
      * StreamManager exporter nicknames registered in category
      * IOH_CAT_RENDTOFILE for the running libcuemol2 build. Optional exporters
@@ -66,7 +63,7 @@ export interface GetAvailableSceneExportersResult {
      * when not built in, letting the UI hide the corresponding menu item.
      */
     names: string[];
-}
+}>;
 
 /**
  * Read the scene name and live view pixel size so the renderer can seed the
@@ -78,13 +75,11 @@ export function getSceneExportInfo(
     args: GetSceneExportInfoArgs,
 ): GetSceneExportInfoResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
+    if (!scene) return fail('scene not found', 'not-found');
     const view = getViewOrNull(ctx, args.viewId) as GUIView | null;
-    const sceneName = scene
-        ? ((scene as unknown as { name: string }).name ?? '')
-        : '';
-    const width = view ? (view as unknown as { width: number }).width : 0;
-    const height = view ? (view as unknown as { height: number }).height : 0;
-    return { ok: !!scene && !!view, sceneName, width, height };
+    if (!view) return fail('view not found', 'not-found');
+    const { width, height } = view as unknown as { width: number; height: number };
+    return { ok: true, sceneName: (scene as unknown as { name: string }).name ?? '', width, height };
 }
 
 /** IOH_CAT_RENDTOFILE: render-to-file exporter category (qsys::InOutHandler). */
@@ -119,7 +114,7 @@ interface SceneExporterLike {
 
 export function exportScene(ctx: WorkerContext, args: ExportSceneArgs): ExportSceneResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     reportTask(ctx, { label: 'Exporting scene', detail: baseName(args.filePath) });
 
     // Persist the live view into the transient '__current' camera so the
@@ -132,12 +127,12 @@ export function exportScene(ctx: WorkerContext, args: ExportSceneArgs): ExportSc
             args.exporterName,
             IOH_CAT_RENDTOFILE,
         ) as unknown as SceneExporterLike | null;
-    } catch {
+    } catch (e) {
         // createHandler throws when the exporter is not registered (e.g.
         // 'umbreon' in a build without HAVE_UMBREON).
-        return { ok: false };
+        return failFrom(e);
     }
-    if (!exporter) return { ok: false };
+    if (!exporter) return fail(`no exporter named "${args.exporterName}"`, 'unsupported');
 
     // Width / height apply to every exporter (image pixel size, or the
     // viewport the geometry exporters project from).
@@ -192,7 +187,7 @@ export function getAvailableSceneExporters(ctx: WorkerContext): GetAvailableScen
             .filter((e) => e.category === IOH_CAT_RENDTOFILE)
             .map((e) => e.name);
         return { ok: true, names };
-    } catch {
-        return { ok: false, names: [] };
+    } catch (e) {
+        return failFrom(e);
     }
 }

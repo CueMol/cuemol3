@@ -125,7 +125,7 @@ export async function saveCameraToCurrentSrc(
 ): Promise<{ ok: boolean; saved: boolean }> {
     if (!cm || sceneId === undefined) return { ok: false, saved: false }
     const res = await cm.invokeService('saveCameraToCurrentSrc', { sceneId, name })
-    return { ok: res?.ok === true, saved: res?.saved === true }
+    return { ok: res?.ok === true, saved: res?.ok === true && res.saved }
 }
 
 export async function reloadCameraFromSrc(

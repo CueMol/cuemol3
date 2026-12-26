@@ -73,10 +73,7 @@ export const analyzeInteractionsOp = defineOp({
       hbondOnly: !(args.includeCarbon ?? false),
       rendName: args.labelSet ?? MEASURE_LABEL_SET,
     })
-    return normalizeServiceResult(
-      result,
-      'The contacts could not be computed. Check the object id and the selection.',
-    )
+    return normalizeServiceResult(result)
   },
 })
 

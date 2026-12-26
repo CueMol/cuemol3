@@ -105,6 +105,6 @@ device stays 2-valued.
   `TrackpadViewInConf` must bind `GES_ROTATE` on `conf_rotz` (as
   `DefaultViewInConf` does) for rotation to route. On non-macOS that event
   never fires, so rotation is left-drag there.
-- Tests: `react-gui/src/renderer/__test__/viewInputConfig.test.ts`,
+- Tests: `react-gui/src/renderer/viewInputConfig.test.ts`,
   `viewInputConfigContext.test.tsx`, `wheelDeviceClassifier.test.ts`,
   `inputDeviceDetector.test.ts`.

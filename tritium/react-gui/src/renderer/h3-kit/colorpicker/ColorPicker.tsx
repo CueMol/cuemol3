@@ -157,7 +157,7 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
             setLiveRgb(rgb)
             onChange(colorStr, completed)
         },
-        [onChange],
+        [onChange, setLiveRgb],
     )
 
     // --- Named / palette pick (immediate commit, popover stays open) ---

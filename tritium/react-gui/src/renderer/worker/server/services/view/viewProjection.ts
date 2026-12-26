@@ -1,4 +1,5 @@
 // Runs in Web Worker thread. Wrappers are sync (no await on C++ wrappers).
+import type { Result } from '@renderer/worker/shared/result';
 import type { ViewCenterMark } from '@shared/types/menuState';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -8,20 +9,18 @@ export interface ViewProjectionArgs {
     perspective?: boolean;
 }
 
-export interface ViewProjectionResult {
-    ok: boolean;
+export type ViewProjectionResult = Result<{
     perspective: boolean;
-}
+}>;
 
 export interface ViewCenterMarkArgs {
     viewId: number;
     centerMark?: ViewCenterMark;
 }
 
-export interface ViewCenterMarkResult {
-    ok: boolean;
+export type ViewCenterMarkResult = Result<{
     centerMark: ViewCenterMark;
-}
+}>;
 
 export function getViewProjection(ctx: WorkerContext, args: ViewProjectionArgs): ViewProjectionResult {
     const view = ctx.sceMgr.getView(args.viewId) as GUIView;

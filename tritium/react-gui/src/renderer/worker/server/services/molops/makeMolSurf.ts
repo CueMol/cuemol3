@@ -18,8 +18,7 @@
  * scope for this migration.
  */
 
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolSurfObj } from '@cuemol/core/src/wrappers/MolSurfObj';
 import type { MolSurfRenderer } from '@cuemol/core/src/wrappers/MolSurfRenderer';
 import type { ColoringScheme } from '@cuemol/core/src/wrappers/ColoringScheme';
@@ -31,6 +30,7 @@ import { uniqName } from '@renderer/worker/server/services/helpers/uniqName';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { reportTask } from '@renderer/worker/server/services/helpers/taskReport';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface MakeMolSurfArgs {
     sceneId: number;
@@ -51,15 +51,12 @@ export interface MakeMolSurfArgs {
     backend?: 'auto' | 'meshms' | 'ball';
 }
 
-export interface MakeMolSurfResult {
-    ok: boolean;
-    /** Populated with the failure reason when ok=false. */
-    error?: string;
+export type MakeMolSurfResult = Result<{
     /** UID of the new MolSurfObj on success. */
     newObjId?: number;
     /** Resolved unique name of the new object. */
     newObjName?: string;
-}
+}>;
 
 export interface ProposeMolSurfNameArgs {
     sceneId: number;
@@ -94,13 +91,13 @@ export function makeMolSurf(
     args: MakeMolSurfArgs,
 ): MakeMolSurfResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
 
     const mol = scene.getObject(args.objId) as CueMolObject | null;
-    if (!mol) return { ok: false, error: 'molecule not found' };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     const sel = makeSel(ctx, args.selStr ?? '', scene.uid);
-    if (!sel) return { ok: false, error: 'invalid selection' };
+    if (!sel) return fail('invalid selection', 'invalid-args');
 
     // Coerce numeric inputs the same way UXP does (NaN / out-of-range guards).
     let density = Math.floor(args.density);
@@ -140,8 +137,8 @@ export function makeMolSurf(
                     args.backend;
             }
             surf.createSESFromMol(
-                mol as unknown as MolCoord,
-                sel as unknown as MolSelection,
+                asMolCoord(mol),
+                asMolSelection(sel),
                 density,
                 probeRadius,
             );
@@ -158,7 +155,7 @@ export function makeMolSurf(
             (rend as unknown as { name: string }).name = rendName;
             rend.target = molName;
             if (args.selStr.trim() !== '') {
-                rend.sel = sel as unknown as MolSelection;
+                rend.sel = asMolSelection(sel);
             }
             // enum-typed property: assigned as string at runtime per CueMol qif.
             rend.colormode = 'molecule' as unknown as number;
@@ -167,9 +164,9 @@ export function makeMolSurf(
             ) as unknown as ColoringScheme;
         });
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
 
-    if (newObjId < 0) return { ok: false, error: 'createSESFromMol failed' };
+    if (newObjId < 0) return fail('createSESFromMol failed');
     return { ok: true, newObjId, newObjName };
 }

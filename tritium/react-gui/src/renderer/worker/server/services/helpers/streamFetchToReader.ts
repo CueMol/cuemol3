@@ -62,7 +62,7 @@ export async function streamFetchToReader(
             const ba = ctx.svc.fromTypedArray(value) as ByteArray;
             ctx.strMgr.supplyDataAsync(tid, ba, value.byteLength);
             bytes += value.byteLength;
-            (self as unknown as Worker).postMessage(['stream-progress', args.reqId, bytes]);
+            ctx.svc.pushMessage('stream-progress', args.reqId, bytes);
         }
     } catch (e) {
         if (ac.signal.aborted) {

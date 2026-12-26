@@ -13,11 +13,9 @@
  */
 
 import * as fs from 'fs'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { parseQax } from '@renderer/worker/server/actions/qax/codec'
-import type { QaxDoc, QaxItem } from '@renderer/worker/server/actions/qax/model'
-import { QAX_EXT } from '@renderer/worker/server/actions/qax/model'
-import { runQaxItems as runItems } from '@renderer/worker/server/actions/qax/run'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { parseQax, QAX_EXT, runQaxItems as runItems } from '@renderer/worker/server/plugin-api/actions'
+import type { QaxDoc, QaxItem } from '@renderer/worker/server/plugin-api/actions'
 import { opContextOf } from './opContext'
 import type { CmdContext } from './types'
 

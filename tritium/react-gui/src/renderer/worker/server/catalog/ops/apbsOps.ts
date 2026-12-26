@@ -64,7 +64,7 @@ export const calcElepot = defineOp({
     })
     if (!started.ok) {
       const hint = /executable not found/.test(started.error ?? '') ? ' Set the path in Settings > Tools > APBS / PDB2PQR.' : ''
-      return { ok: false, error: `${started.error ?? 'APBS could not be started.'}${hint}` }
+      return { ok: false, error: `${started.error}${hint}` }
     }
     const end = await waitForApbsJob(
       started.jobId,

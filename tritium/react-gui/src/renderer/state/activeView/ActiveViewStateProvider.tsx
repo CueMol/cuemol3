@@ -13,8 +13,8 @@
 import React, { createContext, useContext, useMemo } from 'react'
 import type { SceneBgColor, ViewCenterMark } from '@shared/types/menuState'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
-import { useActiveViewState } from '@renderer/hooks/useActiveViewState'
-import { useSceneExportCaps } from '@renderer/hooks/useSceneExportCaps'
+import { useActiveViewState } from '@renderer/state/activeView/useActiveViewState'
+import { useSceneExportCaps } from '@renderer/state/activeView/useSceneExportCaps'
 import { useActiveScene } from '@renderer/state/workspace'
 
 export interface ActiveViewValues {

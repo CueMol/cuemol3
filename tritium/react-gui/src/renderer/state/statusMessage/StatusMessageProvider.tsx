@@ -9,7 +9,7 @@
  */
 
 import React, { createContext, useContext, useState } from 'react'
-import { useInputDeviceStatus } from '@renderer/hooks/useInputDeviceStatus'
+import { useInputDeviceStatus } from '@renderer/state/statusMessage/useInputDeviceStatus'
 
 type Setter = React.Dispatch<React.SetStateAction<string | null>>
 

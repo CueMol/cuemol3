@@ -10,6 +10,7 @@
  * the reader only parses the header/footer (no scene mutation), so this is
  * NOT wrapped in an undo txn.
  */
+import { fail, failFrom, type Fail, type Ok } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { MTZ2MapReader } from '@cuemol/core/src/wrappers/MTZ2MapReader';
 import { OBJREADER_CATEGORY } from '@renderer/worker/server/services/helpers/pickReaderName';
@@ -26,8 +27,7 @@ export interface GetMtzColumnInfoArgs {
     filePath: string;
 }
 
-export interface GetMtzColumnInfoResult {
-    ok: boolean;
+export interface MtzColumnInfoPayload {
     /** F / P / W columns only (the types the dialog offers). */
     columns: MtzColumn[];
     /** Lowest-resolution shell in Angstrom (the larger number). */
@@ -38,7 +38,10 @@ export interface GetMtzColumnInfoResult {
     resolution: number;
 }
 
-const EMPTY: GetMtzColumnInfoResult = { ok: false, columns: [], minRes: 0, maxRes: 0, resolution: 0 };
+/** A failure carries an empty column list, which the options pane shows as is. */
+export type GetMtzColumnInfoResult = Ok<MtzColumnInfoPayload> | (Fail & MtzColumnInfoPayload);
+
+const EMPTY: MtzColumnInfoPayload = { columns: [], minRes: 0, maxRes: 0, resolution: 0 };
 
 const RELEVANT_TYPES = new Set(['F', 'P', 'W']);
 
@@ -46,7 +49,7 @@ export function getMtzColumnInfo(ctx: WorkerContext, args: GetMtzColumnInfoArgs)
     const reader = ctx.strMgr.createHandler('mtzmap', OBJREADER_CATEGORY) as unknown as MTZ2MapReader | null;
     if (!reader) {
         log.warn('[worker] getMtzColumnInfo: createHandler("mtzmap") failed');
-        return EMPTY;
+        return { ...fail('the MTZ reader is unavailable', 'unsupported'), ...EMPTY };
     }
 
     try {
@@ -68,7 +71,7 @@ export function getMtzColumnInfo(ctx: WorkerContext, args: GetMtzColumnInfoArgs)
         };
     } catch (e) {
         log.warn('[worker] getMtzColumnInfo failed:', e);
-        return EMPTY;
+        return { ...failFrom(e, 'io'), ...EMPTY };
     }
 }
 

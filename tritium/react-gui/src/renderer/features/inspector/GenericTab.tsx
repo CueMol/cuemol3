@@ -35,7 +35,7 @@ import { AppIcon } from "@renderer/h3-kit/primitives";
 import type { GenericPropEntry, PropWriteOpts } from '@renderer/worker/shared/genericProps';
 import { useRealtimeDragProp } from "@renderer/hooks/react/useRealtimeDragProp";
 import { isResettable } from "./propModel";
-import { useColumnResize } from "@renderer/hooks/useColumnResize";
+import { useColumnResize } from "@renderer/features/coloring/colorPane/useColumnResize";
 
 // ------------------------------------------------------------
 // Constants

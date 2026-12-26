@@ -20,6 +20,7 @@
  * All file I/O uses Node `fs` (the worker runs with
  * `nodeIntegrationInWorker: true`).
  */
+import { fail, failFrom } from '@renderer/worker/shared/result';
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -49,11 +50,11 @@ export function renderStart(ctx: WorkerContext, args: RenderStartArgs): RenderSt
   }
 
   const scene = getSceneOrNull(ctx, args.sceneId);
-  if (!scene) return { ok: false, jobId: "", error: "Scene not found" };
+  if (!scene) return fail("Scene not found", 'not-found');
 
   const backend = getRenderBackend(args.snapshot.backend);
   if (!backend) {
-    return { ok: false, jobId: "", error: `Unknown backend: ${args.snapshot.backend}` };
+    return fail(`Unknown backend: ${args.snapshot.backend}`);
   }
 
   // Capture the active view into the "__current" camera the exporter uses.
@@ -103,7 +104,7 @@ export function renderStart(ctx: WorkerContext, args: RenderStartArgs): RenderSt
     }
   } catch (e) {
     cleanupDir(workDir);
-    return { ok: false, jobId: "", error: String(e) };
+    return failFrom(e);
   }
 
   const jobId = `render-${Date.now()}`;
@@ -141,7 +142,7 @@ export function renderStart(ctx: WorkerContext, args: RenderStartArgs): RenderSt
 /** Cancel a running render job. */
 export function renderCancel(ctx: WorkerContext, args: RenderCancelArgs): RenderCancelResult {
   const entry = jobs.get(args.jobId);
-  if (!entry) return { ok: false };
+  if (!entry) return fail('no such job', 'not-found');
   entry.cancelled = true;
 
   // In-process (umbreon): request cooperative cancellation and let the poll loop

@@ -63,7 +63,7 @@ export interface SceneTreeNodeOps {
      */
     bulkSetNodeVisible: (ids: Iterable<string>, visible: boolean) => Promise<boolean>
     bulkDeleteNodes: (ids: Iterable<string>) => Promise<boolean>
-    /** UXP `onMultiCopy`; `reason` carries its refusal cases. */
+    /** UXP `onMultiCopy`; `error` carries its refusals. */
     bulkCopyNodes: (ids: Iterable<string>) => Promise<BulkCopyResult>
     resolveNodeName: (id: string) => string
 }
@@ -71,8 +71,8 @@ export interface SceneTreeNodeOps {
 /** Outcome of a multi-selection copy. */
 export interface BulkCopyResult {
     ok: boolean
-    /** 'mixed' or 'objectUnsupported' when the worker declined. */
-    reason?: 'mixed' | 'objectUnsupported'
+    /** Why the worker declined, as shown to the user (UXP's wording for its two refusals). */
+    error?: string
 }
 
 export function useSceneTreeNodeOps(
@@ -363,7 +363,7 @@ export function useSceneTreeNodeOps(
      *
      * Resolves the same way the other bulk ops do, then hands the worker
      * the ids with their types so it can apply UXP's two refusals (mixed
-     * kinds, multiple objects). Returns the worker's reason so the caller
+     * kinds, multiple objects). Returns the worker's error so the caller
      * can surface UXP's alert text.
      */
     const bulkCopyNodes = useCallback(
@@ -377,14 +377,7 @@ export function useSceneTreeNodeOps(
                 nodeIds: items.map((i) => i.nodeId),
                 nodeTypes: items.map((i) => i.nodeType),
             })
-            if (res?.ok !== true) {
-                // 'nodeTypesMismatch' is a caller bug, not a user-facing case.
-                const reason = res?.reason
-                return {
-                    ok: false,
-                    reason: reason === 'nodeTypesMismatch' ? undefined : reason,
-                }
-            }
+            if (res?.ok !== true) return { ok: false, error: res?.error }
             return { ok: await writeSceneClip(res) }
         },
         [cm, sceneIdRef, resolveBulkItems],

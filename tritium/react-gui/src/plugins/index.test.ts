@@ -29,7 +29,7 @@ const DECLARED_CALLS: Record<string, readonly string[]> = {
   sequence: SEQ_KEYS,
 }
 
-/** Read exactly as `worker/server/services/index.ts` does. */
+/** Read exactly as `worker/server/services/serviceModules.ts` does. */
 const workerModules = import.meta.glob(['./*/worker/*.service.ts'], { eager: true }) as Record<
   string,
   { services?: Record<string, unknown> }

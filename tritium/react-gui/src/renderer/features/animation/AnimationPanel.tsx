@@ -41,7 +41,7 @@ import { useLatestRef } from "@renderer/hooks/react/useLatestRef";
 import { useAnimTransport } from "./useAnimTransport";
 import { useAnimEdit } from "./useAnimEdit";
 import { useInspectorActions } from "@renderer/state/inspector";
-import { useClipboardScope } from "@renderer/hooks/useClipboardScope";
+import { useClipboardScope } from "@renderer/utils/useClipboardScope";
 import { useShowErrorAlert } from "@renderer/dialogs/ErrorAlertDialogProvider";
 import { AnimTransport } from "@renderer/features/animation/anim/AnimTransport";
 import { AnimTimeRuler } from "@renderer/features/animation/anim/AnimTimeRuler";
@@ -67,6 +67,8 @@ interface AnimationPanelProps {
 }
 
 /** Step factor for the zoom in / out buttons. */
+/** The timeline of a scene not fetched yet. One array, so hooks that depend on it do not re-run every render. */
+const NO_ELEMENTS: AnimElement[] = [];
 const ZOOM_FACTOR = 1.4;
 /** Min pixel travel before a strip mousedown counts as a drag (vs a click). */
 const DRAG_THRESHOLD_PX = 3;
@@ -193,7 +195,7 @@ export const AnimationPanel: React.FC<AnimationPanelProps> = ({
   const timelineScrollRef = useRef<HTMLDivElement>(null);
   const labelScrollRef = useRef<HTMLDivElement>(null);
 
-  const elements = timeline?.elements ?? [];
+  const elements = timeline?.elements ?? NO_ELEMENTS;
   const tmgr = transport.mgr;
   const lengthMs = tmgr.lengthMs;
 
@@ -385,7 +387,7 @@ export const AnimationPanel: React.FC<AnimationPanelProps> = ({
         // edit (see DragPreview); the effect below ends the hold.
         const committedRel = { startMs: newStart, endMs: newEnd };
         setDragPreview((p) => (p ? { ...p, committed: true, committedRel } : p));
-        setElementTime(el.uid, newStart, newEnd).then((ok) => {
+        void setElementTime(el.uid, newStart, newEnd).then((ok) => {
           // The write failed, so no SEM_ANIM event and no refetch is coming --
           // release the preview or the strip would be stuck at a span the C++
           // side never took.

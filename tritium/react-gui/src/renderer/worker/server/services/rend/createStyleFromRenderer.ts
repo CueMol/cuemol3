@@ -18,6 +18,7 @@
 //     a UI nicety; we drop it in favour of the same auto-handle pattern
 //     used by object / renderer / style paste paths).
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { LScrObject } from '@cuemol/core/src/wrappers/LScrObject';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -39,8 +40,7 @@ export interface WritableStyleSetEntry {
     scopeId: number;
 }
 
-export interface GetCreateRendStyleInfoResult {
-    ok: boolean;
+export type GetCreateRendStyleInfoResult = Result<{
     rendName: string;
     rendTypeName: string;
     /** Writable style sets -- readonly sets + the global "system" set are filtered out. */
@@ -51,7 +51,7 @@ export interface GetCreateRendStyleInfoResult {
      * initial selection.
      */
     defaultSelectedUid: number;
-}
+}>;
 
 interface StyleSetsJSONEntry {
     name?: string;
@@ -89,16 +89,12 @@ export function getCreateRendStyleInfo(
     ctx: WorkerContext,
     args: GetCreateRendStyleInfoArgs,
 ): GetCreateRendStyleInfoResult {
-    const empty: GetCreateRendStyleInfoResult = {
-        ok: false, rendName: '', rendTypeName: '',
-        styleSets: [], defaultSelectedUid: -1,
-    };
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return empty;
+    if (!rend) return fail('renderer not found', 'not-found');
     const { name: rendName, typeName: rendTypeName } = getRendererInfo(rend);
-    if (!rendTypeName) return empty;
+    if (!rendTypeName) return fail('the renderer type could not be read', 'native');
 
     const raw = [
         ...fetchStyleSets(ctx, 0),
@@ -149,26 +145,24 @@ export interface CreateStyleFromRendererArgs {
     baseName: string;
 }
 
-export interface CreateStyleFromRendererResult {
-    ok: boolean;
+export type CreateStyleFromRendererResult = Result<{
     /** Final style name actually written (`baseName + typeName`), or "". */
     styleName: string;
-}
+}>;
 
 export function createStyleFromRenderer(
     ctx: WorkerContext,
     args: CreateStyleFromRendererArgs,
 ): CreateStyleFromRendererResult {
-    const empty: CreateStyleFromRendererResult = { ok: false, styleName: '' };
     const baseName = args.baseName.trim();
-    if (baseName.length === 0) return empty;
+    if (baseName.length === 0) return fail('the name is empty', 'invalid-args');
 
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return empty;
+    if (!rend) return fail('renderer not found', 'not-found');
     const { typeName } = getRendererInfo(rend);
-    if (!typeName) return empty;
+    if (!typeName) return fail('the renderer type could not be read', 'native');
 
     const mgr = ctx.svc.getService('StyleManager') as unknown as
         | {
@@ -180,7 +174,7 @@ export function createStyleFromRenderer(
               ) => void;
           }
         | null;
-    if (!mgr) return empty;
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
 
     const styleName = `${baseName}${typeName}`;
 
@@ -191,8 +185,8 @@ export function createStyleFromRenderer(
             styleName,
             rend as unknown as LScrObject,
         );
-    } catch {
-        return empty;
+    } catch (e) {
+        return failFrom(e);
     }
     // UXP does not wrap createStyleFromObj in an undo txn -- the
     // StyleManager fires its own pending events. Match that behaviour.

@@ -99,7 +99,7 @@ molecule 経路に入り、`colormode` を持たない renderer (cartoon 等) �
   `src/modules/surface/DirectSurfRendererBase.cpp:165-177` (dsurf の
   `resolveVertexColor` → `ColSchmHolder::getColor`)、`src/gfx/MolColorRef.hpp:66`
   (灰色 fallback)、`src/gfx/ColCompiler.cpp:100` (`$molcol` → `MolColorRef`)。
-- テスト: `__test__/rendererColoringService.test.ts` — 「fresh SolidColoring を代入し
+- テスト: `worker/server/services/coloring/rendererColoringService.test.ts` — 「fresh SolidColoring を代入し
   resetProp を呼ばない」「molsurf / isosurf / dsurface で molecule + SolidColoring」
   「`$molcol` は solid mode の molsurf を molecule に切替、通常色は切り替えない」。
   makeColor の mock は `$molcol` に対して `getClassName() === "MolColorRef"` を返す

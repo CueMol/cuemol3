@@ -15,6 +15,7 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
+import { fail } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
@@ -22,6 +23,7 @@ import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '../helpers/sceneResolver';
 import { makeSel } from '../helpers/makeSel';
+import { asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * Resolve the global `MolAnlManager` service, or `null` when unavailable.
@@ -61,16 +63,16 @@ export function resolveMolTool(
     selStr: string,
 ): MolToolTarget | { ok: false; error: string } {
     const scene = getSceneOrNull(ctx, sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
 
     const mol = scene.getObject(objId) as CueMolObject | null;
-    if (!mol) return { ok: false, error: 'molecule not found' };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     const sel = makeSel(ctx, selStr, scene.uid);
-    if (!sel) return { ok: false, error: 'invalid selection' };
+    if (!sel) return fail('invalid selection', 'invalid-args');
 
     const mgr = getMolAnlMgrOrNull(ctx);
-    if (!mgr) return { ok: false, error: 'MolAnlManager unavailable' };
+    if (!mgr) return fail('MolAnlManager unavailable');
 
-    return { scene, mol, sel: sel as unknown as MolSelection, mgr };
+    return { scene, mol, sel: asMolSelection(sel), mgr };
 }

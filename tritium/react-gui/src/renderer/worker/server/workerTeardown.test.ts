@@ -35,10 +35,6 @@ vi.mock('@cuemol/core/src/cuemol', () => ({
     },
 }));
 
-vi.mock('@renderer/worker/server/gfx_manager', () => ({
-    GfxManager: class { constructor(..._a: unknown[]) { void _a; } },
-}));
-
 import { WorkerService } from '@renderer/worker/server/WorkerService';
 
 describe('WorkerService teardown', () => {

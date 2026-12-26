@@ -59,8 +59,9 @@ reader の property `keep_float` (既定 true) と `float_max_voxels` (既定 64
   無く float32 の丸め誤差だけが乗るので、格子の Nyquist まで sharpen すると雑音が信号より大きくなる。
   `MapFFT` の `m_mapr` は使わない (自動のときは軸ごとの最大指数からの推定で、6LU7 では 2.16 Å に対して
   2.90 Å になった)。`MAP3` の header の `dres` に保存する。
-- map file (MRC など) には分解能の情報が無いので、自動の上限は格子の Nyquist になる。cryo-EM の map の
-  sharpen では、利用者が `filter_dmin` に map の分解能を入れる必要がある (入れないと雑音が増幅される)。
+- map file (MRC など) には分解能の情報が無いので、自動の上限は格子の Nyquist になる。つまり cryo-EM の map の
+  sharpen は、既定では分解能で切らない (map にある雑音も増幅される。どこまで sharpen するかは利用者の判断)。
+  `filter_dmin` は、ある分解能より先を切りたいときの任意の指定。map の分解能を自動で入れることはしない。
 
 ### setter の状態遷移
 
@@ -86,7 +87,7 @@ reader の property `keep_float` (既定 true) と `float_max_voxels` (既定 64
    `DensityMap` が結果の統計を取り直し、8 bit に量子化し、`OBE_CHANGED` (descr `mapDataChanged`) を出す。
 
 - 3D の FFT にしているのは、cache で 1 step が逆 FFT 1 回になることと、直交でない単位胞と球形の分解能の上限を
-  正しく扱えるため (ChimeraX は軸ごとの 1D FFT で、重みが軸ごとの積に分かれるものしか扱えない)。
+  正しく扱えるため (軸ごとの 1D FFT では、重みが軸ごとの積に分かれるものしか扱えない)。
 - **`s²`**: FFT の周波数の index は FFT した箱に対する指数で、単位胞の Miller 指数ではない。0 埋めした map や
   単位胞の一部だけの map では両者が違うので、**実数の指数** `h = ih * nint / nfft` (軸ごと) に直してから、
   逆格子の計量テンソルで `s²` を計算する (`CrystalInfo::invressq(double, double, double)`)。
@@ -185,8 +186,6 @@ file は 8 bit のときの約 4 倍になる。
   preview ごとに重み付けと逆 FFT をする構成、分解能の上限、-200 〜 200 Å² の範囲を引き継いだ。tool を attach する
   形と `HKLList` (構造因子そのもの) は持たず、property と float の map にした。重みの overflow の守りは
   dev201608 には無い。
-- ChimeraX `map_filter` (`gaussian.py`、`vopcommand.py`、`filtergui.py`): 計算は float32、周期でない前提の
-  0 埋め、modal でない panel と Immediate update を参考にした。
 
 ## 9. テスト
 

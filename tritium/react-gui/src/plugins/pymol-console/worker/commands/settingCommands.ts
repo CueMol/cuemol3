@@ -16,10 +16,9 @@
  * the entry is fetched before the write rather than guessed at.
  */
 
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
+import { getGenericProps, getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { GenericPropEntry, PropTargetType } from '@renderer/worker/shared/genericProps'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import {
   isAllSelection,

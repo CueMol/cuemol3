@@ -7,12 +7,11 @@
  * call that started it. The poll timer advances the phases, reports progress,
  * and loads the resulting map into the scene at the end.
  */
+import { fail, failFrom } from '@renderer/worker/shared/result';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { ProcessManager } from '@cuemol/core/src/wrappers/ProcessManager';
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { OpenDXPotReader } from '@cuemol/core/src/wrappers/OpenDXPotReader';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -27,6 +26,7 @@ import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneRe
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import type { OpArgsMap } from '@renderer/worker/server/catalog/opArgs';
 import type { ApbsJobEntry } from './types';
 import { POLL_MS, TASK_QUEUED, TASK_RUNNING } from './types';
 import { cleanupDir, emit, failJob, jobs, nextJobId, stopTimer } from './jobs';
@@ -41,6 +41,7 @@ import {
     writePqr,
 } from './inputFiles';
 import { uniqName } from './naming';
+import { asMolCoordOrNull, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 // The dialog's defaults, used when an input is not a positive number.
 const OP_TEMPERATURE = 298.15;
@@ -51,10 +52,10 @@ const OP_PROT_DIELEC = 2.0;
  * The calc_elepot arguments of each job, recorded when its map is loaded
  * (the txn that adds it).
  */
-const jobOpArgs = new WeakMap<ApbsJobEntry, Record<string, unknown>>();
+const jobOpArgs = new WeakMap<ApbsJobEntry, OpArgsMap['calc_elepot']>();
 
 /** The calc_elepot arguments that start the same job. */
-function calcElepotArgs(args: CalcApbsStartArgs, elepotName: string): Record<string, unknown> {
+function calcElepotArgs(args: CalcApbsStartArgs, elepotName: string): OpArgsMap['calc_elepot'] {
   return {
     objId: args.objId,
     selection: args.selStr.trim() !== '' ? args.selStr : null,
@@ -180,34 +181,26 @@ export function calcApbsStart(
   args: CalcApbsStartArgs,
 ): CalcApbsStartResult {
   const scene = getSceneOrNull(ctx, args.sceneId);
-  if (!scene) return { ok: false, jobId: '', error: 'scene not found' };
-  const mol = scene.getObject(args.objId) as unknown as MolCoord | null;
-  if (!mol) return { ok: false, jobId: '', error: 'molecule not found' };
+  if (!scene) return fail('scene not found', 'not-found');
+  const mol = asMolCoordOrNull(scene.getObject(args.objId));
+  if (!mol) return fail('molecule not found', 'not-found');
 
   const apbsExe = expandTilde(args.binaries.apbsExe);
   if (!args.binaries.apbsExe || !fs.existsSync(apbsExe)) {
-    return {
-      ok: false,
-      jobId: '',
-      error: `APBS executable not found: ${args.binaries.apbsExe || '(unset)'}`,
-    };
+    return fail(`APBS executable not found: ${args.binaries.apbsExe || '(unset)'}`, 'not-found');
   }
   const pdb2pqrExe = expandTilde(args.binaries.pdb2pqrExe);
   if (
     args.chargeMethod === 'pdb2pqr' &&
     (!args.binaries.pdb2pqrExe || !fs.existsSync(pdb2pqrExe))
   ) {
-    return {
-      ok: false,
-      jobId: '',
-      error: `pdb2pqr executable not found: ${args.binaries.pdb2pqrExe || '(unset)'}`,
-    };
+    return fail(`pdb2pqr executable not found: ${args.binaries.pdb2pqrExe || '(unset)'}`, 'not-found');
   }
 
   const hasSel = args.selStr.trim() !== '';
   const sel = makeSel(ctx, hasSel ? args.selStr : '', scene.uid);
-  if (!sel) return { ok: false, jobId: '', error: 'invalid selection' };
-  const selForWrite = hasSel ? (sel as unknown as MolSelection) : null;
+  if (!sel) return fail('invalid selection', 'invalid-args');
+  const selForWrite = hasSel ? asMolSelection(sel) : null;
 
   const molName = (mol as unknown as { name: string }).name ?? 'mol';
   const elepotName =
@@ -253,7 +246,7 @@ export function calcApbsStart(
     }
   } catch (e) {
     cleanupDir(workDir);
-    return { ok: false, jobId: '', error: String(e) };
+    return failFrom(e);
   }
 
   const jobId = nextJobId();
@@ -297,7 +290,7 @@ export function calcApbsCancel(
   args: CalcApbsCancelArgs,
 ): CalcApbsCancelResult {
   const entry = jobs.get(args.jobId);
-  if (!entry) return { ok: false };
+  if (!entry) return fail('no such job', 'not-found');
   entry.cancelled = true;
   stopTimer(entry);
   jobs.delete(entry.jobId);

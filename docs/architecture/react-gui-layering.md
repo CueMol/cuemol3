@@ -62,6 +62,28 @@ src/
   逆に UI から `worker/server/*` を**値**として import するのも禁止
   (`import type` は許可)。DTO が要るなら `worker/shared/` へ置く。
   service を呼びたいなら `cm.invokeService()` を使う。
+- **`worker/server` と plugin の worker は host に依らない**。`window` / `document` / `navigator` /
+  `self` / `postMessage` / `OffscreenCanvas` / `requestAnimationFrame` を ESLint
+  (`HOST_GLOBALS`、`no-restricted-globals`) で禁じる。除外は host そのものである
+  `worker_launcher.ts` と描画系 (`gfx_manager.ts`、`gfx/`、`textRender.ts`) だけ。
+  engine (`WorkerService`、service、catalog) はその描画系を import できない
+  (`NO_DRAWING_HOST`)。engine が描画に求めるものは `worker/server/types/ViewHost.ts` の interface で、
+  `worker_launcher.ts` が `gfx/CanvasViewHost.ts` を注入する。host を渡さない engine は
+  `NULL_VIEW_HOST` で動く (scene と view は作れるが描かない。C++ の timer は呼ぶ側が回す)。
+  rAF のループと timer の pump は host の側にある。`engineWithoutHost.test.ts` が、全 service の
+  登録と呼び出しが DOM の無い node で動くことを守る。
+  renderer への push は注入済みの `ctx.svc.pushMessage(channel, ...)` を使う。
+- **engine は bundler にも依らない**。`import.meta.glob` で service の module を集めるのは
+  `services/serviceModules.ts` だけで、import してよいのは host の entry (`worker_launcher.ts`) と
+  テストだけ (ESLint)。`registerAllServices(svc, modules)` は表を引数で受け取るので、別の host は
+  別の方法で作った表を渡せる。service 以外を足す module (dialect、plugin の op) は `register()` を
+  export し、登録時に engine ごとに 1 回呼ばれる。
+- **console の submission と window への応答も host に依らない**。`plugins/console/shared/runSubmission.ts` は
+  アプリに求めるもの (worker の `runCommand`、scene の確保、scene タブ、`.qsc` を開く、`quit`) を
+  `SubmissionHost` で受け取り、GUI の実装は `plugins/console/renderer/useSubmissionHost.ts` が渡す
+  (panel と `tritium_cli` の endpoint で共有)。op が window に頼む scene タブの操作への答えは
+  `worker/shared/answerWindowRequest.ts` が `SceneTabs` (`worker/shared/sceneTabOps.ts`) を受け取って
+  組み立てる。`console/shared` が React・plugin host・ブラウザ global に触ると ESLint が error にする。
 - **`worker/shared` は両スレッドが load する**ので `@cuemol/core`・React・
   `electron` を持てない。wire DTO と純関数だけ。
 - **renderer は main を直接 import しない**。`window.electronAPI` 経由のみ。
@@ -135,7 +157,8 @@ barrel は公開面であり、そこに無いものを試すのがその test �
 | `state/` `shell/` `dialogs/` | アプリ状態 / chrome / ダイアログ機構。`hooks/` には置かない |
 | `utils/` | hook でない汎用ヘルパで、誰も所有しないもの |
 
-`hooks/` 直下への新規追加は禁止。所有者か上記グループを選ぶ。
+`hooks/` 直下に hook は無い (2026-12 に残りの 21 本を所有者へ移した)。新規追加も禁止で、所有者か上記グループを選ぶ。
+`hooks/sceneTree/` と `hooks/sceneContextMenu/` は scene tree の操作で、複数の feature と `state/` が使う。
 
 ---
 
@@ -161,8 +184,68 @@ ESLint flat config は、**後のブロックが同じ rule の options を merg
 ## テストの配置
 
 テストは対象の隣に置く (`Foo.test.ts` を `Foo.ts` の隣に)。
-`src/renderer/__test__/` は移行途中の名残で、順次解消する。
+`src/renderer/__test__/` に置くのは共有の helper と fixture だけで、テストを置くと ESLint が
+error にする。
 
 テストからは全レイヤに触れてよい (`no-restricted-imports` は off)。
 逆に **production コードからテストヘルパを import するのは禁止**
 (`__test__/**`, `testHarness*`, `worker/testing/**`)。
+
+### 実行環境
+
+`vitest.config.ts` は 2 つの project に分ける。
+
+| project | environment | 対象 |
+|---|---|---|
+| `node` | node | `main/`、`shared/`、`renderer/worker/{server,shared,testing}/`、`plugins/<id>/{worker,shared}/` の `*.test.ts` |
+| `dom` | jsdom | それ以外 |
+
+worker のコードが DOM の global に依ると、`node` の側で落ちる。片方だけ走らせるには
+`npx vitest run --project node`。
+
+### 実物の engine を通る結合テスト
+
+上の 2 つの project は C++ を fake か mock に置き換えるので、property 名・enum の文字列 ID・wrapper の
+引数の誤りは捕まえられない。それを見るのが `src/renderer/worker/integration/*.itest.ts` で、
+view host の無い `WorkerService` を Node で起動し、native addon の上で service・op・dialect を走らせる。
+
+- 走らせ方: `cd build_scripts && task test_tritium_integration` (中身は `npm run test:integration`、
+  設定は `vitest.integration.config.ts`)。`task test_tritium` にも含まれる。
+- **既定の `npm test` には入らない。** libcuemol2 と addon のビルドが要るため。CI では addon を
+  ビルドした後の leg (macOS arm64 と Linux) で走る。
+- 呼び出しは `startEngine()` の `call` (service) と `console` (dialect の文字列) を通す。renderer が送る
+  message と同じ入口 (`WorkerService.invoke`) なので、登録名も一緒に確かめられる。
+- 足すのは新しい種類の経路だけにする。値違いや失敗の入口は単体テストに書く。
+- `pool: 'forks'` は必須 (C++ の timer が process の既定の uv loop を使う)。設定にある plugin は、
+  生成 wrapper の class 名 `Object` が vite の変換の `Object.defineProperty` を隠すのを避けるためのもの。
+
+### 何をテストし、何をしないか
+
+基準は CLAUDE.md の「テスト方針」。2026-12 に coloring・anim・rend・inspector・`DragNumericField`・
+`animationPanel` のテストを 4,300 件から 4,006 件に整理したとき、次のように判断した。
+
+- **「scene / renderer が見つからない」は service ごとに試さない**。同じ解決関数を通り、失敗に理由が
+  付くことは `Result` の型が守る。書くのは、その service だけが持つ拒否 (壊す前に断る、undo の
+  txn を開かない) のとき。
+- **規則はその規則を持つ module で試す**。service の側には、規則を通ることを示す 1 件だけを置く
+  (例: 時刻の参照の規則は `timeRefGraph.test.ts`)。
+- **forwarding でも、worker 側で直接試すものが他に無い操作は 1 件残す**。
+- **renderer の Properties ページは `rendererSectionParity.test.tsx` の snapshot で守る**。見出し、行、
+  選択肢と表示名、単位、placeholder、無効化、操作したときの書き込みと値の型が入っている。
+  `schema/*RendererSection.test.tsx` に書くのは、fixture が通らない条件と、値の換算だけにする。
+  **snapshot を `-u` で更新するときは、差分が意図した変更だけであることを必ず読んで確かめる。**
+- 消す前後でカバレッジの実行行を比べ、減った行が契約に当たらないことを見る。加えて実装を数か所
+  壊し、残したテストが検知することを確かめる。
+
+### カバレッジ
+
+`cd build_scripts && task coverage_tritium_react_gui` (中身は `npm run test:coverage`、
+`@vitest/coverage-v8`)。結果は `tritium/react-gui/coverage/` (git 管理外) に出る:
+`index.html` と、file ごとの数字の `coverage-summary.json`。どのテストからも読み込まれない
+file も 0% として数える。
+
+**測る道具であって、合格条件ではない。** CI では走らせず、閾値も置かない。閾値は数字を
+埋めるためのテストを増やし、CLAUDE.md の「テスト方針」(検知力で選ぶ最小集合) と逆に働く。
+使うのは、テストを足す・畳む前後で、どの領域が薄いか・変更の多い層に当たっているかを
+見るときである。`@vitest/coverage-v8` の版は vitest 本体と同じ版に固定する (peer の指定が
+patch まで一致を求める)。

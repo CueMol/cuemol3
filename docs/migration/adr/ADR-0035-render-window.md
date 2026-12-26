@@ -219,10 +219,10 @@ Key constraints and choices:
     `hooks/useRenderWindowBridge.ts` (main window),
     `hooks/useRenderWindowClient.ts` (render window),
     `styles/_render-window.css`.
-  - Tests: `__test__/useRenderWindowBridge.test.ts`,
-    `__test__/useRenderWindowClient.test.ts`,
-    `__test__/renderSettingsPane.test.tsx` (which setting lives on which
-    tab), `__test__/renderPanel.test.tsx` (run bar + log-only bottom pane).
+  - Tests: `features/render/useRenderWindowBridge.test.ts`,
+    `features/render/useRenderWindowClient.test.ts`,
+    `features/render/renderwindow/renderSettingsPane.test.tsx` (which setting lives on which
+    tab), `features/render/renderPanel.test.tsx` (run bar + log-only bottom pane).
 - The real two-window relay, `parent` z-order, and the multi-entry build
   cannot be unit-tested (jsdom, single process) — covered by the manual
   checklist in the PR.

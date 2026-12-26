@@ -129,11 +129,11 @@ worker の camera services、clipboard の `'camera'` kind。
 | 内容 | 場所 |
 |---|---|
 | `setCamera` の採番/継承と `getCameraInfoJSON` の順序、qsc 往復で順序保存・`ui_order` 属性は出ない | `src/tests/qsys/test_camera_order.cpp` |
-| `listCameras` の順序と `__current` の先頭固定、`reorderCameras` の 1 txn / 変更行のみ / 無変更は txn 無し / stale 名の扱い / `__current` を採番しないこと | `react-gui/src/renderer/__test__/cameraOrderService.test.ts` |
-| 既存名は `Change camera` ラベルで上書き | `react-gui/src/renderer/__test__/cameraOpsService.test.ts` |
-| ツールボタン 4 種の `withVisFlags`、ダブルクリック、Delete キー、選択がないときの disabled | `react-gui/src/renderer/__test__/CameraPane.test.tsx` |
-| drop が完全な順序を送る / 無変更 drop は何もしない / 行の下の空き領域への drop は末尾へ / `__current` は drag 不可でその上に置けない | `react-gui/src/renderer/__test__/cameraDragDrop.test.tsx` |
-| payload の nodeType と cameraInfo、action -> command、Rename は行エディタ | `react-gui/src/renderer/__test__/useCameraCtxMenu.test.tsx` |
+| `listCameras` の順序と `__current` の先頭固定、`reorderCameras` の 1 txn / 変更行のみ / 無変更は txn 無し / stale 名の扱い / `__current` を採番しないこと | `react-gui/src/renderer/worker/server/services/camera/cameraOrderService.test.ts` |
+| 既存名は `Change camera` ラベルで上書き | `react-gui/src/renderer/worker/server/services/camera/cameraOpsService.test.ts` |
+| ツールボタン 4 種の `withVisFlags`、ダブルクリック、Delete キー、選択がないときの disabled | `react-gui/src/renderer/features/camera/CameraPane.test.tsx` |
+| drop が完全な順序を送る / 無変更 drop は何もしない / 行の下の空き領域への drop は末尾へ / `__current` は drag 不可でその上に置けない | `react-gui/src/renderer/features/camera/cameraDragDrop.test.tsx` |
+| payload の nodeType と cameraInfo、action -> command、Rename は行エディタ | `react-gui/src/renderer/features/camera/useCameraCtxMenu.test.tsx` |
 
 ## 関連
 

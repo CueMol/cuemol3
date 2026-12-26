@@ -16,35 +16,9 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
-import { useNewSceneAction } from '@renderer/hooks/useNewSceneAction'
+import { useNewSceneAction } from '@renderer/state/workspace/useNewSceneAction'
 import { molViewTabsOf, useWorkspaceDispatch, useWorkspaceTabs } from '@renderer/state/workspace'
-
-/** One open scene. */
-export interface OpenScene {
-  sceneId: number
-  name: string
-  /** Its views that have a tab, in strip order. */
-  viewIds: number[]
-  /** Whether the visible tab shows it. */
-  active: boolean
-  /** Whether it has changes that were not saved. */
-  modified: boolean
-}
-
-export interface SceneTabs {
-  /** The open scenes, in the order their first tabs appear. */
-  list(): Promise<OpenScene[]>
-  /** Make a scene (named, or with the next default name) in a new tab, and show it. */
-  create(name?: string): Promise<{ sceneId: number; name: string } | null>
-  /** Show the scene's first tab. */
-  activate(sceneId: number): Promise<void>
-  /**
-   * Close every tab of the scene, without the save prompt: the caller has
-   * decided what happens to unsaved changes. Resolves false when a tab
-   * stayed open.
-   */
-  close(sceneId: number): Promise<boolean>
-}
+import type { OpenScene, SceneTabs } from '@renderer/worker/shared/sceneTabOps'
 
 /** How long an action waits for the strip to show it before giving up. */
 const SETTLE_MS = 2000

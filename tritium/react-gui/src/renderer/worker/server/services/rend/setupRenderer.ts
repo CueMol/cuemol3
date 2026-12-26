@@ -21,7 +21,6 @@
 // approach so the molecule's parent linkage stays at its scene-graph
 // default and the undo path through coloring/paint sub-objects works.
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { RendererOptions } from '@renderer/worker/shared/fileOpenTypes';
@@ -36,6 +35,7 @@ import {
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
 import { focusAllViewsOnNode } from '@renderer/worker/server/services/sceneTree/sceneOps';
 import { NON_MOL_CLASSES, isScalarMapClass } from '@renderer/worker/shared/objectClasses';
+import { asMolRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 const log = console;
 
@@ -197,7 +197,7 @@ export function setupRenderer(
         if (rendOpts.selectionEnabled && rendOpts.selection && rendOpts.selection !== '*') {
             const sel = makeSel(ctx, rendOpts.selection, sceneUid);
             if (sel) {
-                (rend as unknown as MolRenderer).sel = sel;
+                asMolRenderer(rend).sel = sel;
             } else {
                 log.warn(`selection compile failed: ${rendOpts.selection}`);
             }

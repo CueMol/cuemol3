@@ -180,7 +180,7 @@ export function SymmetryChangeDialog({
     useEffect(() => {
         if (!visible || !cm) return
         const token = infoGuard.next()
-        ;(async () => {
+        void (async () => {
             // Reset transient flags from the previous open -- the dialog
             // component stays mounted across show/hide cycles (the Dialog
             // Provider only toggles `visible`), so leftover state would
@@ -220,7 +220,7 @@ export function SymmetryChangeDialog({
     useEffect(() => {
         if (!visible || !cm) return
         const token = sgGuard.next()
-        ;(async () => {
+        void (async () => {
             try {
                 const res = await cm.invokeService('getSpaceGroupNames', { lattice })
                 if (!sgGuard.isCurrent(token)) return

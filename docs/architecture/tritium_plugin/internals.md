@@ -152,7 +152,8 @@ scene event が来ないと flags が更新されないから。
 
 ## worker service の glob と名前空間
 
-`worker/server/services/index.ts` が **2 つの glob** を持つ。
+`worker/server/services/serviceModules.ts` が **2 つの glob** を持ち、結果を表 (`SERVICE_MODULES`) に
+する。`worker_launcher.ts` がそれを `registerAllServices(svc, modules)` に渡す。
 
 ```ts
 // core
@@ -237,11 +238,11 @@ plugin 機構そのものについて pin してあるのは以下だけ。こ�
 
 | ファイル | 契約 |
 |---|---|
-| `renderer/__test__/commandRegistry.test.tsx` | 文字列 id レーンが同じ bus に載り、未登録 id は reject する |
+| `renderer/commands/commandRegistry.test.tsx` | 文字列 id レーンが同じ bus に載り、未登録 id は reject する |
 | `shared/pluginMenu.test.ts` | channel の往復、挿入位置、`APP_MENU` を書き換えないこと |
-| `renderer/__test__/menuDispatch.test.tsx` | plugin channel から command id を復号して dispatch する |
+| `renderer/hooks/menuDispatch.test.tsx` | plugin channel から command id を復号して dispatch する |
 | `renderer/plugin-host/PluginProvider.test.tsx` | 保存が「明示的な選択だけ」であること、manifest 既定への fallback、`alwaysEnabled` が保存値を無視すること、`devOnly` gate |
-| `renderer/__test__/Toolbar.test.tsx` | 寄与ボタンが anchor の直後に出て、plugin command を dispatch する |
+| `renderer/shell/Toolbar.test.tsx` | 寄与ボタンが anchor の直後に出て、plugin command を dispatch する |
 | `plugins/index.test.ts` | manifest と実体の整合、同梱 plugin の切り替え方、worker service 名と契約の 1 対 1 |
 | `renderer/plugin-host/pluginChannels.test.ts` | push が listener に届き、service の reply は届かないこと |
 | `renderer/contexts/UndoRedoLockContext.test.tsx` | lock で flags が false + `MENU_UPDATE_STATE` 再 push、`pickUndo` が拒否 |

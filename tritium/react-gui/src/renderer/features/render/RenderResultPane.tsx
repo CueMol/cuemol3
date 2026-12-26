@@ -203,10 +203,10 @@ export const RenderResultPane: React.FC<RenderResultPaneProps> = ({
   }, [moviePath, result.sourceSceneName]);
 
   const openMovie = useCallback(() => {
-    if (moviePath) window.electronAPI?.invoke(IPC.SHELL_OPEN_PATH, { path: moviePath });
+    if (moviePath) void window.electronAPI?.invoke(IPC.SHELL_OPEN_PATH, { path: moviePath });
   }, [moviePath]);
   const revealMovie = useCallback(() => {
-    if (moviePath) window.electronAPI?.invoke(IPC.SHELL_REVEAL_PATH, { path: moviePath });
+    if (moviePath) void window.electronAPI?.invoke(IPC.SHELL_REVEAL_PATH, { path: moviePath });
   }, [moviePath]);
 
   // Result actions, rendered at the start of the viewer's single toolbar,

@@ -169,8 +169,8 @@ libcuemol2 gained the properties these axes need:
   - libcuemol2: `src/modules/rendering/UmbreonSceneExporter.{qif,hpp,cpp}`,
     `UmbreonDisplayContext.{hpp,cpp}` (`UmbreonRenderParams` ->
     `RenderOptions`, `sceneDiagonal`).
-  - Tests: `__test__/useRenderSettings.test.ts` (per-axis application, method
-    exclusivity, per-axis Custom fallback), `__test__/renderSettingsEditor.test.tsx`
+  - Tests: `features/render/useRenderSettings.test.ts` (per-axis application, method
+    exclusivity, per-axis Custom fallback), `features/inspector/renderSettingsEditor.test.tsx`
     (which axes are shown per method, step reporting), and the gtests
     `UmbreonExport.AoDiffuseFactorDarkensOccludedGeometry` /
     `AutoAoDistanceScalesWithTheScene` / `AdaptiveAaRefinesEdges` /

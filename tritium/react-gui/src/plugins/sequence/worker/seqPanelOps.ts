@@ -10,15 +10,13 @@
  * arrive directly from the UI, no hit test required.
  */
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolResidue } from '@cuemol/core/src/wrappers/MolResidue';
 import type { ResidRangeSet } from '@cuemol/core/src/wrappers/ResidRangeSet';
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { getSceneOrNull, getViewSceneObjOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
-import { recordOp } from '@renderer/worker/server/actions/serviceOps';
-import { withViewAnim } from '@renderer/worker/server/services/view/viewAnim';
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
+import { getSceneOrNull, getViewSceneObjOrNull, makeSel } from '@renderer/worker/server/plugin-api/scene';
+import { withUndoTxn, recordOp, withViewAnim } from '@renderer/worker/server/plugin-api/edit';
 
 // --- toggleResidueSelection ---
 
@@ -30,11 +28,10 @@ export interface ToggleResidueSelectionArgs {
     residueIndex: string;
 }
 
-export interface ToggleResidueSelectionResult {
-    ok: boolean;
+export type ToggleResidueSelectionResult = Result<{
     /** The whole `mol.sel` after the toggle (for the selection history). */
-    selStr?: string;
-}
+    selStr: string;
+}>;
 
 function autoCreateSelRend(mol: MolCoord): void {
     if (!mol.getRendererByType('*selection')) {
@@ -47,14 +44,13 @@ export function toggleResidueSelection(
     args: ToggleResidueSelectionArgs,
 ): ToggleResidueSelectionResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.molId) as MolCoord | null;
-    if (!mol) return { ok: false };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     const residue = mol.getResidue(args.chainName, args.residueIndex) as MolResidue | null;
-    if (!residue) return { ok: false };
+    if (!residue) return fail('residue not found', 'not-found');
 
-    let ok = false;
     let selStr: string | undefined;
     withUndoTxn(scene, 'Toggle select atom(s)', () => {
         autoCreateSelRend(mol);
@@ -74,9 +70,8 @@ export function toggleResidueSelection(
         selStr = String(sel.toString());
         // The selection it ends with, so running it again does not depend on the one before.
         recordOp(ctx, scene.uid, 'set_mol_selection', { objId: args.molId, selection: selStr }, ['objId']);
-        ok = true;
     });
-    return ok ? { ok, selStr } : { ok };
+    return selStr !== undefined ? { ok: true, selStr } : fail('the selection could not be made', 'native');
 }
 
 // --- rangeSelectResidues ---
@@ -97,25 +92,23 @@ export interface RangeSelectResiduesArgs {
     toggle: boolean;
 }
 
-export interface RangeSelectResiduesResult {
-    ok: boolean;
+export type RangeSelectResiduesResult = Result<{
     /** The whole `mol.sel` after the range edit (for the selection history). */
-    selStr?: string;
-}
+    selStr: string;
+}>;
 
 export function rangeSelectResidues(
     ctx: WorkerContext,
     args: RangeSelectResiduesArgs,
 ): RangeSelectResiduesResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.molId) as MolCoord | null;
-    if (!mol) return { ok: false };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     const fromResidue = mol.getResidue(args.chainName, args.fromIndex) as MolResidue | null;
-    if (!fromResidue) return { ok: false };
+    if (!fromResidue) return fail('residue not found', 'not-found');
 
-    let ok = false;
     let selStr: string | undefined;
     withUndoTxn(scene, 'Toggle select atom(s)', () => {
         autoCreateSelRend(mol);
@@ -139,9 +132,8 @@ export function rangeSelectResidues(
         selStr = String(sel.toString());
         // The selection it ends with, so running it again does not depend on the one before.
         recordOp(ctx, scene.uid, 'set_mol_selection', { objId: args.molId, selection: selStr }, ['objId']);
-        ok = true;
     });
-    return ok ? { ok, selStr } : { ok };
+    return selStr !== undefined ? { ok: true, selStr } : fail('the selection could not be made', 'native');
 }
 
 // --- centerOnResidue ---
@@ -156,28 +148,26 @@ export interface CenterOnResidueArgs {
     animate?: boolean;
 }
 
-export interface CenterOnResidueResult {
-    ok: boolean;
-}
+export type CenterOnResidueResult = Result;
 
 export function centerOnResidue(
     ctx: WorkerContext,
     args: CenterOnResidueArgs,
 ): CenterOnResidueResult {
     const vsm = getViewSceneObjOrNull<MolCoord>(ctx, args.viewId, args.molId);
-    if (!vsm) return { ok: false };
-    if (vsm.scene.uid !== args.sceneId) return { ok: false };
+    if (!vsm) return fail('molecule or view not found', 'not-found');
+    if (vsm.scene.uid !== args.sceneId) return fail('the view shows another scene', 'invalid-args');
 
     const residue = vsm.obj.getResidue(args.chainName, args.residueIndex) as MolResidue | null;
-    if (!residue) return { ok: false };
+    if (!residue) return fail('residue not found', 'not-found');
 
     let pos;
     try {
         pos = residue.getPivotPos();
-    } catch {
-        return { ok: false };
+    } catch (e) {
+        return failFrom(e);
     }
-    if (!pos) return { ok: false };
+    if (!pos) return fail('the residue has no position', 'native');
     withViewAnim(ctx, vsm.view, args.animate, () => vsm.view.setViewCenter(pos));
     return { ok: true };
 }

@@ -26,7 +26,7 @@ import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneRe
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
 import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
-import { ok, fail, type Result } from '@renderer/worker/shared/result';
+import { ok, fail, type Fail, type Ok, type Result } from '@renderer/worker/shared/result';
 import { reportTask } from '@renderer/worker/server/services/helpers/taskReport';
 
 export interface GetMolSurfRegenInfoArgs {
@@ -35,9 +35,7 @@ export interface GetMolSurfRegenInfoArgs {
     objId: number;
 }
 
-export interface GetMolSurfRegenInfoResult {
-    /** False when the scene or the object could not be resolved. */
-    ok: boolean;
+export interface MolSurfRegenInfoPayload {
     /** True only for a MolSurfObj whose origin molecule is in the scene. */
     canRegen: boolean;
     /** Name of the surface object itself; '' when unresolved. */
@@ -54,6 +52,9 @@ export interface GetMolSurfRegenInfoResult {
     probeRadius: number;
 }
 
+/** A failure carries the "cannot regenerate" state, which hides the menu item. */
+export type GetMolSurfRegenInfoResult = Ok<MolSurfRegenInfoPayload> | (Fail & MolSurfRegenInfoPayload);
+
 export interface RegenMolSurfArgs {
     sceneId: number;
     /** Target MolSurfObj uid. */
@@ -69,8 +70,7 @@ export interface RegenMolSurfArgs {
 
 export type RegenMolSurfResult = Result;
 
-const EMPTY_INFO: GetMolSurfRegenInfoResult = {
-    ok: false,
+const EMPTY_INFO: MolSurfRegenInfoPayload = {
     canRegen: false,
     objName: '',
     origMol: '',
@@ -107,10 +107,10 @@ export function getMolSurfRegenInfo(
     args: GetMolSurfRegenInfoArgs,
 ): GetMolSurfRegenInfoResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ...EMPTY_INFO };
+    if (!scene) return { ...fail('scene not found', 'not-found'), ...EMPTY_INFO };
 
     const obj = scene.getObject(args.objId) as CueMolObject | null;
-    if (!obj) return { ...EMPTY_INFO };
+    if (!obj) return { ...fail('object not found', 'not-found'), ...EMPTY_INFO };
 
     // Worker-side wrappers expose the class through the getClassName() METHOD;
     // a `className` property reads back undefined (same trap as
@@ -119,7 +119,7 @@ export function getMolSurfRegenInfo(
         safeRead(() =>
             (obj as unknown as { getClassName?: () => string }).getClassName?.(),
         ) ?? '';
-    if (className !== 'MolSurfObj') return { ...EMPTY_INFO, ok: true };
+    if (className !== 'MolSurfObj') return { ok: true, ...EMPTY_INFO };
 
     const surf = obj as unknown as MolSurfObj;
     const objName = safeRead(() => (obj as unknown as { name: string }).name) ?? '';

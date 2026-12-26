@@ -16,10 +16,9 @@ import type { Scene } from '@cuemol/core/src/wrappers/Scene'
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object'
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord'
 import type { MolChain } from '@cuemol/core/src/wrappers/MolChain'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import type { WorkerContext, MolResidueEntry } from '@renderer/worker/server/plugin-api/scene'
+import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import { parseSceneTreeJSON, type SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
-import type { MolResidueEntry } from '@renderer/worker/server/services/select/getMolStructure'
 
 export interface GetSeqPanelDataArgs {
     sceneId: number

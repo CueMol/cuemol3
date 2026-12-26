@@ -11,6 +11,7 @@
  * returned here is only the fetched baseline (used to seed the playback hook).
  */
 
+import type { OkOf } from '@renderer/worker/shared/result';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol';
 import type { TrajectoryState, TrajBlockInfo } from '../worker/trajectory';
@@ -39,7 +40,7 @@ export interface UseTrajectoryResult {
     refetch: () => void;
 }
 
-const EMPTY: TrajectoryState = { ok: false, nframe: 0, frame: 0, blocks: [] };
+const EMPTY: OkOf<TrajectoryState> = { ok: true, nframe: 0, frame: 0, blocks: [] };
 
 /**
  * Subscribe to the selected trajectory's frame/block state.
@@ -52,7 +53,7 @@ export function useTrajectory({
     sceneId,
     objId,
 }: UseTrajectoryOptions): UseTrajectoryResult {
-    const [state, setState] = useState<TrajectoryState>(EMPTY);
+    const [state, setState] = useState<OkOf<TrajectoryState>>(EMPTY);
     const [loading, setLoading] = useState(false);
 
     const sceneIdRef = useRef(sceneId);
@@ -73,7 +74,7 @@ export function useTrajectory({
         mdtoolsServices
             .invoke(cm, 'getTrajectoryState', { sceneId: sid, objId: oid })
             .then((res) => {
-                if (guard.isCurrent(token)) setState(res ?? EMPTY);
+                if (guard.isCurrent(token)) setState(res?.ok ? res : EMPTY);
             })
             .catch((err: unknown) => {
                 if (guard.isCurrent(token)) {

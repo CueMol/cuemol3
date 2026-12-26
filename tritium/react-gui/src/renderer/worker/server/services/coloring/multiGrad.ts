@@ -19,7 +19,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { undoTxnResult, withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
-import { ok, fail, failFrom } from '@renderer/worker/shared/result';
+import { fail, failFrom, ok } from '@renderer/worker/shared/result';
 import { getMultiGradOrNull, resolveMultiGrad } from './colorTargets';
 import {
     readHistogramFloorStats,
@@ -31,6 +31,7 @@ export { readMapStats };
 import type {
     GetMultiGradStateArgs,
     GetMultiGradStateResult,
+    MultiGradStatePayload,
     GetMultiGradHistogramArgs,
     GetMultiGradHistogramResult,
     SetMultiGradNodesArgs,
@@ -240,8 +241,7 @@ const PERCENTILE_NBINS = 256;
  */
 const GLOBAL_NMAX_BIN_CAP = 65536;
 
-const FAIL_STATE: GetMultiGradStateResult = {
-    ok: false,
+const EMPTY_STATE: MultiGradStatePayload = {
     capable: false,
     colormode: '',
     colorMapName: '',
@@ -263,9 +263,11 @@ export function getMultiGradState(
     args: GetMultiGradStateArgs,
 ): GetMultiGradStateResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return FAIL_STATE;
+    if (!scene) return { ...fail('scene not found', 'not-found'), ...EMPTY_STATE };
     const target = resolveMultiGrad(scene, args);
-    if ('error' in target) return target.code === 'not-found' ? FAIL_STATE : { ...FAIL_STATE, ok: true };
+    if ('error' in target) {
+        return target.code === 'not-found' ? { ...fail(target.error, target.code), ...EMPTY_STATE } : { ok: true, ...EMPTY_STATE };
+    }
     const { host: rend, mg } = target;
 
     // A coloring's gradient (B-factor) is over the atom values, not a map.
@@ -323,17 +325,14 @@ export function getMultiGradHistogram(
     ctx: WorkerContext,
     args: GetMultiGradHistogramArgs,
 ): GetMultiGradHistogramResult {
-    const fail: GetMultiGradHistogramResult = {
-        ok: false, histo: [], nmax: 0, globalNmax: null,
-    };
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return fail;
+    if (!scene) return fail('scene not found', 'not-found');
     const target = resolveMultiGrad(scene, args);
-    if ('error' in target) return fail;
+    if ('error' in target) return fail(target.error, target.code);
     if (args.gradient === 'coloring') {
         const values = readAtomValues(ctx, target.host, args.targetKind);
         const h = values ? atomHistogram(values, args.min, args.max, args.nbins) : null;
-        if (!values || !h) return fail;
+        if (!values || !h) return fail('the atom values could not be read', 'native');
         // Same bin width and origin-0 alignment over the full value range, as for a map.
         const stats = atomStats(values);
         const w = (args.max - args.min) / args.nbins;
@@ -346,9 +345,9 @@ export function getMultiGradHistogram(
         return { ok: true, histo: h.histo, nmax: h.nmax, globalNmax };
     }
     const mapObj = getColorMapObjOrNull(target.host);
-    if (!mapObj) return fail;
+    if (!mapObj) return fail('the renderer has no map to colour by', 'not-found');
     const h = readHistogramWithGlobalMax(mapObj, args.min, args.max, args.nbins);
-    if (!h) return fail;
+    if (!h) return fail('the map histogram could not be read', 'native');
     return { ok: true, histo: h.histo, nmax: h.nmax, globalNmax: h.globalNmax };
 }
 
@@ -452,10 +451,10 @@ export function setMultiGradColorMap(
     args: SetMultiGradColorMapArgs,
 ): SetMultiGradColorMapResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return { ok: false };
-    if (!getMultiGradOrNull(rend)) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
+    if (!getMultiGradOrNull(rend)) return fail('this renderer cannot be coloured by a gradient', 'unsupported');
 
     withUndoTxn(scene, 'Change color map', () => {
         recordOp(ctx, scene.uid, 'set_node_prop', {

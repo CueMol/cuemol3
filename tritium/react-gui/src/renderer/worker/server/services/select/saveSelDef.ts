@@ -15,6 +15,7 @@
 // startup puts the user's own stylesheet (`cuemol2.js` loadStyleSetFromFile /
 // createStyleSet("user", 0)), so a scene-scoped set by that name too left two
 // unrelated sets called `user` side by side in the style list.
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { StyleManager } from '@cuemol/core/src/wrappers/StyleManager';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
@@ -33,9 +34,7 @@ export interface SaveSelDefArgs {
     expr: string;
 }
 
-export interface SaveSelDefResult {
-    ok: boolean;
-}
+export type SaveSelDefResult = Result;
 
 interface StyleSetEntry {
     name: string;
@@ -89,9 +88,9 @@ export function ensureWritableSceneSet(ctx: WorkerContext, sceneId: number): num
 export function saveSelDef(ctx: WorkerContext, args: SaveSelDefArgs): SaveSelDefResult {
     const name = args.name.trim();
     const expr = args.expr.trim();
-    if (name === '' || expr === '') return { ok: false };
+    if (name === '' || expr === '') return fail('the name or the selection is empty', 'invalid-args');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const styleMgr = ctx.styleMgr;
 
     let ok = false;
@@ -103,5 +102,5 @@ export function saveSelDef(ctx: WorkerContext, args: SaveSelDefArgs): SaveSelDef
         const styleSet = styleSetNameOf(ctx, args.sceneId, setId);
         if (ok && styleSet !== null) recordOp(ctx, scene.uid, 'define_selection', { name, selection: expr, styleSet });
     });
-    return { ok };
+    return ok ? { ok: true } : fail('no style set of the scene could take the selection', 'unsupported');
 }

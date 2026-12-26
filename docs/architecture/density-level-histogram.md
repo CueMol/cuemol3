@@ -1,7 +1,7 @@
 # Density map pane の Level ヒストグラム
 
 Density map pane の Level は、数値の入力欄と、マップの密度ヒストグラムの上に置いた level の
-縦線 (マーカー) の組で変える。ChimeraX の Volume Viewer に倣ったもので、UXP の map panel には
+縦線 (マーカー) の組で変える。UXP の map panel には
 無かった (UXP の移植ではないので ADR ではなくここに書く)。
 
 ## 画面
@@ -31,7 +31,7 @@ pane の数値欄は上から Transp、Extent、Level。Level は `FieldGrid` �
 | 操作 | 動き |
 |---|---|
 | 縦線を左右にドラッグ | level を変える。ドラッグ中は 1 フレームに 1 回 preview を書き (contour もその場で描き直る)、離したときに undo 1 回分として確定 |
-| Shift + ドラッグ | 0.1 倍の細かさで動く (ChimeraX と同じ) |
+| Shift + ドラッグ | 0.1 倍の細かさで動く |
 | Esc (ドラッグ中) / 元の位置で離す | preview を取り消す (undo には何も残らない) |
 | 帯の空いている所をクリック | そこへ level を移す (確定 1 回)。押したまま `DRAG_THRESHOLD_PX` を超えて動かすとパンになる |
 | 帯の空いている所をドラッグ / ピンチ / 横スクロール | 表示範囲のパン / ズーム |

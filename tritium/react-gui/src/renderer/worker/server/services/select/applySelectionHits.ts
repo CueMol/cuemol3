@@ -13,6 +13,7 @@
  * @module applySelectionHits
  */
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -27,13 +28,12 @@ export interface SelectionHit {
     sel: string;
 }
 
-export interface SelectionResult {
-    ok: boolean;
+export type SelectionResult = Result<{
     /** Object ids whose selection was updated. */
     selectedObjIds: number[];
     /** The expression applied to each of `selectedObjIds`, in the same order. */
     selStrs: string[];
-}
+}>;
 
 /**
  * Parse a hit-test JSON string into hit entries. Returns `[]` on empty /
@@ -84,7 +84,7 @@ export function applySelectionHits(
         list.push(hit.sel);
         selByObj.set(hit.obj_id, list);
     }
-    if (selByObj.size === 0) return { ok: false, selectedObjIds: [], selStrs: [] };
+    if (selByObj.size === 0) return fail('no atom was hit', 'not-found');
 
     const addMode = mode === 'add';
     const selectedObjIds: number[] = [];
@@ -108,5 +108,6 @@ export function applySelectionHits(
         }
     });
 
-    return { ok: selectedObjIds.length > 0, selectedObjIds, selStrs };
+    if (selectedObjIds.length === 0) return fail('no molecule took the selection', 'invalid-args');
+    return { ok: true, selectedObjIds, selStrs };
 }

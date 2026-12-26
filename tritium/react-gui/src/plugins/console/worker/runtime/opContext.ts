@@ -7,9 +7,9 @@
  * same way from each.
  */
 
-import { findOp, invokeOp } from '@renderer/worker/server/catalog'
-import type { OpContext } from '@renderer/worker/server/catalog'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { findOp, invokeOp } from '@renderer/worker/server/plugin-api/catalog'
+import type { OpContext, OpArgsMap, OpName } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext } from './types'
 
 /**
@@ -43,12 +43,12 @@ export type OpRun = { ok: true; data?: unknown } | { ok: false; error: string }
  * @param tag - names the call in its stream ids (`opContextOf`)
  * @returns the op's data, or its error prefixed with `Error: `
  */
-export async function runOp(
+export async function runOp<K extends OpName>(
   ctx: WorkerContext,
   cc: CmdContext,
   tag: string,
-  name: string,
-  args: Record<string, unknown>,
+  name: K,
+  args: OpArgsMap[K],
 ): Promise<OpRun> {
   const op = findOp(name)
   if (!op) return { ok: false, error: `Error: no operation ${name}` }

@@ -9,6 +9,7 @@
  * edited or undone by any path shows up without a manual refetch.
  */
 
+import type { OkOf } from '@renderer/worker/shared/result'
 import { useMemo, useSyncExternalStore } from 'react'
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
 import type { StyleSetEntry } from '@renderer/worker/shared/styleSetTypes'
@@ -104,16 +105,16 @@ export function useStyleSetContents(
     cm: AsyncCueMol | null,
     sceneId: number | undefined,
     styleSetId: number | null,
-): GetStyleSetContentsResult | null {
+): OkOf<GetStyleSetContentsResult> | null {
     const idRef = useLatestRef(styleSetId)
-    const { state } = useLiveFetch<GetStyleSetContentsResult | null>({
+    const { state } = useLiveFetch<OkOf<GetStyleSetContentsResult> | null>({
         cm,
         initial: null,
         fallback: null,
         fetch: () => {
             const id = idRef.current
             if (!cm || id === null) return null
-            return getStyleSetContents(cm, id)
+            return getStyleSetContents(cm, id).then((res) => (res?.ok ? res : null))
         },
         onError: (err) => console.warn('getStyleSetContents failed:', err),
         fetchDeps: [styleSetId],

@@ -23,6 +23,7 @@
  * tool uses: the two tools are never active at once (switching tools resets the
  * other's sequence), so sharing the per-view draw object is safe.
  */
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { MsgLog } from '@cuemol/core/src/wrappers/MsgLog';
@@ -226,11 +227,10 @@ export interface BondEditResetArgs {
     viewId: number;
 }
 
-export interface BondEditResetResult {
-    ok: boolean;
+export type BondEditResetResult = Result<{
     /** True if a sequence with a pending first pick was actually cleared. */
     cleared: boolean;
-}
+}>;
 
 export function bondEditReset(ctx: WorkerContext, args: BondEditResetArgs): BondEditResetResult {
     const buf = bondBuffers.get(args.viewId);
@@ -275,16 +275,15 @@ export interface BondEditRemoveBondArgs {
     pairs: [number, number][];
 }
 
-export interface BondEditRemoveBondResult {
-    ok: boolean;
+export type BondEditRemoveBondResult = Result<{
     removed: number;
-}
+}>;
 
 export function bondEditRemoveBond(ctx: WorkerContext, args: BondEditRemoveBondArgs): BondEditRemoveBondResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, removed: 0 };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.molId) as MolCoord | null;
-    if (!mol) return { ok: false, removed: 0 };
+    if (!mol) return fail('molecule not found', 'not-found');
     if (args.pairs.length === 0) return { ok: true, removed: 0 };
 
     let removed = 0;
@@ -297,8 +296,8 @@ export function bondEditRemoveBond(ctx: WorkerContext, args: BondEditRemoveBondA
                 removed += 1;
             }
         });
-    } catch {
-        return { ok: false, removed: 0 };
+    } catch (e) {
+        return failFrom(e);
     }
     writeMsgLog(ctx, `Removed ${removed} bond(s).`);
     return { ok: true, removed };

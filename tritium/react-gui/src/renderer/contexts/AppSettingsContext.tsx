@@ -66,7 +66,7 @@ export const AppSettingsProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (!cm) return
     const token = guard.next()
-    ;(async () => {
+    void (async () => {
       try {
         const [labels, view] = await Promise.all([
           cm.invokeService('getLabelDefaults', {}),
@@ -86,7 +86,7 @@ export const AppSettingsProvider: React.FC<{ children: React.ReactNode }> = ({
     (key: keyof LabelDefaults, value: string | number | boolean) => {
       setLabelDefaults((prev) => ({ ...prev, [key]: value }))
       // Live C++ apply; persistence happens on window close (save-style).
-      cm?.invokeService('setLabelDefaults', { [key]: value } as SetLabelDefaultsArgs)
+      void cm?.invokeService('setLabelDefaults', { [key]: value } as SetLabelDefaultsArgs)
     },
     [cm],
   )
@@ -94,7 +94,7 @@ export const AppSettingsProvider: React.FC<{ children: React.ReactNode }> = ({
   const setViewInputParam = useCallback(
     (key: keyof ViewInputParams, value: number) => {
       setViewInputParams((prev) => ({ ...prev, [key]: value }))
-      cm?.invokeService('setViewInputParams', { [key]: value } as SetViewInputParamsArgs)
+      void cm?.invokeService('setViewInputParams', { [key]: value } as SetViewInputParamsArgs)
     },
     [cm],
   )

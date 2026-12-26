@@ -75,6 +75,7 @@ public:
     int n = getc(m_fp);
     neof = feof(m_fp);
     if (neof!=0) return false;
+    if (n==EOF) throwReadError();
     ungetc(n, m_fp);
     return true;
   }
@@ -83,6 +84,7 @@ public:
     MB_ASSERT(m_fp!=NULL);
     int ch = ::fgetc(m_fp);
     if (ch==EOF) {
+      if (ferror(m_fp)) throwReadError();
       //MB_THROW(EOFException, "Posix file stream: EOF reached");
       return -1;
     }
@@ -98,8 +100,9 @@ public:
       //MB_THROW(EOFException, "Reached to EOF.");
     }
 
-    //if (res==0 && ferror(m_fp))
-    //MB_THROW(IOException, "fread error.");
+    // 0 without EOF would send a caller reading up to EOF round for ever
+    // (a directory opens on POSIX, and only the read fails).
+    if (res==0 && ferror(m_fp)) throwReadError();
 
     //MB_DPRINTLN("fpos: %d", ::ftell(m_fp));
     return res;
@@ -244,6 +247,11 @@ public:
 
   ////////////////////////////////////////////////////////////////
   // specific implementation
+
+  [[noreturn]] void throwReadError() const
+  {
+    MB_THROW(IOException, "Cannot read file: " + m_origFname);
+  }
 
   void assign(FILE *fp)
   {

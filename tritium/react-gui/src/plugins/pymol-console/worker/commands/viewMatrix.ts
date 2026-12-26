@@ -26,6 +26,9 @@
  * Pure, so the round trip can be tested.
  */
 
+import { matrixToQuat as rotationQuat, quatToMatrix as rotationMatrix } from '@renderer/worker/server/plugin-api/scene'
+import type { Quat } from '@renderer/worker/server/plugin-api/scene'
+
 /** A unit quaternion in CueMol's layout: `a` is the scalar. */
 export interface CamQuat {
   a: number
@@ -49,38 +52,17 @@ export const PYMOL_DEFAULT_FOV = 20
 
 const DEG = Math.PI / 180
 
-/**
- * CueMol's rotation matrix for `q` (LQuat::toRotMatrix), as [row][col].
- * It is the transpose of the textbook matrix, which is what the view uses.
- */
+const asTuple = (q: CamQuat): Quat => [q.a, q.x, q.y, q.z]
+
+/** CueMol's rotation matrix for `q`, as [row][col] (`services/view/quat.ts`). */
 export function quatToMatrix(q: CamQuat): number[][] {
-  const { a, x, y, z } = q
-  return [
-    [1 - 2 * (y * y + z * z), 2 * (x * y + z * a), 2 * (z * x - y * a)],
-    [2 * (x * y - z * a), 1 - 2 * (z * z + x * x), 2 * (y * z + x * a)],
-    [2 * (z * x + y * a), 2 * (y * z - x * a), 1 - 2 * (x * x + y * y)],
-  ]
+  return rotationMatrix(asTuple(q))
 }
 
-/** The quaternion whose `quatToMatrix` is `m` (Shepperd's method). */
+/** The quaternion whose `quatToMatrix` is `m`. */
 export function matrixToQuat(m: number[][]): CamQuat {
-  const tr = m[0][0] + m[1][1] + m[2][2]
-  let q: CamQuat
-  if (tr > 0) {
-    const a = 0.5 * Math.sqrt(1 + tr)
-    q = { a, x: (m[1][2] - m[2][1]) / (4 * a), y: (m[2][0] - m[0][2]) / (4 * a), z: (m[0][1] - m[1][0]) / (4 * a) }
-  } else if (m[0][0] >= m[1][1] && m[0][0] >= m[2][2]) {
-    const x = 0.5 * Math.sqrt(1 + m[0][0] - m[1][1] - m[2][2])
-    q = { a: (m[1][2] - m[2][1]) / (4 * x), x, y: (m[0][1] + m[1][0]) / (4 * x), z: (m[0][2] + m[2][0]) / (4 * x) }
-  } else if (m[1][1] >= m[2][2]) {
-    const y = 0.5 * Math.sqrt(1 - m[0][0] + m[1][1] - m[2][2])
-    q = { a: (m[2][0] - m[0][2]) / (4 * y), x: (m[0][1] + m[1][0]) / (4 * y), y, z: (m[1][2] + m[2][1]) / (4 * y) }
-  } else {
-    const z = 0.5 * Math.sqrt(1 - m[0][0] - m[1][1] + m[2][2])
-    q = { a: (m[0][1] - m[1][0]) / (4 * z), x: (m[0][2] + m[2][0]) / (4 * z), y: (m[1][2] + m[2][1]) / (4 * z), z }
-  }
-  const n = Math.hypot(q.a, q.x, q.y, q.z) || 1
-  return { a: q.a / n, x: q.x / n, y: q.y / n, z: q.z / n }
+  const [a, x, y, z] = rotationQuat(m)
+  return { a, x, y, z }
 }
 
 /**

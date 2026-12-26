@@ -12,12 +12,9 @@
  * without anything having to invalidate a cache.
  */
 
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { getGenericProps } from '@renderer/worker/server/services/props/read'
-import { getSelDefs } from '@renderer/worker/server/services/select/getSelDefs'
-import { listSceneObjects } from '@renderer/worker/server/services/scene/listSceneObjects'
+import { getSceneOrNull, getGenericProps, getSelDefs, listSceneObjects } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { pymolName, sceneRenderers } from './commands/helpers'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { selectionKeywords } from './sel/translate'
 import { loadFormatNames } from './commands/fileCommands'
 import { mapRendererNames } from './commands/mapCommands'

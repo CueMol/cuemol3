@@ -15,6 +15,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { services as trajServices } from './mdtools.service'
+import { okOf, errorOf } from '@renderer/worker/testing'
 
 interface BlockSpec {
     uid: number
@@ -73,7 +74,7 @@ describe('getTrajectoryState', () => {
         })
         const { ctx } = makeCtx(traj)
 
-        const res = trajServices.getTrajectoryState(ctx, { sceneId: 1, objId: 42 })
+        const res = okOf(trajServices.getTrajectoryState(ctx, { sceneId: 1, objId: 42 }))
 
         expect(res.ok).toBe(true)
         expect(res.nframe).toBe(10)
@@ -87,7 +88,7 @@ describe('getTrajectoryState', () => {
     it('returns an empty state for a non-trajectory object (no nframe)', () => {
         const { ctx } = makeCtx({}) // plain object: nframe getter is undefined
         const res = trajServices.getTrajectoryState(ctx, { sceneId: 1, objId: 7 })
-        expect(res).toEqual({ ok: false, nframe: 0, frame: 0, blocks: [] })
+        expect(res).toMatchObject({ ok: false })
     })
 
     it('returns an empty state when the object is missing', () => {
@@ -194,7 +195,7 @@ describe('appendTrajectoryBlock', () => {
         const { ctx, scene } = makeAppendFixture()
         const res = trajServices.appendTrajectoryBlock(ctx, { sceneId: 1, objId: 42, path: '/p/c.xyz' })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/unsupported/)
+        expect(errorOf(res)).toMatch(/unsupported/)
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 
@@ -205,7 +206,7 @@ describe('appendTrajectoryBlock', () => {
         })
         const res = trajServices.appendTrajectoryBlock(ctx, { sceneId: 1, objId: 42, path: '/p/c.dcd' })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/atom coord size/)
+        expect(errorOf(res)).toMatch(/atom coord size/)
         expect(scene.rollbackUndoTxn).toHaveBeenCalled()
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
@@ -232,7 +233,7 @@ describe('removeTrajectoryBlock', () => {
         const { ctx, scene } = makeCtx(traj)
         const res = trajServices.removeTrajectoryBlock(ctx, { sceneId: 1, objId: 42, index: 9 })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/out of range/)
+        expect(errorOf(res)).toMatch(/out of range/)
         expect(scene.rollbackUndoTxn).toHaveBeenCalled()
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })

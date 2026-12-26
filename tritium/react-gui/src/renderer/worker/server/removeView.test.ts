@@ -20,6 +20,7 @@ vi.mock('@cuemol/core/src/cuemol', () => ({
 }));
 
 import { WorkerService } from './WorkerService';
+import { CanvasViewHost } from '@renderer/worker/server/gfx/CanvasViewHost';
 
 /** A scene with the views it owns and an animation manager; logs what happens to it. */
 function fakeScene(uid: number, viewIds: number[], log: string[]) {
@@ -48,8 +49,8 @@ function setup(scenes: ReturnType<typeof fakeScene>[], log: string[]) {
             return i >= 0;
         }),
     };
-    const priv = svc as unknown as { _gfx_mgr: unknown; _sceMgr: unknown };
-    priv._gfx_mgr = gfx;
+    const priv = svc as unknown as { _viewHost: unknown; _sceMgr: unknown };
+    priv._viewHost = new CanvasViewHost(gfx as never, {} as never);
     priv._sceMgr = sceMgr;
     return { svc, gfx, sceMgr };
 }
@@ -84,7 +85,7 @@ describe('WorkerService.removeView', () => {
         expect(sceMgr.destroyScene).not.toHaveBeenCalled();
     });
 
-    it('reports failure only when the gfx manager is not up', () => {
+    it('reports failure only when the view host is not up', () => {
         const svc = new WorkerService(() => {}, () => {});
         expect(svc.removeView(7)).toBe(false);
     });

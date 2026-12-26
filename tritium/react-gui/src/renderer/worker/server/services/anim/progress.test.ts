@@ -16,7 +16,7 @@ import type { AnimMgrState } from '@renderer/worker/shared/animTypes'
 import { viewAnimStubs } from '@renderer/worker/testing'
 
 const postMessage = vi.fn()
-vi.stubGlobal('self', { postMessage })
+const pushMessage = (channel: string, ...args: unknown[]) => postMessage([channel, ...args])
 
 /** A fake AnimMgr whose readings the test moves. */
 function fakeMgr(state: { elapsed: number; playState: string; length?: number }) {
@@ -46,6 +46,7 @@ let pumpCtx: never
 function ctxWith(m: unknown) {
   let scene: unknown = { uid: 1, getAnimMgr: () => m, getUID: () => 1 }
   const ctx = {
+    svc: { pushMessage },
     sceMgr: {
       getScene: () => scene,
       getView: () => ({ uid: 7, ...viewAnimStubs() }),

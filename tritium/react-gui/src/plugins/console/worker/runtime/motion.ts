@@ -21,18 +21,19 @@
  *   - a stop from the Animation panel does not touch loop.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { getAnimMgrOrNull } from '@renderer/worker/server/services/anim/resolve'
-import { readMgrState } from '@renderer/worker/server/services/anim/read'
+import type { OpArgsMap } from '@renderer/worker/server/plugin-api/catalog'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getSceneOrNull, getAnimMgrOrNull, readMgrState } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext } from './types'
 import { runOp, type OpRun } from './opContext'
+
+type MotionProp = OpArgsMap['set_anim_prop']['prop']
 
 /** One element to append: its `add_anim` type, length and properties (op text values). */
 export interface MotionElement {
   type: 'spin' | 'rock'
   durationMs: number
-  props: Readonly<Record<string, string>>
+  props: Readonly<Partial<Record<MotionProp, string>>>
 }
 
 /** Loop value found when the console first started a looping motion, per scene. */
@@ -88,9 +89,9 @@ export async function appendMotion(
     const timed = await runOp(ctx, cc, tag, 'set_anim_time', { element, startMs: 0, endMs: Math.max(1, Math.round(el.durationMs)) })
     if (!timed.ok) return timed
     // pattern first: it re-seeds aspect, which a later prop may override.
-    const keys = Object.keys(el.props).sort((a, b) => (a === 'pattern' ? -1 : b === 'pattern' ? 1 : 0))
-    for (const prop of keys) {
-      const set = await runOp(ctx, cc, tag, 'set_anim_prop', { element, prop, value: el.props[prop] })
+    const keys = (Object.entries(el.props) as [MotionProp, string][]).sort(([a], [b]) => (a === 'pattern' ? -1 : b === 'pattern' ? 1 : 0))
+    for (const [prop, value] of keys) {
+      const set = await runOp(ctx, cc, tag, 'set_anim_prop', { element, prop, value })
       if (!set.ok) return set
     }
   }

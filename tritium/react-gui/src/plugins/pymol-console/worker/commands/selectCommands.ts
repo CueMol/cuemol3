@@ -15,9 +15,8 @@
  * name will therefore answer per molecule, not once.
  */
 
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
-import { getMolChains } from '@renderer/worker/server/services/select/getMolStructure'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getSelHitCount, getMolChains } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, moleculeSelections, molecules, resolveOneObject, runOp, setMolSelection } from './helpers'
 import { selectionStyleSet } from './namedSelections'

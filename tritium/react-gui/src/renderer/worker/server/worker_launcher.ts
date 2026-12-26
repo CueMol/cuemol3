@@ -1,5 +1,7 @@
 import { WorkerService } from './WorkerService';
 import { registerAllServices } from './services';
+import { SERVICE_MODULES } from './services/serviceModules';
+import { createCanvasViewHost } from './gfx/CanvasViewHost';
 
 interface WorkerCrashPayload {
     message: string;
@@ -13,7 +15,7 @@ interface WorkerCrashPayload {
 function postCrash(payload: WorkerCrashPayload): void {
     try {
         self.postMessage(['__worker_crash__', payload]);
-    } catch (_) {
+    } catch {
         // Worker may already be in a torn-down state; nothing more we can do.
     }
 }
@@ -49,10 +51,11 @@ self.addEventListener('unhandledrejection', (event: Event) => {
 
 const svc = new WorkerService(
     (data: any[]) => self.postMessage(data),
-    () => self.close()
+    () => self.close(),
+    createCanvasViewHost,
 );
 
-registerAllServices(svc);
+registerAllServices(svc, SERVICE_MODULES);
 
 self.onmessage = (event: MessageEvent) => {
     const method: string = event.data[0];

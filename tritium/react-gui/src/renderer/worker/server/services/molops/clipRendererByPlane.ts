@@ -243,8 +243,9 @@ export type ListClipTargetsResult = Result<{ targets: ClipTargetEntry[] }>;
 export function listClipTargets(ctx: WorkerContext, args: ListClipTargetsArgs): ListClipTargetsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail('scene not found', 'not-found');
-    const tree = getSceneTree(ctx, { sceneId: args.sceneId }).tree;
-    if (!tree) return ok({ targets: [] });
+    const read = getSceneTree(ctx, { sceneId: args.sceneId });
+    if (!read.ok || !read.tree) return ok({ targets: [] });
+    const { tree } = read;
 
     const isClipped = (id: number): boolean => {
         const rend = scene.getRenderer(id) as Renderer | null;

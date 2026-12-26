@@ -11,14 +11,17 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
-import { getCompatibleRendererNames } from '@renderer/worker/server/services/file/getCompatibleRendererNames'
-import { buildHeadlessFileOpenOptions } from '@renderer/worker/server/services/file/headlessOpen'
-import { OBJREADER_CATEGORY, pickReaderName } from '@renderer/worker/server/services/helpers/pickReaderName'
-import { isHiddenObjReader } from '@renderer/worker/server/services/helpers/readerFilter'
+import {
+  getCompatibleRendererNames,
+  buildHeadlessFileOpenOptions,
+  OBJREADER_CATEGORY,
+  pickReaderName,
+  isHiddenObjReader,
+  getSelHitCount,
+} from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { pickCoordUrl } from '@renderer/worker/shared/pdbUrls'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
 import type { CoordServerType } from '@renderer/worker/shared/pdbUrls'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { groupMembers } from './scopedSelections'
 import {

@@ -15,8 +15,7 @@
  * the copy too, preventing a half-merged duplicate.
  */
 
-import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -25,6 +24,7 @@ import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface MergeMolArgs {
     sceneId: number;
@@ -38,24 +38,20 @@ export interface MergeMolArgs {
     copy: boolean;
 }
 
-export interface MergeMolResult {
-    ok: boolean;
-    /** Populated with the failure reason when ok=false. */
-    error?: string;
-}
+export type MergeMolResult = Result;
 
 export function mergeMol(ctx: WorkerContext, args: MergeMolArgs): MergeMolResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
 
     if (args.fromObjId === args.toObjId) {
-        return { ok: false, error: 'source and destination must differ' };
+        return fail('source and destination must differ', 'invalid-args');
     }
 
     const fromMol = scene.getObject(args.fromObjId) as CueMolObject | null;
-    if (!fromMol) return { ok: false, error: 'source molecule not found' };
+    if (!fromMol) return fail('source molecule not found', 'not-found');
     const toMol = scene.getObject(args.toObjId) as CueMolObject | null;
-    if (!toMol) return { ok: false, error: 'destination molecule not found' };
+    if (!toMol) return fail('destination molecule not found', 'not-found');
     // Merging adds atoms to the destination and a move removes them from the
     // source. A copy out of a trajectory would only read its current frame,
     // but there is little point to it, so a trajectory is refused either way.
@@ -64,14 +60,14 @@ export function mergeMol(ctx: WorkerContext, args: MergeMolArgs): MergeMolResult
     if (traj) return traj;
 
     const sel = makeSel(ctx, args.selStr, scene.uid);
-    if (!sel) return { ok: false, error: 'invalid selection' };
+    if (!sel) return fail('invalid selection', 'invalid-args');
 
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
-    if (!mgr) return { ok: false, error: 'MolAnlManager unavailable' };
+    if (!mgr) return fail('MolAnlManager unavailable');
 
-    const from = fromMol as unknown as MolCoord;
-    const to = toMol as unknown as MolCoord;
-    const s = sel as unknown as MolSelection;
+    const from = asMolCoord(fromMol);
+    const to = asMolCoord(toMol);
+    const s = asMolSelection(sel);
 
     try {
         withUndoTxn(scene, 'Merge molecule', () => {
@@ -92,7 +88,7 @@ export function mergeMol(ctx: WorkerContext, args: MergeMolArgs): MergeMolResult
             }
         });
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
     return { ok: true };
 }

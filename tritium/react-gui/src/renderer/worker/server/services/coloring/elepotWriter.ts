@@ -7,6 +7,7 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
+import { fail, failFrom } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
@@ -56,14 +57,14 @@ export function listElePotMapObjects(
     args: ListElePotMapObjectsArgs,
 ): ListElePotMapObjectsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, objects: [] };
+    if (!scene) return fail('scene not found', 'not-found');
     let parsed: unknown;
     try {
         parsed = JSON.parse(scene.getSceneDataJSON());
-    } catch {
-        return { ok: false, objects: [] };
+    } catch (e) {
+        return failFrom(e);
     }
-    if (!Array.isArray(parsed)) return { ok: false, objects: [] };
+    if (!Array.isArray(parsed)) return fail('the scene data could not be read', 'native');
     const out: ElePotMapObjectEntry[] = [];
     for (let i = 1; i < parsed.length; i++) {
         const obj = parsed[i] as { ID?: number; type?: string; name?: string };
@@ -93,10 +94,10 @@ export function setRendererElepotProp(
     args: SetRendererElepotPropArgs,
 ): SetRendererElepotPropResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = resolveColoringTarget(scene, args.targetKind, args.rendId);
-    if (!rend) return { ok: false };
-    if (!isElepotCapable(rend)) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
+    if (!isElepotCapable(rend)) return fail('this renderer cannot be coloured by an electrostatic potential', 'unsupported');
 
     let value: unknown = args.propValue;
     if (

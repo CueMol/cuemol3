@@ -24,12 +24,8 @@
  * point of asking.
  */
 
-import { measureAtomCount } from '@renderer/worker/server/services/helpers/atomintr'
-import type { MeasureMode } from '@renderer/worker/server/services/helpers/atomintr'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { measureAtomCount, getSceneOrNull, makeSel, getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
+import type { MeasureMode, WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { isDefaulted, moleculeSelections, runOp, toNumber } from './helpers'
 import type { MoleculeSelection } from './helpers'
@@ -214,7 +210,7 @@ async function distanceContacts(
 /** One atom as measure_geometry names it. */
 interface AtomSpec {
   chain: string
-  resid: number
+  resid: string
   atomName: string
 }
 
@@ -250,7 +246,7 @@ function atomsOf(ctx: WorkerContext, sceneId: number, it: MoleculeSelection): Fo
   const out: FoundAtom[] = []
   for (iter.first(); iter.hasMore(); iter.next()) {
     const a = iter.get()
-    const spec = { chain: a.chainName, resid: a.residIndex, atomName: a.name }
+    const spec = { chain: a.chainName, resid: String(a.residIndex), atomName: a.name }
     out.push({ objUid: it.obj.uid, key: `${spec.chain}/${spec.resid}/${spec.atomName}`, spec, pos: { x: a.pos.x, y: a.pos.y, z: a.pos.z } })
   }
   return out
@@ -267,7 +263,7 @@ function oneAtom(ctx: WorkerContext, sceneId: number, it: MoleculeSelection): At
   const out: AtomSpec[] = []
   for (iter.first(); iter.hasMore() && out.length < 2; iter.next()) {
     const a = iter.get()
-    out.push({ chain: a.chainName, resid: a.residIndex, atomName: a.name })
+    out.push({ chain: a.chainName, resid: String(a.residIndex), atomName: a.name })
   }
   return out.length === 1 ? out[0] : null
 }

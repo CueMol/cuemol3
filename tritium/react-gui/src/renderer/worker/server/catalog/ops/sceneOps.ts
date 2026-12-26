@@ -91,7 +91,7 @@ export const setVisible = defineOp({
       nodeType: args.nodeType,
       visible: args.visible,
     })
-    return normalizeServiceResult(result, NO_NODE)
+    return normalizeServiceResult(result)
   },
 })
 
@@ -115,7 +115,7 @@ export const deleteNode = defineOp({
   aliases: [{ name: 'delete', summary: 'Delete an object, renderer or renderer group.' }],
   run(ctx, args, oc) {
     const result = deleteNodeService(ctx, { sceneId: oc.sceneId, nodeId: args.nodeId, nodeType: args.nodeType })
-    return normalizeServiceResult(result, NO_NODE)
+    return normalizeServiceResult(result)
   },
 })
 
@@ -140,11 +140,7 @@ export const renameNode = defineOp({
       nodeType: args.nodeType,
       newName: args.name,
     })
-    return normalizeServiceResult(
-      result,
-      'The node could not be renamed. Check the id and type, and that the name is not empty ' +
-        '(or, for a group, not already used).',
-    )
+    return normalizeServiceResult(result)
   },
 })
 

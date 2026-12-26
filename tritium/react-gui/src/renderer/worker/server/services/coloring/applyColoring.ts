@@ -12,8 +12,8 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
+import { fail } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
-import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { ColoringScheme } from '@cuemol/core/src/wrappers/ColoringScheme';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
@@ -50,6 +50,7 @@ import {
 } from './multiGrad';
 import { buildPresetNodes } from '@renderer/worker/shared/multiGradPresets';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import type { OpArgsMap } from '@renderer/worker/server/catalog/opArgs';
 import { coloringStyleNames } from './panelList';
 import type {
     SetRendererColoringArgs,
@@ -61,6 +62,7 @@ import type {
     SetRendererColoringTargetArgs,
     SetRendererColoringTargetResult,
 } from './types';
+import { asMolRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * Put a colormode-governed renderer into the mode where the coloring the user
@@ -141,7 +143,7 @@ function applyObjColoring(
     const coloring = ctx.svc.createObj(coloringClassName) as ColoringScheme;
     init?.(coloring);
     forceMoleculeColormode(scene, rend);
-    (rend as unknown as MolRenderer).coloring = coloring;
+    asMolRenderer(rend).coloring = coloring;
 }
 
 /**
@@ -235,12 +237,13 @@ function applyPaintChoice(
         if (!coloring) return;
         recordColoringChoice(ctx, scene.uid, args);
         forceMoleculeColormode(scene, rend);
-        (rend as unknown as MolRenderer).coloring = coloring;
+        asMolRenderer(rend).coloring = coloring;
     });
 }
 
 /** The coloring ids set_renderer_coloring takes as its mode. */
-const OP_COLORING_MODES: ReadonlySet<string> = new Set([
+type OpColoringMode = OpArgsMap['set_renderer_coloring']['mode'];
+const OP_COLORING_MODES: ReadonlySet<string> = new Set<OpColoringMode>([
     'paint-type-cpk',
     'paint-type-rainbow',
     'paint-type-bfac',
@@ -249,6 +252,10 @@ const OP_COLORING_MODES: ReadonlySet<string> = new Set([
     'paint-type-paint',
     'paint-type-multigrad',
 ]);
+
+function isOpColoringMode(id: string): id is OpColoringMode {
+    return OP_COLORING_MODES.has(id);
+}
 
 /**
  * Record the op that applies the same coloring to a renderer or an object.
@@ -263,7 +270,7 @@ function recordColoringChoice(ctx: WorkerContext, sceneId: number, args: SetRend
         recordOp(ctx, sceneId, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint', styleName: null, paintColor }, ['nodeId']);
         return;
     }
-    if (OP_COLORING_MODES.has(id)) {
+    if (isOpColoringMode(id)) {
         recordOp(ctx, sceneId, 'set_renderer_coloring', { ...target, mode: id, styleName: null }, ['nodeId']);
         return;
     }
@@ -295,17 +302,17 @@ export function setRendererColoring(
     args: SetRendererColoringArgs,
 ): SetRendererColoringResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = resolveColoringTarget(scene, args.targetKind, args.rendId);
-    if (!rend) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
 
     // style-* ids share one handler: static and dynamic Paint(SS) entries
     // both flow through the same applyStyles path. Objects have no
     // `applyStyles` so the style path is renderer-only.
     if (args.coloringId.startsWith('style-')) {
-        if (args.targetKind === 'object') return { ok: false };
+        if (args.targetKind === 'object') return fail('styles apply to renderers only', 'unsupported');
         const styleName = args.coloringId.substring('style-'.length);
-        if (!styleName) return { ok: false };
+        if (!styleName) return fail('no style name given', 'invalid-args');
         withUndoTxn(scene, 'Change coloring style', () => {
             recordColoringChoice(ctx, scene.uid, args);
             applyStyleColoring(scene, rend, styleName);
@@ -315,7 +322,7 @@ export function setRendererColoring(
 
     if (args.coloringId.startsWith(PAINT_THEME_PREFIX)) {
         const color = args.coloringId.substring(PAINT_THEME_PREFIX.length);
-        if (!color) return { ok: false };
+        if (!color) return fail('no paint colour given', 'invalid-args');
         applyPaintChoice(ctx, scene, rend, args, color);
         return { ok: true };
     }
@@ -403,7 +410,7 @@ export function setRendererColoring(
             // (3) deviation from UXP: seed a heatmap gradient when the
             // gradient is empty, so the live (non-modal) switch does not
             // paint everything black.
-            if (!isMultiGradCapable(rend)) return { ok: false };
+            if (!isMultiGradCapable(rend)) return fail('this renderer cannot be coloured by a gradient', 'unsupported');
             withUndoTxn(scene, 'Change to multi gradient coloring', () => {
                 // The map and the seeded gradient are picked again on a replay, by the same rule.
                 recordColoringChoice(ctx, scene.uid, args);
@@ -424,7 +431,7 @@ export function setRendererColoring(
             // Switches `colormode = "potential"` and, when the renderer has
             // no `elepot` yet, picks the first ElePotMap in the scene as a
             // sensible default. Mirrors `setDefaultElepot` in coloring-panel.js.
-            if (!isElepotCapable(rend)) return { ok: false };
+            if (!isElepotCapable(rend)) return fail('this renderer cannot be coloured by an electrostatic potential', 'unsupported');
             withUndoTxn(scene, 'Change to elepot coloring', () => {
                 recordColoringChoice(ctx, scene.uid, args);
                 const r = rend as unknown as {
@@ -442,7 +449,7 @@ export function setRendererColoring(
             // Defensive - typed contract prevents reaching here at compile
             // time, but template-literal widening (`style-${string}`) leaks
             // through the narrowed default branch.
-            return { ok: false };
+            return fail(`unknown colouring "${String(args.coloringId)}"`, 'invalid-args');
     }
 }
 
@@ -463,9 +470,9 @@ export function setRendererDefaultColor(
     args: SetRendererDefaultColorArgs,
 ): SetRendererDefaultColorResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = resolveColoringTarget(scene, args.targetKind, args.rendId);
-    if (!rend) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
 
     const color = makeColor(ctx, args.colorValue, scene.uid);
     withUndoTxn(scene, 'Change default color', () => {
@@ -503,10 +510,10 @@ export function setColoringProp(
     args: SetColoringPropArgs,
 ): SetColoringPropResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = resolveColoringTarget(scene, args.targetKind, args.rendId);
-    if (!rend) return { ok: false };
-    if (getColoringClassName(rend) === '') return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
+    if (getColoringClassName(rend) === '') return fail('the target has no colouring', 'unsupported');
 
     // For colour-valued props, compile the string into an AbstractColor
     // wrapper and pass the raw `.wrapped` native object -- this mirrors
@@ -526,7 +533,7 @@ export function setColoringProp(
             value: String(args.propValue),
         }, ['nodeId']);
         materializeColoringIfDefault(rend);
-        const live = (rend as unknown as MolRenderer).coloring;
+        const live = asMolRenderer(rend).coloring;
         if (!live) return;
         live.setProp(args.propName, value);
     });
@@ -544,14 +551,14 @@ export function setRendererColoringTarget(
     args: SetRendererColoringTargetArgs,
 ): SetRendererColoringTargetResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = resolveColoringTarget(scene, args.targetKind, args.rendId);
-    if (!rend) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
     // Not just "has a `target` property": the direct-surface renderers have
     // one that their colouring never reads, so writing it would store a name
     // with no effect.
-    if (!needsMolFancTarget(rend)) return { ok: false };
-    if (readMolFancTargetOrNull(rend) === null) return { ok: false };
+    if (!needsMolFancTarget(rend)) return fail('this renderer does not take its colours from another molecule', 'unsupported');
+    if (readMolFancTargetOrNull(rend) === null) return fail('the target molecule could not be read', 'native');
 
     withUndoTxn(scene, 'Change coloring target', () => {
         if (args.targetKind !== 'object') {

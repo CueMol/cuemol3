@@ -33,9 +33,8 @@
  * named, together); only the colours are stepped.
  */
 
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { getObjectColoringClassName } from '@renderer/worker/server/services/coloring/colorTargets'
-import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { getObjectColoringClassName, getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
 import { ColorArg, EnumOf, FloatArg, ListOf, Or, RestOfLine, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'

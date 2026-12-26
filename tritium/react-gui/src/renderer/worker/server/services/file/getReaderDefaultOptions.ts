@@ -15,6 +15,7 @@
  * handler is created but never `read()`s a file (the constructor already set
  * the defaults), so there is no scene mutation and no undo txn.
  */
+import { fail, failFrom, type Fail, type Ok } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { OBJREADER_CATEGORY } from '@renderer/worker/server/services/helpers/pickReaderName';
 
@@ -48,10 +49,12 @@ export interface ReaderDefaultOptions {
     subsample?: number;
 }
 
-export interface GetReaderDefaultOptionsResult {
-    ok: boolean;
+export interface ReaderDefaultOptionsPayload {
     values: ReaderDefaultOptions;
 }
+
+/** A failure carries no values, so the dialog keeps its own defaults. */
+export type GetReaderDefaultOptionsResult = Ok<ReaderDefaultOptionsPayload> | (Fail & ReaderDefaultOptionsPayload);
 
 // Reader property names to read per nickname. Keep in sync with the dialog
 // option panes and applyReaderOptions.ts wiring.
@@ -76,7 +79,7 @@ export function getReaderDefaultOptions(
         | null;
     if (!reader) {
         log.warn(`[worker] getReaderDefaultOptions: createHandler failed for "${args.nickname}"`);
-        return { ok: false, values: {} };
+        return { ...fail(`the ${args.nickname} reader is unavailable`, 'unsupported'), values: {} };
     }
 
     try {
@@ -87,6 +90,6 @@ export function getReaderDefaultOptions(
         return { ok: true, values };
     } catch (e) {
         log.warn('[worker] getReaderDefaultOptions failed:', e);
-        return { ok: false, values: {} };
+        return { ...failFrom(e), values: {} };
     }
 }

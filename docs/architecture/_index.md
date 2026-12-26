@@ -118,7 +118,7 @@ architecture, it belongs here.
 - [GUI 操作と op の対応](gui-op-coverage.md) (日本語) -- GUI の各操作がどの op (の組み合わせ) で
   表せて記録されるか、op で表せないものはどれかの一覧
 - [Console の ChimeraX dialect (ChX console)](console-chimerax-dialect.md) (日本語) -- ChimeraX のコマンド言語に
-  部分互換の基本コマンド。cli.py に倣った読み方 (登録順の前方一致、空白区切りの引数と keyword)、atom specification の
+  部分互換の基本コマンド。ChimeraX に倣った読み方 (登録順の前方一致、空白区切りの引数と keyword)、atom specification の
   object ごとの CueMol 式への翻訳、model 番号、`chx:` renderer の selection と paint を表示の状態とする作り、
   op catalog の op を `invokeOp` で呼ぶ規則、他の dialect との分離、制約。
 - [Console の PyMOL dialect](console-pymol-dialect.md) (日本語) -- PyMOL のコマンド言語に部分互換の
@@ -367,7 +367,7 @@ architecture, it belongs here.
 - [Cryo-EM map mode](cryo-em-map-mode.md) (日本語) --
   density map の結晶学 / cryo-EM モード分離。`DensityMap.map_type` (読込時自動判定) と
   `MapRenderer.region_mode` (box / full) の 2 層モデル、PBC 適格条件の一本化、MRC2014 ORIGIN、
-  full モードの budget 由来 stride (ChimeraX `limit_voxels` 流) とノード整列、却下案とロードマップ
+  full モードの budget 由来 stride とノード整列、却下案とロードマップ
   (chunk メモリ、reader streaming、zoom 連動 refine)。
 - [map renderer の `defaultcolor` (`color` の別名) と default フラグ](map-renderer-color-alias.md) (日本語) --
   nopersist の別名 `defaultcolor` と本体 `color` で default フラグと reset 先を共有する仕組み。別名だけ書くと
@@ -401,7 +401,7 @@ architecture, it belongs here.
   op `set_map_filter`、ChX の `volume gaussian` / `volume sharpen`。
 
 - [Density map pane の Level ヒストグラム](density-level-histogram.md) (日本語) --
-  Level の入力欄と、密度ヒストグラム上の level の縦線 (ChimeraX Volume Viewer 風)。操作 (ドラッグ / Shift /
+  Level の入力欄と、密度ヒストグラム上の level の縦線。操作 (ドラッグ / Shift /
   クリックで移す / ズーム・Fit)、`level` を絶対値で書く理由、入力欄と縦線が renderer の state を経路に
   追従する仕組み、multigrad と共有する部品 (`HistogramStrip` / `useRebinnedHistogram` / `helpers/mapHistogram`)。
 - [Get PDB の cryo-EM (EMDB) 対応](get-pdb-emdb.md) (日本語) --

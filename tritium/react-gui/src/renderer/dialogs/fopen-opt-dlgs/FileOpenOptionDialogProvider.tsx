@@ -4,7 +4,7 @@ import { FileOpenOptionDialog } from './FileOpenOptionDialog'
 // React import is required by the JSX runtime used at test time; do not remove.
 void React
 import type { FileOpenOptions, PresetTypeEntry } from './types'
-import { createDialogHook } from '@renderer/hooks/useDialogFactory'
+import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 
 export interface FileOpenOptionDialogArgs {
   filePath: string

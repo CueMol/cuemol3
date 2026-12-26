@@ -13,6 +13,7 @@
 // is assigned (or cleared) before the ui_order swap; UXP `moveRendTo`
 // does the same.
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
@@ -55,9 +56,7 @@ export type ReorderSceneNodeArgs =
         ori: ReorderOri;
     };
 
-export interface ReorderSceneNodeResult {
-    ok: boolean;
-}
+export type ReorderSceneNodeResult = Result;
 
 interface OrderedItem {
     uid: number;
@@ -164,7 +163,7 @@ function positionOf(items: OrderedItem[], uid: number): number | null {
  *
  * @param from - its place before the move, from 1
  */
-function recordMove(ctx: WorkerContext, scene: Scene, nodeId: number, nodeType: string, siblings: OrderedItem[], from: number | null): void {
+function recordMove(ctx: WorkerContext, scene: Scene, nodeId: number, nodeType: 'object' | 'renderer', siblings: OrderedItem[], from: number | null): void {
     const to = positionOf(siblings, nodeId);
     if (to === null || from === null || to === from) return;
     recordOp(ctx, scene.uid, 'move_node', { nodeId, nodeType, by: to - from, to: null, end: null }, ['nodeId']);
@@ -181,7 +180,7 @@ export interface MoveNodeToArgs {
 /** Move an object, or a renderer within its object, to a place among its siblings. */
 export function moveNodeTo(ctx: WorkerContext, args: MoveNodeToArgs): { ok: true } | { ok: false; error: string } {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
     let siblings: OrderedItem[];
     let src: OrderedItem | null;
     if (args.nodeType === 'object') {
@@ -193,12 +192,12 @@ export function moveNodeTo(ctx: WorkerContext, args: MoveNodeToArgs): { ok: true
         siblings = obj ? (enumerateObjectRenderers(obj, scene) as unknown as OrderedItem[]) : [];
         src = rend as unknown as OrderedItem | null;
     }
-    if (!src) return { ok: false, error: `no ${args.nodeType} with that uid` };
+    if (!src) return fail(`no ${args.nodeType} with that uid`);
     const items = sortByUiOrder(siblings);
     const from = items.findIndex((it) => it.uid === src.uid);
-    if (from < 0) return { ok: false, error: `the ${args.nodeType} is not among its siblings` };
+    if (from < 0) return fail(`the ${args.nodeType} is not among its siblings`);
     const target = moveTarget(args.dest, from, items.length, 'get_scene_state');
-    if (typeof target === 'string') return { ok: false, error: target };
+    if (typeof target === 'string') return fail(target);
     const dst = items[target];
     if (dst.uid === src.uid) return { ok: true };
     withUndoTxn(scene, args.nodeType === 'object' ? 'Reorder objects' : 'Reorder renderers', () => {
@@ -212,16 +211,16 @@ export function reorderSceneNode(
     args: ReorderSceneNodeArgs,
 ): ReorderSceneNodeResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
 
     if (args.kind === 'object') {
-        if (args.sourceId === args.targetId) return { ok: false };
+        if (args.sourceId === args.targetId) return fail('the node is already there', 'invalid-args');
         const src = scene.getObject(args.sourceId) as CueMolObject | null;
         const dst = scene.getObject(args.targetId) as CueMolObject | null;
-        if (!src || !dst) return { ok: false };
+        if (!src || !dst) return fail('object not found', 'not-found');
 
         const items = sortByUiOrder(enumerateObjects(scene));
-        if (items.length === 0) return { ok: false };
+        if (items.length === 0) return fail('no node to change', 'invalid-args');
 
         const from = positionOf(items as unknown as OrderedItem[], args.sourceId);
         withUndoTxn(scene, 'Reorder objects', () => {
@@ -238,9 +237,9 @@ export function reorderSceneNode(
 
     // renderer branch
     const src = scene.getRenderer(args.sourceId) as Renderer | null;
-    if (!src) return { ok: false };
+    if (!src) return fail('renderer not found', 'not-found');
     const destObj = scene.getObject(args.destObjId) as CueMolObject | null;
-    if (!destObj) return { ok: false };
+    if (!destObj) return fail('target object not found', 'not-found');
 
     // Groups do not nest: getGroupedRendListJSON is one level deep and keeps
     // every group at the top level, so the move would not show. The
@@ -254,7 +253,7 @@ export function reorderSceneNode(
     // genericProps.service.ts. See helpers/rendGroup.ts.
     if (args.destGroupName.trim() !== '' && isRendGroup(src)) {
         console.warn('reorderSceneNode: refusing to nest a renderer group');
-        return { ok: false };
+        return fail('a renderer group cannot be put in another group', 'unsupported');
     }
 
     // Assign / clear rend.group BEFORE re-collecting siblings -- UXP does

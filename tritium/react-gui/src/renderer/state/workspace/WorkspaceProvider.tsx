@@ -39,7 +39,7 @@ import React, {
 import type { TabData } from '@renderer/types'
 import type { GuiGate } from '@shared/guiGate'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
-import { useMolViewTabTitleSync } from '@renderer/hooks/useMolViewTabTitleSync'
+import { useMolViewTabTitleSync } from '@renderer/state/workspace/useMolViewTabTitleSync'
 import { useConfirmCloseTab } from './useConfirmCloseTab'
 import {
   INITIAL_WORKSPACE,

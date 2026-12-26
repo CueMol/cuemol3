@@ -18,6 +18,7 @@
  */
 
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { OpArgsMap, OpName } from '@renderer/worker/server/catalog/opArgs'
 import type { SceneNodeEntry } from '@renderer/worker/server/catalog/refs'
 import { recordedPath, recordedPaths, recordedPropPath, sceneNodes } from '@renderer/worker/server/catalog/refs'
 import type { FileOpenOptions, FormatOptions, MapCenterPolicy, RendererOptions } from '@renderer/worker/shared/fileOpenTypes'
@@ -63,12 +64,12 @@ function sizeText(bytes: number): string {
  * @param refParams - the arguments that are node uids (or lists of them),
  *   whose current paths are kept with the record.
  */
-export function recordOp(
+export function recordOp<K extends OpName>(
   ctx: WorkerContext,
   sceneId: number,
-  op: string,
-  args: Record<string, unknown>,
-  refParams: readonly string[] = [],
+  op: K,
+  args: OpArgsMap[K],
+  refParams: readonly (keyof OpArgsMap[K] & string)[] = [],
 ): void {
   if (!recording(sceneId)) return
   const bytes = JSON.stringify(args).length
@@ -103,6 +104,10 @@ function valueText(value: unknown): string {
 }
 
 
+function isPropNode(t: string): t is PropNodeType {
+  return PROP_NODE_TYPES.has(t)
+}
+
 const PROP_NODE_TYPES: ReadonlySet<string> = new Set<PropNodeType>(['scene', 'view', 'object', 'renderer', 'rendGroup'])
 
 /** One property write or reset, from the generic property services. */
@@ -111,18 +116,19 @@ export function recordPropWrite(
   sceneId: number,
   w: { nodeType: string; nodeId: number; propName: string; op: 'set' | 'reset'; value?: unknown },
 ): void {
-  if (!recording(sceneId) || !PROP_NODE_TYPES.has(w.nodeType)) return
+  const { nodeType } = w
+  if (!recording(sceneId) || !isPropNode(nodeType)) return
   if (w.op === 'reset') {
-    recordOp(ctx, sceneId, 'reset_prop', { path: recordedPropPath(ctx, sceneId, w.nodeType as PropNodeType, w.nodeId, w.propName) })
+    recordOp(ctx, sceneId, 'reset_prop', { path: recordedPropPath(ctx, sceneId, nodeType, w.nodeId, w.propName) })
     return
   }
-  const own = w.nodeType === 'scene' || w.nodeType === 'view'
+  const own = nodeType === 'scene' || nodeType === 'view'
   recordOp(
     ctx,
     sceneId,
     'set_node_prop',
     {
-      nodeType: w.nodeType === 'rendGroup' ? 'renderer' : w.nodeType,
+      nodeType: nodeType === 'rendGroup' ? 'renderer' : nodeType,
       nodeId: own ? null : w.nodeId,
       prop: w.propName,
       value: valueText(w.value),
@@ -211,8 +217,13 @@ function orNull(text: string): string | null {
   return text !== '' ? text : null
 }
 
+type LoadOp = 'load_pdb' | 'load_mmcif' | 'load_mtz' | 'load_ccp4' | 'load_msms' | 'load_psf' | 'load_amber' | 'load_file'
+
+/** A load op with the arguments that are its format's own. */
+type FormatLoad = { [K in LoadOp]: [K, Omit<OpArgsMap[K], 'path'>] }[LoadOp]
+
 /** The format load op that reads a file with these options, and those options as its arguments. */
-export function formatLoad(format: FormatOptions): [string, Record<string, unknown>] {
+export function formatLoad(format: FormatOptions): FormatLoad {
   switch (format.kind) {
     case 'pdb':
       return ['load_pdb', { ...format.options }]

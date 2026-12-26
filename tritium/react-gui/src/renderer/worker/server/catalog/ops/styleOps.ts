@@ -46,7 +46,7 @@ export const createStyleSetOp = defineOp({
   expose: { tool: 'style_sets', console: true },
   group: 'styles',
   run(ctx, args, oc) {
-    return normalizeServiceResult(createStyleSet(ctx, { sceneId: oc.sceneId, name: args.name }), `The style set "${args.name}" could not be created (is the name taken?).`)
+    return normalizeServiceResult(createStyleSet(ctx, { sceneId: oc.sceneId, name: args.name }))
   },
 })
 
@@ -61,7 +61,7 @@ export const deleteStyleSet = defineOp({
   run(ctx, args, oc) {
     const set = setNamed(ctx, oc.sceneId, args.styleSet)
     if ('error' in set) return { ok: false, error: set.error }
-    return normalizeServiceResult(destroyStyleSet(ctx, { sceneId: oc.sceneId, ...set }), `The style set "${args.styleSet}" could not be deleted.`)
+    return normalizeServiceResult(destroyStyleSet(ctx, { sceneId: oc.sceneId, ...set }))
   },
 })
 
@@ -78,10 +78,7 @@ export const setStyleReadonly = defineOp({
     if ('error' in set) return { ok: false, error: set.error }
     const now = getStyleSetContents(ctx, { styleSetId: set.styleSetId })
     if (now.ok && now.readonly === args.readonly) return { ok: true }
-    return normalizeServiceResult(
-      toggleStyleSetReadOnly(ctx, { sceneId: oc.sceneId, ...set }),
-      `"${args.styleSet}" could not be changed (a global set, or a changed one cannot be made read only).`,
-    )
+    return normalizeServiceResult(toggleStyleSetReadOnly(ctx, { sceneId: oc.sceneId, ...set }))
   },
 })
 
@@ -94,7 +91,7 @@ export const loadStyleFile = defineOp({
   expose: { tool: 'style_sets', console: true },
   group: 'styles',
   run(ctx, args, oc) {
-    return normalizeServiceResult(loadStyleSetFromFile(ctx, { sceneId: oc.sceneId, path: callerPath(args.path) }), `${args.path} could not be loaded as a style file.`)
+    return normalizeServiceResult(loadStyleSetFromFile(ctx, { sceneId: oc.sceneId, path: callerPath(args.path) }))
   },
 })
 
@@ -112,11 +109,11 @@ export const saveStyleFile = defineOp({
     if (args.path === null) {
       const res = saveStyleSetToCurrentSrc(ctx, { sceneId: oc.sceneId, ...set })
       if (res.ok && !res.saved) return { ok: false, error: `"${args.styleSet}" has no source file; give a path.` }
-      return normalizeServiceResult(res, `"${args.styleSet}" could not be saved.`)
+      return normalizeServiceResult(res)
     }
     const out = outputPath(oc, args.path, '.xml')
     if ('error' in out) return { ok: false, error: out.error }
-    return normalizeServiceResult(saveStyleSetToFile(ctx, { sceneId: oc.sceneId, ...set, path: out.path }), `"${args.styleSet}" could not be saved to ${out.path}.`)
+    return normalizeServiceResult(saveStyleSetToFile(ctx, { sceneId: oc.sceneId, ...set, path: out.path }))
   },
 })
 
@@ -140,10 +137,7 @@ export const defineColor = defineOp({
     withUndoTxn(scene, 'Define color', () => {
       const set = findOrCreateSceneSet(ctx, oc.sceneId, setName)
       if (set === null) return
-      res = normalizeServiceResult(
-        setStyleSetColor(ctx, { sceneId: oc.sceneId, ...set, name: args.name, colorStr: args.color }),
-        `The colour could not be kept in ${setName} (is it read only, and is the colour valid?).`,
-      )
+      res = normalizeServiceResult(setStyleSetColor(ctx, { sceneId: oc.sceneId, ...set, name: args.name, colorStr: args.color }))
     })
     return res
   },
@@ -162,10 +156,7 @@ function removeOp(name: string, what: string, toolset: 'style_sets' | 'selection
     run(ctx, args, oc) {
       const set = setNamed(ctx, oc.sceneId, args.styleSet)
       if ('error' in set) return { ok: false, error: set.error }
-      return normalizeServiceResult(
-        remove(ctx, { sceneId: oc.sceneId, styleSetId: set.styleSetId, name: args.name }),
-        `The ${what} could not be removed (is ${args.styleSet} read only?).`,
-      )
+      return normalizeServiceResult(remove(ctx, { sceneId: oc.sceneId, styleSetId: set.styleSetId, name: args.name }))
     },
   })
 }

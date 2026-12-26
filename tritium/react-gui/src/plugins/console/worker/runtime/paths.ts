@@ -7,8 +7,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { inQuotes } from '@renderer/worker/server/catalog/cmlFormat'
-import { globLiteral, globToRegExp, isGlob, unglob } from '@renderer/worker/server/catalog/glob'
+import { inQuotes, globLiteral, globToRegExp, isGlob, unglob } from '@renderer/worker/server/plugin-api/catalog'
 
 /** Expand a leading `~` and make a relative path absolute against `cwd`. */
 export function resolvePath(cwd: string, filePath: string): string {

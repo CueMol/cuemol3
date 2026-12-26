@@ -62,7 +62,7 @@ export function usePaintColoringStyles({
             if (!cm || sid === undefined) return null
             return cm
                 .invokeService('getPaintColoringStyles', { sceneId: sid })
-                .then((res) => ({ styles: res?.entries ?? [], themes: res?.themes ?? [] }))
+                .then((res) => (res?.ok ? { styles: res.entries, themes: res.themes } : EMPTY))
                 .catch((err: unknown) => {
                     console.warn('getPaintColoringStyles failed:', err)
                     return EMPTY

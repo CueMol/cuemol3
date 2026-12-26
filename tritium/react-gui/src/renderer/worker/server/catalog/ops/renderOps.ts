@@ -19,7 +19,6 @@ import {
 } from '@renderer/worker/server/services/renderSettings/renderSettings.service'
 import { getAvailableSceneExporters } from '@renderer/worker/server/services/scene/exportImage'
 import { DEFAULT_RENDER_BINARIES } from '@renderer/worker/shared/renderTypes'
-import { failedWith } from '../errors'
 import { defineOp } from '../op'
 import type { OpContext, OpOutcome } from '../op'
 import { enumOf, integer, optional, path, string } from '../params'
@@ -54,7 +53,8 @@ export const renderImage = defineOp({
   async run(ctx, args, oc) {
     const target = outputPath(oc, args.fileName, '.png')
     if ('error' in target) return { ok: false, error: target.error }
-    if (!getAvailableSceneExporters(ctx).names.includes('umbreon')) {
+    const exporters = getAvailableSceneExporters(ctx)
+    if (!exporters.ok || !exporters.names.includes('umbreon')) {
       return { ok: false, error: 'This build has no ray tracer.' }
     }
 
@@ -98,7 +98,7 @@ async function renderTo(
     snapshot: { mode: 'still', backend, commonProps: [], backendProps: [] },
     binaries: DEFAULT_RENDER_BINARIES,
   })
-  if (!started.ok) return failedWith(started, 'The render could not be started.')
+  if (!started.ok) return started
 
   const end = await waitForRenderJob(
     started.jobId,

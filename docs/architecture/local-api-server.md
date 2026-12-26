@@ -192,7 +192,7 @@ window に頼む (`OpContext.window`、[op-catalog.md](op-catalog.md) §3)。答
 - **実行**: panel と同じ worker service (`runCommand` / `complete`) を、アクティブなタブに対して
   呼ぶ。1 submission = 1 undo txn、排他 (`txnBusy()`) も panel と同じ。`load x.qsc` は panel と同じく
   File > Open の経路で開く。client の切断 (Ctrl-C) は `cancelRun` (= Stop)。panel と共通の
-  `renderer/runSubmission.ts` を通るので、scene コマンド (§5.2) も同じに動く。
+  `shared/runSubmission.ts` を通るので、scene コマンド (§5.2) も同じに動く。
 - **作業ディレクトリ**: client が持つ。request の `cwd` で相対パスを解決し、`cd` の結果を応答の
   `cwd` で返す。worker は client のための状態を持たず、panel の作業ディレクトリ (module 変数) も
   動かさない (`RunCommandArgs.cwd` / `CompleteArgs.cwd`)。PyMOL の log と `lastRay` は panel と共有。
@@ -202,7 +202,10 @@ window に頼む (`OpContext.window`、[op-catalog.md](op-catalog.md) §3)。答
 ### 5.1 client (pnpm package `tritium/cli`、`@cuemol/tritium-cli`)
 
 thin client。react-gui と並ぶ workspace package で、ソースは TS (`src/tritium_cli.ts` が entry、
-接続まわりは `src/connection.ts`)。`scripts/build.mjs` (esbuild) が import ごと 1 ファイルの
+接続まわりは `src/connection.ts`、一括の実行は `src/session.ts`、対話は `src/interactive.ts`)。
+送り先は `ConsoleTransport` (`src/transport.ts`: `info` / `run` / `together` / `complete` / `quit`、中断は
+`AbortSignal`) で、引数と応答は `/console/*` の wire の型のまま。実装は app の HTTP (`src/httpTransport.ts`)
+の 1 つで、編集ロックと `CONSOLE_PROTOCOL` の照合はその中にある。`scripts/build.mjs` (esbuild) が import ごと 1 ファイルの
 ES module `dist/tritium_cli.mjs` に bundle する (`task build_tritium` に含まれる。単体は
 `task build_tritium_cli`)。実行は Node 18 以降。
 
@@ -282,7 +285,7 @@ ES module `dist/tritium_cli.mjs` に bundle する (`task build_tritium` に含�
   - 存在しないファイルは送る前に exit 1。パスは `"..."` で囲む (console に escape は無いので、`"` を含む
     パスは `'...'`、両方含むものは渡せない)。
   - 送り終えたら終了。`-i` を付け stdin が TTY なら続けて対話に入る。
-  - submission が 2 件以上なら、最初の前に編集ロックを取り、最後の後に放す (`src/runs.ts`、§7)。
+  - submission が 2 件以上なら、最初の前に編集ロックを取り、最後の後に放す (`src/httpTransport.ts` の `together`、§7)。
 
 ### 5.2 scene コマンド (native dialect)
 
@@ -290,12 +293,12 @@ ES module `dist/tritium_cli.mjs` に bundle する (`task build_tritium` に含�
 `close_scene [scene] [, discardChanges]`。scene は番号 (`list_scenes` の順)、`#uid`、名前で指定し、名前は Tab で
 補完する。scene はタブなので worker では作れない: command は `CmdContext.requestScene` で要求を
 返して submission をそこで終え (`RunCommandOutcome.sceneRequest` と残りの `rest`)、renderer の
-`runSubmission` が `doSceneRequest` (`renderer/sceneRequest.ts`) でタブを操作してから、残りを
+`runSubmission` が `doSceneRequest` (`shared/sceneRequest.ts`) でタブを操作してから、残りを
 その時点のアクティブ scene に対して送り直す。よって `create_scene; fetch 1crn` は新しい scene に入り、
 undo txn は scene ごとに分かれる。
 
-- タブの操作そのもの (scene の解決、一覧、作成、切り替え、閉じる) は plugin host の `sceneTabOps.ts`
-  にあり、scene タブの op が使う `WindowHostResponder` (`plugin-host/`) と共有する。各 front end は結果を
+- タブの操作そのもの (scene の解決、一覧、作成、切り替え、閉じる) は `worker/shared/sceneTabOps.ts`
+  にあり、scene タブの op への応答 (`worker/shared/answerWindowRequest.ts`、`WindowHostResponder` が呼ぶ) と共有する。各 front end は結果を
   行 (console) か JSON (MCP) に整形するだけ。タブ操作は plugin API `useSceneTabs()` (各操作は
   tab strip に反映されてから resolve する)。
 - 保存確認の dialog は出さない (terminal から操作中に GUI で止まるため): 未保存の scene は

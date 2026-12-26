@@ -31,7 +31,7 @@ const SLICES: Record<string, readonly string[]> = {
     actions: ACTIONS_KEYS, window: WINDOW_KEYS,
 };
 
-/** Service names the worker registers, read exactly as services/index.ts does. */
+/** Service names the worker registers, read exactly as services/serviceModules.ts does. */
 function registeredServiceNames(): string[] {
     const modules = import.meta.glob(
         ['../../server/services/*.service.ts', '../../server/services/*/*.service.ts'],

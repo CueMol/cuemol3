@@ -22,6 +22,7 @@
  * superposition ADR for the deferral.
  */
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
@@ -32,8 +33,9 @@ import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
-import type { SuperposeAlgo, SuperposeStats } from '@renderer/worker/shared/superposeTypes';
+import type { SuperposeAlgo, SuperposeStats, UsalignPivot } from '@renderer/worker/shared/superposeTypes';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
+import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export type { SuperposeAlgo } from '@renderer/worker/shared/superposeTypes';
 
@@ -51,20 +53,17 @@ export interface SuperposeMolArgs {
     /** Moving atom-selection expression. */
     movSel: string;
     /** US-align representative atom (see `USALIGN_PIVOTS`); default 'auto'. */
-    pivot?: string;
+    pivot?: UsalignPivot;
     /** Store the transform in the `xformMat` property instead of applying it. */
     useprop: boolean;
     /** Fit the active view onto the moving selection after superposition. */
     autoRecenter: boolean;
 }
 
-export interface SuperposeMolResult {
-    ok: boolean;
-    /** Populated with the failure reason when ok=false. */
-    error?: string;
+export type SuperposeMolResult = Result<{
     /** What the superposition achieved; absent when C++ reported nothing readable. */
     stats?: SuperposeStats;
-}
+}>;
 
 /** The statistics C++ kept for the superposition that just ran, if readable. */
 function readStats(mgr: MolAnlManager): SuperposeStats | undefined {
@@ -99,27 +98,27 @@ export function superposeMol(
     args: SuperposeMolArgs,
 ): SuperposeMolResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
 
     const refMol = scene.getObject(args.refObjId) as CueMolObject | null;
-    if (!refMol) return { ok: false, error: 'reference molecule not found' };
+    if (!refMol) return fail('reference molecule not found', 'not-found');
     const movMol = scene.getObject(args.movObjId) as CueMolObject | null;
-    if (!movMol) return { ok: false, error: 'moving molecule not found' };
+    if (!movMol) return fail('moving molecule not found', 'not-found');
     const traj = refuseTrajectory(refMol, 'superpose') ?? refuseTrajectory(movMol, 'superpose');
     if (traj) return traj;
 
     const refSel = makeSel(ctx, args.refSel, scene.uid);
-    if (!refSel) return { ok: false, error: 'invalid reference selection' };
+    if (!refSel) return fail('invalid reference selection', 'invalid-args');
     const movSel = makeSel(ctx, args.movSel, scene.uid);
-    if (!movSel) return { ok: false, error: 'invalid moving selection' };
+    if (!movSel) return fail('invalid moving selection', 'invalid-args');
 
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
-    if (!mgr) return { ok: false, error: 'MolAnlManager unavailable' };
+    if (!mgr) return fail('MolAnlManager unavailable');
 
-    const ref = refMol as unknown as MolCoord;
-    const mov = movMol as unknown as MolCoord;
-    const rsel = refSel as unknown as MolSelection;
-    const msel = movSel as unknown as MolSelection;
+    const ref = asMolCoord(refMol);
+    const mov = asMolCoord(movMol);
+    const rsel = asMolSelection(refSel);
+    const msel = asMolSelection(movSel);
 
     // Let the exception propagate out of withUndoTxn so the whole
     // superposition is rolled back (UXP `rollbackUndoTxn` on failure).
@@ -144,7 +143,7 @@ export function superposeMol(
             }
         });
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
 
     // Read before anything else can run a superposition on the singleton.

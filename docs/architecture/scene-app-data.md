@@ -299,13 +299,13 @@ block key (+ `umbreon_npr` の hatch 2 key) を C++ 型に強制して返す。`
 | event category mapping (GUI が購読する文字列) | `src/tests/qsys/test_sceneevent.cpp` |
 | 未登録 class -> null、未登録 type の verbatim 温存、`TransientStrData` の書き込みと論理削除の undo/redo、保存されないこと | `src/tests/qsys/test_scene_appdata.cpp` |
 | fresh object が宣言 default と一致 (subclass 上書き含む)、未変更は要素ごと省略 / 変更した属性だけ出力 / reset で消える、qsc 往復 (子ブロック・複数行 spec)、子ブロック内の不正値の tolerance (`umbreon.x` で報告)、子 object の変更の undo/redo (txn 外は非記録)、event (parent 名付き、ロード中は無音) | `src/tests/modules/rendering/test_render_settings.cpp` (`test_render`, 常時ビルド) |
-| 全 backend の値ラウンドトリップ、fallback (不正値 -> C++ default、欠落、umbreon 不可、`""` backend、default 自体が不正) と warn/strict | `react-gui/src/renderer/__test__/sceneRenderSettings.test.ts` |
-| 書き込みの undo 粒度 (差分 key のみ・子 wrapper 経由・default 同値は `resetProp`・1 txn・変更なしは txn なし)、scene に無ければ fresh object の値 | `react-gui/src/renderer/__test__/renderSettingsService.test.ts` |
-| load は書かない、編集 burst は 1 write、echo push は無視・差分 push は反映 | `react-gui/src/renderer/__test__/useSceneSettingsSync.test.ts` |
-| `userEditSeq` は編集のみ、読み込みサイズの preset 表示 | `react-gui/src/renderer/__test__/useRenderSettings.test.ts` |
-| `sceneAppDataChanged` -> 再取得 -> `sceneSettings` push | `react-gui/src/renderer/__test__/useRenderWindowBridge.test.ts` |
+| 全 backend の値ラウンドトリップ、fallback (不正値 -> C++ default、欠落、umbreon 不可、`""` backend、default 自体が不正) と warn/strict | `react-gui/src/renderer/features/render/sceneRenderSettings.test.ts` |
+| 書き込みの undo 粒度 (差分 key のみ・子 wrapper 経由・default 同値は `resetProp`・1 txn・変更なしは txn なし)、scene に無ければ fresh object の値 | `react-gui/src/renderer/worker/server/services/renderSettings/renderSettingsService.test.ts` |
+| load は書かない、編集 burst は 1 write、echo push は無視・差分 push は反映 | `react-gui/src/renderer/features/render/renderwindow/useSceneSettingsSync.test.ts` |
+| `userEditSeq` は編集のみ、読み込みサイズの preset 表示 | `react-gui/src/renderer/features/render/useRenderSettings.test.ts` |
+| `sceneAppDataChanged` -> 再取得 -> `sceneSettings` push | `react-gui/src/renderer/features/render/useRenderWindowBridge.test.ts` |
 | `applyRenderSettings` の写像 (common + block、単位換算、AO / ambient / hatch の gating、backend 解決と未知 id の throw) | `src/tests/modules/rendering/test_umbreon_apply_settings.cpp` (`test_render`、umbreon 不要) |
-| umbreon backend は scene の object (無ければ fresh、holder 非作成) を `applyRenderSettings(obj, id)` で attach / beginFrame の前に渡す、method 不在は throw、start 順序と handle の転送 | `react-gui/src/renderer/__test__/umbreonBackend.test.ts` |
+| umbreon backend は scene の object (無ければ fresh、holder 非作成) を `applyRenderSettings(obj, id)` で attach / beginFrame の前に渡す、method 不在は throw、start 順序と handle の転送 | `react-gui/src/renderer/worker/server/services/renderjob/backends/umbreonBackend.test.ts` |
 | 設定の無い scene は class 既定 + camera の projection (holder 非作成)、保存設定がレンダーを決め明示サイズが勝つ | `tests/rendering_tests/test_umbreon_render.py` (umbreon 必須) |
 
 ## 既知の制約と今後

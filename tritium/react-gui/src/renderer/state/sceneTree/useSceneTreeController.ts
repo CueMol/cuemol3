@@ -19,7 +19,7 @@ import type { SceneTreeNode } from "@renderer/worker/shared/sceneTreeTypes";
 import type { UseSceneTreeResult } from "@renderer/features/scene/useSceneTree";
 import type { MoveSceneNodeArgs } from "@renderer/features/scene/sceneTreeDnd";
 import { useSceneContextMenu } from "@renderer/features/scene/useSceneContextMenu";
-import { useClipboardScope } from "@renderer/hooks/useClipboardScope";
+import { useClipboardScope } from "@renderer/utils/useClipboardScope";
 import { useLatestRef } from "@renderer/hooks/react/useLatestRef";
 import { useCommands } from "@renderer/commands/CommandRegistry";
 import { CmdId } from "@renderer/commands/ids";

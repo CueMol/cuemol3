@@ -24,7 +24,8 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
+import { openableExtensions } from '@renderer/worker/server/plugin-api/catalog'
 import type { ConsoleEntry } from '../../shared/consoleTypes'
 import { interpretShortcut } from '../parser/shortcut'
 import { resolvePath } from '../runtime/paths'
@@ -32,7 +33,6 @@ import type { ArgCompletion, ConsoleDialect } from '../runtime/types'
 import { commonPrefix } from '@cuemol/console-kit'
 import type { CandidateKind, CompletionCandidate } from '@cuemol/console-kit'
 import { hasExt } from '@shared/fileExt'
-import { openableExtensions } from '@renderer/worker/server/catalog/fileLoad'
 
 /** What Tab produced. */
 export interface CompletionOutcome {

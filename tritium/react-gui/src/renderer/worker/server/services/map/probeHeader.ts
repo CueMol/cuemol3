@@ -6,6 +6,7 @@
  *
  * Runs in the Web Worker thread (sync C++ wrappers, no await).
  */
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { type MapHeaderInfo } from '@renderer/worker/shared/mapHeader';
 import { OBJREADER_CATEGORY } from '@renderer/worker/server/services/helpers/pickReaderName';
@@ -15,10 +16,9 @@ export interface ProbeMapHeaderArgs {
     filePath: string;
 }
 
-export interface ProbeMapHeaderResult {
-    ok: boolean;
+export type ProbeMapHeaderResult = Result<{
     info: MapHeaderInfo | null;
-}
+}>;
 
 export function probeMapHeader(ctx: WorkerContext, args: ProbeMapHeaderArgs): ProbeMapHeaderResult {
     const reader = ctx.strMgr.createHandler('ccp4map', OBJREADER_CATEGORY) as unknown as
@@ -26,7 +26,7 @@ export function probeMapHeader(ctx: WorkerContext, args: ProbeMapHeaderArgs): Pr
         | null;
     if (!reader || typeof reader.probeHeader !== 'function') {
         log.warn('[worker] probeMapHeader: ccp4map reader unavailable');
-        return { ok: false, info: null };
+        return fail('the map reader is unavailable', 'unsupported');
     }
     try {
         const raw = JSON.parse(reader.probeHeader(args.filePath)) as Record<string, unknown>;
@@ -54,7 +54,7 @@ export function probeMapHeader(ctx: WorkerContext, args: ProbeMapHeaderArgs): Pr
         };
     } catch (e) {
         log.warn('[worker] probeMapHeader failed:', e);
-        return { ok: false, info: null };
+        return failFrom(e);
     }
 }
 

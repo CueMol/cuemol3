@@ -15,7 +15,7 @@
  */
 
 import { writePng } from './miscCommands'
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
+import { getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
 import type { PymCommand } from './types'
 import { isDefaulted, resolveMolSelection, resolvePath, runOp } from './helpers'
 
@@ -32,7 +32,7 @@ const MOL_WRITERS: Readonly<Record<string, string>> = {
  * out: PyMOL's save routes .png to png, and writes .pov / .stl from the view
  * (exporting.py savefunctions).
  */
-const SCENE_EXPORTERS: Readonly<Record<string, string>> = {
+const SCENE_EXPORTERS: Readonly<Record<string, 'pov' | 'stl'>> = {
   pov: 'pov',
   stl: 'stl',
 }

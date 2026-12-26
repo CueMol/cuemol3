@@ -90,7 +90,7 @@ export const ContentPane: React.FC<ContentPaneProps> = ({
 
   const openContextMenu = useCallback((hit: HitTestResult, viewId: number) => {
     const { x, y } = lastClientPosRef.current;
-    openNativeContextMenu(hit, viewId, x, y);
+    void openNativeContextMenu(hit, viewId, x, y);
   }, [openNativeContextMenu]);
 
   // Measure target label-set name (defaults to "measure"): chosen in the palette

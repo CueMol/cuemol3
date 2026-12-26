@@ -11,8 +11,8 @@
  * cuts the selection out of the source.
  */
 
-import { getSelHitCount } from '@renderer/worker/server/services/select/getSelHitCount'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
+import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
 import { duplicateObject, isDefaulted, moleculeSelections, molecules, resolveObjects, runOp } from './helpers'
 import type { MoleculeSelection } from './helpers'
@@ -118,7 +118,7 @@ const remove: PymCommand = {
 }
 
 /** PyMOL's secondary-structure letters, as set_secondary_structure's types. */
-const SS_TYPES: Readonly<Record<string, string>> = { H: 'helix', S: 'strand', L: 'coil', '': 'coil' }
+const SS_TYPES: Readonly<Record<string, 'helix' | 'strand' | 'coil'>> = { H: 'helix', S: 'strand', L: 'coil', '': 'coil' }
 
 /**
  * `alter selection, expression`: the assignments CueMol has an edit for --

@@ -3,6 +3,8 @@
  * @description Argument and result shapes for copy and paste.
  */
 
+import type { Result } from '@renderer/worker/shared/result';
+
 export type ClipboardKind = 'object' | 'renderer' | 'style' | 'camera' | 'anim';
 
 /**
@@ -35,15 +37,14 @@ export interface CopyNodeArgs {
     cameraName?: string;
 }
 
-export interface CopyNodeResult {
-    ok: boolean;
+export type CopyNodeResult = Result<{
     /** What was serialized (renderer for both renderer and rendGroup). */
-    kind: ClipboardKind | null;
+    kind: ClipboardKind;
     /** Payload shape; 'single' for everything but a group copy. */
     form?: ClipboardForm;
     /** Serialized XML bytes, for the caller to put on the clipboard. */
-    bytes?: Uint8Array;
-}
+    bytes: Uint8Array;
+}>;
 
 /**
  * The pasted node's name comes from the XML itself (the restored object's
@@ -76,13 +77,12 @@ export interface PasteNodeArgs {
     viewId?: number;
 }
 
-export interface PasteNodeResult {
-    ok: boolean;
+export type PasteNodeResult = Result<{
     /** New uid of the pasted node, or null. */
     newId: number | null;
     /** Final name (after uniquification), or empty. */
     newName: string;
-}
+}>;
 
 export interface CopyNodesArgs {
     sceneId: number;
@@ -92,17 +92,16 @@ export interface CopyNodesArgs {
     nodeTypes: string[];
 }
 
-export interface CopyNodesResult {
-    ok: boolean;
-    kind: ClipboardKind | null;
+export type CopyNodesResult = Result<{
+    kind: ClipboardKind;
     /** Always 'rendArray' when ok -- a multi copy is a renderer array. */
     form?: ClipboardForm;
     /** Serialized XML bytes, for the caller to put on the clipboard. */
-    bytes?: Uint8Array;
+    bytes: Uint8Array;
     /**
      * Why a copy was refused, so the caller can show UXP's alert text:
      * 'mixed' -- the selection spans more than one kind;
      * 'objectUnsupported' -- multiple objects, which UXP declines too.
      */
     reason?: 'mixed' | 'objectUnsupported' | 'nodeTypesMismatch';
-}
+}>;

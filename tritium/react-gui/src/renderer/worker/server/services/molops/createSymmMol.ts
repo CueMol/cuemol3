@@ -20,8 +20,8 @@
  * renderer thread. The `symm_id` stays valid while the `*symm` renderer's
  * operator table is unchanged, which holds in the UXP-equivalent flow too.
  */
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { Matrix } from '@cuemol/core/src/wrappers/Matrix';
 import type { SymmRenderer } from '@cuemol/core/src/wrappers/SymmRenderer';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
@@ -34,6 +34,7 @@ import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { uniqName } from '@renderer/worker/server/services/helpers/uniqName';
 import { withUndoTxn } from '../withUndoTxn';
+import { asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface GetCreateSymmMolOptionsArgs {
     viewId: number;
@@ -43,8 +44,7 @@ export interface GetCreateSymmMolOptionsArgs {
     symmName: string;
 }
 
-export interface GetCreateSymmMolOptionsResult {
-    ok: boolean;
+export type GetCreateSymmMolOptionsResult = Result<{
     /** Scene uid resolved from the view (the renderer side only has viewId). */
     sceneId: number;
     /** Suggested unique name for the new symm-copy object. */
@@ -55,24 +55,14 @@ export interface GetCreateSymmMolOptionsResult {
     presetTypes: PresetTypeEntry[];
     /** Suggested initial renderer name. */
     defaultRendName: string;
-}
-
-const OPTIONS_EMPTY: GetCreateSymmMolOptionsResult = {
-    ok: false,
-    sceneId: -1,
-    objName: '',
-    objClassName: '',
-    rendererTypes: [],
-    presetTypes: [],
-    defaultRendName: '',
-};
+}>;
 
 export function getCreateSymmMolOptions(
     ctx: WorkerContext,
     args: GetCreateSymmMolOptionsArgs,
 ): GetCreateSymmMolOptionsResult {
     const vsm = getViewSceneObjOrNull(ctx, args.viewId, args.objId);
-    if (!vsm) return OPTIONS_EMPTY;
+    if (!vsm) return fail('molecule or view not found', 'not-found');
     const { scene } = vsm;
 
     const opts = getNewRendererOptions(ctx, {
@@ -80,7 +70,7 @@ export function getCreateSymmMolOptions(
         sourceNodeId: args.objId,
         sourceNodeType: 'object',
     });
-    if (!opts.ok) return OPTIONS_EMPTY;
+    if (!opts.ok) return fail(opts.error, opts.code);
 
     // UXP default: `mol.name + " " + res.symm_name`, made unique the same
     // way the UXP dialog does on OK (`util.makeUniqName2` parens suffix).
@@ -111,14 +101,11 @@ export interface CreateSymmMolArgs {
     rendOpts: RendererOptions;
 }
 
-export interface CreateSymmMolResult {
-    ok: boolean;
-    /** Populated with the failure reason when ok=false. */
-    error?: string;
+export type CreateSymmMolResult = Result<{
     /** UID of the new MolCoord on success. */
     newObjId?: number;
     newObjName?: string;
-}
+}>;
 
 /** A 4x4 matrix as `create_symmetry_copy` takes it: 16 numbers, row by row. */
 export function matrixText(m: Matrix): string {
@@ -151,11 +138,11 @@ export interface CopyMolByMatrixArgs {
 export function copyMolByMatrix(ctx: WorkerContext, args: CopyMolByMatrixArgs): CreateSymmMolResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
     const mol = scene?.getObject(args.objId) as MolCoord | null;
-    if (!scene || !mol) return { ok: false, error: 'molecule not found' };
+    if (!scene || !mol) return fail('molecule not found', 'not-found');
     const objName = args.objName.trim();
-    if (!objName) return { ok: false, error: 'empty object name' };
+    if (!objName) return fail('empty object name');
     const sel = makeSel(ctx, '*', scene.uid);
-    if (!sel) return { ok: false, error: 'selection compile failed' };
+    if (!sel) return fail('selection compile failed');
 
     let newObjId = -1;
     // Roll back the whole txn on any failure (UXP wraps only addObject +
@@ -176,10 +163,10 @@ export function copyMolByMatrix(ctx: WorkerContext, args: CopyMolByMatrixArgs): 
             }, ['objId']);
             const newMol = ctx.svc.createObj('MolCoord') as MolCoord;
             (newMol as unknown as { name: string }).name = objName;
-            if (!newMol.copyAtoms(mol, sel as unknown as MolSelection)) {
+            if (!newMol.copyAtoms(mol, asMolSelection(sel))) {
                 throw new Error('copyAtoms failed');
             }
-            newMol.xformByMat(args.matrix, sel as unknown as MolSelection);
+            newMol.xformByMat(args.matrix, asMolSelection(sel));
             scene.addObject(newMol as unknown as CueMolObject);
             newObjId = (newMol as unknown as { uid: number }).uid ?? -1;
             if (!setupRenderer(ctx, newMol, args.rendOpts, true)) {
@@ -187,10 +174,10 @@ export function copyMolByMatrix(ctx: WorkerContext, args: CopyMolByMatrixArgs): 
             }
         });
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
 
-    if (newObjId < 0) return { ok: false, error: 'object creation failed' };
+    if (newObjId < 0) return fail('object creation failed');
     return { ok: true, newObjId, newObjName: objName };
 }
 
@@ -199,17 +186,17 @@ export function createSymmMol(
     args: CreateSymmMolArgs,
 ): CreateSymmMolResult {
     const vsm = getViewSceneObjOrNull<MolCoord>(ctx, args.viewId, args.objId);
-    if (!vsm) return { ok: false, error: 'molecule not found' };
+    if (!vsm) return fail('molecule not found', 'not-found');
     const { scene } = vsm;
 
     const rend = scene.getRenderer(args.rendId) as SymmRenderer | null;
-    if (!rend) return { ok: false, error: 'symm renderer not found' };
+    if (!rend) return fail('symm renderer not found', 'not-found');
 
     let matrix: Matrix;
     try {
         matrix = rend.getXformMatrix(args.symmId);
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
     // The operator index depends on what the renderer draws now; the matrix does not.
     return copyMolByMatrix(ctx, { sceneId: scene.uid, objId: args.objId, matrix, objName: args.objName, rendOpts: args.rendOpts });

@@ -102,7 +102,7 @@ main 側では 5 チャネル (EDIT_CUT/COPY/PASTE + MENU_UNDO/REDO) に
 - 実装: `shared/{ipcChannels,types/textCtxMenu,ipcContract,menuActionMap,menuTemplate}.ts` の契約 5 点、
   `main/menu.ts` (focused-wc ガード + `runNativeEdit`)、`main/ipcHandlers.ts`
   (`TEXT_CTX_ACTION` に undo/redo)、`renderer/utils/editClipboard.ts` (新規)、
-  `renderer/hooks/useClipboardScope.ts` (新規)、`renderer/hooks/useMenuDispatch.ts`
+  `renderer/utils/useClipboardScope.ts` (新規)、`renderer/shell/useMenuDispatch.ts`
   (5 SPECIAL_HANDLERS)、`renderer/hooks/useSceneTreeController.ts` (scene scope + Cut)、
   `components/panes/{ScenePane,ColorPane}.tsx` (scope 属性)、`components/MenuBar.tsx`
   (execCommand 分岐削除 + `data-keep-clipboard-scope`)、`App.tsx` (tracking 起動)

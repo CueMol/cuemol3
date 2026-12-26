@@ -23,6 +23,7 @@ import { NO_OBJECT } from '../errors'
 import { defineOp } from '../op'
 import type { OpContext, OpOutcome } from '../op'
 import { boolean, color, enumOf, objectId, optional, real, selection, string } from '../params'
+import { asMolCoordOrNull } from '@renderer/worker/server/services/helpers/wrapperCast'
 
 /** The C++ class name of the per-atom table. */
 export const PER_ATOM_COLORING = 'PerAtomColoring'
@@ -65,7 +66,7 @@ function target(
 ): { ok: true; mol: MolCoord; sel: unknown } | { ok: false; error: string } {
   const scene = getSceneOrNull(ctx, oc.sceneId)
   if (!scene) return { ok: false, error: 'The scene could not be read.' }
-  const mol = scene.getObject(objId) as unknown as MolCoord | null
+  const mol = asMolCoordOrNull(scene.getObject(objId))
   if (!mol) return { ok: false, error: NO_OBJECT }
   const expr = selStr.trim() === '' ? '*' : selStr
   const sel = makeSel(ctx, expr, oc.sceneId)

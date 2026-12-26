@@ -2,7 +2,7 @@
  * @file plugins/mdtools/worker/mdtools.service.ts
  * @description The MD Tools plugin's worker services: the registry entry.
  *
- * Found by the plugin glob in `worker/server/services/index.ts` and registered
+ * Found by the plugin glob in `worker/server/services/serviceModules.ts` and registered
  * under `plugin.mdtools.<name>`, which is why these names are absent from
  * `ServiceMap`. The renderer half calls them through the typed client in
  * `../calls.ts`.
@@ -13,7 +13,7 @@
  * MCP clients and the AI agent reach trajectories either way.
  */
 
-import { registerPluginOps } from '@renderer/worker/server/catalog';
+import { registerPluginOps } from '@renderer/worker/server/plugin-api/catalog';
 import { TRAJ_OPS } from './trajOps';
 
 import { attachTrajectory, listAttachTargets } from './attachTrajectory';
@@ -27,7 +27,10 @@ import {
     setTrajectoryFrame,
 } from './trajectory';
 
-registerPluginOps('mdtools', TRAJ_OPS);
+/** Add the trajectory ops to the catalogue. */
+export function register(): void {
+    registerPluginOps('mdtools', TRAJ_OPS);
+}
 
 export const services = {
     loadTrajectory,

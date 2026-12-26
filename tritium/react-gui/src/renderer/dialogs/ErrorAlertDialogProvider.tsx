@@ -3,7 +3,7 @@ import { ErrorAlertDialog, type ErrorAlertDialogArgs } from './ErrorAlertDialog'
 
 // React import is required by the JSX runtime used at test time; do not remove.
 void React
-import { createDialogHook } from '@renderer/hooks/useDialogFactory'
+import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 
 export const { Provider: ErrorAlertDialogProvider, useShow: useShowErrorAlert } =
     createDialogHook<ErrorAlertDialogArgs, void>({
