@@ -10,7 +10,7 @@ console panel (GUI) と `tritium_cli` (CLI) の Tab は同じ補完を使い、z
 | worker: dialect の `DialectSyntax.complete` (カンマ文法は `plugins/console/worker/parser/commaComplete.ts`) | 行 (カーソル前) をその dialect の文法で読み、選んだ候補をその文法で書き戻す (区切り・`name=`・引用符) |
 | worker `plugins/console/worker/completion/engine.ts` | dialect に依存しない部分: ファイルの列挙、候補の照合、1 つ / 複数 / 無しへの振り分け (`settle`) |
 | `tritium/console-kit/src/completion.ts` | 候補の型、段組み (`layoutSections`)、メニューの状態遷移 (`moveMenu` / `menuText`) |
-| GUI `plugins/console/renderer/ConsolePanel.tsx` | キーを menu の操作に変え、候補のグリッドを描く |
+| GUI `plugins/console/renderer/consoleKeys.ts` / `ConsolePrompt.tsx` | `consoleKeys.ts` (純関数) がキーを menu の操作に変え、`ConsolePrompt.tsx` が候補のグリッドを描く |
 | CLI `tritium/cli/src/lineEditor.ts` (`installCompletion`) | 同上を端末で。readline の `_ttyWrite` を包んでキーを先に見る |
 
 ## worker の答え
@@ -119,4 +119,5 @@ PyMOL ではなく zsh に合わせる:
 
 - `complete.test.ts`: 候補ごとの `replacement`、グループ分け、ファイルの一致規則
 - `console-kit/src/completion.test.ts`: 段組みとメニューの移動
+- `consoleKeys.test.ts`: Tab から一覧と巡回、caret の前の語だけを置き換える範囲
 - `ConsolePanel.test.tsx`: 一覧 -> Tab で巡回 -> Esc で戻る -> Enter は実行しない

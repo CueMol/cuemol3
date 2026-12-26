@@ -364,18 +364,20 @@ IPC 数も、アニメーションを持つ scene を headless で用意する�
 | dialect の共通部品 | 棚卸しの結果、同じ計算は視点の回転 (行列と quaternion) だけだった。`services/view/quat.ts` に置き、両 dialect が `plugin-api/scene` 経由で使う。名前解決・表示状態・色は語彙が違うので統合していない |
 | `hooks/` 直下 | 21 本を所有者 (`state/`・`shell/`・`dialogs/`・`utils/`・feature) へ移し、直下は空になった |
 | ESLint | warning 0。`no-floating-promises` と `exhaustive-deps` を error に上げた |
-| wrapper の型変換 | `MolCoord`・`MolRenderer`・`MolSelection`・`Renderer` への 67 か所を `helpers/wrapperCast.ts` の `asMolCoord()` などに寄せた (型だけ。実行時の確認はしない) |
+| wrapper の型変換 | `MolCoord`・`MolRenderer`・`MolSelection`・`Renderer` への 67 か所を `helpers/wrapperCast.ts` の `asMolCoord()` などに寄せた (このときは型だけ。実行時の確認は第 3 期で入れた) |
 | 大きな component | `GetPdbDialog` (709 -> 496 行) から表示部品を `GetPdbInfo.tsx` へ、`AnimElementInspector` (804 -> 477 行) から type ごとの section を `anim/AnimTypeSections.tsx` へ |
 | テスト | 実物の addon を通る結合テスト 13 件を追加。過剰な単体テストを 4,300 件から 4,006 件に整理 |
 
 単体テストの行数は 90,118 から 85,472 になった。全体のカバレッジは行 75.4% / 分岐 78.1% / 関数 67.9% で、
 着手時 (75.3% / 77.2% / 67.9%) から下がっていない。
 
-## 第 3 期 (2026-12、worker 側)
+## 第 3 期 (2026-12)
 
 第 2 期で host から切り離した engine の中で、変更がいちばん多い層 (op catalog、console の runtime、
-dialect) を対象にした。画面側 (`ConsolePanel`、`AnimationPanel` ほか) は
-[計画](../plans/261226-react-gui-refactoring-3-plan.md) に残っている。
+dialect) と、画面側に残っていた大きな component を対象にした。PR は 2 本: worker 側を先に、目視が要る
+画面側を後にした。
+
+### worker 側
 
 | 項目 | 結果 |
 |---|---|
@@ -393,6 +395,40 @@ dialect) を対象にした。画面側 (`ConsolePanel`、`AnimationPanel` ほ�
 
 結合テストは 13 件から 21 件になった (うち 2 件が全 op の表)。単体テストは 4,006 件のまま。
 
+### 画面側
+
+| 項目 | 結果 |
+|---|---|
+| console の入力 | キーの規則を純関数 (`plugins/console/renderer/consoleKeys.ts` の `promptKey` ほか。「状態と key -> 次の状態と effect」) に出し、入力欄と補完 / 検索の帯を `ConsolePrompt.tsx` に分けた。`ConsolePanel.tsx` は 620 -> 136 行 (toolbar、transcript、dialect の切り替え) |
+| `AnimationPanel` の drag | 計算を `features/animation/stripDrag.ts` (delta、preview、commit する値)、状態を `useStripDrag.ts` (hold timer、refetch との突き合わせ) に出した。`AnimationPanel.tsx` は 671 -> 512 行 |
+| style lint | 13 件 -> 0 件。値は 1 つも変えていない。token にしたのは 3 か所 (既存の `--titlebar-controls-inset`、新設の `--statusbar-gap` が 2 か所)、残りは目盛りから意図して外れた値なので理由つきで規則を外した |
+| wrapper の型変換 | `asMolCoord()` などが wrapper の class を確かめる (下記) |
+
+**wrapper の型変換の確認** (`worker/server/services/helpers/wrapperCast.ts`): 実物の wrapper は
+`getClassName()` を持つので、手書きの継承表 `WRAPPER_PARENT` で「読もうとしている class か、その派生か」を
+確かめる。`getClassName` を持たない値 (null、単体テストの素の object) は確かめずに返す。
+
+- `asMolCoord` / `asMolSelection` / `asRenderer` (と `...OrNull`) は、合わなければ **throw する**。
+- `asMolRenderer` は **`console.warn` だけ**で値を返す。`sel` と `coloring` は `MolRenderer` の系統の外の
+  renderer (`MolSurfRenderer` など) も持っていて、それだけを読む呼び出しは誤りではないため。
+  警告は観測のどの段階でも 0 件だったが、GUI の全経路を通したわけではないので止めていない。
+- 継承表を生成 wrapper から読まないのは、wrapper を値として import すると native addon が付いてくるため。
+  表が生成 wrapper の `extends` と一致することは結合テスト (`integration/wrapperCast.itest.ts`) が見る
+  (wrapper は build が生成するので、単体テストには置けない)。同じテストが、library の作れる全 renderer type を
+  分子と map に作って警告が出ないことも見る。全 op の結合テストも警告が出たら失敗する。
+- 先に警告だけの段階を入れて、単体テスト・結合テスト・実アプリ (3 dialect の command と GUI の操作) を流した。
+  見つかった誤った cast は 2 種類で、どちらも専用の型に直した: 色付けの対象 (renderer か分子) を
+  `asMolRenderer` で読んでいた 14 か所 (`coloring/colorTargets.ts` の `coloringHost`)、`fitView` を持つ
+  map を `asMolCoord` で読んでいた `sceneTree/sceneOps.ts`。表からは `NARenderer` が漏れていて、照合の
+  テストが見つけた。
+
+計画から変えた点: style lint は「token に置き換える」つもりだったが、13 件のうち 10 件は目盛りに無い値を
+意図して使っていたので、token を増やさず理由を書いて外した。型変換は 4 class すべてを throw にする
+つもりだったが、上の理由で `asMolRenderer` を警告のまま残した。
+
+単体テストは 4,006 件から 4,016 件、結合テストは 21 件から 23 件になった。console と animation の
+component のテストから、純関数のテストと重なる 5 件を消している。
+
 ### 分かったこと
 
 - **op の `run` を単体テストがほとんど呼んでいなかった** (`ops/*.ts` の関数の 6 割以上が未実行)。op ごとに
@@ -406,5 +442,7 @@ dialect) を対象にした。画面側 (`ConsolePanel`、`AnimationPanel` ほ�
 - **file の分割で循環 import を避けるには、互いを呼ぶ関数を先に見つけて同じ file に残す。** `runOp` と色の定義、
   `help` と command の一覧、`runLines` と script の実行は、どれも相互に呼び合っていた。宣言ごとの
   依存を出してから file を決めた。
+- **「実行時に確かめる」は、先に警告で流すと安く入る。** 型変換の確認を最初から throw にしていたら、
+  色付けの 14 か所は単体テストでしか見つからず、`NARenderer` の漏れは全 renderer の操作を止めていた。
 - **mock も一緒に動かす。** `vi.mock('./helpers', ...)` が上書きする名前が別の file に移ると、mock は
   黙って効かなくなる。移した名前ごとに mock を分けた。
