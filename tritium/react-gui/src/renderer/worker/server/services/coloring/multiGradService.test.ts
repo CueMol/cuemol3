@@ -22,6 +22,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { services } from '@renderer/worker/server/services/coloring/coloring.service'
 import { histogramPercentileRange, multiGradNodesText, parseMultiGradNodes } from '@renderer/worker/server/services/coloring/multiGrad'
 import { shouldRefetchMultiGrad } from '@renderer/features/coloring/useMultiGradState'
+import { okOf } from '@renderer/worker/testing'
 
 const {
     getMultiGradState,
@@ -356,9 +357,9 @@ describe('getMultiGradHistogram', () => {
             },
         })
         scene.getRenderer = vi.fn(() => rend)
-        const res = getMultiGradHistogram(makeCtx(scene), {
+        const res = okOf(getMultiGradHistogram(makeCtx(scene), {
             sceneId: 100, rendId: 1, min: 0, max: 2, nbins: 4,
-        })
+        }))
         expect(res.nmax).toBe(7)
         expect(res.globalNmax).toBe(9)
         expect(getHistogramJSON).toHaveBeenNthCalledWith(1, 0, 2, 4)
@@ -378,9 +379,9 @@ describe('getMultiGradHistogram', () => {
             },
         })
         scene.getRenderer = vi.fn(() => rend)
-        const res = getMultiGradHistogram(makeCtx(scene), {
+        const res = okOf(getMultiGradHistogram(makeCtx(scene), {
             sceneId: 100, rendId: 1, min: 0, max: 2, nbins: 4,
-        })
+        }))
         expect(res.globalNmax).toBeNull()
         // the capped full-range rebin is skipped entirely
         expect(getHistogramJSON).toHaveBeenCalledTimes(1)

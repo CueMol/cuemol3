@@ -70,7 +70,7 @@ async function fetchInto(
   if (!result.ok) {
     if (result.code === 'invalid-args') return { ok: false, error: result.error }
     if (label) return { ok: false, error: `${label} could not be downloaded: ${result.error}` }
-    return { ok: false, error: result.error || `${url} could not be downloaded.` }
+    return result
   }
   return { ok: true, data: { objectId: result.objId, name } }
 }

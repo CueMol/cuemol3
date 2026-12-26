@@ -19,12 +19,12 @@ describe('validateSelection service', () => {
 
     it('returns ok:false when compile() fails', () => {
         const ctx = makeCtx(false)
-        expect(services.validateSelection(ctx, { selStr: 'bogus', sceneId: 1 })).toEqual({ ok: false })
+        expect(services.validateSelection(ctx, { selStr: 'bogus', sceneId: 1 })).toMatchObject({ ok: false })
     })
 
     it('returns ok:false when SelCommand cannot be created', () => {
         const ctx = makeCtx(null)
-        expect(services.validateSelection(ctx, { selStr: 'chain.A', sceneId: 1 })).toEqual({ ok: false })
+        expect(services.validateSelection(ctx, { selStr: 'chain.A', sceneId: 1 })).toMatchObject({ ok: false })
     })
 
     it('treats empty string as ok (skips compile)', () => {

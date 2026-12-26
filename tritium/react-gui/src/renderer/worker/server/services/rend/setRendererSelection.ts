@@ -8,6 +8,7 @@
 // either to the mol's current selection ('current') or to a fresh
 // compiled SelCommand for one of the canned predicates.
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
@@ -25,11 +26,10 @@ export interface SetRendererSelectionArgs {
     selKind: ChangeRendSelKind;
 }
 
-export interface SetRendererSelectionResult {
-    ok: boolean;
+export type SetRendererSelectionResult = Result<{
     /** The expression bound to `rend.sel` (for the selection history). */
     selStr?: string;
-}
+}>;
 
 // Selection strings for the non-'current' kinds. 'ligand' is the inverse
 // of the standard biopolymer / solvent predicates, matching UXP XUL.
@@ -51,18 +51,18 @@ export function setRendererSelection(
     args: SetRendererSelectionArgs,
 ): SetRendererSelectionResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return { ok: false };
-    if (!hasSelProp(rend)) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
+    if (!hasSelProp(rend)) return fail('this renderer has no selection', 'unsupported');
 
     let mol: MolCoord | null = null;
     try {
         mol = rend.getClientObj() as MolCoord | null;
-    } catch {
-        return { ok: false };
+    } catch (e) {
+        return failFrom(e);
     }
-    if (!mol || !hasSelProp(mol)) return { ok: false };
+    if (!mol || !hasSelProp(mol)) return fail('the renderer does not draw a molecule', 'unsupported');
 
     let sel: MolSelection | null;
     let selStr: string;
@@ -78,7 +78,7 @@ export function setRendererSelection(
         selStr = SEL_STRINGS[args.selKind];
         sel = makeSel(ctx, selStr, scene.uid) as unknown as MolSelection | null;
     }
-    if (!sel) return { ok: false };
+    if (!sel) return fail('invalid or empty selection', 'invalid-args');
 
     withUndoTxn(scene, 'Set renderer sel', () => {
         // An empty text (no current selection) has no expression to replay.

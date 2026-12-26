@@ -19,3 +19,4 @@ export type {
 } from './fakes';
 export { makeWorkerCtx } from './makeWorkerCtx';
 export type { WorkerCtxOptions, FakeWorkerCtx, FakeReaderInfo, FakeSceneManager } from './makeWorkerCtx';
+export { errorOf, okOf } from './result'

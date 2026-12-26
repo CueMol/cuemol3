@@ -39,6 +39,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
 import * as fs from 'fs'
 import * as path from 'path'
 import { services } from '@renderer/worker/server/services/apbs/apbs.service'
+import { errorOf, okOf } from '@renderer/worker/testing'
 
 const { calcApbsStart, calcApbsCancel } = services
 const POLL_MS = 300
@@ -251,7 +252,7 @@ describe('calcApbsStart', () => {
         ;(fs.existsSync as unknown as ReturnType<typeof vi.fn>).mockReturnValue(false)
         const res = calcApbsStart(ctx, baseArgs())
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('APBS executable not found')
+        expect(errorOf(res)).toContain('APBS executable not found')
         expect(pm.queueTask).not.toHaveBeenCalled()
         expect(pm.queueTask2).not.toHaveBeenCalled()
     })
@@ -277,7 +278,7 @@ describe('calcApbsCancel', () => {
 
     it('kills the running task and stops the job', () => {
         const { ctx, pm } = makeCtx()
-        const res = calcApbsStart(ctx, baseArgs({ chargeMethod: 'internal' }))
+        const res = okOf(calcApbsStart(ctx, baseArgs({ chargeMethod: 'internal' })))
         const cancelRes = calcApbsCancel(ctx, { jobId: res.jobId })
         expect(cancelRes.ok).toBe(true)
         expect(pm.kill).toHaveBeenCalled()

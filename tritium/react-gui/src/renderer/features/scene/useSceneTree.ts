@@ -185,7 +185,7 @@ export function useSceneTree({ cm, sceneId }: UseSceneTreeOptions): UseSceneTree
         fetch: () => {
             const sid = sceneIdRef.current
             if (!cm || sid === undefined) return null
-            return cm.invokeService('getSceneTree', { sceneId: sid }).then((res) => res?.tree ?? null)
+            return cm.invokeService('getSceneTree', { sceneId: sid }).then((res) => (res?.ok ? res.tree : null))
         },
         onError: (err) => console.warn('getSceneTree failed:', err),
         fetchDeps: [sceneId],

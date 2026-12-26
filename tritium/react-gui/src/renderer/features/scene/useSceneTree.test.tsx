@@ -69,7 +69,7 @@ function makeCm(overrides: Record<string, unknown> = {}): any {
     const invokeService = vi.fn((channel: string) => {
         switch (channel) {
             case 'getSceneTree':
-                return Promise.resolve({ tree: MOCK_TREE })
+                return Promise.resolve({ ok: true, tree: MOCK_TREE })
             case 'createStyleSet':
                 return Promise.resolve({ ok: true, newId: 99 })
             case 'toggleStyleSetReadOnly':

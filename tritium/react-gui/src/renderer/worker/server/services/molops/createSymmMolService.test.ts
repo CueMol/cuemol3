@@ -27,6 +27,7 @@ import { services } from '@renderer/worker/server/services/molops/molops.service
 import { setupRenderer } from '@renderer/worker/server/services/rend/setupRenderer'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { getNewRendererOptions } from '@renderer/worker/server/services/rend/getNewRendererOptions'
+import { errorOf } from '@renderer/worker/testing'
 
 const { getCreateSymmMolOptions, createSymmMol } = services
 
@@ -180,7 +181,7 @@ describe('createSymmMol', () => {
         })
 
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('copyAtoms failed')
+        expect(errorOf(res)).toContain('copyAtoms failed')
         expect(scene.addObject).not.toHaveBeenCalled()
         expect(scene.rollbackUndoTxn).toHaveBeenCalled()
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
@@ -196,7 +197,7 @@ describe('createSymmMol', () => {
         })
 
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('renderer creation failed')
+        expect(errorOf(res)).toContain('renderer creation failed')
         expect(scene.addObject).toHaveBeenCalled()
         expect(scene.rollbackUndoTxn).toHaveBeenCalled()
     })
@@ -210,7 +211,7 @@ describe('createSymmMol', () => {
             objName: 'x', rendOpts: RENDER_OPTS,
         })
 
-        expect(res).toEqual({ ok: false, error: 'symm renderer not found' })
+        expect(res).toEqual({ ok: false, error: 'symm renderer not found', code: 'not-found' })
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 })

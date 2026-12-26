@@ -30,8 +30,7 @@ Electron なしの Node で動かす host を作る。今回は、その host �
 - **やらない (headless の計画の側)**: Node の host そのもの、window の代役の Node 実装、
   `--headless` の引数、GL 依存の op が返すエラーの文言、packaging、`install.sh`、spike。
 
-headless に直接は効かないが、同じ層を触るので一緒に片付けるもの (service の結果の形、
-op の呼び出しと記録の型、plugin の worker の入口) を Phase B に置く。テストの整理 (Phase T) は
+headless に直接は効かないが、同じ層を触るので一緒に片付けるもの (plugin の worker の入口) を Phase B に置く。テストの整理 (Phase T) は
 A・B と並行して進める。renderer の UI の残りは最後で、採否は別に決める。
 
 ## 1. 現状 (2026-12-26 の実測)
@@ -56,14 +55,6 @@ ESLint は 0 error / 67 warning で、境界違反は無い。
 headless が使うのは、まさにこの churn の高い層 (catalog、console の runtime、dialect) である。
 
 ## 3. headless とは独立に見つかった問題
-
-### P1. service の結果の形が 3 種類ある
-
-`worker/shared/serviceResult.ts` 自身が「3 つの形が並んで育った」と書いている: `Result<T>`、
-理由の無い `{ ok: boolean }`、`{ ok, error?, count? }`。`ok: boolean` を自前で宣言する箇所が
-worker と plugin に 149 行あり、`Result<` を使う service 側の箇所は 46。op・console・MCP は
-`normalizeServiceResult(result, fallbackError)` で吸収している。headless では失敗の理由が
-stderr の文言そのものになるので、理由の無い失敗の害が GUI より大きい。
 
 ### P3. plugin の worker 側に、core への入口が無い
 
@@ -156,27 +147,15 @@ A・B・T の後に採否を決める。
 
 | Phase | 内容 | headless との関係 | 規模 | 危険 |
 |---|---|---|---|---|
-| B1 | service の結果を `Result<T>` に統一 (P1) | エラーの文言の質 | 中 | 低 |
 | B2 | plugin の worker 用の入口 `plugin-api` (P3) | Node で動く面の確定 | 中 | 低 |
 | T3 | 過剰を畳む (P5) | 無し | 大 | 中 |
 | C1 | dialect の共通部品 (P4) | 無し | 中-大 | 中 |
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: (B1・B2 は互いに独立) -> T3。
-T3 を最後にするのは、B1 が「失敗の入口の繰り返し」の一部を型で不要にするため。
+順序: B2 -> T3。
 「op の名前の確認」は型で守られている (`OpArgsMap`)。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
 PR で書く (型で守れるものには書かない)。
-
-### B1: `Result<T>` に統一
-
-- service の戻り値を `worker/shared/result.ts` の `Result<T>` / `ok` / `fail` / `failFrom` に揃える。
-  service フォルダ単位で進める (24 フォルダ。小さいものはまとめて 4-6 PR)。
-- 理由の無い `{ ok: false }` には、いま op 側が `normalizeServiceResult` の第 2 引数で補っている
-  文言を service 側に移す。全部済んだら fallback を消す。
-- `count` などの追加の値は `data` に入れる。**読み手の修正が要る service はその PR で callsite
-  まで直す** (`ServiceMap` の型が compile error で誘導する)。
-- pin するもの: 代表の service 1 本の「失敗の wire 形」を 1 件。
 
 ### B2: plugin の worker 用の入口
 

@@ -24,6 +24,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { okOf, errorOf } from '@renderer/worker/testing'
 
 const { makeMolSurf, proposeMolSurfName } = services
 const SEL = { __sel: true }
@@ -93,10 +94,10 @@ describe('makeMolSurf', () => {
         const mol = { name: '1crn' }
         const { ctx, scene, surf, rend, createObj } = makeCtx({ mol })
 
-        const res = makeMolSurf(ctx, {
+        const res = okOf(makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: '', surfName: 'mysurf',
             density: 12, probeRadius: 1.4,
-        })
+        }))
 
         expect(res.ok).toBe(true)
         expect(res.newObjId).toBe(555)
@@ -139,10 +140,10 @@ describe('makeMolSurf', () => {
             mol: { name: '1crn' },
             existingObjNames: ['sf_1crn'],
         })
-        const res = makeMolSurf(ctx, {
+        const res = okOf(makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: '', surfName: '   ',
             density: 5, probeRadius: 1.4,
-        })
+        }))
         expect(res.newObjName).toBe('sf_1crn(1)')
         expect(surf.name).toBe('sf_1crn(1)')
     })
@@ -157,7 +158,7 @@ describe('makeMolSurf', () => {
             density: 5, probeRadius: 1.4,
         })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/boom/)
+        expect(errorOf(res)).toMatch(/boom/)
         expect(scene.rollbackUndoTxn).toHaveBeenCalled()
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
@@ -170,7 +171,7 @@ describe('makeMolSurf', () => {
             density: 5, probeRadius: 1.4,
         })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/selection/)
+        expect(errorOf(res)).toMatch(/selection/)
         expect(createObj).not.toHaveBeenCalled()
     })
 
@@ -181,7 +182,7 @@ describe('makeMolSurf', () => {
             density: 5, probeRadius: 1.4,
         })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/molecule/)
+        expect(errorOf(res)).toMatch(/molecule/)
     })
 })
 

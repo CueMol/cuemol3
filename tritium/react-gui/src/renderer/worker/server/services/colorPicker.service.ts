@@ -3,6 +3,7 @@
 // Backs the colour-picker widget (ports UXP `colpicker.js` StyleManager
 // usage): compiling colour strings to RGB + gamut info, and listing the
 // named colours defined for a scene plus the global scope.
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 
@@ -16,8 +17,7 @@ export interface CompileColorArgs {
     sceneId: number;
 }
 
-export interface CompileColorResult {
-    ok: boolean;
+export type CompileColorResult = Result<{
     /** Resolved RGB (0-255). Absent when ok === false. */
     r?: number;
     g?: number;
@@ -32,7 +32,7 @@ export interface CompileColorResult {
     devR?: number;
     devG?: number;
     devB?: number;
-}
+}>;
 
 function packHex(r: number, g: number, b: number): string {
     const h = (v: number): string => (v < 16 ? '0' : '') + (v & 0xff).toString(16);
@@ -52,18 +52,18 @@ function compileColor(ctx: WorkerContext, args: CompileColorArgs): CompileColorR
     // An empty string is never a valid colour; short-circuit so the C++
     // compiler does not log a parse error (and returns null) for it.
     if (!args.colorStr) {
-        return { ok: false };
+        return fail('no colour given', 'invalid-args');
     }
     let color: AbstractColor | null;
     try {
         color = ctx.styleMgr.compileColor(args.colorStr, sceneId);
-    } catch {
-        return { ok: false };
+    } catch (e) {
+        return failFrom(e);
     }
     // compileColor returns null (not throws) for an unparseable colour
     // string -- guard before reading components to avoid a null deref.
     if (!color) {
-        return { ok: false };
+        return fail(`"${args.colorStr}" is not a colour`, 'invalid-args');
     }
 
     const r = color.r();

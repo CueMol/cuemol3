@@ -202,6 +202,9 @@ function makeCm(coloringState: ColoringState): MockCm {
             if (name === 'getRendererColoringState') {
                 return Promise.resolve(coloringState)
             }
+            if (name === 'getPaintColoringStyles') {
+                return Promise.resolve({ ok: true, entries: [], themes: [] })
+            }
             if (name === 'listElePotMapObjects') {
                 return Promise.resolve({ ok: true, objects: [] })
             }

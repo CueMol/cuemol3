@@ -11,6 +11,7 @@
 // Style nodes have no name setter and global styles (`scopeId === 0`) are
 // not editable, matching UXP `onStyToggleRo` early-return.
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { withUndoTxn } from '../withUndoTxn';
@@ -47,31 +48,29 @@ export interface CreateStyleSetArgs {
     name: string;
 }
 
-export interface CreateStyleSetResult {
-    ok: boolean;
+export type CreateStyleSetResult = Result<{
     /** New StyleSet uid, or -1 on failure. */
     newId: number;
-}
+}>;
 
 export function createStyleSet(
     ctx: WorkerContext,
     args: CreateStyleSetArgs,
 ): CreateStyleSetResult {
-    const empty: CreateStyleSetResult = { ok: false, newId: -1 };
     const trimmed = args.name.trim();
-    if (trimmed.length === 0) return empty;
+    if (trimmed.length === 0) return fail('the name is empty', 'invalid-args');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const mgr = getStyleMgr(ctx);
-    if (!mgr) return empty;
-    if (mgr.hasStyleSet(trimmed, args.sceneId) !== 0) return empty;
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
+    if (mgr.hasStyleSet(trimmed, args.sceneId) !== 0) return fail(`a style set named "${trimmed}" already exists`, 'invalid-args');
 
     let newId = INVALID_UID;
     withUndoTxn(scene, 'Create style', () => {
         recordOp(ctx, scene.uid, 'create_style_set', { name: trimmed });
         newId = mgr.createStyleSet(trimmed, args.sceneId);
     });
-    if (!isValidUid(newId)) return empty;
+    if (!isValidUid(newId)) return fail('the style set could not be created', 'native');
     return { ok: true, newId };
 }
 
@@ -84,18 +83,16 @@ export interface DestroyStyleSetArgs {
     styleSetId: number;
 }
 
-export interface DestroyStyleSetResult {
-    ok: boolean;
-}
+export type DestroyStyleSetResult = Result;
 
 export function destroyStyleSet(
     ctx: WorkerContext,
     args: DestroyStyleSetArgs,
 ): DestroyStyleSetResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const mgr = getStyleMgr(ctx);
-    if (!mgr) return { ok: false };
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
 
     return destroyStyleSetIn(ctx, scene, mgr, args.scopeId, args.styleSetId);
 }
@@ -114,7 +111,7 @@ export function destroyStyleSetIn(
         if (name !== null) recordOp(ctx, scene.uid, 'delete_style_set', { styleSet: name });
         ok = mgr.destroyStyleSet(scopeId, styleSetId);
     });
-    return { ok };
+    return ok ? { ok: true } : fail('the style set could not be deleted', 'native');
 }
 
 // --- toggleStyleSetReadOnly ---
@@ -130,24 +127,22 @@ export interface ToggleStyleSetReadOnlyArgs {
     styleSetId: number;
 }
 
-export interface ToggleStyleSetReadOnlyResult {
-    ok: boolean;
+export type ToggleStyleSetReadOnlyResult = Result<{
     /** Resulting readonly state when ok===true. */
     readonly: boolean;
-}
+}>;
 
 export function toggleStyleSetReadOnly(
     ctx: WorkerContext,
     args: ToggleStyleSetReadOnlyArgs,
 ): ToggleStyleSetReadOnlyResult {
-    const empty: ToggleStyleSetReadOnlyResult = { ok: false, readonly: false };
-    if (args.scopeId === 0) return empty;
+    if (args.scopeId === 0) return fail('a global style set cannot be changed', 'unsupported');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const mgr = getStyleMgr(ctx);
-    if (!mgr) return empty;
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
     const set = mgr.getStyleSet(args.styleSetId);
-    if (!set) return empty;
+    if (!set) return fail('style set not found', 'not-found');
 
     let next: boolean;
     if (set.readonly) {
@@ -155,7 +150,7 @@ export function toggleStyleSetReadOnly(
     } else {
         // RW -> RO refused when modified (UXP's alert is dropped; the
         // menu item is already disabled by the pre-fetch gate).
-        if (set.modified) return empty;
+        if (set.modified) return fail('a changed style set cannot be made read only', 'unsupported');
         next = true;
     }
 
@@ -166,6 +161,6 @@ export function toggleStyleSetReadOnly(
         set.readonly = next;
         assigned = true;
     });
-    if (!assigned) return empty;
+    if (!assigned) return fail('the style set could not be changed', 'native');
     return { ok: true, readonly: next };
 }

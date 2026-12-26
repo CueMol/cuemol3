@@ -1,4 +1,5 @@
 // Runs in Web Worker thread. Wrappers are sync (no await on C++ wrappers).
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { SceneBgColor } from '@shared/types/menuState';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -16,10 +17,9 @@ export interface SetSceneBgColorArgs {
     colorName: 'white' | 'black';
 }
 
-export interface SceneBgColorResult {
-    ok: boolean;
+export type SceneBgColorResult = Result<{
     bgColor: SceneBgColor;
-}
+}>;
 
 function classifyBgColor(r: number, g: number, b: number): SceneBgColor {
     if (r === 255 && g === 255 && b === 255) return 'white';
@@ -29,14 +29,14 @@ function classifyBgColor(r: number, g: number, b: number): SceneBgColor {
 
 export function getSceneBgColor(ctx: WorkerContext, args: SceneBgColorArgs): SceneBgColorResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, bgColor: 'other' };
+    if (!scene) return fail('scene not found', 'not-found');
     const color = scene.bgcolor;
     return { ok: true, bgColor: classifyBgColor(color.r(), color.g(), color.b()) };
 }
 
 export function setSceneBgColor(ctx: WorkerContext, args: SetSceneBgColorArgs): SceneBgColorResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, bgColor: 'other' };
+    if (!scene) return fail('scene not found', 'not-found');
     withUndoTxn(scene, 'Set background color', () => {
         recordOp(ctx, scene.uid, 'set_node_prop', { nodeType: 'scene', nodeId: null, prop: 'bgcolor', value: args.colorName });
         scene.bgcolor = makeColor(ctx, args.colorName, scene.uid);
@@ -57,11 +57,10 @@ export interface SceneColorProofingArgs {
     sceneId: number;
 }
 
-export interface SceneColorProofingResult {
-    ok: boolean;
+export type SceneColorProofingResult = Result<{
     /** Combined gate matching UXP menu check display. */
     enabled: boolean;
-}
+}>;
 
 /** Profile seeded when proofing is enabled with none configured. */
 export const DEFAULT_ICC_PROFILE = 'GenericCMYK.icm';
@@ -75,7 +74,7 @@ export function getSceneColorProofing(
     args: SceneColorProofingArgs,
 ): SceneColorProofingResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, enabled: false };
+    if (!scene) return fail('scene not found', 'not-found');
     return { ok: true, enabled: isColorProofingActive(scene) };
 }
 
@@ -84,7 +83,7 @@ export function toggleSceneColorProofing(
     args: SceneColorProofingArgs,
 ): SceneColorProofingResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, enabled: false };
+    if (!scene) return fail('scene not found', 'not-found');
 
     withUndoTxn(scene, 'Toggle color proofing', () => {
         // Recorded as the values it sets, not as a toggle.

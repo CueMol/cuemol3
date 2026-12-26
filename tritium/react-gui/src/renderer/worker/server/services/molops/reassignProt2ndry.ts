@@ -13,6 +13,7 @@
  * can be wrapped in a single undo step (rollback on failure).
  */
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
@@ -44,24 +45,20 @@ export interface ReassignProt2ndryArgs {
     secType?: number;
 }
 
-export interface ReassignProt2ndryResult {
-    ok: boolean;
-    /** Populated with the failure reason when ok=false. */
-    error?: string;
-}
+export type ReassignProt2ndryResult = Result;
 
 export function reassignProt2ndry(
     ctx: WorkerContext,
     args: ReassignProt2ndryArgs,
 ): ReassignProt2ndryResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
 
     const mol = scene.getObject(args.objId) as CueMolObject | null;
-    if (!mol) return { ok: false, error: 'molecule not found' };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
-    if (!mgr) return { ok: false, error: 'MolAnlManager unavailable' };
+    if (!mgr) return fail('MolAnlManager unavailable');
 
     const m = mol as unknown as MolCoord;
 
@@ -79,7 +76,7 @@ export function reassignProt2ndry(
             });
         } else {
             const sel = makeSel(ctx, args.selStr ?? '', scene.uid);
-            if (!sel) return { ok: false, error: 'invalid selection' };
+            if (!sel) return fail('invalid selection', 'invalid-args');
             withUndoTxn(scene, 'Assign protein secondary str', () => {
                 const type = SEC_TYPES[args.secType ?? 0];
                 if (type !== undefined) {
@@ -95,7 +92,7 @@ export function reassignProt2ndry(
             });
         }
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
     return { ok: true };
 }

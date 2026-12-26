@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
 import { parseSceneTreeJSON } from '@renderer/worker/shared/sceneTreeTypes'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 function makeCtx(
     jsonOrScene: string | null | object,
@@ -150,7 +151,7 @@ describe('sceneTree service', () => {
         it('returns ok:false and tree:null when scene lookup fails', () => {
             const { ctx, getScene } = makeCtx(null)
             const res = services.getSceneTree(ctx, { sceneId: 99 })
-            expect(res).toEqual({ ok: false, tree: null })
+            expect(res).toMatchObject({ ok: false })
             expect(getScene).toHaveBeenCalledWith(99)
         })
 
@@ -160,7 +161,7 @@ describe('sceneTree service', () => {
                 { name: 'mol1', type: 'PDBMol', ID: 10, visible: true, rends: [] },
             ])
             const { ctx } = makeCtx(json)
-            const res = services.getSceneTree(ctx, { sceneId: 1 })
+            const res = okOf(services.getSceneTree(ctx, { sceneId: 1 }))
             expect(res.ok).toBe(true)
             expect(res.tree?.id).toBe(1)
             // Only the objects: cameras and style sets have panes of their own.
@@ -172,7 +173,6 @@ describe('sceneTree service', () => {
             const { ctx } = makeCtx('not valid json')
             const res = services.getSceneTree(ctx, { sceneId: 1 })
             expect(res.ok).toBe(false)
-            expect(res.tree).toBeNull()
         })
     })
 

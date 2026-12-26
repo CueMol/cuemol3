@@ -62,7 +62,7 @@ export function useEditCommands({
         const info = getActiveSceneInfo()
         if (!info) return false
         const sceneInfo = await cm.invokeService('getSceneSaveInfo', { sceneId: info.scene_uid })
-        const baseName = sceneInfo?.name || 'scene'
+        const baseName = (sceneInfo?.ok && sceneInfo.name) || 'scene'
         const defaultName = baseName.toLowerCase().endsWith('.qsc') ? baseName : `${baseName}.qsc`
         const dlg = await window.electronAPI.invoke(IPC.DIALOG_SAVE_SCENE, { defaultName })
         if (dlg.canceled || !dlg.filePath) return false
@@ -80,7 +80,7 @@ export function useEditCommands({
         const info = getActiveSceneInfo()
         if (!info) return false
         const sceneInfo = await cm.invokeService('getSceneSaveInfo', { sceneId: info.scene_uid })
-        const src = sceneInfo?.src ?? ''
+        const src = sceneInfo?.ok ? sceneInfo.src : ''
         if (!src) {
             return runSaveAs()
         }

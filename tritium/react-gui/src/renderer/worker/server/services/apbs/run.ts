@@ -7,6 +7,7 @@
  * call that started it. The poll timer advances the phases, reports progress,
  * and loads the resulting map into the scene at the end.
  */
+import { fail, failFrom } from '@renderer/worker/shared/result';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -181,33 +182,25 @@ export function calcApbsStart(
   args: CalcApbsStartArgs,
 ): CalcApbsStartResult {
   const scene = getSceneOrNull(ctx, args.sceneId);
-  if (!scene) return { ok: false, jobId: '', error: 'scene not found' };
+  if (!scene) return fail('scene not found', 'not-found');
   const mol = scene.getObject(args.objId) as unknown as MolCoord | null;
-  if (!mol) return { ok: false, jobId: '', error: 'molecule not found' };
+  if (!mol) return fail('molecule not found', 'not-found');
 
   const apbsExe = expandTilde(args.binaries.apbsExe);
   if (!args.binaries.apbsExe || !fs.existsSync(apbsExe)) {
-    return {
-      ok: false,
-      jobId: '',
-      error: `APBS executable not found: ${args.binaries.apbsExe || '(unset)'}`,
-    };
+    return fail(`APBS executable not found: ${args.binaries.apbsExe || '(unset)'}`, 'not-found');
   }
   const pdb2pqrExe = expandTilde(args.binaries.pdb2pqrExe);
   if (
     args.chargeMethod === 'pdb2pqr' &&
     (!args.binaries.pdb2pqrExe || !fs.existsSync(pdb2pqrExe))
   ) {
-    return {
-      ok: false,
-      jobId: '',
-      error: `pdb2pqr executable not found: ${args.binaries.pdb2pqrExe || '(unset)'}`,
-    };
+    return fail(`pdb2pqr executable not found: ${args.binaries.pdb2pqrExe || '(unset)'}`, 'not-found');
   }
 
   const hasSel = args.selStr.trim() !== '';
   const sel = makeSel(ctx, hasSel ? args.selStr : '', scene.uid);
-  if (!sel) return { ok: false, jobId: '', error: 'invalid selection' };
+  if (!sel) return fail('invalid selection', 'invalid-args');
   const selForWrite = hasSel ? (sel as unknown as MolSelection) : null;
 
   const molName = (mol as unknown as { name: string }).name ?? 'mol';
@@ -254,7 +247,7 @@ export function calcApbsStart(
     }
   } catch (e) {
     cleanupDir(workDir);
-    return { ok: false, jobId: '', error: String(e) };
+    return failFrom(e);
   }
 
   const jobId = nextJobId();
@@ -298,7 +291,7 @@ export function calcApbsCancel(
   args: CalcApbsCancelArgs,
 ): CalcApbsCancelResult {
   const entry = jobs.get(args.jobId);
-  if (!entry) return { ok: false };
+  if (!entry) return fail('no such job', 'not-found');
   entry.cancelled = true;
   stopTimer(entry);
   jobs.delete(entry.jobId);

@@ -19,7 +19,6 @@ import {
 import type { MorphFrameInfo } from '@renderer/worker/server/services/morph/morphMol'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { checkPosition, pickByNumber } from '@renderer/worker/shared/numbered'
-import { failedWith } from '../errors'
 import { defineOp } from '../op'
 import { callerPath } from '../outputFile'
 import { enumOf, integer, objectId, optional, path, real, rendererId, vec3 } from '../params'
@@ -44,16 +43,13 @@ export const cutSurface = defineOp({
   expose: { tool: 'tools', console: true },
   group: 'surfaces',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      cutSurfByPlane(ctx, {
+    return normalizeServiceResult(cutSurfByPlane(ctx, {
         sceneId: oc.sceneId,
         viewId: oc.viewId,
         objId: args.surfId,
         mode: args.mode ?? 'full',
         density: args.density ?? CUT_DENSITY,
-      }),
-      'The surface could not be cut.',
-    )
+      }))
   },
 })
 
@@ -81,16 +77,13 @@ export const clipRenderer = defineOp({
     if ((args.normal === null) !== (args.point === null)) {
       return { ok: false, error: 'Give both normal and point, or neither.' }
     }
-    return normalizeServiceResult(
-      clipRendererByPlane(ctx, {
+    return normalizeServiceResult(clipRendererByPlane(ctx, {
         sceneId: oc.sceneId,
         viewId: oc.viewId,
         rendIds: [args.rendId],
         plane: args.normal !== null && args.point !== null ? { normal: args.normal, point: args.point } : undefined,
         cap: args.cap ?? undefined,
-      }),
-      'The renderer could not be clipped.',
-    )
+      }))
   },
 })
 
@@ -103,10 +96,7 @@ export const unclipRendererOp = defineOp({
   expose: { tool: 'tools', console: true },
   group: 'renderers',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      unclipRenderer(ctx, { sceneId: oc.sceneId, rendIds: [args.rendId] }),
-      'The clip plane could not be removed.',
-    )
+    return normalizeServiceResult(unclipRenderer(ctx, { sceneId: oc.sceneId, rendIds: [args.rendId] }))
   },
 })
 
@@ -158,7 +148,7 @@ export const morphAdd = defineOp({
     if (!frames.isMorphMol) {
       const conv = convertToMorphMol(ctx, { sceneId: oc.sceneId, objId })
       if (!conv.ok || conv.morphObjId === undefined) {
-        return failedWith(conv, 'The object could not be made a morphing one.')
+        return conv
       }
       objId = conv.morphObjId
     }
@@ -170,8 +160,9 @@ export const morphAdd = defineOp({
     const added = args.file !== null
       ? addMorphFrameFromFile(ctx, { sceneId: oc.sceneId, objId, path: callerPath(args.file), insertIndex })
       : addMorphFrameFromMol(ctx, { sceneId: oc.sceneId, objId, srcObjId: args.fromObjId as number, insertIndex })
-    if (!added.ok) return failedWith(added, 'The frame could not be added.')
+    if (!added.ok) return added
     const after = getMorphFrames(ctx, { sceneId: oc.sceneId, objId })
+    if (!after.ok) return after
     return { ok: true, data: { objectId: objId, frames: after.frames.length } }
   },
 })
@@ -192,10 +183,7 @@ export const morphRemove = defineOp({
     if (!frames.ok || !frames.isMorphMol) return { ok: false, error: 'This object has no morphing frames.' }
     const frame = pickByNumber(frames.frames, args.frame, 'frame', 'list_morph_frames')
     if (typeof frame === 'string') return { ok: false, error: frame }
-    return normalizeServiceResult(
-      removeMorphFrame(ctx, { sceneId: oc.sceneId, objId: args.objId, frameIndex: args.frame - 1 }),
-      'The frame could not be removed.',
-    )
+    return normalizeServiceResult(removeMorphFrame(ctx, { sceneId: oc.sceneId, objId: args.objId, frameIndex: args.frame - 1 }))
   },
 })
 
@@ -211,7 +199,7 @@ export const morphConvert = defineOp({
   group: 'animation',
   run(ctx, args, oc) {
     const res = convertToMorphMol(ctx, { sceneId: oc.sceneId, objId: args.objId })
-    return res.ok ? { ok: true } : { ok: false, error: res.error ?? 'The object could not be converted.' }
+    return res.ok ? { ok: true } : res
   },
 })
 

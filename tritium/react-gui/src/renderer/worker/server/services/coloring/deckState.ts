@@ -10,6 +10,7 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
+import { fail, type OkOf } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
@@ -163,6 +164,8 @@ function readElepotParams(rend: Renderer): ElepotParams {
     };
 }
 
+type ColoringState = OkOf<GetRendererColoringStateResult>;
+
 /**
  * One read descriptor: given the renderer's live ColoringScheme, read its
  * deck params and write them onto the result DTO under the right field.
@@ -174,7 +177,7 @@ function readElepotParams(rend: Renderer): ElepotParams {
  */
 interface ColoringReadDescriptor {
     apply(
-        result: GetRendererColoringStateResult,
+        result: ColoringState,
         coloring: unknown,
     ): void;
 }
@@ -216,19 +219,11 @@ export function getRendererColoringState(
 ): GetRendererColoringStateResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) {
-        return {
-            ok: false, className: '', defaultColor: '',
-            paintEntries: [], surfaceType: '', colormode: '',
-            multiGradCapable: false, hasColoring: false,
-        };
+        return fail('scene not found', 'not-found');
     }
     const rend = resolveColoringTarget(scene, args.targetKind, args.rendId);
     if (!rend) {
-        return {
-            ok: false, className: '', defaultColor: '',
-            paintEntries: [], surfaceType: '', colormode: '',
-            multiGradCapable: false, hasColoring: false,
-        };
+        return fail('renderer not found', 'not-found');
     }
 
     const className = getColoringClassName(rend);
@@ -244,7 +239,7 @@ export function getRendererColoringState(
         : '';
     const hasColoring = hasColoringProp(rend);
 
-    const result: GetRendererColoringStateResult = {
+    const result: ColoringState = {
         ok: true,
         className,
         defaultColor,

@@ -57,9 +57,6 @@ const CHOICE_PROPS: Readonly<Record<string, readonly string[]>> = {
 }
 export const SET_PROPS = [...TEXT_PROPS, ...BOOL_PROPS, ...NUMBER_PROPS, 'axis', 'pattern', 'envelope'] as const
 
-/** What a failed edit says when the service gives no reason. */
-const ANIM_FAILED = 'The animation could not be changed.'
-
 const ELEMENT_DESC = 'The element: its number in list_anims (from 1), #uid, or its name.'
 
 /** The element `spec` names, or why it names none. */
@@ -171,7 +168,7 @@ export const animRemove = defineOp({
   run(ctx, args, oc) {
     const e = element(ctx, oc.sceneId, args.element)
     if ('error' in e) return { ok: false, error: e.error }
-    return normalizeServiceResult(removeElement(ctx, { sceneId: oc.sceneId, uid: e.uid }), ANIM_FAILED)
+    return normalizeServiceResult(removeElement(ctx, { sceneId: oc.sceneId, uid: e.uid }))
   },
 })
 
@@ -192,7 +189,7 @@ export const animMove = defineOp({
     if ('error' in e) return { ok: false, error: e.error }
     const to = moveTarget(args, e.index, timeline(ctx, oc.sceneId).elements.length, 'list_anims')
     if (typeof to === 'string') return { ok: false, error: to }
-    return normalizeServiceResult(moveElement(ctx, { sceneId: oc.sceneId, uid: e.uid, to }), ANIM_FAILED)
+    return normalizeServiceResult(moveElement(ctx, { sceneId: oc.sceneId, uid: e.uid, to }))
   },
 })
 
@@ -220,7 +217,7 @@ export const animTime = defineOp({
       uid: e.uid,
       prop: 'timing',
       value: { startMs: args.startMs, endMs: args.endMs },
-    }), ANIM_FAILED)
+    }))
   },
 })
 
@@ -281,7 +278,7 @@ export const animSet = defineOp({
       uid: e.uid,
       prop: args.prop as AnimElementPropKey,
       value,
-    }), ANIM_FAILED)
+    }))
   },
 })
 
@@ -370,7 +367,7 @@ export const animGenericSet = defineOp({
     return normalizeServiceResult(setAnimElementGenericProp(ctx, {
       sceneId: oc.sceneId, uid: e.uid, propName: args.prop, op: 'set',
       value: genericValue(args.value), valueType: typeof genericValue(args.value),
-    }), ANIM_FAILED)
+    }))
   },
 })
 
@@ -390,7 +387,7 @@ export const animReset = defineOp({
     const e = element(ctx, oc.sceneId, args.element)
     if ('error' in e) return { ok: false, error: e.error }
     const propNames = args.props.split(',').map((p) => p.trim()).filter((p) => p !== '')
-    return normalizeServiceResult(resetAnimElementGenericProps(ctx, { sceneId: oc.sceneId, uid: e.uid, propNames }), ANIM_FAILED)
+    return normalizeServiceResult(resetAnimElementGenericProps(ctx, { sceneId: oc.sceneId, uid: e.uid, propNames }))
   },
 })
 

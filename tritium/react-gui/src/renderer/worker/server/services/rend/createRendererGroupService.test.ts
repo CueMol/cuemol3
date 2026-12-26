@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 interface FixtureOpts {
     /** Scene-wide renderer names already present (drives uniq-name + reject). */
@@ -66,7 +67,7 @@ describe('createRendererGroup.service', () => {
 
     it('auto-generates the next free groupN when group1/group2 are taken', () => {
         const f = makeFixture({ existingRends: ['group1', 'group2'] })
-        const res = services.createRendererGroup(f.ctx, { sceneId: 1, objId: 2 })
+        const res = okOf(services.createRendererGroup(f.ctx, { sceneId: 1, objId: 2 }))
 
         expect(res.ok).toBe(true)
         expect(res.newName).toBe('group3')
@@ -76,9 +77,9 @@ describe('createRendererGroup.service', () => {
 
     it('accepts a user-supplied name and uses it verbatim', () => {
         const f = makeFixture({ existingRends: ['group1'] })
-        const res = services.createRendererGroup(f.ctx, {
+        const res = okOf(services.createRendererGroup(f.ctx, {
             sceneId: 1, objId: 2, name: 'myGroup',
-        })
+        }))
 
         expect(res.ok).toBe(true)
         expect(res.newName).toBe('myGroup')
@@ -88,9 +89,9 @@ describe('createRendererGroup.service', () => {
 
     it('trims whitespace from a user-supplied name before checking uniqueness', () => {
         const f = makeFixture()
-        const res = services.createRendererGroup(f.ctx, {
+        const res = okOf(services.createRendererGroup(f.ctx, {
             sceneId: 1, objId: 2, name: '  spaced  ',
-        })
+        }))
 
         expect(res.ok).toBe(true)
         expect(res.newName).toBe('spaced')
@@ -103,7 +104,7 @@ describe('createRendererGroup.service', () => {
             sceneId: 1, objId: 2, name: 'conflict',
         })
 
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(f.createRenderer).not.toHaveBeenCalled()
         expect(f.startUndoTxn).not.toHaveBeenCalled()
     })
@@ -112,7 +113,7 @@ describe('createRendererGroup.service', () => {
         const f = makeFixture({ sceneExists: false })
         const res = services.createRendererGroup(f.ctx, { sceneId: 99, objId: 2 })
 
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(f.createRenderer).not.toHaveBeenCalled()
     })
 
@@ -120,7 +121,7 @@ describe('createRendererGroup.service', () => {
         const f = makeFixture({ objExists: false })
         const res = services.createRendererGroup(f.ctx, { sceneId: 1, objId: 99 })
 
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(f.createRenderer).not.toHaveBeenCalled()
     })
 })

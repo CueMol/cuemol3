@@ -8,6 +8,7 @@
 // and the result JSON has the same shape as hitTestRect, so the grouping /
 // assignment / undo-txn tail is shared with rectSelect.
 
+import { fail } from '@renderer/worker/shared/result';
 import type { ByteArray } from '@cuemol/core/src/wrappers/ByteArray';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getViewSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
@@ -34,10 +35,10 @@ export type LassoSelectResult = SelectionResult;
 
 export function lassoSelect(ctx: WorkerContext, args: LassoSelectArgs): LassoSelectResult {
     const pts = args.points;
-    if (!pts || pts.length < 3) return { ok: false, selectedObjIds: [], selStrs: [] };
+    if (!pts || pts.length < 3) return fail('the lasso has too few points', 'invalid-args');
 
     const vs = getViewSceneOrNull(ctx, args.viewId);
-    if (!vs) return { ok: false, selectedObjIds: [], selStrs: [] };
+    if (!vs) return fail('view not found', 'not-found');
     const { view, scene } = vs;
 
     // Interleave the vertices into a FLOAT32 array and hand it to C++ as a
@@ -48,10 +49,10 @@ export function lassoSelect(ctx: WorkerContext, args: LassoSelectArgs): LassoSel
         coords[i * 2 + 1] = pts[i].y;
     }
     const ba = ctx.svc.fromTypedArray(coords) as ByteArray | null;
-    if (!ba) return { ok: false, selectedObjIds: [], selStrs: [] };
+    if (!ba) return fail('the lasso points could not be passed on', 'native');
 
     const hits = parseSelectionHits(view.hitTestPolygon(ba, false));
-    if (hits.length === 0) return { ok: false, selectedObjIds: [], selStrs: [] };
+    if (hits.length === 0) return fail('no atom was hit', 'not-found');
 
     return applySelectionHits(ctx, scene, hits, args.mode);
 }

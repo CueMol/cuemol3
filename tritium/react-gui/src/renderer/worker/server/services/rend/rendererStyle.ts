@@ -8,6 +8,7 @@
  * by renderer type: `<type_name>$/i` for shape styles, `^EgLine` for edge
  * styles, `(Coloring|Paint)$` for coloring styles.
  */
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { withUndoTxn } from '../withUndoTxn';
@@ -32,13 +33,12 @@ export interface RendererStyleEntry {
     flags: string;
 }
 
-export interface GetRendererStyleEntriesResult {
-    ok: boolean;
+export type GetRendererStyleEntriesResult = Result<{
     /** Type-suffix matched styles (regex `<type_name>$/i`). */
     typeStyles: RendererStyleEntry[];
     /** Edge styles (regex `/^EgLine/`). Empty for excluded renderer types. */
     edgeStyles: RendererStyleEntry[];
-}
+}>;
 
 /**
  * Renderer types that don't get the edge-style group. Mirrors UXP
@@ -85,15 +85,12 @@ export function getRendererStyleEntries(
     ctx: WorkerContext,
     args: GetRendererStyleEntriesArgs,
 ): GetRendererStyleEntriesResult {
-    const empty: GetRendererStyleEntriesResult = {
-        ok: false, typeStyles: [], edgeStyles: [],
-    };
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return empty;
+    if (!rend) return fail('renderer not found', 'not-found');
     const typeName = getRendererTypeName(rend);
-    if (!typeName) return empty;
+    if (!typeName) return fail('the renderer type could not be read', 'native');
 
     const raw = [
         ...fetchStyleEntries(ctx, 0),
@@ -136,9 +133,7 @@ export interface ApplyRendererStyleArgs {
     flags: string;
 }
 
-export interface ApplyRendererStyleResult {
-    ok: boolean;
-}
+export type ApplyRendererStyleResult = Result;
 
 /**
  * Apply a single style pick from the Style submenu: strip pre-existing
@@ -149,17 +144,17 @@ export function applyRendererStyle(
     ctx: WorkerContext,
     args: ApplyRendererStyleArgs,
 ): ApplyRendererStyleResult {
-    if (!args.styleName) return { ok: false };
+    if (!args.styleName) return fail('no style name given', 'invalid-args');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
 
     let removeRe: RegExp;
     try {
         removeRe = new RegExp(args.pattern, args.flags);
-    } catch {
-        return { ok: false };
+    } catch (e) {
+        return failFrom(e);
     }
 
     const cur = rend.style ?? '';
@@ -185,8 +180,7 @@ export interface RendererStyleNameEntry {
     label: string;
 }
 
-export interface GetRendererStyleEditInfoResult {
-    ok: boolean;
+export type GetRendererStyleEditInfoResult = Result<{
     rendName: string;
     rendTypeName: string;
     /** Ordered list of style names currently applied (`rend.style` split). */
@@ -197,7 +191,7 @@ export interface GetRendererStyleEditInfoResult {
     edgeMatch: RendererStyleNameEntry[];
     /** Available styles whose name matches `(Coloring|Paint)$`, only when renderer has `coloring`. */
     coloringMatch: RendererStyleNameEntry[];
-}
+}>;
 
 /** Split a `rend.style` string ("a,b c") into a trimmed name list. */
 function parseStyleList(styleStr: string): string[] {
@@ -242,16 +236,12 @@ export function getRendererStyleEditInfo(
     ctx: WorkerContext,
     args: GetRendererStyleEditInfoArgs,
 ): GetRendererStyleEditInfoResult {
-    const empty: GetRendererStyleEditInfoResult = {
-        ok: false, rendName: '', rendTypeName: '',
-        currentStyles: [], typeMatch: [], edgeMatch: [], coloringMatch: [],
-    };
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return empty;
+    if (!rend) return fail('renderer not found', 'not-found');
     const typeName = getRendererTypeName(rend);
-    if (!typeName) return empty;
+    if (!typeName) return fail('the renderer type could not be read', 'native');
 
     const rendName =
         (rend as unknown as { name?: string }).name ?? '';
@@ -296,9 +286,7 @@ export interface ApplyRendererStyleListArgs {
     styleNames: string[];
 }
 
-export interface ApplyRendererStyleListResult {
-    ok: boolean;
-}
+export type ApplyRendererStyleListResult = Result;
 
 /**
  * Commit the Edit Renderer Style dialog: apply the final ordered style
@@ -309,9 +297,9 @@ export function applyRendererStyleList(
     args: ApplyRendererStyleListArgs,
 ): ApplyRendererStyleListResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
 
     const stylestr = args.styleNames
         .map((s) => s.trim())

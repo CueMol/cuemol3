@@ -8,18 +8,18 @@
  * keeps paint rows out belongs in one place.
  */
 
+import type { Result } from '@renderer/worker/shared/result'
 import { IPC } from '@shared/ipcChannels'
 
 /** The scene-node kinds that travel on the CueMol clipboard. */
 export type SceneClipKind = 'object' | 'renderer' | 'style' | 'camera' | 'anim'
 
 /** What a copy service returns for the caller to put on the clipboard. */
-export interface SceneClipPayload {
-    ok: boolean
-    kind: SceneClipKind | null
+export type SceneClipPayload = Result<{
+    kind: SceneClipKind
     form?: 'single' | 'rendArray'
-    bytes?: Uint8Array
-}
+    bytes: Uint8Array
+}>
 
 /**
  * Hand a freshly serialized node to the main process, which owns the OS
@@ -28,7 +28,7 @@ export interface SceneClipPayload {
  * with a Paste that silently does the wrong thing.
  */
 export async function writeSceneClip(res: SceneClipPayload | undefined): Promise<boolean> {
-    if (res?.ok !== true || !res.kind || !res.bytes) return false
+    if (res?.ok !== true) return false
     const api = window.electronAPI
     if (!api) return false
     try {

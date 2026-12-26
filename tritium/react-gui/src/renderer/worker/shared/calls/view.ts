@@ -7,6 +7,7 @@
  * services the worker actually registers.
  */
 
+import type { Result } from '@renderer/worker/shared/result';
 import type {
   LabelDefaultsResult,
   SetLabelDefaultsArgs,
@@ -37,10 +38,10 @@ import type {
 
 export interface ViewCalls {
   getLabelDefaults:           { args: Record<string, never>; result: LabelDefaultsResult }
-  setLabelDefaults:           { args: SetLabelDefaultsArgs; result: { ok: boolean } }
+  setLabelDefaults:           { args: SetLabelDefaultsArgs; result: Result }
   getViewInputParams:         { args: Record<string, never>; result: ViewInputParamsResult }
-  setViewInputParams:         { args: SetViewInputParamsArgs; result: { ok: boolean } }
-  setGpuPickEnabled:          { args: SetGpuPickEnabledArgs; result: { ok: boolean } }
+  setViewInputParams:         { args: SetViewInputParamsArgs; result: Result }
+  setGpuPickEnabled:          { args: SetGpuPickEnabledArgs; result: Result }
   getViewProjection:          { args: ViewProjectionArgs; result: ViewProjectionResult }
   setViewProjection:          { args: ViewProjectionArgs; result: ViewProjectionResult }
   getViewCenterMark:          { args: ViewCenterMarkArgs; result: ViewCenterMarkResult }

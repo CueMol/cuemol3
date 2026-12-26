@@ -20,6 +20,7 @@ import { EVENT_BURST_DEBOUNCE_MS } from '@renderer/utils/timing'
 
 const EMPTY_STATE: GetMultiGradStateResult = {
     ok: false,
+    error: 'the gradient could not be read',
     capable: false,
     colormode: '',
     colorMapName: '',

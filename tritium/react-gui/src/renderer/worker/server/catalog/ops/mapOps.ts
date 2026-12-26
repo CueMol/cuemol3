@@ -54,7 +54,7 @@ export const fetchMap = defineOp({
       sceneId: oc.sceneId,
       viewId: oc.viewId,
     })
-    if (!res.ok) return { ok: false, error: res.error || `The ${mapType} map of ${pdbId.toUpperCase()} could not be downloaded.` }
+    if (!res.ok) return res
     return { ok: true, data: { objectId: res.objId } }
   },
 })
@@ -90,7 +90,7 @@ export const fetchEmdb = defineOp({
       sceneId: oc.sceneId,
       viewId: oc.viewId,
     })
-    if (!res.ok) return { ok: false, error: res.error || `The map of ${resolved.emdbId} could not be downloaded.` }
+    if (!res.ok) return res
     return { ok: true, data: { objectId: res.objId, emdbId: res.emdbId } }
   },
 })
@@ -126,7 +126,7 @@ export const fetchMapUrl = defineOp({
       sceneId: oc.sceneId,
       viewId: oc.viewId,
     })
-    if (!res.ok) return { ok: false, error: res.error || `${spec.url} could not be downloaded.` }
+    if (!res.ok) return res
     return { ok: true, data: { objectId: res.objId } }
   },
 })
@@ -182,7 +182,7 @@ export const setMapContour = defineOp({
     if (writes.length === 0) return { ok: false, error: 'Nothing to change: give level, extent, color or alpha.' }
     for (const [propName, value] of writes) {
       const res = setMapRendererProp(ctx, { sceneId: oc.sceneId, rendId: args.rendId, propName, value, mode: 'commit' })
-      const norm = normalizeServiceResult(res, `"${propName}" could not be set on that contour.`)
+      const norm = normalizeServiceResult(res)
       if (!norm.ok) return norm
     }
     const st = getMapRendererState(ctx, { sceneId: oc.sceneId, rendId: args.rendId }).state
@@ -225,7 +225,7 @@ export const setMapFilter = defineOp({
       const res = setGenericProp(ctx, {
         sceneId: oc.sceneId, nodeId: args.objId, nodeType: 'object', propName, op: 'set', valueType: 'real', value,
       })
-      if (!res.ok) return { ok: false, error: res.error || `"${propName}" could not be set on that map.` }
+      if (!res.ok) return res
     }
     const read = (key: string) => {
       const map = getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId) as unknown as Record<string, unknown> | null

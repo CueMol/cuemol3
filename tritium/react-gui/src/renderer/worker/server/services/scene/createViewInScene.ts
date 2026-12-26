@@ -1,4 +1,5 @@
 // Runs in Web Worker thread. Wrappers are sync (no await on C++ wrappers).
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { syncCurrentCam } from '@renderer/worker/server/services/camera/currentCam';
 import { CURRENT_CAMERA_NAME } from '@renderer/worker/shared/cameraTypes';
@@ -10,17 +11,16 @@ export interface CreateViewInSceneArgs {
     dpr: number;
 }
 
-export interface CreateViewInSceneResult {
-    ok: boolean;
+export type CreateViewInSceneResult = Result<{
     view_uid?: number;
-}
+}>;
 
 export function createViewInScene(ctx: WorkerContext, args: CreateViewInSceneArgs): CreateViewInSceneResult {
     const { sceneId, name, inheritFromViewId, dpr } = args;
 
     const scene = ctx.sceMgr.getScene(sceneId);
     if (!scene) {
-        return { ok: false };
+        return fail('scene not found', 'not-found');
     }
 
     // Save current view camera state before creating new view (UXP: saveViewToCam before createView)

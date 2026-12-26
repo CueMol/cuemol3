@@ -76,7 +76,7 @@ export function MorphAnimDialog({ visible, sceneId, onClose }: Props): React.JSX
             return;
         }
         const res = await cm.invokeService('getMorphFrames', { sceneId, objId });
-        setIsMorphMol(res.isMorphMol);
+        setIsMorphMol(res.ok && res.isMorphMol);
         setFrames(res.ok ? res.frames : []);
     }, [cm, sceneId]);
 

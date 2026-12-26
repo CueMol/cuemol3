@@ -13,6 +13,7 @@
  * created on the first pick's molecule via the atomintr renderer, wrapped in an
  * undo transaction, and the pick sequence (and crosshair feedback) is reset.
  */
+import type { Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { MsgLog } from '@cuemol/core/src/wrappers/MsgLog';
@@ -175,11 +176,10 @@ export interface MeasureResetArgs {
     viewId: number;
 }
 
-export interface MeasureResetResult {
-    ok: boolean;
+export type MeasureResetResult = Result<{
     /** True if a sequence with at least one pick was actually cleared. */
     cleared: boolean;
-}
+}>;
 
 export function measureReset(ctx: WorkerContext, args: MeasureResetArgs): MeasureResetResult {
     const buf = pickBuffers.get(args.viewId);

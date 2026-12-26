@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { okOf, errorOf } from '@renderer/worker/testing'
 
 const { cutSurfByPlane } = services
 
@@ -136,7 +137,7 @@ describe('cutSurfByPlane', () => {
         const sect = makeSurf(22, '')
         const { ctx, scene, strMgr } = makeCtx({ tgt, cloneObj: sect })
 
-        const res = cutSurfByPlane(ctx, { ...BASE, mode: 'separate' })
+        const res = okOf(cutSurfByPlane(ctx, { ...BASE, mode: 'separate' }))
 
         expect(res.ok).toBe(true)
         expect(res.sectObjId).toBe(22)
@@ -172,7 +173,7 @@ describe('cutSurfByPlane', () => {
         const { ctx, scene } = makeCtx({ tgt })
         const res = cutSurfByPlane(ctx, { ...BASE })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/boom/)
+        expect(errorOf(res)).toMatch(/boom/)
         expect(scene.rollbackUndoTxn).toHaveBeenCalled()
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
@@ -181,7 +182,7 @@ describe('cutSurfByPlane', () => {
         const { ctx } = makeCtx({ tgt: null })
         const res = cutSurfByPlane(ctx, { ...BASE })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/surface object/)
+        expect(errorOf(res)).toMatch(/surface object/)
     })
 
     it('returns ok=false when the view is missing', () => {
@@ -191,6 +192,6 @@ describe('cutSurfByPlane', () => {
         ;(ctx.sceMgr as any).getView = vi.fn(() => null)
         const res = cutSurfByPlane(ctx, { ...BASE })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/view/)
+        expect(errorOf(res)).toMatch(/view/)
     })
 })

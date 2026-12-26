@@ -21,6 +21,7 @@ vi.mock('@renderer/worker/server/services/withUndoTxn', () => ({
 }))
 
 import { services } from '@renderer/worker/server/services/rend/rend.service'
+import { okOf } from '@renderer/worker/testing'
 
 const { listAtomIntrDefs, removeAtomIntrDefs } = services
 
@@ -41,7 +42,7 @@ describe('atomIntrEdit.listAtomIntrDefs', () => {
             { id: 1, mode: 2, a0: 'a', a1: 'b', a2: 'c' },
             { id: 2, mode: 3, a0: 'a', a1: 'b', a2: 'c', a3: 'd' },
         ])
-        const res = listAtomIntrDefs(makeCtx(makeRend(json).rend), { sceneId: 1, rendId: 7 })
+        const res = okOf(listAtomIntrDefs(makeCtx(makeRend(json).rend), { sceneId: 1, rendId: 7 }))
         expect(res.ok).toBe(true)
         expect(res.entries).toEqual([
             { id: 0, mode: 1, atoms: ['A.10.CA', 'A.20.CA'] },
@@ -59,7 +60,7 @@ describe('atomIntrEdit.listAtomIntrDefs', () => {
 describe('atomIntrEdit.removeAtomIntrDefs', () => {
     it('removes each id and reports the count', () => {
         const { rend, remove } = makeRend('[]')
-        const res = removeAtomIntrDefs(makeCtx(rend), { sceneId: 1, rendId: 7, ids: [2, 0] })
+        const res = okOf(removeAtomIntrDefs(makeCtx(rend), { sceneId: 1, rendId: 7, ids: [2, 0] }))
         expect(res.ok).toBe(true)
         expect(res.removed).toBe(2)
         expect(remove).toHaveBeenCalledWith(2)

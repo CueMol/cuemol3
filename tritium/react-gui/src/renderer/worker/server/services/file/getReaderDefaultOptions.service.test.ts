@@ -82,6 +82,6 @@ describe('getReaderDefaultOptions', () => {
         const createHandler = vi.fn(() => null)
         const ctx = { strMgr: { createHandler } } as unknown as WorkerContext
         const res = getReaderDefaultOptions(ctx, { nickname: 'pdb' })
-        expect(res).toEqual({ ok: false, values: {} })
+        expect(res).toMatchObject({ ok: false, values: {} })
     })
 })

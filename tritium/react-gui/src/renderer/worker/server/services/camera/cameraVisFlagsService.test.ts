@@ -39,6 +39,7 @@ vi.mock('@renderer/worker/shared/sceneTreeTypes', async (importOriginal) => {
 })
 
 import { services } from '@renderer/worker/server/services/camera/camera.service'
+import { okOf } from '@renderer/worker/testing'
 
 const { getCameraVisFlags, setCameraVisFlags } = services
 
@@ -69,7 +70,7 @@ describe('cameraVisFlags.getCameraVisFlags', () => {
         const { cam } = makeCam(
             JSON.stringify({ '11': { uid: 11, type: 'object', include: true, visible: false } }),
         )
-        const res = getCameraVisFlags(makeCtx(cam), { sceneId: 1, cameraName: 'cam1' })
+        const res = okOf(getCameraVisFlags(makeCtx(cam), { sceneId: 1, cameraName: 'cam1' }))
         expect(res.ok).toBe(true)
         expect(res.entries).toEqual([
             // `visible` is the stored state of an included row; `currentVisible`

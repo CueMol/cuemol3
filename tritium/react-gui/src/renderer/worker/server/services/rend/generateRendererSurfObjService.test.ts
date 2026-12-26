@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 interface FixtureOpts {
     /** type_name of the source renderer. Defaults to 'isosurf'. */
@@ -113,7 +114,7 @@ describe('generateRendererSurfObj — happy path (solid colormode)', () => {
         const { ctx, scene, newObj, srcDefaultColor,
             setNewObjName, setNewRendName, setNewRendDefaultColor,
             startUndoTxn, commitUndoTxn } = makeFixture({ colormode: 'solid' })
-        const res = services.generateRendererSurfObj(ctx, baseArgs)
+        const res = okOf(services.generateRendererSurfObj(ctx, baseArgs))
         expect(res.ok).toBe(true)
         expect(res.newObjId).toBe(555)
         expect(res.newRendId).toBe(777)
@@ -163,26 +164,26 @@ describe('generateRendererSurfObj — failure modes', () => {
     it('returns ok:false when scene lookup fails', () => {
         const { ctx } = makeFixture({ sceneExists: false })
         expect(services.generateRendererSurfObj(ctx, baseArgs))
-            .toEqual({ ok: false })
+            .toMatchObject({ ok: false })
     })
 
     it('returns ok:false when renderer lookup fails', () => {
         const { ctx } = makeFixture({ rendExists: false })
         expect(services.generateRendererSurfObj(ctx, baseArgs))
-            .toEqual({ ok: false })
+            .toMatchObject({ ok: false })
     })
 
     it('returns ok:false for non-isosurf renderer types', () => {
         const { ctx, srcRend } = makeFixture({ typeName: 'molsurf' })
         const res = services.generateRendererSurfObj(ctx, baseArgs)
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(srcRend.generateSurfObj).not.toHaveBeenCalled()
     })
 
     it('returns ok:false when the parent mol cannot be resolved', () => {
         const { ctx, srcRend } = makeFixture({ molName: null })
         const res = services.generateRendererSurfObj(ctx, baseArgs)
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(srcRend.generateSurfObj).not.toHaveBeenCalled()
     })
 })

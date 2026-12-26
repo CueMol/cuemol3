@@ -20,6 +20,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { errorOf } from '@renderer/worker/testing'
 
 const { reassignProt2ndry } = services
 
@@ -110,7 +111,7 @@ describe('reassignProt2ndry', () => {
         })
 
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/selection/)
+        expect(errorOf(res)).toMatch(/selection/)
         expect(setProt2ndry).not.toHaveBeenCalled()
     })
 
@@ -118,14 +119,14 @@ describe('reassignProt2ndry', () => {
         const { ctx } = makeCtx({ mol: null, molAnlMgr: { calcProt2ndry2: vi.fn(), setProt2ndry: vi.fn() } })
         const res = reassignProt2ndry(ctx, { sceneId: 100, objId: 999, mode: 'recalc' })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/molecule/)
+        expect(errorOf(res)).toMatch(/molecule/)
     })
 
     it('ok=false when MolAnlManager is unavailable', () => {
         const { ctx } = makeCtx({ molAnlMgr: null })
         const res = reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'recalc' })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/MolAnlManager/)
+        expect(errorOf(res)).toMatch(/MolAnlManager/)
     })
 
     it('rolls back when the C++ call throws', () => {
@@ -135,7 +136,7 @@ describe('reassignProt2ndry', () => {
         const res = reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'recalc' })
 
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/boom/)
+        expect(errorOf(res)).toMatch(/boom/)
         expect(scene.rollbackUndoTxn).toHaveBeenCalled()
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })

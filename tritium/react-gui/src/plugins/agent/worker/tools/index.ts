@@ -27,7 +27,7 @@ import {
   windowHost,
 } from '@renderer/worker/server/catalog'
 import type { AnyOp, OpContext } from '@renderer/worker/server/catalog'
-import { normalizeServiceResult, serializeToolOutput, toolModelOutput } from '../toolOutput'
+import { serializeToolOutput, toolModelOutput } from '../toolOutput'
 import type { ToolRunOutput } from '../toolOutput'
 import type { AgentTool, ToolOutcome, TurnContext } from './types'
 
@@ -284,10 +284,7 @@ function runQueued(
       }
       outcome = await t.run(ctx, input, { ...turn, callId: toolCallId })
     } catch (e) {
-      outcome = normalizeServiceResult(
-        null,
-        e instanceof Error ? e.message : `${t.name} failed.`,
-      )
+      outcome = { ok: false, error: e instanceof Error ? e.message : `${t.name} failed.` }
     }
     // A mutating tool that succeeded changed the scene: the turn reports it,
     // and the transaction it ran in is committed rather than rolled back.

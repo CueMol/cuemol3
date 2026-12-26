@@ -21,13 +21,14 @@ vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
 }))
 const txn = vi.hoisted(() => ({ labels: [] as string[] }))
 vi.mock('@renderer/worker/server/services/withUndoTxn', () => ({
-    withUndoTxn: (_scene: unknown, label: string, fn: () => void) => {
+    undoTxnResult: (_scene: unknown, label: string, fn: () => unknown) => {
         txn.labels.push(label)
-        fn()
+        return fn()
     },
 }))
 
 import { services } from '@renderer/worker/server/services/style/style.service'
+import { okOf } from '@renderer/worker/testing'
 
 const {
     getStyleSetContents,
@@ -76,7 +77,7 @@ function makeCtx(set: unknown, scopeId = 1) {
 describe('styleSetEdit.getStyleSetContents', () => {
     it('parses colors / selections / styles', () => {
         const { ctx } = makeCtx(makeSet())
-        const res = getStyleSetContents(ctx, { styleSetId: 5 })
+        const res = okOf(getStyleSetContents(ctx, { styleSetId: 5 }))
         expect(res.ok).toBe(true)
         expect(res.name).toBe('myStyle')
         expect(res.colors).toEqual([

@@ -21,6 +21,7 @@
  *     `kind: 'sceneRenderer'`).
  */
 
+import type { ServiceResult } from '@renderer/worker/shared/calls';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Collapse } from '@blueprintjs/core';
 import { DialogShell } from '@renderer/dialogs/DialogShell';
@@ -234,7 +235,7 @@ export const FileOpenOptionDialog: React.FC<FileOpenOptionDialogProps> = ({
     if (!visible || !cm || formatKind !== 'ccp4map') return;
     const seq = ++probeSeqRef.current;
     (async () => {
-      let res: { ok: boolean; info: MapHeaderInfo | null } | undefined;
+      let res: ServiceResult<'probeMapHeader'> | undefined;
       try {
         res = await cm.invokeService('probeMapHeader', { filePath });
       } catch {

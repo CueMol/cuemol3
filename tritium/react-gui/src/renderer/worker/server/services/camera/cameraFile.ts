@@ -16,6 +16,7 @@
 // DIALOG_CAMERA_OPEN / DIALOG_CAMERA_SAVE IPCs. The worker takes a
 // resolved absolute path.
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Camera } from '@cuemol/core/src/wrappers/Camera';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -50,25 +51,23 @@ export interface LoadCameraFromFileArgs {
     animate?: boolean;
 }
 
-export interface LoadCameraFromFileResult {
-    ok: boolean;
+export type LoadCameraFromFileResult = Result<{
     /** Final name after uniquification (UXP `copy{i}_<orig>` collision). */
     name: string;
-}
+}>;
 
 export function loadCameraFromFile(
     ctx: WorkerContext,
     args: LoadCameraFromFileArgs,
 ): LoadCameraFromFileResult {
-    const empty: LoadCameraFromFileResult = { ok: false, name: '' };
-    if (args.path.length === 0) return empty;
+    if (args.path.length === 0) return fail('no file path given', 'invalid-args');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
 
     let cam: Camera | null;
     try { cam = scene.loadCamera(args.path) as Camera | null; }
-    catch { return empty; }
-    if (!cam) return empty;
+    catch (e) { return failFrom(e); }
+    if (!cam) return fail(`no camera could be read from ${args.path}`, 'io');
 
     const wanted = safeRead(() => cam!.name) ?? 'camera';
     const finalName = uniqueCameraName(scene, wanted);
@@ -93,7 +92,7 @@ export function loadCameraFromFile(
             if (fresh && fresh.vis_size > 0) fresh.loadVisSettings(scene);
         } catch { /* ignore vis-flag apply errors */ }
     });
-    if (!ok) return empty;
+    if (!ok) return fail('the camera could not be added', 'native');
     return { ok: true, name: finalName };
 }
 
@@ -111,28 +110,26 @@ export interface SaveCameraToFileArgs {
     viewId?: number;
 }
 
-export interface SaveCameraToFileResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
-}
+export type SaveCameraToFileResult = Result;
 
 export function saveCameraToFile(
     ctx: WorkerContext,
     args: SaveCameraToFileArgs,
 ): SaveCameraToFileResult {
-    if (args.path.length === 0) return { ok: false };
+    if (args.path.length === 0) return fail('no file path given', 'invalid-args');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
 
     // `__current` (Save Current View): refresh it from the view, then only
     // write the file. C++ leaves its source and the undo history alone, so
     // there is nothing to record and no transaction to open.
     if (isReservedCameraName(args.name)) {
-        if (args.viewId === undefined) return { ok: false, error: 'no view to save the current view from' };
-        if (!syncCurrentCam(scene, args.viewId)) return { ok: false };
-        try { return { ok: scene.saveCameraTo(args.name.trim(), args.path) }; }
-        catch { return { ok: false }; }
+        if (args.viewId === undefined) return fail('no view to save the current view from');
+        if (!syncCurrentCam(scene, args.viewId)) return fail('the current view could not be read', 'native');
+        try {
+            return scene.saveCameraTo(args.name.trim(), args.path) ? { ok: true } : fail(`the camera could not be written to ${args.path}`, 'io');
+        }
+        catch (e) { return failFrom(e); }
     }
 
     let ok = false;
@@ -142,7 +139,7 @@ export function saveCameraToFile(
         recordOp(ctx, scene.uid, 'save_camera_file', { name: args.name, path: args.path });
         ok = scene.saveCameraTo(args.name, args.path);
     });
-    return { ok };
+    return ok ? { ok: true } : fail(`the camera could not be written to ${args.path}`, 'io');
 }
 
 // --- saveCameraToCurrentSrc ---
@@ -152,23 +149,20 @@ export interface SaveCameraToCurrentSrcArgs {
     name: string;
 }
 
-export interface SaveCameraToCurrentSrcResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
+export type SaveCameraToCurrentSrcResult = Result<{
     /** True if there was a src and we wrote to it; false -> caller does Save As. */
     saved: boolean;
-}
+}>;
 
 export function saveCameraToCurrentSrc(
     ctx: WorkerContext,
     args: SaveCameraToCurrentSrcArgs,
 ): SaveCameraToCurrentSrcResult {
-    if (isReservedCameraName(args.name)) return { ok: false, saved: false, error: RESERVED_CAMERA_ERROR };
+    if (isReservedCameraName(args.name)) return fail(RESERVED_CAMERA_ERROR);
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, saved: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const cam = getCameraRef(scene, args.name);
-    if (!cam) return { ok: false, saved: false };
+    if (!cam) return fail(`no camera named "${args.name}"`, 'not-found');
 
     const src = safeRead(() => cam.src) ?? '';
     if (!src) return { ok: true, saved: false };
@@ -178,7 +172,7 @@ export function saveCameraToCurrentSrc(
         recordOp(ctx, scene.uid, 'save_camera_file', { name: args.name, path: null });
         ok = scene.saveCameraTo(args.name, src);
     });
-    return { ok, saved: ok };
+    return ok ? { ok: true, saved: true } : fail(`the camera could not be written to ${src}`, 'io');
 }
 
 // --- reloadCameraFromSrc ---
@@ -191,34 +185,28 @@ export interface ReloadCameraFromSrcArgs {
     name: string;
 }
 
-export interface ReloadCameraFromSrcResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
-}
+export type ReloadCameraFromSrcResult = Result;
 
 export function reloadCameraFromSrc(
     ctx: WorkerContext,
     args: ReloadCameraFromSrcArgs,
 ): ReloadCameraFromSrcResult {
-    if (isReservedCameraName(args.name)) return { ok: false, error: RESERVED_CAMERA_ERROR };
+    if (isReservedCameraName(args.name)) return fail(RESERVED_CAMERA_ERROR);
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const cam = getCameraRef(scene, args.name);
-    if (!cam) return { ok: false };
+    if (!cam) return fail(`no camera named "${args.name}"`, 'not-found');
     const src = safeRead(() => cam.src) ?? '';
-    if (!src) return { ok: false };
+    if (!src) return fail('the camera was not loaded from a file', 'invalid-args');
 
     let newcam: Camera | null;
     try { newcam = scene.loadCamera(src) as Camera | null; }
-    catch { return { ok: false }; }
-    if (!newcam) return { ok: false };
+    catch (e) { return failFrom(e); }
+    if (!newcam) return fail(`no camera could be read from ${src}`, 'io');
 
-    let ok = false;
     withUndoTxn(scene, `Reload camera file ${args.name}`, () => {
         recordOp(ctx, scene.uid, 'reload_camera', { name: args.name });
         scene.setCamera(args.name, newcam);
-        ok = true;
     });
-    return { ok };
+    return { ok: true };
 }

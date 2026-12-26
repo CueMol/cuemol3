@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 interface FixtureOpts {
     /** Initial renderer.style value. */
@@ -85,7 +86,7 @@ describe('getRendererStyleEntries', () => {
                 ]),
             },
         })
-        const res = services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.ok).toBe(true)
         expect(res.typeStyles.map((e) => e.name)).toEqual([
             'DefaultCartoon', 'UserCartoon',
@@ -108,7 +109,7 @@ describe('getRendererStyleEntries', () => {
                 ]),
             },
         })
-        const res = services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.typeStyles.map((e) => e.label)).toEqual([
             'My cartoon', 'PlainCartoon',
         ])
@@ -124,7 +125,7 @@ describe('getRendererStyleEntries', () => {
                 ]),
             },
         })
-        const res = services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.typeStyles.map((e) => e.name)).toEqual(['DefaultSimple'])
         expect(res.edgeStyles).toEqual([])
     })
@@ -139,7 +140,7 @@ describe('getRendererStyleEntries', () => {
                 ]),
             },
         })
-        const res = services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.typeStyles.map((e) => e.name)).toEqual(['Default*selection'])
     })
 
@@ -151,7 +152,7 @@ describe('getRendererStyleEntries', () => {
         ] as const) {
             const { ctx } = makeFixture(o)
             const res = services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 })
-            expect(res).toEqual({ ok: false, typeStyles: [], edgeStyles: [] })
+            expect(res).toMatchObject({ ok: false })
         }
     })
 })
@@ -194,7 +195,7 @@ describe('applyRendererStyle', () => {
         const res = services.applyRendererStyle(ctx, {
             sceneId: 7, rendId: 100, styleName: '', pattern: 'cartoon$', flags: 'i',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(applyStyles).not.toHaveBeenCalled()
     })
 
@@ -206,7 +207,7 @@ describe('applyRendererStyle', () => {
             pattern: '[invalid(',
             flags: '',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(applyStyles).not.toHaveBeenCalled()
     })
 
@@ -214,12 +215,12 @@ describe('applyRendererStyle', () => {
         const a = makeFixture({ sceneExists: false })
         expect(services.applyRendererStyle(a.ctx, {
             sceneId: 7, rendId: 100, styleName: 'X', pattern: 'a$', flags: '',
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
 
         const b = makeFixture({ rendExists: false })
         expect(services.applyRendererStyle(b.ctx, {
             sceneId: 7, rendId: 100, styleName: 'X', pattern: 'a$', flags: '',
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
     })
 })
 
@@ -244,7 +245,7 @@ describe("getRendererStyleEditInfo", () => {
                 ]),
             },
         })
-        const res = services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.ok).toBe(true)
         expect(res.rendTypeName).toBe("cartoon")
         expect(res.currentStyles).toEqual(["DefaultCartoon", "EgLineDefault"])
@@ -266,7 +267,7 @@ describe("getRendererStyleEditInfo", () => {
                 0: JSON.stringify([{ name: "DefaultPaint" }, { name: "DefaultCartoon" }]),
             },
         })
-        const res = services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.coloringMatch).toEqual([])
     })
 
@@ -278,7 +279,7 @@ describe("getRendererStyleEditInfo", () => {
                 0: JSON.stringify([{ name: "EgLineDefault" }, { name: "DefaultSimple" }]),
             },
         })
-        const res = services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.edgeMatch).toEqual([])
         expect(res.typeMatch.map((e) => e.name)).toEqual(["DefaultSimple"])
     })
@@ -297,7 +298,7 @@ describe("getRendererStyleEditInfo", () => {
                 0: JSON.stringify([{ name: "DefaultCartoon" }]),
             },
         })
-        const res = services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.currentStyles).toEqual([])
         expect(res.typeMatch.map((e) => e.name)).toEqual(["DefaultCartoon"])
     })
@@ -339,11 +340,11 @@ describe("applyRendererStyleList", () => {
         const a = makeFixture({ sceneExists: false })
         expect(services.applyRendererStyleList(a.ctx, {
             sceneId: 7, rendId: 100, styleNames: ["A"],
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
 
         const b = makeFixture({ rendExists: false })
         expect(services.applyRendererStyleList(b.ctx, {
             sceneId: 7, rendId: 100, styleNames: ["A"],
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
     })
 })

@@ -28,7 +28,7 @@ function makeCtx(sceneId = 1) {
 describe('createViewInScene service', () => {
     it('returns ok:false when scene not found', () => {
         const { ctx } = makeCtx(1)
-        expect(services.createViewInScene(ctx, { sceneId: 999, dpr: 1 })).toEqual({ ok: false })
+        expect(services.createViewInScene(ctx, { sceneId: 999, dpr: 1 })).toMatchObject({ ok: false })
     })
 
     it('creates view without inherit: no cam operations', () => {

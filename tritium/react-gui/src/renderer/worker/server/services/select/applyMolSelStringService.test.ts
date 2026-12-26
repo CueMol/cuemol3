@@ -106,7 +106,7 @@ describe('applyMolSelString', () => {
         const ctx = makeCtx({ scene })
         expect(
             applyMolSelString(ctx, { sceneId: 100, molId: 11, selStr: 'bad(syntax' }),
-        ).toEqual({ ok: false })
+        ).toMatchObject({ ok: false })
         expect(setSel).not.toHaveBeenCalled()
     })
 
@@ -114,7 +114,7 @@ describe('applyMolSelString', () => {
         const ctx = makeCtx({ scene: null })
         expect(
             applyMolSelString(ctx, { sceneId: 100, molId: 11, selStr: 'protein' }),
-        ).toEqual({ ok: false })
+        ).toMatchObject({ ok: false })
     })
 })
 

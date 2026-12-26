@@ -124,17 +124,14 @@ export const changeResid = defineOp({
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      changeResidueIndex(ctx, {
+    return normalizeServiceResult(changeResidueIndex(ctx, {
         sceneId: oc.sceneId,
         objId: args.objId,
         selStr: args.selection ?? '',
         bshift: args.mode === 'shift',
         value: args.value,
         renumber: args.renumber ?? false,
-      }),
-      'The residue numbers could not be changed.',
-    )
+      }))
   },
 })
 
@@ -207,10 +204,7 @@ export const setAtomLabelsOp = defineOp({
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      setAtomLabels(ctx, { sceneId: oc.sceneId, objId: args.objId, selection: args.selection, format: args.format, rendererName: args.rendererName ?? '' }),
-      'The labels could not be changed.',
-    )
+    return normalizeServiceResult(setAtomLabels(ctx, { sceneId: oc.sceneId, objId: args.objId, selection: args.selection, format: args.format, rendererName: args.rendererName ?? '' }))
   },
 })
 
@@ -277,14 +271,11 @@ export const setSymmetry = defineOp({
   group: 'molecule',
   format: () => [],
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      changeSymmetryInfo(ctx, {
+    return normalizeServiceResult(changeSymmetryInfo(ctx, {
         sceneId: oc.sceneId, objId: args.objId,
         a: args.a, b: args.b, c: args.c, alpha: args.alpha, beta: args.beta, gamma: args.gamma,
         nsg: args.spaceGroup,
-      }),
-      'The symmetry could not be set.',
-    )
+      }))
   },
 })
 
@@ -341,15 +332,12 @@ export const regenSurface = defineOp({
     if (!info.ok || !info.canRegen) {
       return { ok: false, error: info.ok && !info.origMolFound ? `Its MolCoord object (${info.origMol}) is not in the scene.` : 'This object cannot be regenerated.' }
     }
-    return normalizeServiceResult(
-      regenMolSurf(ctx, {
+    return normalizeServiceResult(regenMolSurf(ctx, {
         sceneId: oc.sceneId,
         objId: args.surfId,
         density: args.density ?? info.density,
         ...(args.backend !== null ? { backend: args.backend } : {}),
-      }),
-      'The surface could not be regenerated.',
-    )
+      }))
   },
 })
 
@@ -458,14 +446,11 @@ export const updatePaint = defineOp({
     const target = paintAt(oc.sceneId, args)
     const at = paintIndex(ctx, target, args.number)
     if ('error' in at) return { ok: false, error: at.error }
-    return normalizeServiceResult(
-      updatePaintEntry(ctx, {
+    return normalizeServiceResult(updatePaintEntry(ctx, {
         ...target, idx: at.entry.idx,
         selStr: args.selection ?? at.entry.selStr,
         colorValue: args.color ?? at.entry.colorValue,
-      }),
-      'The paint entry could not be changed.',
-    )
+      }))
   },
 })
 
@@ -493,10 +478,7 @@ export const addPaintAt = defineOp({
     if (args.at !== null && (args.at < 1 || args.at > count + 1)) {
       return { ok: false, error: `at must be from 1 to ${count + 1} (list_paint has ${count}).` }
     }
-    return normalizeServiceResult(
-      addPaintEntry(ctx, { ...target, idx: args.at === null ? count : args.at - 1, selStr: args.selection, colorValue: args.color }),
-      'The paint entry could not be inserted. Check the selection and the colour.',
-    )
+    return normalizeServiceResult(addPaintEntry(ctx, { ...target, idx: args.at === null ? count : args.at - 1, selStr: args.selection, colorValue: args.color }))
   },
 })
 
@@ -543,10 +525,7 @@ export const removePaint = defineOp({
     const target = paintAt(oc.sceneId, args)
     const at = paintIndex(ctx, target, args.number)
     if ('error' in at) return { ok: false, error: at.error }
-    return normalizeServiceResult(
-      removePaintEntry(ctx, { ...target, idx: at.entry.idx }),
-      'The paint entry could not be removed.',
-    )
+    return normalizeServiceResult(removePaintEntry(ctx, { ...target, idx: at.entry.idx }))
   },
 })
 
@@ -569,10 +548,7 @@ export const movePaint = defineOp({
     if ('error' in at) return { ok: false, error: at.error }
     const to = moveTarget(args, args.number - 1, at.count, 'list_paint')
     if (typeof to === 'string') return { ok: false, error: to }
-    return normalizeServiceResult(
-      movePaintEntry(ctx, { ...target, fromIdx: at.entry.idx, toIdx: to }),
-      'The paint entry could not be moved.',
-    )
+    return normalizeServiceResult(movePaintEntry(ctx, { ...target, fromIdx: at.entry.idx, toIdx: to }))
   },
 })
 
@@ -627,10 +603,7 @@ export const recenterMap = defineOp({
     if (!MAP_RENDERER_TYPES.has(typeName)) {
       return { ok: false, error: 'That is not a map renderer (contour or isosurf).' }
     }
-    return normalizeServiceResult(
-      redrawMapCenter(ctx, { sceneId: oc.sceneId, rendId: args.rendId, viewId: oc.viewId }),
-      'The map could not be re-centred.',
-    )
+    return normalizeServiceResult(redrawMapCenter(ctx, { sceneId: oc.sceneId, rendId: args.rendId, viewId: oc.viewId }))
   },
 })
 

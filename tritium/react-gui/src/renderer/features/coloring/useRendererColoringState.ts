@@ -9,6 +9,7 @@
  * visibility toggles.
  */
 
+import { fail } from '@renderer/worker/shared/result'
 import { useRef } from 'react'
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
 import type {
@@ -61,16 +62,7 @@ export interface UseRendererColoringStateResult {
     refetch: () => void
 }
 
-const EMPTY_STATE: GetRendererColoringStateResult = {
-    ok: false,
-    className: '',
-    defaultColor: '',
-    paintEntries: [],
-    surfaceType: '',
-    colormode: '',
-    multiGradCapable: false,
-    hasColoring: false,
-}
+const NO_STATE: GetRendererColoringStateResult = fail('the coloring could not be read')
 
 /**
  * Fetch + auto-refresh the coloring state for a single renderer.
@@ -148,10 +140,10 @@ export function useRendererColoringState({
                     rendId: rid,
                     targetKind: tk,
                 })
-                .then((res) => res ?? EMPTY_STATE)
+                .then((res) => res ?? NO_STATE)
                 .catch((err: unknown) => {
                     console.warn('getRendererColoringState failed:', err)
-                    return EMPTY_STATE
+                    return NO_STATE
                 })
         },
         fetchDeps: [sceneId, rendId, targetKind],

@@ -11,6 +11,7 @@
  * changes is closed only when the caller says to discard them.
  */
 
+import { fail } from '@renderer/worker/shared/result';
 import { findBySpec } from './numbered'
 
 /** One open scene. */
@@ -78,7 +79,7 @@ export async function createScene(tabs: SceneTabs, name: string | null): Promise
 /** Make the scene `spec` names the active one. */
 export async function switchScene(tabs: SceneTabs, spec: SceneSpec): Promise<SceneTabResult<NumberedScene>> {
   const scene = resolveScene(await tabs.list(), spec)
-  if (typeof scene === 'string') return { ok: false, error: scene }
+  if (typeof scene === 'string') return fail(scene)
   await tabs.activate(scene.sceneId)
   return { ok: true, data: { ...scene, active: true } }
 }
@@ -90,13 +91,10 @@ export async function closeScene(
   discardChanges: boolean,
 ): Promise<SceneTabResult<NumberedScene>> {
   const scene = resolveScene(await tabs.list(), spec)
-  if (typeof scene === 'string') return { ok: false, error: scene }
+  if (typeof scene === 'string') return fail(scene)
   if (scene.modified && !discardChanges) {
-    return {
-      ok: false,
-      error: `Scene ${scene.number} (${scene.name}) has unsaved changes. Save it with save_scene, or close it with discardChanges true.`,
-    }
+    return fail(`Scene ${scene.number} (${scene.name}) has unsaved changes. Save it with save_scene, or close it with discardChanges true.`)
   }
-  if (!(await tabs.close(scene.sceneId))) return { ok: false, error: `Scene ${scene.name} could not be closed.` }
+  if (!(await tabs.close(scene.sceneId))) return fail(`Scene ${scene.name} could not be closed.`)
   return { ok: true, data: scene }
 }

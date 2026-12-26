@@ -185,15 +185,15 @@ export function getSceneRenderSettings(
     args: GetSceneRenderSettingsArgs,
 ): GetSceneRenderSettingsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: `scene ${args.sceneId} not found` };
+    if (!scene) return fail(`scene ${args.sceneId} not found`, 'not-found');
     const s = appDataApi(scene);
-    if (!s) return { ok: false, error: 'this build has no scene app data API' };
+    if (!s) return fail('this build has no scene app data API');
     try {
         const obj = existingRenderSettings(s);
         if (!obj) return { ok: true, exists: false, ...freshRenderSettings(ctx) };
         return { ok: true, exists: true, ...readRenderSettingsValues(obj) };
     } catch (e) {
-        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+        return failFrom(e);
     }
 }
 

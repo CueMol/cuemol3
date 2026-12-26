@@ -5,8 +5,9 @@
 // the "sel" str-data category), and style entries. Edits are live-applied like
 // the ColorPane decks; the dialog refetches after each. An edit of a scene's
 // set is one undo step; a system or user set has no scene, so it is none.
+import { fail, type Fail, ok, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 
@@ -76,23 +77,13 @@ export interface GetStyleSetContentsArgs {
     styleSetId: number;
 }
 
-export interface GetStyleSetContentsResult {
-    ok: boolean;
+export type GetStyleSetContentsResult = Result<{
     name: string;
     readonly: boolean;
     colors: StyleColorEntry[];
     selections: StyleSelEntry[];
     styles: StyleEntry[];
-}
-
-const EMPTY_CONTENTS: GetStyleSetContentsResult = {
-    ok: false,
-    name: '',
-    readonly: false,
-    colors: [],
-    selections: [],
-    styles: [],
-};
+}>;
 
 function parseStringArray(json: string): string[] {
     try {
@@ -108,9 +99,9 @@ export function getStyleSetContents(
     args: GetStyleSetContentsArgs,
 ): GetStyleSetContentsResult {
     const mgr = getMgr(ctx);
-    if (!mgr) return EMPTY_CONTENTS;
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
     const set = mgr.getStyleSet(args.styleSetId);
-    if (!set) return EMPTY_CONTENTS;
+    if (!set) return fail('style set not found', 'not-found');
 
     const colors: StyleColorEntry[] = [];
     for (const name of parseStringArray(set.getColorDefsJSON())) {
@@ -156,37 +147,28 @@ function mutate(
     sceneId: number,
     styleSetId: number,
     label: string,
-    fn: (set: StyleSetLike, mgr: StyleMgrLike, scopeId: number) => void,
-): boolean {
+    fn: (set: StyleSetLike, mgr: StyleMgrLike, scopeId: number) => Fail | void,
+): Result {
     const scene = getSceneOrNull(ctx, sceneId);
-    if (!scene) return false;
+    if (!scene) return fail('scene not found', 'not-found');
     const mgr = getMgr(ctx);
-    if (!mgr) return false;
+    if (!mgr) return fail('the style manager is unavailable', 'unsupported');
     const set = mgr.getStyleSet(styleSetId);
-    if (!set) return false;
     // `getStyleSetsJSON` lists one scope, so a global set is found under 0.
     const scopeId = [...styleSetsOf(ctx, sceneId), ...styleSetsOf(ctx, 0)]
         .find((e) => e.uid === styleSetId)?.scene_id;
-    if (typeof scopeId !== 'number') return false;
+    if (!set || typeof scopeId !== 'number') return fail('style set not found', 'not-found');
     // Editability is the set's read-only flag alone: the bundled global sets
     // and the dot-directory styles are read-only, the "user" set (saved on
     // exit) and the scene's own sets are not.
-    if (set.readonly) return false;
+    if (set.readonly) return fail('the style set is read only', 'unsupported');
 
-    let ok = false;
-    if (scopeId === 0) {
-        // A global set has no scene, so C++ records no undo for it; a scene
-        // txn around the edit would commit empty and clear the Redo stack.
-        fn(set, mgr, scopeId);
-        ok = true;
-    } else {
-        withUndoTxn(scene, label, () => {
-            fn(set, mgr, scopeId);
-            ok = true;
-        });
-    }
+    const edit = (): Result => fn(set, mgr, scopeId) ?? ok();
+    // A global set has no scene, so C++ records no undo for it; a scene
+    // txn around the edit would commit empty and clear the Redo stack.
+    const res = scopeId === 0 ? edit() : undoTxnResult(scene, label, edit);
     mgr.firePendingEvents?.();
-    return ok;
+    return res;
 }
 
 export interface SetStyleSetColorArgs {
@@ -196,21 +178,19 @@ export interface SetStyleSetColorArgs {
     name: string;
     colorStr: string;
 }
-export interface StyleSetEditResult {
-    ok: boolean;
-}
+export type StyleSetEditResult = Result;
 
 export function setStyleSetColor(ctx: WorkerContext, args: SetStyleSetColorArgs): StyleSetEditResult {
     const name = args.name.trim();
-    if (name.length === 0) return { ok: false };
+    if (name.length === 0) return fail('the name is empty', 'invalid-args');
     const styleSet = styleSetNameOf(ctx, args.sceneId, args.styleSetId);
-    const ok = mutate(ctx, args.sceneId, args.styleSetId, `Set style color ${name}`, (_set, mgr, scopeId) => {
+    return mutate(ctx, args.sceneId, args.styleSetId, `Set style color ${name}`, (_set, mgr, scopeId) => {
         const col = mgr.compileColor(args.colorStr, args.scopeId);
-        if (!col) return;
+        if (!col) return fail(`"${args.colorStr}" is not a colour`, 'invalid-args');
         if (styleSet !== null) recordOp(ctx, args.sceneId, 'define_color', { name, color: args.colorStr.trim(), styleSet });
         mgr.setColor(name, col, scopeId, args.styleSetId);
+        return undefined;
     });
-    return { ok };
 }
 
 export interface RemoveStyleSetKeyArgs {
@@ -221,11 +201,10 @@ export interface RemoveStyleSetKeyArgs {
 
 export function removeStyleSetColor(ctx: WorkerContext, args: RemoveStyleSetKeyArgs): StyleSetEditResult {
     const styleSet = styleSetNameOf(ctx, args.sceneId, args.styleSetId);
-    const ok = mutate(ctx, args.sceneId, args.styleSetId, `Remove style color ${args.name}`, (_set, mgr, scopeId) => {
+    return mutate(ctx, args.sceneId, args.styleSetId, `Remove style color ${args.name}`, (_set, mgr, scopeId) => {
         if (styleSet !== null) recordOp(ctx, args.sceneId, 'remove_color', { styleSet, name: args.name });
         mgr.removeColor(args.name, scopeId, args.styleSetId);
     });
-    return { ok };
 }
 
 export interface SetStyleSetSelectionArgs {
@@ -305,17 +284,16 @@ export function setStyleSetSelection(
     args: SetStyleSetSelectionArgs,
 ): StyleSetEditResult {
     const name = args.name.trim();
-    if (name.length === 0) return { ok: false };
+    if (name.length === 0) return fail('the name is empty', 'invalid-args');
     // define_selection trims the expression it stores.
     const styleSet = styleSetNameOf(ctx, args.sceneId, args.styleSetId);
     const opEquivalent = args.value.trim() === args.value && args.value !== '' && styleSet !== null;
-    const ok = mutate(ctx, args.sceneId, args.styleSetId, `Set style selection ${name}`, (_set, mgr, scopeId) => {
+    return mutate(ctx, args.sceneId, args.styleSetId, `Set style selection ${name}`, (_set, mgr, scopeId) => {
         if (opEquivalent) {
             recordOp(ctx, args.sceneId, 'define_selection', { name, selection: args.value, styleSet });
         }
         mgr.setStrData(SEL_CAT, name, args.value, scopeId, args.styleSetId);
     });
-    return { ok };
 }
 
 export function removeStyleSetSelection(
@@ -323,18 +301,16 @@ export function removeStyleSetSelection(
     args: RemoveStyleSetKeyArgs,
 ): StyleSetEditResult {
     const styleSet = styleSetNameOf(ctx, args.sceneId, args.styleSetId);
-    const ok = mutate(ctx, args.sceneId, args.styleSetId, `Remove style selection ${args.name}`, (_set, mgr, scopeId) => {
+    return mutate(ctx, args.sceneId, args.styleSetId, `Remove style selection ${args.name}`, (_set, mgr, scopeId) => {
         if (styleSet !== null) recordOp(ctx, args.sceneId, 'remove_selection', { styleSet, name: args.name });
         mgr.removeStrData(SEL_CAT, args.name, scopeId, args.styleSetId);
     });
-    return { ok };
 }
 
 export function removeStyleSetStyle(ctx: WorkerContext, args: RemoveStyleSetKeyArgs): StyleSetEditResult {
     const styleSet = styleSetNameOf(ctx, args.sceneId, args.styleSetId);
-    const ok = mutate(ctx, args.sceneId, args.styleSetId, `Remove style entry ${args.name}`, (set) => {
+    return mutate(ctx, args.sceneId, args.styleSetId, `Remove style entry ${args.name}`, (set) => {
         if (styleSet !== null) recordOp(ctx, args.sceneId, 'remove_style', { styleSet, name: args.name });
         set.removeStyle(args.name);
     });
-    return { ok };
 }

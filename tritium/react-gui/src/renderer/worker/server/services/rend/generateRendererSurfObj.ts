@@ -10,6 +10,7 @@
 // transfers the source renderer's color setup so the new surface looks
 // visually consistent with the contour it was generated from.
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { MapSurfRenderer } from '@cuemol/core/src/wrappers/MapSurfRenderer';
@@ -24,15 +25,14 @@ export interface GenerateRendererSurfObjArgs {
     rendId: number;
 }
 
-export interface GenerateRendererSurfObjResult {
-    ok: boolean;
+export type GenerateRendererSurfObjResult = Result<{
     /** UID of the new MolSurfObj on success. */
     newObjId?: number;
     /** UID of the molsurf renderer attached to the new object. */
     newRendId?: number;
     /** Resolved unique name of the new object (for downstream UI). */
     newObjName?: string;
-}
+}>;
 
 function getTypeName(rend: Renderer): string {
     try {
@@ -97,13 +97,13 @@ export function generateRendererSurfObj(
     args: GenerateRendererSurfObjArgs,
 ): GenerateRendererSurfObjResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return { ok: false };
-    if (getTypeName(rend) !== 'isosurf') return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
+    if (getTypeName(rend) !== 'isosurf') return fail('only an isosurf renderer can make a surface', 'unsupported');
 
     const srcMol = rend.getClientObj() as CueMolObject | null;
-    if (!srcMol) return { ok: false };
+    if (!srcMol) return fail('the map of the renderer was not found', 'not-found');
 
     let newObjName = '';
     let newRendName = '';
@@ -135,6 +135,6 @@ export function generateRendererSurfObj(
         transferColorSetup(rend, newRend);
     });
 
-    if (newObjId < 0) return { ok: false };
+    if (newObjId < 0) return fail('the surface could not be created', 'native');
     return { ok: true, newObjId, newRendId, newObjName };
 }

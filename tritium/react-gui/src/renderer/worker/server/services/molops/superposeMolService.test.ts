@@ -31,6 +31,7 @@ vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
 import { superposeMol } from '@renderer/worker/server/services/molops/superposeMol'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
+import { errorOf } from '@renderer/worker/testing'
 
 const REF_UID = 1
 const MOV_UID = 2
@@ -171,7 +172,7 @@ describe('superposeMol — failure rolls back', () => {
         superposeLSQ1.mockImplementation(() => { throw new Error('boom') })
         const res = superposeMol(ctx, { ...baseArgs, algo: 'LSQ' })
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('boom')
+        expect(errorOf(res)).toContain('boom')
         expect(txn).toEqual(['start', 'rollback'])
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })

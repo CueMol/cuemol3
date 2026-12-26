@@ -31,6 +31,7 @@ vi.mock('@renderer/worker/server/services/helpers/parseGenericProps', () => ({
 import { services } from '@renderer/worker/server/services/props/props.service'
 import { resolvePropTarget } from '@renderer/worker/server/services/props/target'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { okOf } from '@renderer/worker/testing'
 
 const setProp = vi.fn()
 const resetProp = vi.fn()
@@ -199,7 +200,7 @@ describe('setGenericProp', () => {
   // --- Realtime drag write modes ---
 
   it('previews a write without an undo transaction and returns no entries', () => {
-    const res = call({ propName: 'alpha', valueType: 'real', value: 0.7, mode: 'preview' })
+    const res = okOf(call({ propName: 'alpha', valueType: 'real', value: 0.7, mode: 'preview' }))
     expect(res.ok).toBe(true)
     expect(res.entries).toEqual([])
     expect(setProp).toHaveBeenCalledWith('alpha', 0.7)
@@ -313,13 +314,13 @@ describe('setGenericProp', () => {
   })
 
   it('aborts a default prop via resetProp, txn-free, with no entries', () => {
-    const res = call({
+    const res = okOf(call({
       propName: 'alpha',
       valueType: 'real',
       value: 0.2,
       mode: 'abort',
       originalWasDefault: true,
-    })
+    }))
     expect(res.ok).toBe(true)
     expect(res.entries).toEqual([])
     expect(resetProp).toHaveBeenCalledWith('alpha')
@@ -366,7 +367,7 @@ describe('getGenericProps - selection-context molecule', () => {
       scene: sceneWith({}),
       target: { getPropsJSON: () => '[]', getClientObj: () => mol },
     })
-    expect(read().molId).toBe(7)
+    expect(okOf(read()).molId).toBe(7)
   })
 
   it('falls back to the molecule a surface renderer names in `target`', () => {
@@ -378,7 +379,7 @@ describe('getGenericProps - selection-context molecule', () => {
         target: 'mol1',
       },
     })
-    expect(read().molId).toBe(7)
+    expect(okOf(read()).molId).toBe(7)
   })
 
   it('falls back to the boundary molecule of a map renderer', () => {
@@ -390,7 +391,7 @@ describe('getGenericProps - selection-context molecule', () => {
         bndry_molname: 'mol1',
       },
     })
-    expect(read().molId).toBe(7)
+    expect(okOf(read()).molId).toBe(7)
   })
 
   it('reports no molecule when the named one is gone, rather than a wrong uid', () => {
@@ -402,21 +403,21 @@ describe('getGenericProps - selection-context molecule', () => {
         target: 'deleted',
       },
     })
-    expect(read().molId).toBeUndefined()
+    expect(okOf(read()).molId).toBeUndefined()
   })
 
   it('an Object node answers for itself, and only when it is a molecule', () => {
     ;(resolvePropTarget as Mock).mockReturnValue({ scene: sceneWith({}), target: { ...mol, getPropsJSON: () => '[]' } })
-    expect(read('object').molId).toBe(7)
+    expect(okOf(read('object')).molId).toBe(7)
     ;(resolvePropTarget as Mock).mockReturnValue({
       scene: sceneWith({}),
       target: { getClassName: () => 'DensityMap', uid: 9, getPropsJSON: () => '[]' },
     })
-    expect(read('object').molId).toBeUndefined()
+    expect(okOf(read('object')).molId).toBeUndefined()
     // The type label is the C++ class name the inspector's object pages are
     // keyed by; it used to read a property the wrappers do not have and came
     // back as "Object" for everything, so no object page ever showed.
-    expect(read('object').typeLabel).toBe('DensityMap')
+    expect(okOf(read('object')).typeLabel).toBe('DensityMap')
   })
 
   it('has no molecule for a Scene node', () => {
@@ -424,7 +425,7 @@ describe('getGenericProps - selection-context molecule', () => {
       scene: sceneWith({}),
       target: { getPropsJSON: () => '[]', name: 'scene1' },
     })
-    expect(read('scene').molId).toBeUndefined()
+    expect(okOf(read('scene')).molId).toBeUndefined()
   })
 })
 

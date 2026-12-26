@@ -55,10 +55,7 @@ describe('getMolChains — chain enumeration', () => {
 
     it('returns ok:false when the scene lookup misses', () => {
         const ctx = makeCtx({})
-        expect(getMolChains(ctx, { sceneId: 999, molId: 11 })).toEqual({
-            ok: false,
-            chains: [],
-        })
+        expect(getMolChains(ctx, { sceneId: 999, molId: 11 })).toMatchObject({ ok: false })
     })
 
     it('returns ok:false when the object lookup misses', () => {
@@ -67,10 +64,7 @@ describe('getMolChains — chain enumeration', () => {
             objects: { 11: null },
         })
         const ctx = makeCtx({ 100: scene })
-        expect(getMolChains(ctx, { sceneId: 100, molId: 11 })).toEqual({
-            ok: false,
-            chains: [],
-        })
+        expect(getMolChains(ctx, { sceneId: 100, molId: 11 })).toMatchObject({ ok: false })
     })
 
     it('returns ok:false when the object is not MolCoord-like', () => {
@@ -79,10 +73,7 @@ describe('getMolChains — chain enumeration', () => {
             objects: { 12: { someOtherMethod: () => 0 } },
         })
         const ctx = makeCtx({ 100: scene })
-        expect(getMolChains(ctx, { sceneId: 100, molId: 12 })).toEqual({
-            ok: false,
-            chains: [],
-        })
+        expect(getMolChains(ctx, { sceneId: 100, molId: 12 })).toMatchObject({ ok: false })
     })
 
     it('parses a JSON array of chain-name strings (UXP shape)', () => {
@@ -108,10 +99,7 @@ describe('getMolChains — chain enumeration', () => {
             objects: { 11: { getChainsJSON } },
         })
         const ctx = makeCtx({ 100: scene })
-        expect(getMolChains(ctx, { sceneId: 100, molId: 11 })).toEqual({
-            ok: false,
-            chains: [],
-        })
+        expect(getMolChains(ctx, { sceneId: 100, molId: 11 })).toMatchObject({ ok: false })
     })
 
     it('also accepts { name } object entries for forward compat', () => {
@@ -151,14 +139,14 @@ describe('getMolResidues — chain residue enumeration', () => {
         const ctx = makeCtx({})
         expect(
             getMolResidues(ctx, { sceneId: 999, molId: 11, chainName: 'A' }),
-        ).toEqual({ ok: false, residues: [] })
+        ).toMatchObject({ ok: false })
     })
 
     it('returns ok:false when getChain returns null', () => {
         const ctx = fixture({ chain: null })
         expect(
             getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' }),
-        ).toEqual({ ok: false, residues: [] })
+        ).toMatchObject({ ok: false })
     })
 
     it('parses { name, single, sel, index } entries and preserves string index', () => {
@@ -195,7 +183,7 @@ describe('getMolResidues — chain residue enumeration', () => {
         const ctx = fixture({ chain: { getResidsJSON } })
         expect(
             getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' }),
-        ).toEqual({ ok: false, residues: [] })
+        ).toMatchObject({ ok: false })
     })
 
     it('returns ok:false when getChain itself throws', () => {
@@ -204,7 +192,7 @@ describe('getMolResidues — chain residue enumeration', () => {
         })
         expect(
             getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' }),
-        ).toEqual({ ok: false, residues: [] })
+        ).toMatchObject({ ok: false })
     })
 })
 
@@ -237,7 +225,7 @@ describe('getMolAtoms — residue atom enumeration', () => {
                 chainName: 'A',
                 residueIndex: '10',
             }),
-        ).toEqual({ ok: false, atoms: [] })
+        ).toMatchObject({ ok: false })
     })
 
     it('parses { name, id, elem } entries (UXP shape)', () => {
@@ -290,7 +278,7 @@ describe('getMolAtoms — residue atom enumeration', () => {
                 chainName: 'A',
                 residueIndex: '10',
             }),
-        ).toEqual({ ok: false, atoms: [] })
+        ).toMatchObject({ ok: false })
     })
 })
 

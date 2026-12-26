@@ -96,7 +96,7 @@ describe('setRendererSelection — "current" branch', () => {
     it("returns ok:false when 'current' but mol.sel is null", () => {
         const { ctx, setRendSel } = makeFixture({ molCurrentSel: null })
         const res = services.setRendererSelection(ctx, baseArgs('current'))
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(setRendSel).not.toHaveBeenCalled()
     })
 })
@@ -137,32 +137,32 @@ describe('setRendererSelection — failure modes', () => {
     it('returns ok:false when scene lookup fails', () => {
         const { ctx } = makeFixture({ sceneExists: false })
         expect(services.setRendererSelection(ctx, baseArgs('all')))
-            .toEqual({ ok: false })
+            .toMatchObject({ ok: false })
     })
 
     it('returns ok:false when renderer lookup fails', () => {
         const { ctx } = makeFixture({ rendExists: false })
         expect(services.setRendererSelection(ctx, baseArgs('all')))
-            .toEqual({ ok: false })
+            .toMatchObject({ ok: false })
     })
 
     it('returns ok:false when parent mol cannot be resolved', () => {
         const { ctx } = makeFixture({ molExists: false })
         expect(services.setRendererSelection(ctx, baseArgs('all')))
-            .toEqual({ ok: false })
+            .toMatchObject({ ok: false })
     })
 
     it('returns ok:false when the renderer lacks a sel property', () => {
         const { ctx, setRendSel } = makeFixture({ rendHasSelProp: false })
         expect(services.setRendererSelection(ctx, baseArgs('all')))
-            .toEqual({ ok: false })
+            .toMatchObject({ ok: false })
         expect(setRendSel).not.toHaveBeenCalled()
     })
 
     it('returns ok:false when the mol lacks a sel property', () => {
         const { ctx, setRendSel } = makeFixture({ molHasSelProp: false })
         expect(services.setRendererSelection(ctx, baseArgs('all')))
-            .toEqual({ ok: false })
+            .toMatchObject({ ok: false })
         expect(setRendSel).not.toHaveBeenCalled()
     })
 })

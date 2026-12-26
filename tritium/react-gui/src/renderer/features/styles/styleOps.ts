@@ -96,7 +96,7 @@ export async function saveStyleSetToCurrentSrc(
 ): Promise<{ ok: boolean; saved: boolean }> {
     if (!cm || sceneId === undefined) return { ok: false, saved: false }
     const res = await cm.invokeService('saveStyleSetToCurrentSrc', { sceneId, scopeId, styleSetId })
-    return { ok: res?.ok === true, saved: res?.saved === true }
+    return { ok: res?.ok === true, saved: res?.ok === true && res.saved }
 }
 
 /** Copy a set to the clipboard (global sets are refused by the worker). */

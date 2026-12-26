@@ -6,6 +6,7 @@
 // renderer and deletes selected entries. Backs the renderer-ctxmenu "Edit
 // interaction list..." dialog and fills the gap left by the AtomIntr inspector
 // section (which edits display props, not the entry list).
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { withUndoTxn } from '../withUndoTxn';
@@ -32,10 +33,9 @@ export interface ListAtomIntrDefsArgs {
     rendId: number;
 }
 
-export interface ListAtomIntrDefsResult {
-    ok: boolean;
+export type ListAtomIntrDefsResult = Result<{
     entries: AtomIntrDefEntry[];
-}
+}>;
 
 export interface RemoveAtomIntrDefsArgs {
     sceneId: number;
@@ -43,10 +43,9 @@ export interface RemoveAtomIntrDefsArgs {
     ids: number[];
 }
 
-export interface RemoveAtomIntrDefsResult {
-    ok: boolean;
+export type RemoveAtomIntrDefsResult = Result<{
     removed: number;
-}
+}>;
 
 /** Raw `getDefsJSON` element shape. */
 interface RawDef {
@@ -69,9 +68,9 @@ export function listAtomIntrDefs(
     args: ListAtomIntrDefsArgs,
 ): ListAtomIntrDefsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, entries: [] };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = getRend(scene, args.rendId);
-    if (!rend) return { ok: false, entries: [] };
+    if (!rend) return fail('renderer not found', 'not-found');
 
     let raw: RawDef[] = [];
     try {
@@ -99,15 +98,17 @@ export function removeAtomIntrDefs(
     args: RemoveAtomIntrDefsArgs,
 ): RemoveAtomIntrDefsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, removed: 0 };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = getRend(scene, args.rendId);
-    if (!rend) return { ok: false, removed: 0 };
+    if (!rend) return fail('renderer not found', 'not-found');
 
     // `remove(id)` empties slot m_data[id] without shifting other indices
     // (ADR-0027), so the ids stay valid regardless of removal order.
     // remove_interaction takes the number list_interactions shows, which
     // closes up over a removed entry, so the numbers are counted as they go.
-    const listed = listAtomIntrDefs(ctx, args).entries.map((e) => e.id);
+    const defs = listAtomIntrDefs(ctx, args);
+    if (!defs.ok) return defs;
+    const listed = defs.entries.map((e) => e.id);
     let removed = 0;
     withUndoTxn(scene, 'Remove interaction', () => {
         for (const id of args.ids) {

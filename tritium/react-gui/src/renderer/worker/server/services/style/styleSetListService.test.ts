@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { listStyleSets } from '@renderer/worker/server/services/style/styleSetList'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 describe('listStyleSets', () => {
     it('lists the scene sets before the global ones (lookup order), with scope and flags', () => {
@@ -16,7 +17,7 @@ describe('listStyleSets', () => {
         const getStyleSetsJSON = vi.fn((scope: number) => json[scope] ?? '[]')
         const ctx = { svc: { getService: () => ({ getStyleSetsJSON }) } } as unknown as WorkerContext
 
-        const res = listStyleSets(ctx, { sceneId: 7 })
+        const res = okOf(listStyleSets(ctx, { sceneId: 7 }))
 
         expect(res.ok).toBe(true)
         expect(res.styleSets).toEqual([

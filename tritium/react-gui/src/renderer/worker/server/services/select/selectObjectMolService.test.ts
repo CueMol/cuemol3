@@ -21,6 +21,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => {
 
 import { services } from '@renderer/worker/server/services/select/select.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 describe('selectObjectMol service', () => {
     function makeMolCtx(opts: {
@@ -71,9 +72,9 @@ describe('selectObjectMol service', () => {
         ['hydrogen', 'elem H', 'Select hydrogen'],
     ] as const)('maps %s to selStr=%s with undo label %s', (kind, expectedSel, expectedLabel) => {
         const { ctx, setSel, startUndoTxn } = makeMolCtx()
-        const res = services.selectObjectMol(ctx, {
+        const res = okOf(services.selectObjectMol(ctx, {
             sceneId: 1, objId: 10, kind,
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.selStr).toBe(expectedSel)
         expect(startUndoTxn).toHaveBeenCalledWith(expectedLabel)

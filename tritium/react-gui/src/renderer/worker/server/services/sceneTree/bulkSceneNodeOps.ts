@@ -7,6 +7,7 @@
 // The whole batch lives inside ONE undo transaction so the user can
 // undo a multi-delete or multi-visibility-toggle with a single Cmd+Z.
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -35,11 +36,10 @@ export interface BulkDeleteArgs {
     items: BulkSceneNodeItem[];
 }
 
-export interface BulkOpResult {
-    ok: boolean;
+export type BulkOpResult = Result<{
     /** Number of items the service actually applied. */
     applied: number;
-}
+}>;
 
 type OperableItem = BulkSceneNodeItem & { nodeType: Exclude<SceneNodeType, 'scene'> };
 
@@ -57,9 +57,9 @@ export function bulkSetNodeVisible(
     args: BulkSetVisibleArgs,
 ): BulkOpResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, applied: 0 };
+    if (!scene) return fail('scene not found', 'not-found');
     const items = args.items.filter(isOperable);
-    if (items.length === 0) return { ok: false, applied: 0 };
+    if (items.length === 0) return fail('no node to change', 'invalid-args');
 
     let applied = 0;
     const label = args.visible ? 'Show multiple' : 'Hide multiple';
@@ -94,7 +94,7 @@ export function bulkSetNodeVisible(
             }
         }
     });
-    return { ok: applied > 0, applied };
+    return applied > 0 ? { ok: true, applied } : fail('none of the nodes could be changed', 'not-found');
 }
 
 export function bulkDeleteNode(
@@ -102,9 +102,9 @@ export function bulkDeleteNode(
     args: BulkDeleteArgs,
 ): BulkOpResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, applied: 0 };
+    if (!scene) return fail('scene not found', 'not-found');
     const items = args.items.filter(isOperable);
-    if (items.length === 0) return { ok: false, applied: 0 };
+    if (items.length === 0) return fail('no node to change', 'invalid-args');
 
     let applied = 0;
     withUndoTxn(scene, 'Delete multiple', () => {
@@ -144,5 +144,5 @@ export function bulkDeleteNode(
             }
         }
     });
-    return { ok: applied > 0, applied };
+    return applied > 0 ? { ok: true, applied } : fail('none of the nodes could be changed', 'not-found');
 }

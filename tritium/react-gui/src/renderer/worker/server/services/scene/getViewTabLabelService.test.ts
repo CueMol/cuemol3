@@ -24,12 +24,12 @@ describe('getViewTabLabel service', () => {
 
     it('returns ok:false when the view is missing', () => {
         const res = getViewTabLabel(makeCtx(null), { viewId: 10 })
-        expect(res).toEqual({ ok: false, title: '', sceneId: -1 })
+        expect(res).toMatchObject({ ok: false })
     })
 
     it('returns ok:false when the scene is missing', () => {
         const view = { name: '0', getScene: () => null }
         const res = getViewTabLabel(makeCtx(view), { viewId: 10 })
-        expect(res).toEqual({ ok: false, title: '', sceneId: -1 })
+        expect(res).toMatchObject({ ok: false })
     })
 })

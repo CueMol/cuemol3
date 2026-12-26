@@ -100,7 +100,7 @@ describe('useRenderJob', () => {
     });
 
     it('a failed renderStart marks the job as error', async () => {
-        const { cm } = makeCm({ ok: false, jobId: '', error: 'Scene not found' });
+        const { cm } = makeCm({ ok: false, error: 'Scene not found' });
         const h = makeRenderHook(() => useRenderJob({ cm: cm as never, onComplete: vi.fn() }));
         await act(async () => { await h.result.start(startParams); });
 

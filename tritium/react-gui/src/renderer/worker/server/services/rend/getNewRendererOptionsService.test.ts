@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 interface FixtureOpts {
     objClassName?: string
@@ -83,9 +84,9 @@ function makeFixture(opts: FixtureOpts = {}) {
 describe('getNewRendererOptions.service', () => {
     it('object source: returns target obj + empty group + filtered types', () => {
         const f = makeFixture({})
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.targetObjId).toBe(10)
         expect(res.groupName).toBe('')
@@ -106,9 +107,9 @@ describe('getNewRendererOptions.service', () => {
             objClassName: 'DensityMap',
             compatible: 'contour,isosurf,gpu_mapmesh,gpu_mapvol,*unitcell',
         })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.rendererTypes).toEqual(['contour', 'isosurf', 'gpu_mapvol'])
         expect(res.defaultName).toBe('contour1')
@@ -116,9 +117,9 @@ describe('getNewRendererOptions.service', () => {
 
     it('renderer source: resolves parent obj via getClientObj + inherits rend.group', () => {
         const f = makeFixture({ rendGroup: 'grpA' })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 100, sourceNodeType: 'renderer',
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.targetObjId).toBe(10)
         expect(res.groupName).toBe('grpA')
@@ -126,9 +127,9 @@ describe('getNewRendererOptions.service', () => {
 
     it('rendGroup source: resolves parent obj + groupName from rend.name', () => {
         const f = makeFixture({ rendName: 'myGrp' })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 100, sourceNodeType: 'rendGroup',
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.targetObjId).toBe(10)
         expect(res.groupName).toBe('myGrp')
@@ -136,42 +137,42 @@ describe('getNewRendererOptions.service', () => {
 
     it('non-mol object (MolSurfObj) reports isMol=false', () => {
         const f = makeFixture({ objClassName: 'MolSurfObj' })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.isMol).toBe(false)
     })
 
     it('reports the mol current selection (mol.sel) as currentSel', () => {
         const f = makeFixture({ sel: "chain 'A'" })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(res.currentSel).toBe("chain 'A'")
     })
 
     it('currentSel is empty when the mol has no selection', () => {
         const f = makeFixture({ sel: '' })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(res.currentSel).toBe('')
     })
 
     it('currentSel is empty for a non-mol object even if it exposes sel', () => {
         const f = makeFixture({ objClassName: 'MolSurfObj', sel: "chain 'A'" })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(res.currentSel).toBe('')
     })
 
     it('default name skips already-taken slots scene-wide', () => {
         const f = makeFixture({ existingRends: ['simple1', 'simple2'] })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(res.defaultName).toBe('simple3')
     })
 
@@ -207,9 +208,9 @@ const SCENE_STYLES = JSON.stringify([
 describe('getNewRendererOptions presets', () => {
     it('collects global then scene-local presets filtered to <objClass>-rendpreset', () => {
         const f = makeFixture({ styleEntries: { 0: GLOBAL_STYLES, 1: SCENE_STYLES } })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(f.getStyleNamesJSON).toHaveBeenCalledWith(0)
         expect(f.getStyleNamesJSON).toHaveBeenCalledWith(1)
         // Global entries first (UXP concat order); non-matching types
@@ -226,9 +227,9 @@ describe('getNewRendererOptions presets', () => {
             styleEntries: { 0: GLOBAL_STYLES },
             rendGroup: 'grpA',
         })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 100, sourceNodeType: 'renderer',
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.presetTypes).toEqual([])
     })
@@ -238,17 +239,17 @@ describe('getNewRendererOptions presets', () => {
             styleEntries: { 0: GLOBAL_STYLES },
             rendName: 'myGrp',
         })
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 100, sourceNodeType: 'rendGroup',
-        })
+        }))
         expect(res.presetTypes).toEqual([])
     })
 
     it('reports empty presets when styleMgr is unavailable', () => {
         const f = makeFixture({})
-        const res = services.getNewRendererOptions(f.ctx, {
+        const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.presetTypes).toEqual([])
     })

@@ -4,6 +4,7 @@
  * the large-map subsample suggestion follows the 256 Mvoxel threshold.
  */
 import { describe, it, expect, vi } from 'vitest'
+import { okOf } from '@renderer/worker/testing'
 import {
     services,
     suggestSubsample,
@@ -27,7 +28,7 @@ describe('probeMapHeader', () => {
             origin: [0, 0, 0], dmin: -0.32, dmax: 1.05, dmean: 0, rms: 0.026,
         })
         const probeHeader = vi.fn(() => json)
-        const res = services.probeMapHeader(makeCtx({ probeHeader }), { filePath: '/x/emd.map' })
+        const res = okOf(services.probeMapHeader(makeCtx({ probeHeader }), { filePath: '/x/emd.map' }))
         expect(probeHeader).toHaveBeenCalledWith('/x/emd.map')
         expect(res.ok).toBe(true)
         expect(res.info).toMatchObject({
@@ -38,9 +39,9 @@ describe('probeMapHeader', () => {
     })
 
     it('fails soft when the reader is unavailable or throws', () => {
-        expect(services.probeMapHeader(makeCtx(null), { filePath: '/x' })).toEqual({ ok: false, info: null })
+        expect(services.probeMapHeader(makeCtx(null), { filePath: '/x' })).toMatchObject({ ok: false })
         const probeHeader = vi.fn(() => { throw new Error('not a map') })
-        expect(services.probeMapHeader(makeCtx({ probeHeader }), { filePath: '/x' })).toEqual({ ok: false, info: null })
+        expect(services.probeMapHeader(makeCtx({ probeHeader }), { filePath: '/x' })).toMatchObject({ ok: false })
     })
 })
 

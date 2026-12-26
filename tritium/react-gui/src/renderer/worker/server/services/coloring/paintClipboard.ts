@@ -16,6 +16,7 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
+import { fail } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { MolRenderer } from '@cuemol/core/src/wrappers/MolRenderer';
 import type { PaintColoring } from '@cuemol/core/src/wrappers/PaintColoring';
@@ -92,7 +93,7 @@ export function copyPaintEntries(
     args: CopyPaintEntriesArgs,
 ): CopyPaintEntriesResult {
     const taken = takeRows(ctx, args);
-    if (!taken) return { ok: false, entries: [] };
+    if (!taken) return fail('no painted regions to copy', 'not-found');
     return { ok: true, entries: taken.entries };
 }
 
@@ -112,7 +113,7 @@ export function cutPaintEntries(
     args: CopyPaintEntriesArgs,
 ): CopyPaintEntriesResult {
     const taken = takeRows(ctx, args);
-    if (!taken) return { ok: false, entries: [] };
+    if (!taken) return fail('no painted regions to copy', 'not-found');
     const { target, idxs, entries } = taken;
 
     withUndoTxn(target.scene, 'Cut paint entry', () => {
@@ -142,10 +143,9 @@ export function pastePaintEntries(
     ctx: WorkerContext,
     args: PastePaintEntriesArgs,
 ): PastePaintEntriesResult {
-    const empty: PastePaintEntriesResult = { ok: false, count: 0, startIdx: -1 };
-    if (!Array.isArray(args.entries) || args.entries.length === 0) return empty;
+    if (!Array.isArray(args.entries) || args.entries.length === 0) return fail('no painted regions given', 'invalid-args');
     const target = resolvePaintTarget(ctx, args);
-    if (!target) return empty;
+    if (!target) return fail('the target is gone or is not coloured by painting', 'not-found');
     const { scene, rend, coloring } = target;
 
     const adds: { sel: SelCommand; col: AbstractColor; selStr: string; colorValue: string }[] = [];
@@ -158,7 +158,7 @@ export function pastePaintEntries(
             // Unresolvable named selection or colour: drop this row only.
         }
     }
-    if (adds.length === 0) return empty;
+    if (adds.length === 0) return fail('none of the regions could be read', 'invalid-args');
 
     const size = coloring.size;
     const at = args.idx;
@@ -205,9 +205,9 @@ export function removePaintEntries(
     args: CopyPaintEntriesArgs,
 ): PaintMutationResult {
     const target = resolvePaintTarget(ctx, args);
-    if (!target) return { ok: false };
+    if (!target) return fail('the target is gone or is not coloured by painting', 'not-found');
     const idxs = normalizeIdxs(args.idxs, target.coloring.size);
-    if (idxs.length === 0) return { ok: false };
+    if (idxs.length === 0) return fail('no painted region with that number', 'invalid-args');
 
     withUndoTxn(target.scene, 'Delete paint entry', () => {
         recordRemoveRows(ctx, target.scene.uid, args, idxs);
@@ -229,7 +229,7 @@ export function clearPaintEntries(
     args: ClearPaintEntriesArgs,
 ): PaintMutationResult {
     const target = resolvePaintTarget(ctx, args);
-    if (!target) return { ok: false };
+    if (!target) return fail('the target is gone or is not coloured by painting', 'not-found');
     const { scene, rend } = target;
 
     withUndoTxn(scene, 'Delete all paint entries', () => {

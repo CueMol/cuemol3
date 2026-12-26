@@ -17,6 +17,7 @@
  * create / appendById pattern mirrors `measure.service.ts`.
  */
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
@@ -59,33 +60,30 @@ export interface AnalyzeInteractionsArgs {
     rendName: string;
 }
 
-export interface AnalyzeInteractionsResult {
-    ok: boolean;
-    /** Populated with the failure reason when ok=false. */
-    error?: string;
+export type AnalyzeInteractionsResult = Result<{
     /** Number of interaction labels created on success. */
     count?: number;
-}
+}>;
 
 export function analyzeInteractions(
     ctx: WorkerContext,
     args: AnalyzeInteractionsArgs,
 ): AnalyzeInteractionsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
 
     const mol = scene.getObject(args.objId) as CueMolObject | null;
-    if (!mol) return { ok: false, error: 'molecule not found' };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     // Molecule 2 is only honoured when distinct from molecule 1 (UXP parity).
     let mol2: CueMolObject | null = null;
     if (args.useMol2 && args.objId2 !== undefined && args.objId2 !== args.objId) {
         mol2 = scene.getObject(args.objId2) as CueMolObject | null;
-        if (!mol2) return { ok: false, error: 'second molecule not found' };
+        if (!mol2) return fail('second molecule not found', 'not-found');
     }
 
     const sel = makeSel(ctx, args.selStr ?? '', scene.uid);
-    if (!sel) return { ok: false, error: 'invalid selection' };
+    if (!sel) return fail('invalid selection', 'invalid-args');
 
     // Selection 2 is compiled when a second molecule or second selection is in
     // play (both calcAtomContact2/3JSON take a second selection argument).
@@ -93,24 +91,24 @@ export function analyzeInteractions(
     let sel2: ReturnType<typeof makeSel> = null;
     if (needSel2) {
         sel2 = makeSel(ctx, args.selStr2 ?? '', scene.uid);
-        if (!sel2) return { ok: false, error: 'invalid second selection' };
+        if (!sel2) return fail('invalid second selection', 'invalid-args');
     }
 
     const rmin = args.minDist;
     const rmax = args.maxDist;
     if (!Number.isFinite(rmin) || !Number.isFinite(rmax)) {
-        return { ok: false, error: 'invalid distance range' };
+        return fail('invalid distance range', 'invalid-args');
     }
     if (rmin >= rmax) {
-        return { ok: false, error: 'Min distance must be smaller than max distance' };
+        return fail('Min distance must be smaller than max distance', 'invalid-args');
     }
     const nmax = Math.floor(args.maxLabels);
     if (!Number.isFinite(nmax) || nmax <= 0) {
-        return { ok: false, error: 'invalid max labels' };
+        return fail('invalid max labels', 'invalid-args');
     }
 
     const mgr = ctx.svc.getService('MolAnlManager') as MolAnlManager | null;
-    if (!mgr) return { ok: false, error: 'MolAnlManager unavailable' };
+    if (!mgr) return fail('MolAnlManager unavailable');
 
     const m1 = mol as unknown as MolCoord;
     const s1 = sel as unknown as MolSelection;
@@ -133,7 +131,7 @@ export function analyzeInteractions(
             );
         }
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
 
     let pairs: Array<[number, number]> = [];
@@ -143,7 +141,7 @@ export function analyzeInteractions(
         pairs = [];
     }
     if (!Array.isArray(pairs) || pairs.length === 0) {
-        return { ok: false, error: 'No interaction was found', count: 0 };
+        return fail('No interaction was found');
     }
 
     // Atom pairs reference molecule 2's uid when a second molecule is used,
@@ -184,7 +182,7 @@ export function analyzeInteractions(
             }
         });
     } catch (e) {
-        return { ok: false, error: String(e) };
+        return failFrom(e);
     }
 
     return { ok: true, count };

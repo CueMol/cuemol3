@@ -13,6 +13,7 @@
  * Blocks are numbered from 0, in frame order, as `list_traj_blocks` shows.
  */
 
+import { fail } from '@renderer/worker/shared/result';
 import { defineOp } from '@renderer/worker/server/catalog';
 import type { AnyOp, OpTable } from '@renderer/worker/server/catalog';
 import { applyRendererArgs } from '@renderer/worker/server/catalog/fileLoad';
@@ -100,7 +101,7 @@ export const loadTrajectoryOp = defineOp({
     run(ctx, args, oc) {
         const topology = callerPath(args.topology);
         const readerName = TOPOLOGY_READER_BY_EXT[fileExt(topology)];
-        if (!readerName) return { ok: false, error: `${topology} is not a topology file (${TOPOLOGY_EXTS}).` };
+        if (!readerName) return fail(`${topology} is not a topology file (${TOPOLOGY_EXTS}).`);
         const options = buildHeadlessFileOpenOptions(ctx, {
             readerName,
             objectName: args.name?.trim() || fileStem(topology),
@@ -119,7 +120,7 @@ export const loadTrajectoryOp = defineOp({
             loadSel: args.loadSel,
             renderer: options.renderer,
         });
-        if (!res.ok) return { ok: false, error: res.error };
+        if (!res.ok) return fail(res.error);
         return { ok: true, data: { objId: res.objId, nframe: nframeOf(ctx, oc.sceneId, res.objId) } };
     },
 });
@@ -156,7 +157,7 @@ export const addTrajBlockOp = defineOp({
             loadSel: args.loadSel,
             replace: args.replace ?? false,
         });
-        return normalizeServiceResult(res, 'The trajectory files could not be added.');
+        return normalizeServiceResult(res);
     },
 });
 
@@ -171,7 +172,7 @@ export const listTrajBlocksOp = defineOp({
     group: 'animation',
     run(ctx, args, oc) {
         const state = getTrajectoryState(ctx, { sceneId: oc.sceneId, objId: args.objId });
-        if (!state.ok) return { ok: false, error: 'That object is not a trajectory.' };
+        if (!state.ok) return fail('That object is not a trajectory.');
         return {
             ok: true,
             data: {
@@ -203,10 +204,7 @@ export const removeTrajBlockOp = defineOp({
     describe: (a, n) => `Remove block ${a.index} of ${n('objId')}`,
     format: framesLine,
     run(ctx, args, oc) {
-        return normalizeServiceResult(
-            removeTrajectoryBlock(ctx, { sceneId: oc.sceneId, objId: args.objId, index: args.index }),
-            'The block could not be removed.',
-        );
+        return normalizeServiceResult(removeTrajectoryBlock(ctx, { sceneId: oc.sceneId, objId: args.objId, index: args.index }));
     },
 });
 
@@ -226,10 +224,7 @@ export const moveTrajBlockOp = defineOp({
     describe: (a, n) => `Move block ${a.index} of ${n('objId')} by ${a.by}`,
     format: framesLine,
     run(ctx, args, oc) {
-        return normalizeServiceResult(
-            moveTrajectoryBlock(ctx, { sceneId: oc.sceneId, objId: args.objId, from: args.index, to: args.index + args.by }),
-            'The block could not be moved.',
-        );
+        return normalizeServiceResult(moveTrajectoryBlock(ctx, { sceneId: oc.sceneId, objId: args.objId, from: args.index, to: args.index + args.by }));
     },
 });
 

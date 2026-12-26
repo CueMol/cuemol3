@@ -170,10 +170,10 @@ describe('buildSceneCtxPayload — pre-fetch dispatch', () => {
     it('renderer node fans out the four parallel pre-fetches, plus clipboardKind', async () => {
         stubClipboardPeek({ kind: 'object' })
         const cm = makeCm({
-            getPaintColoringStyles: { entries: [{ name: 'a', label: 'A' }] },
-            getRendererPaintInfo: { canPaint: true },
+            getPaintColoringStyles: { ok: true, entries: [{ name: 'a', label: 'A' }] },
+            getRendererPaintInfo: { ok: true, canPaint: true },
             getRendererStyleEntries: { ok: true, typeStyles: [], edgeStyles: [] },
-            getRendererChangeTypes: { typeNames: ['ballstick', 'trace'] },
+            getRendererChangeTypes: { ok: true, typeNames: ['ballstick', 'trace'] },
         })
         const p = await buildSceneCtxPayload(cm, 7, rendererNode())
         expect(p.clipboardKind).toBe('object')
@@ -191,7 +191,7 @@ describe('buildSceneCtxPayload — pre-fetch dispatch', () => {
     it('skips paint pre-fetch for *selection renderer (supportsColoring=false)', async () => {
         const cm = makeCm({
             getRendererStyleEntries: { ok: true, typeStyles: [], edgeStyles: [] },
-            getRendererChangeTypes: { typeNames: [] },
+            getRendererChangeTypes: { ok: true, typeNames: [] },
         })
         const p = await buildSceneCtxPayload(cm, 7, rendererNode({ className: '*selection' }))
         const calledServices = cm.invokeService.mock.calls.map((c: any[]) => c[0])
@@ -203,7 +203,7 @@ describe('buildSceneCtxPayload — pre-fetch dispatch', () => {
 
     it('object node only pre-fetches getObjectPaintInfo for canPaint (no renderer fetches)', async () => {
         const cm = makeCm({
-            getObjectPaintInfo: { canPaint: true },
+            getObjectPaintInfo: { ok: true, canPaint: true },
         })
         const p = await buildSceneCtxPayload(cm, 7, objectNode())
         expect(p.canPaint).toBe(true)
@@ -214,8 +214,8 @@ describe('buildSceneCtxPayload — pre-fetch dispatch', () => {
 
     it('scene node fetches bgColor + colorProofing only', async () => {
         const cm = makeCm({
-            getSceneBgColor: { bgColor: 'white' },
-            getSceneColorProofing: { enabled: true },
+            getSceneBgColor: { ok: true, bgColor: 'white' },
+            getSceneColorProofing: { ok: true, enabled: true },
         })
         const p = await buildSceneCtxPayload(cm, 7,
             { id: 0, type: 'scene', name: 's', visible: true, children: [] } as any)

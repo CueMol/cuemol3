@@ -115,7 +115,7 @@ describe('rectSelect — UXP rectSel parity', () => {
         const { ctx } = makeCtx('[]', { 1: m1.mol })
         const result = rectSelect(ctx, ARGS)
         expect(m1.setSel).not.toHaveBeenCalled()
-        expect(result).toEqual({ ok: false, selectedObjIds: [], selStrs: [] })
+        expect(result).toMatchObject({ ok: false })
     })
 
     it('returns ok=false on unparsable hit JSON', () => {
@@ -123,7 +123,7 @@ describe('rectSelect — UXP rectSel parity', () => {
         const { ctx } = makeCtx('not-json', { 1: m1.mol })
         const result = rectSelect(ctx, ARGS)
         expect(m1.setSel).not.toHaveBeenCalled()
-        expect(result).toEqual({ ok: false, selectedObjIds: [], selStrs: [] })
+        expect(result).toMatchObject({ ok: false })
     })
 
     it('mode=add ORs the rectangle hits with the existing selection', () => {

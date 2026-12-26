@@ -6,6 +6,7 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
@@ -36,9 +37,7 @@ export interface FocusOnNodeArgs {
     animate?: boolean;
 }
 
-export interface FocusOnNodeResult {
-    ok: boolean;
-}
+export type FocusOnNodeResult = Result;
 
 export interface FocusOnNodesArgs {
     sceneId: number;
@@ -49,9 +48,7 @@ export interface FocusOnNodesArgs {
     animate?: boolean;
 }
 
-export interface FocusOnNodesResult {
-    ok: boolean;
-}
+export type FocusOnNodesResult = Result;
 
 export interface DeleteNodeArgs {
     sceneId: number;
@@ -61,9 +58,7 @@ export interface DeleteNodeArgs {
     childIds?: number[];
 }
 
-export interface DeleteNodeResult {
-    ok: boolean;
-}
+export type DeleteNodeResult = Result;
 
 export interface RenameNodeArgs {
     sceneId: number;
@@ -72,11 +67,7 @@ export interface RenameNodeArgs {
     newName: string;
 }
 
-export interface RenameNodeResult {
-    ok: boolean;
-    /** Why the name was refused, when it was the name. */
-    error?: string;
-}
+export type RenameNodeResult = Result;
 
 // --- helpers ---
 
@@ -175,7 +166,7 @@ export function focusAllViewsOnNode(
 export function focusOnNode(ctx: WorkerContext, args: FocusOnNodeArgs): FocusOnNodeResult {
     const scene = ctx.sceMgr.getScene(args.sceneId) as Scene;
     const view = ctx.sceMgr.getView(args.viewId) as GUIView;
-    if (!scene || !view) return { ok: false };
+    if (!scene || !view) return fail('scene or view not found', 'not-found');
     if (args.record !== false && (args.nodeType === 'object' || args.nodeType === 'renderer' || args.nodeType === 'rendGroup')) {
         recordOp(ctx, scene.uid, 'focus_node', { nodeId: args.nodeId, nodeType: args.nodeType }, ['nodeId']);
     }
@@ -188,7 +179,7 @@ export function focusOnNode(ctx: WorkerContext, args: FocusOnNodeArgs): FocusOnN
 function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: FocusOnNodeArgs): FocusOnNodeResult {
     if (args.nodeType === 'object') {
         const obj = scene.getObject(args.nodeId) as CueMolObject | null;
-        if (!obj) return { ok: false };
+        if (!obj) return fail('object not found', 'not-found');
         // A molecule frames what it draws (`displayedSel`); a map its data block.
         const shown = hasMethod(obj, 'fitView2') ? displayedSel(ctx, scene, obj) : null;
         if (shown && fitBoxOf(ctx, obj, view, shown)) {
@@ -202,14 +193,14 @@ function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: Fo
             (obj as unknown as MolCoord).fitView(view, false);
             return { ok: true };
         }
-        return { ok: false };
+        return fail('that object cannot be focused on', 'unsupported');
     }
 
     if (args.nodeType === 'renderer' || args.nodeType === 'rendGroup') {
         const rend = scene.getRenderer(args.nodeId) as Renderer | null;
-        if (!rend) return { ok: false };
+        if (!rend) return fail('renderer not found', 'not-found');
         const client = rend.getClientObj() as CueMolObject | null;
-        if (!client) return { ok: false };
+        if (!client) return fail('the renderer has no object', 'not-found');
         // Prefer fitView2 with the renderer's selection when both exist
         // (matches UXP onBtnZoomCmd).
         if (hasProp(rend, 'sel') && hasMethod(client, 'fitView2')) {
@@ -235,7 +226,7 @@ function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: Fo
     }
 
     // scene / camera / style: no focus action.
-    return { ok: false };
+    return fail('that node cannot be focused on', 'unsupported');
 }
 
 /** A box in the view's rotated frame, as `getFitBoxJSON` returns it. */
@@ -320,12 +311,12 @@ function fitNodeType(scene: Scene, id: number): 'object' | 'renderer' | null {
 export function focusOnNodes(ctx: WorkerContext, args: FocusOnNodesArgs): FocusOnNodesResult {
     const scene = ctx.sceMgr.getScene(args.sceneId) as Scene;
     const view = ctx.sceMgr.getView(args.viewId) as GUIView;
-    if (!scene || !view) return { ok: false };
+    if (!scene || !view) return fail('scene or view not found', 'not-found');
     const nodes = args.nodeIds.flatMap((id) => {
         const t = fitNodeType(scene, id);
         return t ? [{ id, type: t }] : [];
     });
-    if (nodes.length === 0) return { ok: false };
+    if (nodes.length === 0) return fail('no such nodes', 'not-found');
     recordOp(ctx, scene.uid, 'focus_nodes', { nodeIds: nodes.map((n) => n.id) }, ['nodeIds']);
 
     if (nodes.length === 1) {
@@ -354,7 +345,7 @@ function fitViewToNodes(
             hi[i] = Math.max(hi[i], box.max[i]);
         }
     }
-    if (!Number.isFinite(lo[0])) return { ok: false };
+    if (!Number.isFinite(lo[0])) return fail('those nodes have nothing to focus on', 'unsupported');
 
     const toVec = (v: number[]) => {
         const vec = ctx.svc.createObj('Vector') as unknown as { x: number; y: number; z: number };
@@ -376,11 +367,11 @@ function fitViewToNodes(
  */
 export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNodeResult {
     const scene = ctx.sceMgr.getScene(args.sceneId) as Scene;
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
 
     if (args.nodeType === 'object') {
         const obj = scene.getObject(args.nodeId) as CueMolObject | null;
-        if (!obj) return { ok: false };
+        if (!obj) return fail('object not found', 'not-found');
         const name = safeRead(() => obj.name) ?? '';
         withUndoTxn(scene, `Destroy object ${name}`, () => {
             recordDeleteNode(ctx, scene.uid, 'object', args.nodeId);
@@ -391,9 +382,9 @@ export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNode
 
     if (args.nodeType === 'renderer') {
         const rend = scene.getRenderer(args.nodeId) as Renderer | null;
-        if (!rend) return { ok: false };
+        if (!rend) return fail('renderer not found', 'not-found');
         const client = rend.getClientObj() as CueMolObject | null;
-        if (!client) return { ok: false };
+        if (!client) return fail('the renderer has no object', 'not-found');
         const objName = safeRead(() => client.name) ?? '';
         const rendName = safeRead(() => rend.name) ?? '';
         withUndoTxn(scene, `Delete renderer: ${objName}/${rendName}`, () => {
@@ -405,9 +396,9 @@ export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNode
 
     if (args.nodeType === 'rendGroup') {
         const grp = scene.getRenderer(args.nodeId) as Renderer | null;
-        if (!grp) return { ok: false };
+        if (!grp) return fail('renderer group not found', 'not-found');
         const client = grp.getClientObj() as CueMolObject | null;
-        if (!client) return { ok: false };
+        if (!client) return fail('the renderer has no object', 'not-found');
         const objName = safeRead(() => client.name) ?? '';
         const grpName = safeRead(() => grp.name) ?? '';
         withUndoTxn(scene, `Delete rend group: ${objName}/${grpName}`, () => {
@@ -429,7 +420,7 @@ export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNode
     }
 
     // scene / camera / style nodes are not supported here.
-    return { ok: false };
+    return fail('that kind of node cannot be deleted here', 'unsupported');
 }
 
 /**
@@ -447,16 +438,16 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
         args.nodeType !== 'rendGroup' &&
         args.nodeType !== 'scene'
     ) {
-        return { ok: false };
+        return fail('that kind of node cannot be renamed here', 'unsupported');
     }
     // On the name as given: trim() would drop a trailing tab or line break.
     const badName = invalidNameReason(args.newName);
-    if (badName) return { ok: false, error: badName };
+    if (badName) return fail(badName);
     const trimmed = args.newName.trim();
-    if (trimmed.length === 0) return { ok: false };
+    if (trimmed.length === 0) return fail('the name is empty', 'invalid-args');
 
     const scene = ctx.sceMgr.getScene(args.sceneId) as Scene;
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
 
     if (args.nodeType === 'scene') {
         // The scene tree exposes the scene as a leaf node with id =
@@ -479,9 +470,9 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
         // the membership key, and `createRendererGroup` enforces the same
         // scene-wide uniqueness via getRendByName.
         const grp = scene.getRenderer(args.nodeId) as Renderer | null;
-        if (!grp) return { ok: false };
+        if (!grp) return fail('renderer group not found', 'not-found');
         const dup = safeRead(() => scene.getRendByName(trimmed) as Renderer | null);
-        if (dup && safeRead(() => dup.uid) !== args.nodeId) return { ok: false };
+        if (dup && safeRead(() => dup.uid) !== args.nodeId) return fail(`a renderer named "${trimmed}" already exists`, 'invalid-args');
         // Collect members by the OLD name before the rename happens.
         const children = listGroupChildRenderers(scene, grp);
         withUndoTxn(scene, `Change rend group name: ${trimmed}`, () => {
@@ -500,7 +491,7 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
     } else {
         target = scene.getRenderer(args.nodeId) as unknown as { name: string } | null;
     }
-    if (!target) return { ok: false };
+    if (!target) return fail('node not found', 'not-found');
 
     withUndoTxn(scene, `Rename to ${trimmed}`, () => {
         recordRenameNode(ctx, scene.uid, args.nodeType, args.nodeId, trimmed);

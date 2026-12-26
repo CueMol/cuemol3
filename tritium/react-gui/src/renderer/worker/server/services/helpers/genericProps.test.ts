@@ -18,6 +18,7 @@ import {
 import { resolvePropTarget } from '@renderer/worker/server/services/props/target';
 import { services } from '@renderer/worker/server/services/props/props.service';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
+import { okOf } from '@renderer/worker/testing';
 
 // --- parseGenericProps ---
 
@@ -223,7 +224,7 @@ describe('genericProps services', () => {
 
     it('getGenericProps dumps and parses the wrapper property list', () => {
         const { ctx, target } = makeEnv();
-        const res = services.getGenericProps(ctx, ref);
+        const res = okOf(services.getGenericProps(ctx, ref));
         expect(target.getPropsJSON).toHaveBeenCalled();
         expect(res.ok).toBe(true);
         expect(res.displayName).toBe('ribbon1');
@@ -233,9 +234,9 @@ describe('genericProps services', () => {
 
     it('setGenericProp (set) writes via setProp inside an undo transaction', () => {
         const { ctx, scene, target } = makeEnv();
-        const res = services.setGenericProp(ctx, {
+        const res = okOf(services.setGenericProp(ctx, {
             ...ref, propName: 'alpha', op: 'set', valueType: 'real', value: 0.5,
-        });
+        }));
         expect(scene.startUndoTxn).toHaveBeenCalledTimes(1);
         expect(target.setProp).toHaveBeenCalledWith('alpha', 0.5);
         expect(scene.commitUndoTxn).toHaveBeenCalledTimes(1);
@@ -266,9 +267,9 @@ describe('genericProps services', () => {
 
     it('resetGenericProps resets every key inside ONE undo transaction', () => {
         const { ctx, scene, target } = makeEnv();
-        const res = services.resetGenericProps(ctx, {
+        const res = okOf(services.resetGenericProps(ctx, {
             ...ref, propNames: ['alpha', 'visible', 'width'],
-        });
+        }));
         // One transaction wraps all three resets (single undo step).
         expect(scene.startUndoTxn).toHaveBeenCalledTimes(1);
         expect(scene.commitUndoTxn).toHaveBeenCalledTimes(1);
@@ -316,7 +317,7 @@ describe('genericProps services', () => {
             sceMgr: { getScene: vi.fn(() => scene), getView: vi.fn() },
         } as unknown as WorkerContext;
 
-        const res = services.getGenericProps(ctx, { sceneId: 1, nodeId: 1, nodeType: 'scene' });
+        const res = okOf(services.getGenericProps(ctx, { sceneId: 1, nodeId: 1, nodeType: 'scene' }));
         expect(res.ok).toBe(true);
         expect(res.typeLabel).toBe('Scene');
         expect(res.entries.find((e) => e.key === 'name')!.readonly).toBe(true);
@@ -325,7 +326,7 @@ describe('genericProps services', () => {
 
     it('getGenericProps resolves a view and labels it View', () => {
         const { ctx, viewTarget } = makeEnv();
-        const res = services.getGenericProps(ctx, { sceneId: 1, nodeId: 8, nodeType: 'view' });
+        const res = okOf(services.getGenericProps(ctx, { sceneId: 1, nodeId: 8, nodeType: 'view' }));
         expect(viewTarget.getPropsJSON).toHaveBeenCalled();
         expect(res.ok).toBe(true);
         expect(res.typeLabel).toBe('View');
@@ -339,7 +340,6 @@ describe('genericProps services', () => {
             ...ref, propName: 'alpha', op: 'set', valueType: 'real', value: 1,
         });
         expect(res.ok).toBe(false);
-        expect(res.entries).toEqual([]);
     });
 });
 

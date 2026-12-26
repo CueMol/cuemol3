@@ -6,6 +6,7 @@
  * a movie, and an encode of frames that already exist. Each sets up its own
  * first unit of work and then hands the job to the shared poll loop.
  */
+import { fail, failFrom } from '@renderer/worker/shared/result';
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -51,7 +52,7 @@ export function startInProcessJob(
     handle = backend.beginInProcess!(ctx, scene, args.snapshot, outputPath);
   } catch (e) {
     cleanupDir(workDir);
-    return { ok: false, jobId: "", error: String(e) };
+    return failFrom(e);
   }
 
   const jobId = `render-${Date.now()}`;
@@ -103,38 +104,38 @@ export function startAnimJob(
   // back, and the job entry takes over that duty once it exists.
   let startCamMgr: AnimMgr | null = null;
   let startCamBak: string | null = null;
-  const fail = (error: string): RenderStartResult => {
+  const refuse = (error: string): RenderStartResult => {
     if (startCamMgr !== null && startCamBak !== null) {
       restoreStartCam(startCamMgr, startCamBak);
     }
     cleanupDir(workDir);
-    return { ok: false, jobId: "", error };
+    return fail(error);
   };
 
   if (!backend.exportAnimFrame && !backend.beginInProcessAnimFrame) {
-    return fail(`The ${backend.id} backend cannot render animations`);
+    return refuse(`The ${backend.id} backend cannot render animations`);
   }
 
   const movie = args.snapshot.movie;
-  if (!movie) return fail("Movie settings are missing");
+  if (!movie) return refuse("Movie settings are missing");
 
   const outputDir = movie.outputDir.trim();
   const baseName = resolveMovieBaseName(movie.baseName);
   const { fps, dupLastFrame } = movie;
 
-  if (!outputDir) return fail("No output folder is set");
-  if (!fs.existsSync(outputDir)) return fail(`Output folder not found: ${outputDir}`);
+  if (!outputDir) return refuse("No output folder is set");
+  if (!fs.existsSync(outputDir)) return refuse(`Output folder not found: ${outputDir}`);
 
   // Fail before a single frame is rendered rather than after the whole
   // sequence, matching how the render executables are checked below.
   if (movie.makeMovie) {
     const resolved = resolveFfmpeg(args);
-    if ("error" in resolved) return fail(resolved.error);
+    if ("error" in resolved) return refuse(resolved.error);
   }
 
   const animMgr = getAnimMgrOrNull(scene);
-  if (!animMgr) return fail("Scene has no animation manager");
-  if (animMgr.size <= 0) return fail("Scene has no animation to render");
+  if (!animMgr) return refuse("Scene has no animation manager");
+  if (animMgr.size <= 0) return refuse("Scene has no animation to render");
 
   let frameCount: number;
   try {
@@ -146,7 +147,7 @@ export function startAnimJob(
       fps,
     );
   } catch (e) {
-    return fail(`Cannot set up the animation render: ${String(e)}`);
+    return refuse(`Cannot set up the animation render: ${String(e)}`);
   }
 
   // UXP's "Loop" checkbox: dropping the last frame makes the sequence loop
@@ -158,7 +159,7 @@ export function startAnimJob(
     } catch {
       /* ignore */
     }
-    return fail("The animation has no frames to render");
+    return refuse("The animation has no frames to render");
   }
 
   const jobId = `render-${Date.now()}`;
@@ -215,7 +216,7 @@ export function startAnimJob(
     stopAnim(entry);
     jobs.delete(jobId);
     cleanupDir(workDir);
-    return { ok: false, jobId: "", error: String(e) };
+    return failFrom(e);
   }
 
   entry.timer = setInterval(
@@ -248,15 +249,15 @@ export function startEncodeOnlyJob(
   args: RenderStartArgs,
 ): RenderStartResult {
   const movie = args.snapshot.movie;
-  if (!movie) return { ok: false, jobId: "", error: "Movie settings are missing" };
+  if (!movie) return fail("Movie settings are missing");
 
   const outputDir = movie.outputDir.trim();
   const baseName = resolveMovieBaseName(movie.baseName);
   const frameCount = args.encodeOnly?.frameCount ?? 0;
   if (!outputDir || !fs.existsSync(outputDir)) {
-    return { ok: false, jobId: "", error: `Output folder not found: ${outputDir}` };
+    return fail(`Output folder not found: ${outputDir}`, 'not-found');
   }
-  if (frameCount <= 0) return { ok: false, jobId: "", error: "No frames to encode" };
+  if (frameCount <= 0) return fail("No frames to encode");
 
   // The frames already exist; list their paths so finishAnimJob can report
   // the last one as the result image.
@@ -303,7 +304,7 @@ export function startEncodeOnlyJob(
   startEncode(ctx, entry, args);
   if (!jobs.has(jobId)) {
     // startEncode already emitted an error and cleaned up (e.g. ffmpeg missing).
-    return { ok: false, jobId: "", error: "Could not start the encode" };
+    return fail("Could not start the encode");
   }
 
   entry.timer = setInterval(() => {

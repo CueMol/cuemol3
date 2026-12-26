@@ -67,7 +67,7 @@ describe('styleFile.loadStyleSetFromFile', () => {
         const res = services.loadStyleSetFromFile(ctx, {
             sceneId: 1, path: '/path/to/style.xml',
         })
-        expect(res).toEqual({ ok: false, newId: -1 })
+        expect(res).toMatchObject({ ok: false })
     })
 })
 
@@ -119,6 +119,6 @@ describe('styleFile.saveStyleSetToCurrentSrc', () => {
         const res = services.saveStyleSetToCurrentSrc(ctx, {
             sceneId: 1, scopeId: 1, styleSetId: 23,
         })
-        expect(res).toEqual({ ok: false, saved: false })
+        expect(res).toMatchObject({ ok: false })
     })
 })

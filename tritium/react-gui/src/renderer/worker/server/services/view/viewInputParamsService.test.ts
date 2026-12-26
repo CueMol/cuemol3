@@ -57,7 +57,7 @@ describe('setGpuPickEnabled', () => {
         expect(vic.gpu_pick).toBe(true)
 
         const missing = makeCtx(undefined, { vicMissing: true })
-        expect(setGpuPickEnabled(missing.ctx, { enabled: false })).toEqual({ ok: false })
+        expect(setGpuPickEnabled(missing.ctx, { enabled: false })).toMatchObject({ ok: false })
     })
 })
 

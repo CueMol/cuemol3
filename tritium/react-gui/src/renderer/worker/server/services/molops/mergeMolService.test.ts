@@ -21,6 +21,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { errorOf } from '@renderer/worker/testing'
 
 const { mergeMol } = services
 
@@ -126,7 +127,7 @@ describe('mergeMol', () => {
             sceneId: 100, fromObjId: 1, toObjId: 1, selStr: '*', copy: true,
         })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/differ/)
+        expect(errorOf(res)).toMatch(/differ/)
     })
 
     it('rolls back the whole txn when deleteAtoms fails during a move', () => {
@@ -157,7 +158,7 @@ describe('mergeMol', () => {
             sceneId: 100, fromObjId: 1, toObjId: 2, selStr: 'bogus(', copy: true,
         })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/selection/)
+        expect(errorOf(res)).toMatch(/selection/)
         expect(copyAtoms).not.toHaveBeenCalled()
     })
 
@@ -170,6 +171,6 @@ describe('mergeMol', () => {
             sceneId: 100, fromObjId: 1, toObjId: 2, selStr: '*', copy: true,
         })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/destination molecule/)
+        expect(errorOf(res)).toMatch(/destination molecule/)
     })
 })

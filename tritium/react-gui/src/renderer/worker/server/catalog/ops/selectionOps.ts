@@ -31,7 +31,7 @@ export const getMolChainsOp = defineOp({
   group: 'selections',
   run(ctx, args, oc) {
     const result = getMolChains(ctx, { sceneId: oc.sceneId, molId: args.objId })
-    return normalizeServiceResult(result, 'No MolCoord object with that id, or it has no chains.')
+    return normalizeServiceResult(result)
   },
 })
 
@@ -143,10 +143,7 @@ export const setMolSelection = defineOp({
       molId: args.objId,
       selStr: args.selection,
     })
-    return normalizeServiceResult(
-      result,
-      'The selection could not be applied. Check the object id and the expression.',
-    )
+    return normalizeServiceResult(result)
   },
 })
 

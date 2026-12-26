@@ -2,13 +2,10 @@
  * @file worker/shared/result.ts
  * @description The one result shape a worker service returns.
  *
- * Three failure conventions had grown side by side in the services: 466
- * `return { ok: false }` sites (97 of them carrying a reason), 15 files that
- * threw, and 75 `return null`. A throw is not just a different spelling -- it
+ * A throw is not just another way to spell a failure -- it
  * crosses the wire as a *rejected promise* (WorkerService.invoke's catch posts
- * `[method, seqno, false, String(e)]`), so the renderer had to know per call
- * whether to check `.ok` or to `try/catch`, and a service that switched between
- * the two silently changed its contract.
+ * `[method, seqno, false, String(e)]`), so the renderer would have to know per
+ * call whether to check `.ok` or to `try/catch`.
  *
  * Rule: a service never throws across the boundary. It returns `Ok<T>` or
  * `Fail`, and `Fail.error` is required -- a failure with no reason is the
@@ -40,6 +37,9 @@ export interface Fail {
 
 export type Result<T extends object = Record<never, never>> = Ok<T> | Fail;
 
+/** The success branch of a service's result type: the answer without the failure. */
+export type OkOf<R> = Extract<R, { ok: true }>;
+
 /** A successful result, optionally carrying data. */
 export function ok(): Ok;
 export function ok<T extends object>(data: T): Ok<T>;
@@ -60,7 +60,8 @@ export function fail(error: string, code?: FailCode): Fail {
  * "Error: " prefix that every dialog would then display.
  */
 export function failFrom(e: unknown, code: FailCode = 'native'): Fail {
-    return fail(e instanceof Error ? e.message : String(e), code);
+    const reason = e instanceof Error ? e.message : String(e);
+    return fail(reason !== '' ? reason : 'the operation failed', code);
 }
 
 /** Narrow a result to its success branch. */

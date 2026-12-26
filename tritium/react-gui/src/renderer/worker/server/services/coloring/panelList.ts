@@ -7,6 +7,7 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
+import { fail, failFrom } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -210,16 +211,16 @@ export function listPaintCapableRenderers(
     args: ListPaintCapableRenderersArgs,
 ): ListPaintCapableRenderersResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, renderers: [] };
+    if (!scene) return fail('scene not found', 'not-found');
 
     let parsed: unknown;
     try {
         parsed = JSON.parse(scene.getSceneDataJSON());
-    } catch {
-        return { ok: false, renderers: [] };
+    } catch (e) {
+        return failFrom(e);
     }
     if (!Array.isArray(parsed) || parsed.length === 0) {
-        return { ok: false, renderers: [] };
+        return fail('the scene data could not be read', 'native');
     }
 
     const out: PaintCapableRendererEntry[] = [];

@@ -187,16 +187,17 @@ export const ColorPane: React.FC<ColorPaneProps> = ({ collapsed, onToggleCollaps
         targetKind: target?.targetKind,
     })
 
-    const className = state?.className ?? ''
-    const defaultColor = state?.defaultColor ?? ''
-    const entries = state?.paintEntries ?? []
-    const surfaceType = state?.surfaceType ?? ''
+    const read = state?.ok ? state : null
+    const className = read?.className ?? ''
+    const defaultColor = read?.defaultColor ?? ''
+    const entries = read?.paintEntries ?? []
+    const surfaceType = read?.surfaceType ?? ''
     const isSurface = surfaceType === 'molsurf' || surfaceType === 'dsurface'
-    const isElepotActive = isSurface && state?.colormode === 'potential'
-    const multiGradCapable = state?.multiGradCapable === true
-    const isMultiGradActive = multiGradCapable && state?.colormode === 'multigrad'
+    const isElepotActive = isSurface && read?.colormode === 'potential'
+    const multiGradCapable = read?.multiGradCapable === true
+    const isMultiGradActive = multiGradCapable && read?.colormode === 'multigrad'
     // UXP `'coloring' in rend`: gates the Paint/CPK/Bfac/Rainbow/Reset items.
-    const hasColoring = state?.hasColoring === true
+    const hasColoring = read?.hasColoring === true
     // Map renderers without a `coloring` property (contour / gpu_*) carry a
     // multi_grad gradient only, so none of the coloring-class decks apply.
     // The isosurf map renderer has `coloring` (MOLFANC) and is NOT in this
@@ -204,9 +205,9 @@ export const ColorPane: React.FC<ColorPaneProps> = ({ collapsed, onToggleCollaps
     const isMapRenderer = multiGradCapable && !hasColoring
     // MOLFANC (molecule colormode): the renderer colors by its reference
     // molecule (`target` property); show the "Mol" selector.
-    const molFancTarget = state?.molFancTarget
+    const molFancTarget = read?.molFancTarget
     const isMolFancActive =
-        molFancTarget !== undefined && state?.colormode === 'molecule'
+        molFancTarget !== undefined && read?.colormode === 'molecule'
 
     // Fetch the ElePotMap object list only while the Elepot deck is active;
     // outside of that the dropdown is hidden and the listener would burn

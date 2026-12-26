@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 import { services } from '@renderer/worker/server/services/morph/morph.service'
+import { errorOf } from '@renderer/worker/testing'
 
 const {
     convertToMorphMol,
@@ -227,7 +228,7 @@ describe('addMorphFrameFromFile', () => {
         })
 
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('bad file')
+        expect(errorOf(res)).toContain('bad file')
         expect(scene.rollbackUndoTxn).toHaveBeenCalled()
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })

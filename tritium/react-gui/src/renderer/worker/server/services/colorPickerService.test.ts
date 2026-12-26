@@ -17,6 +17,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { services } from '@renderer/worker/server/services/colorPicker.service'
+import { okOf } from '@renderer/worker/testing'
 
 function makeColorObj(
     r: number,
@@ -43,7 +44,7 @@ describe('colorPicker.compileColor', () => {
         const compileColor = vi.fn(() => makeColorObj(0, 0, 255, { className: 'NamedColor' }))
         const ctx = makeCtx({ compileColor })
 
-        const res = services.compileColor(ctx, { colorStr: 'blue', sceneId: 7 })
+        const res = okOf(services.compileColor(ctx, { colorStr: 'blue', sceneId: 7 }))
 
         expect(compileColor).toHaveBeenCalledWith('blue', 7)
         expect(res).toMatchObject({
@@ -65,7 +66,7 @@ describe('colorPicker.compileColor', () => {
         )
         const ctx = makeCtx({ compileColor })
 
-        const res = services.compileColor(ctx, { colorStr: '#ff0000', sceneId: 0 })
+        const res = okOf(services.compileColor(ctx, { colorStr: '#ff0000', sceneId: 0 }))
 
         expect(res.inGamut).toBe(false)
         expect(res.devR).toBe(0x11)
@@ -79,9 +80,7 @@ describe('colorPicker.compileColor', () => {
         })
         const ctx = makeCtx({ compileColor })
 
-        expect(services.compileColor(ctx, { colorStr: 'nope', sceneId: 0 })).toEqual({
-            ok: false,
-        })
+        expect(services.compileColor(ctx, { colorStr: 'nope', sceneId: 0 })).toMatchObject({ ok: false })
     })
 
     it('short-circuits an empty string without calling the StyleManager', () => {
@@ -90,7 +89,7 @@ describe('colorPicker.compileColor', () => {
         const compileColor = vi.fn()
         const ctx = makeCtx({ compileColor })
 
-        expect(services.compileColor(ctx, { colorStr: '', sceneId: 0 })).toEqual({ ok: false })
+        expect(services.compileColor(ctx, { colorStr: '', sceneId: 0 })).toMatchObject({ ok: false })
         expect(compileColor).not.toHaveBeenCalled()
     })
 
@@ -101,9 +100,7 @@ describe('colorPicker.compileColor', () => {
         const compileColor = vi.fn(() => null)
         const ctx = makeCtx({ compileColor })
 
-        expect(services.compileColor(ctx, { colorStr: 'garbage', sceneId: 0 })).toEqual({
-            ok: false,
-        })
+        expect(services.compileColor(ctx, { colorStr: 'garbage', sceneId: 0 })).toMatchObject({ ok: false })
     })
 })
 

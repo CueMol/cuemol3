@@ -231,10 +231,7 @@ export const setRendererSelection = defineOp({
       value: args.selection,
       mode: 'commit',
     })
-    return normalizeServiceResult(
-      result,
-      'The selection could not be applied to that renderer. Check the id and the expression.',
-    )
+    return normalizeServiceResult(result)
   },
 })
 
@@ -323,7 +320,7 @@ export const setRendererColoringOp = defineOp({
       coloringId,
       targetKind: args.nodeType,
     })
-    return normalizeServiceResult(result, `The colouring could not be applied to that ${args.nodeType}.`)
+    return normalizeServiceResult(result)
   },
 })
 
@@ -349,16 +346,13 @@ export const setColoringPropOp = defineOp({
   expose: { tool: 'coloring', console: true },
   group: 'coloring',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      setColoringProp(ctx, {
+    return normalizeServiceResult(setColoringProp(ctx, {
         sceneId: oc.sceneId,
         rendId: args.nodeId,
         targetKind: args.nodeType,
         propName: args.prop,
         propValue: coloringPropValue(args.value),
-      }),
-      `That colouring property could not be set (does the ${args.nodeType} have a colouring with "${args.prop}"?).`,
-    )
+      }))
   },
 })
 

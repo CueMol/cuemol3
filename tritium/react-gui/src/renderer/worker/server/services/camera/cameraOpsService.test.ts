@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/camera/camera.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { viewAnimStubs } from '@renderer/worker/testing'
+import { viewAnimStubs, okOf } from '@renderer/worker/testing'
 
 interface BuildCtxOpts {
     existingNames?: string[]
@@ -63,7 +63,7 @@ describe('cameraOps.createCamera', () => {
     // upsert), under the "Change camera" label rather than "Create camera".
     it('overwrites an existing name instead of refusing it', () => {
         const { ctx, saveViewToCam, startUndoTxn } = buildCtx({ existingNames: ['cam0'] })
-        const res = services.createCamera(ctx, { sceneId: 1, viewId: 7, name: 'cam0' })
+        const res = okOf(services.createCamera(ctx, { sceneId: 1, viewId: 7, name: 'cam0' }))
         expect(res.ok).toBe(true)
         expect(res.overwritten).toBe(true)
         expect(startUndoTxn).toHaveBeenCalledWith('Change camera cam0')

@@ -9,6 +9,7 @@
 // out of scope here -- the submenu is hidden for synthetic renderers
 // at gate time, so the worker only handles concrete-type conversions.
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { LScrObject } from '@cuemol/core/src/wrappers/LScrObject';
@@ -27,13 +28,12 @@ export interface ChangeRendererTypeArgs {
     newType: string;
 }
 
-export interface ChangeRendererTypeResult {
-    ok: boolean;
+export type ChangeRendererTypeResult = Result<{
     /** Uid of the new renderer on success. */
     newRendId?: number;
     /** Final name carried over from the old renderer. */
     newName?: string;
-}
+}>;
 
 function getTypeName(rend: Renderer): string {
     try {
@@ -63,28 +63,28 @@ export function changeRendererType(
     args: ChangeRendererTypeArgs,
 ): ChangeRendererTypeResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const rend = scene.getRenderer(args.rendId) as Renderer | null;
-    if (!rend) return { ok: false };
+    if (!rend) return fail('renderer not found', 'not-found');
     const obj = rend.getClientObj() as CueMolObject | null;
-    if (!obj) return { ok: false };
+    if (!obj) return fail('object not found', 'not-found');
 
     const oldType = getTypeName(rend);
-    if (!oldType) return { ok: false };
+    if (!oldType) return fail('the renderer type could not be read', 'native');
     // Renderer.ui_order is (nopersist), so the toXML2/fromXML round-trip
     // below drops it. Capture it before the old renderer is destroyed.
     const savedUiOrder = getUiOrder(rend);
-    if (isSyntheticType(oldType)) return { ok: false };
-    if (!args.newType || isSyntheticType(args.newType)) return { ok: false };
-    if (args.newType === oldType) return { ok: false };
+    if (isSyntheticType(oldType)) return fail('the type of this renderer cannot be changed', 'unsupported');
+    if (!args.newType || isSyntheticType(args.newType)) return fail(`"${args.newType}" is not a renderer type`, 'invalid-args');
+    if (args.newType === oldType) return fail('the renderer already has that type', 'invalid-args');
 
     // Serialize the existing renderer under the new type tag so its
     // common renderer state (sel, group, etc.) is carried over.
     const xml = ctx.strMgr.toXML2(rend as unknown as LScrObject, args.newType) as
         | ByteArray | null;
-    if (!xml) return { ok: false };
+    if (!xml) return fail('the node could not be serialized', 'native');
     const restored = ctx.strMgr.fromXML(xml, args.sceneId) as LScrObject | null;
-    if (!restored) return { ok: false };
+    if (!restored) return fail('the renderer could not be created', 'native');
     const newRend = restored as unknown as Renderer;
 
     // Restore the display order dropped by the XML round-trip. A freshly
@@ -122,6 +122,6 @@ export function changeRendererType(
         }
     });
 
-    if (newRendId < 0) return { ok: false };
+    if (newRendId < 0) return fail('the renderer could not be created', 'native');
     return { ok: true, newRendId, newName };
 }

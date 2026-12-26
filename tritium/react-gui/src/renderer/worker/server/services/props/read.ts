@@ -5,6 +5,7 @@
  * The list comes from the C++ `getPropsJSON()` bridge unfiltered -- what the
  * object says it has is what the tab offers.
  */
+import { fail } from '@renderer/worker/shared/result';
 import type { BaseWrapper } from '@cuemol/core/src/BaseWrapper';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { resolvePropTarget } from './target';
@@ -43,14 +44,8 @@ export function getGenericProps(
     ctx: WorkerContext,
     args: GetGenericPropsArgs,
 ): GetGenericPropsResult {
-    const empty: GetGenericPropsResult = {
-        ok: false,
-        entries: [],
-        displayName: '',
-        typeLabel: '',
-    };
     const { scene, target } = resolvePropTarget(ctx, args);
-    if (!target) return empty;
+    if (!target) return fail('node not found', 'not-found');
 
     const entries = safeRead(() => collectProps(target)) ?? [];
     // A View has no `name` property - label it generically.

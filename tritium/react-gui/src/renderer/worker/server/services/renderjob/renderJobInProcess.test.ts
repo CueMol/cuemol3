@@ -25,6 +25,7 @@ vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
 }))
 
 import { services } from '@renderer/worker/server/services/renderjob/renderJob.service'
+import { okOf, errorOf } from '@renderer/worker/testing'
 
 const p = (key: string, value: string | number | boolean): PropDef => ({
     key,
@@ -114,7 +115,7 @@ describe('renderStart in-process branch', () => {
         const getService = vi.fn()
         const ctx = { svc: { pushMessage, getService } } as unknown as WorkerContext
 
-        const res = services.renderStart(ctx, makeArgs())
+        const res = okOf(services.renderStart(ctx, makeArgs()))
 
         expect(res.ok).toBe(true)
         expect(res.jobId).toMatch(/^render-/)
@@ -199,7 +200,7 @@ describe('renderStart in-process branch', () => {
 
         const res = services.renderStart(ctx, makeArgs())
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/umbreon backend not compiled in/)
+        expect(errorOf(res)).toMatch(/umbreon backend not compiled in/)
     })
 })
 

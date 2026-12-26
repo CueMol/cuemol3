@@ -11,6 +11,7 @@
  * dialog has only a Close button. A read-only set is view-only.
  */
 
+import type { OkOf } from '@renderer/worker/shared/result';
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button } from '@blueprintjs/core'
 import { DialogShell } from './DialogShell';
@@ -35,7 +36,7 @@ export function StyleEditorDialog({
     onClose,
 }: Props): React.JSX.Element {
     const { cm } = useCueMol()
-    const [contents, setContents] = useState<GetStyleSetContentsResult | null>(null)
+    const [contents, setContents] = useState<OkOf<GetStyleSetContentsResult> | null>(null)
 
     const refetch = useCallback(() => {
         if (!cm) return

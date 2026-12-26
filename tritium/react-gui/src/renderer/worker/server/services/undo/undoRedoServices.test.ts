@@ -96,6 +96,6 @@ describe('clearUndoData service', () => {
         const ctx = {
             sceMgr: { getScene: vi.fn(() => null) },
         } as unknown as WorkerContext
-        expect(clearUndoDataFn(ctx, { sceneId: 99 })).toEqual({ ok: false })
+        expect(clearUndoDataFn(ctx, { sceneId: 99 })).toMatchObject({ ok: false })
     })
 })

@@ -185,9 +185,9 @@ transcript の `tool_result` は **`execute` からではなくストリーム�
 結び付ける先が無い結果は捨てられ「running...」のまま残る。
 
 各ツールは「LLM 向けの入力」を既存 service の args に変換し、結果を
-`normalizeServiceResult()` で正規化する。**service の結果は 3 方言が混在**していて
-(`Result<T>` / 素の `{ok}` / `{ok, error?, count?}`)、理由の無い失敗がそのまま渡ると
-モデルは同じ呼び出しを延々と再試行する。だから失敗には必ず理由を付ける。
+`normalizeServiceResult()` で `{ ok, data }` の形にする。理由の無い失敗が渡ると
+モデルは同じ呼び出しを延々と再試行するので、失敗には必ず理由が要る。service の結果は
+`Result<T>` で、`Fail.error` が必須なので、これは型で守られている。
 
 出力は `serializeToolOutput()` で JSON 化 (配列 200 件で truncate、8 KB で cap)。
 `execute` はこの**文字列をそのまま返す** -- SDK は文字列を text output として扱い、

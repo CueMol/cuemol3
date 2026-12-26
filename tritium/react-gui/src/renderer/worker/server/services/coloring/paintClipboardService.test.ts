@@ -19,6 +19,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/coloring/coloring.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 interface FixtureOpts {
     /** Initial rows, as the (sel, color) string pairs C++ would stringify to. */
@@ -164,13 +165,13 @@ describe('copyPaintEntries', () => {
     it('returns nothing to copy for an empty selection', () => {
         const { ctx } = makeFixture()
         expect(services.copyPaintEntries(ctx, { ...TARGET, idxs: [] }))
-            .toEqual({ ok: false, entries: [] })
+            .toMatchObject({ ok: false })
     })
 
     it('refuses when the target has no PaintColoring', () => {
         const { ctx } = makeFixture({ coloringClass: 'CPKColoring' })
         expect(services.copyPaintEntries(ctx, { ...TARGET, idxs: [0] }))
-            .toEqual({ ok: false, entries: [] })
+            .toMatchObject({ ok: false })
     })
 })
 
@@ -201,7 +202,7 @@ describe('cutPaintEntries', () => {
     it('deletes nothing when the read half finds no rows', () => {
         const { ctx, removeAt, startUndoTxn } = makeFixture()
         expect(services.cutPaintEntries(ctx, { ...TARGET, idxs: [7] }))
-            .toEqual({ ok: false, entries: [] })
+            .toMatchObject({ ok: false })
         expect(removeAt).not.toHaveBeenCalled()
         expect(startUndoTxn).not.toHaveBeenCalled()
     })
@@ -237,7 +238,7 @@ describe('removePaintEntries', () => {
     it('opens no transaction when no index is in range', () => {
         const { ctx, removeAt, startUndoTxn } = makeFixture()
         expect(services.removePaintEntries(ctx, { ...TARGET, idxs: [7] }))
-            .toEqual({ ok: false })
+            .toMatchObject({ ok: false })
         expect(removeAt).not.toHaveBeenCalled()
         expect(startUndoTxn).not.toHaveBeenCalled()
     })
@@ -246,7 +247,7 @@ describe('removePaintEntries', () => {
 describe('pastePaintEntries', () => {
     /** Copy from one fixture and paste into another, as the clipboard does. */
     function copiedFrom(f: ReturnType<typeof makeFixture>, idxs: number[]) {
-        return services.copyPaintEntries(f.ctx, { ...TARGET, idxs }).entries
+        return okOf(services.copyPaintEntries(f.ctx, { ...TARGET, idxs })).entries
     }
 
     it('recompiles the stored strings against the destination scene', () => {
@@ -275,7 +276,7 @@ describe('pastePaintEntries', () => {
 
     it('inserts before the selected row, keeping clipboard order', () => {
         const { ctx, list, insertBefore } = makeFixture()
-        const entries = services.copyPaintEntries(ctx, { ...TARGET, idxs: [0, 1] }).entries
+        const entries = okOf(services.copyPaintEntries(ctx, { ...TARGET, idxs: [0, 1] })).entries
         expect(services.pastePaintEntries(ctx, { ...TARGET, idx: 2, entries }))
             .toEqual({ ok: true, count: 2, startIdx: 2 })
         // Inserted at a fixed index in reverse, so A precedes B on the list.
@@ -297,7 +298,7 @@ describe('pastePaintEntries', () => {
     it('is a no-op when handed no rows', () => {
         const { ctx, startUndoTxn, append } = makeFixture()
         expect(services.pastePaintEntries(ctx, { ...TARGET, idx: null, entries: [] }))
-            .toEqual({ ok: false, count: 0, startIdx: -1 })
+            .toMatchObject({ ok: false })
         expect(startUndoTxn).not.toHaveBeenCalled()
         expect(append).not.toHaveBeenCalled()
     })
@@ -316,7 +317,7 @@ describe('clearPaintEntries', () => {
     it('refuses when the target cannot be resolved', () => {
         for (const o of [{ sceneExists: false }, { rendExists: false }] as const) {
             const { ctx, clear } = makeFixture(o)
-            expect(services.clearPaintEntries(ctx, TARGET)).toEqual({ ok: false })
+            expect(services.clearPaintEntries(ctx, TARGET)).toMatchObject({ ok: false })
             expect(clear).not.toHaveBeenCalled()
         }
     })

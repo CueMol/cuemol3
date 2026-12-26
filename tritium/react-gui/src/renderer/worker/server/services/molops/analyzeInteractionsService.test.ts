@@ -22,6 +22,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
 }))
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { okOf, errorOf } from '@renderer/worker/testing'
 
 const { analyzeInteractions } = services
 
@@ -92,7 +93,7 @@ describe('analyzeInteractions', () => {
         const mol1 = makeMol(7, rend)
         const { ctx, scene, mgr } = makeCtx({ mol1, json: '[[10,20],[11,21]]' })
 
-        const res = analyzeInteractions(ctx, { ...BASE })
+        const res = okOf(analyzeInteractions(ctx, { ...BASE }))
 
         expect(res.ok).toBe(true)
         expect(res.count).toBe(2)
@@ -169,8 +170,7 @@ describe('analyzeInteractions', () => {
         const res = analyzeInteractions(ctx, { ...BASE })
 
         expect(res.ok).toBe(false)
-        expect(res.count).toBe(0)
-        expect(res.error).toMatch(/No interaction/)
+        expect(errorOf(res)).toMatch(/No interaction/)
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 
@@ -179,7 +179,7 @@ describe('analyzeInteractions', () => {
         const { ctx, mgr } = makeCtx({ mol1 })
         const res = analyzeInteractions(ctx, { ...BASE, minDist: 4, maxDist: 3 })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/smaller/)
+        expect(errorOf(res)).toMatch(/smaller/)
         expect((mgr as any).calcAtomContactJSON).not.toHaveBeenCalled()
     })
 
@@ -188,7 +188,7 @@ describe('analyzeInteractions', () => {
         const { ctx } = makeCtx({ mol1 })
         const res = analyzeInteractions(ctx, { ...BASE, maxLabels: 0 })
         expect(res.ok).toBe(false)
-        expect(res.error).toMatch(/max labels/)
+        expect(errorOf(res)).toMatch(/max labels/)
     })
 
     it('ignores a second molecule identical to molecule 1 (falls back to single)', () => {

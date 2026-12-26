@@ -122,8 +122,8 @@ export async function buildSceneCtxPayload(
             const [styles, paintInfo, styleEntries, changeTypes] = await Promise.all([
                 coloringPromises[0], coloringPromises[1], stylePromise, changeTypesPromise,
             ])
-            paintStyles = styles?.entries ?? []
-            paintThemes = styles?.themes ?? []
+            paintStyles = styles?.ok ? styles.entries : []
+            paintThemes = styles?.ok ? styles.themes : []
             canPaint = paintInfo?.canPaint === true
             if (styleEntries?.ok) {
                 rendStyle = {
@@ -171,8 +171,8 @@ export async function buildSceneCtxPayload(
                 cm.invokeService('getSceneBgColor', { sceneId }),
                 cm.invokeService('getSceneColorProofing', { sceneId }),
             ])
-            bgColor = bg?.bgColor
-            colorProofingEnabled = cp?.enabled === true
+            bgColor = bg?.ok ? bg.bgColor : undefined
+            colorProofingEnabled = cp?.ok === true && cp.enabled
         } catch (err) {
             console.warn('scene ctx pre-fetch failed:', err)
         }

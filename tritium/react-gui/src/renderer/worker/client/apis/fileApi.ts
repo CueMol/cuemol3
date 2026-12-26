@@ -7,6 +7,7 @@
  * Each function returns a Promise resolved with the worker reply and logs
  * a warning on failure.
  */
+import { failFrom } from '@renderer/worker/shared/result';
 import { WorkerTransport } from '@renderer/worker/client/WorkerTransport';
 import type { NewSceneInitialProps } from '@renderer/worker/shared/newSceneTypes';
 import type { ElectronFileFilter } from '@shared/types/fileDialog';
@@ -64,7 +65,7 @@ export async function getMtzColumnInfo(
         return await transport.invokeService('getMtzColumnInfo', { filePath });
     } catch (e) {
         log.warn('getMtzColumnInfo failed:', e);
-        return { ok: false, columns: [], minRes: 0, maxRes: 0, resolution: 0 };
+        return { ...failFrom(e), columns: [], minRes: 0, maxRes: 0, resolution: 0 };
     }
 }
 
@@ -86,7 +87,7 @@ export async function getReaderDefaultOptions(
         return await transport.invokeService('getReaderDefaultOptions', { nickname });
     } catch (e) {
         log.warn('getReaderDefaultOptions failed:', e);
-        return { ok: false, values: {} };
+        return { ...failFrom(e), values: {} };
     }
 }
 

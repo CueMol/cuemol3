@@ -100,7 +100,7 @@ export function useMolStructure(
         cm.invokeService('getMolChains', { sceneId: sid, molId: mid })
             .then((res) => {
                 if (!guard.isCurrent(token)) return;
-                setChains(res?.chains ?? []);
+                setChains(res?.ok ? res.chains : []);
             })
             .catch((err: unknown) => {
                 if (!guard.isCurrent(token)) return;
@@ -155,7 +155,7 @@ export function useMolStructure(
             const promise = cm
                 .invokeService('getMolResidues', { sceneId: sid, molId: mid, chainName })
                 .then((res) => {
-                    const list = res?.residues ?? [];
+                    const list = res?.ok ? res.residues : [];
                     setResiduesByChain((prev) => {
                         const next = new Map(prev);
                         next.set(chainName, list);
@@ -194,7 +194,7 @@ export function useMolStructure(
                     residueIndex,
                 })
                 .then((res) => {
-                    const list = res?.atoms ?? [];
+                    const list = res?.ok ? res.atoms : [];
                     setAtomsByResidue((prev) => {
                         const next = new Map(prev);
                         next.set(key, list);

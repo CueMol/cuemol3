@@ -67,10 +67,7 @@ export const applyRendererStyleOp = defineOp({
     if (!entry) {
       return { ok: false, error: `No style "${args.style}" for that renderer. Call list_renderer_styles for the names.` }
     }
-    return normalizeServiceResult(
-      applyRendererStyle(ctx, { sceneId: oc.sceneId, rendId: args.rendId, styleName: entry.name, pattern: entry.pattern, flags: entry.flags }),
-      'The style could not be applied.',
-    )
+    return normalizeServiceResult(applyRendererStyle(ctx, { sceneId: oc.sceneId, rendId: args.rendId, styleName: entry.name, pattern: entry.pattern, flags: entry.flags }))
   },
 })
 
@@ -101,10 +98,7 @@ export const setRendererStyles = defineOp({
     if (unknown.length > 0) {
       return { ok: false, error: `No style ${unknown.join(', ')} for that renderer. Call list_renderer_styles for the names.` }
     }
-    return normalizeServiceResult(
-      applyRendererStyleList(ctx, { sceneId: oc.sceneId, rendId: args.rendId, styleNames: names }),
-      'The styles could not be set.',
-    )
+    return normalizeServiceResult(applyRendererStyleList(ctx, { sceneId: oc.sceneId, rendId: args.rendId, styleNames: names }))
   },
 })
 
@@ -117,10 +111,7 @@ export const clearPaint = defineOp({
   expose: { tool: 'coloring', console: true },
   group: 'coloring',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      clearPaintEntries(ctx, { sceneId: oc.sceneId, rendId: args.nodeId, targetKind: args.nodeType }),
-      `That ${args.nodeType} has no painted regions to clear.`,
-    )
+    return normalizeServiceResult(clearPaintEntries(ctx, { sceneId: oc.sceneId, rendId: args.nodeId, targetKind: args.nodeType }))
   },
 })
 
@@ -137,10 +128,7 @@ export const setDefaultColor = defineOp({
   expose: { tool: 'coloring', console: true },
   group: 'coloring',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      setRendererDefaultColor(ctx, { sceneId: oc.sceneId, rendId: args.nodeId, targetKind: args.nodeType, colorValue: args.color }),
-      `The default colour could not be set (is the ${args.nodeType} painted?).`,
-    )
+    return normalizeServiceResult(setRendererDefaultColor(ctx, { sceneId: oc.sceneId, rendId: args.nodeId, targetKind: args.nodeType, colorValue: args.color }))
   },
 })
 
@@ -320,10 +308,7 @@ export const focusNode = defineOp({
   expose: { tool: 'view', console: true },
   group: 'nodes',
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      focusOnNode(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, nodeId: args.nodeId, nodeType: args.nodeType }),
-      'That node cannot be focused on.',
-    )
+    return normalizeServiceResult(focusOnNode(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, nodeId: args.nodeId, nodeType: args.nodeType }))
   },
 })
 
@@ -345,10 +330,7 @@ export const focusNodes = defineOp({
   aliases: [{ name: 'focus', summary: 'Fit the view to nodes, together: focus 1crn/cartoon1 2xyz' }],
   run(ctx, args, oc) {
     if (args.nodeIds.length === 0) return { ok: false, error: 'Name at least one node.' }
-    return normalizeServiceResult(
-      focusOnNodes(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, nodeIds: args.nodeIds }),
-      'Those nodes cannot be focused on.',
-    )
+    return normalizeServiceResult(focusOnNodes(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, nodeIds: args.nodeIds }))
   },
 })
 

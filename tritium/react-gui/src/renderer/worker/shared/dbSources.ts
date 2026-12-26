@@ -15,6 +15,7 @@
  * EMDB maps are not here: `pickEmdbMapUrl` and `fetch_emdb` own them.
  */
 
+import { fail } from '@renderer/worker/shared/result';
 import { PDB_ID_RE, pickCoordUrl } from './pdbUrls'
 
 /** The databases a structure can be fetched from by accession code. */
@@ -67,7 +68,7 @@ const PDB_LIKE: Readonly<Record<'pdbe' | 'pdbj' | 'redo', (id: string, f: Struct
  */
 export function parseAlphaFoldId(text: string): { ok: true; uniprot: string; isoform: string | null; fragment: string; version: string } | { ok: false; error: string } {
   const t = text.trim()
-  if (t.includes('_')) return { ok: false, error: `"${t}" is a UniProt name; give its accession (P29474) instead` }
+  if (t.includes('_')) return fail(`"${t}" is a UniProt name; give its accession (P29474) instead`)
   const f = t.split('-')
   let uniprot: string
   let isoform: string | null = null
@@ -81,16 +82,16 @@ export function parseAlphaFoldId(text: string): { ok: true; uniprot: string; iso
     uniprot = f[1]
     if (f.length === 5) isoform = f[2]
     const [fr, ver] = f.slice(-2)
-    if (!/^F\d+$/i.test(fr) || !/^v\d+$/i.test(ver)) return { ok: false, error: `"${t}" is not an AlphaFold id (AF-Q8N9C0-F1-v6)` }
+    if (!/^F\d+$/i.test(fr) || !/^v\d+$/i.test(ver)) return fail(`"${t}" is not an AlphaFold id (AF-Q8N9C0-F1-v6)`)
     fragment = fr.slice(1)
     version = ver.slice(1)
   } else {
-    return { ok: false, error: `"${t}" is not an AlphaFold id (P29474, Q8N9C0-2, AF-Q8N9C0-F1-v6)` }
+    return fail(`"${t}" is not an AlphaFold id (P29474, Q8N9C0-2, AF-Q8N9C0-F1-v6)`)
   }
   if (!/^[A-Za-z0-9]{6}$|^[A-Za-z0-9]{10}$/.test(uniprot)) {
-    return { ok: false, error: `UniProt accessions are 6 or 10 letters and digits, got "${uniprot}"` }
+    return fail(`UniProt accessions are 6 or 10 letters and digits, got "${uniprot}"`)
   }
-  if (isoform !== null && !/^\d+$/.test(isoform)) return { ok: false, error: `"${isoform}" is not an isoform number` }
+  if (isoform !== null && !/^\d+$/.test(isoform)) return fail(`"${isoform}" is not an isoform number`)
   return { ok: true, uniprot: uniprot.toUpperCase(), isoform, fragment, version }
 }
 
@@ -109,7 +110,7 @@ export function structureFetch(source: StructureSource, id: string, format: Stru
     case 'pdbj':
     case 'redo': {
       const pdbId = id.trim().toLowerCase()
-      if (!PDB_ID_RE.test(pdbId)) return { ok: false, error: `"${id}" is not a PDB id (four characters, first a digit)` }
+      if (!PDB_ID_RE.test(pdbId)) return fail(`"${id}" is not a PDB id (four characters, first a digit)`)
       if (source === 'pdb') {
         const c = pickCoordUrl(pdbId, f === 'pdb' ? 'RCSB_PDB' : 'RCSB_CIF')
         return { ok: true, spec: { url: c.url, readerName: c.readerName, gzip: false, name: pdbId } }
@@ -125,8 +126,8 @@ export function structureFetch(source: StructureSource, id: string, format: Stru
     }
     case 'pubchem': {
       const cid = id.trim()
-      if (!/^\d+$/.test(cid)) return { ok: false, error: `"${id}" is not a PubChem compound id (a number)` }
-      if (format !== null) return { ok: false, error: 'PubChem serves SDF only; give no format' }
+      if (!/^\d+$/.test(cid)) return fail(`"${id}" is not a PubChem compound id (a number)`)
+      if (format !== null) return fail('PubChem serves SDF only; give no format')
       return {
         ok: true,
         spec: { url: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/SDF?record_type=3d`, readerName: 'sdf', gzip: false, name: `pubchem_${cid}` },
@@ -134,8 +135,8 @@ export function structureFetch(source: StructureSource, id: string, format: Stru
     }
     case 'ccd': {
       const code = id.trim().toUpperCase()
-      if (!CCD_ID_RE.test(code)) return { ok: false, error: `"${id}" is not a CCD code (1 to 5 letters or digits)` }
-      if (format !== null) return { ok: false, error: 'The CCD serves SDF only; give no format' }
+      if (!CCD_ID_RE.test(code)) return fail(`"${id}" is not a CCD code (1 to 5 letters or digits)`)
+      if (format !== null) return fail('The CCD serves SDF only; give no format')
       return {
         ok: true,
         spec: { url: `https://files.rcsb.org/ligands/download/${code}_ideal.sdf`, readerName: 'sdf', gzip: false, name: code },
@@ -155,14 +156,14 @@ const URL_READERS: Readonly<Record<string, string>> = {
  */
 export function urlFetch(url: string): StructureFetch {
   const u = url.trim()
-  if (!/^https?:\/\//i.test(u)) return { ok: false, error: `"${url}" is not an http or https URL` }
+  if (!/^https?:\/\//i.test(u)) return fail(`"${url}" is not an http or https URL`)
   let file = u.split(/[?#]/)[0].split('/').pop() ?? ''
   const gzip = /\.gz$/i.test(file)
   if (gzip) file = file.slice(0, -3)
   const dot = file.lastIndexOf('.')
   const readerName = dot > 0 ? URL_READERS[file.slice(dot + 1).toLowerCase()] : undefined
   if (!readerName) {
-    return { ok: false, error: `cannot tell the format of ${u} from its name (${Object.keys(URL_READERS).map((e) => `.${e}`).join(' ')})` }
+    return fail(`cannot tell the format of ${u} from its name (${Object.keys(URL_READERS).map((e) => `.${e}`).join(' ')})`)
   }
   return { ok: true, spec: { url: u, readerName, gzip, name: file.slice(0, dot) } }
 }

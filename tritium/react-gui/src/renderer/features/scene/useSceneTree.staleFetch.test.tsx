@@ -34,7 +34,7 @@ function makeCm() {
     const invokeService = vi.fn((channel: string, args: { sceneId: number }) => {
         if (channel !== 'getSceneTree') return Promise.resolve({ ok: true })
         return new Promise((resolve) => {
-            pending.set(args.sceneId, { resolve: (tree) => resolve({ tree }) })
+            pending.set(args.sceneId, { resolve: (tree) => resolve({ ok: true, tree }) })
         })
     })
     return {

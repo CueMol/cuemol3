@@ -327,6 +327,6 @@ describe('streamLoadFromUrl service', () => {
     it('cancelStreamLoad with unknown reqId returns ok=false', () => {
         const env = makeEnv()
         const result = cancelStreamLoad(env.ctx, { reqId: 'never-existed' })
-        expect(result).toEqual({ ok: false })
+        expect(result).toMatchObject({ ok: false })
     })
 })

@@ -58,17 +58,7 @@ export function useSceneNodeCommands({ scene, beginInlineRename }: SceneNodeComm
     if (ids.length > 1) {
       const res = await scene.bulkCopyNodes(ids)
       if (res.ok) return true
-      if (res.reason === 'mixed') {
-        await showErrorAlert({
-          title: 'Copy',
-          message: 'Multiple items with different types selected.',
-        })
-      } else if (res.reason === 'objectUnsupported') {
-        await showErrorAlert({
-          title: 'Copy',
-          message: 'Multiple copy of object: not supported.',
-        })
-      }
+      if (res.error) await showErrorAlert({ title: 'Copy', message: res.error })
       return false
     }
     const found = findTypedNode(scene.tree, ids[0])

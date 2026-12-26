@@ -14,6 +14,7 @@
  * change puts the authoritative answer back.
  */
 
+import type { OkOf } from '@renderer/worker/shared/result'
 import { useEffect, useState } from 'react'
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
 import type { CompileColorResult } from '@renderer/worker/server/services/colorPicker.service'
@@ -22,7 +23,7 @@ import type { Rgb } from './colorMath'
 
 export interface UseCompiledColorResult {
     /** Full service answer (in-gamut flag, device RGB), or null when unresolved. */
-    resolved: CompileColorResult | null
+    resolved: OkOf<CompileColorResult> | null
     /** RGB to paint with, or null when the string does not resolve. */
     liveRgb: Rgb | null
     /** Paint from a local value during a drag; the next fetch overwrites it. */
@@ -43,7 +44,7 @@ export function useCompiledColor(
     value: string,
     sceneId: number | undefined,
 ): UseCompiledColorResult {
-    const [resolved, setResolved] = useState<CompileColorResult | null>(null)
+    const [resolved, setResolved] = useState<OkOf<CompileColorResult> | null>(null)
     const [liveRgb, setLiveRgb] = useState<Rgb | null>(null)
     const guard = useStaleGuard()
 
@@ -61,7 +62,7 @@ export function useCompiledColor(
                     sceneId: sceneId ?? 0,
                 })
                 if (!guard.isCurrent(token)) return
-                setResolved(res ?? null)
+                setResolved(res?.ok ? res : null)
                 setLiveRgb(res?.ok && res.r !== undefined ? [res.r, res.g!, res.b!] : null)
             } catch (err: unknown) {
                 if (!guard.isCurrent(token)) return

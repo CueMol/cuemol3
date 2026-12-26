@@ -6,6 +6,7 @@
 // from the front of its list (a newly loaded set goes to the front; see
 // `StyleMgr::getColor`). UXP `createStyleNodeData` listed the global sets
 // first, which put the highest-priority sets at the bottom.
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { StyleSetEntry } from '@renderer/worker/shared/styleSetTypes';
 
@@ -50,15 +51,14 @@ export interface ListStyleSetsArgs {
     sceneId: number;
 }
 
-export interface ListStyleSetsResult {
-    ok: boolean;
+export type ListStyleSetsResult = Result<{
     styleSets: StyleSetEntry[];
-}
+}>;
 
 /** The scene-local style sets of `sceneId`, then the global ones (lookup order). */
 export function listStyleSets(ctx: WorkerContext, args: ListStyleSetsArgs): ListStyleSetsResult {
     const mgr = ctx.svc.getService('StyleManager') as unknown as Partial<StyleSetsSource> | null;
-    if (!mgr?.getStyleSetsJSON) return { ok: false, styleSets: [] };
+    if (!mgr?.getStyleSetsJSON) return fail('the style manager is unavailable', 'unsupported');
     const src = mgr as StyleSetsSource;
     return {
         ok: true,

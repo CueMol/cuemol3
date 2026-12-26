@@ -108,6 +108,6 @@ describe('naviHover', () => {
         // The explicit clear (pointer left the view / drag started).
         expect(naviHoverClear(ctx, { viewId: 7 })).toEqual({ ok: true })
         expect(clearHoverHit).toHaveBeenCalledTimes(4)
-        expect(naviHoverClear(ctx, { viewId: 99 })).toEqual({ ok: false })
+        expect(naviHoverClear(ctx, { viewId: 99 })).toMatchObject({ ok: false })
     })
 })

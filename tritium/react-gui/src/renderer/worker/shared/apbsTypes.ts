@@ -11,6 +11,8 @@
  * path resolution or persistence.
  */
 
+import type { Result } from '@renderer/worker/shared/result';
+
 /** Push-channel name for worker -> renderer APBS updates. */
 export const APBS_PROGRESS_CHANNEL = 'apbs-progress';
 
@@ -72,11 +74,9 @@ export interface CalcApbsStartArgs {
   binaries: ApbsBinaries;
 }
 
-export interface CalcApbsStartResult {
-  ok: boolean;
+export type CalcApbsStartResult = Result<{
   jobId: string;
-  error?: string;
-}
+}>;
 
 /** `setApbsDefaults`: the settings a caller without the dialog uses (the console's `apbs`). */
 export interface SetApbsDefaultsArgs {
@@ -88,9 +88,7 @@ export interface CalcApbsCancelArgs {
   jobId: string;
 }
 
-export interface CalcApbsCancelResult {
-  ok: boolean;
-}
+export type CalcApbsCancelResult = Result;
 
 export interface ProposeElepotNameArgs {
   sceneId: number;

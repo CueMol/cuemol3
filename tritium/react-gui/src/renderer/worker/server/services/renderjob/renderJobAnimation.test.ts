@@ -39,6 +39,7 @@ vi.mock('@renderer/worker/server/services/anim/resolve', () => ({
 }))
 
 import { services } from '@renderer/worker/server/services/renderjob/renderJob.service'
+import { okOf, errorOf } from '@renderer/worker/testing'
 
 const p = (key: string, value: string | number | boolean): PropDef => ({
     key,
@@ -256,7 +257,7 @@ describe('renderStart animation branch', () => {
             animMgr.startcam = ''
 
             const ctx = makeCtx()
-            const res = services.renderStart(ctx, makeArgs())
+            const res = okOf(services.renderStart(ctx, makeArgs()))
             intervalCb?.()
             services.renderCancel(ctx, { jobId: res.jobId })
 
@@ -387,7 +388,7 @@ describe('renderStart animation branch', () => {
 
     it('stops the animation when the job is cancelled', () => {
         const ctx = makeCtx()
-        const res = services.renderStart(ctx, makeArgs())
+        const res = okOf(services.renderStart(ctx, makeArgs()))
         intervalCb?.() // finish frame 0, start frame 1
 
         services.renderCancel(ctx, { jobId: res.jobId })
@@ -400,7 +401,7 @@ describe('renderStart animation branch', () => {
         const res = services.renderStart(makeCtx(), args)
 
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('Output folder not found')
+        expect(errorOf(res)).toContain('Output folder not found')
         expect(animMgr.setupRender).not.toHaveBeenCalled()
     })
 
@@ -409,7 +410,7 @@ describe('renderStart animation branch', () => {
         const res = services.renderStart(makeCtx(), makeArgs())
 
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('no animation')
+        expect(errorOf(res)).toContain('no animation')
         expect(animMgr.setupRender).not.toHaveBeenCalled()
     })
 
@@ -445,7 +446,7 @@ describe('renderStart animation branch', () => {
         const res = services.renderStart(makeCtx(), args)
 
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('ffmpeg not found')
+        expect(errorOf(res)).toContain('ffmpeg not found')
         // The whole point: nothing was rendered before the failure.
         expect(animMgr.writeFrame).not.toHaveBeenCalled()
         expect(queueTask).not.toHaveBeenCalled()
@@ -458,7 +459,7 @@ describe('renderStart animation branch', () => {
         const res = services.renderStart(makeCtx(), args)
 
         expect(res.ok).toBe(false)
-        expect(res.error).toContain('No ffmpeg executable is configured')
+        expect(errorOf(res)).toContain('No ffmpeg executable is configured')
         expect(animMgr.writeFrame).not.toHaveBeenCalled()
     })
 
@@ -641,7 +642,7 @@ describe('renderStart animation branch', () => {
 
         it('cancels cooperatively and still stops the animation', () => {
             const ctx = makeCtx()
-            const res = services.renderStart(ctx, makeArgs())
+            const res = okOf(services.renderStart(ctx, makeArgs()))
             finishCurrentFrame() // frame 0 done, frame 1 in flight
 
             services.renderCancel(ctx, { jobId: res.jobId })

@@ -242,7 +242,11 @@ failFrom(e, 'io')         // wrap a caught exception (uses Error.message)
   logs it as a contract violation (`threw instead of returning fail()`): on the
   renderer side a rejection now means "bug or worker crash", never an expected
   failure.
-- `Fail.error` is required, so `tsc` flags any bare `{ ok: false }`.
+- `Fail.error` is required, so `tsc` flags any bare `{ ok: false }`. Declare a
+  service's result as `Result<{...}>`, never as an interface with `ok: boolean`;
+  the caller shows `error` as it is, so there is no fallback text on that side.
+- `OkOf<R>` names the success branch. In a test, `okOf(res)` / `errorOf(res)`
+  from `@renderer/worker/testing` read one branch.
 - Renderer callers branch on `res.ok` (`if (!res.ok) showErrorAlert(res.error)`),
   and on `res.code === 'canceled'` where a user cancel must stay silent.
 - Keep a failure-side payload (`Ok<A> | (Fail & B)`) as a documented exception

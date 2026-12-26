@@ -18,7 +18,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { services } from '@renderer/worker/server/services/view/view.service'
-import { viewAnimStubs } from '@renderer/worker/testing'
+import { viewAnimStubs, okOf } from '@renderer/worker/testing'
 
 const { getViewXform, setViewXform, nudgeViewXform, rotateView, translateView } = services
 
@@ -189,7 +189,7 @@ describe('viewXform.nudgeViewXform', () => {
         }
         const res = nudgeViewXform(makeCtx(view), { viewId: 7, slab: 25 })
         expect(res).toEqual({ ok: true, zoom: 50, slab: 10000, distance: 200 })
-        expect(nudgeViewXform(makeCtx(view), { viewId: 7, slab: -5 }).slab).toBe(9995)
+        expect(okOf(nudgeViewXform(makeCtx(view), { viewId: 7, slab: -5 })).slab).toBe(9995)
     })
 })
 

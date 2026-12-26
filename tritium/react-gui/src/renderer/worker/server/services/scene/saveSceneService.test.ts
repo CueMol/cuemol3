@@ -92,9 +92,7 @@ describe('saveScene.service', () => {
 
         it('returns ok:false when the scene id is not registered', () => {
             const { ctx } = makeCtx(null)
-            expect(getSceneSaveInfo(ctx, { sceneId: 99 })).toEqual({
-                ok: false, src: '', name: '', srctype: '',
-            })
+            expect(getSceneSaveInfo(ctx, { sceneId: 99 })).toMatchObject({ ok: false })
         })
     })
 
@@ -162,7 +160,7 @@ describe('saveScene.service', () => {
             const result = saveScene(ctx, {
                 sceneId: 99, viewId: 0, filePath: '/tmp/x.qsc',
             })
-            expect(result).toEqual({ ok: false })
+            expect(result).toMatchObject({ ok: false })
             expect(writer!.callOrder).toEqual([])
         })
     })

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 interface FixtureOpts {
     /** Mock JSON returned by StyleManager.getStyleSetsJSON keyed by scopeId. */
@@ -72,7 +73,7 @@ describe('getCreateRendStyleInfo', () => {
                 ]),
             },
         })
-        const res = services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.ok).toBe(true)
         // Both scopes are queried.
         expect(getStyleSetsJSON).toHaveBeenCalledWith(0)
@@ -90,7 +91,7 @@ describe('getCreateRendStyleInfo', () => {
                 ]),
             },
         })
-        const res = services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.defaultSelectedUid).toBe(3)
     })
 
@@ -103,7 +104,7 @@ describe('getCreateRendStyleInfo', () => {
                 ]),
             },
         })
-        const res = services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.styleSets).toEqual([])
         expect(res.defaultSelectedUid).toBe(-1)
     })
@@ -112,7 +113,7 @@ describe('getCreateRendStyleInfo', () => {
         const { ctx } = makeFixture({
             rendName: 'mol1.cart', typeName: 'cartoon',
         })
-        const res = services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 })
+        const res = okOf(services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 }))
         expect(res.rendName).toBe('mol1.cart')
         expect(res.rendTypeName).toBe('cartoon')
     })
@@ -146,9 +147,9 @@ describe('createStyleFromRenderer', () => {
 
     it('trims whitespace from baseName before appending', () => {
         const { ctx, createStyleFromObj } = makeFixture({ typeName: 'cartoon' })
-        const res = services.createStyleFromRenderer(ctx, {
+        const res = okOf(services.createStyleFromRenderer(ctx, {
             sceneId: 7, rendId: 100, setUid: 11, baseName: '  Fancy ',
-        })
+        }))
         expect(res.styleName).toBe('Fancycartoon')
         expect(createStyleFromObj).toHaveBeenCalledWith(7, 11, 'Fancycartoon', expect.anything())
     })
@@ -158,7 +159,7 @@ describe('createStyleFromRenderer', () => {
         const res = services.createStyleFromRenderer(ctx, {
             sceneId: 7, rendId: 100, setUid: 11, baseName: '   ',
         })
-        expect(res).toEqual({ ok: false, styleName: '' })
+        expect(res).toMatchObject({ ok: false })
         expect(createStyleFromObj).not.toHaveBeenCalled()
     })
 
@@ -168,7 +169,7 @@ describe('createStyleFromRenderer', () => {
         const res = services.createStyleFromRenderer(ctx, {
             sceneId: 7, rendId: 100, setUid: 11, baseName: 'X',
         })
-        expect(res).toEqual({ ok: false, styleName: '' })
+        expect(res).toMatchObject({ ok: false })
     })
 
     it('returns ok:false on scene / renderer / StyleManager lookup failure', () => {

@@ -16,6 +16,7 @@ import type {
     PasteNodeResult,
 } from '@renderer/worker/server/services/clipboard/clipboard.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 /**
  * Round-trip a copy result into a paste call, as the renderer does via the
@@ -37,11 +38,12 @@ function pasteCopied(
     c: CopyNodeResult,
     pasteArgs: Omit<PasteNodeArgs, 'kind' | 'bytes' | 'form'>,
 ): PasteNodeResult {
+    const { kind, form, bytes } = okOf(c)
     return services.pasteNode(ctx, {
         ...pasteArgs,
-        kind: c.kind!,
-        form: c.form,
-        bytes: c.bytes!,
+        kind,
+        form,
+        bytes,
     })
 }
 
@@ -198,7 +200,7 @@ function buildCtx(opts: BuildCtxOpts & {
 describe('sceneClipboard.copyNode', () => {
     it('object copy stores XML + class info and returns kind=object', () => {
         const { ctx, toXML } = buildCtx()
-        const res = services.copyNode(ctx, { sceneId: 1, nodeId: 10, nodeType: 'object' })
+        const res = okOf(services.copyNode(ctx, { sceneId: 1, nodeId: 10, nodeType: 'object' }))
         expect(res).toMatchObject({ ok: true, kind: 'object', form: 'single' })
         expect(res.bytes).toBeInstanceOf(Uint8Array)
         expect(toXML).toHaveBeenCalledTimes(1)
@@ -239,7 +241,7 @@ describe('sceneClipboard.copyNode', () => {
             strMgr: { toXML: vi.fn() },
         } as unknown as WorkerContext
         const res = services.copyNode(ctx, { sceneId: 1, nodeId: 10, nodeType: 'object' })
-        expect(res).toEqual({ ok: false, kind: null })
+        expect(res).toMatchObject({ ok: false })
     })
 
     it('returns ok:false when the source object is missing', () => {
@@ -287,7 +289,7 @@ describe('sceneClipboard.copyNodes (multi-selection copy)', () => {
             nodeIds: [10, 100],
             nodeTypes: ['object', 'renderer'],
         })
-        expect(res).toEqual({ ok: false, kind: null, reason: 'mixed' })
+        expect(res).toMatchObject({ ok: false, error: 'Multiple items with different types selected.' })
         expect(h.arrayToXML).not.toHaveBeenCalled()
     })
 
@@ -298,7 +300,7 @@ describe('sceneClipboard.copyNodes (multi-selection copy)', () => {
             nodeIds: [10, 11],
             nodeTypes: ['object', 'object'],
         })
-        expect(res).toEqual({ ok: false, kind: null, reason: 'objectUnsupported' })
+        expect(res).toMatchObject({ ok: false, error: 'Multiple copy of object: not supported.' })
         expect(h.arrayToXML).not.toHaveBeenCalled()
     })
 
@@ -306,11 +308,11 @@ describe('sceneClipboard.copyNodes (multi-selection copy)', () => {
         // UXP `convElemNodeTypes` folds rendGroup into renderer, so a mix of
         // the two is NOT "mixed".
         const h = buildCtx()
-        const res = services.copyNodes(h.ctx, {
+        const res = okOf(services.copyNodes(h.ctx, {
             sceneId: 7,
             nodeIds: [100, 888],
             nodeTypes: ['renderer', 'rendGroup'],
-        })
+        }))
         // Not refused as 'mixed'; the plain renderer still makes it in.
         expect(res.reason).toBeUndefined()
         expect(res.ok).toBe(true)
@@ -334,8 +336,8 @@ describe('sceneClipboard.pasteNode', () => {
 
     it('object paste calls fromXML + scene.addObject under undo txn', () => {
         const { ctx, fromXML, addObject, startUndoTxn, commitUndoTxn } = buildCtx()
-        const res = copyPaste(ctx,
-            { sceneId: 1, nodeId: 10, nodeType: 'object' }, { sceneId: 1 })
+        const res = okOf(copyPaste(ctx,
+            { sceneId: 1, nodeId: 10, nodeType: 'object' }, { sceneId: 1 }))
         expect(res.ok).toBe(true)
         expect(res.newId).toBe(200)
         expect(startUndoTxn).toHaveBeenCalledWith('Paste object')
@@ -346,8 +348,8 @@ describe('sceneClipboard.pasteNode', () => {
 
     it('object paste uniquifies the name on conflict (mol1 → mol1_1)', () => {
         const { ctx, setObjName } = buildCtx({ existingObjectNames: ['mol1'] })
-        const res = copyPaste(ctx,
-            { sceneId: 1, nodeId: 10, nodeType: 'object' }, { sceneId: 1 })
+        const res = okOf(copyPaste(ctx,
+            { sceneId: 1, nodeId: 10, nodeType: 'object' }, { sceneId: 1 }))
         expect(res.newName).toBe('mol1_1')
         expect(setObjName).toHaveBeenCalledWith('mol1_1')
     })
@@ -385,9 +387,9 @@ describe('sceneClipboard.pasteNode', () => {
             restored,
             existingRendererNames: ['rend1'],
         })
-        const res = copyPaste(ctx,
+        const res = okOf(copyPaste(ctx,
             { sceneId: 1, nodeId: 100, nodeType: 'renderer' },
-            { sceneId: 1, targetObjId: 999 })
+            { sceneId: 1, targetObjId: 999 }))
         expect(res.newName).toBe('rend1_1')
         expect(setName).toHaveBeenCalledWith('rend1_1')
     })
@@ -402,9 +404,9 @@ describe('sceneClipboard.pasteNode', () => {
             set name(v: string) { setName(v) },
         }
         const { ctx } = buildCtx({ restored })
-        const res = copyPaste(ctx,
+        const res = okOf(copyPaste(ctx,
             { sceneId: 1, nodeId: 100, nodeType: 'renderer' },
-            { sceneId: 1, targetObjId: 999 })
+            { sceneId: 1, targetObjId: 999 }))
         expect(res.newName).toBe('cartoon1')
         expect(setName).toHaveBeenCalledWith('cartoon1')
     })
@@ -416,8 +418,8 @@ describe('sceneClipboard.pasteNode', () => {
             set name(v: string) { setName(v) },
         }
         const { ctx } = buildCtx({ restored })
-        const res = copyPaste(ctx,
-            { sceneId: 1, nodeId: 10, nodeType: 'object' }, { sceneId: 1 })
+        const res = okOf(copyPaste(ctx,
+            { sceneId: 1, nodeId: 10, nodeType: 'object' }, { sceneId: 1 }))
         expect(res.newName).toBe('protein')
         expect(setName).toHaveBeenCalledWith('protein')
     })
@@ -472,9 +474,9 @@ describe('sceneClipboard.pasteNode', () => {
             restored,
             existingRendererNames: ['rend1'],
         })
-        const res = copyPaste(ctx,
+        const res = okOf(copyPaste(ctx,
             { sceneId: 1, nodeId: 100, nodeType: 'renderer' },
-            { sceneId: 1, targetGroupId: 888 })
+            { sceneId: 1, targetGroupId: 888 }))
         expect(res.newName).toBe('rend1_1')
         expect(setName).toHaveBeenCalledWith('rend1_1')
     })
@@ -516,8 +518,8 @@ describe('sceneClipboard.pasteNode', () => {
         const a = makeArrayRend('r1')
         const b = makeArrayRend('r2')
         const f = buildCtx({ restoredArray: ['srcGrp', a.rend, b.rend] })
-        const res = pasteCopied(f.ctx, takeRendArrayCopy(f.ctx),
-            { sceneId: 1, targetGroupId: 888 })
+        const res = okOf(pasteCopied(f.ctx, takeRendArrayCopy(f.ctx),
+            { sceneId: 1, targetGroupId: 888 }))
         expect(res.ok).toBe(true)
         expect(f.startUndoTxn).toHaveBeenCalledWith('Paste renderers')
         expect(f.rendArrayFromXML).toHaveBeenCalledWith(expect.anything(), 1)
@@ -537,8 +539,8 @@ describe('sceneClipboard.pasteNode', () => {
             restoredArray: ['srcGrp', a.rend],
             existingSceneRendNames: ['srcGrp'],
         })
-        const res = pasteCopied(f.ctx, takeRendArrayCopy(f.ctx),
-            { sceneId: 1, targetObjId: 999 })
+        const res = okOf(pasteCopied(f.ctx, takeRendArrayCopy(f.ctx),
+            { sceneId: 1, targetObjId: 999 }))
         expect(res.ok).toBe(true)
         expect(f.targetObj.createRenderer).toHaveBeenCalledWith('*group')
         // 'srcGrp' is taken scene-wide -> uniquified to 'srcGrp_1'.
@@ -553,8 +555,8 @@ describe('sceneClipboard.pasteNode', () => {
         const a = makeArrayRend('r1')
         const bad = makeArrayRend('rX', { compatible: false })
         const f = buildCtx({ restoredArray: ['', a.rend, bad.rend] })
-        const res = pasteCopied(f.ctx, takeRendArrayCopy(f.ctx),
-            { sceneId: 1, targetObjId: 999 })
+        const res = okOf(pasteCopied(f.ctx, takeRendArrayCopy(f.ctx),
+            { sceneId: 1, targetObjId: 999 }))
         expect(res.ok).toBe(true)
         expect(f.targetObj.createRenderer).not.toHaveBeenCalled()
         expect(a.setGroup).toHaveBeenCalledWith('')
@@ -620,7 +622,7 @@ describe('sceneClipboard camera branch', () => {
         const noName = services.copyNode(ctx, {
             sceneId: 1, nodeId: -1000, nodeType: 'camera',
         })
-        expect(noName).toEqual({ ok: false, kind: null })
+        expect(noName).toMatchObject({ ok: false })
         expect(toXML).not.toHaveBeenCalled()
 
         const ok = services.copyNode(ctx, {
@@ -633,9 +635,9 @@ describe('sceneClipboard camera branch', () => {
 
     it('camera paste calls scene.setCamera + notifyLoaded under "Paste camera" txn', () => {
         const { ctx, setCamera, restoredCam, startUndoTxn } = buildCameraCtx()
-        const res = copyPaste(ctx, {
+        const res = okOf(copyPaste(ctx, {
             sceneId: 1, nodeId: -1000, nodeType: 'camera', cameraName: 'cam0',
-        }, { sceneId: 1 })
+        }, { sceneId: 1 }))
         expect(res.ok).toBe(true)
         expect(res.newName).toBe('cam0')
         expect(startUndoTxn).toHaveBeenCalledWith('Paste camera')
@@ -645,9 +647,9 @@ describe('sceneClipboard camera branch', () => {
 
     it('camera paste uniquifies on name collision via copy{i}_<orig>', () => {
         const { ctx, setCamera } = buildCameraCtx({ existingNames: ['cam0'] })
-        const res = copyPaste(ctx, {
+        const res = okOf(copyPaste(ctx, {
             sceneId: 1, nodeId: -1000, nodeType: 'camera', cameraName: 'cam0',
-        }, { sceneId: 1 })
+        }, { sceneId: 1 }))
         expect(res.newName).toBe('copy1_cam0')
         expect(setCamera).toHaveBeenCalledWith('copy1_cam0', expect.anything())
     })
@@ -657,12 +659,12 @@ describe('sceneClipboard camera branch', () => {
         // kind, so every branch has to fall back to the name inside the
         // restored XML. Camera paste is the one that reads it first.
         const { ctx, setCamera } = buildCameraCtx()
-        const c = services.copyNode(ctx, {
+        const c = okOf(services.copyNode(ctx, {
             sceneId: 1, nodeId: -1000, nodeType: 'camera', cameraName: 'cam0',
-        })
-        const res = services.pasteNode(ctx, {
+        }))
+        const res = okOf(services.pasteNode(ctx, {
             sceneId: 1, kind: 'camera', bytes: c.bytes!,
-        })
+        }))
         expect(res.newName).toBe('cam0')
         expect(setCamera).toHaveBeenCalledWith('cam0', expect.anything())
     })
@@ -674,7 +676,7 @@ describe('sceneClipboard style branch', () => {
         const res = services.copyNode(ctx, {
             sceneId: 1, nodeId: 700, nodeType: 'style', scopeId: 0,
         })
-        expect(res).toEqual({ ok: false, kind: null })
+        expect(res).toMatchObject({ ok: false })
         expect(toXML).not.toHaveBeenCalled()
     })
 
@@ -718,9 +720,9 @@ describe('sceneClipboard style branch', () => {
             sourceStyleSet: { name: 'mystyle' },
             existingStyleNames: ['mystyle'],
         })
-        const res = copyPaste(ctx, {
+        const res = okOf(copyPaste(ctx, {
             sceneId: 1, nodeId: 700, nodeType: 'style', scopeId: 1,
-        }, { sceneId: 1 })
+        }, { sceneId: 1 }))
         expect(res.ok).toBe(true)
         expect(res.newName).toBe('mystyle_1')
         expect(setName).toHaveBeenCalledWith('mystyle_1')
@@ -755,9 +757,9 @@ describe('sceneClipboard statelessness', () => {
 
     it('pastes a payload produced by a different ctx (another window)', () => {
         const a = buildCtx()
-        const copied = services.copyNode(a.ctx, {
+        const copied = okOf(services.copyNode(a.ctx, {
             sceneId: 1, nodeId: 10, nodeType: 'object',
-        })
+        }))
         // The bytes are the whole contract; the destination re-inflates
         // them through its own ByteArray bridge.
         const b = buildCtx()

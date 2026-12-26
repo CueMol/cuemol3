@@ -121,7 +121,7 @@ export function buildSceneSnapshot(
   const tree = getSceneTree(ctx, { sceneId: args.sceneId })
   const objects: SnapshotObject[] = []
 
-  for (const node of tree.tree?.children ?? []) {
+  for (const node of (tree.ok && tree.tree?.children) || []) {
     if (node.type !== 'object') continue
     const all = flattenRenderers(node.children)
     const shown = all.slice(0, MAX_RENDERERS_PER_OBJECT)

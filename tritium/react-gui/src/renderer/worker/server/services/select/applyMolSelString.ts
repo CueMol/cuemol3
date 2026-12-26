@@ -12,6 +12,7 @@
 //   nMode==1 -> Center
 //   nMode==2 -> Zoom
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
@@ -27,9 +28,7 @@ export interface ApplyMolSelStringArgs {
     selStr: string;
 }
 
-export interface ApplyMolSelStringResult {
-    ok: boolean;
-}
+export type ApplyMolSelStringResult = Result;
 
 export interface SelectAndFocusMolArgs {
     sceneId: number;
@@ -42,9 +41,7 @@ export interface SelectAndFocusMolArgs {
     animate?: boolean;
 }
 
-export interface SelectAndFocusMolResult {
-    ok: boolean;
-}
+export type SelectAndFocusMolResult = Result;
 
 /**
  * Apply `selStr` to `mol.sel` and ensure the `*selection` renderer exists
@@ -78,15 +75,15 @@ export function applyMolSelString(
     args: ApplyMolSelStringArgs,
 ): ApplyMolSelStringResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.molId) as MolCoord | null;
-    if (!mol) return { ok: false };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     let ok = false;
     withUndoTxn(scene, 'Change mol selection', () => {
         ok = setSelection(ctx, mol, args.molId, args.selStr, scene.uid);
     });
-    return { ok };
+    return ok ? { ok: true } : fail('invalid selection', 'invalid-args');
 }
 
 /**
@@ -100,14 +97,14 @@ export function selectAndFocusMol(
     args: SelectAndFocusMolArgs,
 ): SelectAndFocusMolResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.molId) as MolCoord | null;
-    if (!mol) return { ok: false };
+    if (!mol) return fail('molecule not found', 'not-found');
 
-    let ok = false;
+    let res: SelectAndFocusMolResult = fail('invalid selection', 'invalid-args');
     withUndoTxn(scene, 'Change mol selection', () => {
         if (!setSelection(ctx, mol, args.molId, args.selStr, scene.uid)) return;
-        ok = focusMolSelection(ctx, {
+        res = focusMolSelection(ctx, {
             sceneId: args.sceneId,
             viewId: args.viewId,
             molId: args.molId,
@@ -115,7 +112,7 @@ export function selectAndFocusMol(
             zoom: args.zoom,
             // focusMolSelection animates by itself; do not wrap it here too.
             animate: args.animate,
-        }).ok;
+        });
     });
-    return { ok };
+    return res.ok ? { ok: true } : res;
 }

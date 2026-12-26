@@ -2,6 +2,7 @@
 //
 // Resolve an NPR hatch style name to umbreon's spec text (the layer editor's
 // template) through the umbreon exporter's getHatchStyleSpec.
+import { fail } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { HatchStyleSpecReply } from '@shared/types/renderWindow';
 
@@ -23,13 +24,13 @@ export function getHatchStyleSpec(ctx: WorkerContext, args: GetHatchStyleSpecArg
     } catch {
         exporter = null;
     }
-    if (!exporter) return { ok: false, error: 'umbreon is not available in this build' };
+    if (!exporter) return fail('umbreon is not available in this build');
     // Probe the method: an addon built against an older libcuemol2 lacks it.
     const fn = exporter.getHatchStyleSpec;
     if (typeof fn !== 'function') {
-        return { ok: false, error: 'this build has no hatch style spec API' };
+        return fail('this build has no hatch style spec API');
     }
     const spec = String((fn as (name: string) => string).call(exporter, args.style) ?? '');
-    if (!spec) return { ok: false, error: `unknown hatch style: ${args.style}` };
+    if (!spec) return fail(`unknown hatch style: ${args.style}`);
     return { ok: true, spec };
 }

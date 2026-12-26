@@ -44,9 +44,7 @@ export interface CancelStreamLoadArgs {
     reqId: string;
 }
 
-export interface CancelStreamLoadResult {
-    ok: boolean;
-}
+export type CancelStreamLoadResult = Result;
 
 /**
  * The PDB entry and format `fetch_pdb` would download this URL as, or null
@@ -160,5 +158,5 @@ export function cancelStreamLoad(
     _ctx: WorkerContext,
     args: CancelStreamLoadArgs,
 ): CancelStreamLoadResult {
-    return { ok: cancelStream(args.reqId) };
+    return cancelStream(args.reqId) ? ok() : fail('no such download', 'not-found');
 }

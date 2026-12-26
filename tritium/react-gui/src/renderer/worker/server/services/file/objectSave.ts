@@ -15,6 +15,7 @@
 //     writer, for the File-menu object picker (UXP `onFileSaveAs` applies the
 //     same filter to its prompt list).
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { MsgLog } from '@cuemol/core/src/wrappers/MsgLog';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -126,27 +127,23 @@ export interface SaveWriterFilter {
     extensions: string[];
 }
 
-export interface GetObjectSaveInfoResult {
-    ok: boolean;
+export type GetObjectSaveInfoResult = Result<{
     /** Compatible writers in priority order. Empty when the object has none. */
     filters: SaveWriterFilter[];
     /** Default file name with extension. Empty when no filters apply. */
     defaultFileName: string;
     /** Default directory (absolute path) -- empty when the object has no `src`. */
     defaultDir: string;
-}
+}>;
 
 export function getObjectSaveInfo(
     ctx: WorkerContext,
     args: GetObjectSaveInfoArgs,
 ): GetObjectSaveInfoResult {
-    const empty: GetObjectSaveInfoResult = {
-        ok: false, filters: [], defaultFileName: '', defaultDir: '',
-    };
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return empty;
+    if (!scene) return fail('scene not found', 'not-found');
     const obj = scene.getObject(args.objId) as CueMolObject | null;
-    if (!obj) return empty;
+    if (!obj) return fail('object not found', 'not-found');
 
     const objName = safeRead(() => (obj as unknown as { name: string }).name) ?? '';
     const objSrc = safeRead(() => (obj as unknown as { src: string }).src) ?? '';
@@ -156,14 +153,14 @@ export function getObjectSaveInfo(
     // its filter list from the intersection of these with the full writer
     // catalogue via `getInfoJSON2`.
     const candidates = compatibleWriterNames(ctx, args.objId);
-    if (candidates.length === 0) return empty;
+    if (candidates.length === 0) return fail('the object cannot be saved to a file', 'unsupported');
 
     let info: InfoEntry[] = [];
     try {
         const json = ctx.strMgr.getInfoJSON2();
         info = JSON.parse(json) as InfoEntry[];
-    } catch {
-        return empty;
+    } catch (e) {
+        return failFrom(e);
     }
 
     const filters: SaveWriterFilter[] = [];
@@ -181,7 +178,7 @@ export function getObjectSaveInfo(
             extensions: parseFext(entry.fext),
         });
     }
-    if (filters.length === 0) return empty;
+    if (filters.length === 0) return fail('the object cannot be saved to a file', 'unsupported');
 
     // Restore the last-used writer by moving it to the head of the list. The
     // native dialog defaults to filters[0], so this both preselects the writer
@@ -225,9 +222,7 @@ export interface SaveObjectToFileArgs {
     link?: boolean;
 }
 
-export interface SaveObjectToFileResult {
-    ok: boolean;
-}
+export type SaveObjectToFileResult = Result;
 
 interface ObjWriterLike {
     setPath(path: string): void;
@@ -242,21 +237,21 @@ export function saveObjectToFile(
     ctx: WorkerContext,
     args: SaveObjectToFileArgs,
 ): SaveObjectToFileResult {
-    if (args.path.length === 0) return { ok: false };
-    if (args.writerName.length === 0) return { ok: false };
+    if (args.path.length === 0) return fail('no file path given', 'invalid-args');
+    if (args.writerName.length === 0) return fail('no file format given', 'invalid-args');
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const obj = scene.getObject(args.objId) as CueMolObject | null;
-    if (!obj) return { ok: false };
+    if (!obj) return fail('object not found', 'not-found');
     reportTask(ctx, { label: 'Saving object', detail: baseName(args.path) });
 
     let writer: ObjWriterLike | null;
     try {
         writer = ctx.strMgr.createHandler(args.writerName, 1) as unknown as ObjWriterLike;
-    } catch {
-        return { ok: false };
+    } catch (e) {
+        return failFrom(e);
     }
-    if (!writer) return { ok: false };
+    if (!writer) return fail(`no writer named "${args.writerName}"`, 'unsupported');
 
     let attached = false;
     try {
@@ -264,7 +259,7 @@ export function saveObjectToFile(
         const partial = args.selection !== undefined && args.selection.trim() !== '' && args.selection.trim() !== '*';
         if (partial) {
             const sel = makeSel(ctx, args.selection as string, args.sceneId);
-            if (!sel) return { ok: false };
+            if (!sel) return fail('invalid or empty selection', 'invalid-args');
             writer.sel = sel;
         }
         // UXP sets convToLink=true so the in-memory object is rewritten to
@@ -277,8 +272,8 @@ export function saveObjectToFile(
         // UXP `onSaveAsObj` reports the write in the message log pane.
         writeMsgLog(ctx, `File: [${args.path}] is saved.`);
         return { ok: true };
-    } catch {
-        return { ok: false };
+    } catch (e) {
+        return failFrom(e);
     } finally {
         if (attached) {
             try { writer.detach(); } catch { /* ignore */ }
@@ -299,10 +294,9 @@ export interface SavableObjectEntry {
     className: string;
 }
 
-export interface ListSavableObjectsResult {
-    ok: boolean;
+export type ListSavableObjectsResult = Result<{
     objects: SavableObjectEntry[];
-}
+}>;
 
 /**
  * Scene objects that can actually be written to a file. UXP `onFileSaveAs`
@@ -314,9 +308,9 @@ export function listSavableObjects(
     args: ListSavableObjectsArgs,
 ): ListSavableObjectsResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, objects: [] };
+    if (!scene) return fail('scene not found', 'not-found');
     const tree = parseSceneTreeJSON(scene.getSceneDataJSON());
-    if (!tree) return { ok: false, objects: [] };
+    if (!tree) return fail('the scene data could not be read', 'native');
 
     const objects: SavableObjectEntry[] = [];
     for (const node of tree.children) {

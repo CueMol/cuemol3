@@ -7,6 +7,7 @@
  * services the worker actually registers.
  */
 
+import type { Result } from '@renderer/worker/shared/result';
 import type { RedoArgs } from '@renderer/worker/server/services/undo/redo'
 import type { ClearUndoDataArgs, UndoArgs } from '@renderer/worker/server/services/undo/undo'
 import type { GetUndoStateArgs, UndoState } from '@renderer/worker/server/services/undo/undoState'
@@ -16,7 +17,7 @@ export interface UndoCalls {
   redo:                       { args: RedoArgs; result: HistoryStepResult }
   undo:                       { args: UndoArgs; result: HistoryStepResult }
   getUndoState:               { args: GetUndoStateArgs; result: UndoState }
-  clearUndoData:              { args: ClearUndoDataArgs; result: { ok: boolean } }
+  clearUndoData:              { args: ClearUndoDataArgs; result: Result }
 }
 
 export const UNDO_KEYS = [

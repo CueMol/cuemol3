@@ -153,7 +153,7 @@ export function useFileCommands({
         const saveInfo = await cm.invokeService('getSceneSaveInfo', {
             sceneId: info.scene_uid,
         })
-        const src = saveInfo?.src ?? ''
+        const src = saveInfo?.ok ? saveInfo.src : ''
         if (!src) {
             console.info('Reload Scene: scene has no source file')
             return

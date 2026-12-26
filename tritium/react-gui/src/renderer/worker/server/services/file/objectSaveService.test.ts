@@ -6,6 +6,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({ makeSel: ()
 
 import { services } from '@renderer/worker/server/services/file/file.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 interface FixtureOpts {
     /** obj.name */
@@ -126,7 +127,7 @@ describe('getObjectSaveInfo', () => {
 
     it('returns compatible writers in the order they were listed', () => {
         const { ctx, findCompatibleWriterNamesForObj } = makeFixture()
-        const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
+        const res = okOf(services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 }))
         expect(res.ok).toBe(true)
         expect(findCompatibleWriterNamesForObj).toHaveBeenCalledWith(10)
         expect(res.filters.map((f) => f.name)).toEqual(['pdb', 'xyz'])
@@ -144,13 +145,13 @@ describe('getObjectSaveInfo', () => {
     it('filters out writers not in the compatibility CSV', () => {
         // mmcif is in the catalogue but not in the compatibility list.
         const { ctx } = makeFixture({ compatibleNames: 'pdb' })
-        const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
+        const res = okOf(services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 }))
         expect(res.filters.map((f) => f.name)).toEqual(['pdb'])
     })
 
     it('uses obj.name + first writer ext as default name when obj.src is empty', () => {
         const { ctx } = makeFixture({ objName: 'mol1', objSrc: '' })
-        const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
+        const res = okOf(services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 }))
         expect(res.defaultFileName).toBe('mol1.pdb')
         expect(res.defaultDir).toBe('')
     })
@@ -160,7 +161,7 @@ describe('getObjectSaveInfo', () => {
             objName: 'mol1',
             objSrc: '/Users/me/data/1crn.pdb',
         })
-        const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
+        const res = okOf(services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 }))
         expect(res.defaultFileName).toBe('copy_of_1crn.pdb')
         expect(res.defaultDir).toBe('/Users/me/data')
     })
@@ -170,7 +171,7 @@ describe('getObjectSaveInfo', () => {
             objName: 'mol1',
             objSrc: 'C:\\Users\\me\\data\\1crn.pdb',
         })
-        const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
+        const res = okOf(services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 }))
         expect(res.defaultFileName).toBe('copy_of_1crn.pdb')
         expect(res.defaultDir).toBe('C:\\Users\\me\\data')
     })
@@ -179,9 +180,9 @@ describe('getObjectSaveInfo', () => {
         // Electron cannot preselect a filter row, so the remembered writer is
         // restored by reordering; the default extension must follow it.
         const { ctx } = makeFixture({ objName: 'mol1', objSrc: '' })
-        const res = services.getObjectSaveInfo(ctx, {
+        const res = okOf(services.getObjectSaveInfo(ctx, {
             sceneId: 1, objId: 10, preferredWriter: 'xyz',
-        })
+        }))
         expect(res.filters.map((f) => f.name)).toEqual(['xyz', 'pdb'])
         expect(res.defaultFileName).toBe('mol1.xyz')
     })
@@ -189,9 +190,9 @@ describe('getObjectSaveInfo', () => {
     it('leaves the order unchanged for an unknown or already-first preferredWriter', () => {
         const { ctx } = makeFixture()
         for (const preferredWriter of ['mmcif', 'pdb']) {
-            const res = services.getObjectSaveInfo(ctx, {
+            const res = okOf(services.getObjectSaveInfo(ctx, {
                 sceneId: 1, objId: 10, preferredWriter,
-            })
+            }))
             expect(res.filters.map((f) => f.name)).toEqual(['pdb', 'xyz'])
         }
     })
@@ -205,7 +206,7 @@ describe('getObjectSaveInfo', () => {
                 { name: 'xyz', descr: 'XYZ file', fext: '*.xyz', category: 1 },
             ]),
         })
-        const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
+        const res = okOf(services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 }))
         expect(res.filters.map((f) => f.name)).toEqual(['pdb', 'xyz'])
     })
 
@@ -215,14 +216,12 @@ describe('getObjectSaveInfo', () => {
         const { ctx } = makeFixture({ compatibleNames: 'qdfmap' })
         const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
         expect(res.ok).toBe(false)
-        expect(res.filters).toEqual([])
     })
 
     it('returns ok:false when there are no compatible writers', () => {
         const { ctx } = makeFixture({ compatibleNames: '' })
         const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
         expect(res.ok).toBe(false)
-        expect(res.filters).toEqual([])
     })
 
     it('returns ok:false on scene / object lookup failure', () => {
@@ -283,10 +282,10 @@ describe('saveObjectToFile', () => {
         const { ctx, createHandler } = makeFixture()
         expect(services.saveObjectToFile(ctx, {
             sceneId: 1, objId: 10, path: '', writerName: 'pdb',
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
         expect(services.saveObjectToFile(ctx, {
             sceneId: 1, objId: 10, path: '/x.pdb', writerName: '',
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
         expect(createHandler).not.toHaveBeenCalled()
     })
 
@@ -295,7 +294,7 @@ describe('saveObjectToFile', () => {
         const res = services.saveObjectToFile(ctx, {
             sceneId: 1, objId: 10, path: '/x.pdb', writerName: 'pdb',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(setPath).not.toHaveBeenCalled()
         expect(attach).not.toHaveBeenCalled()
         expect(writeFn).not.toHaveBeenCalled()
@@ -306,7 +305,7 @@ describe('saveObjectToFile', () => {
         const res = services.saveObjectToFile(ctx, {
             sceneId: 1, objId: 10, path: '/x.pdb', writerName: 'pdb',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         // Cleanup must still happen so the worker doesn't leak a dangling
         // attached writer.
         expect(detach).toHaveBeenCalled()
@@ -317,7 +316,7 @@ describe('saveObjectToFile', () => {
             const { ctx, createHandler } = makeFixture(o)
             expect(services.saveObjectToFile(ctx, {
                 sceneId: 1, objId: 10, path: '/x.pdb', writerName: 'pdb',
-            })).toEqual({ ok: false })
+            })).toMatchObject({ ok: false })
             expect(createHandler).not.toHaveBeenCalled()
         }
     })
@@ -333,7 +332,7 @@ describe('listSavableObjects', () => {
         const { ctx } = makeFixture({
             compatibleByObjId: { 10: 'pdb,xyz', 11: 'qdfmap', 12: '__throw__' },
         })
-        const res = services.listSavableObjects(ctx, { sceneId: 1 })
+        const res = okOf(services.listSavableObjects(ctx, { sceneId: 1 }))
         expect(res.ok).toBe(true)
         expect(res.objects).toEqual([
             { id: 10, name: 'mol1', className: 'MolCoord' },
@@ -343,6 +342,6 @@ describe('listSavableObjects', () => {
     it('returns ok:false when the scene is missing', () => {
         const { ctx } = makeFixture({ sceneExists: false })
         expect(services.listSavableObjects(ctx, { sceneId: 1 }))
-            .toEqual({ ok: false, objects: [] })
+            .toMatchObject({ ok: false })
     })
 })

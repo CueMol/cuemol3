@@ -1,4 +1,5 @@
 // Runs in Web Worker thread. Wrappers are sync (no await on C++ wrappers).
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { SceneXMLWriter } from '@cuemol/core/src/wrappers/SceneXMLWriter';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
@@ -9,12 +10,11 @@ export interface GetSceneSaveInfoArgs {
     sceneId: number;
 }
 
-export interface GetSceneSaveInfoResult {
-    ok: boolean;
+export type GetSceneSaveInfoResult = Result<{
     src: string;
     name: string;
     srctype: string;
-}
+}>;
 
 export interface SaveSceneOptions {
     embedAll?: boolean;
@@ -32,9 +32,7 @@ export interface SaveSceneArgs {
     options?: SaveSceneOptions;
 }
 
-export interface SaveSceneResult {
-    ok: boolean;
-}
+export type SaveSceneResult = Result;
 
 function basename(p: string): string {
     return p.split(/[\\/]/).pop() ?? p;
@@ -45,7 +43,7 @@ export function getSceneSaveInfo(
     args: GetSceneSaveInfoArgs,
 ): GetSceneSaveInfoResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, src: '', name: '', srctype: '' };
+    if (!scene) return fail('scene not found', 'not-found');
     return {
         ok: true,
         src: scene.src ?? '',
@@ -56,7 +54,7 @@ export function getSceneSaveInfo(
 
 export function saveScene(ctx: WorkerContext, args: SaveSceneArgs): SaveSceneResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     reportTask(ctx, { label: 'Saving scene', detail: basename(args.filePath) });
 
     // UXP parity (qsc-io.writeSceneFile): persist the current view into the

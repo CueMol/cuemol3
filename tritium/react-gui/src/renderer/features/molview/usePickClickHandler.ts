@@ -14,6 +14,7 @@
  * It only shares the click decode + bit constants (`decodeClick` /
  * `INDEV_LBTN`).
  */
+import type { Result } from '@renderer/worker/shared/result'
 import { useEffect } from 'react'
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
 import { useCueMolEventListener } from '@renderer/hooks/cuemol/useCueMolEventListener'
@@ -26,9 +27,7 @@ export interface PickServiceResult {
 }
 
 /** Result shape every reset service returns. */
-export interface ResetServiceResult {
-    cleared?: boolean
-}
+export type ResetServiceResult = Result<{ cleared: boolean }>
 
 export interface UsePickClickHandlerArgs {
     cm: AsyncCueMol | null
@@ -113,7 +112,7 @@ export function usePickClickHandler({
             if (e.key !== 'Escape') return
             reset()
                 .then((r) => {
-                    if (r?.cleared) setStatusMessage(escapeMessage)
+                    if (r?.ok && r.cleared) setStatusMessage(escapeMessage)
                 })
                 .catch((err: unknown) => console.warn('pick reset failed:', err))
         }

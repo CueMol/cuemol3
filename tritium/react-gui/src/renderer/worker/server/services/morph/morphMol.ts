@@ -23,6 +23,7 @@
  * mutations must run inside an undo txn.
  */
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MorphMol } from '@cuemol/core/src/wrappers/MorphMol';
@@ -80,24 +81,22 @@ export interface ConvertToMorphMolArgs {
     objId: number;
 }
 
-export interface ConvertToMorphMolResult {
-    ok: boolean;
-    error?: string;
+export type ConvertToMorphMolResult = Result<{
     /** UID of the new MorphMol on success. */
     morphObjId?: number;
     morphObjName?: string;
-}
+}>;
 
 export function convertToMorphMol(
     ctx: WorkerContext,
     args: ConvertToMorphMolArgs,
 ): ConvertToMorphMolResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, error: 'scene not found' };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.objId) as CueMolObject | null;
-    if (!mol) return { ok: false, error: 'molecule not found' };
+    if (!mol) return fail('molecule not found', 'not-found');
     if (getClassNameOf(mol) === 'MorphMol') {
-        return { ok: false, error: 'object is already a MorphMol' };
+        return fail('object is already a MorphMol');
     }
     const traj = refuseTrajectory(mol, 'morphing');
     if (traj) return traj;
@@ -128,10 +127,10 @@ export function convertToMorphMol(
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         log.warn(`[worker] convertToMorphMol failed: ${msg}`);
-        return { ok: false, error: msg };
+        return fail(msg);
     }
 
-    if (morphObjId < 0) return { ok: false, error: 'conversion failed' };
+    if (morphObjId < 0) return fail('conversion failed');
     return { ok: true, morphObjId, morphObjName };
 }
 
@@ -151,22 +150,21 @@ export interface GetMorphFramesArgs {
     objId: number;
 }
 
-export interface GetMorphFramesResult {
-    ok: boolean;
+export type GetMorphFramesResult = Result<{
     /** False when the object exists but is not a MorphMol (drives the
      *  dialog's "Convert to MorphMol" branch). */
     isMorphMol: boolean;
     frames: MorphFrameInfo[];
-}
+}>;
 
 export function getMorphFrames(
     ctx: WorkerContext,
     args: GetMorphFramesArgs,
 ): GetMorphFramesResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, isMorphMol: false, frames: [] };
+    if (!scene) return fail('scene not found', 'not-found');
     const obj = scene.getObject(args.objId) as CueMolObject | null;
-    if (!obj) return { ok: false, isMorphMol: false, frames: [] };
+    if (!obj) return fail('object not found', 'not-found');
     if (getClassNameOf(obj) !== 'MorphMol') {
         return { ok: true, isMorphMol: false, frames: [] };
     }
@@ -176,14 +174,14 @@ export function getMorphFrames(
         raw = (obj as unknown as MorphMol).getFrameInfoJSON() ?? '';
     } catch (e) {
         log.warn('[worker] getFrameInfoJSON failed:', e);
-        return { ok: false, isMorphMol: true, frames: [] };
+        return failFrom(e);
     }
     let parsed: Array<{ name?: string; src?: string; srctype?: string }> = [];
     try {
         parsed = raw ? JSON.parse(raw) : [];
     } catch (e) {
         log.warn('[worker] getFrameInfoJSON parse failed:', e);
-        return { ok: false, isMorphMol: true, frames: [] };
+        return failFrom(e);
     }
     const frames = parsed.map((f) => ({
         name: f.name ?? '',
@@ -200,7 +198,8 @@ export function getMorphFrames(
  * number, or null when the index appends (negative or past the last frame).
  */
 function beforeArg(ctx: WorkerContext, sceneId: number, objId: number, insertIndex: number): number | null {
-    const count = getMorphFrames(ctx, { sceneId, objId }).frames.length;
+    const read = getMorphFrames(ctx, { sceneId, objId });
+    const count = read.ok ? read.frames.length : 0;
     return insertIndex >= 0 && insertIndex < count ? insertIndex + 1 : null;
 }
 
@@ -228,17 +227,14 @@ export interface RemoveMorphFrameArgs {
     frameIndex: number;
 }
 
-export interface MorphFrameEditResult {
-    ok: boolean;
-    error?: string;
-}
+export type MorphFrameEditResult = Result;
 
 export function addMorphFrameFromFile(
     ctx: WorkerContext,
     args: AddMorphFrameFromFileArgs,
 ): MorphFrameEditResult {
     const rm = resolveMorph(ctx, args.sceneId, args.objId);
-    if (!rm) return { ok: false, error: 'MorphMol not found' };
+    if (!rm) return fail('MorphMol not found', 'not-found');
     const { scene, morph } = rm;
     const before = beforeArg(ctx, args.sceneId, args.objId, args.insertIndex);
 
@@ -271,7 +267,7 @@ export function addMorphFrameFromFile(
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         log.warn(`[worker] addMorphFrameFromFile failed: ${msg}`);
-        return { ok: false, error: msg };
+        return fail(msg);
     }
 }
 
@@ -280,10 +276,10 @@ export function addMorphFrameFromMol(
     args: AddMorphFrameFromMolArgs,
 ): MorphFrameEditResult {
     const rm = resolveMorph(ctx, args.sceneId, args.objId);
-    if (!rm) return { ok: false, error: 'MorphMol not found' };
+    if (!rm) return fail('MorphMol not found', 'not-found');
     const { scene, morph } = rm;
     const src = scene.getObject(args.srcObjId) as CueMolObject | null;
-    if (!src) return { ok: false, error: 'source molecule not found' };
+    if (!src) return fail('source molecule not found', 'not-found');
     const traj = refuseTrajectory(src, 'morphing');
     if (traj) return traj;
     const before = beforeArg(ctx, args.sceneId, args.objId, args.insertIndex);
@@ -309,7 +305,7 @@ export function addMorphFrameFromMol(
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         log.warn(`[worker] addMorphFrameFromMol failed: ${msg}`);
-        return { ok: false, error: msg };
+        return fail(msg);
     }
 }
 
@@ -318,15 +314,16 @@ export function removeMorphFrame(
     args: RemoveMorphFrameArgs,
 ): MorphFrameEditResult {
     const rm = resolveMorph(ctx, args.sceneId, args.objId);
-    if (!rm) return { ok: false, error: 'MorphMol not found' };
+    if (!rm) return fail('MorphMol not found', 'not-found');
     const { scene, morph } = rm;
 
     // C++ removeFrame silently ignores the "(this)" frame and out-of-range
     // indices; refuse explicitly so the UI never commits a no-op txn.
     const info = getMorphFrames(ctx, { sceneId: args.sceneId, objId: args.objId });
+    if (!info.ok) return info;
     const frame = info.frames[args.frameIndex];
-    if (!frame) return { ok: false, error: 'frame index out of range' };
-    if (frame.isThis) return { ok: false, error: 'the "(this)" frame cannot be removed' };
+    if (!frame) return fail('frame index out of range');
+    if (frame.isThis) return fail('the "(this)" frame cannot be removed');
 
     try {
         return withUndoTxn(scene, 'Delete MorphMol item', () => {
@@ -337,6 +334,6 @@ export function removeMorphFrame(
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         log.warn(`[worker] removeMorphFrame failed: ${msg}`);
-        return { ok: false, error: msg };
+        return fail(msg);
     }
 }

@@ -115,7 +115,7 @@ describe('sceneBgColor service', () => {
         it('returns ok:false when scene lookup fails', () => {
             const { ctx } = makeCtx({ sceneMissing: true })
             expect(services.getSceneColorProofing(ctx, { sceneId: 10 }))
-                .toEqual({ ok: false, enabled: false })
+                .toMatchObject({ ok: false })
         })
     })
 
@@ -148,7 +148,7 @@ describe('sceneBgColor service', () => {
         it('returns ok:false when scene lookup fails', () => {
             const { ctx } = makeCtx({ sceneMissing: true })
             expect(services.toggleSceneColorProofing(ctx, { sceneId: 10 }))
-                .toEqual({ ok: false, enabled: false })
+                .toMatchObject({ ok: false })
         })
     })
 })

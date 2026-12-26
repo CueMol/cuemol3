@@ -92,7 +92,7 @@ const cbc: PymCommand = {
     const chains: string[] = []
     for (const { obj } of sels.items) {
       const res = getMolChains(ctx, { sceneId: cc.sceneId, molId: obj.uid })
-      for (const c of res.chains) if (!chains.includes(c.name)) chains.push(c.name)
+      for (const c of res.ok ? res.chains : []) if (!chains.includes(c.name)) chains.push(c.name)
     }
     let last: CmdOutcome = { ok: true }
     for (const [i, chain] of chains.entries()) {

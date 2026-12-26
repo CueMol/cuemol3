@@ -63,7 +63,7 @@ export const saveCamera = defineOp({
   aliases: [{ name: 'save_view', summary: 'Save the current view under a name: save_view front' }],
   run(ctx, args, oc) {
     const res = createCamera(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, name: args.name })
-    if (!res.ok) return { ok: false, error: res.error ?? 'The camera could not be saved. Give a non-empty name.' }
+    if (!res.ok) return res
     if (args.withVisibility) {
       const vis = saveViewToCamera(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, name: args.name.trim(), withVisFlags: true })
       if (!vis.ok) return { ok: false, error: 'The camera was saved, but its visibility could not be.' }
@@ -90,7 +90,7 @@ export const applyCamera = defineOp({
     const withVisFlags = args.withVisibility === true
     if (withVisFlags) oc.markMutated()
     const res = applyCameraToView(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, name: args.name, withVisFlags })
-    return normalizeServiceResult(res, `No camera named "${args.name}". Call list_cameras for the names.`)
+    return normalizeServiceResult(res)
   },
 })
 
@@ -106,7 +106,7 @@ export const deleteCamera = defineOp({
   group: 'viewing',
   run(ctx, args, oc) {
     const res = destroyCamera(ctx, { sceneId: oc.sceneId, name: args.name })
-    return normalizeServiceResult(res, `No camera named "${args.name}".`)
+    return normalizeServiceResult(res)
   },
 })
 
@@ -169,10 +169,7 @@ export const renameCameraOp = defineOp({
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc) {
-    return normalizeServiceResult(
-      renameCamera(ctx, { sceneId: oc.sceneId, oldName: args.name, newName: args.newName }),
-      `"${args.name}" could not be renamed (is there such a camera, and is the new name free?).`,
-    )
+    return normalizeServiceResult(renameCamera(ctx, { sceneId: oc.sceneId, oldName: args.name, newName: args.newName }))
   },
 })
 
@@ -200,7 +197,7 @@ export const moveCamera = defineOp({
     if (typeof to === 'string') return { ok: false, error: to }
     names.splice(from, 1)
     names.splice(to, 0, args.name)
-    return normalizeServiceResult(reorderCameras(ctx, { sceneId: oc.sceneId, names }), 'The cameras could not be reordered.')
+    return normalizeServiceResult(reorderCameras(ctx, { sceneId: oc.sceneId, names }))
   },
 })
 
@@ -235,7 +232,7 @@ export const setCameraVisibility = defineOp({
   run(ctx, args, oc) {
     const entries = readVisEntries(ctx, oc.sceneId, args.entries)
     if (typeof entries === 'string') return { ok: false, error: entries }
-    return normalizeServiceResult(setCameraVisFlags(ctx, { sceneId: oc.sceneId, cameraName: args.name, entries }), `No camera named "${args.name}".`)
+    return normalizeServiceResult(setCameraVisFlags(ctx, { sceneId: oc.sceneId, cameraName: args.name, entries }))
   },
 })
 
@@ -249,7 +246,7 @@ export const clearCameraVisibility = defineOp({
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc) {
-    return normalizeServiceResult(clearCameraVisFlags(ctx, { sceneId: oc.sceneId, name: args.name }), `"${args.name}" has no visibility flags (or there is no such camera).`)
+    return normalizeServiceResult(clearCameraVisFlags(ctx, { sceneId: oc.sceneId, name: args.name }))
   },
 })
 
@@ -287,13 +284,13 @@ export const saveCameraFile = defineOp({
       const res = saveCameraToCurrentSrc(ctx, { sceneId: oc.sceneId, name: args.name })
       if (res.ok && !res.saved) return { ok: false, error: `"${args.name}" has no source file; give a path.` }
       if (res.ok) oc.markMutated()
-      return normalizeServiceResult(res, `"${args.name}" could not be saved (is there such a camera?).`)
+      return normalizeServiceResult(res)
     }
     const out = outputPath(oc, args.path, '.xml')
     if ('error' in out) return { ok: false, error: out.error }
     const res = saveCameraToFile(ctx, { sceneId: oc.sceneId, viewId: oc.viewId, name: args.name, path: out.path })
     if (res.ok && !isReservedCameraName(args.name)) oc.markMutated()
-    return normalizeServiceResult(res, `"${args.name}" could not be saved to ${out.path}.`)
+    return normalizeServiceResult(res)
   },
 })
 
@@ -307,7 +304,7 @@ export const reloadCamera = defineOp({
   group: 'viewing',
   format: () => [],
   run(ctx, args, oc) {
-    return normalizeServiceResult(reloadCameraFromSrc(ctx, { sceneId: oc.sceneId, name: args.name }), `"${args.name}" could not be reloaded (no such camera, or no source file).`)
+    return normalizeServiceResult(reloadCameraFromSrc(ctx, { sceneId: oc.sceneId, name: args.name }))
   },
 })
 

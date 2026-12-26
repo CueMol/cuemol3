@@ -6,6 +6,7 @@
 // file-open flow via `setupRenderer.service.ts` -- UXP also reuses the
 // same setup logic between file-open and new-renderer.
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -35,20 +36,19 @@ export interface CreateRendererOnObjectArgs {
     mapCenterPolicy?: MapCenterPolicy;
 }
 
-export interface CreateRendererOnObjectResult {
-    ok: boolean;
+export type CreateRendererOnObjectResult = Result<{
     newRendId?: number;
     newName?: string;
-}
+}>;
 
 export function createRendererOnObject(
     ctx: WorkerContext,
     args: CreateRendererOnObjectArgs,
 ): CreateRendererOnObjectResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const obj = scene.getObject(args.objId) as CueMolObject | null;
-    if (!obj) return { ok: false };
+    if (!obj) return fail('object not found', 'not-found');
 
     const label = args.rendOpts.presetName
         ? `Create preset renderer ${args.rendOpts.presetName}`
@@ -95,6 +95,6 @@ export function createRendererOnObject(
         },
     );
 
-    if (newRendId < 0) return { ok: false };
+    if (newRendId < 0) return fail('the renderer could not be created', 'native');
     return { ok: true, newRendId, newName };
 }

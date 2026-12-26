@@ -115,7 +115,7 @@ describe('lassoSelect — polygon hit test wiring', () => {
         const result = lassoSelect(ctx, { viewId: 1, points: [{ x: 0, y: 0 }, { x: 5, y: 5 }] })
         expect(fromTypedArray).not.toHaveBeenCalled()
         expect(view.hitTestPolygon).not.toHaveBeenCalled()
-        expect(result).toEqual({ ok: false, selectedObjIds: [], selStrs: [] })
+        expect(result).toMatchObject({ ok: false })
     })
 
     it('returns ok=false on empty hit results', () => {
@@ -123,7 +123,7 @@ describe('lassoSelect — polygon hit test wiring', () => {
         const { ctx } = makeCtx('[]', { 1: mol })
         const result = lassoSelect(ctx, ARGS)
         expect(setSel).not.toHaveBeenCalled()
-        expect(result).toEqual({ ok: false, selectedObjIds: [], selStrs: [] })
+        expect(result).toMatchObject({ ok: false })
     })
 
     it('returns ok=false on unparsable hit JSON', () => {
@@ -131,6 +131,6 @@ describe('lassoSelect — polygon hit test wiring', () => {
         const { ctx } = makeCtx('not-json', { 1: mol })
         const result = lassoSelect(ctx, ARGS)
         expect(setSel).not.toHaveBeenCalled()
-        expect(result).toEqual({ ok: false, selectedObjIds: [], selStrs: [] })
+        expect(result).toMatchObject({ ok: false })
     })
 })

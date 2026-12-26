@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/coloring/coloring.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { RendColoringId } from '@shared/types/sceneCtxMenu'
+import { okOf } from '@renderer/worker/testing'
 
 /**
  * `colormode` enum values per renderer type, as the C++ wrappers report them.
@@ -240,7 +241,7 @@ describe('setRendererColoring — dynamic style-* (Phase 3c-2 path)', () => {
             rendId: 100,
             coloringId: 'style-' as `style-${string}`,
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(applyStyles).not.toHaveBeenCalled()
     })
 })
@@ -259,7 +260,7 @@ describe('getPaintColoringStyles', () => {
                 7: JSON.stringify([{ name: 'UserCustomPaint', desc: '' }]),
             },
         })
-        const res = services.getPaintColoringStyles(ctx, { sceneId: 7 })
+        const res = okOf(services.getPaintColoringStyles(ctx, { sceneId: 7 }))
         expect(res.ok).toBe(true)
         expect(res.entries.map((e) => e.name)).toEqual([
             'RedHSCPaint', 'OrangeHSCPaint', 'YellowHSCPaint', 'GreenHSCPaint',
@@ -276,7 +277,7 @@ describe('getPaintColoringStyles', () => {
                 ]),
             },
         })
-        const res = services.getPaintColoringStyles(ctx, { sceneId: 7 })
+        const res = okOf(services.getPaintColoringStyles(ctx, { sceneId: 7 }))
         expect(res.entries).toEqual([
             { name: 'AlphaPaint', label: 'Alpha label' },
             { name: 'BetaPaint', label: 'BetaPaint' },
@@ -307,7 +308,7 @@ describe('setRendererColoring — failure modes', () => {
     it('returns ok:false when scene lookup fails', () => {
         const { ctx, applyStyles, setColoring } = makeFixture({ sceneExists: false })
         const res = services.setRendererColoring(ctx, baseArgs('style-DefaultCPKColoring'))
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(applyStyles).not.toHaveBeenCalled()
         expect(setColoring).not.toHaveBeenCalled()
     })
@@ -315,7 +316,7 @@ describe('setRendererColoring — failure modes', () => {
     it('returns ok:false when renderer lookup fails', () => {
         const { ctx, applyStyles, setColoring } = makeFixture({ rendExists: false })
         const res = services.setRendererColoring(ctx, baseArgs('paint-type-rainbow'))
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(applyStyles).not.toHaveBeenCalled()
         expect(setColoring).not.toHaveBeenCalled()
     })
@@ -517,7 +518,7 @@ describe('setRendererColoringTarget', () => {
             rendId: 100,
             targetName: 'mol2',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(setProp).not.toHaveBeenCalled()
     })
 })
@@ -777,7 +778,7 @@ describe('listPaintCapableRenderers', () => {
                 },
             ],
         })
-        const res = services.listPaintCapableRenderers(ctx, { sceneId: 1 })
+        const res = okOf(services.listPaintCapableRenderers(ctx, { sceneId: 1 }))
         expect(res.ok).toBe(true)
         // mol1 has both an object row and r1; mol2 only has rx.
         expect(res.renderers).toHaveLength(3)
@@ -797,7 +798,7 @@ describe('listPaintCapableRenderers', () => {
     it('returns ok:false when scene lookup fails', () => {
         const { ctx } = makeRichFixture({ objects: [], sceneExists: false })
         expect(services.listPaintCapableRenderers(ctx, { sceneId: 99 }))
-            .toEqual({ ok: false, renderers: [] })
+            .toMatchObject({ ok: false })
     })
 
     it('excludes the "*selection" renderer (UXP paint_coloring_filter)', () => {
@@ -813,7 +814,7 @@ describe('listPaintCapableRenderers', () => {
                 ],
             }],
         })
-        const res = services.listPaintCapableRenderers(ctx, { sceneId: 1 })
+        const res = okOf(services.listPaintCapableRenderers(ctx, { sceneId: 1 }))
         expect(res.ok).toBe(true)
         const names = res.renderers.map((r) => r.name)
         expect(names).toContain('r1')
@@ -839,7 +840,7 @@ describe('getRendererColoringState', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.ok).toBe(true)
         expect(res.className).toBe('PaintColoring')
         expect(res.defaultColor).toBe('#888888')
@@ -859,7 +860,7 @@ describe('getRendererColoringState', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.ok).toBe(true)
         expect(res.className).toBe('')
         expect(res.defaultColor).toBe('#123456')
@@ -876,7 +877,7 @@ describe('getRendererColoringState', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.className).toBe('CPKColoring')
         expect(res.paintEntries).toEqual([])
         expect(rendWrappers.get(100)!.spies.getSelAt).not.toHaveBeenCalled()
@@ -892,7 +893,7 @@ describe('getRendererColoringState', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.ok).toBe(true)
         expect(res.hasColoring).toBe(true)
         expect(res.molFancTarget).toBe('mol1')
@@ -908,7 +909,7 @@ describe('getRendererColoringState', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.hasColoring).toBe(false)
         expect(res.molFancTarget).toBeUndefined()
     })
@@ -927,7 +928,7 @@ describe('getRendererColoringState', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.ok).toBe(true)
         expect(res.colormode).toBe('molecule')
         expect(res.molFancTarget).toBeUndefined()
@@ -946,7 +947,7 @@ describe('getRendererColoringState', () => {
         const res = services.setRendererColoringTarget(ctx, {
             sceneId: 1, rendId: 100, targetName: 'mol2',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
     })
 
     it('does not expose an unrelated target prop as molFancTarget (no colormode)', () => {
@@ -961,7 +962,7 @@ describe('getRendererColoringState', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.hasColoring).toBe(true)
         expect(res.molFancTarget).toBeUndefined()
     })
@@ -1014,7 +1015,7 @@ describe('Paint entry CRUD', () => {
         const res = services.addPaintEntry(ctx, {
             sceneId: 1, rendId: 100, idx: 0, selStr: '', colorValue: '#FFF',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(rendWrappers.get(100)!.spies.append).not.toHaveBeenCalled()
     })
 
@@ -1071,7 +1072,7 @@ describe('Paint entry CRUD', () => {
         const res = services.movePaintEntry(ctx, {
             sceneId: 1, rendId: 100, fromIdx: 99, toIdx: 0,
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
     })
 
     it('materializes default coloring before mutating (UXP isPropDefault guard)', () => {
@@ -1108,10 +1109,10 @@ describe('Paint entry CRUD', () => {
         })
         expect(services.addPaintEntry(ctx, {
             sceneId: 1, rendId: 100, idx: 0, selStr: 'A', colorValue: '#FFF',
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
         expect(services.removePaintEntry(ctx, {
             sceneId: 1, rendId: 100, idx: 0,
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
         expect(rendWrappers.get(100)!.spies.append).not.toHaveBeenCalled()
     })
 })
@@ -1194,9 +1195,9 @@ describe('targetKind: "object" routes to scene.getObject', () => {
 
     it('getRendererColoringState resolves via scene.getObject', () => {
         const f = objFixture()
-        const res = services.getRendererColoringState(f.ctx, {
+        const res = okOf(services.getRendererColoringState(f.ctx, {
             sceneId: 1, rendId: 10, targetKind: 'object',
-        })
+        }))
         expect(f.scene.getObject).toHaveBeenCalledWith(10)
         expect(res.ok).toBe(true)
         expect(res.className).toBe('PaintColoring')
@@ -1241,7 +1242,7 @@ describe('targetKind: "object" routes to scene.getObject', () => {
             sceneId: 1, rendId: 10, targetKind: 'object',
             coloringId: 'style-DefaultCPKColoring',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
     })
 })
 
@@ -1293,7 +1294,7 @@ describe('getRendererColoringState -- per-class params', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.className).toBe('CPKColoring')
         expect(res.cpkColors).toEqual({
             colC: '#A0A0A0', colN: '#0000FF', colO: '#FF0000', colS: '#FFFF00',
@@ -1316,7 +1317,7 @@ describe('getRendererColoringState -- per-class params', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.className).toBe('RainbowColoring')
         expect(res.rainbowParams).toEqual({
             mode: 'chain', incrMode: 'resid',
@@ -1341,7 +1342,7 @@ describe('getRendererColoringState -- per-class params', () => {
                 }],
             }],
         })
-        const res = services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 })
+        const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.className).toBe('BfacColoring')
         expect(res.bfacParams).toEqual({
             mode: 'bfac',
@@ -1448,7 +1449,7 @@ describe('setColoringProp', () => {
             sceneId: 1, rendId: 100,
             propName: 'mode', propValue: 'bfac',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
     })
 
     it('targetKind "object" routes the write to scene.getObject', () => {
@@ -1563,9 +1564,9 @@ describe('getRendererColoringState -- Elepot deck routing', () => {
             lowpar: -1.5, midpar: 0.0, highpar: 1.5,
             lowcol: '#0000FF', midcol: '#FFFFFF', highcol: '#FF0000',
         })
-        const res = services.getRendererColoringState(ctx, {
+        const res = okOf(services.getRendererColoringState(ctx, {
             sceneId: 1, rendId: 100,
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.surfaceType).toBe('molsurf')
         expect(res.colormode).toBe('potential')
@@ -1581,9 +1582,9 @@ describe('getRendererColoringState -- Elepot deck routing', () => {
         const { ctx } = makeElepotFixture({
             typeName: 'molsurf', colormode: 'molecule',
         })
-        const res = services.getRendererColoringState(ctx, {
+        const res = okOf(services.getRendererColoringState(ctx, {
             sceneId: 1, rendId: 100,
-        })
+        }))
         expect(res.elepotParams).toBeUndefined()
         expect(res.surfaceType).toBe('molsurf')
         expect(res.colormode).toBe('molecule')
@@ -1593,9 +1594,9 @@ describe('getRendererColoringState -- Elepot deck routing', () => {
         const { ctx } = makeElepotFixture({
             typeName: 'cartoon', colormode: 'potential',
         })
-        const res = services.getRendererColoringState(ctx, {
+        const res = okOf(services.getRendererColoringState(ctx, {
             sceneId: 1, rendId: 100,
-        })
+        }))
         expect(res.elepotParams).toBeUndefined()
         expect(res.surfaceType).toBe('cartoon')
         expect(res.colormode).toBe('')
@@ -1605,9 +1606,9 @@ describe('getRendererColoringState -- Elepot deck routing', () => {
         const { ctx } = makeElepotFixture({
             typeName: 'dsurface', colormode: 'potential',
         })
-        const res = services.getRendererColoringState(ctx, {
+        const res = okOf(services.getRendererColoringState(ctx, {
             sceneId: 1, rendId: 100,
-        })
+        }))
         expect(res.elepotParams).toBeDefined()
         expect(res.surfaceType).toBe('dsurface')
     })
@@ -1625,7 +1626,7 @@ describe('listElePotMapObjects', () => {
                 { id: 13, name: 'dmap', type: 'DensityMap' },
             ],
         })
-        const res = services.listElePotMapObjects(ctx, { sceneId: 1 })
+        const res = okOf(services.listElePotMapObjects(ctx, { sceneId: 1 }))
         expect(res.ok).toBe(true)
         expect(res.objects).toEqual([
             { objId: 11, name: 'pot1' },
@@ -1635,7 +1636,7 @@ describe('listElePotMapObjects', () => {
 
     it('returns an empty list when the scene has no ElePotMap', () => {
         const { ctx } = makeElepotFixture()
-        const res = services.listElePotMapObjects(ctx, { sceneId: 1 })
+        const res = okOf(services.listElePotMapObjects(ctx, { sceneId: 1 }))
         expect(res.ok).toBe(true)
         expect(res.objects).toEqual([])
     })
@@ -1689,7 +1690,7 @@ describe('setRendererElepotProp', () => {
         const res = services.setRendererElepotProp(f.ctx, {
             sceneId: 1, rendId: 100, propName: 'highpar', propValue: 1,
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(f.setProp).not.toHaveBeenCalled()
     })
 })
@@ -1742,7 +1743,7 @@ describe('setRendererColoring -- paint-type-elepot', () => {
         const res = services.setRendererColoring(f.ctx, {
             sceneId: 1, rendId: 100, coloringId: 'paint-type-elepot',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(f.scene.startUndoTxn).not.toHaveBeenCalled()
     })
 })

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/scene/scene.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 function makeScene(overrides: Partial<{ modified: boolean; viewCount: number; name: string; uid: number }> = {}) {
     return {
@@ -42,7 +43,7 @@ describe('getSceneCloseInfo service', () => {
     it('returns modified:true for a modified scene', () => {
         const scene = makeScene({ modified: true, viewCount: 1 })
         const { ctx } = makeCtx(scene)
-        const result = services.getSceneCloseInfo(ctx, { viewId: 5 })
+        const result = okOf(services.getSceneCloseInfo(ctx, { viewId: 5 }))
         expect(result.ok).toBe(true)
         expect(result.modified).toBe(true)
     })
@@ -50,7 +51,7 @@ describe('getSceneCloseInfo service', () => {
     it('returns viewCount > 1 when scene has multiple views', () => {
         const scene = makeScene({ modified: true, viewCount: 3 })
         const { ctx } = makeCtx(scene)
-        const result = services.getSceneCloseInfo(ctx, { viewId: 5 })
+        const result = okOf(services.getSceneCloseInfo(ctx, { viewId: 5 }))
         expect(result.ok).toBe(true)
         expect(result.viewCount).toBe(3)
     })
@@ -58,7 +59,7 @@ describe('getSceneCloseInfo service', () => {
     it('handles empty scene name gracefully', () => {
         const scene = makeScene({ name: '' })
         const { ctx } = makeCtx(scene)
-        const result = services.getSceneCloseInfo(ctx, { viewId: 5 })
+        const result = okOf(services.getSceneCloseInfo(ctx, { viewId: 5 }))
         expect(result.ok).toBe(true)
         expect(result.sceneName).toBe('')
     })

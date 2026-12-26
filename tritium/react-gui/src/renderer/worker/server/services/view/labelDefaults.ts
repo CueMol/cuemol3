@@ -9,6 +9,7 @@
 // No undo transaction: this is global app config, not a scene edit -- UXP does
 // not wrap it either.
 
+import { failFrom, type Fail, type Ok, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 
 const log = console;
@@ -26,10 +27,12 @@ export interface LabelDefaults {
     italic: boolean;
 }
 
-export interface LabelDefaultsResult {
-    ok: boolean;
+export interface LabelDefaultsPayload {
     defaults: LabelDefaults;
 }
+
+/** A failure carries the built-in defaults. */
+export type LabelDefaultsResult = Ok<LabelDefaultsPayload> | (Fail & LabelDefaultsPayload);
 
 export interface SetLabelDefaultsArgs {
     fontName?: string;
@@ -93,12 +96,12 @@ export function getLabelDefaults(ctx: WorkerContext, _args: Record<string, never
         };
     } catch (e) {
         log.warn('getLabelDefaults failed:', e);
-        return { ok: false, defaults: FALLBACK };
+        return { ...failFrom(e), defaults: FALLBACK };
     }
 }
 
 /** Write only the provided fields to the "user" set, then fire style events. */
-export function setLabelDefaults(ctx: WorkerContext, args: SetLabelDefaultsArgs): { ok: boolean } {
+export function setLabelDefaults(ctx: WorkerContext, args: SetLabelDefaultsArgs): Result {
     const set = (prop: string, value: string): void => {
         ctx.styleMgr.setStyleValue(GLOBAL_SCOPE, WRITE_SET, `${STYLE}.${prop}`, value);
     };
@@ -113,6 +116,6 @@ export function setLabelDefaults(ctx: WorkerContext, args: SetLabelDefaultsArgs)
         return { ok: true };
     } catch (e) {
         log.error('setLabelDefaults failed:', e);
-        return { ok: false };
+        return failFrom(e);
     }
 }

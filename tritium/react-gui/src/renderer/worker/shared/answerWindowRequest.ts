@@ -7,6 +7,7 @@
  * and switch can answer the same way.
  */
 
+import { fail } from '@renderer/worker/shared/result';
 import type { WindowAnswer, WindowCalls, WindowKind, WindowScene } from './windowTypes'
 import type { OpenScene, SceneTabs } from './sceneTabOps'
 import { closeScene, createScene, switchScene } from './sceneTabOps'
@@ -56,7 +57,7 @@ export async function answerWindowRequest(
       const args = rawArgs as WindowCalls['openSceneFile']['args']
       const opened = await openFile(args.path)
       if (!opened.ok || opened.sceneId === undefined) {
-        return { ok: false, error: `Could not open the scene file ${args.path}${opened.ok ? '.' : opened.error ? `: ${opened.error}` : '.'}` }
+        return fail(`Could not open the scene file ${args.path}${opened.ok ? '.' : opened.error ? `: ${opened.error}` : '.'}`)
       }
       return {
         ok: true,
@@ -68,6 +69,6 @@ export async function answerWindowRequest(
       }
     }
     default:
-      return { ok: false, error: `Unknown window request: ${String(kind)}` }
+      return fail(`Unknown window request: ${String(kind)}`)
   }
 }

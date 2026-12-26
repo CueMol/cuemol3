@@ -21,6 +21,7 @@
 //   - saveCameraWithVis      -> workspace_panel.js  ws.saveCamImpl (visflags=true)
 //   - clearCameraVisFlags    -> workspace_panel.js  ws.onClearVisFlags
 
+import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Camera } from '@cuemol/core/src/wrappers/Camera';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -53,20 +54,17 @@ export interface CreateCameraArgs {
     name: string;
 }
 
-export interface CreateCameraResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
+export type CreateCameraResult = Result<{
     /** True when a camera of that name already existed and was replaced. */
     overwritten: boolean;
-}
+}>;
 
 export function createCamera(ctx: WorkerContext, args: CreateCameraArgs): CreateCameraResult {
     const trimmed = args.name.trim();
-    if (trimmed.length === 0) return { ok: false, overwritten: false };
-    if (isReservedCameraName(trimmed)) return { ok: false, overwritten: false, error: RESERVED_CAMERA_ERROR };
+    if (trimmed.length === 0) return fail('the name is empty', 'invalid-args');
+    if (isReservedCameraName(trimmed)) return fail(RESERVED_CAMERA_ERROR);
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false, overwritten: false };
+    if (!scene) return fail('scene not found', 'not-found');
 
     const overwritten = scene.hasCamera(trimmed);
     let ok = false;
@@ -74,7 +72,7 @@ export function createCamera(ctx: WorkerContext, args: CreateCameraArgs): Create
         ok = scene.saveViewToCam(args.viewId, trimmed);
         if (ok) recordOp(ctx, scene.uid, 'save_camera', { name: trimmed, withVisibility: null });
     });
-    return { ok, overwritten };
+    return ok ? { ok: true, overwritten } : fail('the camera could not be saved', 'native');
 }
 
 // --- destroyCamera ---
@@ -84,24 +82,20 @@ export interface DestroyCameraArgs {
     name: string;
 }
 
-export interface DestroyCameraResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
-}
+export type DestroyCameraResult = Result;
 
 export function destroyCamera(ctx: WorkerContext, args: DestroyCameraArgs): DestroyCameraResult {
-    if (isReservedCameraName(args.name)) return { ok: false, error: RESERVED_CAMERA_ERROR };
+    if (isReservedCameraName(args.name)) return fail(RESERVED_CAMERA_ERROR);
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
-    if (!scene.hasCamera(args.name)) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
+    if (!scene.hasCamera(args.name)) return fail(`no camera named "${args.name}"`, 'not-found');
 
     let ok = false;
     withUndoTxn(scene, `Destroy camera: ${args.name}`, () => {
         ok = scene.destroyCamera(args.name);
         if (ok) recordOp(ctx, scene.uid, 'delete_camera', { name: args.name });
     });
-    return { ok };
+    return ok ? { ok: true } : fail('the camera could not be deleted', 'native');
 }
 
 // --- renameCamera ---
@@ -117,34 +111,28 @@ export interface RenameCameraArgs {
     newName: string;
 }
 
-export interface RenameCameraResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
-}
+export type RenameCameraResult = Result;
 
 export function renameCamera(ctx: WorkerContext, args: RenameCameraArgs): RenameCameraResult {
     const trimmed = args.newName.trim();
-    if (trimmed.length === 0) return { ok: false };
-    if (trimmed === args.oldName) return { ok: false };
+    if (trimmed.length === 0) return fail('the name is empty', 'invalid-args');
+    if (trimmed === args.oldName) return fail('the name is unchanged', 'invalid-args');
     if (isReservedCameraName(trimmed) || isReservedCameraName(args.oldName)) {
-        return { ok: false, error: RESERVED_CAMERA_ERROR };
+        return fail(RESERVED_CAMERA_ERROR);
     }
 
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
-    if (scene.hasCamera(trimmed)) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
+    if (scene.hasCamera(trimmed)) return fail(`a camera named "${trimmed}" already exists`, 'invalid-args');
     const cam = getCameraRef(scene, args.oldName);
-    if (!cam) return { ok: false };
+    if (!cam) return fail(`no camera named "${args.oldName}"`, 'not-found');
 
-    let ok = false;
     withUndoTxn(scene, `Rename camera ${args.oldName}`, () => {
         recordOp(ctx, scene.uid, 'rename_camera', { name: args.oldName, newName: trimmed });
         scene.destroyCamera(args.oldName);
         scene.setCamera(trimmed, cam);
-        ok = true;
     });
-    return { ok };
+    return { ok: true };
 }
 
 // --- saveViewToCamera (Save from view) ---
@@ -157,25 +145,20 @@ export interface SaveViewToCameraArgs {
     withVisFlags?: boolean;
 }
 
-export interface SaveViewToCameraResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
-}
+export type SaveViewToCameraResult = Result;
 
 export function saveViewToCamera(
     ctx: WorkerContext,
     args: SaveViewToCameraArgs,
 ): SaveViewToCameraResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
 
     // Trimmed, as save_camera takes it, so the two save the same camera.
     const name = args.name.trim();
-    if (name.length === 0) return { ok: false };
-    if (isReservedCameraName(name)) return { ok: false, error: RESERVED_CAMERA_ERROR };
+    if (name.length === 0) return fail('the name is empty', 'invalid-args');
+    if (isReservedCameraName(name)) return fail(RESERVED_CAMERA_ERROR);
 
-    let ok = false;
     withUndoTxn(scene, `Change camera ${name}`, () => {
         recordOp(ctx, scene.uid, 'save_camera', {
             name,
@@ -186,9 +169,8 @@ export function saveViewToCamera(
             const cam = getCameraRef(scene, name);
             cam?.saveVisSettings(scene);
         }
-        ok = true;
     });
-    return { ok };
+    return { ok: true };
 }
 
 // --- applyCameraToView (Apply to view) ---
@@ -206,11 +188,7 @@ export interface ApplyCameraToViewArgs {
     animate?: boolean;
 }
 
-export interface ApplyCameraToViewResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
-}
+export type ApplyCameraToViewResult = Result;
 
 export function applyCameraToView(
     ctx: WorkerContext,
@@ -218,10 +196,10 @@ export function applyCameraToView(
 ): ApplyCameraToViewResult {
     // `__current` is always the live view, so applying it would only move
     // the view back to whenever it was last refreshed.
-    if (isReservedCameraName(args.name)) return { ok: false, error: RESERVED_CAMERA_ERROR };
+    if (isReservedCameraName(args.name)) return fail(RESERVED_CAMERA_ERROR);
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
-    if (!scene.hasCamera(args.name)) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
+    if (!scene.hasCamera(args.name)) return fail(`no camera named "${args.name}"`, 'not-found');
 
     // The view-camera transfer itself isn't undoable in UXP (camera apply
     // is a navigation, not a scene mutation). Vis-settings apply is.
@@ -230,7 +208,7 @@ export function applyCameraToView(
         if (view) withViewAnim(ctx, view, args.animate, () => scene.loadViewFromCam(args.viewId, args.name));
         else scene.loadViewFromCam(args.viewId, args.name);
     }
-    catch { return { ok: false }; }
+    catch (e) { return failFrom(e); }
 
     if (args.withVisFlags) {
         const cam = getCameraRef(scene, args.name);
@@ -253,28 +231,22 @@ export interface ClearCameraVisFlagsArgs {
     name: string;
 }
 
-export interface ClearCameraVisFlagsResult {
-    ok: boolean;
-    /** Why it failed, when there is more to say than `ok: false`. */
-    error?: string;
-}
+export type ClearCameraVisFlagsResult = Result;
 
 export function clearCameraVisFlags(
     ctx: WorkerContext,
     args: ClearCameraVisFlagsArgs,
 ): ClearCameraVisFlagsResult {
-    if (isReservedCameraName(args.name)) return { ok: false, error: RESERVED_CAMERA_ERROR };
+    if (isReservedCameraName(args.name)) return fail(RESERVED_CAMERA_ERROR);
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const cam = getCameraRef(scene, args.name);
-    if (!cam) return { ok: false };
-    if (cam.vis_size === 0) return { ok: false };
+    if (!cam) return fail(`no camera named "${args.name}"`, 'not-found');
+    if (cam.vis_size === 0) return fail(`"${args.name}" has no visibility flags`, 'invalid-args');
 
-    let ok = false;
     withUndoTxn(scene, `Clear visibility flags in ${args.name}`, () => {
         recordOp(ctx, scene.uid, 'clear_camera_visibility', { name: args.name });
         cam.clearVisSettings();
-        ok = true;
     });
-    return { ok };
+    return { ok: true };
 }

@@ -92,7 +92,7 @@ describe('paintRendererSelection', () => {
         const res = services.paintRendererSelection(ctx, {
             sceneId: 1, rendId: 100, colorValue: '#FFF',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(insertBefore).not.toHaveBeenCalled()
         expect(startUndoTxn).not.toHaveBeenCalled()
     })
@@ -102,7 +102,7 @@ describe('paintRendererSelection', () => {
         const res = services.paintRendererSelection(ctx, {
             sceneId: 1, rendId: 100, colorValue: '#FFF',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(insertBefore).not.toHaveBeenCalled()
     })
 
@@ -111,7 +111,7 @@ describe('paintRendererSelection', () => {
         const res = services.paintRendererSelection(ctx, {
             sceneId: 1, rendId: 100, colorValue: '#FFF',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(insertBefore).not.toHaveBeenCalled()
     })
 
@@ -120,7 +120,7 @@ describe('paintRendererSelection', () => {
         const res = services.paintRendererSelection(ctx, {
             sceneId: 1, rendId: 100, colorValue: '#FFF',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(insertBefore).not.toHaveBeenCalled()
     })
 
@@ -128,12 +128,12 @@ describe('paintRendererSelection', () => {
         const a = makeFixture({ sceneExists: false })
         expect(services.paintRendererSelection(a.ctx, {
             sceneId: 1, rendId: 100, colorValue: '#FFF',
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
 
         const b = makeFixture({ rendExists: false })
         expect(services.paintRendererSelection(b.ctx, {
             sceneId: 1, rendId: 100, colorValue: '#FFF',
-        })).toEqual({ ok: false })
+        })).toMatchObject({ ok: false })
     })
 })
 
@@ -241,7 +241,7 @@ describe('paintObjectSelection', () => {
         const res = services.paintObjectSelection(ctx, {
             sceneId: 1, objId: 10, colorValue: '#FFF',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(insertBefore).not.toHaveBeenCalled()
     })
 
@@ -250,7 +250,7 @@ describe('paintObjectSelection', () => {
         const res = services.paintObjectSelection(ctx, {
             sceneId: 1, objId: 10, colorValue: '#FFF',
         })
-        expect(res).toEqual({ ok: false })
+        expect(res).toMatchObject({ ok: false })
         expect(insertBefore).not.toHaveBeenCalled()
     })
 
@@ -259,7 +259,7 @@ describe('paintObjectSelection', () => {
             const { ctx, insertBefore } = makeObjFixture(o)
             expect(services.paintObjectSelection(ctx, {
                 sceneId: 1, objId: 10, colorValue: '#FFF',
-            })).toEqual({ ok: false })
+            })).toMatchObject({ ok: false })
             expect(insertBefore).not.toHaveBeenCalled()
         }
     })

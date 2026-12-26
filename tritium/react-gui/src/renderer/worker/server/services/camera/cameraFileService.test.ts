@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/camera/camera.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { viewAnimStubs } from '@renderer/worker/testing'
+import { viewAnimStubs, okOf } from '@renderer/worker/testing'
 
 function buildCtx(opts: {
     /** What scene.loadCamera should return. Default = a stub with name=cam0. */
@@ -64,9 +64,9 @@ describe('cameraFile.loadCameraFromFile', () => {
 
     it('loads + setCamera + applies to view under undo txn', () => {
         const { ctx, setCamera, loadViewFromCam, startUndoTxn } = buildCtx()
-        const res = services.loadCameraFromFile(ctx, {
+        const res = okOf(services.loadCameraFromFile(ctx, {
             sceneId: 1, viewId: 7, path: '/cam.xml',
-        })
+        }))
         expect(res.ok).toBe(true)
         expect(res.name).toBe('cam0')
         expect(startUndoTxn).toHaveBeenCalledWith('Load camera file cam0')
@@ -76,9 +76,9 @@ describe('cameraFile.loadCameraFromFile', () => {
 
     it('uniquifies the name via copy{i}_<orig> on collision', () => {
         const { ctx, setCamera } = buildCtx({ existingNames: ['cam0'] })
-        const res = services.loadCameraFromFile(ctx, {
+        const res = okOf(services.loadCameraFromFile(ctx, {
             sceneId: 1, viewId: 7, path: '/cam.xml',
-        })
+        }))
         expect(res.name).toBe('copy1_cam0')
         expect(setCamera).toHaveBeenCalledWith('copy1_cam0', expect.anything())
     })

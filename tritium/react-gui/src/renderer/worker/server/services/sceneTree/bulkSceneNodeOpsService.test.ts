@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { okOf } from '@renderer/worker/testing'
 
 interface FixtureOpts {
     /** uid -> initial visible state for objects. */
@@ -174,7 +175,7 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
             visible: true,
             items: [{ nodeId: 7, nodeType: 'scene' }],
         })
-        expect(res).toEqual({ ok: false, applied: 0 })
+        expect(res).toMatchObject({ ok: false })
         expect(f.startUndoTxn).not.toHaveBeenCalled()
     })
 
@@ -185,7 +186,7 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
             visible: true,
             items: [{ nodeId: 10, nodeType: 'object' }],
         })
-        expect(res).toEqual({ ok: false, applied: 0 })
+        expect(res).toMatchObject({ ok: false })
     })
 })
 
@@ -220,13 +221,13 @@ describe('bulkSceneNodeOps.bulkDeleteNode', () => {
 
     it('skips items that cannot be resolved but still applies the rest', () => {
         const f = makeFixture({ objs: { 10: { visible: true } } })
-        const res = services.bulkDeleteNode(f.ctx, {
+        const res = okOf(services.bulkDeleteNode(f.ctx, {
             sceneId: 7,
             items: [
                 { nodeId: 999, nodeType: 'object' },  // not in fixture
                 { nodeId: 10, nodeType: 'object' },
             ],
-        })
+        }))
         expect(res.applied).toBe(1)
         expect(f.destroyObject).toHaveBeenCalledTimes(1)
         expect(f.destroyObject).toHaveBeenCalledWith(10)

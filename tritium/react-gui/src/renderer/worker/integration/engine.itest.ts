@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { join } from 'node:path'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { startEngine, TEST_DATA, type Engine, type TestScene } from './startEngine'
+import { okOf } from '@renderer/worker/testing'
 
 const CRAMBIN = join(TEST_DATA, '1CRN.pdb')
 
@@ -19,7 +20,7 @@ beforeAll(() => { e = startEngine() })
 afterAll(() => { e.dispose() })
 
 async function tree(s: TestScene): Promise<SceneTreeNode> {
-  const r = await e.call('getSceneTree', { sceneId: s.sceneId })
+  const r = okOf(await e.call('getSceneTree', { sceneId: s.sceneId }))
   if (!r.tree) throw new Error('no scene tree')
   return r.tree
 }
@@ -37,7 +38,7 @@ async function node(s: TestScene, name: string): Promise<SceneTreeNode> {
 const nodeType = (n: SceneTreeNode) => (n.type === 'object' ? 'object' : 'renderer')
 
 async function prop(s: TestScene, n: SceneTreeNode, key: string): Promise<unknown> {
-  const r = await e.call('getGenericProps', { sceneId: s.sceneId, nodeId: n.id, nodeType: nodeType(n) })
+  const r = okOf(await e.call('getGenericProps', { sceneId: s.sceneId, nodeId: n.id, nodeType: nodeType(n) }))
   return r.entries.find((p) => p.key === key)?.value
 }
 
@@ -46,7 +47,7 @@ async function snapshot(s: TestScene) {
   const out: unknown[] = []
   for (const n of flatten(await tree(s))) {
     if (n.type === 'scene') continue
-    const r = await e.call('getGenericProps', { sceneId: s.sceneId, nodeId: n.id, nodeType: nodeType(n) })
+    const r = okOf(await e.call('getGenericProps', { sceneId: s.sceneId, nodeId: n.id, nodeType: nodeType(n) }))
     out.push({
       name: n.name,
       className: n.className,
@@ -98,7 +99,7 @@ describe('services', () => {
       sceneId: s.sceneId, rendId, coloringId: 'paint-type-rainbow',
     })
     expect(set.ok).toBe(true)
-    const state = await e.call('getRendererColoringState', { sceneId: s.sceneId, rendId })
+    const state = okOf(await e.call('getRendererColoringState', { sceneId: s.sceneId, rendId }))
     expect(state.className).toBe('RainbowColoring')
     expect(state.rainbowParams?.mode).toBe('mol')
   })

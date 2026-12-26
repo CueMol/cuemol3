@@ -146,8 +146,8 @@ describe('saveSelDef', () => {
         const styleMgr = { getStyleSetsJSON: vi.fn(), createStyleSet: vi.fn(), setStrData: vi.fn() }
         const scene = makeUndoScene(100)
         const ctx = makeCtx(scene, styleMgr)
-        expect(saveSelDef(ctx, { sceneId: 100, name: '  ', expr: 'chain A' })).toEqual({ ok: false })
-        expect(saveSelDef(ctx, { sceneId: 100, name: 'x', expr: '  ' })).toEqual({ ok: false })
+        expect(saveSelDef(ctx, { sceneId: 100, name: '  ', expr: 'chain A' })).toMatchObject({ ok: false })
+        expect(saveSelDef(ctx, { sceneId: 100, name: 'x', expr: '  ' })).toMatchObject({ ok: false })
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 })

@@ -15,6 +15,7 @@ import {
     type MenuLike,
 } from '@shared/menuStateApply'
 import { SCENE_EXPORT_MENU_EXPORTERS } from '@shared/menuTemplate'
+import { okOf } from '@renderer/worker/testing'
 
 // --- Worker probe: getAvailableSceneExporters ---
 
@@ -34,7 +35,7 @@ describe('getAvailableSceneExporters', () => {
             { name: 'pov', category: 2 },
             { name: 'qdfmol', category: 1 }, // obj writer -- excluded
         ])
-        const res = services.getAvailableSceneExporters(makeCtx(info))
+        const res = okOf(services.getAvailableSceneExporters(makeCtx(info)))
         expect(res.ok).toBe(true)
         expect(res.names).toEqual(['png', 'umbreon', 'pov'])
     })
@@ -46,7 +47,7 @@ describe('getAvailableSceneExporters', () => {
             { name: 'stl', category: 2 },
             { name: 'mqo', category: 2 },
         ])
-        const res = services.getAvailableSceneExporters(makeCtx(info))
+        const res = okOf(services.getAvailableSceneExporters(makeCtx(info)))
         expect(res.ok).toBe(true)
         expect(res.names).not.toContain('umbreon')
     })
@@ -54,7 +55,6 @@ describe('getAvailableSceneExporters', () => {
     it('fails closed (ok:false, empty names) when the JSON cannot be parsed', () => {
         const res = services.getAvailableSceneExporters(makeCtx('not json'))
         expect(res.ok).toBe(false)
-        expect(res.names).toEqual([])
     })
 })
 

@@ -8,6 +8,7 @@
 // Split out of `sceneOps.service.ts`: molecular selection is a distinct
 // concern from the node lifecycle / query operations that remain there.
 
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { SelectMolKind } from '@shared/types/sceneCtxMenu';
@@ -24,11 +25,10 @@ export interface SelectObjectMolArgs {
     kind: SelectMolKind;
 }
 
-export interface SelectObjectMolResult {
-    ok: boolean;
+export type SelectObjectMolResult = Result<{
     /** The expression applied to `mol.sel` (for the selection history). */
     selStr?: string;
-}
+}>;
 
 
 function autoCreateSelRend(mol: MolCoord): void {
@@ -113,14 +113,14 @@ export function selectObjectMol(
     args: SelectObjectMolArgs,
 ): SelectObjectMolResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
-    if (!scene) return { ok: false };
+    if (!scene) return fail('scene not found', 'not-found');
     const mol = scene.getObject(args.objId) as MolCoord | null;
-    if (!mol) return { ok: false };
+    if (!mol) return fail('molecule not found', 'not-found');
 
     // sel may not exist on non-molecular objects -- bail safely.
     const prevSelStr = safeRead(() => (mol.sel ? mol.sel.toString() : '')) ?? '';
     const resolved = resolveSelStr(ctx, scene.uid, args.kind, prevSelStr);
-    if (!resolved) return { ok: false };
+    if (!resolved) return fail('the molecule has no selection', 'invalid-args');
 
     withUndoTxn(scene, resolved.label, () => {
         if (applyMolSelStr(ctx, mol, resolved.selStr, scene.uid)) {
