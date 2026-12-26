@@ -207,6 +207,12 @@ jobs:
       if: needs.changes.outputs.build != 'false'
       uses: ./build_scripts/check_tritium_react_gui
 
+    - name: Test tritium worker engine on the addon
+      if: needs.changes.outputs.build != 'false'
+      uses: ./build_scripts/test_tritium_integration_posix
+      with:
+        basedir: ${{ github.workspace }}/target
+
     - name: Build cuetty
       if: needs.changes.outputs.build != 'false'
       uses: ./build_scripts/build_cuetty_posix

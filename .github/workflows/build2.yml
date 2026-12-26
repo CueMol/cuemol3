@@ -247,6 +247,12 @@ jobs:
       if: needs.setup_matrix.outputs.build != 'false' && matrix.os == 'macos-15'
       uses: ./build_scripts/check_tritium_react_gui
 
+    - name: Test tritium worker engine on the addon
+      if: needs.setup_matrix.outputs.build != 'false' && matrix.os == 'macos-15'
+      uses: ./build_scripts/test_tritium_integration_posix
+      with:
+        basedir: ${{ github.workspace }}/target
+
     # Fetch the external bundle apps (POV-Ray / apbs-pdb2pqr / ffmpeg) before
     # packaging so collect-cuemol2-runtime.sh can stage them into the DMG (via
     # BUNDLE_APPS below). The same download also feeds the UXP GUI build later.

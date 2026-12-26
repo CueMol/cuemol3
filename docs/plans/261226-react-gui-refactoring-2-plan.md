@@ -153,16 +153,8 @@ renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの
 
 **不足している部分**:
 
-- **実物の engine を通るテストが react-gui に 1 つも無い。** worker の service・op・dialect の
-  テストは全部、fake (`worker/testing/fakes.ts`) か `vi.mock` の上で動く。C++ の property 名、
-  enum の文字列 ID、wrapper の method の引数は、fake が正しいと仮定しているだけである。
-  CLAUDE.md が「wrapper の型は生成 TS だけで判断しない」「UXP parity は正しさの保証ではない」と
-  書いている種類の誤りは、今のテストでは 1 件も捕まえられない。native addon を起動するテストは
-  `tritium/core` の Jest (24 本、wrapper 単体) にあるだけで、service より上の層は通らない。
-- **層をまたぐ契約**。op の名前と引数 (P2 の `recordOp` 129 か所と `runOp` 約 200 か所) は型でも
-  テストでも守られていない。「GUI の操作が記録した op を qax に書き、再生すると同じ scene になる」
-  というラウンドトリップは、codec の単体 (`qaxCodec.test.ts`) はあるが、記録から再生までを
-  通すものは無い。
+- **層をまたぐ契約**。op の名前と引数 (P2 の `recordOp` 129 か所と `runOp` 約 200 か所) は型で
+  守られていない。記録から再生までの結合テストが通すのは、代表の 6 操作だけである。
 - **テストが、変更の多い層ではなく、変更の少ない層に厚い。** カバレッジ (2026-12-26、
   `npm run test:coverage`) は全体で行 75.3% / 分岐 77.2% / 関数 67.9%。領域ごとに見ると、
   9 月以降の変更がほとんど無い層が厚く、変更が集中している層が薄い:
@@ -187,7 +179,7 @@ renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの
   呼んでいないため。
 - UI で全く通っていない大きな file は `RenderWindowApp.tsx`、`SettingsPane.tsx`、`MolViewPane.tsx`、
   `features/styles` (11%)、`features/actions` (37%)。これらは目視で確定する種類なので、
-  そのままでよいかは T2 で 1 つずつ判断する (割合を上げるためには足さない)。
+  テストは足さない。
 
 ### P6. renderer 側の小さな残り
 
@@ -199,9 +191,7 @@ renderer 側は `@renderer/plugin-host/api` が単一の入口 (plugin からの
 ## 4. 提案する Phase
 
 決まっていること (2026-12-26): 範囲は A・B・T まで。C (dialect の共通部品、renderer の残り) は
-A・B・T の後に採否を決める。実物の engine を通る結合テストは react-gui の vitest
-(node environment) に置く。ビルド済みの addon が要るので、既定の `npm test` とは別の project に
-分ける (T2)。
+A・B・T の後に採否を決める。
 カバレッジは `@vitest/coverage-v8` で測る (導入済み。CI に入れず、閾値も置かない。
 [react-gui-layering.md](../architecture/react-gui-layering.md) の「テストの配置」)。
 
@@ -221,17 +211,15 @@ A・B・T の後に採否を決める。実物の engine を通る結合テス�
 | B1 | service の結果を `Result<T>` に統一 (P1) | エラーの文言の質 | 中 | 低 |
 | B2 | plugin の worker 用の入口 `plugin-api` (P3) | Node で動く面の確定 | 中 | 低 |
 | B3 | op の記録 (`recordOp`) と呼び出し (`runOp`) を op catalog の型につなぐ (P2) | qax の再生の信頼性 | 中-大 (最初の試しで見直す) | 低 |
-| T2 | 不足を埋める: 実物の engine を通る結合テスト、変更が多くて薄い所 (P5) | A2 の engine を使う | 中 | 低 |
 | T3 | 過剰を畳む (P5) | 無し | 大 | 中 |
 | C1 | dialect の共通部品 (P4) | 無し | 中-大 | 中 |
 | C2 | renderer の残り (P6) | 無し | 中 | 中 |
 | D | architecture への書き起こし、この plan の削除 | - | 小 | - |
 
-順序: T2 -> (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
+順序: (A3・A4・A5・B1・B2・B3 は互いに独立) -> T3。
 T3 を最後にするのは、B1 と B3 が「失敗の入口の繰り返し」と「op の名前の確認」の一部を
-型で不要にし、T2 が mock のテストの代わりを先に用意するため。
-T2 に入るのは、実物の engine を通る結合テストだけである。層をまたぐ契約のテストは
-T2 にまとめず、各 Phase の「pin するもの」としてその Phase の PR で書く。
+型で不要にするため。層をまたぐ契約のテストは、各 Phase の「pin するもの」としてその Phase の
+PR で書く (型で守れるものには書かない)。
 
 headless の計画の spike (§4 の 1) は、このリファクタリングの外で行う。行うなら **A3 の前**が
 よい。spike の結果は A3・A4 で切る線を確定させる (§6 の判断 1)。
@@ -318,7 +306,7 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
   出すなどの形を検討する。
 
 試しの結果、費用が益に見合わない (147 個の定義の書き換えが大きい、推論の循環を避けられない) と
-分かった場合は、型付けをやめて T2 の候補 7 (全 op の定義の検査) と同じ形の実行時の検査
+分かった場合は、型付けをやめて 実行時の検査
 (記録された op 名と引数を catalog の定義に照らす 1 件) で代える。この判断はユーザーに確認する。
 
 以下は、試しが通った場合の進め方。
@@ -334,65 +322,13 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
   `args: OpArgsMap[K]` にする。op の名前を変数で組み立てている呼び出しがあれば、そこだけ型なしの口を残す。
 - 完了条件: op の param 名を 1 つわざと変えて、対応する `recordOp` と `runOp` が compile error になること。
 
-### T2: 不足を埋める
-
-足す件数は少なくする。目安は全部で 20 件前後。
-
-- **実物の engine を通る結合テスト** (新しい層)。host の無い engine (`WorkerService`) を node environment で
-  起動し、native addon を読んで、fake なしで service と op を走らせる。候補 (各 1 件):
-  1. 分子を読む -> renderer を作る -> property を変える -> undo で戻る
-  2. scene を保存 -> 読み込み -> 同じ tree と property になる
-  3. GUI の service の操作が op を記録する -> qax に書く -> 新しい scene で再生 -> 同じ結果になる
-  4. selection の文字列の compile と、命中数
-  5. coloring を 1 種類当てて、renderer の coloring の class が変わる
-  6. native / PyMOL / ChimeraX の各 dialect で、数行の script が同じ scene の状態に着く (各 1 件)
-  7. 全ての op について、`params` の既定値だけで `readToolArgs` と引数の検査が通る
-     (op を走らせはしない。catalog の定義の破損を 1 件で見る)
-
-  置き場は react-gui の vitest。node environment + `pool: 'forks'` で addon を読み、scene を作れる
-  ことは捨てテストで確かめた (1 ファイル 2.2 秒)。そのままでは
-  `Cannot access 'Object' before initialization` で落ちる: 生成 wrapper の class 名が `Object` で、
-  vite の SSR 変換が module の先頭に入れる `Object.defineProperty(...)` を隠すため。この project に
-  だけ、`core/src/wrappers/` の `Object` を別名にする `enforce: 'pre'` の plugin を入れると通る
-  (対象は `Object.ts` と `extends Object {` の 4 ファイル)。
-
-  **既定の `npm test` には入れない。** 今の react-gui の vitest は source だけで走る前提で、CI
-  (`.github/workflows/build2.yml` の「Source-only checks」) も `task test_tritium_react_gui` も addon の
-  場所を渡していない。結合テストを既定に混ぜると、addon をビルドしていない checkout (新しい worktree
-  など) で `npm test` 全体が落ちる。そこで次のようにする。
-
-  - 結合テストは別の vitest project と別の script (`npm run test:integration` のような名前) にし、
-    専用の task を足す。`pool: 'forks'` の明示もこの project に置く。
-  - CI と Taskfile の変更を T2 の作業に含める。addon をビルドした後の leg で、core の Jest
-    (`build_scripts/test_tritium_core_posix/run.sh`) と同じ環境変数 (`LD_LIBRARY_PATH=$INST_PATH/lib`
-    など) を付けて走らせる。`sysconfig.xml` の場所の渡し方も core の Jest に合わせる。
-
-  `tritium/core` の Jest は代わりにならない: core から react-gui の engine を読むには `@renderer` /
-  `@plugins` の alias と transform の設定が要り、依存の向きも core -> react-gui と逆になる。
-  `pool: 'forks'` を明示するのは、`EcTimerImpl` が `uv_default_loop()` を使うため
-  (vitest 3 の既定は forks だが、既定に頼らない)。
-  engine を Node で起動する部分は headless の spike と同じ確認になるが、
-  ここで作るのはテスト用の最小の起動だけで、headless の host ではない。
-
-  **候補 3 が記録のずれで落ちた場合** (B3 より前に走るので、B3 が見つけるはずのずれに先に当たり
-  うる): §6 の判断 3 と同じ扱いにする。テストは通る操作で書いて入れ、落ちた操作は一覧にして
-  報告し、修正は別 PR にする。テストを通すためにその場で記録を直さない。
-- **層をまたぐ契約**は T2 では足さない。B3 の型で守れるもの (op の名前と引数) はテストを書かず、
-  型で守れないもの (plugin の worker が登録する service 名と renderer 側の `calls` の一致、
-  dialect の一覧の出どころなど) は、各 Phase の「pin するもの」としてその Phase の PR で書く。
-- **変更が多くて薄い所** (P5 の表)。op の `run` は、上の結合テストの 1-6 が通る分で足りるかを
-  カバレッジで確かめ、通らない op のうち引数の写し方が単純でないもの (既定値の補い、
-  複数の service の組み合わせ) にだけ 1 件ずつ足す。dialect の `fileCommands` と native の
-  `index.ts` は、落ちたときの文言ではなく「どの op に、どの引数で着くか」を pin する。
-  割合を上げることを目的にしない。
-
 ### T3: 過剰を畳む
 
 - 基準は CLAUDE.md の「テスト方針」。畳む種類は P5 に挙げた 5 つ:
   UI の見た目と活性の確認、同じ経路の値違い、失敗の入口の繰り返し、mock の forwarding の確認、
   薄い barrel への集中。
-- **T2 の結合テストが入った後に行う。** 実物を通るテストが無いまま mock のテストを消すと、
-  いま間接的に守られているものまで失う。
+- 消す前に、同じ契約を実物の engine の結合テスト (`worker/integration/`) が通っているかを見る。
+  通っていないものを消すと、いま間接的に守られているものまで失う。
 - 残すもの: wire 形式 / channel 名 / payload の契約、tolerant な読み込みの fallback、undo txn の
   粒度、ラウンドトリップ、状態同期のループ防止、過去に実際に壊れた挙動 (件名や comment に
   bug の番号や経緯があるもの)。
@@ -451,7 +387,7 @@ op 1 つ (`mdtools`) だけで型を通す試しを行い、その結果で規�
 ## 6. 残っている判断
 
 1. **headless の spike を先に挟むか**。headless 化はこのリファクタリングではやらないので、
-   既定は「spike を待たずに A3・A4 へ進む」。engine の切り出しは GUI にも T2 の結合テストにも
+   既定は「spike を待たずに A3・A4 へ進む」。engine の切り出しは GUI にも結合テストにも
    益がある。ただし spike をしていないので、host に求める interface の形は headless の実装時に
    直す可能性がある。それを避けたければ、A3 の前に spike だけ先に行う。
 2. **A5 を今回に含めるか**。`tritium/cli` は react-gui の外だが、headless の前提で挙動不変なので

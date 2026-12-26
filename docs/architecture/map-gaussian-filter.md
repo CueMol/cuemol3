@@ -59,8 +59,9 @@ reader の property `keep_float` (既定 true) と `float_max_voxels` (既定 64
   無く float32 の丸め誤差だけが乗るので、格子の Nyquist まで sharpen すると雑音が信号より大きくなる。
   `MapFFT` の `m_mapr` は使わない (自動のときは軸ごとの最大指数からの推定で、6LU7 では 2.16 Å に対して
   2.90 Å になった)。`MAP3` の header の `dres` に保存する。
-- map file (MRC など) には分解能の情報が無いので、自動の上限は格子の Nyquist になる。cryo-EM の map の
-  sharpen では、利用者が `filter_dmin` に map の分解能を入れる必要がある (入れないと雑音が増幅される)。
+- map file (MRC など) には分解能の情報が無いので、自動の上限は格子の Nyquist になる。つまり cryo-EM の map の
+  sharpen は、既定では分解能で切らない (map にある雑音も増幅される。どこまで sharpen するかは利用者の判断)。
+  `filter_dmin` は、ある分解能より先を切りたいときの任意の指定。map の分解能を自動で入れることはしない。
 
 ### setter の状態遷移
 

@@ -68,6 +68,7 @@ export default defineConfig({
         "src/**/*.d.ts",
         "src/renderer/__test__/**",
         "src/renderer/worker/testing/**",
+        "src/renderer/worker/integration/**",
       ],
       // Count files no test loads, too: they are the least covered of all.
       all: true,

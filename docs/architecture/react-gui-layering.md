@@ -191,6 +191,22 @@ error にする。
 worker のコードが DOM の global に依ると、`node` の側で落ちる。片方だけ走らせるには
 `npx vitest run --project node`。
 
+### 実物の engine を通る結合テスト
+
+上の 2 つの project は C++ を fake か mock に置き換えるので、property 名・enum の文字列 ID・wrapper の
+引数の誤りは捕まえられない。それを見るのが `src/renderer/worker/integration/*.itest.ts` で、
+view host の無い `WorkerService` を Node で起動し、native addon の上で service・op・dialect を走らせる。
+
+- 走らせ方: `cd build_scripts && task test_tritium_integration` (中身は `npm run test:integration`、
+  設定は `vitest.integration.config.ts`)。`task test_tritium` にも含まれる。
+- **既定の `npm test` には入らない。** libcuemol2 と addon のビルドが要るため。CI では addon を
+  ビルドした後の leg (macOS arm64 と Linux) で走る。
+- 呼び出しは `startEngine()` の `call` (service) と `console` (dialect の文字列) を通す。renderer が送る
+  message と同じ入口 (`WorkerService.invoke`) なので、登録名も一緒に確かめられる。
+- 足すのは新しい種類の経路だけにする。値違いや失敗の入口は単体テストに書く。
+- `pool: 'forks'` は必須 (C++ の timer が process の既定の uv loop を使う)。設定にある plugin は、
+  生成 wrapper の class 名 `Object` が vite の変換の `Object.defineProperty` を隠すのを避けるためのもの。
+
 ### カバレッジ
 
 `cd build_scripts && task coverage_tritium_react_gui` (中身は `npm run test:coverage`、

@@ -417,10 +417,11 @@ tasks:
       - pnpm run lint:comments
 
   test_tritium:
-    desc: "Run tritium tests (core Jest + react-gui Vitest + cli Vitest)"
+    desc: "Run tritium tests (core Jest + react-gui Vitest + integration + cli Vitest)"
     cmds:
       - task: test_tritium_core
       - task: test_tritium_react_gui
+      - task: test_tritium_integration
       - task: test_tritium_cli
 
   test_tritium_core:
@@ -437,6 +438,13 @@ tasks:
     dir: "{{.ROOT_DIR}}/../tritium/react-gui"
     cmds:
       - bash -c 'set -e; export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"; . "$NVM_DIR/nvm.sh"; nvm use; pnpm test'
+
+  test_tritium_integration:
+    desc: "Run the worker engine's integration tests on the built addon (needs build_tritium_core)"
+    env:
+      OUT_DIR: '{{.OUTDIR}}'
+    cmds:
+      - bash -c 'set -e; export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"; . "$NVM_DIR/nvm.sh"; cd "{{.ROOT_DIR}}/../tritium"; nvm use >/dev/null; bash "{{.ROOT_DIR}}/test_tritium_integration_posix/run.sh" "{{.WORKDIR}}"'
 
   coverage_tritium_react_gui:
     desc: "Measure tritium/react-gui test coverage (report in tritium/react-gui/coverage/; a measuring tool, not a CI gate)"

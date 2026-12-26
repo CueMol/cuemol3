@@ -245,6 +245,7 @@ export default tseslint.config(
       '**/*.d.ts',
       'electron.vite.config.ts',
       'vitest.config.ts',
+      'vitest.integration.config.ts',
       'eslint.config.mjs',
     ],
   },
@@ -467,7 +468,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/**/*.test.{ts,tsx}', 'src/**/__test__/**', 'src/renderer/worker/testing/**'],
+    files: [
+      'src/**/*.test.{ts,tsx}',
+      'src/**/__test__/**',
+      'src/renderer/worker/testing/**',
+      'src/renderer/worker/integration/**',
+    ],
     rules: {
       '@typescript-eslint/no-restricted-imports': 'off',
       '@typescript-eslint/no-floating-promises': 'off',

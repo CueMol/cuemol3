@@ -32,7 +32,7 @@ Recurring operations are [Task](https://taskfile.dev) targets run from
 | `task run_gtest` | C++ unit tests (ctest) |
 | `task build_tritium` / `run_tritium` | Build / run the tritium app |
 | `task run_tritium_cli` | Run `tritium_cli` against the dev app (starts it if needed; `-- -c '...'` for one-shot) |
-| `task test_tritium` | tritium tests (core Jest + react-gui Vitest) |
+| `task test_tritium` | tritium tests (core Jest + react-gui Vitest + the engine integration tests on the built addon) |
 | `task bump_version_build` | Bump build number `x.y.z.BUILD` (edits all 3 version files) |
 | `task bump_version_rev` | Bump revision number `x.y.REV.build` |
 

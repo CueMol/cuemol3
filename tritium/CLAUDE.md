@@ -543,6 +543,10 @@ cd tritium/react-gui && npm test    # vitest run
 
 Tests use **Vitest**: worker, main and shared suites run in the `node` environment, the rest in jsdom (two projects in `vitest.config.ts`). A test file goes next to the module it covers (`Foo.test.ts` beside `Foo.ts`); ESLint rejects one in `__test__/`, which holds shared helpers and fixtures only. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `src/renderer/__test__/helpers/testHarness.tsx`.
 
+`*.itest.ts` in `src/renderer/worker/integration/` runs the worker engine on the real addon
+(`npm run test:integration`; needs libcuemol2 and `tritium/core` built, so not part of `npm test`).
+See "テストの配置" in `docs/architecture/react-gui-layering.md`.
+
 ### Required mocks
 
 Always add when a test imports `AsyncCueMol` or any component/hook that uses `useCueMol`:

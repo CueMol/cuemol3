@@ -1,0 +1,16 @@
+name: 'Test the tritium worker engine'
+description: 'Integration tests of tritium/react-gui on the built addon'
+
+inputs:
+  basedir:
+     description: 'base dir'
+     required: true
+
+runs:
+  using: "composite"
+  steps:
+  - name: Test the tritium worker engine on the addon
+    shell: bash
+    run: |
+      cd ${GITHUB_WORKSPACE}
+      bash build_scripts/test_tritium_integration_posix/run.sh ${{ inputs.basedir }}
