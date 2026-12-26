@@ -136,6 +136,7 @@
 
 /* Empty state — no properties for the inspected node */
 .insp-generic-empty {
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- empty-state inset, larger than the spacing scale goes */
   padding: 24px var(--space-4);
   text-align: center;
   font-size: var(--fs-lg);

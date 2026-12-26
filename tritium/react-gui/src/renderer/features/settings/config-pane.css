@@ -110,6 +110,7 @@
   padding: 0 var(--space-2);
   text-align: center;
   line-height: 16px;
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a pill: half the 16px height (the one 8px radius, see _variables.css) */
   border-radius: 8px;
   background: var(--bg-active);
   color: var(--text-muted);
@@ -202,6 +203,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- off the spacing scale (between 16 and 24); kept as designed */
   padding: 0 20px var(--space-5);
 }
 
@@ -384,6 +386,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-4);
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- empty-state inset, larger than the spacing scale goes */
   padding: 48px 0;
   color: var(--text-muted);
   font-size: var(--fs-xl);

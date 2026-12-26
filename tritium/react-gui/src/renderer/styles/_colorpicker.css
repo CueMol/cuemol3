@@ -226,6 +226,7 @@ button.h3-color-swatch:disabled {
   appearance: none;
   width: 12px;
   height: 7px;
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- places the 7px thumb under the 16px track; geometry, not spacing */
   margin-top: 10px;
   background: var(--text-primary);
   clip-path: polygon(50% 0, 100% 100%, 0 100%);

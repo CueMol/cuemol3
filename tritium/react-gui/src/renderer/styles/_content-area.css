@@ -30,6 +30,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- off the spacing scale (between 6 and 8); the tab strip was tuned to it */
   padding: 0 7px;
   min-width: 100px;
   max-width: 200px;
@@ -220,6 +221,7 @@
 .placeholder-subtitle {
   font-size: var(--fs-lg);
   color: var(--text-muted);
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- off the spacing scale (between 16 and 24); kept as designed */
   margin-bottom: 20px;
 }
 

@@ -230,6 +230,7 @@
   top: 0;
   bottom: 0;
   width: 2px;
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- half the 2px playhead, to centre it on its time */
   margin-left: -1px;
   background: var(--accent-selected);
   border-radius: 1px;
