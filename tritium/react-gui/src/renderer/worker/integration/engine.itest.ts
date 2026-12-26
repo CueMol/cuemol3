@@ -199,6 +199,43 @@ describe('the window around the engine', () => {
   })
 })
 
+describe('files through a dialect', () => {
+  // Each dialect reads and writes files with its own command, and a scene
+  // file is opened by the window, not the worker. One path per dialect:
+  // a molecule in (plain and gzip-compressed), part of it out, the scene
+  // out, and the scene back in a new tab.
+  const cases = [
+    { dialect: 'pymol', load: 'load', savePart: (f: string) => `save ${f}, resi 1-10` },
+    { dialect: 'chimerax', load: 'open', savePart: (f: string) => `select #1:1-10\nsave ${f} models #1 selectedOnly true` },
+  ]
+  for (const c of cases) {
+    it(`${c.dialect}: load, save a part, save the scene and open it again`, async () => {
+      const gz = join(e.tmp, `${c.dialect}.cif.gz`)
+      writeFileSync(gz, gzipSync(readFileSync(join(TEST_DATA, '1crn.cif'))))
+      const part = join(e.tmp, `${c.dialect}-part.pdb`)
+      const qsc = join(e.tmp, `${c.dialect}.qsc`)
+
+      await e.tabs.create()
+      const first = e.activeScene()!
+      await e.submit(c.dialect, `${c.load} ${CRAMBIN}\n${c.load} ${gz}\n${c.savePart(part)}`)
+      // Saving the scene resets its undo history, so it is a submission of its own.
+      await e.submit(c.dialect, `save ${qsc}`)
+      const names = flatten(await tree(first)).filter((n) => n.type === 'object').map((n) => n.name)
+      expect(names).toHaveLength(2)
+      expect(await atoms(first, names[1])).toBe(327)
+
+      await e.submit(c.dialect, `${c.load} ${part}`)
+      const partName = flatten(await tree(first)).filter((n) => n.type === 'object').map((n) => n.name)[2]
+      expect(await atoms(first, partName)).toBe(await atoms(first, names[0], 'resi 1:10'))
+
+      await e.submit(c.dialect, `${c.load} ${qsc}`)
+      const reopened = e.activeScene()!
+      expect(reopened.sceneId).not.toBe(first.sceneId)
+      expect(flatten(await tree(reopened)).filter((n) => n.type === 'object').map((n) => n.name)).toEqual(names)
+    })
+  }
+})
+
 describe('console dialects', () => {
   /** How many atoms each drawn renderer type shows, leaving out those that show none. */
   async function shownAtoms(s: TestScene): Promise<Record<string, number>> {
