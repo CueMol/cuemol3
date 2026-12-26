@@ -14,6 +14,8 @@ vi.mock('@renderer/worker/server/services/props/read', () => ({
     entries: [
       { key: 'width', isContainer: false, readonly: false, hasdefault: true, isdefault: false },
       { key: 'color', isContainer: false, readonly: false, hasdefault: true, isdefault: true },
+      // Changed and with a default, but never reset (the inspector's Reset all skips it too).
+      { key: 'sel', isContainer: false, readonly: false, hasdefault: true, isdefault: false },
       { key: 'uid', isContainer: false, readonly: true, hasdefault: false, isdefault: false },
       { key: 'coloring', isContainer: true, readonly: false, hasdefault: false, isdefault: false },
     ],

@@ -15,6 +15,7 @@ import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager'
 import type { MolAtom } from '@cuemol/core/src/wrappers/MolAtom'
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord'
 import { getGenericProps } from '@renderer/worker/server/services/props/read'
+import { NON_RESETTABLE_KEYS } from '@renderer/worker/shared/genericProps'
 import { resetGenericProps } from '@renderer/worker/server/services/props/write'
 import { clearUndoData } from '@renderer/worker/server/services/undo/undo'
 import { changeResidueIndex } from '@renderer/worker/server/services/molops/changeResidueIndex'
@@ -58,7 +59,10 @@ export const resetProp = defineOp({
     if (!props.ok) return { ok: false, error: withReason('The properties could not be read.', props) }
     let names = [target.prop]
     if (target.prop === '*') {
-      names = props.entries.filter((e) => !e.isContainer && !e.readonly && e.hasdefault && !e.isdefault).map((e) => e.key)
+      // What Reset all in the inspector resets: `name` and `sel` are never among them.
+      names = props.entries
+        .filter((e) => !e.isContainer && !e.readonly && e.hasdefault && !e.isdefault && !NON_RESETTABLE_KEYS.has(e.key))
+        .map((e) => e.key)
       if (names.length === 0) return { ok: true }
     } else {
       // Resetting a property with no default does nothing, so say so rather

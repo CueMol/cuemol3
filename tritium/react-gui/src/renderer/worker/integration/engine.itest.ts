@@ -142,6 +142,15 @@ describe('ops', () => {
     expect(await atoms(s, '1CRN', 'chain B')).toBe(0)
   })
 
+  // The C++ setter throws, with an empty message, for a property the
+  // colouring does not have; the caller must still be told what went wrong.
+  it('a write the library refuses comes back as a failure with a reason', async () => {
+    const s = await crambin()
+    const lines = (await node(s, 'lines')).id
+    const res = await e.op(s, 'set_coloring_prop', { nodeId: lines, nodeType: 'renderer', prop: 'no_such_prop', value: '1' })
+    expect(res).toMatchObject({ ok: false, error: expect.stringContaining('no_such_prop') })
+  })
+
   it('a distance is the one the coordinates give', async () => {
     const s = await e.newScene()
     const said = await e.console('chimerax', s, `open ${CRAMBIN}\ndistance #1:1@CA #1:2@CA`)

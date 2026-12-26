@@ -92,12 +92,9 @@ core の 143 個を `run` の本体の行数で分けると:
 
 ## 3. 進め方 (決定済み)
 
-- **PR は 2 本**。1 本目は worker 側で、残りは E2 の確認待ちの 4 件だけ (ほかは済み。記録は
-  `../architecture/react-gui-refactoring.md` の「第 3 期」)、2 本目は目視が要る画面側
-  (F3・H1・H3・H2)。1 本目を merge してから 2 本目を作る (PR を積まない)。
+- **PR は 2 本**。1 本目 (worker 側) は済んだ (記録は `../architecture/react-gui-refactoring.md` の
+  「第 3 期」)。この plan に残るのは 2 本目、目視が要る画面側 (F3・H1・H3・H2) である。
 - 1 本の branch に step ごとの commit を積む。push と PR の作成は指示を受けてから。
-- **E2 で GUI と console の結果が違う op を見つけたら、その場では直さない**。一覧
-  (op、GUI の挙動、console の挙動、どちらに揃える案か) にして確認を取ってから直す。
 - **H2 (型変換の実行時の確認) は最後に、1 class ずつ行う**。操作が止まった class は確認を入れずに
   元へ戻し、誤った cast の場所を報告する。
 
@@ -117,19 +114,7 @@ worker の経路を変えた step は、実アプリで `tritium_cli --no-launch
 chimerax の 3 dialect で流す。テストを消す・畳むときは、前後でカバレッジの実行行を比べ、
 実装を数か所壊して検知されることを確かめる (第 2 期と同じ)。
 
-## 4. PR 1 本目: worker 側
-
-### E2 の残り: GUI と結果が違う op を直す (確認待ち)
-
-`run` の分類は済んだ ([一覧](../reviews/261226-op-run-classification.md))。service へ移すものは無かった。
-残るのは、確認を待っている 4 件である。確認が取れたものだけ、1 件ずつ commit を分けて直す。
-
-1. 25 個の op が service の失敗の理由を捨てている: 固定の文の後ろに理由を付ける。
-2. `set_frame` の範囲外の frame: そのままにする案。
-3. `reset_prop <node>.*` で変更済みが `name` / `sel` だけのとき: 何もせず成功にする。
-4. `set_coloring_prop` の存在しない property 名: service が理由つきの失敗を返すようにする。
-
-## 5. PR 2 本目: 画面側
+## 4. PR 2 本目: 画面側
 
 ### F3: console の renderer
 
@@ -195,7 +180,7 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
    `services/sceneTree/sceneOps.ts` は `fitView` を持つ object を `asMolCoord()` で読むが、
    `DensityMap` / `ElePotMap` もそこを通る。
 
-## 6. 採らない案
+## 5. 採らない案
 
 | 案 | 採らない理由 |
 |---|---|
@@ -207,7 +192,7 @@ chimerax の 3 dialect で流す。テストを消す・畳むときは、前後
 | MTZ・PSF・AMBER・MSMS・trajectory の入力を合成する | 形式ごとに書く手間が、1 回通すだけの益に見合わない。除外の理由 `fixture` で見えるようにする |
 | H2 を最初から throw にする | 今は通っている誤った cast が、どの操作で止まるか分からない |
 
-## 7. 計測の再現
+## 6. 計測の再現
 
 - 行数と変更: `git log --since=2026-09-01 --name-only --pretty=format: -- src` を file ごとに数える。
 - カバレッジ: `task coverage_tritium_react_gui` の `coverage/coverage-final.json` を file ごとに集計。

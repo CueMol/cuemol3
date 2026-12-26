@@ -387,7 +387,11 @@ dialect) を対象にした。画面側 (`ConsolePanel`、`AnimationPanel` ほ�
 | native の補完 | `native/index.ts` (463 行) を、dialect の定義 / command と help / 補完の候補 に分けた |
 | console の runtime | `runCommand.ts` (761 行) を 5 file に: 作業 directory / submission の共有部品 / 行の実行 (script を含む再帰) / txn の外の実行 / 入口 |
 
-結合テストは 13 件から 20 件になった (うち 2 件が全 op の表)。単体テストは 4,006 件のまま。
+全 op の結合テストで見つけた不具合を 2 つ直した: `set_coloring_prop` に存在しない property 名を渡すと理由の無い
+失敗になる (service が例外を投げていた)、`reset_prop <node>.*` が `name` / `sel` だけ変更済みのとき失敗する。
+`set_frame` が範囲外の frame を断る (Trajectory の pane は丸める) のは、そのままにした。
+
+結合テストは 13 件から 21 件になった (うち 2 件が全 op の表)。単体テストは 4,006 件のまま。
 
 ### 分かったこと
 
@@ -395,8 +399,10 @@ dialect) を対象にした。画面側 (`ConsolePanel`、`AnimationPanel` ほ�
   単体テストを書く代わりに、表を回す結合テスト 1 件で全部を通した。150 個で約 1 秒。
 - **「`run` に service の処理が混ざっている」という見立ては外れた。** 行数の多い `run` は、引数の検査と
   失敗の説明と結果の整形で長いだけだった。読む前に移す計画を立てなくてよかった。
-- **op の側が service の失敗の理由を捨てている所が 27 か所あった。** 第 2 期で service に理由を付けたが、
-  console と MCP にはまだ届いていない ([一覧](../reviews/261226-op-run-classification.md))。
+- **op の側が service の失敗の理由を捨てていた。** 第 2 期で service に理由を付けたが、23 個の op が固定の文に
+  置き換えていて、console と MCP には届いていなかった。固定の文の後ろに理由を付けた
+  (`catalog/errors.ts` の `withReason`)。「id が無い」の言い換え (`NO_OBJECT` など) と、原因を名指しする文は
+  そのままにしている ([一覧](../reviews/261226-op-run-classification.md))。
 - **file の分割で循環 import を避けるには、互いを呼ぶ関数を先に見つけて同じ file に残す。** `runOp` と色の定義、
   `help` と command の一覧、`runLines` と script の実行は、どれも相互に呼び合っていた。宣言ごとの
   依存を出してから file を決めた。

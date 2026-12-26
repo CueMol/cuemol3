@@ -1,5 +1,7 @@
 # op の `run` の分類 (第 3 期 E2)
 
+> 2026-12-26 追記: (c) の 1・3・4 は案どおりに直した。2 (`set_frame`) はそのままにした。
+
 [第 3 期の計画](../plans/261226-react-gui-refactoring-3-plan.md) の E2。`run` の本体が 16 行以上の op を
 1 つずつ読み、(a) op 固有の処理、(b) GUI の service と重複、(c) GUI と結果が違う、に分けた。
 

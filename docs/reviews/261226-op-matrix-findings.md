@@ -1,5 +1,7 @@
 # 全 op の結合テストで見つかったこと
 
+> 2026-12-26 追記: 不具合 1 は直した (service が理由つきの失敗を返す)。
+
 [第 3 期の計画](../plans/261226-react-gui-refactoring-3-plan.md) の E1。`allOps()` の 150 個のうち 131 個を
 実物の engine で 1 回ずつ実行した (`tritium/react-gui/src/renderer/worker/integration/ops.itest.ts`)。
 131 個は全部 `ok` を返す。計画どおり、見つけた不具合は直さずにここへ書く。
