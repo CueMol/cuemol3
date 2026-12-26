@@ -95,7 +95,7 @@ interface FakeBaseOptions {
 export interface FakeRendererOptions extends FakeBaseOptions {
     /** `type_name` (e.g. 'simple', 'cartoon', '*group'). Default 'simple'. */
     type?: string;
-    /** `getClassName()`; default 'Renderer' ('RendGroup' for '*group'). */
+    /** `getClassName()`; default 'SimpleRenderer', a molecular renderer ('RendGroup' for '*group'). */
     className?: string;
     /** Initial generic-prop store read by getProp / written by setProp. */
     props?: Record<string, unknown>;
@@ -154,7 +154,7 @@ export function fakeRenderer(opts: FakeRendererOptions = {}): FakeRenderer {
         props,
         owner: null,
         getUID: () => rend.uid as number,
-        getClassName: () => opts.className ?? (type === '*group' ? 'RendGroup' : 'Renderer'),
+        getClassName: () => opts.className ?? (type === '*group' ? 'RendGroup' : 'SimpleRenderer'),
         getProp: vi.fn((key: string) => props[key]),
         setProp: vi.fn((key: string, value: unknown) => {
             props[key] = value;

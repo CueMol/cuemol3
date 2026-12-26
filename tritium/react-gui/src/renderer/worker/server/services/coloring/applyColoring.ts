@@ -41,6 +41,7 @@ import {
     readMolFancTargetOrNull,
     coloringOpTarget,
     findFirstMolCoordName,
+    coloringHost,
 } from './colorTargets';
 import { findFirstElePotMapName } from './elepotWriter';
 import {
@@ -62,7 +63,6 @@ import type {
     SetRendererColoringTargetArgs,
     SetRendererColoringTargetResult,
 } from './types';
-import { asMolRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * Put a colormode-governed renderer into the mode where the coloring the user
@@ -143,7 +143,7 @@ function applyObjColoring(
     const coloring = ctx.svc.createObj(coloringClassName) as ColoringScheme;
     init?.(coloring);
     forceMoleculeColormode(scene, rend);
-    asMolRenderer(rend).coloring = coloring;
+    coloringHost(rend).coloring = coloring;
 }
 
 /**
@@ -237,7 +237,7 @@ function applyPaintChoice(
         if (!coloring) return;
         recordColoringChoice(ctx, scene.uid, args);
         forceMoleculeColormode(scene, rend);
-        asMolRenderer(rend).coloring = coloring;
+        coloringHost(rend).coloring = coloring;
     });
 }
 
@@ -528,7 +528,7 @@ export function setColoringProp(
 
     return undoTxnResult(scene, 'Change coloring property', () => {
         materializeColoringIfDefault(rend);
-        const live = asMolRenderer(rend).coloring;
+        const live = coloringHost(rend).coloring;
         if (!live) return ok();
         try {
             live.setProp(args.propName, value);

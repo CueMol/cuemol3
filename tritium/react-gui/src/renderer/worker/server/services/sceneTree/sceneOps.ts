@@ -26,6 +26,14 @@ import { displayedMapFitBox, fitViewToMap } from '@renderer/worker/server/servic
 import { withViewAnim } from '@renderer/worker/server/services/view/viewAnim';
 import { asMolCoord } from '@renderer/worker/server/services/helpers/wrapperCast';
 
+/**
+ * An object that can frame itself. Not `asMolCoord`: a density map and an
+ * electrostatic potential map have `fitView` too, and are found by probing.
+ */
+interface HasFitView {
+    fitView(view: unknown, dummy: boolean): void;
+}
+
 export interface FocusOnNodeArgs {
     sceneId: number;
     viewId: number;
@@ -190,7 +198,7 @@ function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: Fo
             return { ok: true };
         }
         if (hasMethod(obj, 'fitView')) {
-            asMolCoord(obj).fitView(view, false);
+            (obj as unknown as HasFitView).fitView(view, false);
             return { ok: true };
         }
         return fail('that object cannot be focused on', 'unsupported');
@@ -211,7 +219,7 @@ function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: Fo
             }
         }
         if (hasMethod(client, 'fitView')) {
-            asMolCoord(client).fitView(view, false);
+            (client as unknown as HasFitView).fitView(view, false);
             return { ok: true };
         }
         // Scalar object / density map renderers: use renderer.getCenter.

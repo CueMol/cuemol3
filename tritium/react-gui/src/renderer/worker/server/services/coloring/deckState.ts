@@ -25,6 +25,7 @@ import {
     hasColoringProp,
     readMolFancTargetOrNull,
     needsMolFancTarget,
+    coloringHost,
 } from './colorTargets';
 import type {
     GetRendererColoringStateArgs,
@@ -35,7 +36,6 @@ import type {
     BfacParams,
     ElepotParams,
 } from './types';
-import { asMolRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 function readDefaultColor(rend: Renderer): string {
     try {
@@ -271,7 +271,7 @@ export function getRendererColoringState(
 
     const descriptor = COLORING_DESCRIPTORS[className];
     if (descriptor) {
-        const coloring = asMolRenderer(rend).coloring;
+        const coloring = coloringHost(rend).coloring;
         descriptor.apply(result, coloring);
     }
 

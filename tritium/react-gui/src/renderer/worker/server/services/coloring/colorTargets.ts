@@ -18,7 +18,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import type { ColoringTargetKind, MultiGradSource } from './types';
 import { isMoleculeClass } from '@renderer/worker/shared/objectClasses';
-import { asMolCoordOrNull, asMolRenderer, asRendererOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
+import { asMolCoordOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 /**
  * Resolve a coloring target (object or renderer) to a single wrapper that
@@ -30,10 +30,19 @@ export function resolveColoringTarget(
     id: number,
 ): Renderer | null {
     if (kind === 'object') {
-        return asRendererOrNull(scene.getObject(id)) ?? null;
+        // Not a renderer: typed as one for the colouring members the two share.
+        return (scene.getObject(id) as unknown as Renderer | null) ?? null;
     }
     return (scene.getRenderer(id) as Renderer | null) ?? null;
 }
+
+/**
+ * A colouring target as the thing that carries `coloring`. That is a molecular
+ * renderer, a molecular surface's renderer or a molecule (its default
+ * colouring) -- classes with no common base that has the member, so nothing
+ * is checked here (`asMolRenderer` would report the other two).
+ */
+export const coloringHost = (target: unknown): { coloring: ColoringScheme } => target as { coloring: ColoringScheme };
 
 export function isMolSurf(rend: Renderer): boolean {
     try {
@@ -271,7 +280,7 @@ export function isMultiGradCapable(rend: Renderer): boolean {
 
 export function getColoringClassName(rend: Renderer): string {
     try {
-        const c = asMolRenderer(rend).coloring;
+        const c = coloringHost(rend).coloring;
         if (!c) return '';
         return c.getClassName();
     } catch {
@@ -319,7 +328,7 @@ export function isSelEmpty(sel: MolSelection): boolean {
 export function getPaintColoring(rend: Renderer): PaintColoring | null {
     if (getColoringClassName(rend) !== 'PaintColoring') return null;
     try {
-        return asMolRenderer(rend).coloring as PaintColoring;
+        return coloringHost(rend).coloring as PaintColoring;
     } catch {
         return null;
     }
@@ -339,8 +348,8 @@ export function getPaintColoring(rend: Renderer): PaintColoring | null {
 export function materializeColoringIfDefault(rend: Renderer): void {
     try {
         if (rend.hasPropDefault('coloring')) {
-            const coloring = asMolRenderer(rend).coloring;
-            asMolRenderer(rend).coloring = coloring;
+            const coloring = coloringHost(rend).coloring;
+            coloringHost(rend).coloring = coloring;
         }
     } catch {
         // hasPropDefault throws for renderers without the property; if it
