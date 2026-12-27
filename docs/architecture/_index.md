@@ -21,6 +21,10 @@ instead. If a change ports a UXP surface it belongs there; if it adds
 something UXP never had, or concerns build / packaging / internal
 architecture, it belongs here.
 
+- [3D 表示の絵と frame の手順を守る検査](gfx-picture-check.md) (日本語) -- 描画の code を変えたときに絵が
+  変わっていないことを確かめる 3 つの検査: 実物の GPU で描いた 10 個の scene (描画の経路ごとに 1 つ) の絵を
+  変更の前後で比べる `task gfx_shots_tritium`、1 frame の pass の順を pin する gtest、view を回している間の
+  pass ごとの CPU の費用。基準の絵は機械ごとで、repository には入れない。
 - [アプリの自動更新 (署名なし、macOS / Windows)](auto-update.md) (日本語) -- electron-updater を使わず、
   main が GitHub Releases API (4 桁タグ) からインストーラを Node で取得して SHA-256 を照合し、
   終了後にヘルパーが置換して起動を確認する (起動しなければロールバック)。mac は DMG から `.app` を

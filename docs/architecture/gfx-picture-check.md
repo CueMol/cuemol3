@@ -1,0 +1,78 @@
+# 3D 表示の絵と frame の手順を守る検査
+
+描画の code (libcuemol2 の `src/gfx`・`src/qsys`、addon の bridge、worker の WebGL2 層、shader) を
+変えたときに、**絵が変わっていないこと**を確かめる手段。描画の backend を WebGPU に載せ替えられる形に
+直す refactoring ([計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md)) の最初の段として作った。
+
+これができる前は、描画の変更で絵が変わっても目視でしか気付けなかった。
+
+## 3 つの検査
+
+| 検査 | 何を見るか | 走らせ方 |
+|---|---|---|
+| 画像の比較 | 実物の GPU で描いた絵が、変更の前後で同じか | `task gfx_shots_tritium -- --out <dir> [--baseline <dir>]` |
+| frame の手順の記録 | 1 frame の「target の切り替え、clear、program、描画、depth の copy」の順 | `task run_gtest FILTER=FramePipelineTrace` |
+| 速度 | view を回している間の、1 frame の CPU の費用 (pass ごと) | `task gfx_shots_tritium -- --out <dir> --timing [--baseline <dir>]` |
+
+### 画像の比較 (`tritium/react-gui/e2e/gfxShots.mjs`、`gfxCases.mjs`)
+
+build 済みのアプリを Playwright で起動し、scene ごとに console (`tritium_cli`) で表示を作って、
+view の canvas を PNG に保存する。`--baseline` を付けると、前の実行の絵と画素ごとに比べる。
+
+- **使い方**: 変更の前に `--out before` で撮り、変更して build し直してから
+  `--out after --baseline before` で比べる。終了 code は 0 = 同じ、1 = 違う、2 = 実行の失敗。
+- **基準の絵は repository に入れない。** 絵は GPU と driver で変わるので、同じ機械の前後だけを比べる。
+  CI では回さない。
+- **同じ機械では完全に一致する** (2 回の実行で全画素の差が 0)。許容は「channel の差 2 まで、
+  それを超える画素が全体の 0.05% まで」で、変えるときは `--tolerance` / `--max-ratio`。
+- 絵が落ち着くまで待つ: AA の jitter と AO は scene が止まってからも数 frame 描き足すので、
+  2 回続けて同じ絵になるまで撮り直す。落ち着かなかった case は `did not settle` と出し、
+  最後の 2 枚を残す (`<name>.png` と `<name>_unsettled.png`)。
+- アプリは使い捨ての profile で起動し (`CUEMOL_FRESH_PREFS`)、接続先も実行ごとの file にするので
+  (`CUEMOL_LOCAL_API_INFO`)、起動中の CueMol に影響しない。大きさは `--force-device-scale-factor=1` で
+  display に依らない。
+- `--serve` は起動したまま待つ。scene の定義を足すとき、console の行を手で試すのに使う。
+
+scene は**機能ごとではなく描画の経路ごと**に 1 つ置く (`gfxCases.mjs`)。足すときも同じ基準で、
+既にある経路を別の値で繰り返さない。
+
+| case | 通る経路 |
+|---|---|
+| `lines` | 座標の texture を読む線。AO も AA も無い frame (pass の列を通らない) |
+| `impostors` | 球と棒の impostor (fragment の depth)、Fast GI、FXAA。既定の frame |
+| `cartoon_edges` | 三角形の mesh と edge の pass、GTAO、SMAA |
+| `surfaces` | display list 経由の mesh (molsurf) と direct surface、白い背景 |
+| `map` | map の isosurface と contour の線 (入力は script が作る小さい CCP4 map) |
+| `veils` | 半透明の renderer を veil として合成 |
+| `slab_caps` | slab が球・tube・表面を切った切り口の蓋 (stencil) |
+| `labels_selection` | 文字の label と選択の表示 |
+| `hover` | pick 用の buffer の読み戻しと、それで描く hover の表示 |
+| `export` | off-screen の view と、PNG file への読み戻し (file も絵として比べる) |
+
+### frame の手順の記録 (`src/tests/qsys/test_frame_pipeline_trace.cpp`)
+
+何も描かない `DisplayContext` が、`FrameRenderPipeline::render()` から頼まれたことを順に書き留める。
+4 種類の frame (AA だけ、GTAO + SMAA、jitter の 1 枚目と 2 枚目、veil) の列を、文字列として pin している。
+
+- frame の表し方 (状態の呼び出し、pass の区切り) を変える変更では、**列は意図して変わる**。差分を読んで、
+  順序や回数が変わっていないことを確かめてから文字列を更新する。
+- frame を変えないつもりの変更では、列は変わらないはず。
+
+### 速度 (`--timing`)
+
+scene の property `renderTiming` を立てると、`FrameRenderPipeline` が 30 frame ごとに pass ごとの
+CPU の時間を log に出す。`--timing` は、小さい renderer を約 50 個持つ scene を mouse で 12 秒回し、
+その報告の中央値を `timing.json` に書く (`--baseline` があれば差を出す)。
+
+- 測っているのは**描画 1 回あたりの費用** (bridge の呼び出しと状態の切り替え) で、geometry を作る費用ではない。
+  分子は小さい (1CRN)。大きい構造での費用は `bench/perf-harness` branch の計測
+  (`tritium/docs/architecture/renderer-update-cost.md`) による。
+- 同じ機械で 3 回測ったぶれは約 2.5% (Apple M2 で total 0.80 から 0.82 ms)。5% を超える差が出たら原因を調べる。
+
+## 作っている間に見つかった不具合
+
+AO を切ると、view が止まらずに描き続けていた。`FrameRenderPipeline` が probe の状態 (baked / pending) を
+`prepareProbes()` の中でしか戻しておらず、AO の無い frame はそこを通らないので、最後に AO を使った frame の
+「baked」が残り、`GUIView` が毎 frame jitter の積算をやり直していた。絵が jitter の分だけ揺れ続け、
+GPU も休まなかった。`render()` の最初で毎 frame 戻すようにした。画像の比較で `lines` が
+「落ち着かない」と出たことで分かった。

@@ -138,3 +138,27 @@ export const CASES = [
     files: ['$OUT/export_file.png'],
   },
 ]
+
+/**
+ * The scene `--timing` turns with the mouse while the frame pipeline reports
+ * what each pass costs. It is made of many small renderers (a ball-and-stick
+ * and a line renderer for every two residues, on top of the usual ones), so a
+ * frame is a few hundred draws: what a change to the drawing interface moves
+ * is the cost of a draw, not of building geometry. The molecule is small on
+ * purpose; this says nothing about large structures.
+ */
+const perPair = []
+for (let i = 1; i <= 45; i += 2) {
+  perPair.push(
+    `create_renderer 1CRN, ballstick, b${i}; set 1CRN/b${i}.sel, resi ${i}:${i + 1}; ` +
+      `create_renderer 1CRN, simple, s${i}; set 1CRN/s${i}.sel, resi ${i}:${i + 1}`,
+  )
+}
+export const TIMING_STEPS = [
+  MOL,
+  ...perPair,
+  'create_renderer 1CRN, cartoon, r3; set 1CRN/r3.egtype, edges',
+  'create_renderer 1CRN, dsurface, r4; set 1CRN/r4.sel, resi 30:46; set 1CRN/r4.alpha, 0.5',
+  'set_atom_labels 1CRN, name CA and resi 1:20, "{resn}{resi}"',
+  'set renderTiming, true',
+]

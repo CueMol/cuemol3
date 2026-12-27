@@ -22,11 +22,11 @@
 import { parseArgs } from 'node:util'
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync, createWriteStream, existsSync, rmSync } from 'node:fs'
+import { mkdirSync, writeFileSync, createWriteStream, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { CASES } from './gfxCases.mjs'
+import { CASES, TIMING_STEPS } from './gfxCases.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const APP_DIR = resolve(HERE, '..')
@@ -45,6 +45,8 @@ Options:
   --size <WxH>         window content size (default 1000x760)
   --tolerance <n>      channel difference a pixel may have (default 2)
   --max-ratio <r>      share of pixels over the tolerance allowed (default 0.0005)
+  --timing             skip the pictures; turn a scene with the mouse and report
+                       what a frame costs (written to timing.json)
   --serve              launch, print how to reach the app, and wait (to try
                        console lines by hand); Ctrl-C to quit
   --timeout <sec>      startup timeout (default 90)
@@ -60,6 +62,7 @@ const { values: opt } = parseArgs({
     tolerance: { type: 'string', default: '2' },
     'max-ratio': { type: 'string', default: '0.0005' },
     serve: { type: 'boolean', default: false },
+    timing: { type: 'boolean', default: false },
     timeout: { type: 'string', default: '90' },
     help: { type: 'boolean', short: 'h', default: false },
   },
@@ -184,6 +187,7 @@ async function shutdown(app, page) {
 // --- run ---
 
 const appLog = createWriteStream(join(outDir, 'app.log'))
+let appOut = ''
 let app
 let page
 let exitCode = 0
@@ -202,6 +206,7 @@ try {
   let shaderReady = false
   const onOut = (d) => {
     appLog.write(d)
+    appOut += String(d)
     if (String(d).includes('shader program created OK')) shaderReady = true
   }
   app.process().stdout.on('data', onOut)
@@ -229,6 +234,39 @@ try {
   if (opt.serve) {
     log(`serving. Try: CUEMOL_LOCAL_API_INFO=${INFO_FILE} node ${CLI} --no-launch -c "help"`)
     await new Promise((r) => process.on('SIGINT', r))
+  } else if (opt.timing) {
+    await consoleRun('create_scene timing')
+    for (const step of TIMING_STEPS) await consoleRun(expand(step))
+    await sleep(3000)
+    appOut = ''
+    // Drag in a circle: every move is a camera change, so a frame.
+    const box = await page.locator(VIEW).first().boundingBox()
+    const cx = box.x + box.width / 2
+    const cy = box.y + box.height / 2
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    const t0 = Date.now()
+    for (let i = 0; Date.now() - t0 < 12000; i++) {
+      await page.mouse.move(cx + 60 * Math.cos(i / 15), cy + 60 * Math.sin(i / 15))
+      await sleep(4)
+    }
+    await page.mouse.up()
+    await sleep(500)
+    const rows = [...appOut.matchAll(/Render timing[^\n]*?scene ([\d.]+), gtao ([\d.]+), denoise ([\d.]+), composite ([\d.]+), post-AA\/jitter ([\d.]+), total ([\d.]+); frame interval median ([\d.]+) max ([\d.]+)/g)]
+      .map((m) => m.slice(1).map(Number))
+    if (rows.length < 5) throw new Error(`only ${rows.length} timing reports in the app log`)
+    const median = (k) => rows.map((r) => r[k]).sort((a, b) => a - b)[Math.floor(rows.length / 2)]
+    const names = ['scene', 'gtao', 'denoise', 'composite', 'postAA', 'total', 'interval']
+    const timing = Object.fromEntries(names.map((n, k) => [n, median(k)]))
+    timing.reports = rows.length
+    writeFileSync(join(outDir, 'timing.json'), JSON.stringify(timing, null, 2))
+    log('CPU submit per frame, ms (median of the reports, 30 frames each):')
+    log(`  scene ${timing.scene}  gtao ${timing.gtao}  denoise ${timing.denoise}  composite ${timing.composite}  post-AA ${timing.postAA}  total ${timing.total}`)
+    log(`  frame interval ${timing.interval}  (${rows.length} reports)`)
+    if (baseDir && existsSync(join(baseDir, 'timing.json'))) {
+      const was = JSON.parse(readFileSync(join(baseDir, 'timing.json'), 'utf8'))
+      log(`  baseline total ${was.total} -> ${timing.total}  (${(((timing.total - was.total) / was.total) * 100).toFixed(1)}%)`)
+    }
   } else {
     const report = []
     for (const c of cases) {
