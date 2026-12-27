@@ -108,9 +108,6 @@ public:
     /// still alive, before the display context is torn down.
     void unloading() override;
 
-    /// Clean-up the drawing display with the current bg color
-    virtual void clear();
-
     ////////////////////////////////////////////////
     // Hit test operations
 
@@ -313,9 +310,17 @@ private:
     /// A hovered element is set and the GPU pick pass (its ID source) is active.
     bool isHoverHighlightActive() const;
 
-    /// Overlay the hovered element's highlight onto the default framebuffer,
-    /// reading the pick buffer (rendered first when stale).
+    /// Off-screen part of the highlight: the hovered element's mask, from the
+    /// pick buffer (rendered first when stale). Returns false when there is
+    /// nothing to overlay. Before the screen pass.
+    bool prepareHoverMask(DisplayContext *pdc);
+
+    /// Overlay the highlight in the screen pass, from the prepared mask.
     void drawHoverOverlay(DisplayContext *pdc);
+
+    /// Show the pipeline's last frame: the off-screen preparations, then one
+    /// screen pass with the frame, the highlight and the UI.
+    void drawPipelineFrame(DisplayContext *pdc);
 
     /// UI drawing objects (centre mark etc.) and the 2D overlay layer.
     void drawUiOverlays(DisplayContext *pdc);

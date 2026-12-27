@@ -9,6 +9,7 @@
 #include "OglCommon.hpp"
 
 #include <gfx/DisplayContext.hpp>
+#include <gfx/RenderPass.hpp>
 #include <qsys/SceneManager.hpp>
 #include <sysdep/OglError.hpp>
 
@@ -25,7 +26,6 @@ OcRenderTarget::OcRenderTarget()
       m_nHeight(0),
       m_nFlags(0)
 {
-    m_savedVp[0] = m_savedVp[1] = m_savedVp[2] = m_savedVp[3] = 0;
 }
 
 bool OcRenderTarget::init(gfx::DisplayContext *pdc, int w, int h, int flags)
@@ -195,9 +195,8 @@ OcRenderTarget::~OcRenderTarget()
     MB_DPRINTLN("OcRenderTarget> fbo=%d deleted", m_nFBO);
 }
 
-void OcRenderTarget::bind()
+void OcRenderTarget::beginPass(const gfx::PassDesc &desc)
 {
-    glGetIntegerv(GL_VIEWPORT, m_savedVp);
     glBindFramebuffer(GL_FRAMEBUFFER, m_nFBO);
     glViewport(0, 0, m_nWidth, m_nHeight);
 
@@ -205,50 +204,42 @@ void OcRenderTarget::bind()
     // MRT normal attachment: the eye-space normal is not an alpha-composited
     // quantity, and blending it (the GL state applies to every draw buffer)
     // corrupts COLOR1. Disable blending for draw buffer 1 while this target is
-    // bound; restore it on unbind.
+    // bound; restore it in endPass().
     if (m_nNormalTex != 0) glDisablei(GL_BLEND, 1);
     if (m_nMaterialTex != 0) glDisablei(GL_BLEND, 2);
 
-    CHK_GLERROR("OcRenderTarget::bind");
+    clear(desc);
+    CHK_GLERROR("OcRenderTarget::beginPass");
 }
 
-void OcRenderTarget::unbind()
+void OcRenderTarget::endPass()
 {
     if (m_nNormalTex != 0) glEnablei(GL_BLEND, 1);
     if (m_nMaterialTex != 0) glEnablei(GL_BLEND, 2);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(m_savedVp[0], m_savedVp[1], m_savedVp[2], m_savedVp[3]);
 }
 
-void OcRenderTarget::clear(float r, float g, float b, float a)
+void OcRenderTarget::clear(const gfx::PassDesc &desc)
 {
-    if (isIntegerColor()) {
-        // Integer attachments are cleared with clearBufferuiv; glClear with a
-        // float clear color does not apply to them. 0 = "nothing drawn".
-        const GLuint zero[4] = {0u, 0u, 0u, 0u};
-        const GLfloat depth1 = 1.0f;
-        glClearBufferuiv(GL_COLOR, 0, zero);
-        if (m_nDepthTex != 0) glClearBufferfv(GL_DEPTH, 0, &depth1);
-        return;
+    const GLfloat depth1 = 1.0f;
+    const GLfloat zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    if (desc.clearColor) {
+        if (isIntegerColor()) {
+            // Integer attachments are cleared with clearBufferuiv; glClear with
+            // a float clear color does not apply to them. 0 = "nothing drawn".
+            const GLuint uzero[4] = {0u, 0u, 0u, 0u};
+            glClearBufferuiv(GL_COLOR, 0, uzero);
+        } else {
+            glClearBufferfv(GL_COLOR, 0, desc.color);
+        }
+        // The normal attachment is cleared to the sentinel (0,0,0), not to the
+        // colour: pixels never covered by geometry keep it, so the GTAO pass
+        // treats them as having no stored normal. Material (0,0,0,0) = none,
+        // the composite falls back to the scene light.
+        if (m_nNormalTex != 0) glClearBufferfv(GL_COLOR, 1, zero);
+        if (m_nMaterialTex != 0) glClearBufferfv(GL_COLOR, 2, zero);
     }
-    if (m_nNormalTex != 0) {
-        // With the MRT normal attachment present, clear color attachment 0 to
-        // the requested color but the normal attachment 1 to the sentinel
-        // (0,0,0). Pixels never covered by geometry keep the sentinel, so the
-        // GTAO pass treats them as having no stored normal.
-        const GLfloat color0[4] = {r, g, b, a};
-        const GLfloat normal1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-        const GLfloat depth1 = 1.0f;
-        glClearBufferfv(GL_COLOR, 0, color0);
-        glClearBufferfv(GL_COLOR, 1, normal1);
-        // Material attachment: (0,0,0,0) = no material, the composite falls
-        // back to the scene light.
-        if (m_nMaterialTex != 0) glClearBufferfv(GL_COLOR, 2, normal1);
-        glClearBufferfv(GL_DEPTH, 0, &depth1);
-    } else {
-        glClearColor(r, g, b, a);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    }
+    if (desc.clearDepth && m_nDepthTex != 0) glClearBufferfv(GL_DEPTH, 0, &depth1);
 }
 
 void OcRenderTarget::resize(int w, int h)
@@ -302,32 +293,18 @@ bool OcRenderTarget::readColorUInt(int idx, int x, int y, int w, int h, quint32 
     return true;
 }
 
-void OcRenderTarget::blitDepthToDefault()
+void OcRenderTarget::copyDepthTo(OcRenderTarget *pDst)
 {
-    // Copy the off-screen depth attachment into the default framebuffer so that
-    // UI overlays drawn afterwards depth-test against the scene as usual. The
-    // blit requires compatible depth formats (DEPTH_COMPONENT24 vs the window
-    // depth buffer); a mismatch is logged and degrades only overlay occlusion.
+    // The blit requires compatible depth formats. The targets share
+    // DEPTH_COMPONENT24; a window with another one is logged and only loses the
+    // occlusion of the UI overlays by the scene.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_nFBO);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, pDst != nullptr ? pDst->m_nFBO : 0);
     glBlitFramebuffer(0, 0, m_nWidth, m_nHeight, 0, 0, m_nWidth, m_nHeight,
                       GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    CHK_GLERROR("OcRenderTarget::blitDepthToDefault");
-}
-
-void OcRenderTarget::blitDepthTo(gfx::RenderTarget *pDst)
-{
-    auto *pOc = dynamic_cast<OcRenderTarget *>(pDst);
-    if (pOc == nullptr) return;
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_nFBO);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, pOc->m_nFBO);
-    glBlitFramebuffer(0, 0, m_nWidth, m_nHeight, 0, 0, pOc->m_nWidth, pOc->m_nHeight,
-                      GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    CHK_GLERROR("OcRenderTarget::blitDepthTo");
+    CHK_GLERROR("OcRenderTarget::copyDepthTo");
 }
 
 }  // namespace sysdep

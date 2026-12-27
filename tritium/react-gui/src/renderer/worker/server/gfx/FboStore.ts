@@ -9,9 +9,8 @@
  * its color / depth / normal attachment textures and size.
  *
  * GfxManager composes one of these and forwards its peer-API framebuffer
- * methods (createFramebuffer / bindFramebuffer / bindDefaultFramebuffer /
- * clearRenderTarget / bindFBOTexture / blitDepthToDefault / readPixels /
- * deleteFramebuffer) here; the public method names stay on GfxManager's
+ * methods (createFramebuffer / beginPass / copyDepth / bindFBOTexture /
+ * readPixels / deleteFramebuffer) here; the public method names stay on GfxManager's
  * prototype for the C++ peer.
  *
  * Console signposts ("createFramebuffer OK") are E2E launch markers and are
@@ -50,9 +49,9 @@ interface FboEntry {
  * Resource table for off-screen framebuffer objects.
  *
  * Depends on bindCanvas-time state: the GL context, the canvas (default
- * framebuffer dimensions / blit target), whether EXT_color_buffer_float is
+ * framebuffer dimensions / depth copy target), whether EXT_color_buffer_float is
  * available (float attachments require it), and whether the default
- * framebuffer is multisampled (blitDepthToDefault is skipped then). These are
+ * framebuffer is multisampled (its depth copy is skipped then). These are
  * injected via setContext once bindCanvas has acquired them.
  */
 export class FboStore {
@@ -62,11 +61,6 @@ export class FboStore {
     private _gl!: GL;
     private _canvas: any = null;
 
-    // The entry currently bound as the draw framebuffer (null = default
-    // framebuffer). clearRenderTarget needs it to know whether an MRT normal
-    // attachment is present, since the C++ side only ever says "clear".
-    private _bound: FboEntry | null = null;
-
     // True when EXT_color_buffer_float is available; required to render to
     // RGBA16F color/normal attachments (GTAO MRT normal, float jitter
     // accumulator). When false, float framebuffers fail FBO completeness and
@@ -75,7 +69,7 @@ export class FboStore {
 
     // True when the default framebuffer (canvas) is multisampled. A
     // single-sample off-screen FBO cannot blit into a multisampled
-    // framebuffer, so blitDepthToDefault is skipped -- this only degrades UI
+    // framebuffer, so the depth copy to it is skipped -- this only degrades UI
     // overlay depth occlusion (matching the desktop OcRenderTarget behavior
     // when depth formats are incompatible).
     private _defaultFbMultisampled = false;
@@ -184,7 +178,7 @@ export class FboStore {
 
         // Depth attachment (sampleable), only when RT_DEPTH_TEX is set.
         //
-        // DEPTH24_STENCIL8, not DEPTH_COMPONENT24: blitDepthToDefault requires
+        // DEPTH24_STENCIL8, not DEPTH_COMPONENT24: the depth copy requires
         // the read and draw depth/stencil formats to match, and the default
         // framebuffer's depth is a packed depth/stencil allocation on ANGLE/
         // Metal even when the context reports STENCIL_BITS 0. A depth-only
@@ -214,7 +208,6 @@ export class FboStore {
 
         const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        this._bound = null;
         gl.bindTexture(gl.TEXTURE_2D, null);
 
         if (status !== gl.FRAMEBUFFER_COMPLETE) {
@@ -238,57 +231,46 @@ export class FboStore {
         return true;
     }
 
-    /** Bind the named FBO as draw target and set the viewport to its size. */
-    bindFramebuffer(name: string): void {
+    /**
+     * Start a pass on the named target ('' = the canvas): the draws that
+     * follow go to it, with the viewport on all of it, after the clears asked
+     * for. What is not cleared is kept.
+     *
+     * The clear color is for color attachment 0 only. The MRT normal one is
+     * cleared to the (0,0,0) sentinel: a plain gl.clear would paint the clear
+     * color into every draw buffer, and the GTAO pass, which reads
+     * dot(n,n) > 0.5 as a stored normal, would then shade or occlude pixels no
+     * geometry covers.
+     */
+    beginPass(name: string, clearColor: boolean, clearDepth: boolean,
+              r: number, g: number, b: number, a: number): void {
         const gl = this._gl;
+        if (name === '') {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.viewport(0, 0, this._canvas.width, this._canvas.height);
+            if (clearColor) gl.clearColor(r, g, b, a);
+            const mask = (clearColor ? gl.COLOR_BUFFER_BIT : 0)
+                       | (clearDepth ? gl.DEPTH_BUFFER_BIT : 0);
+            if (mask !== 0) gl.clear(mask);
+            return;
+        }
         const info = this._fbo_data[name];
         if (!info) throw `framebuffer ${name} not found`;
         gl.bindFramebuffer(gl.FRAMEBUFFER, info.fbo);
-        this._bound = info;
         gl.viewport(0, 0, info.w, info.h);
-    }
-
-    /** Restore the default framebuffer (canvas) as draw target. */
-    bindDefaultFramebuffer(): void {
-        const gl = this._gl;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        this._bound = null;
-        gl.viewport(0, 0, this._canvas.width, this._canvas.height);
-    }
-
-    /**
-     * Clear the currently bound framebuffer's color + depth.
-     *
-     * With an MRT normal attachment present, color attachment 0 is cleared to
-     * the requested color but attachment 1 to the (0,0,0) sentinel, mirroring
-     * OcRenderTarget::clear. A plain gl.clear paints the clear color into every
-     * draw buffer, so on a non-black background every pixel no geometry covers
-     * would carry the background color as a "normal": the GTAO pass reads
-     * dot(n,n) > 0.5 as a real normal, so such pixels would stop being excluded
-     * and could shade or occlude. With the sentinel they are treated as having
-     * no stored normal, which also keeps a shader that forgets to write
-     * location 1 on the benign side (excluded rather than mis-shaded).
-     */
-    clearRenderTarget(r: number, g: number, b: number, a: number): void {
-        const gl = this._gl;
-        const bound = this._bound;
-        if (bound && bound.integer) {
-            // gl.clear() does not apply to integer draw buffers (INVALID_OPERATION
-            // in WebGL2): clear the ID target to 0 = "nothing drawn".
-            gl.clearBufferuiv(gl.COLOR, 0, new Uint32Array([0, 0, 0, 0]));
-            if (bound.depthTex) gl.clearBufferfv(gl.DEPTH, 0, [1.0]);
-            return;
-        }
-        if (bound && bound.normalTex) {
-            gl.clearBufferfv(gl.COLOR, 0, [r, g, b, a]);
-            gl.clearBufferfv(gl.COLOR, 1, [0.0, 0.0, 0.0, 0.0]);
+        if (clearColor) {
+            if (info.integer) {
+                // gl.clear() does not apply to integer draw buffers (INVALID_OPERATION
+                // in WebGL2): clear the ID target to 0 = "nothing drawn".
+                gl.clearBufferuiv(gl.COLOR, 0, new Uint32Array([0, 0, 0, 0]));
+            } else {
+                gl.clearBufferfv(gl.COLOR, 0, [r, g, b, a]);
+            }
+            if (info.normalTex) gl.clearBufferfv(gl.COLOR, 1, [0.0, 0.0, 0.0, 0.0]);
             // (0,0,0,0) = no material: the composite uses the scene light.
-            if (bound.materialTex) gl.clearBufferfv(gl.COLOR, 2, [0.0, 0.0, 0.0, 0.0]);
-            if (bound.depthTex) gl.clearBufferfv(gl.DEPTH, 0, [1.0]);
-            return;
+            if (info.materialTex) gl.clearBufferfv(gl.COLOR, 2, [0.0, 0.0, 0.0, 0.0]);
         }
-        gl.clearColor(r, g, b, a);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        if (clearDepth && info.depthTex) gl.clearBufferfv(gl.DEPTH, 0, [1.0]);
     }
 
     /**
@@ -309,43 +291,24 @@ export class FboStore {
     }
 
     /**
-     * Blit the depth buffer of FBO src into FBO dst (same size and depth
-     * format, DEPTH24_STENCIL8): the veil passes start from the background's
-     * depth this way. Leaves the default framebuffer bound.
+     * Copy the depth of target src into target dst (same size, same format), or
+     * into the canvas ('') so that the UI overlays are hidden by the scene.
+     * Between passes: it leaves the canvas bound.
      */
-    blitDepthTo(src: string, dst: string): void {
+    copyDepth(src: string, dst: string): void {
         const gl = this._gl;
         const s = this._fbo_data[src];
-        const d = this._fbo_data[dst];
-        if (!s || !d) return;
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fbo);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, d.fbo);
-        gl.blitFramebuffer(0, 0, s.w, s.h, 0, 0, d.w, d.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    }
-
-    /**
-     * Blit the named FBO's depth buffer into the default framebuffer (canvas)
-     * so on-screen UI overlays z-test against the off-screen scene depth.
-     * Restores the previous draw target binding to the default fb.
-     */
-    blitDepthToDefault(name: string): void {
-        const gl = this._gl;
-        const info = this._fbo_data[name];
-        if (!info) return;
+        const d = dst === '' ? null : this._fbo_data[dst];
+        if (!s || d === undefined) return;
         // Blitting a single-sample fbo into a multisampled default framebuffer is
         // a GL_INVALID_OPERATION. Skip it (degrades only UI overlay occlusion).
-        if (this._defaultFbMultisampled) return;
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, info.fbo);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-        gl.blitFramebuffer(
-            0, 0, info.w, info.h,
-            0, 0, this._canvas.width, this._canvas.height,
-            gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        if (d === null && this._defaultFbMultisampled) return;
+        const to = d ?? { fbo: null, w: this._canvas.width, h: this._canvas.height };
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fbo);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fbo);
+        gl.blitFramebuffer(0, 0, s.w, s.h, 0, 0, to.w, to.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        this._bound = null;
     }
 
     /**

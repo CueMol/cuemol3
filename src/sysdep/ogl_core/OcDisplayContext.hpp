@@ -35,13 +35,11 @@ public:
 
 protected:
     void applyRenderState(const gfx::RenderState &st) override;
+    void applyBeginPass(const gfx::PassDesc &desc) override;
+    void applyEndPass(gfx::RenderTarget *pTarget) override;
 
 public:
-
-    //////////
-
-    /// Clear the target buffer with the specified color.
-    void clearBuffer(const gfx::ColorPtr &pcol) override;
+    void copyDepth(gfx::RenderTarget *pSrc, gfx::RenderTarget *pDst) override;
 
     //////////
     // Shader object creation (compiles GLSL via OglProgramObject)
@@ -66,10 +64,6 @@ public:
                                                         bool linear) override;
 
     gfx::FloatDataTexture *createFloatDataTexture() override;
-
-    void bindRenderTarget(gfx::RenderTarget *prt) override;
-
-    void bindDefaultFramebuffer() override;
 };
 
 }  // namespace sysdep

@@ -10,6 +10,7 @@
 #include "EcFloatDataTexture.hpp"
 
 #include <gfx/AbstDrawAttrs.hpp>
+#include <gfx/RenderPass.hpp>
 #include <gfx/RenderTarget.hpp>
 #include <gfx/DataTexture.hpp>
 
@@ -53,22 +54,44 @@ void ElecDisplayContext::clearStencil()
     }
 }
 
-void ElecDisplayContext::clearBuffer(const gfx::ColorPtr &col)
+namespace {
+/// The name the peer knows a target by; the empty name is the screen.
+LString peerTargetName(gfx::RenderTarget *p)
 {
-    if (!m_pView || !m_pView->isBound()) {
-        LOG_DPRINTLN("ElecDisplayContext::clearBuffer> ElecView is not bound.");
-        return;
-    }
+    return p != nullptr ? static_cast<EcRenderTarget *>(p)->getPeerName() : LString();
+}
+}  // namespace
 
+void ElecDisplayContext::applyBeginPass(const gfx::PassDesc &desc)
+{
+    if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::clear);
     try {
-        method.Call(peer,
-                    {Napi::Number::New(env, col->fr()), Napi::Number::New(env, col->fg()),
-                     Napi::Number::New(env, col->fb())});
+        m_pView->peerFn(PeerFn::beginPass)
+            .Call(peer, {Napi::String::New(env, peerTargetName(desc.target).c_str()),
+                         Napi::Boolean::New(env, desc.clearColor),
+                         Napi::Boolean::New(env, desc.clearDepth),
+                         Napi::Number::New(env, desc.color[0]),
+                         Napi::Number::New(env, desc.color[1]),
+                         Napi::Number::New(env, desc.color[2]),
+                         Napi::Number::New(env, desc.color[3])});
     } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::clearBuffer> Error calling clear: %s", e.Message().c_str()));
+        ElecView::reportPeerError(LString::format("beginPass failed: %s", e.Message().c_str()));
+    }
+}
+
+void ElecDisplayContext::copyDepth(gfx::RenderTarget *pSrc, gfx::RenderTarget *pDst)
+{
+    if (pSrc == nullptr || !m_pView || !m_pView->isBound()) return;
+    auto peer = m_pView->getPeerObj();
+    auto env = peer.Env();
+    try {
+        m_pView->peerFn(PeerFn::copyDepth)
+            .Call(peer, {Napi::String::New(env, peerTargetName(pSrc).c_str()),
+                         Napi::String::New(env, peerTargetName(pDst).c_str())});
+    } catch (const Napi::Error &e) {
+        ElecView::reportPeerError(LString::format("copyDepth failed: %s", e.Message().c_str()));
     }
 }
 
@@ -195,25 +218,6 @@ gfx::DataTexture *ElecDisplayContext::createDataTextureFromFile(const LString &p
     }
 
     return createDataTexture(w, h, ncomp, linear, buf.data());
-}
-
-void ElecDisplayContext::bindRenderTarget(gfx::RenderTarget *prt)
-{
-    if (prt != nullptr)
-        prt->bind();
-    else
-        bindDefaultFramebuffer();
-}
-
-void ElecDisplayContext::bindDefaultFramebuffer()
-{
-    if (!m_pView || !m_pView->isBound()) return;
-    auto peer = m_pView->getPeerObj();
-    try {
-        m_pView->peerFn(PeerFn::bindDefaultFramebuffer).Call(peer, {});
-    } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("bindDefaultFramebuffer> Error: %s", e.Message().c_str()));
-    }
 }
 
 void ElecDisplayContext::allocBuffer(gfx::AbstDrawAttrs &ada, int nvert, int nind)

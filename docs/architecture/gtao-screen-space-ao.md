@@ -29,7 +29,8 @@ Scene の既定の AO 方式は、のちに Fast GI (visibility bitmask と焼�
      AO off 時は AO RT を渡さず u_hasAO=0 の単純コピー (shader は AO 系 uniform を読まない)
      aa_method=none: composite を直接 default fb へ
      aa_method=fxaa/smaa: composite -> m_pCompRT(LINEAR) -> FXAA/SMAA -> default fb
-5. depth blit (scene depth -> default fb)  UI overlay の depth test 用
+     (default fb に出す最後の段は `presentLast` が画面の pass で描く。[frame と pass](gfx-render-pass.md))
+5. depth copy (scene depth -> default fb)  UI overlay の depth test 用。画面の pass の前に行う
 6. UI overlay / 2D-UI / swapBuffers        AO/AA の影響を受けない
 ```
 
@@ -43,7 +44,7 @@ Scene の既定の AO 方式は、のちに Fast GI (visibility bitmask と焼�
 > default FB が阻んでいた depth blit (UI overlay の遮蔽) を優先 -- ため直描き時は AA なし)。
 
 AO/AA/jitter を全く使わない (全て無効・stereo・FBO 非対応) 場合は従来パス
-(clearBuffer + display) にフォールバックする。デフォルト設定は `aa_method = fxaa` なので、
+(画面の pass 1 つで clear + display) にフォールバックする。デフォルト設定は `aa_method = fxaa` なので、
 既定ではパイプライン経由で描画される (SMAA は選択肢。分子シーンでは細線・オブジェクト間
 境界への効きから FXAA を既定とした)。
 

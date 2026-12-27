@@ -8,6 +8,7 @@
 
 #include "DisplayContext.hpp"
 #include "ShaderDesc.hpp"
+#include "RenderPass.hpp"
 #include "SolidColor.hpp"
 #include "ShaderObject.hpp"
 #include "PixelBuffer.hpp"
@@ -198,6 +199,26 @@ void DisplayContext::setProjMat(const Matrix4D &mat)
 void DisplayContext::setViewport(const Vector4D &vp)
 {
     m_viewport = vp;
+}
+
+void DisplayContext::beginPass(const PassDesc &desc)
+{
+    if (m_bInPass) {
+        LOG_DPRINTLN("DisplayContext> beginPass: the previous pass is still open");
+        endPass();
+    }
+    m_bInPass = true;
+    m_pPassTarget = desc.target;
+    applyBeginPass(desc);
+}
+
+void DisplayContext::endPass()
+{
+    if (!m_bInPass) return;
+    m_bInPass = false;
+    RenderTarget *pTarget = m_pPassTarget;
+    m_pPassTarget = nullptr;
+    applyEndPass(pTarget);
 }
 
 // static

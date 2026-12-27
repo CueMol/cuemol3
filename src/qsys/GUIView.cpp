@@ -11,6 +11,7 @@
 #include "FrameRenderPipeline.hpp"
 
 #include <gfx/HittestContext.hpp>
+#include <gfx/RenderPass.hpp>
 #include <gfx/RenderTarget.hpp>
 #include <gfx/PostProcGpuPrim.hpp>
 #include <gfx/JitterSamples.hpp>
@@ -395,21 +396,22 @@ void GUIView::releaseHoverMaskTargets()
     m_bHoverMaskValid = false;
 }
 
-void GUIView::drawHoverOverlay(DisplayContext *pdc)
+bool GUIView::prepareHoverMask(DisplayContext *pdc)
 {
-    if (m_pPipeline == nullptr || !m_pPipeline->isReady()) return;
+    if (m_pPipeline == nullptr || !m_pPipeline->isReady()) return false;
     gfx::PostProcGpuPrim *pPP = m_pPipeline->getPostProc();
-    if (pPP == nullptr) return;
+    if (pPP == nullptr) return false;
 
     // The pick pass runs only when the buffer is stale (scene / camera changed
     // since it was last rendered); its guard restores the GL / context state.
-    if (!renderPickBuffer() || m_pPickRT == nullptr) return;
+    if (!renderPickBuffer() || m_pPickRT == nullptr) return false;
 
     int id[3];
     if (!hoverIdToPickId(m_hoverRendUid, m_hoverAtomId, m_hoverSymmId, m_pickRendTab, id))
-        return;
+        return false;
 
-    if (!ensureHoverMaskTargets(m_pPickRT->getWidth(), m_pPickRT->getHeight())) return;
+    if (!ensureHoverMaskTargets(m_pPickRT->getWidth(), m_pPickRT->getHeight()))
+        return false;
 
     // Outline tone width: CSS px -> backing px (device pixel ratio) -> pick
     // texels (PICK_SCALE) = the blur sigma; the kernel reaches two sigma.
@@ -417,8 +419,6 @@ void GUIView::drawHoverOverlay(DisplayContext *pdc)
         (getWidth() > 0) ? double(convToBackingX(getWidth())) / double(getWidth()) : 1.0;
     const float sigma = float(std::max(0.5, HOVER_HL_EDGE_CSS_PX * dpr * PICK_SCALE));
     const int radius = std::max(1, int(std::ceil(2.0 * sigma)));
-
-    pdc->setRenderState(pdc->getRenderState().withDepthTest(false));
 
     // Rebuild the soft mask only when its inputs changed: the pick buffer
     // (serial), the hovered element or the blur size. Progressive jitter
@@ -428,19 +428,26 @@ void GUIView::drawHoverOverlay(DisplayContext *pdc)
                            m_hoverMaskId[0] != id[0] || m_hoverMaskId[1] != id[1] ||
                            m_hoverMaskId[2] != id[2] || m_hoverMaskSigma != sigma;
     if (maskStale) {
-        pdc->setRenderState(pdc->getRenderState().withBlend(false));
-        m_pHoverMaskRT[0]->bind();
-        pPP->drawHoverMask(pdc, m_pPickRT, id, sigma, radius);
-        m_pHoverMaskRT[0]->unbind();
-        m_pHoverMaskRT[1]->bind();
-        pPP->drawHoverMaskBlur(pdc, m_pHoverMaskRT[0], sigma, radius);
-        m_pHoverMaskRT[1]->unbind();
+        pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
+        {
+            gfx::RenderPass pass(pdc, gfx::PassDesc(m_pHoverMaskRT[0]));
+            pPP->drawHoverMask(pdc, m_pPickRT, id, sigma, radius);
+        }
+        {
+            gfx::RenderPass pass(pdc, gfx::PassDesc(m_pHoverMaskRT[1]));
+            pPP->drawHoverMaskBlur(pdc, m_pHoverMaskRT[0], sigma, radius);
+        }
+        pdc->setRenderState(pdc->getRenderState().withDepthTest(true).withBlend(true));
         m_hoverMaskSerial = m_pickSerial;
         std::copy(id, id + 3, m_hoverMaskId);
         m_hoverMaskSigma = sigma;
         m_bHoverMaskValid = true;
     }
+    return true;
+}
 
+void GUIView::drawHoverOverlay(DisplayContext *pdc)
+{
     // Fill: the configured hover colour, not background dependent. On a thin
     // element it does not appear at all (see the note on the constants).
     float r = 1.0f, g = 0.4f, b = 0.6f;
@@ -468,8 +475,8 @@ void GUIView::drawHoverOverlay(DisplayContext *pdc)
     const float edgeOuter[4] = {outerGray, outerGray, outerGray, HOVER_HL_EDGE_ALPHA};
 
     // Alpha-blend the overlay over the finished frame, ignoring depth.
-    pdc->setRenderState(pdc->getRenderState().withBlend(true).withBlendMode(gfx::RenderState::BLEND_OVER));
-    pPP->drawHoverHighlight(pdc, m_pHoverMaskRT[1], fill, edgeInner, edgeOuter);
+    pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(true).withBlendMode(gfx::RenderState::BLEND_OVER));
+    m_pPipeline->getPostProc()->drawHoverHighlight(pdc, m_pHoverMaskRT[1], fill, edgeInner, edgeOuter);
     pdc->setRenderState(pdc->getRenderState().withDepthTest(true));
 }
 
@@ -498,21 +505,28 @@ void GUIView::drawUiOverlays(DisplayContext *pdc)
     }
 }
 
+void GUIView::drawPipelineFrame(DisplayContext *pdc)
+{
+    // The off-screen work comes first (the pick buffer when it is stale, the
+    // highlight's mask, the depth), so that the screen takes a single pass.
+    const bool hover = isHoverHighlightActive() && prepareHoverMask(pdc);
+    m_pPipeline->copyDepthToScreen(pdc);
+
+    gfx::RenderPass pass(pdc, gfx::PassDesc());
+    m_pPipeline->presentLast(pdc);
+    if (hover) drawHoverOverlay(pdc);
+    drawUiOverlays(pdc);
+}
+
 bool GUIView::presentFrame(DisplayContext *pdc)
 {
-    if (m_pPipeline == nullptr) return false;
+    if (m_pPipeline == nullptr || !m_pPipeline->hasCachedStage()) return false;
 
     const int bw = convToBackingX(getWidth());
     const int bh = convToBackingY(getHeight());
     if (bw <= 0 || bh <= 0) return false;
 
-    pdc->bindDefaultFramebuffer();
-    pdc->setViewport(Vector4D(0, 0, bw, bh));
     pdc->setLighting(false);
-
-    if (!m_pPipeline->presentLast(pdc)) return false;
-
-    if (isHoverHighlightActive()) drawHoverOverlay(pdc);
 
     // The UI overlays use the un-jittered projection / model matrices of the
     // current camera (the pick pass or the off-screen exporter may have left
@@ -520,8 +534,8 @@ bool GUIView::presentFrame(DisplayContext *pdc)
     m_jitterPxX = m_jitterPxY = 0.0;
     setUpProjMat(-1, -1);
     setUpModelMat(MM_NORMAL);
-    drawUiOverlays(pdc);
 
+    drawPipelineFrame(pdc);
     swapBuffers();
     return true;
 }
@@ -592,6 +606,8 @@ void GUIView::drawScene()
     if (isProjChange()) setUpProjMat(-1, -1);
 
     const bool hlActive = isHoverHighlightActive();
+    // The frame is in the pipeline's targets, to be presented below.
+    bool inPipeline = false;
 
     switch (getStereoMode()) {
         default:
@@ -690,14 +706,13 @@ void GUIView::drawScene()
                 params.jitterActive = jitterActive;
                 params.jitterIndex = m_jitterSampleIndex;
                 params.jitterCount = jitterN;
-                params.outRT = nullptr;  // live: default fb (or internal sample RT)
-                params.blitDepthToDefault = true;
 
                 m_pPipeline->render(pdc, pScene, params, [this, pdc, &pScene]() {
                     setUpModelMat(MM_NORMAL);
                     pScene->display(pdc);
                 });
                 m_bFrameCached = true;
+                inPipeline = true;
                 // A deferred ambient probe bake keeps the idle loop running
                 // until the geometry settles and the bake runs.
                 m_probeBakePending = m_pPipeline->isProbeBakePending();
@@ -735,14 +750,6 @@ void GUIView::drawScene()
                     m_jitterSampleIndex = 0;
                     m_jitterMoreSamples = true;
                 }
-            } else {
-                setUpModelMat(MM_NORMAL);
-                // glDrawBuffer(GL_BACK);
-                // glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-                pdc->clearBuffer(pScene->getBgColor());
-
-                // Draw main 3D objects
-                pScene->display(pdc);
             }
             break;
         }
@@ -781,28 +788,21 @@ void GUIView::drawScene()
     // scene, so they keep it valid (no pick pass while the highlight is shown).
     if (plan.sceneChanged) m_bPickDirty = true;
 
-    // Hover highlight overlay (renders the pick buffer first when stale).
-    if (hlActive) drawHoverOverlay(pdc);
-
-    drawUiOverlays(pdc);
+    if (inPipeline) {
+        drawPipelineFrame(pdc);
+    } else {
+        // Direct frame: the scene and the overlays in one pass on the screen.
+        const gfx::ColorPtr bg = pScene->getBgColor();
+        setUpModelMat(MM_NORMAL);
+        gfx::RenderPass pass(pdc, gfx::PassDesc().withClear(float(bg->fr()), float(bg->fg()),
+                                                            float(bg->fb()), 1.0f));
+        pScene->display(pdc);
+        drawUiOverlays(pdc);
+    }
 
     swapBuffers();
 
     return;
-}
-
-/// clean-up the drawing display with the current bg color
-void GUIView::clear()
-{
-    qsys::ScenePtr pScene = getScene();
-    if (pScene.isnull()) {
-        MB_DPRINTLN("OcView::clear() invalid scene %d !!", (int)getSceneID());
-        return;
-    }
-
-    DisplayContext *pdc = getDisplayContext();
-    pdc->setCurrent();
-    pdc->clearBuffer(pScene->getBgColor());
 }
 
 //////////
@@ -1288,19 +1288,15 @@ bool GUIView::renderPickBuffer()
     {
         GUIView *pView;
         DisplayContext *pdc;
-        gfx::RenderTarget *prt;
         Vector4D savedVp;
         Matrix4D savedProj;
-        bool bound = false;
         ~PassGuard()
         {
-            if (bound) prt->unbind();
             pdc->setPickMode(DisplayContext::PICK_OFF);
             pdc->setPickScale(1.0);
             pdc->resetNames();
             pdc->resetHitRendTable();
             pdc->setRenderState(pdc->getRenderState().withBlend(true));
-            pdc->bindDefaultFramebuffer();
             pdc->setViewport(savedVp);
             pdc->setProjMat(savedProj);
             // The next frame recomputes its own (possibly jittered) projection
@@ -1308,7 +1304,7 @@ bool GUIView::renderPickBuffer()
             pView->m_bPickProj = false;
             pView->setProjChange();
         }
-    } guard{this, pdc, m_pPickRT, pdc->getViewport(), pdc->getProjMat()};
+    } guard{this, pdc, pdc->getViewport(), pdc->getProjMat()};
 
     // Un-jittered projection of the current camera (same aspect as the pick
     // target) with the far clip at the fog end; only the viewport is scaled.
@@ -1323,13 +1319,13 @@ bool GUIView::renderPickBuffer()
     pdc->setRenderState(pdc->getRenderState().withBlend(false).withDepthTest(true).withDepthWrite(true));
     pdc->setLighting(false);
 
-    m_pPickRT->bind();
-    guard.bound = true;
-    m_pPickRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-
     setUpModelMat(MM_NORMAL);
     pdc->resetHitRendTable();
-    pScene->displayPick(pdc);
+    {
+        gfx::RenderPass pass(pdc,
+                             gfx::PassDesc(m_pPickRT).withClear(0.0f, 0.0f, 0.0f, 0.0f));
+        pScene->displayPick(pdc);
+    }
     m_pickRendTab = pdc->getHitRendTable();
 
     m_bPickDirty = false;
@@ -1502,7 +1498,6 @@ bool GUIView::renderAOColorFrame(DisplayContext *pdc, const ScenePtr &pScene,
         params.enablePostAA = false;
         params.jitterActive = false;
         params.outRT = outRT;
-        params.blitDepthToDefault = false;
 
         return m_pPipeline->render(pdc, pScene, params, [this, pdc, &pScene]() {
             setUpModelMat(MM_NORMAL);
@@ -1512,19 +1507,21 @@ bool GUIView::renderAOColorFrame(DisplayContext *pdc, const ScenePtr &pScene,
 
     // Plain scene (AO off / unavailable) -> outRT.
     gfx::ColorPtr bg = pScene->getBgColor();
-    outRT->bind();
     setUpModelMat(MM_NORMAL);
     // A transparent background keeps the colour premultiplied by its alpha
     // (see FrameRenderPipeline::render); the exporter divides at the end.
+    gfx::PassDesc desc(outRT);
     if (bgTransparent) {
-        outRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
+        desc = desc.withClear(0.0f, 0.0f, 0.0f, 0.0f);
         pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_VEIL));
     } else {
-        outRT->clear(float(bg->fr()), float(bg->fg()), float(bg->fb()), 1.0f);
+        desc = desc.withClear(float(bg->fr()), float(bg->fg()), float(bg->fb()), 1.0f);
     }
-    pScene->display(pdc);
+    {
+        gfx::RenderPass pass(pdc, desc);
+        pScene->display(pdc);
+    }
     if (bgTransparent) pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
-    outRT->unbind();
     return false;
 }
 

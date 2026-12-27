@@ -89,7 +89,7 @@ export class GfxManager implements GfxPeer {
         // antialias: false -- the off-screen frame pipeline owns antialiasing
         // (post-process FXAA/SMAA and/or temporal jitter; default aa_method is
         // fxaa), so the multisampled default framebuffer added no visible
-        // benefit while it blocked blitDepthToDefault (a single-sample FBO
+        // benefit while it blocked the depth copy to it (a single-sample FBO
         // cannot blit into a multisampled default fb), degrading on-screen
         // overlay depth occlusion. A single-sample default framebuffer is
         // necessary for the depth blit but not sufficient: the formats must
@@ -108,7 +108,7 @@ export class GfxManager implements GfxPeer {
         console.log('EXT_color_buffer_float =', floatColorExt !== null);
         // Read the actual attribute back (the browser may override the request);
         // a multisampled default fb cannot be a blit destination from a
-        // single-sample fbo (see blitDepthToDefault).
+        // single-sample fbo (see FboStore.copyDepth).
         const defaultFbMultisampled = gl.getContextAttributes()?.antialias ?? false;
         console.log('default framebuffer multisampled =', defaultFbMultisampled);
 
@@ -292,11 +292,8 @@ export class GfxManager implements GfxPeer {
         this.shaders.updateDrawParamsUBO(shader_name, data);
     }
 
-    clear(r: number, g: number, b: number): void {
-        const gl = this._context;
-        gl.clearColor(r, g, b, 1);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    }
+    /** Peer API. The frame is complete; a WebGL2 canvas shows it by itself. */
+    endFrame(): void {}
 
     //////////
     // Draw state
@@ -419,19 +416,10 @@ export class GfxManager implements GfxPeer {
         return this.fbos.createFramebuffer(name, width, height, flags);
     }
 
-    // bind the named FBO as draw target and set the viewport to its size.
-    bindFramebuffer(name: string): void {
-        this.fbos.bindFramebuffer(name);
-    }
-
-    // restore the default framebuffer (canvas) as draw target.
-    bindDefaultFramebuffer(): void {
-        this.fbos.bindDefaultFramebuffer();
-    }
-
-    // clear the currently bound framebuffer's color + depth.
-    clearRenderTarget(r: number, g: number, b: number, a: number): void {
-        this.fbos.clearRenderTarget(r, g, b, a);
+    // start a pass on the named FBO ('' = the canvas), with its clears.
+    beginPass(name: string, clearColor: boolean, clearDepth: boolean,
+              r: number, g: number, b: number, a: number): void {
+        this.fbos.beginPass(name, clearColor, clearDepth, r, g, b, a);
     }
 
     // bind an FBO attachment ('color' | 'depth' | 'normal') as a sampler
@@ -440,17 +428,9 @@ export class GfxManager implements GfxPeer {
         this.fbos.bindFBOTexture(name, which, texUnit);
     }
 
-    // blit the named FBO's depth buffer into the default framebuffer
-    /// (canvas) so on-screen UI overlays z-test against the off-screen scene
-    /// depth. Restores the previous draw target binding to the default fb.
-    blitDepthToDefault(name: string): void {
-        this.fbos.blitDepthToDefault(name);
-    }
-
-    // blit FBO src's depth buffer into FBO dst (same size and format);
-    /// the veil passes start from the background's depth this way.
-    blitDepthTo(src: string, dst: string): void {
-        this.fbos.blitDepthTo(src, dst);
+    // copy the depth of FBO src into FBO dst ('' = the canvas).
+    copyDepth(src: string, dst: string): void {
+        this.fbos.copyDepth(src, dst);
     }
 
     // read back an RGBA sub-rectangle of the named FBO's color

@@ -11,7 +11,7 @@
 | 検査 | 何を見るか | 走らせ方 |
 |---|---|---|
 | 画像の比較 | 実物の GPU で描いた絵が、変更の前後で同じか | `task gfx_shots_tritium -- --out <dir> [--baseline <dir>]` |
-| frame の手順の記録 | 1 frame の「target の切り替え、clear、program、描画、depth の copy」の順 | `task run_gtest FILTER=FramePipelineTrace` |
+| frame の手順の記録 | 1 frame の「pass (target と clear)、program、描画、depth の copy」の順 | `task run_gtest FILTER=FramePipelineTrace` |
 | 画像の比較 (desktop OpenGL) | UXP 版の画面の view を撮った絵が、変更の前後で同じか | `task gfx_shots_uxp -- --out <dir> [--baseline <dir>]` |
 | 速度 | view を回している間の、1 frame の CPU の費用 (pass ごと) | `task gfx_shots_tritium -- --out <dir> --timing [--baseline <dir>]` |
 
@@ -109,7 +109,7 @@ post-AA と jitter を切って比べた):
 
 ### frame の手順の記録 (`src/tests/qsys/test_frame_pipeline_trace.cpp`)
 
-何も描かない `DisplayContext` が、`FrameRenderPipeline::render()` から頼まれたことを順に書き留める。
+何も描かない `DisplayContext` が、`FrameRenderPipeline::render()` と画面の pass (`presentLast()`) から頼まれたことを順に書き留める。
 4 種類の frame (AA だけ、GTAO + SMAA、jitter の 1 枚目と 2 枚目、veil) の列を、文字列として pin している。
 
 - frame の表し方 (状態の呼び出し、pass の区切り) を変える変更では、**列は意図して変わる**。差分を読んで、

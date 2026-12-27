@@ -12,6 +12,7 @@
 #include "Scene.hpp"
 
 #include <gfx/DisplayContext.hpp>
+#include <gfx/RenderPass.hpp>
 #include <gfx/PostProcGpuPrim.hpp>
 #include <gfx/RenderTarget.hpp>
 
@@ -216,59 +217,60 @@ bool AmbientProbeVolume::update(gfx::DisplayContext *pdc, const ScenePtr &pScene
     // looking at the centre from distance L), one atlas tile each.
     const qlib::Matrix4D savedProj = pdc->getProjMat();
     const qlib::Vector4D savedVp = pdc->getViewport();
-    m_pDepthAtlas->bind();
-    m_pDepthAtlas->clear(1.0f, 1.0f, 1.0f, 1.0f);
     pdc->setRenderState(pdc->getRenderState().withDepthTest(true));
     pdc->setProjMat(gfx::DisplayContext::makeOrthoProjMat(float(-R), float(R), float(-R),
                                                           float(R), float(nearZ), float(farZ)));
-    for (int k = 0; k < ND; ++k) {
-        double d[3];
-        probeDir(k, ND, d);
-        // Basis: must match probe_bake_frag.glsl.
-        const double up[3] = {std::abs(d[2]) < 0.9 ? 0.0 : 1.0, 0.0,
-                              std::abs(d[2]) < 0.9 ? 1.0 : 0.0};
-        double r[3] = {up[1] * d[2] - up[2] * d[1], up[2] * d[0] - up[0] * d[2],
-                       up[0] * d[1] - up[1] * d[0]};
-        const double rl = std::sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
-        for (double &x : r) x /= rl;
-        const double u[3] = {d[1] * r[2] - d[2] * r[1], d[2] * r[0] - d[0] * r[2],
-                             d[0] * r[1] - d[1] * r[0]};
-        const double E[3] = {bp.center[0] + d[0] * L, bp.center[1] + d[1] * L,
-                             bp.center[2] + d[2] * L};
-        qlib::Matrix4D V;
-        const double *rows[3] = {r, u, d};
-        for (int i = 0; i < 3; ++i) {
-            for (int j = 0; j < 3; ++j) V.aij(i + 1, j + 1) = rows[i][j];
-            V.aij(i + 1, 4) = -(rows[i][0] * E[0] + rows[i][1] * E[1] + rows[i][2] * E[2]);
+    {
+        gfx::RenderPass pass(pdc,
+                             gfx::PassDesc(m_pDepthAtlas).withClear(1.0f, 1.0f, 1.0f, 1.0f));
+        for (int k = 0; k < ND; ++k) {
+            double d[3];
+            probeDir(k, ND, d);
+            // Basis: must match probe_bake_frag.glsl.
+            const double up[3] = {std::abs(d[2]) < 0.9 ? 0.0 : 1.0, 0.0,
+                                  std::abs(d[2]) < 0.9 ? 1.0 : 0.0};
+            double r[3] = {up[1] * d[2] - up[2] * d[1], up[2] * d[0] - up[0] * d[2],
+                           up[0] * d[1] - up[1] * d[0]};
+            const double rl = std::sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+            for (double &x : r) x /= rl;
+            const double u[3] = {d[1] * r[2] - d[2] * r[1], d[2] * r[0] - d[0] * r[2],
+                                 d[0] * r[1] - d[1] * r[0]};
+            const double E[3] = {bp.center[0] + d[0] * L, bp.center[1] + d[1] * L,
+                                 bp.center[2] + d[2] * L};
+            qlib::Matrix4D V;
+            const double *rows[3] = {r, u, d};
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) V.aij(i + 1, j + 1) = rows[i][j];
+                V.aij(i + 1, 4) = -(rows[i][0] * E[0] + rows[i][1] * E[1] + rows[i][2] * E[2]);
+            }
+            pdc->loadMatrix(V);
+            const int tx = k % bp.tilesPerRow, ty = k / bp.tilesPerRow;
+            pdc->setViewport(qlib::Vector4D(tx * bp.tileSize, ty * bp.tileSize, bp.tileSize,
+                                            bp.tileSize));
+            // Without the translucent renderers (veils), as the occluder spheres,
+            // and without the primitives that have no normal (occluder pass).
+            Scene::DrawFilter df;
+            df.kind = Scene::DrawFilter::DF_BACKGROUND;
+            Scene::AutoDrawFilter adf(pScene.get(), df);
+            pdc->setOccluderPass(true);
+            pScene->display(pdc);
+            pdc->setOccluderPass(false);
         }
-        pdc->loadMatrix(V);
-        const int tx = k % bp.tilesPerRow, ty = k / bp.tilesPerRow;
-        pdc->setViewport(qlib::Vector4D(tx * bp.tileSize, ty * bp.tileSize, bp.tileSize,
-                                        bp.tileSize));
-        // Without the translucent renderers (veils), as the occluder spheres,
-        // and without the primitives that have no normal (occluder pass).
-        Scene::DrawFilter df;
-        df.kind = Scene::DrawFilter::DF_BACKGROUND;
-        Scene::AutoDrawFilter adf(pScene.get(), df);
-        pdc->setOccluderPass(true);
-        pScene->display(pdc);
-        pdc->setOccluderPass(false);
     }
-    m_pDepthAtlas->unbind();
     pdc->setProjMat(savedProj);
     pdc->setViewport(savedVp);
 
     // 2. All probes against the 64 depth views, then fill the probes inside
     // atoms (ping-pong).
     pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
-    m_pProbeRT[0]->bind();
-    pPostProc->drawProbeBake(pdc, m_pDepthAtlas, bp);
-    m_pProbeRT[0]->unbind();
+    {
+        gfx::RenderPass rp(pdc, gfx::PassDesc(m_pProbeRT[0]));
+        pPostProc->drawProbeBake(pdc, m_pDepthAtlas, bp);
+    }
     int cur = 0;
     for (int pass = 0; pass < 6; ++pass) {
-        m_pProbeRT[1 - cur]->bind();
+        gfx::RenderPass rp(pdc, gfx::PassDesc(m_pProbeRT[1 - cur]));
         pPostProc->drawProbeFill(pdc, m_pProbeRT[cur], bp);
-        m_pProbeRT[1 - cur]->unbind();
         cur = 1 - cur;
     }
     pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));

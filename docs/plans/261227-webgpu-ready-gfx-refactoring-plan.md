@@ -6,7 +6,8 @@
 段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
 bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md)、shader の parameter の渡し方と変換できる source の
 約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。描画の状態 (`gfx::RenderState`) の仕様は [gfx-draw-state.md](../architecture/gfx-draw-state.md) にある。
-この plan が持つのは R5 以降。
+frame と pass の仕様は [gfx-render-pass.md](../architecture/gfx-render-pass.md) にある。
+この plan が持つのは R6 以降。
 **R3 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。
 
@@ -69,14 +70,12 @@ virtual method は 116 個 (うち pure 16)。中身は 2 種類である。
 
 ### 1.3 WebGPU と合わないところ
 
-GL の呼び出しは無いが、**GL の考え方**が interface に残っている。WebGPU に載せるときに詰まるのは次の 9 点。
+GL の呼び出しは無いが、**GL の考え方**が interface に残っている。WebGPU に載せるときに詰まるもののうち、残っているのは次の点。
 
 | # | 今の形 | WebGPU での問題 | 場所 |
 |---|---|---|---|
-| M1 | blend / depth / cull / front face / stencil を、描画の前に別々の呼び出しで切り替える | 状態は pipeline を作る時点で決まる。後から変えられない | peer の `set*` 11 個、`glState.ts`、`TrigGpuPrim` の edge、`ClipCapPrim` |
 | M2 | uniform を名前で 1 つずつ設定する。sampler の texture unit も名前で設定する | uniform は buffer、texture は bind group で渡す。名前での設定は無い | `PostProcGpuPrim.cpp` (111 行)、`MapMeshGpuPrim.cpp` (29 行、`"ivdel[0]"` など)、`*IdxGpuPrim` |
 | M3 | 共有の uniform buffer (行列、fog と light、描画の parameter) を、描画のたびに上書きする。**3 つとも 1 つの pass の途中で変わる**: light と material は renderer ごと (`Scene.cpp:694-696, 945-947`)、射影行列は蓋の数え上げ (`ClipCapPrim.cpp:67-77, 242`)・`CenterMarkDrawObj.cpp:84-90`・UI の重ね描き (`GUIView.cpp:493-497`) で差し替わる | 1 つの pass の中では、buffer への書き込みが描画の間に挟まらない。値ごとの領域 (ring と offset) が要る | `ShaderObject::setupMat` / `setupFog`、`ShaderStore.ts:228-263` |
-| M4 | render target は bind / unbind だけ。clear は途中で別に呼ぶ。depth は blit で写す | pass の始めに「何に描くか、clear するか、残すか」を決める。blit は無い | `RenderTarget.hpp`、`FboStore.ts`、`FrameRenderPipeline.cpp`、蓋の stencil の clear |
 | M5 | GPU から同期で読み戻す | 読み戻しは非同期だけ。しかも **C++ が call stack に乗っている間は worker の event loop が回らない**ので、C++ の関数の中で待つことはできない | pick (`GUIView::hitTestGpu` -> `readColorUInt`)、画像の書き出し (`ImgSceneExporter::write()` が全体を描いたあと 1 行ずつ `readPixels` を呼ぶ。`exportImage.ts:148-162` から同期の N-API で呼ばれる) |
 | M6 | 作成の成否を同期の bool で返す。初期化も同期 | shader と pipeline の error、adapter / device の取得は非同期 | `createShader` / `createFramebuffer` の戻り値、`m_jitterSupported` などの fallback、`bindCanvas` |
 | M7 | shader は GLSL だけ。file の path を `GpuPrim::init()` が直接持つ | WGSL が要る。`gl_FragDepth`・`gl_DepthRange`・`gl_VertexID`・`texelFetch` に移植の注意がある | 72 file / 5,299 行、約 36 program |
@@ -126,7 +125,6 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R5 | frame と pass を明示する | `FrameRenderPipeline`、`GUIView` の後半、`RenderTarget`、`FboStore.ts` | 不変 |
 | R6 | uniform の block を「値が変わったときだけ、新しい領域として」送る | `ShaderObject`、`ShaderStore.ts` | 不変 |
 | R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | pick、画像の書き出し、`ViewHost` | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
@@ -134,29 +132,6 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 **header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
-
-### R5: frame と pass を明示する
-
-- **frame の始めと終わりを peer に伝える。** WebGL2 は何もしなくても画面に出るが、WebGPU は記録した命令を
-  submit しないと出ず、描画の呼び出しの列からは frame の終わりが分からない (「microtask で submit する」は
-  この worker では canvas の texture の期限に間に合わなかった)。`GUIView` が frame の最後に呼ぶ
-  `swapBuffers()` を、`ElecView` から peer の `endFrame` につなぐ (WebGL2 では何もしない)。
-
-- `beginPass({ 色の target、depth の target、それぞれ clear するか残すか、clear の値 })` と `endPass()` を
-  `DisplayContext` の GPU への口に入れ、`RenderTarget::bind` / `unbind` と途中の `clear` を置き換える。
-- `FrameRenderPipeline`、pick、hover、画像の書き出し、group alpha の合成を、pass の列として書き直す。
-- **`GUIView` の後半も対象**である (`drawScene` / `presentFrame`、`GUIView.cpp:513-533, 785-793`):
-  画面への出力、hover の重ね描き (途中で off-screen の pass に割り込んでから画面に戻る)、UI の重ね描き。
-- depth の blit は 2 種類あり、扱いが違う。
-  - `compositeVeils` の `m_pAOSceneRT->blitDepthTo(m_pVeilRT)` (`FrameRenderPipeline.cpp:446`): veil の
-    pass が depth を書き足す一方で、元の depth を次に残す必要がある。target の共有では表せないので、
-    **depth の copy** という命令にする。
-  - `blitDepthToDefault()` (`FrameRenderPipeline.cpp:404, 756`): あとで描く UI の重ね描きの depth test の
-    ため。WebGPU の canvas には暗黙の depth が無いので、「画面に描く pass が使う depth の target」を
-    device が持ち、そこへ copy する (または scene の depth をそのまま使う) 形にする。
-- 蓋は renderer ごとに stencil を clear している。pass を分けるか、clear を描画で行うかを、
-  画像の比較と速度で決める。
-- **この段がいちばん危ない。** frame の手順の記録の差分を全部読み、画像の比較を全 scene で通す。
 
 ### R6: uniform の block を「値が変わったときだけ、新しい領域として」送る
 
@@ -226,7 +201,7 @@ shader の出口で吸収する。**
   (段ごと。画面の view を撮った絵 4 枚と、書き出した絵 1 枚)。pick はこの検査を通らないので、
   pick に触る段 (R7) では UXP を起動して手で確かめる。
   Windows は CI の build だけ。
-- ユーザーの目視: R5、R7 のあと (pass、pick と書き出しが変わる段)。
+- ユーザーの目視: R7 のあと (pick と書き出しが変わる段)。
 - develop の `Build and release` は段ごとに結果を見る (Windows の UXP の build は手元で確かめられない)。
 
 ## 5. テスト (最小)
@@ -245,7 +220,6 @@ shader の出口で吸収する。**
 | 絵が黙って変わる | 段ごとに画像の比較を全 case で通す。新しい経路に触る段では、その経路の case を先に足す |
 | desktop GL が壊れても気付かない | 段ごとに UXP を起動して見る。負担が大きければ前提 C を見直す (ユーザーに相談) |
 | 状態を値にして GL の呼び出しが増え、遅くなる | 差分の適用にする。`--timing` の total が 5% を超えて遅くなったら原因を調べ、説明がつくまで merge しない (実行ごとのぶれは約 2.5%) |
-| pass の書き直しで AO・蓋・group alpha が崩れる | R5 を frame の種類ごとの commit に分け、1 つずつ画像を比べる |
 | 変換は通るのに、Chromium の compiler が実行時に断る shader がある (試作で 2 個) | 変換の検査に、Chromium の compiler でも通すことを足す (backend の実装のとき) |
 | Windows や Linux で WebGPU が使えない | 前提 B のとおり WebGL2 を残す。backend の実装の最初に 3 OS で確かめる |
 | Windows の UXP の build が C++17 の構文で落ちる (手元では気付けない) | §3 の header の制約を守る。段ごとに develop の `Build and release` の結果を見る |

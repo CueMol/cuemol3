@@ -5,7 +5,7 @@ import { FboStore } from '@renderer/worker/server/gfx/FboStore'
  * Degrade-detection tests for FboStore's depth attachment format and the
  * depth blit.
  *
- * blitDepthToDefault requires the read and draw depth/stencil formats to
+ * The copy to the canvas requires the read and draw depth/stencil formats to
  * match, and the default framebuffer's depth is a packed depth/stencil
  * allocation on ANGLE/Metal even though the context reports STENCIL_BITS 0.
  * A depth-only (DEPTH_COMPONENT24) attachment therefore made every depth
@@ -120,7 +120,7 @@ describe('FboStore depth attachment format', () => {
     })
 })
 
-describe('FboStore.blitDepthToDefault', () => {
+describe('FboStore.copyDepth', () => {
     let gl: ReturnType<typeof makeGl>
 
     function makeStore(defaultFbMultisampled: boolean): FboStore {
@@ -134,7 +134,7 @@ describe('FboStore.blitDepthToDefault', () => {
 
     it('blits DEPTH_BUFFER_BIT from the fbo into the default framebuffer', () => {
         const store = makeStore(false)
-        store.blitDepthToDefault('scene')
+        store.copyDepth('scene', '')
 
         expect(gl.blitFramebuffer).toHaveBeenCalledTimes(1)
         expect(gl.blitFramebuffer).toHaveBeenCalledWith(
@@ -148,13 +148,13 @@ describe('FboStore.blitDepthToDefault', () => {
 
     it('is skipped when the default framebuffer is multisampled', () => {
         const store = makeStore(true)
-        store.blitDepthToDefault('scene')
+        store.copyDepth('scene', '')
         expect(gl.blitFramebuffer).not.toHaveBeenCalled()
     })
 
     it('is a no-op for an unknown fbo name', () => {
         const store = makeStore(false)
-        store.blitDepthToDefault('nope')
+        store.copyDepth('nope', '')
         expect(gl.blitFramebuffer).not.toHaveBeenCalled()
     })
 })
@@ -163,10 +163,9 @@ describe('FboStore.blitDepthToDefault', () => {
  * The GTAO pass reads the MRT normal attachment and treats dot(n,n) > 0.5 as a
  * stored normal, (0,0,0) as "no normal, exclude". Pixels no geometry covers
  * keep whatever the clear wrote, so the normal attachment must be cleared to
- * the sentinel and not to the background color (OcRenderTarget::clear parity).
- * These pin the per-attachment clear and that the plain path is untouched.
+ * the sentinel and not to the background color (as in OcRenderTarget).
  */
-describe('FboStore.clearRenderTarget', () => {
+describe('FboStore.beginPass', () => {
     let gl: ReturnType<typeof makeGl>
     let store: FboStore
 
@@ -178,8 +177,7 @@ describe('FboStore.clearRenderTarget', () => {
 
     it('clears the normal attachment to the sentinel, not the clear color', () => {
         store.createFramebuffer('scene', 320, 240, RT_DEPTH_TEX | RT_NORMAL_RGBA16F)
-        store.bindFramebuffer('scene')
-        store.clearRenderTarget(0.2, 0.4, 0.6, 1.0)
+        store.beginPass('scene', true, true, 0.2, 0.4, 0.6, 1.0)
 
         expect(gl.clearBufferfv.mock.calls).toEqual([
             [GL.COLOR, 0, [0.2, 0.4, 0.6, 1.0]],
@@ -190,23 +188,19 @@ describe('FboStore.clearRenderTarget', () => {
         expect(gl.clear).not.toHaveBeenCalled()
     })
 
-    it('uses the plain clear when the bound fbo has no normal attachment', () => {
-        store.createFramebuffer('plain', 320, 240, RT_DEPTH_TEX)
-        store.bindFramebuffer('plain')
-        store.clearRenderTarget(0.2, 0.4, 0.6, 1.0)
+    it('keeps what the pass does not clear', () => {
+        // A veil starts from the depth copied into its target.
+        store.createFramebuffer('veil', 320, 240, RT_DEPTH_TEX)
+        store.beginPass('veil', true, false, 0, 0, 0, 0)
 
-        expect(gl.clearColor).toHaveBeenCalledWith(0.2, 0.4, 0.6, 1.0)
-        expect(gl.clear).toHaveBeenCalledWith(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT)
-        expect(gl.clearBufferfv).not.toHaveBeenCalled()
+        expect(gl.clearBufferfv.mock.calls).toEqual([[GL.COLOR, 0, [0, 0, 0, 0]]])
     })
 
-    it('falls back to the plain clear once the default framebuffer is bound', () => {
-        store.createFramebuffer('scene', 320, 240, RT_DEPTH_TEX | RT_NORMAL_RGBA16F)
-        store.bindFramebuffer('scene')
-        store.bindDefaultFramebuffer()
-        store.clearRenderTarget(0, 0, 0, 1)
+    it('clears the canvas as a whole for the empty name', () => {
+        store.beginPass('', true, true, 0.2, 0.4, 0.6, 1.0)
 
-        expect(gl.clearBufferfv).not.toHaveBeenCalled()
-        expect(gl.clear).toHaveBeenCalledTimes(1)
+        expect(gl.bindFramebuffer).toHaveBeenLastCalledWith(GL.FRAMEBUFFER, null)
+        expect(gl.clearColor).toHaveBeenCalledWith(0.2, 0.4, 0.6, 1.0)
+        expect(gl.clear).toHaveBeenCalledWith(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT)
     })
 })

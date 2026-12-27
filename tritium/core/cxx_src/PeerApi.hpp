@@ -11,15 +11,11 @@
 //
 
 #define ELEC_PEER_API(X) \
-    X(bindDefaultFramebuffer) \
+    X(beginPass) \
     X(bindFBOTexture) \
-    X(bindFramebuffer) \
     X(bindTexture) \
-    X(blitDepthTo) \
-    X(blitDepthToDefault) \
-    X(clear) \
-    X(clearRenderTarget) \
     X(clearStencil) \
+    X(copyDepth) \
     X(createBuffer) \
     X(createDataTexture) \
     X(createFloatDataTexture) \
@@ -33,6 +29,7 @@
     X(disableShader) \
     X(drawBuffer) \
     X(enableShader) \
+    X(endFrame) \
     X(initDrawParamsUBO) \
     X(readPixels) \
     X(readPixelsUInt) \

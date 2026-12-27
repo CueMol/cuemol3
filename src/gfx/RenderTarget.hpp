@@ -31,7 +31,7 @@ enum RTFlags
     /// many samples.
     RT_COLOR_RGBA16F = 0x10,
     /// Make color attachment 0 an unsigned-integer RGBA32UI texture (always
-    /// NEAREST; clear() writes (0,0,0,0) regardless of its arguments). Used by
+    /// NEAREST; a pass clears it to (0,0,0,0) whatever its clear value). Used by
     /// the GPU ID-buffer pick pass; read back with readColorUInt().
     RT_COLOR_RGBA32UI = 0x20,
     /// MRT material color attachment 2 (RGBA8, NEAREST): the material of each
@@ -54,24 +54,12 @@ enum RTTexUnit
 
 /// Backend-independent off-screen render target (color + depth, optional
 /// MRT normal). Created via DisplayContext::createRenderTarget; the scene is
-/// rendered into it via bind()/unbind(), and its attachments are exposed to
+/// rendered into it by a pass (RenderPass.hpp), and its attachments are exposed to
 /// shaders as textures (bindDepthTex) or read back to the CPU (readColor).
 class GFX_API RenderTarget
 {
 public:
     virtual ~RenderTarget() {}
-
-    /// Make this render target the current draw target and set the viewport
-    /// to its size. Saves the previous viewport for unbind().
-    virtual void bind() = 0;
-
-    /// Restore the default framebuffer and the previously saved viewport.
-    virtual void unbind() = 0;
-
-    /// Clear the color (RGBA) and depth buffers. Must be called while bound.
-    /// Unlike DisplayContext::clearBuffer, the alpha is explicit so off-screen
-    /// captures can produce a transparent background (a == 0).
-    virtual void clear(float r, float g, float b, float a) = 0;
 
     /// Re-allocate all attachments to the given size. No-op if unchanged.
     virtual void resize(int w, int h) = 0;
@@ -99,18 +87,6 @@ public:
     {
         return false;
     }
-
-    /// Copy this target's depth attachment (1:1) into the default framebuffer's
-    /// depth buffer. Used by the live AO path so the UI overlays drawn into the
-    /// default framebuffer afterwards depth-test against the off-screen scene as
-    /// in the non-AO path. Default is a no-op.
-    virtual void blitDepthToDefault() {}
-
-    /// Copy this target's depth attachment (1:1) into pDst's (same size and
-    /// depth format, both created with RT_DEPTH_TEX). The veil passes of the
-    /// frame pipeline start from the background's depth this way, so the
-    /// opaque scene hides what lies behind it. Default is a no-op.
-    virtual void blitDepthTo(RenderTarget *pDst) {}
 
     /// True if an MRT normal attachment was allocated.
     virtual bool hasNormal() const = 0;
