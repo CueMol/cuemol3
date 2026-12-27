@@ -50,7 +50,7 @@ veil があるフレームは、AO・AA の設定によらずフレームパイ�
 ### 2.4 そのほかの描画
 
 - edge 線とシルエットは veil のパスで veil と一緒に不透明として描くので、veil と同じ重みで合成される (以前は alpha が 2 回掛かっていた)。
-- 常に手前に出す描画のうち、シーンのパスの外 (center mark、距離を測る線、矩形・投げ縄の選択、hover highlight。`GUIView::drawUiOverlays` / `drawHoverOverlay`) はパイプラインの仕上げた画像の上に描くので、veil の合成も AO も掛からない。深度で隠すものが使う深度 (既定のフレームバッファへのコピー) は背景の深度だけで、veil はオーバーレイを隠さない。シーンのパスの中で深度テストを切る renderer は `label_on_top` のラベルだけで、これは veil の合成のあとに描く (§2.2 の 4)。
+- 常に手前に出す描画のうち、シーンのパスの外 (center mark、選んだ原子の十字 (`DistPickDrawObj`)、矩形・投げ縄の選択、hover highlight。`GUIView::drawUiOverlays` / `drawHoverOverlay`) はパイプラインの仕上げた画像の上に描くので、veil の合成も AO も掛からない。深度で隠すものが使う深度 (既定のフレームバッファへのコピー) は背景の深度だけで、veil はオーバーレイを隠さない。シーンのパスの中で深度テストを切る renderer は `label_on_top` のラベルだけで、これは veil の合成のあとに描く (§2.2 の 4)。
 - fog は veil のパスでも掛かり、合成は fog 込みの色で行う。
 - pick (alpha 0.6 以下の renderer を除外) は変えていない。
 

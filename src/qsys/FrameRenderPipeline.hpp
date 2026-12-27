@@ -118,8 +118,8 @@ public:
 
     /// Copy the scene depth of the last live frame to the screen, for overlays
     /// that the scene should hide (none at present: the centre mark, the
-    /// distance lines and the selection frames are drawn with setNoDepth, in
-    /// front of everything). Before the screen pass.
+    /// crosses on picked atoms and the selection frames are drawn with
+    /// setNoDepth, in front of everything). Before the screen pass.
     void copyDepthToScreen(gfx::DisplayContext *pdc);
 
     /// Draw the last live frame (render() with enablePostAA) in the open screen
