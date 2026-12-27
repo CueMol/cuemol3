@@ -366,6 +366,7 @@ add_executable(test_importers
   modules/importers/test_sdfmolwriter.cpp
   modules/importers/test_mmcif_struct_conn.cpp
   modules/importers/test_scene_load_errors.cpp
+  modules/importers/test_scene_roundtrip.cpp
   modules/importers/test_per_atom_coloring.cpp
   modules/importers/test_psefilereader.cpp
 )
