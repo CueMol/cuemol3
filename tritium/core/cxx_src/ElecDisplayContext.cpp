@@ -184,7 +184,8 @@ gfx::ShaderObject *ElecDisplayContext::createShaderObject(const LString &name,
                                                           const LString &vert_path,
                                                           const LString &frag_path)
 {
-    auto *pPO = new EcShaderObject(m_pView);
+    if (m_pView == nullptr || !m_pView->isBound()) return nullptr;
+    auto *pPO = new EcShaderObject(m_pView->getPeer());
     pPO->setName(name);
 
     try {

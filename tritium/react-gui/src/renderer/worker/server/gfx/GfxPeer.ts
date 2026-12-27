@@ -9,7 +9,8 @@
  * the WebGL2 implementation to this interface.
  *
  * Resources (buffers, textures, framebuffers, shaders) are named by strings
- * the C++ side makes up. A `create*` returns false when it could not make the
+ * the C++ side makes up. They belong to the peer, not to a view: the addon
+ * deletes one when its C++ owner goes, whichever views still exist. A `create*` returns false when it could not make the
  * resource; the other calls return nothing the addon reads, except the two
  * read-backs.
  */
@@ -19,6 +20,8 @@ export interface GfxPeer {
 
     /** Compile and link a program from `{ vertex, fragment }` sources. */
     createShader(name: string, data: { [key: string]: string }): boolean;
+    /** The last shader object that used the program is gone. */
+    deleteShader(shaderName: string): boolean;
     enableShader(shaderName: string): void;
     disableShader(): void;
     setUniformI(shaderName: string, name: string, ...values: number[]): void;

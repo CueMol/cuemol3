@@ -6,7 +6,7 @@
 #include <qsys/qsys.hpp>
 #include <qsys/GUIView.hpp>
 
-#include "PeerApi.hpp"
+#include "ElecGfxPeer.hpp"
 
 namespace node_jsbr {
 
@@ -19,11 +19,9 @@ private:
 
     ElecDisplayContext *m_pCtxt;
 
-    /// JS-side WebGL display manager
-    Napi::ObjectReference m_peerObjRef;
-
-    /// The peer's methods, looked up on first use (see peerFn).
-    Napi::FunctionReference m_peerFns[static_cast<int>(PeerFn::COUNT)];
+    /// The JS peer this view draws through (shared with the other views
+    /// on the same canvas); null until attach().
+    ElecGfxPeerPtr m_pPeer;
 
     // ElecView(const ElecView &r);
 
@@ -52,21 +50,28 @@ public:
         return m_bBound;
     }
 
-    auto getPeerObj() const
+    const ElecGfxPeerPtr &getPeer() const
     {
-        return m_peerObjRef.Value();
+        return m_pPeer;
     }
 
-    /// A method of the peer. The first call for a method looks it up by
-    /// name and keeps it; for a peer without it the lack is reported and a
-    /// function that does nothing stands in.
-    Napi::Function peerFn(PeerFn fn);
+    // The three below forward to the peer; a caller must have checked
+    // isBound().
 
-    /// Report a peer call that threw. The caller goes on as before (the
-    /// frame is drawn without that call), so this is the only trace of it:
-    /// it goes to the application log in every build, the first times in
-    /// full and then once in a while.
-    static void reportPeerError(const LString &what);
+    Napi::Object getPeerObj() const
+    {
+        return m_pPeer->getPeerObj();
+    }
+
+    Napi::Function peerFn(PeerFn fn)
+    {
+        return m_pPeer->peerFn(fn);
+    }
+
+    static void reportPeerError(const LString &what)
+    {
+        ElecGfxPeer::reportError(what);
+    }
 };
 
 class ElecViewFactory : public qsys::ViewFactory

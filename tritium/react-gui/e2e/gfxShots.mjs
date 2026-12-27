@@ -47,6 +47,8 @@ Options:
   --max-ratio <r>      share of pixels over the tolerance allowed (default 0.0005)
   --timing             skip the pictures; turn a scene with the mouse and report
                        what a frame costs (written to timing.json)
+  --native-scale       draw at the display's own pixel ratio (2 on a Retina display)
+                       instead of 1; pictures then depend on the display
   --serve              launch, print how to reach the app, and wait (to try
                        console lines by hand); Ctrl-C to quit
   --timeout <sec>      startup timeout (default 90)
@@ -62,6 +64,7 @@ const { values: opt } = parseArgs({
     tolerance: { type: 'string', default: '2' },
     'max-ratio': { type: 'string', default: '0.0005' },
     serve: { type: 'boolean', default: false },
+    'native-scale': { type: 'boolean', default: false },
     timing: { type: 'boolean', default: false },
     timeout: { type: 'string', default: '90' },
     help: { type: 'boolean', short: 'h', default: false },
@@ -198,7 +201,7 @@ try {
   app = await _electron.launch({
     executablePath: require('electron'),
     // One device pixel per CSS pixel, so a picture has the same size on any display.
-    args: ['.', '--force-device-scale-factor=1', '--tritium-cli'],
+    args: ['.', ...(opt['native-scale'] ? [] : ['--force-device-scale-factor=1']), '--tritium-cli'],
     cwd: APP_DIR,
     env: { ...process.env, CUEMOL_E2E: '1', CUEMOL_FRESH_PREFS: '1', CUEMOL_LOCAL_API_INFO: INFO_FILE },
     timeout: Number(opt.timeout) * 1000,

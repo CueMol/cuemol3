@@ -16,7 +16,7 @@
 
 ### 画像の比較 (`tritium/react-gui/e2e/gfxShots.mjs`、`gfxCases.mjs`)
 
-build 済みのアプリを Playwright で起動し、scene ごとに console (`tritium_cli`) で表示を作って、
+build 済みのアプリを Playwright で起動し、case ごとに console (`tritium_cli`) で表示を作って、
 view の canvas を PNG に保存する。`--baseline` を付けると、前の実行の絵と画素ごとに比べる。
 
 - **使い方**: 変更の前に `--out before` で撮り、変更して build し直してから
@@ -31,6 +31,10 @@ view の canvas を PNG に保存する。`--baseline` を付けると、前の�
 - アプリは使い捨ての profile で起動し (`CUEMOL_FRESH_PREFS`)、接続先も実行ごとの file にするので
   (`CUEMOL_LOCAL_API_INFO`)、起動中の CueMol に影響しない。大きさは `--force-device-scale-factor=1` で
   display に依らない。
+- **検査のアプリは粗く見える。** 既定では 1 CSS pixel = 1 device pixel で描くので、Retina の display では 2 倍に
+  引き伸ばしたように見える (絵の大きさを display に依らず同じにするため。普段のアプリは display の倍率で描く)。
+  `--native-scale` を付けると display の倍率で描く。HiDPI の経路 (倍率を掛けた canvas の大きさ、線の太さ、label) を
+  確かめたいときに使う。その絵は display に依るので、基準も同じ display で撮ったものと比べる。
 - `--serve` は起動したまま待つ。scene の定義を足すとき、console の行を手で試すのに使う。
 
 scene は**機能ごとではなく描画の経路ごと**に 1 つ置く (`gfxCases.mjs`)。足すときも同じ基準で、
@@ -47,6 +51,7 @@ scene は**機能ごとではなく描画の経路ごと**に 1 つ置く (`gfxC
 | `slab_caps` | slab が球・tube・表面を切った切り口の蓋 (stencil) |
 | `labels_selection` | 文字の label と選択の表示 |
 | `hover` | pick 用の buffer の読み戻しと、それで描く hover の表示 |
+| `shader_reuse` | ある program を使う最後の scene を閉じたあと、別の scene が同じ program を頼む (消して compile し直す) |
 | `export` | off-screen の view と、PNG file への読み戻し (file も絵として比べる) |
 
 ### frame の手順の記録 (`src/tests/qsys/test_frame_pipeline_trace.cpp`)

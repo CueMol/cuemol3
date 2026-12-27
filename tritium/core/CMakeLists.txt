@@ -76,6 +76,7 @@ SET(NODEJS_SRCS
   list(APPEND NODEJS_SRCS
     cxx_src/gui_services.cpp
     cxx_src/ElecView.cpp
+    cxx_src/ElecGfxPeer.cpp
     cxx_src/ElecDisplayContext.cpp
     cxx_src/EcShaderObject.cpp
     cxx_src/EcBufferRep.cpp

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ElecGfxPeer.hpp"
 #include <napi.h>
 
 #include <gfx/PixelBuffer.hpp>
@@ -17,6 +18,9 @@ class EcTexRep : public gfx::PixRep
 {
 public:
     qlib::uid_t m_nViewID;
+
+    /// The peer the resource was made on, and is returned to.
+    ElecGfxPeerPtr m_pPeer;
     quint32 m_nBufID;
     qlib::LString m_texName;
     Napi::ObjectReference m_pixBufRef;
@@ -30,7 +34,7 @@ public:
     void unbind() override;
 
 private:
-    void deleteTexture(ElecView *pView);
+    void deleteTexture(ElecGfxPeer *pView);
 };
 
 }  // namespace node_jsbr

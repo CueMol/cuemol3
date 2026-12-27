@@ -132,6 +132,19 @@ export const CASES = [
     hover: [0.5, 0.5],
   },
   {
+    name: 'shader_reuse',
+    what: 'a program whose last scene was closed is compiled again for the next scene that asks',
+    steps: [
+      MOL,
+      'create_renderer 1CRN, cartoon, r1',
+      // The only scene with spheres: closing it deletes the sphere program.
+      'create_scene other',
+      'load $DATA/1CRN.pdb; delete_node 1CRN/defaultpym_1; create_renderer 1CRN, cpk, c1',
+      'close_scene discardChanges=true',
+      'create_renderer 1CRN, cpk, r2; set 1CRN/r2.sel, resi 1:12',
+    ],
+  },
+  {
     name: 'export',
     what: 'the off-screen view and its read-back into a PNG file',
     steps: [MOL, 'create_renderer 1CRN, cartoon, r1; create_renderer 1CRN, ballstick, r2', 'export_image $OUT/export_file.png, 640, 480'],

@@ -4,8 +4,8 @@
 [review](../reviews/261227-webgpu-ready-gfx-refactoring-plan-review.md) の 6 点を反映済み
 (Linux の `gpu_mapmesh` の登録だけは対象から外した。§7)。
 段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
-bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。この plan が持つのは R2 以降。
-**R2 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
+bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。この plan が持つのは R3 以降。
+**R3 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。
 
 tritium の 3D 表示を WebGL2 から WebGPU に移し、compute shader などを使えるようにする。その実装の
@@ -83,17 +83,8 @@ GL の呼び出しは無いが、**GL の考え方**が interface に残って�
 
 ### 1.4 bridge に残っている傷
 
-bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。残っているのは次の 4 点で、
-どれも R2 以降で直す。
-
-- **shader の寿命の単位が C++ と TS で違う。** C++ の `ShaderObjMgr` は `name@sceneID` ごとに作って scene が
-  消えるときに消す (`ShaderObjMgr.cpp:41-79`)。TS の `ShaderStore` は canvas に 1 つで、`name` だけで
-  program を全 scene・全 view が共有する。だから C++ の destructor から単純に消すと、tab を 1 つ閉じたときに
-  残りの tab の shader まで消える。今は消していない。
-- `EcShaderObject` が `ElecView*` を生で持つ (作った view が先に閉じると宙に浮く可能性)。view の UID 経由に
-  変えるだけでは、作った view が閉じたあと peer を引けない。
-- context を失ったときの処理が無い (WebGPU では device の喪失として必ず扱う)。
-- resource の id は C++ の pointer から作った文字列 (`buf_%p`)。
+bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。残っているのは
+「context を失ったときの処理が無い」こと (WebGPU では device の喪失として必ず扱う) で、R7 で直す。
 
 ### 1.5 守り
 
@@ -133,7 +124,6 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R2 | addon の中で resource の持ち主を canvas 単位にまとめる | `Ec*`、`Elec*`、`ShaderStore.ts` | 不変 |
 | R3 | uniform を block に、texture を slot に。program を記述で持つ。変換できる source にする | `GpuPrim`、GLSL、`ShaderStore.ts` | 不変 |
 | R4 | 描画の状態を値にする | `GpuPrim`、peer、`glState.ts` | 不変 |
 | R5 | frame と pass を明示する | `FrameRenderPipeline`、`GUIView` の後半、`RenderTarget`、`FboStore.ts` | 不変 |
@@ -141,20 +131,7 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 | R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | pick、画像の書き出し、`ViewHost` | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
 
-### R2: addon の中で resource の持ち主を canvas 単位にまとめる
-
-addon (tritium 専用) の中だけの変更で、libcuemol2 と desktop GL には触らない。
-
-- tritium では GPU の実体 (`GfxManager`) が canvas に 1 つで、全 view・全 scene が共有している。addon の側にも
-  それに対応する持ち主を 1 つ置き (peer ごと)、buffer・texture・render target・shader はそこに属させる。
-  `Ec*` の destructor は、view を探さずにそこへ返す。
-- **shader を消せるようにする。** C++ の `ShaderObjMgr` は shader object を scene ごとに持ち、JS 側は名前だけで
-  共有しているので (§1.4)、持ち主の側で program ごとに参照を数え、最後の shader object が消えたときに
-  JS 側の program を消す。`EcShaderObject` が持つ生の `ElecView*` はこれで要らなくなる。
-- resource の id を文字列 (`buf_%p`) から整数に変えることは、**しない** (無くても困らず、peer の全 method の
-  引数が変わる)。
-
-**header の制約 (R3 以降のすべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
+**header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
 
@@ -290,7 +267,7 @@ shader の出口で吸収する。**
   画像の比較 (`task gfx_shots_tritium`、全 case)、frame の手順の記録、速度の比較 (`--timing`)、`task test_tritium`。
 - desktop GL (前提 C): macOS で UXP を build して起動し、画像の比較と同じ scene を目で見る (段ごと)。
   Windows は CI の build だけ。
-- ユーザーの目視: R2、R5、R7 のあと (interface の層、pass、pick と書き出しが変わる段)。
+- ユーザーの目視: R5、R7 のあと (pass、pick と書き出しが変わる段)。
 - develop の `Build and release` は段ごとに結果を見る (Windows の UXP の build は手元で確かめられない)。
 
 ## 5. テスト (最小)
@@ -313,7 +290,7 @@ shader の出口で吸収する。**
 | pass の書き直しで AO・蓋・group alpha が崩れる | R5 を frame の種類ごとの commit に分け、1 つずつ画像を比べる |
 | 変換は通るのに、Chromium の compiler が実行時に断る shader がある (試作で 2 個) | 変換の検査に、Chromium の compiler でも通すことを足す (backend の実装のとき) |
 | Windows や Linux で WebGPU が使えない | 前提 B のとおり WebGL2 を残す。backend の実装の最初に 3 OS で確かめる |
-| Windows の UXP の build が C++17 の構文で落ちる (手元では気付けない) | R2 の header の制約を守る。段ごとに develop の `Build and release` の結果を見る |
+| Windows の UXP の build が C++17 の構文で落ちる (手元では気付けない) | §3 の header の制約を守る。段ごとに develop の `Build and release` の結果を見る |
 | 段が大きくなりすぎる | 各段の目安は diff 2,000 行。超えそうなら分ける |
 
 ## 7. 採らない案

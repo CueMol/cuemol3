@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "ElecGfxPeer.hpp"
 #include <napi.h>
 
 #include <gfx/RenderTarget.hpp>
@@ -27,6 +28,9 @@ class EcRenderTarget : public gfx::RenderTarget
 {
 private:
     qlib::uid_t m_nViewID;
+
+    /// The peer the resource was made on, and is returned to.
+    ElecGfxPeerPtr m_pPeer;
     qlib::LString m_fboName;
     int m_nWidth;
     int m_nHeight;
@@ -73,7 +77,7 @@ public:
 
 private:
     /// Resolve the owning ElecView (and its peer) by view id. May be null.
-    ElecView *getView() const;
+    ElecGfxPeer *getView() const;
 };
 
 }  // namespace node_jsbr
