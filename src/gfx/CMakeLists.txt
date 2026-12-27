@@ -36,6 +36,7 @@ PixGpuPrim.cpp
 PostProcGpuPrim.cpp
 DisplayList.cpp
 ShaderObject.cpp
+UniformBlock.cpp
 )
 
 # Normal C++ header files

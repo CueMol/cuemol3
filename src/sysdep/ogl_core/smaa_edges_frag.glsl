@@ -7,10 +7,14 @@
 // shader, so the shared postproc_vert.glsl can be reused.
 
 uniform sampler2D u_colorTex;
-uniform vec2 u_rcpFrame;  // (1/width, 1/height), == SMAA uTexSizeInv
-// Edge-detection threshold (max RGB delta), Scene.aaSmaaThreshold.
-// 0.1 = SMAA Medium/High preset, 0.05 = Ultra.
-uniform float u_threshold;
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_rcpFrame;  // (1/width, 1/height), == SMAA uTexSizeInv
+    // Edge-detection threshold (max RGB delta), Scene.aaSmaaThreshold.
+    // 0.1 = SMAA Medium/High preset, 0.05 = Ultra.
+    float u_threshold;
+};
 
 in vec2 v_uv;
 
@@ -22,13 +26,13 @@ vec4 SMAAColorEdgeDetectionPS(vec2 texcoord, vec4 offset[3], sampler2D colorTex)
 
     // Calculate color deltas:
     vec4 delta;
-    vec3 C = texture(colorTex, texcoord).rgb;
+    vec3 C = textureLod(colorTex, texcoord, 0.0).rgb;
 
-    vec3 Cleft = texture(colorTex, offset[0].xy).rgb;
+    vec3 Cleft = textureLod(colorTex, offset[0].xy, 0.0).rgb;
     vec3 t = abs(C - Cleft);
     delta.x = max(max(t.r, t.g), t.b);
 
-    vec3 Ctop = texture(colorTex, offset[0].zw).rgb;
+    vec3 Ctop = textureLod(colorTex, offset[0].zw, 0.0).rgb;
     t = abs(C - Ctop);
     delta.y = max(max(t.r, t.g), t.b);
 
@@ -40,11 +44,11 @@ vec4 SMAAColorEdgeDetectionPS(vec2 texcoord, vec4 offset[3], sampler2D colorTex)
         discard;
 
     // Calculate right and bottom deltas:
-    vec3 Cright = texture(colorTex, offset[1].xy).rgb;
+    vec3 Cright = textureLod(colorTex, offset[1].xy, 0.0).rgb;
     t = abs(C - Cright);
     delta.z = max(max(t.r, t.g), t.b);
 
-    vec3 Cbottom = texture(colorTex, offset[1].zw).rgb;
+    vec3 Cbottom = textureLod(colorTex, offset[1].zw, 0.0).rgb;
     t = abs(C - Cbottom);
     delta.w = max(max(t.r, t.g), t.b);
 
@@ -52,11 +56,11 @@ vec4 SMAAColorEdgeDetectionPS(vec2 texcoord, vec4 offset[3], sampler2D colorTex)
     float maxDelta = max(max(max(delta.x, delta.y), delta.z), delta.w);
 
     // Calculate left-left and top-top deltas:
-    vec3 Cleftleft = texture(colorTex, offset[2].xy).rgb;
+    vec3 Cleftleft = textureLod(colorTex, offset[2].xy, 0.0).rgb;
     t = abs(C - Cleftleft);
     delta.z = max(max(t.r, t.g), t.b);
 
-    vec3 Ctoptop = texture(colorTex, offset[2].zw).rgb;
+    vec3 Ctoptop = textureLod(colorTex, offset[2].zw, 0.0).rgb;
     t = abs(C - Ctoptop);
     delta.w = max(max(t.r, t.g), t.b);
 

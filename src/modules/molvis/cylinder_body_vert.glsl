@@ -82,7 +82,9 @@ varying float v_ndec;
 varying float v_flag;
 varying float v_depmx;
 varying vec2 v_normadj;
-varying mat2 v_normmat;
+// The two columns of the 2x2 normal matrix, (x: column 0, y: column 1).
+// A matrix cannot pass between stages in every shading language.
+varying vec4 v_normmat;
 // axis ends (eye; A = the pos1 / ta end) and radius, for the slab cap
 flat varying vec3 v_capA;
 flat varying vec3 v_capB;
@@ -153,7 +155,7 @@ void main()
     v_flag = 0.0;
     v_depmx = 0.0;
     v_normadj = vec2(0.0);
-    v_normmat = mat2(1.0);
+    v_normmat = vec4(1.0, 0.0, 0.0, 1.0);
     return;
   }
 
@@ -190,7 +192,7 @@ void main()
     v_flag = 0.0;
     v_depmx = 0.0;
     v_normadj = vec2(0.0);
-    v_normmat = mat2(1.0);
+    v_normmat = vec4(1.0, 0.0, 0.0, 1.0);
     return;
   }
 
@@ -218,7 +220,7 @@ void main()
   v_depmx = a_radius * rcosph;
 
   v_normadj = vec2(-sinph * a_impos.y, 1.0/rcosph);
-  v_normmat = mat2(n_ivwdir.x, n_ivwdir.y,
+  v_normmat = vec4(n_ivwdir.x, n_ivwdir.y,
                    -n_ivwdir.y, n_ivwdir.x);
 
   /////

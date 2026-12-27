@@ -13,46 +13,50 @@
 
 uniform sampler2D u_depthTex;
 uniform sampler2D u_normalTex;          // MRT eye-space normal (when u_hasNormal)
-uniform vec2 u_depthUnpack;             // (depthLinearizeMul, depthLinearizeAdd)
-uniform vec2 u_ndcToViewMul;
-uniform vec2 u_ndcToViewAdd;
-uniform vec2 u_viewportPixelSize;       // (1/width, 1/height)
-uniform float u_effectRadius;           // occlusion sphere radius (view units)
-uniform float u_finalValuePower;        // occlusion = pow(occlusion, power)
-uniform int u_sliceCount;               // number of horizon slices (quality)
-uniform int u_stepCount;                // number of steps marched per slice
-uniform int u_hasNormal;                // 1 = use the stored geometry normal
-uniform int u_debugMode;                // 0 = AO, 1 = normal, 2 = linear depth
-uniform float u_aoNoiseOffset;          // per-sample noise rotation (temporal SS)
-uniform float u_maxScreenspaceRadius;   // horizon search radius cap (pass pixels)
-uniform int u_isOrtho;                  // 1 = orthographic projection, 0 = perspective
-uniform int u_method;                   // 0 = GTAO, 1 = Fast GI (visibility bitmask)
-uniform float u_thicknessNear;          // bitmask: constant minimum thickness (view units)
-uniform vec2 u_fullPixelSize;          // (1/width, 1/height) of the full-res output
-// Bitmask: baked world-space ambient probes (qsys::AmbientProbeVolume), the
-// occlusion of the large cavities. RGBA = (m0, m1.xyz): mean
-// visibility and mean visibility-weighted direction over the sphere.
-// The probe grid is a 2D atlas, z slices side by side (x + z * nx, y).
-uniform int u_hasProbe;                 // 1 = probes bound
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_depthUnpack;             // (depthLinearizeMul, depthLinearizeAdd)
+    vec2 u_ndcToViewMul;
+    vec2 u_ndcToViewAdd;
+    vec2 u_viewportPixelSize;       // (1/width, 1/height)
+    float u_effectRadius;           // occlusion sphere radius (view units)
+    float u_finalValuePower;        // occlusion = pow(occlusion, power)
+    int u_sliceCount;               // number of horizon slices (quality)
+    int u_stepCount;                // number of steps marched per slice
+    int u_hasNormal;                // 1 = use the stored geometry normal
+    int u_debugMode;                // 0 = AO, 1 = normal, 2 = linear depth
+    float u_aoNoiseOffset;          // per-sample noise rotation (temporal SS)
+    float u_maxScreenspaceRadius;   // horizon search radius cap (pass pixels)
+    int u_isOrtho;                  // 1 = orthographic projection, 0 = perspective
+    int u_method;                   // 0 = GTAO, 1 = Fast GI (visibility bitmask)
+    float u_thicknessNear;          // bitmask: constant minimum thickness (view units)
+    vec2 u_fullPixelSize;          // (1/width, 1/height) of the full-res output
+    // Bitmask: baked world-space ambient probes (qsys::AmbientProbeVolume), the
+    // occlusion of the large cavities. RGBA = (m0, m1.xyz): mean
+    // visibility and mean visibility-weighted direction over the sphere.
+    // The probe grid is a 2D atlas, z slices side by side (x + z * nx, y).
+    int u_hasProbe;                 // 1 = probes bound
+    ivec3 u_probeDim;
+    float u_probeSpacing;
+    mat4 u_viewToWorld;             // GTAO view space -> world
+    vec3 u_probeOrigin;
+    float u_probeBias;              // lookup offset along the normal
+    float u_probeStrength;          // probe visibility = mix(1, probe, strength)
+    vec3 u_lightDirEye;             // eye-space direction to the key light
+    float u_keyShadow;              // key-light shadow strength (0 = off)
+    float u_keyShadowPower;         // contrast of the key-light shadow
+    // Bitmask: near-field indirect diffuse light (the colour that neighbouring
+    // surfaces reflect into a cavity).
+    // The lit scene colour (fog included) is the radiance of the occluders.
+    int u_bounce;                   // 1 = gather into o_Bounce
+    float u_fogEnd;                 // linear fog of the scene colour
+    float u_fogScale;
+    vec3 u_fogColor;
+};
 uniform sampler2D u_probeAtlas;
-uniform ivec3 u_probeDim;
-uniform float u_probeSpacing;
-uniform mat4 u_viewToWorld;             // GTAO view space -> world
-uniform vec3 u_probeOrigin;
-uniform float u_probeBias;              // lookup offset along the normal
-uniform float u_probeStrength;          // probe visibility = mix(1, probe, strength)
-uniform vec3 u_lightDirEye;             // eye-space direction to the key light
-uniform float u_keyShadow;              // key-light shadow strength (0 = off)
-uniform float u_keyShadowPower;         // contrast of the key-light shadow
 
-// Bitmask: near-field indirect diffuse light (the colour that neighbouring
-// surfaces reflect into a cavity).
-// The lit scene colour (fog included) is the radiance of the occluders.
-uniform int u_bounce;                   // 1 = gather into o_Bounce
 uniform sampler2D u_sceneColorTex;
-uniform float u_fogEnd;                 // linear fog of the scene colour
-uniform float u_fogScale;
-uniform vec3 u_fogColor;
 
 in vec2 v_uv;
 
@@ -123,10 +127,10 @@ float packEdges(vec4 e)
 vec3 reconstructNormal(vec2 uv, vec3 pC)
 {
     vec2 e = u_viewportPixelSize;
-    vec3 pR = viewPos(uv + vec2(e.x, 0.0), linearizeZ(texture(u_depthTex, uv + vec2(e.x, 0.0)).r));
-    vec3 pL = viewPos(uv - vec2(e.x, 0.0), linearizeZ(texture(u_depthTex, uv - vec2(e.x, 0.0)).r));
-    vec3 pT = viewPos(uv + vec2(0.0, e.y), linearizeZ(texture(u_depthTex, uv + vec2(0.0, e.y)).r));
-    vec3 pB = viewPos(uv - vec2(0.0, e.y), linearizeZ(texture(u_depthTex, uv - vec2(0.0, e.y)).r));
+    vec3 pR = viewPos(uv + vec2(e.x, 0.0), linearizeZ(textureLod(u_depthTex, uv + vec2(e.x, 0.0), 0.0).r));
+    vec3 pL = viewPos(uv - vec2(e.x, 0.0), linearizeZ(textureLod(u_depthTex, uv - vec2(e.x, 0.0), 0.0).r));
+    vec3 pT = viewPos(uv + vec2(0.0, e.y), linearizeZ(textureLod(u_depthTex, uv + vec2(0.0, e.y), 0.0).r));
+    vec3 pB = viewPos(uv - vec2(0.0, e.y), linearizeZ(textureLod(u_depthTex, uv - vec2(0.0, e.y), 0.0).r));
     vec3 ddx = (abs(pR.z - pC.z) < abs(pC.z - pL.z)) ? (pR - pC) : (pC - pL);
     vec3 ddy = (abs(pT.z - pC.z) < abs(pC.z - pB.z)) ? (pT - pC) : (pC - pB);
     vec3 N = normalize(cross(ddx, ddy));
@@ -150,7 +154,7 @@ vec3 selectNormal(vec2 uv, vec3 pC, out bool isExcluded)
 {
     isExcluded = false;
     if (u_hasNormal != 0) {
-        vec3 n = texture(u_normalTex, uv).xyz;
+        vec3 n = textureLod(u_normalTex, uv, 0.0).xyz;
         if (dot(n, n) > 0.5) {
             // Stored eye-space normal: +Z faces the camera, so flip Z only to
             // reach the GTAO space (vz > 0 forward).
@@ -234,8 +238,8 @@ vec4 sampleProbeGrid(vec3 g)
     vec2 atlas = vec2(dim.x * dim.z, dim.y);
     // Bilinear within a slice: g.xy is clamped to [0, n-1], so the filter
     // never reaches into the neighbouring slice.
-    vec4 s0 = texture(u_probeAtlas, (vec2(g.x + z0 * dim.x, g.y) + 0.5) / atlas);
-    vec4 s1 = texture(u_probeAtlas, (vec2(g.x + z1 * dim.x, g.y) + 0.5) / atlas);
+    vec4 s0 = textureLod(u_probeAtlas, (vec2(g.x + z0 * dim.x, g.y) + 0.5) / atlas, 0.0);
+    vec4 s1 = textureLod(u_probeAtlas, (vec2(g.x + z1 * dim.x, g.y) + 0.5) / atlas, 0.0);
     return mix(s0, s1, fz);
 }
 
@@ -307,7 +311,7 @@ float probeVisibility(vec3 pw, vec3 nw)
 // GTAO view space.
 vec3 occluderRadiance(vec2 uv, float viewZ, vec4 sn, vec3 pG, vec3 nG)
 {
-    vec3 c = texture(u_sceneColorTex, uv).rgb;
+    vec3 c = textureLod(u_sceneColorTex, uv, 0.0).rgb;
     float fogVis = clamp((u_fogEnd - viewZ) * u_fogScale, 0.0, 1.0);
     vec3 lit = max((c - (1.0 - fogVis) * u_fogColor) / max(fogVis, 0.05), vec3(0.0));
     if (u_hasProbe != 0) {
@@ -389,14 +393,14 @@ float fastGIVisibility(vec3 vP, vec3 vN, float searchDistance, int sliceCount, i
                 float r = (float(j) + noise.y) / float(sampleCount);
                 float time = 1.0 + r * r * maxTime;
                 vec2 suv = ssStart.xy + ssDir.xy * time;
-                float sd = texture(u_depthTex, suv).r;
+                float sd = textureLod(u_depthTex, suv, 0.0).r;
                 if (sd >= 1.0) continue;  // background
                 // A primitive drawn without a normal (line, label, edge line,
                 // unlit surface) is no occluder: skip it for the occlusion,
                 // the thickness estimate and the bounce alike (the GTAO path
                 // drops these samples the same way).
                 if (u_hasNormal != 0) {
-                    vec3 sn = texture(u_normalTex, suv).xyz;
+                    vec3 sn = textureLod(u_normalTex, suv, 0.0).xyz;
                     if (dot(sn, sn) < 0.5) continue;
                 }
 
@@ -432,7 +436,7 @@ float fastGIVisibility(vec3 vP, vec3 vN, float searchDistance, int sliceCount, i
                         // Cosine weight of the newly occluded sectors.
                         float w = 1.0 - bitmaskToVisibilityCosine(newBits);
                         // Two-sided surfaces (ribbons): either side emits.
-                        vec4 sn = texture(u_normalTex, suv);
+                        vec4 sn = textureLod(u_normalTex, suv, 0.0);
                         vec3 dirL = normalize(lsF);  // receiver -> occluder (GL eye)
                         float facing = 1.0;
                         vec3 nE = -dirL;             // no normal: face the receiver
@@ -554,8 +558,8 @@ float gtaoVisibility(vec3 pixCenterPos, vec3 N, float viewspaceZ, float effectRa
 
             vec2 sp0 = v_uv + sampleOffset;
             vec2 sp1 = v_uv - sampleOffset;
-            vec3 samplePos0 = viewPos(sp0, linearizeZ(texture(u_depthTex, sp0).r));
-            vec3 samplePos1 = viewPos(sp1, linearizeZ(texture(u_depthTex, sp1).r));
+            vec3 samplePos0 = viewPos(sp0, linearizeZ(textureLod(u_depthTex, sp0, 0.0).r));
+            vec3 samplePos1 = viewPos(sp1, linearizeZ(textureLod(u_depthTex, sp1, 0.0).r));
 
             vec3 sampleDelta0 = samplePos0 - pixCenterPos;
             vec3 sampleDelta1 = samplePos1 - pixCenterPos;
@@ -575,11 +579,11 @@ float gtaoVisibility(vec3 pixCenterPos, vec3 N, float viewspaceZ, float effectRa
             // either way, so skipping it is exact and saves the texture read.
             if (u_hasNormal != 0) {
                 if (weight0 > 0.0) {
-                    vec3 sn0 = texture(u_normalTex, sp0).xyz;
+                    vec3 sn0 = textureLod(u_normalTex, sp0, 0.0).xyz;
                     if (dot(sn0, sn0) < 0.5) weight0 = 0.0;
                 }
                 if (weight1 > 0.0) {
-                    vec3 sn1 = texture(u_normalTex, sp1).xyz;
+                    vec3 sn1 = textureLod(u_normalTex, sp1, 0.0).xyz;
                     if (dot(sn1, sn1) < 0.5) weight1 = 0.0;
                 }
             }
@@ -609,7 +613,7 @@ float gtaoVisibility(vec3 pixCenterPos, vec3 N, float viewspaceZ, float effectRa
 void main()
 {
     o_Bounce = vec4(0.0);
-    float rawDepth = texture(u_depthTex, v_uv).r;
+    float rawDepth = textureLod(u_depthTex, v_uv, 0.0).r;
     float viewspaceZ = linearizeZ(rawDepth);
     vec3 pixCenterPos = viewPos(v_uv, viewspaceZ);
     bool isExcluded;
@@ -642,10 +646,10 @@ void main()
 
     // Depth-discontinuity edges for the denoise pass (uses un-nudged depth).
     vec2 ep = u_viewportPixelSize;
-    float zL = linearizeZ(texture(u_depthTex, v_uv - vec2(ep.x, 0.0)).r);
-    float zR = linearizeZ(texture(u_depthTex, v_uv + vec2(ep.x, 0.0)).r);
-    float zT = linearizeZ(texture(u_depthTex, v_uv + vec2(0.0, ep.y)).r);
-    float zB = linearizeZ(texture(u_depthTex, v_uv - vec2(0.0, ep.y)).r);
+    float zL = linearizeZ(textureLod(u_depthTex, v_uv - vec2(ep.x, 0.0), 0.0).r);
+    float zR = linearizeZ(textureLod(u_depthTex, v_uv + vec2(ep.x, 0.0), 0.0).r);
+    float zT = linearizeZ(textureLod(u_depthTex, v_uv + vec2(0.0, ep.y), 0.0).r);
+    float zB = linearizeZ(textureLod(u_depthTex, v_uv - vec2(0.0, ep.y), 0.0).r);
     float packedEdges = packEdges(calculateEdges(viewspaceZ, zL, zR, zT, zB));
 
     if (u_method == 1) {

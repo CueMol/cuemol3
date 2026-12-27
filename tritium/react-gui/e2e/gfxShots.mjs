@@ -230,7 +230,11 @@ try {
     const win = BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('render.html'))
     if (win.isMaximized()) win.unmaximize()
     win.setContentSize(s.w, s.h)
-  }, { w: winW, h: winH })
+    // The window is on the user's screen: the real pointer passing over it
+    // would hover, click and scroll the view under test. The moves this
+    // script makes do not come through the OS and still arrive.
+    if (!s.serve) win.setIgnoreMouseEvents(true)
+  }, { w: winW, h: winH, serve: opt.serve })
   await page.evaluate(() => window.__cuemolE2E.setTheme('dark'))
   log('app ready')
 
@@ -302,6 +306,9 @@ try {
         }
         const file = join(outDir, `${c.name}.png`)
         entry.settled = await stableShot(page, file)
+        if (c.hover && !(await page.locator('.molview-hover-label').isVisible().catch(() => false))) {
+          throw new Error('the hover was lost before the picture settled')
+        }
         entry.image = file
         for (const f of c.files ?? []) {
           const made = expand(f)

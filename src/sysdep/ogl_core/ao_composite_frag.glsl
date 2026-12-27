@@ -14,42 +14,46 @@
 uniform sampler2D u_colorTex;
 uniform sampler2D u_aoTex;       // AO term in R (half or full resolution)
 uniform sampler2D u_depthTex;    // full-res scene depth
-uniform vec2 u_depthUnpack;      // (depthLinearizeMul, depthLinearizeAdd)
-uniform vec2 u_aoTexelSize;      // (1/aoWidth, 1/aoHeight)
-uniform int u_hasAO;
-uniform int u_upsample;          // 1 = edge-aware upsample the AO term
-uniform float u_fogEnd;          // linear fog far limit (view-space Z)
-uniform float u_fogScale;        // 1/(fogEnd - fogStart)
-uniform vec3 u_fogColor;         // fog colour (= background)
-uniform int u_isOrtho;           // 1 = orthographic projection, 0 = perspective
-uniform int u_debugView;         // 0 = color * AO, 1 = AO in gray, 2 = AO buffer RGB
-// 1 = apply the AO to the ambient light only (direct light is not occluded,
-// as in Blender's Fast GI): the scene normal
-// target's length is 2 - f, f = the ambient fraction of the lit colour, and the
-// colour becomes c * (1 - f * (1 - ao)). The scene colour may exceed 1 (HDR target);
-// the output is clamped here.
-uniform int u_ambientOnly;
-// Full-resolution scene normal (both AO methods). (0,0,0) = drawn without a
-// normal: the background, lines, labels, edge lines and unlit surfaces.
-uniform int u_hasSceneNormal;
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_depthUnpack;      // (depthLinearizeMul, depthLinearizeAdd)
+    vec2 u_aoTexelSize;      // (1/aoWidth, 1/aoHeight)
+    int u_hasAO;
+    int u_upsample;          // 1 = edge-aware upsample the AO term
+    float u_fogEnd;          // linear fog far limit (view-space Z)
+    float u_fogScale;        // 1/(fogEnd - fogStart)
+    vec3 u_fogColor;         // fog colour (= background)
+    int u_isOrtho;           // 1 = orthographic projection, 0 = perspective
+    int u_debugView;         // 0 = color * AO, 1 = AO in gray, 2 = AO buffer RGB
+    // 1 = apply the AO to the ambient light only (direct light is not occluded,
+    // as in Blender's Fast GI): the scene normal
+    // target's length is 2 - f, f = the ambient fraction of the lit colour, and the
+    // colour becomes c * (1 - f * (1 - ao)). The scene colour may exceed 1 (HDR target);
+    // the output is clamped here.
+    int u_ambientOnly;
+    // Full-resolution scene normal (both AO methods). (0,0,0) = drawn without a
+    // normal: the background, lines, labels, edge lines and unlit surfaces.
+    int u_hasSceneNormal;
+    // Bitmask: gathered near-field indirect irradiance (RGB, AO resolution) and
+    // bounceStrength / lightAmbient (the albedo is the ambient part / ambient).
+    // Specular occlusion (1 = on): the highlight of the lit colour is darkened by
+    // the AO too, with the approximation of Lagarde & de Rousiers (Frostbite). u_lightAmbient /
+    // u_lightDiffuse split the non-ambient part into diffuse and specular.
+    int u_specOcclusion;
+    float u_lightAmbient;
+    float u_lightDiffuse;
+    vec3 u_lightDir;  // eye-space direction to the light (not normalized)
+    int u_keyShadow;   // 1 = the AO buffer's B is the key-light visibility
+    int u_hasBounce;
+    float u_bounceScale;
+    // Material of each pixel (fog_inc.glsl encodeMaterial): the renderers' own
+    // lights replace u_lightAmbient / u_lightDiffuse and the exponent the
+    // specular occlusion assumes. A pixel without one (a = 0) keeps the uniforms.
+    int u_hasMaterial;
+};
 uniform sampler2D u_sceneNormalTex;
-// Bitmask: gathered near-field indirect irradiance (RGB, AO resolution) and
-// bounceStrength / lightAmbient (the albedo is the ambient part / ambient).
-// Specular occlusion (1 = on): the highlight of the lit colour is darkened by
-// the AO too, with the approximation of Lagarde & de Rousiers (Frostbite). u_lightAmbient /
-// u_lightDiffuse split the non-ambient part into diffuse and specular.
-uniform int u_specOcclusion;
-uniform float u_lightAmbient;
-uniform float u_lightDiffuse;
-uniform vec3 u_lightDir;  // eye-space direction to the light (not normalized)
-uniform int u_keyShadow;   // 1 = the AO buffer's B is the key-light visibility
-uniform int u_hasBounce;
 uniform sampler2D u_bounceTex;
-uniform float u_bounceScale;
-// Material of each pixel (fog_inc.glsl encodeMaterial): the renderers' own
-// lights replace u_lightAmbient / u_lightDiffuse and the exponent the
-// specular occlusion assumes. A pixel without one (a = 0) keeps the uniforms.
-uniform int u_hasMaterial;
 uniform sampler2D u_sceneMaterialTex;
 
 in vec2 v_uv;
@@ -79,7 +83,7 @@ float linearizeZ(float d)
 // soft bilateral weight leaves around edges.
 float upsampleAO(vec2 uv)
 {
-    float zC = linearizeZ(texture(u_depthTex, uv).r);
+    float zC = linearizeZ(textureLod(u_depthTex, uv, 0.0).r);
 
     // Bilinear footprint of uv over the AO texel grid (taps 00,10,01,11).
     vec2 t = uv / u_aoTexelSize - 0.5;
@@ -94,15 +98,15 @@ float upsampleAO(vec2 uv)
     vec2 uv01 = b + py;
     vec2 uv11 = b + px + py;
 
-    float a00 = texture(u_aoTex, uv00).r;
-    float a10 = texture(u_aoTex, uv10).r;
-    float a01 = texture(u_aoTex, uv01).r;
-    float a11 = texture(u_aoTex, uv11).r;
+    float a00 = textureLod(u_aoTex, uv00, 0.0).r;
+    float a10 = textureLod(u_aoTex, uv10, 0.0).r;
+    float a01 = textureLod(u_aoTex, uv01, 0.0).r;
+    float a11 = textureLod(u_aoTex, uv11, 0.0).r;
 
-    float z00 = linearizeZ(texture(u_depthTex, uv00).r);
-    float z10 = linearizeZ(texture(u_depthTex, uv10).r);
-    float z01 = linearizeZ(texture(u_depthTex, uv01).r);
-    float z11 = linearizeZ(texture(u_depthTex, uv11).r);
+    float z00 = linearizeZ(textureLod(u_depthTex, uv00, 0.0).r);
+    float z10 = linearizeZ(textureLod(u_depthTex, uv10, 0.0).r);
+    float z01 = linearizeZ(textureLod(u_depthTex, uv01, 0.0).r);
+    float z11 = linearizeZ(textureLod(u_depthTex, uv11, 0.0).r);
 
     float w00 = (1.0 - frac.x) * (1.0 - frac.y);
     float w10 = frac.x * (1.0 - frac.y);
@@ -131,21 +135,21 @@ float upsampleAO(vec2 uv)
 
 void main()
 {
-    vec4 c = texture(u_colorTex, v_uv);
+    vec4 c = textureLod(u_colorTex, v_uv, 0.0);
     if (u_hasAO != 0 && u_debugView == 2) {
         // The GTAO pass wrote its normal / depth debug image (not denoised).
-        o_FragColor = vec4(texture(u_aoTex, v_uv).rgb, 1.0);
+        o_FragColor = vec4(textureLod(u_aoTex, v_uv, 0.0).rgb, 1.0);
         return;
     }
     if (u_hasAO != 0) {
         float ao = (u_upsample != 0) ? upsampleAO(v_uv)
-                                     : texture(u_aoTex, v_uv).r;
+                                     : textureLod(u_aoTex, v_uv, 0.0).r;
         // Fade AO out where fog has taken over: the scene color is already fog-
         // blended toward the background color, so a fully-fogged pixel must not
         // be darkened by AO (otherwise its shadow shows through the fog). fogVis
         // matches the scene's linear fog factor (fog_inc.glsl): 1 = near/clear,
         // 0 = far/fully fogged.
-        float zlin = linearizeZ(texture(u_depthTex, v_uv).r);
+        float zlin = linearizeZ(textureLod(u_depthTex, v_uv, 0.0).r);
         float fogVis = clamp((u_fogEnd - zlin) * u_fogScale, 0.0, 1.0);
         if (u_debugView == 1) {
             // Debug: the AO term alone (background stays white = unoccluded).
@@ -156,7 +160,7 @@ void main()
         // no tone curve. Read at full resolution, so a thin line does not pick
         // up the AO of the surface around it from a half-resolution AO term.
         if (u_hasSceneNormal != 0) {
-            vec3 sn = texture(u_sceneNormalTex, v_uv).xyz;
+            vec3 sn = textureLod(u_sceneNormalTex, v_uv, 0.0).xyz;
             if (dot(sn, sn) < 0.5) {
                 o_FragColor = clamp(c, 0.0, 1.0);
                 return;
@@ -169,14 +173,14 @@ void main()
             // so the lit part still in c is c - (1 - fogVis) * fog, and the
             // result is c - that * f * (1 - ao). Fogged pixels keep their
             // shading in proportion instead of losing it.
-            float f = clamp(2.0 - length(texture(u_sceneNormalTex, v_uv).xyz), 0.0, 1.0);
+            float f = clamp(2.0 - length(textureLod(u_sceneNormalTex, v_uv, 0.0).xyz), 0.0, 1.0);
             // The light of this pixel's material: diffuse / ambient, the
             // specular roughness and the ambient intensity.
             float diffPerAmb = u_lightDiffuse / max(u_lightAmbient, 1e-3);
             float rough = 0.3333;  // exponent 16, Scene::kDefaultMaterialShininess
             float ambient = u_lightAmbient;
             if (u_hasMaterial != 0) {
-                vec4 mat = texture(u_sceneMaterialTex, v_uv);
+                vec4 mat = textureLod(u_sceneMaterialTex, v_uv, 0.0);
                 if (mat.a > 0.5) {
                     diffPerAmb = decodeMaterialRatio(mat.r);
                     rough = mat.g;
@@ -189,7 +193,7 @@ void main()
                 // The highlight still in the lit part: the non-ambient part minus
                 // the diffuse part (albedo * diffuse * N.L, the light of
                 // lighting_inc.glsl directionalLight2). Exact when diffuse is 0.
-                vec3 nE = normalize(texture(u_sceneNormalTex, v_uv).xyz);
+                vec3 nE = normalize(textureLod(u_sceneNormalTex, v_uv, 0.0).xyz);
                 float nDotL = max(dot(nE, normalize(u_lightDir)), 0.0);
                 vec3 albedoAmb = litPart * f;  // albedo * ambient (fog-attenuated)
                 vec3 diff = albedoAmb * (diffPerAmb * nDotL);
@@ -208,13 +212,13 @@ void main()
                 // diffuse only. The probe shadow is too smooth for the
                 // highlight (it dims the highlights of exposed atoms too); the
                 // specular occlusion above already removes it in the cavities.
-                float sh = (u_keyShadow != 0) ? texture(u_aoTex, v_uv).b : 1.0;
+                float sh = (u_keyShadow != 0) ? textureLod(u_aoTex, v_uv, 0.0).b : 1.0;
                 outc -= diff * (1.0 - sh) + spec * (1.0 - so);
             }
             if (u_hasBounce != 0) {
                 // Indirect diffuse: albedo * E, with albedo * ambient = the
                 // ambient part (litPart * f, fog-attenuated like litPart).
-                vec3 e = texture(u_bounceTex, v_uv).rgb;
+                vec3 e = textureLod(u_bounceTex, v_uv, 0.0).rgb;
                 // u_bounceScale = strength / u_lightAmbient; the albedo is the
                 // ambient part over this pixel's ambient intensity.
                 outc += litPart * f * (u_bounceScale * u_lightAmbient / max(ambient, 1e-3)) * e;

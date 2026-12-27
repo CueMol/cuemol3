@@ -69,6 +69,10 @@ add_executable(test_gfx
   gfx/test_color_robustness.cpp
   gfx/test_copy_and_bounds.cpp
   gfx/test_mesh_colors.cpp
+  gfx/test_uniformblock.cpp
+)
+target_compile_definitions(test_gfx PRIVATE
+  CUEMOL2_SHADER_SRC_DIR="${CMAKE_SOURCE_DIR}/src/sysdep/ogl_core"
 )
 target_include_directories(test_gfx PRIVATE
   ${CMAKE_SOURCE_DIR}/src

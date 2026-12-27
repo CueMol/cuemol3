@@ -10,12 +10,187 @@
 #include "DisplayContext.hpp"
 #include "RenderTarget.hpp"
 #include "DataTexture.hpp"
+#include "UniformBlock.hpp"
 
 #include <qlib/LTypes.hpp>
 
 #include <algorithm>
+#include <cstring>
 
 using namespace gfx;
+
+// --- The parameter block of each pass ---
+//
+// Declared member for member as the DrawParamsBlock of the pass's fragment
+// shader declares them (std140). test_uniformblock.cpp holds them to the
+// shader sources.
+
+namespace {
+typedef gfx::UniformBlock UB;
+const UB::Member kDepthVisMembers[] = {
+    {"u_near", UB::FLOAT, 0},
+    {"u_far", UB::FLOAT, 0},
+};
+const UB::Member kCompMembers[] = {
+    {"u_depthUnpack", UB::VEC2, 0},
+    {"u_aoTexelSize", UB::VEC2, 0},
+    {"u_hasAO", UB::INT, 0},
+    {"u_upsample", UB::INT, 0},
+    {"u_fogEnd", UB::FLOAT, 0},
+    {"u_fogScale", UB::FLOAT, 0},
+    {"u_fogColor", UB::VEC3, 0},
+    {"u_isOrtho", UB::INT, 0},
+    {"u_debugView", UB::INT, 0},
+    {"u_ambientOnly", UB::INT, 0},
+    {"u_hasSceneNormal", UB::INT, 0},
+    {"u_specOcclusion", UB::INT, 0},
+    {"u_lightAmbient", UB::FLOAT, 0},
+    {"u_lightDiffuse", UB::FLOAT, 0},
+    {"u_lightDir", UB::VEC3, 0},
+    {"u_keyShadow", UB::INT, 0},
+    {"u_hasBounce", UB::INT, 0},
+    {"u_bounceScale", UB::FLOAT, 0},
+    {"u_hasMaterial", UB::INT, 0},
+};
+const UB::Member kProbeBakeMembers[] = {
+    {"u_center", UB::VEC3, 0},
+    {"u_radius", UB::FLOAT, 0},
+    {"u_camDist", UB::FLOAT, 0},
+    {"u_nearFar", UB::VEC2, 0},
+    {"u_tileSize", UB::INT, 0},
+    {"u_tilesPerRow", UB::INT, 0},
+    {"u_dim", UB::IVEC3, 0},
+    {"u_origin", UB::VEC3, 0},
+    {"u_spacing", UB::FLOAT, 0},
+    {"u_depthBias", UB::FLOAT, 0},
+    {"u_numDirs", UB::INT, 0},
+};
+const UB::Member kProbeFillMembers[] = {
+    {"u_dim", UB::IVEC3, 0},
+};
+const UB::Member kGtaoMembers[] = {
+    {"u_depthUnpack", UB::VEC2, 0},
+    {"u_ndcToViewMul", UB::VEC2, 0},
+    {"u_ndcToViewAdd", UB::VEC2, 0},
+    {"u_viewportPixelSize", UB::VEC2, 0},
+    {"u_effectRadius", UB::FLOAT, 0},
+    {"u_finalValuePower", UB::FLOAT, 0},
+    {"u_sliceCount", UB::INT, 0},
+    {"u_stepCount", UB::INT, 0},
+    {"u_hasNormal", UB::INT, 0},
+    {"u_debugMode", UB::INT, 0},
+    {"u_aoNoiseOffset", UB::FLOAT, 0},
+    {"u_maxScreenspaceRadius", UB::FLOAT, 0},
+    {"u_isOrtho", UB::INT, 0},
+    {"u_method", UB::INT, 0},
+    {"u_thicknessNear", UB::FLOAT, 0},
+    {"u_fullPixelSize", UB::VEC2, 0},
+    {"u_hasProbe", UB::INT, 0},
+    {"u_probeDim", UB::IVEC3, 0},
+    {"u_probeSpacing", UB::FLOAT, 0},
+    {"u_viewToWorld", UB::MAT4, 0},
+    {"u_probeOrigin", UB::VEC3, 0},
+    {"u_probeBias", UB::FLOAT, 0},
+    {"u_probeStrength", UB::FLOAT, 0},
+    {"u_lightDirEye", UB::VEC3, 0},
+    {"u_keyShadow", UB::FLOAT, 0},
+    {"u_keyShadowPower", UB::FLOAT, 0},
+    {"u_bounce", UB::INT, 0},
+    {"u_fogEnd", UB::FLOAT, 0},
+    {"u_fogScale", UB::FLOAT, 0},
+    {"u_fogColor", UB::VEC3, 0},
+};
+const UB::Member kDenoiseMembers[] = {
+    {"u_viewportPixelSize", UB::VEC2, 0},
+};
+const UB::Member kFxaaMembers[] = {
+    {"u_rcpFrame", UB::VEC2, 0},
+};
+const UB::Member kSmaaEdgeMembers[] = {
+    {"u_rcpFrame", UB::VEC2, 0},
+    {"u_threshold", UB::FLOAT, 0},
+};
+const UB::Member kSmaaWeightMembers[] = {
+    {"u_rcpFrame", UB::VEC2, 0},
+};
+const UB::Member kSmaaBlendMembers[] = {
+    {"u_rcpFrame", UB::VEC2, 0},
+};
+const UB::Member kJitterComposeMembers[] = {
+    {"u_weight", UB::FLOAT, 0},
+    {"u_unpremul", UB::INT, 0},
+};
+const UB::Member kVeilAccumMembers[] = {
+    {"u_alpha", UB::FLOAT, 0},
+    {"u_mode", UB::INT, 0},
+};
+const UB::Member kHoverMaskMembers[] = {
+    {"u_hlId", UB::IVEC3, 0},
+    {"u_size", UB::IVEC2, 0},
+    {"u_sigma", UB::FLOAT, 0},
+    {"u_radius", UB::INT, 0},
+};
+const UB::Member kHoverBlurMembers[] = {
+    {"u_size", UB::IVEC2, 0},
+    {"u_sigma", UB::FLOAT, 0},
+    {"u_radius", UB::INT, 0},
+};
+const UB::Member kHoverMembers[] = {
+    {"u_fillColor", UB::VEC4, 0},
+    {"u_edgeInner", UB::VEC4, 0},
+    {"u_edgeOuter", UB::VEC4, 0},
+};
+template <int N> int countOf(const UB::Member (&)[N]) { return N; }
+}  // namespace
+
+struct gfx::PostProcGpuPrim::Params
+{
+    UB depthVis{kDepthVisMembers, countOf(kDepthVisMembers)};
+    UB comp{kCompMembers, countOf(kCompMembers)};
+    UB probeBake{kProbeBakeMembers, countOf(kProbeBakeMembers)};
+    UB probeFill{kProbeFillMembers, countOf(kProbeFillMembers)};
+    UB gtao{kGtaoMembers, countOf(kGtaoMembers)};
+    UB denoise{kDenoiseMembers, countOf(kDenoiseMembers)};
+    UB fxaa{kFxaaMembers, countOf(kFxaaMembers)};
+    UB smaaEdge{kSmaaEdgeMembers, countOf(kSmaaEdgeMembers)};
+    UB smaaWeight{kSmaaWeightMembers, countOf(kSmaaWeightMembers)};
+    UB smaaBlend{kSmaaBlendMembers, countOf(kSmaaBlendMembers)};
+    UB jitterCompose{kJitterComposeMembers, countOf(kJitterComposeMembers)};
+    UB veilAccum{kVeilAccumMembers, countOf(kVeilAccumMembers)};
+    UB hoverMask{kHoverMaskMembers, countOf(kHoverMaskMembers)};
+    UB hoverBlur{kHoverBlurMembers, countOf(kHoverBlurMembers)};
+    UB hover{kHoverMembers, countOf(kHoverMembers)};
+};
+
+const gfx::UniformBlock *PostProcGpuPrim::paramsOf(const char *program)
+{
+    static const Params s_params;
+    if (std::strcmp(program, "depthvis") == 0) return &s_params.depthVis;
+    if (std::strcmp(program, "ao_composite") == 0) return &s_params.comp;
+    if (std::strcmp(program, "probe_bake") == 0) return &s_params.probeBake;
+    if (std::strcmp(program, "probe_fill") == 0) return &s_params.probeFill;
+    if (std::strcmp(program, "gtao") == 0) return &s_params.gtao;
+    if (std::strcmp(program, "ao_denoise") == 0) return &s_params.denoise;
+    if (std::strcmp(program, "fxaa") == 0) return &s_params.fxaa;
+    if (std::strcmp(program, "smaa_edges") == 0) return &s_params.smaaEdge;
+    if (std::strcmp(program, "smaa_weights") == 0) return &s_params.smaaWeight;
+    if (std::strcmp(program, "smaa_blend") == 0) return &s_params.smaaBlend;
+    if (std::strcmp(program, "jitter_compose") == 0) return &s_params.jitterCompose;
+    if (std::strcmp(program, "veil_accum") == 0) return &s_params.veilAccum;
+    if (std::strcmp(program, "hover_mask") == 0) return &s_params.hoverMask;
+    if (std::strcmp(program, "hover_blur") == 0) return &s_params.hoverBlur;
+    if (std::strcmp(program, "hover_hl") == 0) return &s_params.hover;
+    return nullptr;
+}
+
+PostProcGpuPrim::PostProcGpuPrim() : m_pParams(MB_NEW Params()) {}
+
+PostProcGpuPrim::~PostProcGpuPrim()
+{
+    invalidate();
+    delete m_pParams;
+}
+
 
 // static
 AoConstants AoConstants::fromCamera(double camDist, double zoom, double slabDepth,
@@ -70,6 +245,7 @@ bool PostProcGpuPrim::init(DisplayContext *pDC)
         LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load depthvis shader.");
         return false;
     }
+    m_pPO->initDrawParamsUBO(m_pParams->depthVis.size());
 
     return ensureDrawElem(pDC);
 }
@@ -111,9 +287,10 @@ void PostProcGpuPrim::drawDepthVis(DisplayContext *pDC, RenderTarget *prt,
 
     m_pPO->enable();
     m_pPO->setUniform("u_depthTex", RT_TU_DEPTH);
-    m_pPO->setUniformF("u_near", vnear);
-    m_pPO->setUniformF("u_far", vfar);
+    m_pParams->depthVis.setF("u_near", vnear);
+    m_pParams->depthVis.setF("u_far", vfar);
 
+    m_pPO->updateDrawParamsUBO(m_pParams->depthVis.data(), m_pParams->depthVis.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pPO->disable();
@@ -137,6 +314,7 @@ void PostProcGpuPrim::drawComposite(DisplayContext *pDC, RenderTarget *sceneRT,
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load ao_composite shader.");
             return;
         }
+        m_pCompPO->initDrawParamsUBO(m_pParams->comp.size());
     }
 
     sceneRT->bindColorTex(0, RT_TU_COLOR);
@@ -164,39 +342,40 @@ void PostProcGpuPrim::drawComposite(DisplayContext *pDC, RenderTarget *sceneRT,
     m_pCompPO->setUniform("u_colorTex", RT_TU_COLOR);
     m_pCompPO->setUniform("u_aoTex", RT_TU_NORMAL);
     // hasAO lets the shader fall back to a plain copy when no AO is supplied.
-    m_pCompPO->setUniform("u_hasAO", (aoRT != nullptr) ? 1 : 0);
+    m_pParams->comp.setI("u_hasAO", (aoRT != nullptr) ? 1 : 0);
     m_pCompPO->setUniform("u_depthTex", RT_TU_DEPTH);
-    m_pCompPO->setUniformF("u_depthUnpack", consts.depthLinearizeMul,
+    m_pParams->comp.setF("u_depthUnpack", consts.depthLinearizeMul,
                            consts.depthLinearizeAdd);
-    m_pCompPO->setUniformF("u_aoTexelSize", consts.aoTexelSize[0],
+    m_pParams->comp.setF("u_aoTexelSize", consts.aoTexelSize[0],
                            consts.aoTexelSize[1]);
     // Fog factor reconstruction: fade the AO term out where fog has taken over
     // so a fully-fogged (background-color) pixel is not darkened by AO.
-    m_pCompPO->setUniformF("u_fogEnd", consts.fogEnd);
-    m_pCompPO->setUniformF("u_fogScale", consts.fogScale);
-    m_pCompPO->setUniformF("u_fogColor", consts.fogColor[0], consts.fogColor[1],
+    m_pParams->comp.setF("u_fogEnd", consts.fogEnd);
+    m_pParams->comp.setF("u_fogScale", consts.fogScale);
+    m_pParams->comp.setF("u_fogColor", consts.fogColor[0], consts.fogColor[1],
                            consts.fogColor[2]);
-    m_pCompPO->setUniform("u_isOrtho", consts.isOrtho);
+    m_pParams->comp.setI("u_isOrtho", consts.isOrtho);
     // Upsample only when the AO buffer is coarser than the output (half res).
     const bool upsample = consts.aoTexelSize[0] > consts.viewportPixelSize[0] * 1.5f;
-    m_pCompPO->setUniform("u_upsample", upsample ? 1 : 0);
-    m_pCompPO->setUniform("u_debugView", consts.debugView);
-    m_pCompPO->setUniform("u_ambientOnly", ambientOnly ? 1 : 0);
+    m_pParams->comp.setI("u_upsample", upsample ? 1 : 0);
+    m_pParams->comp.setI("u_debugView", consts.debugView);
+    m_pParams->comp.setI("u_ambientOnly", ambientOnly ? 1 : 0);
     m_pCompPO->setUniform("u_sceneNormalTex", RT_TU_NOISE);
-    m_pCompPO->setUniform("u_hasSceneNormal", hasSceneNormal ? 1 : 0);
+    m_pParams->comp.setI("u_hasSceneNormal", hasSceneNormal ? 1 : 0);
     m_pCompPO->setUniform("u_bounceTex", RT_TU_SMAA_AREA);
     m_pCompPO->setUniform("u_sceneMaterialTex", RT_TU_SMAA_SEARCH);
-    m_pCompPO->setUniform("u_hasMaterial", hasMaterial ? 1 : 0);
-    m_pCompPO->setUniform("u_specOcclusion", consts.specOcclusion ? 1 : 0);
-    m_pCompPO->setUniformF("u_lightAmbient", consts.lightAmbient);
-    m_pCompPO->setUniformF("u_lightDiffuse", consts.lightDiffuse);
-    m_pCompPO->setUniformF("u_lightDir", consts.lightDir[0], consts.lightDir[1], consts.lightDir[2]);
-    m_pCompPO->setUniform("u_keyShadow", (ambientOnly && consts.keyShadow) ? 1 : 0);
-    m_pCompPO->setUniform("u_hasBounce", hasBounce ? 1 : 0);
-    m_pCompPO->setUniformF("u_bounceScale",
+    m_pParams->comp.setI("u_hasMaterial", hasMaterial ? 1 : 0);
+    m_pParams->comp.setI("u_specOcclusion", consts.specOcclusion ? 1 : 0);
+    m_pParams->comp.setF("u_lightAmbient", consts.lightAmbient);
+    m_pParams->comp.setF("u_lightDiffuse", consts.lightDiffuse);
+    m_pParams->comp.setF("u_lightDir", consts.lightDir[0], consts.lightDir[1], consts.lightDir[2]);
+    m_pParams->comp.setI("u_keyShadow", (ambientOnly && consts.keyShadow) ? 1 : 0);
+    m_pParams->comp.setI("u_hasBounce", hasBounce ? 1 : 0);
+    m_pParams->comp.setF("u_bounceScale",
                            hasBounce ? consts.bounceStrength / std::max(consts.lightAmbient, 1e-3f)
                                      : 0.0f);
 
+    m_pCompPO->updateDrawParamsUBO(m_pParams->comp.data(), m_pParams->comp.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pCompPO->disable();
@@ -218,21 +397,23 @@ void PostProcGpuPrim::drawProbeBake(DisplayContext *pDC, RenderTarget *depthAtla
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load probe_bake shader.");
             return;
         }
+        m_pProbeBakePO->initDrawParamsUBO(m_pParams->probeBake.size());
     }
     depthAtlasRT->bindDepthTex(RT_TU_DEPTH);
     m_pProbeBakePO->enable();
     m_pProbeBakePO->setUniform("u_depthAtlas", RT_TU_DEPTH);
-    m_pProbeBakePO->setUniformF("u_center", bp.center[0], bp.center[1], bp.center[2]);
-    m_pProbeBakePO->setUniformF("u_radius", bp.radius);
-    m_pProbeBakePO->setUniformF("u_camDist", bp.camDist);
-    m_pProbeBakePO->setUniformF("u_nearFar", bp.nearFar[0], bp.nearFar[1]);
-    m_pProbeBakePO->setUniform("u_tileSize", bp.tileSize);
-    m_pProbeBakePO->setUniform("u_tilesPerRow", bp.tilesPerRow);
-    m_pProbeBakePO->setUniform("u_dim", bp.dim[0], bp.dim[1], bp.dim[2]);
-    m_pProbeBakePO->setUniformF("u_origin", bp.origin[0], bp.origin[1], bp.origin[2]);
-    m_pProbeBakePO->setUniformF("u_spacing", bp.spacing);
-    m_pProbeBakePO->setUniformF("u_depthBias", bp.depthBias);
-    m_pProbeBakePO->setUniform("u_numDirs", bp.numDirs);
+    m_pParams->probeBake.setF("u_center", bp.center[0], bp.center[1], bp.center[2]);
+    m_pParams->probeBake.setF("u_radius", bp.radius);
+    m_pParams->probeBake.setF("u_camDist", bp.camDist);
+    m_pParams->probeBake.setF("u_nearFar", bp.nearFar[0], bp.nearFar[1]);
+    m_pParams->probeBake.setI("u_tileSize", bp.tileSize);
+    m_pParams->probeBake.setI("u_tilesPerRow", bp.tilesPerRow);
+    m_pParams->probeBake.setI("u_dim", bp.dim[0], bp.dim[1], bp.dim[2]);
+    m_pParams->probeBake.setF("u_origin", bp.origin[0], bp.origin[1], bp.origin[2]);
+    m_pParams->probeBake.setF("u_spacing", bp.spacing);
+    m_pParams->probeBake.setF("u_depthBias", bp.depthBias);
+    m_pParams->probeBake.setI("u_numDirs", bp.numDirs);
+    m_pProbeBakePO->updateDrawParamsUBO(m_pParams->probeBake.data(), m_pParams->probeBake.size());
     pDC->drawElem(*m_pDrawElem);
     m_pProbeBakePO->disable();
     depthAtlasRT->unbindTextures();
@@ -250,11 +431,13 @@ void PostProcGpuPrim::drawProbeFill(DisplayContext *pDC, RenderTarget *srcRT,
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load probe_fill shader.");
             return;
         }
+        m_pProbeFillPO->initDrawParamsUBO(m_pParams->probeFill.size());
     }
     srcRT->bindColorTex(0, RT_TU_COLOR);
     m_pProbeFillPO->enable();
     m_pProbeFillPO->setUniform("u_src", RT_TU_COLOR);
-    m_pProbeFillPO->setUniform("u_dim", bp.dim[0], bp.dim[1], bp.dim[2]);
+    m_pParams->probeFill.setI("u_dim", bp.dim[0], bp.dim[1], bp.dim[2]);
+    m_pProbeFillPO->updateDrawParamsUBO(m_pParams->probeFill.data(), m_pParams->probeFill.size());
     pDC->drawElem(*m_pDrawElem);
     m_pProbeFillPO->disable();
     srcRT->unbindTextures();
@@ -276,6 +459,7 @@ void PostProcGpuPrim::drawGtao(DisplayContext *pDC, RenderTarget *sceneRT,
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load gtao shader.");
             return;
         }
+        m_pGtaoPO->initDrawParamsUBO(m_pParams->gtao.size());
     }
 
     sceneRT->bindDepthTex(RT_TU_DEPTH);
@@ -288,57 +472,58 @@ void PostProcGpuPrim::drawGtao(DisplayContext *pDC, RenderTarget *sceneRT,
     m_pGtaoPO->enable();
     m_pGtaoPO->setUniform("u_depthTex", RT_TU_DEPTH);
     m_pGtaoPO->setUniform("u_normalTex", RT_TU_NORMAL);
-    m_pGtaoPO->setUniform("u_hasNormal", hasNormal ? 1 : 0);
-    m_pGtaoPO->setUniformF("u_depthUnpack", consts.depthLinearizeMul,
+    m_pParams->gtao.setI("u_hasNormal", hasNormal ? 1 : 0);
+    m_pParams->gtao.setF("u_depthUnpack", consts.depthLinearizeMul,
                            consts.depthLinearizeAdd);
-    m_pGtaoPO->setUniformF("u_ndcToViewMul", consts.ndcToViewMul[0],
+    m_pParams->gtao.setF("u_ndcToViewMul", consts.ndcToViewMul[0],
                            consts.ndcToViewMul[1]);
-    m_pGtaoPO->setUniformF("u_ndcToViewAdd", consts.ndcToViewAdd[0],
+    m_pParams->gtao.setF("u_ndcToViewAdd", consts.ndcToViewAdd[0],
                            consts.ndcToViewAdd[1]);
-    m_pGtaoPO->setUniformF("u_viewportPixelSize", consts.viewportPixelSize[0],
+    m_pParams->gtao.setF("u_viewportPixelSize", consts.viewportPixelSize[0],
                            consts.viewportPixelSize[1]);
-    m_pGtaoPO->setUniformF("u_effectRadius", consts.effectRadius);
-    m_pGtaoPO->setUniformF("u_finalValuePower", consts.finalValuePower);
-    m_pGtaoPO->setUniform("u_sliceCount", consts.sliceCount);
-    m_pGtaoPO->setUniform("u_stepCount", consts.stepsPerSlice);
-    m_pGtaoPO->setUniform("u_debugMode", debugMode);
-    m_pGtaoPO->setUniformF("u_aoNoiseOffset", consts.aoNoiseOffset);
-    m_pGtaoPO->setUniformF("u_maxScreenspaceRadius", consts.maxScreenspaceRadius);
-    m_pGtaoPO->setUniform("u_isOrtho", consts.isOrtho);
-    m_pGtaoPO->setUniform("u_method", consts.aoMethod);
+    m_pParams->gtao.setF("u_effectRadius", consts.effectRadius);
+    m_pParams->gtao.setF("u_finalValuePower", consts.finalValuePower);
+    m_pParams->gtao.setI("u_sliceCount", consts.sliceCount);
+    m_pParams->gtao.setI("u_stepCount", consts.stepsPerSlice);
+    m_pParams->gtao.setI("u_debugMode", debugMode);
+    m_pParams->gtao.setF("u_aoNoiseOffset", consts.aoNoiseOffset);
+    m_pParams->gtao.setF("u_maxScreenspaceRadius", consts.maxScreenspaceRadius);
+    m_pParams->gtao.setI("u_isOrtho", consts.isOrtho);
+    m_pParams->gtao.setI("u_method", consts.aoMethod);
     const bool hasProbe = probe != nullptr && probe->atlas != nullptr;
-    m_pGtaoPO->setUniform("u_hasProbe", hasProbe ? 1 : 0);
+    m_pParams->gtao.setI("u_hasProbe", hasProbe ? 1 : 0);
     // Its own unit, clear of the scene colour / depth / normal units.
     m_pGtaoPO->setUniform("u_probeAtlas", RT_TU_SMAA_SEARCH);
     if (hasProbe) {
         probe->atlas->bindColorTex(0, RT_TU_SMAA_SEARCH);
-        m_pGtaoPO->setUniform("u_probeDim", probe->dim[0], probe->dim[1], probe->dim[2]);
-        m_pGtaoPO->setUniformF("u_probeSpacing", probe->spacing);
-        m_pGtaoPO->setMatrix("u_viewToWorld", probe->viewToWorld);
-        m_pGtaoPO->setUniformF("u_probeOrigin", probe->origin[0], probe->origin[1],
+        m_pParams->gtao.setI("u_probeDim", probe->dim[0], probe->dim[1], probe->dim[2]);
+        m_pParams->gtao.setF("u_probeSpacing", probe->spacing);
+        m_pParams->gtao.setM("u_viewToWorld", probe->viewToWorld);
+        m_pParams->gtao.setF("u_probeOrigin", probe->origin[0], probe->origin[1],
                                probe->origin[2]);
-        m_pGtaoPO->setUniformF("u_probeBias", probe->bias);
-        m_pGtaoPO->setUniformF("u_probeStrength", probe->strength);
-        m_pGtaoPO->setUniformF("u_lightDirEye", probe->lightDir[0], probe->lightDir[1],
+        m_pParams->gtao.setF("u_probeBias", probe->bias);
+        m_pParams->gtao.setF("u_probeStrength", probe->strength);
+        m_pParams->gtao.setF("u_lightDirEye", probe->lightDir[0], probe->lightDir[1],
                                probe->lightDir[2]);
     }
-    m_pGtaoPO->setUniformF("u_keyShadow", hasProbe ? probe->keyShadow : 0.0f);
-    m_pGtaoPO->setUniformF("u_keyShadowPower", hasProbe ? probe->keyShadowPower : 1.0f);
-    m_pGtaoPO->setUniformF("u_fullPixelSize", consts.fullPixelSize[0], consts.fullPixelSize[1]);
-    m_pGtaoPO->setUniformF("u_thicknessNear", consts.thicknessNear);
+    m_pParams->gtao.setF("u_keyShadow", hasProbe ? probe->keyShadow : 0.0f);
+    m_pParams->gtao.setF("u_keyShadowPower", hasProbe ? probe->keyShadowPower : 1.0f);
+    m_pParams->gtao.setF("u_fullPixelSize", consts.fullPixelSize[0], consts.fullPixelSize[1]);
+    m_pParams->gtao.setF("u_thicknessNear", consts.thicknessNear);
     // Near-field indirect light (bitmask): the lit scene colour is the
     // radiance of the occluders; the fog is taken out of it per sample.
     const bool bounce = consts.aoMethod == 1 && consts.bounceStrength > 0.0f;
-    m_pGtaoPO->setUniform("u_bounce", bounce ? 1 : 0);
+    m_pParams->gtao.setI("u_bounce", bounce ? 1 : 0);
     m_pGtaoPO->setUniform("u_sceneColorTex", RT_TU_COLOR);
     if (bounce) {
         sceneRT->bindColorTex(0, RT_TU_COLOR);
-        m_pGtaoPO->setUniformF("u_fogEnd", consts.fogEnd);
-        m_pGtaoPO->setUniformF("u_fogScale", consts.fogScale);
-        m_pGtaoPO->setUniformF("u_fogColor", consts.fogColor[0], consts.fogColor[1],
+        m_pParams->gtao.setF("u_fogEnd", consts.fogEnd);
+        m_pParams->gtao.setF("u_fogScale", consts.fogScale);
+        m_pParams->gtao.setF("u_fogColor", consts.fogColor[0], consts.fogColor[1],
                                consts.fogColor[2]);
     }
 
+    m_pGtaoPO->updateDrawParamsUBO(m_pParams->gtao.data(), m_pParams->gtao.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pGtaoPO->disable();
@@ -362,15 +547,17 @@ void PostProcGpuPrim::drawDenoise(DisplayContext *pDC, RenderTarget *aoRT,
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load ao_denoise shader.");
             return;
         }
+        m_pDenoisePO->initDrawParamsUBO(m_pParams->denoise.size());
     }
 
     aoRT->bindColorTex(0, RT_TU_COLOR);
 
     m_pDenoisePO->enable();
     m_pDenoisePO->setUniform("u_aoTex", RT_TU_COLOR);
-    m_pDenoisePO->setUniformF("u_viewportPixelSize", consts.viewportPixelSize[0],
+    m_pParams->denoise.setF("u_viewportPixelSize", consts.viewportPixelSize[0],
                               consts.viewportPixelSize[1]);
 
+    m_pDenoisePO->updateDrawParamsUBO(m_pParams->denoise.data(), m_pParams->denoise.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pDenoisePO->disable();
@@ -393,15 +580,17 @@ void PostProcGpuPrim::drawFxaa(DisplayContext *pDC, RenderTarget *srcColorRT,
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load fxaa shader.");
             return;
         }
+        m_pFxaaPO->initDrawParamsUBO(m_pParams->fxaa.size());
     }
 
     srcColorRT->bindColorTex(0, RT_TU_COLOR);
 
     m_pFxaaPO->enable();
     m_pFxaaPO->setUniform("u_colorTex", RT_TU_COLOR);
-    m_pFxaaPO->setUniformF("u_rcpFrame", consts.viewportPixelSize[0],
+    m_pParams->fxaa.setF("u_rcpFrame", consts.viewportPixelSize[0],
                            consts.viewportPixelSize[1]);
 
+    m_pFxaaPO->updateDrawParamsUBO(m_pParams->fxaa.data(), m_pParams->fxaa.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pFxaaPO->disable();
@@ -445,16 +634,18 @@ void PostProcGpuPrim::drawSmaaEdges(DisplayContext *pDC, RenderTarget *srcColorR
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load smaa_edges shader.");
             return;
         }
+        m_pSmaaEdgePO->initDrawParamsUBO(m_pParams->smaaEdge.size());
     }
 
     srcColorRT->bindColorTex(0, RT_TU_COLOR);
 
     m_pSmaaEdgePO->enable();
     m_pSmaaEdgePO->setUniform("u_colorTex", RT_TU_COLOR);
-    m_pSmaaEdgePO->setUniformF("u_rcpFrame", consts.viewportPixelSize[0],
+    m_pParams->smaaEdge.setF("u_rcpFrame", consts.viewportPixelSize[0],
                                consts.viewportPixelSize[1]);
-    m_pSmaaEdgePO->setUniformF("u_threshold", consts.smaaThreshold);
+    m_pParams->smaaEdge.setF("u_threshold", consts.smaaThreshold);
 
+    m_pSmaaEdgePO->updateDrawParamsUBO(m_pParams->smaaEdge.data(), m_pParams->smaaEdge.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pSmaaEdgePO->disable();
@@ -477,6 +668,7 @@ void PostProcGpuPrim::drawSmaaWeights(DisplayContext *pDC, RenderTarget *edgesRT
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load smaa_weights shader.");
             return;
         }
+        m_pSmaaWeightPO->initDrawParamsUBO(m_pParams->smaaWeight.size());
     }
 
     edgesRT->bindColorTex(0, RT_TU_COLOR);
@@ -487,9 +679,10 @@ void PostProcGpuPrim::drawSmaaWeights(DisplayContext *pDC, RenderTarget *edgesRT
     m_pSmaaWeightPO->setUniform("u_edgesTex", RT_TU_COLOR);
     m_pSmaaWeightPO->setUniform("u_areaTex", RT_TU_SMAA_AREA);
     m_pSmaaWeightPO->setUniform("u_searchTex", RT_TU_SMAA_SEARCH);
-    m_pSmaaWeightPO->setUniformF("u_rcpFrame", consts.viewportPixelSize[0],
+    m_pParams->smaaWeight.setF("u_rcpFrame", consts.viewportPixelSize[0],
                                  consts.viewportPixelSize[1]);
 
+    m_pSmaaWeightPO->updateDrawParamsUBO(m_pParams->smaaWeight.data(), m_pParams->smaaWeight.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pSmaaWeightPO->disable();
@@ -511,6 +704,7 @@ void PostProcGpuPrim::drawSmaaBlend(DisplayContext *pDC, RenderTarget *srcColorR
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load smaa_blend shader.");
             return;
         }
+        m_pSmaaBlendPO->initDrawParamsUBO(m_pParams->smaaBlend.size());
     }
 
     srcColorRT->bindColorTex(0, RT_TU_COLOR);
@@ -519,9 +713,10 @@ void PostProcGpuPrim::drawSmaaBlend(DisplayContext *pDC, RenderTarget *srcColorR
     m_pSmaaBlendPO->enable();
     m_pSmaaBlendPO->setUniform("u_colorTex", RT_TU_COLOR);
     m_pSmaaBlendPO->setUniform("u_weightsTex", RT_TU_NORMAL);
-    m_pSmaaBlendPO->setUniformF("u_rcpFrame", consts.viewportPixelSize[0],
+    m_pParams->smaaBlend.setF("u_rcpFrame", consts.viewportPixelSize[0],
                                 consts.viewportPixelSize[1]);
 
+    m_pSmaaBlendPO->updateDrawParamsUBO(m_pParams->smaaBlend.data(), m_pParams->smaaBlend.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pSmaaBlendPO->disable();
@@ -544,15 +739,17 @@ void PostProcGpuPrim::drawJitterCompose(DisplayContext *pDC, RenderTarget *srcRT
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load jitter_compose shader.");
             return;
         }
+        m_pJitterComposePO->initDrawParamsUBO(m_pParams->jitterCompose.size());
     }
 
     srcRT->bindColorTex(0, RT_TU_COLOR);
 
     m_pJitterComposePO->enable();
     m_pJitterComposePO->setUniform("u_colorTex", RT_TU_COLOR);
-    m_pJitterComposePO->setUniformF("u_weight", weight);
-    m_pJitterComposePO->setUniform("u_unpremul", unpremul ? 1 : 0);
+    m_pParams->jitterCompose.setF("u_weight", weight);
+    m_pParams->jitterCompose.setI("u_unpremul", unpremul ? 1 : 0);
 
+    m_pJitterComposePO->updateDrawParamsUBO(m_pParams->jitterCompose.data(), m_pParams->jitterCompose.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pJitterComposePO->disable();
@@ -572,12 +769,14 @@ void PostProcGpuPrim::drawVeilAccum(DisplayContext *pDC, RenderTarget *veilRT, f
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load veil_accum shader.");
             return;
         }
+        m_pVeilAccumPO->initDrawParamsUBO(m_pParams->veilAccum.size());
     }
     veilRT->bindColorTex(0, RT_TU_COLOR);
     m_pVeilAccumPO->enable();
     m_pVeilAccumPO->setUniform("u_veilTex", RT_TU_COLOR);
-    m_pVeilAccumPO->setUniformF("u_alpha", alpha);
-    m_pVeilAccumPO->setUniform("u_mode", mode);
+    m_pParams->veilAccum.setF("u_alpha", alpha);
+    m_pParams->veilAccum.setI("u_mode", mode);
+    m_pVeilAccumPO->updateDrawParamsUBO(m_pParams->veilAccum.data(), m_pParams->veilAccum.size());
     pDC->drawElem(*m_pDrawElem);
     m_pVeilAccumPO->disable();
     veilRT->unbindTextures();
@@ -623,6 +822,7 @@ void PostProcGpuPrim::drawHoverMask(DisplayContext *pDC, RenderTarget *pickRT,
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load hover_mask shader.");
             return;
         }
+        m_pHoverMaskPO->initDrawParamsUBO(m_pParams->hoverMask.size());
     }
 
     // The integer pick texture is bound on its own unit (usampler2D); the IDs
@@ -632,11 +832,12 @@ void PostProcGpuPrim::drawHoverMask(DisplayContext *pDC, RenderTarget *pickRT,
 
     m_pHoverMaskPO->enable();
     m_pHoverMaskPO->setUniform("u_pickTex", RT_TU_NOISE);
-    m_pHoverMaskPO->setUniform("u_hlId", id[0], id[1], id[2]);
-    m_pHoverMaskPO->setUniform("u_size", pickRT->getWidth(), pickRT->getHeight());
-    m_pHoverMaskPO->setUniformF("u_sigma", sigma);
-    m_pHoverMaskPO->setUniform("u_radius", radius);
+    m_pParams->hoverMask.setI("u_hlId", id[0], id[1], id[2]);
+    m_pParams->hoverMask.setI("u_size", pickRT->getWidth(), pickRT->getHeight());
+    m_pParams->hoverMask.setF("u_sigma", sigma);
+    m_pParams->hoverMask.setI("u_radius", radius);
 
+    m_pHoverMaskPO->updateDrawParamsUBO(m_pParams->hoverMask.data(), m_pParams->hoverMask.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pHoverMaskPO->disable();
@@ -658,16 +859,18 @@ void PostProcGpuPrim::drawHoverMaskBlur(DisplayContext *pDC, RenderTarget *maskR
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load hover_blur shader.");
             return;
         }
+        m_pHoverBlurPO->initDrawParamsUBO(m_pParams->hoverBlur.size());
     }
 
     maskRT->bindColorTex(0, RT_TU_COLOR);
 
     m_pHoverBlurPO->enable();
     m_pHoverBlurPO->setUniform("u_maskTex", RT_TU_COLOR);
-    m_pHoverBlurPO->setUniform("u_size", maskRT->getWidth(), maskRT->getHeight());
-    m_pHoverBlurPO->setUniformF("u_sigma", sigma);
-    m_pHoverBlurPO->setUniform("u_radius", radius);
+    m_pParams->hoverBlur.setI("u_size", maskRT->getWidth(), maskRT->getHeight());
+    m_pParams->hoverBlur.setF("u_sigma", sigma);
+    m_pParams->hoverBlur.setI("u_radius", radius);
 
+    m_pHoverBlurPO->updateDrawParamsUBO(m_pParams->hoverBlur.data(), m_pParams->hoverBlur.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pHoverBlurPO->disable();
@@ -691,19 +894,21 @@ void PostProcGpuPrim::drawHoverHighlight(DisplayContext *pDC, RenderTarget *mask
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load hover_hl shader.");
             return;
         }
+        m_pHoverPO->initDrawParamsUBO(m_pParams->hover.size());
     }
 
     maskRT->bindColorTex(0, RT_TU_COLOR);
 
     m_pHoverPO->enable();
     m_pHoverPO->setUniform("u_maskTex", RT_TU_COLOR);
-    m_pHoverPO->setUniformF("u_fillColor", fillRGBA[0], fillRGBA[1], fillRGBA[2],
+    m_pParams->hover.setF("u_fillColor", fillRGBA[0], fillRGBA[1], fillRGBA[2],
                             fillRGBA[3]);
-    m_pHoverPO->setUniformF("u_edgeInner", edgeInnerRGBA[0], edgeInnerRGBA[1],
+    m_pParams->hover.setF("u_edgeInner", edgeInnerRGBA[0], edgeInnerRGBA[1],
                             edgeInnerRGBA[2], edgeInnerRGBA[3]);
-    m_pHoverPO->setUniformF("u_edgeOuter", edgeOuterRGBA[0], edgeOuterRGBA[1],
+    m_pParams->hover.setF("u_edgeOuter", edgeOuterRGBA[0], edgeOuterRGBA[1],
                             edgeOuterRGBA[2], edgeOuterRGBA[3]);
 
+    m_pHoverPO->updateDrawParamsUBO(m_pParams->hover.data(), m_pParams->hover.size());
     pDC->drawElem(*m_pDrawElem);
 
     m_pHoverPO->disable();

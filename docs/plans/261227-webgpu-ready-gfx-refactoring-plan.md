@@ -4,7 +4,8 @@
 [review](../reviews/261227-webgpu-ready-gfx-refactoring-plan-review.md) の 6 点を反映済み
 (Linux の `gpu_mapmesh` の登録だけは対象から外した。§7)。
 段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
-bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。この plan が持つのは R3 以降。
+bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md)、shader の parameter の渡し方と変換できる source の
+約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。この plan が持つのは R3 の残りと R4 以降。
 **R3 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。
 
@@ -124,7 +125,7 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R3 | uniform を block に、texture を slot に。program を記述で持つ。変換できる source にする | `GpuPrim`、GLSL、`ShaderStore.ts` | 不変 |
+| R3 | texture を slot に (描画と一緒に渡す)。program を記述で持つ | `GpuPrim`、peer、`ShaderStore.ts`、`TextureStore.ts` | 不変 |
 | R4 | 描画の状態を値にする | `GpuPrim`、peer、`glState.ts` | 不変 |
 | R5 | frame と pass を明示する | `FrameRenderPipeline`、`GUIView` の後半、`RenderTarget`、`FboStore.ts` | 不変 |
 | R6 | uniform の block を「値が変わったときだけ、新しい領域として」送る | `ShaderObject`、`ShaderStore.ts` | 不変 |
@@ -135,31 +136,31 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
 
-### R3: uniform を block に、texture を slot に
+### R3: texture を slot に、program を記述で持つ
 
-- `PostProcGpuPrim` (16 program) と `MapMeshGpuPrim` の名前での uniform の設定を、program ごとの
-  uniform block (std140 の構造体) に変える。`SphereGpuPrim` などが既に使っている `DrawParams` と同じ形。
-- sampler の unit を名前で設定するのをやめ、program が「slot 番号と中身」の表を持つ。
-  slot には**読み方の種類**を最初から書く: 補間できる float (RGBA8、RGBA16F)、補間しない float
-  (32F の data texture を `texelFetch` で読む。sampler 無し)、depth、符号なし整数 (pick の RGBA32UI。
-  sampler 無し)。WebGPU の bind group の layout はこの区別が無いと作れない。
+uniform を block にまとめることと、変換できる source にすることは済んでいる
+([gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md))。残りは texture と program の記述。
+
+- **texture は unit に結ばず、描画のたびに「この program が読む texture の全部」を渡す。** 今は
+  `RenderTarget::bindColorTex(idx, unit)` や `DataTexture::bind(unit)` で unit に結び、program の sampler に
+  `setUniform("u_colorTex", unit)` で unit の番号を教えている。試作では、unit に残っていた「作り直す前の
+  target」が bind group に入り、frame 全体が無効になった (絵が黒くなり、error は 1 回しか出ない)。
+  GL では使わない unit に何が残っていても害が無いので、今の code では表に出ない。
+- program が「slot 番号と中身」の表を持つ。slot には**読み方の種類**を最初から書く: 補間できる float
+  (RGBA8、RGBA16F)、補間しない float (32F の data texture を `texelFetch` で読む。sampler 無し)、depth、
+  符号なし整数 (pick の RGBA32UI。sampler 無し)。WebGPU の bind group の layout はこの区別が無いと作れない。
+  試作で要ったもの: texture と sampler の 2 つ組 (変換すると 1 つの sampler が 2 つの binding になる)、
+  どの stage が読むか (頂点 stage と fragment stage で group を分ける)。
 - program を**記述**で持つ: 論理名、source、頂点の属性の layout、block、texture の slot、
   variant (`PICK_MODE` など)。`GpuPrim::init()` が `.glsl` の path を直接持つのをやめる。
   この記述が、WebGPU で pipeline と bind group の layout を作る元になる。
-- peer から `setUniformI` / `setUniformF` / `setMatrix` が消える。
-- **texture は unit に結ばず、描画のたびに「この program が読む texture の全部」を渡す。** 試作では、
-  unit に残っていた「作り直す前の target」が bind group に入り、frame 全体が無効になった (絵が黒くなり、
-  error は 1 回しか出ない)。GL では使わない unit に何が残っていても害が無いので、今の code では表に出ない。
-- slot の表が持つもの (試作で要ったもの): texture と sampler の 2 つ組 (変換すると 1 つの sampler が
-  2 つの binding になる)、どの stage が読むか (頂点 stage と fragment stage で group を分ける)、読み方の種類。
-- **WGSL に変換できる source にする** (どれも GLSL として有効で、3 つの backend が同じ source を使える):
-  - block の外の uniform を無くす (この段の本題。残っていると 16 個の shader が変換で止まる)。
-  - 分岐の中の `texture()` を `textureLod(..., 0.0)` に、`textureOffset()` を `textureLodOffset()` に
-    (全画面の pass。WGSL は分岐の中での暗黙の微分を許さない)。
-  - cylinder の program が stage の間で渡している行列を、vec3 を 3 本に。
-  - stage の間の変数に location を明示する。
-- 変換そのもの (script と build への組み込み) はこの段では入れない。**変換が通ることを確かめる検査だけ**を
-  足す (試作の `glslToWgsl.py` を元に、全 shader が変換できることを見る。道具が無い環境では skip)。
+- これが済むと、`ShaderObject` と peer から `setUniform` / `setUniformF` / `setMatrix` が消える
+  (今は sampler の unit と、下の `gpu_mapmesh` だけが使っている)。
+- `gpu_mapmesh` (`MapMeshGpuPrim`) の lookup table 2 つ (`ivdel`、`edgetab`) は、まだ block の外の uniform で、
+  名前で設定している。値が固定なので shader の中の定数にできるが、この renderer は console から作れず
+  (新規作成の一覧から隠している)、画像の比較に載せられないので手を付けていない。確かめる手段を
+  用意してから直すか、compute での置き換え (§8) のときに消す。
+- 変換そのもの (script と build への組み込み) はこの plan では入れない (backend の実装のとき)。
 
 ### R4: 描画の状態を値にする
 
@@ -265,7 +266,9 @@ shader の出口で吸収する。**
 
 - 各段: `task build_libcuemol2`、`task run_gtest`、`task build_tritium`、起動の確認、
   画像の比較 (`task gfx_shots_tritium`、全 case)、frame の手順の記録、速度の比較 (`--timing`)、`task test_tritium`。
-- desktop GL (前提 C): macOS で UXP を build して起動し、画像の比較と同じ scene を目で見る (段ごと)。
+- desktop GL (前提 C): `task build_uxpgui` のあと `task gfx_shots_uxp` で、変更の前後の絵を比べる (段ごと)。
+  画面の frame だけが行うこと (post-AA、jitter、hover、pick) はこの検査を通らないので、それらに触る段では
+  UXP を起動して目で見る。
   Windows は CI の build だけ。
 - ユーザーの目視: R5、R7 のあと (pass、pick と書き出しが変わる段)。
 - develop の `Build and release` は段ごとに結果を見る (Windows の UXP の build は手元で確かめられない)。

@@ -13,6 +13,8 @@
 
 namespace gfx {
 
+class UniformBlock;
+
 class ShaderObject;
 class RenderTarget;
 class DataTexture;
@@ -167,6 +169,11 @@ private:
     static constexpr int ATTRLOC_VERTEX = 0;
 
     /// Depth-visualization program (off-screen export depth mode).
+    /// The parameter block of each pass (PostProcGpuPrim.cpp): a pass sets its
+    /// parameters there and uploads the block before it draws.
+    struct Params;
+    Params *m_pParams;
+
     ShaderObject *m_pPO = nullptr;
     /// AO composite program (live AO path): samples the scene color texture.
     ShaderObject *m_pCompPO = nullptr;
@@ -201,11 +208,13 @@ private:
     TriArray *m_pDrawElem = nullptr;
 
 public:
-    PostProcGpuPrim() = default;
-    ~PostProcGpuPrim() override
-    {
-        invalidate();
-    }
+    PostProcGpuPrim();
+    ~PostProcGpuPrim() override;
+
+    /// The declaration of a pass's parameter block, by the program's name
+    /// (nullptr for a program without one). For checking the declarations
+    /// against the shaders.
+    static const UniformBlock *paramsOf(const char *program);
 
     bool init(DisplayContext *pDC) override;
     void draw(DisplayContext *pDC) override {}

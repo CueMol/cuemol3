@@ -42,7 +42,8 @@ varying float v_flag;
 
 varying float v_depmx;
 varying vec2 v_normadj;
-varying mat2 v_normmat;
+// The two columns of the 2x2 normal matrix (see the vertex shader).
+varying vec4 v_normmat;
 flat varying vec3 v_capA;
 flat varying vec3 v_capB;
 flat varying float v_capR;
@@ -163,12 +164,12 @@ void main()
     } else {
         vec3 normal = vec3(v_impos.x, v_normadj.x * adj_cen, v_normadj.y * adj_cen);
         // Map the local (across-axis, along-axis) components into eye-space
-        // screen x/y. v_normmat[0] is the axis screen direction and v_normmat[1]
+        // screen x/y. v_normmat.xy is the axis screen direction and v_normmat.zw
         // the perpendicular (across) direction, so the across component follows
         // [1] and the along component follows [0]. (A plain "normal.xy *=
         // v_normmat" returns the x/y swapped, which is invisible to the headlight
         // diffuse term but breaks the screen-space GTAO normal.)
-        normal.xy = normal.x * v_normmat[1] + normal.y * v_normmat[0];
+        normal.xy = normal.x * v_normmat.zw + normal.y * v_normmat.xy;
 
         color = flight2(normal, ecpos, v_color);
         // Length encodes the ambient fraction (AO applies to the ambient only).

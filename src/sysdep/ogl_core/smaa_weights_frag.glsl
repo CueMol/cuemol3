@@ -10,7 +10,11 @@
 uniform sampler2D u_edgesTex;
 uniform sampler2D u_areaTex;
 uniform sampler2D u_searchTex;
-uniform vec2 u_rcpFrame;  // (1/width, 1/height), == SMAA uTexSizeInv
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_rcpFrame;  // (1/width, 1/height), == SMAA uTexSizeInv
+};
 
 in vec2 v_uv;
 
@@ -24,21 +28,21 @@ const float SMAA_AREATEX_SUBTEX_SIZE = 1.0 / 7.0;
 // SMAASampleLevelZeroOffset: base-level sample at an integer texel offset.
 vec4 smaaSampleOffset(sampler2D tex, vec2 coord, ivec2 off)
 {
-    return texture(tex, coord + vec2(off) * u_rcpFrame);
+    return textureLod(tex, coord + vec2(off) * u_rcpFrame, 0.0);
 }
 
 float SMAASearchLength(sampler2D searchTex, vec2 e, float bias, float scale)
 {
     // Valid because searchTex is point-sampled (NEAREST):
     e.r = bias + e.r * scale;
-    return 255.0 * texture(searchTex, e).r;
+    return 255.0 * textureLod(searchTex, e, 0.0).r;
 }
 
 float SMAASearchXLeft(sampler2D edgesTex, sampler2D searchTex, vec2 texCoord, float end)
 {
     vec2 e = vec2(0.0, 1.0);
     for (int i = 0; i < SMAA_MAX_SEARCH_STEPS; i++) {
-        e = texture(edgesTex, texCoord).rg;
+        e = textureLod(edgesTex, texCoord, 0.0).rg;
         texCoord -= vec2(2.0, 0.0) * u_rcpFrame;
         if (!(texCoord.x > end && e.g > 0.8281 && e.r == 0.0)) break;
     }
@@ -54,7 +58,7 @@ float SMAASearchXRight(sampler2D edgesTex, sampler2D searchTex, vec2 texCoord, f
 {
     vec2 e = vec2(0.0, 1.0);
     for (int i = 0; i < SMAA_MAX_SEARCH_STEPS; i++) {
-        e = texture(edgesTex, texCoord).rg;
+        e = textureLod(edgesTex, texCoord, 0.0).rg;
         texCoord += vec2(2.0, 0.0) * u_rcpFrame;
         if (!(texCoord.x < end && e.g > 0.8281 && e.r == 0.0)) break;
     }
@@ -70,7 +74,7 @@ float SMAASearchYUp(sampler2D edgesTex, sampler2D searchTex, vec2 texCoord, floa
 {
     vec2 e = vec2(1.0, 0.0);
     for (int i = 0; i < SMAA_MAX_SEARCH_STEPS; i++) {
-        e = texture(edgesTex, texCoord).rg;
+        e = textureLod(edgesTex, texCoord, 0.0).rg;
         texCoord += vec2(0.0, 2.0) * u_rcpFrame;  // GL bottom-up: sign flipped
         if (!(texCoord.y > end && e.r > 0.8281 && e.g == 0.0)) break;
     }
@@ -86,7 +90,7 @@ float SMAASearchYDown(sampler2D edgesTex, sampler2D searchTex, vec2 texCoord, fl
 {
     vec2 e = vec2(1.0, 0.0);
     for (int i = 0; i < SMAA_MAX_SEARCH_STEPS; i++) {
-        e = texture(edgesTex, texCoord).rg;
+        e = textureLod(edgesTex, texCoord, 0.0).rg;
         texCoord -= vec2(0.0, 2.0) * u_rcpFrame;  // GL bottom-up: sign flipped
         if (!(texCoord.y < end && e.r > 0.8281 && e.g == 0.0)) break;
     }
@@ -109,7 +113,7 @@ vec2 SMAAArea(sampler2D areaTex, vec2 dist, float e1, float e2, float offset)
     // Move to the proper place according to the subpixel offset:
     texCoord.y += SMAA_AREATEX_SUBTEX_SIZE * offset;
 
-    return texture(areaTex, texCoord).rg;
+    return textureLod(areaTex, texCoord, 0.0).rg;
 }
 
 vec4 SMAABlendingWeightCalculationPS(vec2 texCoord, vec2 pixCoord, vec4 offset[3],
@@ -118,7 +122,7 @@ vec4 SMAABlendingWeightCalculationPS(vec2 texCoord, vec2 pixCoord, vec4 offset[3
 {
     vec4 weights = vec4(0.0, 0.0, 0.0, 0.0);
 
-    vec2 e = texture(edgesTex, texCoord).rg;
+    vec2 e = textureLod(edgesTex, texCoord, 0.0).rg;
 
     if (e.g > 0.0) {  // Edge at north
         vec2 d;
@@ -127,7 +131,7 @@ vec4 SMAABlendingWeightCalculationPS(vec2 texCoord, vec2 pixCoord, vec4 offset[3
         coords.y = offset[1].y;  // @CROSSING_OFFSET
         d.x = coords.x;
 
-        float e1 = texture(edgesTex, coords).r;
+        float e1 = textureLod(edgesTex, coords, 0.0).r;
 
         coords.x = SMAASearchXRight(edgesTex, searchTex, offset[0].zw, offset[2].y);
         d.y = coords.x;
@@ -148,7 +152,7 @@ vec4 SMAABlendingWeightCalculationPS(vec2 texCoord, vec2 pixCoord, vec4 offset[3
         coords.x = offset[0].x;
         d.x = coords.y;
 
-        float e1 = texture(edgesTex, coords).g;
+        float e1 = textureLod(edgesTex, coords, 0.0).g;
 
         coords.y = SMAASearchYDown(edgesTex, searchTex, offset[1].zw, offset[2].w);
         d.y = coords.y;

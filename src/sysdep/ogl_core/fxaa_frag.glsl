@@ -11,7 +11,11 @@
 // antialiased result to the default framebuffer.
 
 uniform sampler2D u_colorTex;
-uniform vec2 u_rcpFrame;  // (1/width, 1/height)
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_rcpFrame;  // (1/width, 1/height)
+};
 
 in vec2 v_uv;
 
@@ -41,14 +45,14 @@ float qualityStep(int i)
 void main()
 {
     vec2 uv = v_uv;
-    vec3 colorCenter = texture(u_colorTex, uv).rgb;
+    vec3 colorCenter = textureLod(u_colorTex, uv, 0.0).rgb;
     float lumaCenter = rgb2luma(colorCenter);
 
     // Direct neighbour lumas.
-    float lumaDown = rgb2luma(textureOffset(u_colorTex, uv, ivec2(0, -1)).rgb);
-    float lumaUp = rgb2luma(textureOffset(u_colorTex, uv, ivec2(0, 1)).rgb);
-    float lumaLeft = rgb2luma(textureOffset(u_colorTex, uv, ivec2(-1, 0)).rgb);
-    float lumaRight = rgb2luma(textureOffset(u_colorTex, uv, ivec2(1, 0)).rgb);
+    float lumaDown = rgb2luma(textureLodOffset(u_colorTex, uv, 0.0, ivec2(0, -1)).rgb);
+    float lumaUp = rgb2luma(textureLodOffset(u_colorTex, uv, 0.0, ivec2(0, 1)).rgb);
+    float lumaLeft = rgb2luma(textureLodOffset(u_colorTex, uv, 0.0, ivec2(-1, 0)).rgb);
+    float lumaRight = rgb2luma(textureLodOffset(u_colorTex, uv, 0.0, ivec2(1, 0)).rgb);
 
     float lumaMin = min(lumaCenter, min(min(lumaDown, lumaUp), min(lumaLeft, lumaRight)));
     float lumaMax = max(lumaCenter, max(max(lumaDown, lumaUp), max(lumaLeft, lumaRight)));
@@ -61,10 +65,10 @@ void main()
     }
 
     // Corner lumas.
-    float lumaDownLeft = rgb2luma(textureOffset(u_colorTex, uv, ivec2(-1, -1)).rgb);
-    float lumaUpRight = rgb2luma(textureOffset(u_colorTex, uv, ivec2(1, 1)).rgb);
-    float lumaUpLeft = rgb2luma(textureOffset(u_colorTex, uv, ivec2(-1, 1)).rgb);
-    float lumaDownRight = rgb2luma(textureOffset(u_colorTex, uv, ivec2(1, -1)).rgb);
+    float lumaDownLeft = rgb2luma(textureLodOffset(u_colorTex, uv, 0.0, ivec2(-1, -1)).rgb);
+    float lumaUpRight = rgb2luma(textureLodOffset(u_colorTex, uv, 0.0, ivec2(1, 1)).rgb);
+    float lumaUpLeft = rgb2luma(textureLodOffset(u_colorTex, uv, 0.0, ivec2(-1, 1)).rgb);
+    float lumaDownRight = rgb2luma(textureLodOffset(u_colorTex, uv, 0.0, ivec2(1, -1)).rgb);
 
     float lumaDownUp = lumaDown + lumaUp;
     float lumaLeftRight = lumaLeft + lumaRight;
@@ -114,8 +118,8 @@ void main()
     vec2 uv1 = currentUv - offset;
     vec2 uv2 = currentUv + offset;
 
-    float lumaEnd1 = rgb2luma(texture(u_colorTex, uv1).rgb) - lumaLocalAverage;
-    float lumaEnd2 = rgb2luma(texture(u_colorTex, uv2).rgb) - lumaLocalAverage;
+    float lumaEnd1 = rgb2luma(textureLod(u_colorTex, uv1, 0.0).rgb) - lumaLocalAverage;
+    float lumaEnd2 = rgb2luma(textureLod(u_colorTex, uv2, 0.0).rgb) - lumaLocalAverage;
     bool reached1 = abs(lumaEnd1) >= gradientScaled;
     bool reached2 = abs(lumaEnd2) >= gradientScaled;
     bool reachedBoth = reached1 && reached2;
@@ -126,9 +130,9 @@ void main()
     if (!reachedBoth) {
         for (int i = 2; i < ITERATIONS; i++) {
             if (!reached1)
-                lumaEnd1 = rgb2luma(texture(u_colorTex, uv1).rgb) - lumaLocalAverage;
+                lumaEnd1 = rgb2luma(textureLod(u_colorTex, uv1, 0.0).rgb) - lumaLocalAverage;
             if (!reached2)
-                lumaEnd2 = rgb2luma(texture(u_colorTex, uv2).rgb) - lumaLocalAverage;
+                lumaEnd2 = rgb2luma(textureLod(u_colorTex, uv2, 0.0).rgb) - lumaLocalAverage;
             reached1 = abs(lumaEnd1) >= gradientScaled;
             reached2 = abs(lumaEnd2) >= gradientScaled;
             reachedBoth = reached1 && reached2;
@@ -167,5 +171,5 @@ void main()
     else
         finalUv.x += finalOffset * stepLength;
 
-    o_FragColor = vec4(texture(u_colorTex, finalUv).rgb, 1.0);
+    o_FragColor = vec4(textureLod(u_colorTex, finalUv, 0.0).rgb, 1.0);
 }
