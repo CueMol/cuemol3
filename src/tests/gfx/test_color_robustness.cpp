@@ -64,3 +64,20 @@ TEST(ColorTable, MoreThanShortMaxEntries)
     ASSERT_FALSE(pCol.isnull());
     EXPECT_NEAR(pCol->fr(), double((n - 1) % 256) / 255.0, 1e-6);
 }
+
+// A gradient colour is col1 * rho + col2 * (1 - rho), channel by channel,
+// alpha included: rho = 1 is the first colour, rho = 0 the second.
+TEST(GradientColor, InterpolatesEachChannelBetweenItsTwoColours)
+{
+    ColorPtr pCol1(MB_NEW SolidColor(200, 100, 0, 200));
+    ColorPtr pCol2(MB_NEW SolidColor(100, 200, 40, 0));
+
+    GradientColor quarter(pCol1, pCol2, 0.25);
+    EXPECT_EQ(quarter.r(), 125);
+    EXPECT_EQ(quarter.g(), 175);
+    EXPECT_EQ(quarter.b(), 30);
+    EXPECT_EQ(quarter.a(), 50);
+
+    EXPECT_EQ(GradientColor(pCol1, pCol2, 1.0).getCode(), pCol1->getCode());
+    EXPECT_EQ(GradientColor(pCol1, pCol2, 0.0).getCode(), pCol2->getCode());
+}

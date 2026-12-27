@@ -3,6 +3,10 @@
 #include "qlib/LProcMgr.hpp"
 
 #include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <thread>
 
 using qlib::LProcMgr;
@@ -316,4 +320,53 @@ TEST_F(LProcMgrTest, DoneTaskListJSONAfterCompletion)
         << "JSON was: " << json.c_str();
 
     pMgr->getResultOutput(id);
+}
+
+// -----------------------------------------------------------------------
+// Argument splitting and the log file
+// -----------------------------------------------------------------------
+
+#ifndef _WIN32
+// The argument string is split on spaces, except inside "...", where a
+// quote is written \". This is the form the app's quoteProcArg() emits for
+// a path with a space or a quote in it; each such argument must reach the
+// child process as one argument. (On Windows the string is handed to
+// CreateProcess as it is, so there is no splitter to test.)
+TEST_F(LProcMgrTest, QuotedArgumentsReachTheChildWhole)
+{
+    // printf prints its format once per remaining argument
+    const LString args("\"[%s]\\n\" \"/tmp/my renders/out.png\" \"/tmp/we\\\"ird/out.png\" plain");
+    int id = pMgr->queueTask("/usr/bin/printf", args, "");
+    ASSERT_GE(id, 0);
+    pMgr->waitForExit(id);
+
+    const LString out = pMgr->getResultOutput(id);
+    EXPECT_STREQ(out.c_str(), "[/tmp/my renders/out.png]\n[/tmp/we\"ird/out.png]\n[plain]\n");
+}
+#endif
+
+// With a log path set, the output of a finished task is also appended to
+// that file.
+TEST_F(LProcMgrTest, OutputIsAppendedToTheLogFile)
+{
+    const std::string path = ::testing::TempDir() + "/lprocmgr_log_test.txt";
+    std::remove(path.c_str());
+    pMgr->setLogPath(LString(path.c_str()));
+
+    for (const char *word : {"first_line", "second_line"}) {
+        int id = pMgr->queueTask(ECHO_PATH, echoArgs(word), "");
+        ASSERT_GE(id, 0);
+        pMgr->waitForExit(id);
+        pMgr->getResultOutput(id);
+    }
+    pMgr->setLogPath(LString());
+
+    std::ifstream in(path);
+    const std::string log((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const size_t first = log.find("first_line");
+    const size_t second = log.find("second_line");
+    EXPECT_NE(first, std::string::npos) << log;
+    EXPECT_NE(second, std::string::npos) << log;
+    EXPECT_LT(first, second);
+    std::remove(path.c_str());
 }
