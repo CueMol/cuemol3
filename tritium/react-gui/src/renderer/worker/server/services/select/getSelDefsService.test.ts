@@ -33,21 +33,12 @@ describe('getSelDefs service', () => {
         expect(result.global).toEqual(['myGlobalSel'])
     })
 
-    it('returns empty arrays when JSON is malformed', () => {
-        const ctx = makeCtx(() => 'not-json')
-        expect(services.getSelDefs(ctx, { sceneId: 1 })).toEqual({ scene: [], global: [] })
-    })
-
-    it('drops non-string entries from the parsed list', () => {
-        const ctx = makeCtx(() => JSON.stringify(['ok', 42, null, 'also-ok']))
-        const result = services.getSelDefs(ctx, { sceneId: 1 })
-        expect(result.scene).toEqual(['ok', 'also-ok'])
-        expect(result.global).toEqual(['ok', 'also-ok'])
-    })
-
-    it('returns empty arrays when parsed root is not an array', () => {
-        const ctx = makeCtx(() => '{"not":"array"}')
-        expect(services.getSelDefs(ctx, { sceneId: 1 })).toEqual({ scene: [], global: [] })
+    it('reads the defs tolerantly: malformed JSON or a non-array root gives none, non-string entries are dropped', () => {
+        const defsOf = (json: string) => services.getSelDefs(makeCtx(() => json), { sceneId: 1 })
+        expect(defsOf('not-json')).toEqual({ scene: [], global: [] })
+        expect(defsOf('{"not":"array"}')).toEqual({ scene: [], global: [] })
+        expect(defsOf(JSON.stringify(['ok', 42, null, 'also-ok'])))
+            .toEqual({ scene: ['ok', 'also-ok'], global: ['ok', 'also-ok'] })
     })
 
     it('returns currentSel from mol.sel when molId is provided', () => {
@@ -61,36 +52,14 @@ describe('getSelDefs service', () => {
         expect(result.currentSel).toBe('chain.A')
     })
 
-    it('omits currentSel when molId is not provided', () => {
-        const ctx = makeCtx(() => '[]')
-        const result = services.getSelDefs(ctx, { sceneId: 1 })
-        expect(result.currentSel).toBeUndefined()
-    })
-
-    it('omits currentSel when the molecule sel string is empty', () => {
-        const ctx = makeCtx(
-            () => '[]',
-            () => ({ getObject: () => ({ sel: { toString: () => '' } }) }),
-        )
-        const result = services.getSelDefs(ctx, { sceneId: 1, molId: 11 })
-        expect(result.currentSel).toBeUndefined()
-    })
-
-    it('omits currentSel when the molecule has no sel', () => {
-        const ctx = makeCtx(
-            () => '[]',
-            () => ({ getObject: () => ({ sel: null }) }),
-        )
-        const result = services.getSelDefs(ctx, { sceneId: 1, molId: 11 })
-        expect(result.currentSel).toBeUndefined()
-    })
-
-    it('omits currentSel when the molecule is not found', () => {
-        const ctx = makeCtx(
-            () => '[]',
-            () => ({ getObject: () => null }),
-        )
-        const result = services.getSelDefs(ctx, { sceneId: 1, molId: 99 })
-        expect(result.currentSel).toBeUndefined()
+    it('omits currentSel without a molId, and when the molecule is missing, has no sel, or an empty one', () => {
+        const curSel = (getObject: SceneStub['getObject'] | null, molId?: number) => {
+            const ctx = makeCtx(() => '[]', getObject ? () => ({ getObject }) : undefined)
+            return services.getSelDefs(ctx, { sceneId: 1, molId })
+        }
+        expect(curSel(null)).not.toHaveProperty('currentSel')
+        expect(curSel(() => null, 99)).not.toHaveProperty('currentSel')
+        expect(curSel(() => ({ sel: null }), 11)).not.toHaveProperty('currentSel')
+        expect(curSel(() => ({ sel: { toString: () => '' } }), 11)).not.toHaveProperty('currentSel')
     })
 })

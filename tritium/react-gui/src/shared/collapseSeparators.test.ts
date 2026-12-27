@@ -18,28 +18,15 @@ const labels = (nodes: MenuNode<string>[]) =>
   nodes.map((n) => (isSeparatorNode(n) ? '---' : n.label))
 
 describe('collapseSeparators', () => {
-  it('collapses two adjacent separators (the dropped-group case)', () => {
-    // colorProofing, sep, (empty paste), sep, property  ->  single rule
-    const out = collapseSeparators([item('proof'), sep, sep, item('property')])
+  it('collapses a run of separators to one and drops leading and trailing ones', () => {
+    // A dropped optional group (an absent paste item) leaves its two rules
+    // side by side: proof, sep, (empty paste), sep, property -> single rule.
+    const out = collapseSeparators([sep, item('proof'), sep, sep, sep, item('property'), sep])
     expect(labels(out)).toEqual(['proof', '---', 'property'])
   })
 
-  it('drops leading and trailing separators', () => {
-    const out = collapseSeparators([sep, item('a'), sep, item('b'), sep])
-    expect(labels(out)).toEqual(['a', '---', 'b'])
-  })
-
-  it('collapses a run of three separators to one', () => {
-    const out = collapseSeparators([item('a'), sep, sep, sep, item('b')])
-    expect(labels(out)).toEqual(['a', '---', 'b'])
-  })
-
-  it('leaves a well-formed list unchanged', () => {
-    const input = [item('a'), sep, item('b')]
-    expect(labels(collapseSeparators(input))).toEqual(['a', '---', 'b'])
-  })
-
-  it('returns empty for separators-only input', () => {
+  it('leaves a well-formed list unchanged, and nothing of a separators-only one', () => {
+    expect(labels(collapseSeparators([item('a'), sep, item('b')]))).toEqual(['a', '---', 'b'])
     expect(collapseSeparators([sep, sep])).toEqual([])
   })
 })

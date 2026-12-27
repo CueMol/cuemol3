@@ -31,26 +31,18 @@ describe('createViewInScene service', () => {
         expect(services.createViewInScene(ctx, { sceneId: 999, dpr: 1 })).toMatchObject({ ok: false })
     })
 
-    it('creates view without inherit: no cam operations', () => {
-        const { ctx, mockScene, addView } = makeCtx(1)
+    it('creates view without inherit: no cam operations, named only when a name is given', () => {
+        const { ctx, mockScene, mockView, addView } = makeCtx(1)
         const result = services.createViewInScene(ctx, { sceneId: 1, dpr: 2 })
         expect(result).toEqual({ ok: true, view_uid: 99 })
         expect(mockScene.saveViewToCam).not.toHaveBeenCalled()
         expect(mockScene.loadViewFromCam).not.toHaveBeenCalled()
         expect(mockScene.createView).toHaveBeenCalledOnce()
         expect(addView).toHaveBeenCalledWith(99, 2)
-    })
+        expect(mockView.name).toBe('')
 
-    it('sets view name when provided', () => {
-        const { ctx, mockView } = makeCtx(1)
         services.createViewInScene(ctx, { sceneId: 1, name: 'MyView', dpr: 1 })
         expect(mockView.name).toBe('MyView')
-    })
-
-    it('does not set view name when not provided', () => {
-        const { ctx, mockView } = makeCtx(1)
-        services.createViewInScene(ctx, { sceneId: 1, dpr: 1 })
-        expect(mockView.name).toBe('')
     })
 
     it('with inheritFromViewId: saves cam before createView, loads after', () => {
@@ -65,12 +57,5 @@ describe('createViewInScene service', () => {
         expect(mockScene.saveViewToCam).toHaveBeenCalledWith(7, '__current')
         expect(mockScene.loadViewFromCam).toHaveBeenCalledWith(99, '__current')
         expect(callOrder).toEqual(['save', 'create', 'load'])
-    })
-
-    it('without inheritFromViewId: does not call cam operations even if bInhr would be false', () => {
-        const { ctx, mockScene } = makeCtx(1)
-        services.createViewInScene(ctx, { sceneId: 1, dpr: 1 })
-        expect(mockScene.saveViewToCam).not.toHaveBeenCalled()
-        expect(mockScene.loadViewFromCam).not.toHaveBeenCalled()
     })
 })

@@ -44,8 +44,11 @@ afterEach(() => {
 });
 
 describe('main render history store', () => {
-  it('archives an image and reads it back as a data URL', () => {
-    expect(storeRenderImage('render-result-1', makeImage('a', 'IMAGE-A'))).toBe(true);
+  it('archives an image, reads it back as a data URL, and keeps the source file', () => {
+    const src = makeImage('a', 'IMAGE-A');
+    expect(storeRenderImage('render-result-1', src)).toBe(true);
+    // The worker keeps its work dir for inspection, so archiving copies.
+    expect(fs.existsSync(src)).toBe(true);
 
     const dataUrl = readRenderImage('render-result-1');
     expect(dataUrl).not.toBeNull();
@@ -55,21 +58,13 @@ describe('main render history store', () => {
     expect(Buffer.from(b64, 'base64').toString()).toBe('IMAGE-A');
   });
 
-  it('reports an unknown id as missing rather than throwing', () => {
+  it('reports an unknown id, or a source file that is gone, as missing rather than throwing', () => {
     expect(readRenderImage('never-rendered')).toBeNull();
-  });
 
-  it('fails without throwing when the source file is gone', () => {
     expect(storeRenderImage('render-result-1', path.join(srcDir, 'absent.png'))).toBe(
       false,
     );
     expect(readRenderImage('render-result-1')).toBeNull();
-  });
-
-  it('keeps the source file (the worker keeps its work dir for inspection)', () => {
-    const src = makeImage('a', 'IMAGE-A');
-    storeRenderImage('render-result-1', src);
-    expect(fs.existsSync(src)).toBe(true);
   });
 
   it('evicts the oldest entries past the limit', () => {
@@ -95,12 +90,6 @@ describe('main render history store', () => {
     expect(dataUrl).not.toBeNull();
     const b64 = dataUrl!.slice('data:image/png;base64,'.length);
     expect(Buffer.from(b64, 'base64').toString()).toBe('KEEP2');
-  });
-
-  it('clearing the store makes its images unreadable', () => {
-    storeRenderImage('render-result-1', makeImage('a', 'IMAGE-A'));
-    clearRenderHistory();
-    expect(readRenderImage('render-result-1')).toBeNull();
   });
 });
 
@@ -201,11 +190,6 @@ describe('per-run isolation', () => {
     return dir;
   }
 
-  it('archives into this run own directory', () => {
-    expect(storeRenderImage('own-1', makeImage('own', 'X'))).toBe(true);
-    expect(fs.existsSync(runDir(process.pid))).toBe(true);
-  });
-
   it('leaves a live instance directory alone', () => {
     // The parent process: alive, and not us -- the shape of a second instance
     // finding the first one's directory. (Portable, unlike pid 1.)
@@ -233,19 +217,21 @@ describe('per-run isolation', () => {
     expect(fs.existsSync(deadWork)).toBe(false);
   });
 
-  it('never removes its own directory during the boot sweep', () => {
-    storeRenderImage('own-2', makeImage('own2', 'Y'));
+  it('archives into its own directory, which the boot sweep never removes', () => {
+    expect(storeRenderImage('own-2', makeImage('own2', 'Y'))).toBe(true);
+    expect(fs.existsSync(runDir(process.pid))).toBe(true);
     sweepStaleRenderHistory();
     expect(readRenderImage('own-2')).not.toBeNull();
   });
 
-  it('clearRenderHistory removes only this run', () => {
+  it('clearRenderHistory removes only this run, and its images are then unreadable', () => {
     storeRenderImage('own-3', makeImage('own3', 'Z'));
     const live = plantRun(process.ppid);
 
     clearRenderHistory();
 
     expect(fs.existsSync(runDir(process.pid))).toBe(false);
+    expect(readRenderImage('own-3')).toBeNull();
     expect(fs.existsSync(live)).toBe(true);
     fs.rmSync(live, { recursive: true, force: true });
   });

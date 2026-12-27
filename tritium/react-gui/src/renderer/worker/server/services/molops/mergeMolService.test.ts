@@ -19,7 +19,13 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { errorOf } from '@renderer/worker/testing'
 
@@ -64,7 +70,7 @@ const SEL = { __sel: true }
 describe('mergeMol', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('copy=true: calls copyAtoms(toMol, fromMol, sel) and does not delete', () => {
+    it('copy=true: calls copyAtoms(toMol, fromMol, sel), does not delete, and records merge_molecules', () => {
         const fromMol = { __from: true }
         const toMol = { __to: true }
         const copyAtoms = vi.fn(() => true)
@@ -85,6 +91,9 @@ describe('mergeMol', () => {
         // destination first, then source, then selection
         expect(copyAtoms).toHaveBeenCalledWith(toMol, fromMol, SEL)
         expect(deleteAtoms).not.toHaveBeenCalled()
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'merge_molecules', { fromId: 1, toId: 2, selection: 'chain A', copy: true }, ['fromId', 'toId']],
+        ])
     })
 
     it('copy=false (move): copies then deletes the source atoms', () => {

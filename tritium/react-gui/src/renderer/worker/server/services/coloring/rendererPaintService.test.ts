@@ -1,4 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// Replaced whole: the real module imports the op catalogue, which imports
+// these services back, so a partial mock would hand them the original.
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({ recordOp: vi.fn() }))
+
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { services } from '@renderer/worker/server/services/coloring/coloring.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
@@ -22,7 +28,7 @@ function makeFixture(opts: FixtureOpts = {}) {
     }
 
     const isEmpty = vi.fn(() => selIsEmpty)
-    const sel = { isEmpty }
+    const sel = { isEmpty, toString: () => 'chain A' }
     const mol = { sel }
 
     const rend = {
@@ -58,9 +64,8 @@ function makeFixture(opts: FixtureOpts = {}) {
 describe('paintRendererSelection', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('inserts a paint entry under "Insert paint entry" undo txn', () => {
-        const { ctx, insertBefore, sel, compileColor, startUndoTxn, commitUndoTxn } =
-            makeFixture()
+    it('inserts the molecule\'s selection at the top in an "Insert paint entry" txn, recorded as add_paint', () => {
+        const { ctx, insertBefore, sel, compileColor, startUndoTxn } = makeFixture()
         const res = services.paintRendererSelection(ctx, {
             sceneId: 1,
             rendId: 100,
@@ -70,13 +75,18 @@ describe('paintRendererSelection', () => {
         expect(compileColor).toHaveBeenCalledWith('hsb(0, 1.0, 1.0)', 7)
         expect(insertBefore).toHaveBeenCalledWith(0, sel, { __color: 'hsb(0, 1.0, 1.0)' })
         expect(startUndoTxn).toHaveBeenCalledWith('Insert paint entry')
-        expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+        // The action log replays the op by name, so this is a wire format:
+        // the selection goes in as its expression, not as "the current one".
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+            ['add_paint', { nodeId: 100, nodeType: 'renderer', selection: 'chain A', color: 'hsb(0, 1.0, 1.0)' }, ['nodeId']],
+        ])
     })
 
-    it('returns ok:false when coloring is not PaintColoring', () => {
-        const { ctx, insertBefore, startUndoTxn } = makeFixture({
-            coloringClass: 'CPKColoring',
-        })
+    it.each([
+        { name: 'the coloring is not PaintColoring', opts: { coloringClass: 'CPKColoring' } },
+        { name: 'the selection is empty', opts: { selIsEmpty: true } },
+    ])('refuses, with no txn, when $name', ({ opts }) => {
+        const { ctx, insertBefore, startUndoTxn } = makeFixture(opts)
         const res = services.paintRendererSelection(ctx, {
             sceneId: 1, rendId: 100, colorValue: '#FFF',
         })
@@ -84,36 +94,15 @@ describe('paintRendererSelection', () => {
         expect(insertBefore).not.toHaveBeenCalled()
         expect(startUndoTxn).not.toHaveBeenCalled()
     })
-
-    it('returns ok:false when sel is empty', () => {
-        const { ctx, insertBefore } = makeFixture({ selIsEmpty: true })
-        const res = services.paintRendererSelection(ctx, {
-            sceneId: 1, rendId: 100, colorValue: '#FFF',
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(insertBefore).not.toHaveBeenCalled()
-    })
 })
 
 describe('getRendererPaintInfo', () => {
-    beforeEach(() => vi.clearAllMocks())
-
-    it('returns canPaint:true when coloring is PaintColoring and sel is non-empty', () => {
-        const { ctx } = makeFixture({ coloringClass: 'PaintColoring', selIsEmpty: false })
-        expect(services.getRendererPaintInfo(ctx, { sceneId: 1, rendId: 100 }))
-            .toEqual({ canPaint: true })
-    })
-
-    it('returns canPaint:false when coloring is not PaintColoring', () => {
-        const { ctx } = makeFixture({ coloringClass: 'CPKColoring' })
-        expect(services.getRendererPaintInfo(ctx, { sceneId: 1, rendId: 100 }))
-            .toEqual({ canPaint: false })
-    })
-
-    it('returns canPaint:false when sel is empty', () => {
-        const { ctx } = makeFixture({ selIsEmpty: true })
-        expect(services.getRendererPaintInfo(ctx, { sceneId: 1, rendId: 100 }))
-            .toEqual({ canPaint: false })
+    it('canPaint only for a PaintColoring renderer whose molecule has a selection', () => {
+        const info = (opts: FixtureOpts) =>
+            services.getRendererPaintInfo(makeFixture(opts).ctx, { sceneId: 1, rendId: 100 })
+        expect(info({ coloringClass: 'PaintColoring', selIsEmpty: false })).toEqual({ canPaint: true })
+        expect(info({ coloringClass: 'CPKColoring' })).toEqual({ canPaint: false })
+        expect(info({ selIsEmpty: true })).toEqual({ canPaint: false })
     })
 })
 
@@ -137,7 +126,7 @@ function makeObjFixture(opts: ObjFixtureOpts = {}) {
     const insertBefore = vi.fn()
     const coloring = { getClassName: () => coloringClass, insertBefore }
     const isEmpty = vi.fn(() => selIsEmpty)
-    const sel = { isEmpty }
+    const sel = { isEmpty, toString: () => 'chain A' }
     const mol = { sel, coloring }
 
     const startUndoTxn = vi.fn()
@@ -162,9 +151,8 @@ function makeObjFixture(opts: ObjFixtureOpts = {}) {
 describe('paintObjectSelection', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('inserts a paint entry under "Insert paint entry" undo txn', () => {
-        const { ctx, insertBefore, sel, compileColor, startUndoTxn, commitUndoTxn } =
-            makeObjFixture()
+    it('paints the object\'s own coloring the same way, recorded against the object, and refuses a non-paint coloring', () => {
+        const { ctx, insertBefore, sel, compileColor, startUndoTxn } = makeObjFixture()
         const res = services.paintObjectSelection(ctx, {
             sceneId: 1, objId: 10, colorValue: 'hsb(120, 1.0, 1.0)',
         })
@@ -172,23 +160,22 @@ describe('paintObjectSelection', () => {
         expect(compileColor).toHaveBeenCalledWith('hsb(120, 1.0, 1.0)', 7)
         expect(insertBefore).toHaveBeenCalledWith(0, sel, { __color: 'hsb(120, 1.0, 1.0)' })
         expect(startUndoTxn).toHaveBeenCalledWith('Insert paint entry')
-        expect(commitUndoTxn).toHaveBeenCalledTimes(1)
-    })
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+            ['add_paint', { nodeId: 10, nodeType: 'object', selection: 'chain A', color: 'hsb(120, 1.0, 1.0)' }, ['nodeId']],
+        ])
 
-    it('returns ok:false when object coloring is not PaintColoring', () => {
-        const { ctx, insertBefore } = makeObjFixture({ coloringClass: 'CPKColoring' })
-        const res = services.paintObjectSelection(ctx, {
+        const cpk = makeObjFixture({ coloringClass: 'CPKColoring' })
+        expect(services.paintObjectSelection(cpk.ctx, {
             sceneId: 1, objId: 10, colorValue: '#FFF',
-        })
-        expect(res).toMatchObject({ ok: false })
-        expect(insertBefore).not.toHaveBeenCalled()
+        })).toMatchObject({ ok: false })
+        expect(cpk.insertBefore).not.toHaveBeenCalled()
     })
 })
 
 describe('getObjectPaintInfo', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('canPaint:true when sel is non-empty (regardless of coloring class)', () => {
+    it('canPaint follows the selection alone, whatever the coloring class', () => {
         // UXP shows wspcPnlObjPaintMenu unconditionally; selection emptiness
         // is the only menu-level gate. Default coloring is SolidColoring
         // which won't accept insertBefore -- the worker rejects safely.
@@ -203,11 +190,9 @@ describe('getObjectPaintInfo', () => {
         const cpk = makeObjFixture({ coloringClass: 'CPKColoring' })
         expect(services.getObjectPaintInfo(cpk.ctx, { sceneId: 1, objId: 10 }))
             .toEqual({ canPaint: true })
-    })
 
-    it('canPaint:false when sel is empty', () => {
-        const { ctx } = makeObjFixture({ selIsEmpty: true })
-        expect(services.getObjectPaintInfo(ctx, { sceneId: 1, objId: 10 }))
+        const empty = makeObjFixture({ selIsEmpty: true })
+        expect(services.getObjectPaintInfo(empty.ctx, { sceneId: 1, objId: 10 }))
             .toEqual({ canPaint: false })
     })
 })

@@ -12,8 +12,15 @@
  *     instead of storing an empty value.
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fakeObject, fakeRenderer, fakeScene, fakeView, makeWorkerCtx } from '@renderer/worker/testing'
+
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import {
     clipRendererByPlane,
     listClipTargets,
@@ -61,6 +68,8 @@ describe('planeToLocal', () => {
 })
 
 describe('clipRendererByPlane / unclipRenderer', () => {
+    beforeEach(() => vi.clearAllMocks())
+
     function setup() {
         const rend = fakeRenderer({ uid: 50, extra: { xformMat: matrixOf(IDENT) } })
         const view = fakeView({ uid: 7 })
@@ -70,7 +79,7 @@ describe('clipRendererByPlane / unclipRenderer', () => {
         return { rend, scene, ctx }
     }
 
-    it('writes the world plane as clip_planes, with the cap mode, in one undo step', () => {
+    it('writes the world plane as clip_planes, with the cap mode, in one undo step, and records clip_renderer', () => {
         const { rend, scene, ctx } = setup()
         const res = clipRendererByPlane(ctx, {
             sceneId: 100,
@@ -84,6 +93,10 @@ describe('clipRendererByPlane / unclipRenderer', () => {
         expect(rend.setProp).toHaveBeenCalledWith('clip_planes', '0 0 -1 1 2 3')
         expect(rend.setProp).toHaveBeenCalledWith('clip_cap_mode', 'off')
         expect(scene.undo.committed).toEqual(['Clip renderer by plane'])
+        // Recorded with the world plane as it was given, not the stored local one.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'clip_renderer', { rendId: 50, normal: [0, 0, -2], point: [1, 2, 3], cap: 'off' }, ['rendId']],
+        ])
     })
 
     it('leaves the cap mode alone when none is given, and fails on an unknown renderer', () => {
@@ -103,13 +116,16 @@ describe('clipRendererByPlane / unclipRenderer', () => {
         expect(scene.undo.committed).toHaveLength(1)
     })
 
-    it('removes the plane by resetting the property', () => {
+    it('removes the plane by resetting the property, and records remove_clip_plane', () => {
         const { rend, scene, ctx } = setup()
         const res = unclipRenderer(ctx, { sceneId: 100, rendIds: [50] })
         expect(res).toEqual({ ok: true })
         expect(rend.resetProp).toHaveBeenCalledWith('clip_planes')
         expect(rend.setProp).not.toHaveBeenCalled()
         expect(scene.undo.committed).toEqual(['Remove clip plane'])
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'remove_clip_plane', { rendId: 50 }, ['rendId']],
+        ])
     })
 })
 

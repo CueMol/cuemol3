@@ -21,7 +21,13 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn((_ctx: unknown, str: string) => ({ __sel: str })),
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { okOf, errorOf } from '@renderer/worker/testing'
 
 const { analyzeInteractions } = services
@@ -110,6 +116,23 @@ describe('analyzeInteractions', () => {
         // appendById(aid1, mol1.uid, aid2, false)
         expect(rend.appendById).toHaveBeenNthCalledWith(1, 10, 7, 20, false)
         expect(rend.appendById).toHaveBeenNthCalledWith(2, 11, 7, 21, false)
+    })
+
+    it('records analyze_interactions with the second object and selection only when they are used', () => {
+        const mol1 = makeMol(7, makeRend(false))
+        const { ctx } = makeCtx({ mol1, objects: { 2: makeMol(9, null) }, json: '[[1,2]]' })
+
+        analyzeInteractions(ctx, { ...BASE, hbondOnly: true, rendName: '  ' })
+        analyzeInteractions(ctx, { ...BASE, rendName: 'contacts', useMol2: true, objId2: 2, useSel2: true, selStr2: 'sel2' })
+
+        const common = { objId: 1, selection: 'sel1', maxDist: 3.5, minDist: 2.5, maxLabels: 30 }
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            // hbondOnly is recorded inverted; a blank name as the default label set, 'measure'.
+            [100, 'analyze_interactions',
+                { ...common, includeCarbon: false, labelSet: 'measure', obj2Id: null, selection2: null }, ['objId', 'obj2Id']],
+            [100, 'analyze_interactions',
+                { ...common, includeCarbon: true, labelSet: 'contacts', obj2Id: 2, selection2: 'sel2' }, ['objId', 'obj2Id']],
+        ])
     })
 
     it('second selection only: uses calcAtomContact2JSON', () => {
