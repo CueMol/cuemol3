@@ -128,7 +128,7 @@ process の引数の分割 (`LProcMgr::queueTask` 経由、POSIX のみ) と log
 実 `Scene` 上の object の追加の undo / redo / rollback、object の追加と削除の event、
 event の slot の filter と伝播の停止、`Scene::convSrcPaths`、MOL2 の atom と bond の表の読み込み、
 mmCIF の multi-model・cell と空間群・原子の無い file の拒否、unit cell 付きの DCD、
-名前つきの色の値)。
+名前つきの色の値、XPLOR map の読み込み)。
 
 テスト環境は、topology の辞書・既定の style・対称操作の表を app と同じく読むようになった
 (`src/tests/CMakeLists.txt` が、data file の場所を source tree に向けた sysconfig を build
@@ -139,7 +139,7 @@ directory に作り、各 suite がそれを読む。`test_qsys` だけは設定
 | # | 対象 | 足すテスト |
 |---|---|---|
 | 5 | 保存形式の round trip | camera の表示フラグ (保存 → 読込で保たれ、知らない対象は落とす)。scene 全体の qsc round trip (いまは結合テストにしか無い)。計 3 件前後 |
-| 6 | 読み込みが一度も走らない reader | MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
+| 6 | 読み込みが一度も走らない reader | MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
 | 7 | surface の平面カット (`CutByPlane2.cpp`) | 切った側の頂点だけが残ること。1 回のカットが 1 undo step。計 2 件 |
 | 9 | 複数 chunk のコンテナ (`ChunkFilterImpl2.hpp`、`LObjStream3.cpp`) | 区切りが読み取りブロックの境界をまたぐ 2 chunk。終端が無いときのエラー。計 2 件 |
 | 10 | その他 | `DisplayList` の strip / fan / line strip と記録時の行列。`Matrix3D::diag` の既知の対称行列。trajectory のフレーム平均。`AtomIntrRenderer` の qsc round trip と `getValue`。contact map の同一分子の経路。symm の `genByExtent` と CRYST1 の round trip (`test_symm` は作らず、symm を link 済みの `test_xtal` に置く)。各 1〜2 件 |
