@@ -101,7 +101,8 @@ bool SDFMolReader::read(qlib::InStream &ins)
     int cmpd_id;
     for (cmpd_id = 0;; cmpd_id++) {
         if (m_bLoadAsChain) {
-            m_sCurrChName = MolCoord::encodeModelInChain(m_chainName, cmpd_id);
+            // model numbers are 1-based (the first one keeps the plain chain name)
+            m_sCurrChName = MolCoord::encodeModelInChain(m_chainName, cmpd_id + 1);
             m_nCurrResid = m_nResInd;
         } else {
             m_sCurrChName = m_chainName;
