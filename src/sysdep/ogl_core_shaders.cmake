@@ -15,7 +15,6 @@ SET(OGL_CORE_SHADER_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/trigedge_frag.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/pixdraw_vert.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/pixdraw_frag.glsl
-  ${CMAKE_CURRENT_LIST_DIR}/ogl_core/linew_vert.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/linew2_vert.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/linew2idx_vert.glsl
   ${CMAKE_CURRENT_LIST_DIR}/ogl_core/linevalidx_vert.glsl

@@ -92,7 +92,6 @@ IF (BUILD_OPENGL_SYSDEP OR INSTALL_GLSL_SHADERS)
   SET(GLSL_SHADER_FILES
     mapmesh_vertex.glsl
     mapmesh_frag.glsl
-    mapmesh_geom.glsl
     mapmesh2_vert.glsl
     # mapvol_vertex.glsl
     # mapvol_frag.glsl

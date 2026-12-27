@@ -191,9 +191,16 @@ gfx::ShaderObject *ElecDisplayContext::createShaderObject(const LString &name,
         qlib::MapTable<qlib::LString> file_names;
         file_names.set("vertex", vert_path);
         file_names.set("fragment", frag_path);
-        pPO->loadShaders(file_names);
+        // false: the program did not compile or link (the JS side logs why).
+        // The caller gets no shader and draws nothing with it, where it used
+        // to get one that failed at every use.
+        if (!pPO->loadShaders(file_names)) {
+            LOG_DPRINTLN("ElecDisplayContext> ERROR: shader %s was not created.", name.c_str());
+            delete pPO;
+            return nullptr;
+        }
     } catch (...) {
-        LOG_DPRINTLN("OcDisplayContext> FATAL ERROR: loadShader(%s) failed!!", name.c_str());
+        LOG_DPRINTLN("ElecDisplayContext> ERROR: loadShader(%s) failed.", name.c_str());
         delete pPO;
         return nullptr;
     }

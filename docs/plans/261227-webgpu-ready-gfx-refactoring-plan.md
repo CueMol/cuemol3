@@ -3,7 +3,8 @@
 作成: 2026-12-27 / 状態: **未着手 (計画)**。§0 の前提は確定済み。
 [review](../reviews/261227-webgpu-ready-gfx-refactoring-plan-review.md) の 6 点を反映済み
 (Linux の `gpu_mapmesh` の登録だけは対象から外した。§7)。
-段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md) にある。この plan が持つのは R1 以降。
+段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
+bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。この plan が持つのは S (試作) と R2 以降。
 
 tritium の 3D 表示を WebGL2 から WebGPU に移し、compute shader などを使えるようにする。その実装の
 **前に**行う refactoring の計画である。対象は libcuemol2 の描画の抽象 (`src/gfx`、`src/qsys`)、
@@ -74,21 +75,19 @@ GL の呼び出しは無いが、**GL の考え方**が interface に残って�
 | M8 | 座標の texture が RGB32F | WebGPU に RGB32F の texture は無い | `CoordTexSupport`、`TextureStore.ts` |
 | M9 | clip 空間の depth の範囲 (-1..1) と framebuffer の上下 (左下が原点) が GL の前提 | depth は 0..1、上下が逆 | 射影行列と読み戻しの行の順のほか、式に直書きしている箇所がある (R8 に一覧) |
 
-### 1.4 bridge の傷 (backend に関係なく直すもの)
+### 1.4 bridge に残っている傷
 
-- peer に TS の interface 型が無い (名前の一覧をテストが pin しているだけ)。
-- resource の id は C++ の pointer から作った文字列 (`buf_%p`) で、呼び出しのたびに method を名前で探す。
-- JS 側の例外を C++ が握りつぶす (debug 出力だけ)。
-- `createShaderObject` が compile の失敗を無視して non-null を返す (`ElecDisplayContext.cpp:194`)。
-- `initDrawParamsUBO` が古い buffer を消さずに上書きする (prim ごとに 1 個漏れる)。shader は消されない。
+bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。残っているのは次の 4 点で、
+どれも R2 以降で直す。
+
 - **shader の寿命の単位が C++ と TS で違う。** C++ の `ShaderObjMgr` は `name@sceneID` ごとに作って scene が
   消えるときに消す (`ShaderObjMgr.cpp:41-79`)。TS の `ShaderStore` は canvas に 1 つで、`name` だけで
   program を全 scene・全 view が共有する。だから C++ の destructor から単純に消すと、tab を 1 つ閉じたときに
-  残りの tab の shader まで消える。
+  残りの tab の shader まで消える。今は消していない。
 - `EcShaderObject` が `ElecView*` を生で持つ (作った view が先に閉じると宙に浮く可能性)。view の UID 経由に
   変えるだけでは、作った view が閉じたあと peer を引けない。
 - context を失ったときの処理が無い (WebGPU では device の喪失として必ず扱う)。
-- 使っていない shader が install されている (`mapmesh_geom.glsl` ほか)。
+- resource の id は C++ の pointer から作った文字列 (`buf_%p`)。
 
 ### 1.5 守り
 
@@ -108,12 +107,11 @@ GL の呼び出しは無いが、**GL の考え方**が interface に残って�
 
 ## 3. 段階
 
-PR は 1 段 = 1 本。積まずに、merge してから次に進む。R1 と R2 は順番どおり、R3 以降は S (試作) の結果で
-中身を見直してから着手する。
+PR は 1 段 = 1 本。積まずに、merge してから次に進む。次は S (試作) で、その結果で R2 以降の中身を
+見直してから着手する。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R1 | bridge の傷を直す (§1.4。shader の寿命は R2) | `Ec*`、`gfx/*Store.ts` | 不変 |
 | S | **WebGPU の試作 (merge しない)** | 別 branch | - |
 | R2 | `DisplayContext` から GPU の device を分ける | `src/gfx`、`Ec*`、`Oc*` | 不変 |
 | R3 | uniform を block に、texture を slot に。program を記述で持つ | `GpuPrim`、GLSL、`ShaderStore.ts` | 不変 |
@@ -122,19 +120,6 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。R1 と R2
 | R6 | uniform の block を「値が変わったら新しい領域」にする | `ShaderObject`、`ShaderStore.ts` | 不変 |
 | R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | pick、画像の書き出し、`ViewHost` | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
-
-### R1: bridge の傷を直す
-
-- peer の TS interface (`GfxPeer`) を作り、`GfxManager` が実装する。名前の一覧のテストは型に置き換わる
-  部分を消し、C++ 側の名前との照合だけを残す。
-- C++ は peer の method を view ごとに 1 回だけ取って持つ (呼び出しのたびに名前で探さない)。
-- JS 側の例外を握りつぶさず、log に出して、その frame の描画をやめる。
-- shader の compile の失敗を `createShaderObject` が返す。
-- `DrawParams` の buffer の漏れを直す (`initDrawParamsUBO` は既にある buffer を使い回す)。
-- **shader を消すことと `EcShaderObject` の生 pointer は、ここでは直さない** (§1.4 の寿命の不一致があるので、
-  R2 で device を canvas 単位にまとめるときに一緒に直す)。
-- 使っていない shader を install から外す。
-- resource の id を文字列から整数にするのは**ここではやらない** (R2 で handle の型を決めるときに一緒に)。
 
 ### S: WebGPU の試作 (merge しない、目安 3 日)
 
@@ -282,7 +267,6 @@ R2 以降の interface を**形だけ先に書き**、それを WebGPU で実装
 
 | 段 | 足すもの |
 |---|---|
-| R1 | peer の interface と C++ の名前の照合 (既存を置き換え)、JS の例外で frame をやめること 1 件 |
 | R3 | program の記述と GLSL の block の大きさが合うこと 1 件 (std140 のずれは絵が黙って壊れる) |
 | R4 | `DrawState` の差分の適用 1 件 (既存の `gfxManagerDrawState.test.ts` を置き換え) |
 | R7 | pick の「頼む -> 受け取る」の間に、同じ view へ後の依頼 (hover の取り消しを含む) が来たら、前の結果を捨てること 1 件 |
@@ -313,7 +297,7 @@ R2 以降の interface を**形だけ先に書き**、それを WebGPU で実装
 | 即時モードの口 (`startLines` など) を消す | file 出力と CPU の hit test が使っている。GPU には `DisplayList` 経由でしか届かない |
 | この plan で compute の処理を移植する | interface が固まる前に書くと書き直しになる |
 | WebGPU backend を先に作り、合わないところをその場で直す | WebGL2 と desktop GL を同時に動かし続けられない。絵の差の原因が backend か interface か分からなくなる |
-| Linux で `gpu_mapmesh` を登録する (review 前の R1 にあった) | `CMakeLists.txt` だけでなく `xtal.moddef` と `xtal.cpp` の `USE_OPENGL` も動かす必要があり、Linux の wrapper の構成が変わる。WebGPU への備えとは関係が無く、`gpu_mapmesh` 自体が compute で置き換える候補 (§8) |
+| Linux で `gpu_mapmesh` を登録する (review 前の案にあった) | `CMakeLists.txt` だけでなく `xtal.moddef` と `xtal.cpp` の `USE_OPENGL` も動かす必要があり、Linux の wrapper の構成が変わる。WebGPU への備えとは関係が無く、`gpu_mapmesh` 自体が compute で置き換える候補 (§8) |
 | three.js などの engine に載せ替える | impostor、座標の texture、蓋、pick などが独自で、engine の抽象と合わない |
 
 ## 8. この plan のあと (別の plan)
