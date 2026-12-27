@@ -75,6 +75,20 @@ void GUIView::unloading()
     super_t::unloading();
 }
 
+void GUIView::deviceRestored()
+{
+    // What earlier frames left in the targets is gone: the pick pass, the
+    // hover mask, the frame a present-only frame replays, the jitter
+    // accumulation and the baked ambient probes.
+    m_bPickDirty = true;
+    m_pickReqs.clear();
+    m_bHoverMaskValid = false;
+    m_bFrameCached = false;
+    m_jitterResetRequested = true;
+    if (m_pPipeline != nullptr) m_pPipeline->deviceRestored();
+    setUpdateFlag();
+}
+
 void GUIView::sizeChanged(int cx, int cy)
 {
     super_t::sizeChanged(cx, cy);
@@ -625,7 +639,8 @@ void GUIView::drawScene()
             // pipeline's final stage), so while it is shown the plain mode goes
             // through the pipeline as well (AA-only composite = plain copy).
             const bool pipeAvail = hasFBO();
-            const bool aoOn = pScene->isAOEnabled() && pipeAvail;
+            // The AO passes need float targets (the normals).
+            const bool aoOn = pScene->isAOEnabled() && pipeAvail && hasFloatColorTarget();
             const bool usePipeline =
                 pipeAvail && (pScene->requiresFramePipeline() || hlActive);
 
@@ -813,23 +828,54 @@ using gfx::HittestContext;
 
 LString GUIView::hitTest(int ax, int ay)
 {
-    m_hitdata.clear();
+    // In one go: right for a backend that has its read-backs at once (the
+    // OpenGL ones). With one that has not, the GPU step finds nothing to
+    // take and the CPU hit test answers.
+    return hitTestResult(hitTestRequest(ax, ay));
+}
 
-    qlib::uid_t rend_id = qlib::invalid_uid;
+int GUIView::hitTestRequest(int ax, int ay)
+{
+    PickRequest req;
+    req.ax = ax;
+    req.ay = ay;
 
     // GPU ID-buffer pick (renderer-accurate, occlusion-aware) when the backend
     // supports it and the user has not switched it off. The CPU point hit
     // test remains the path for backends without the capability (uxp_gui),
     // for the switched-off state and, after a GPU miss, for renderers that
     // do not take part in the pick pass.
-    bool bGpu = isGpuPickActive();
-    if (!bGpu && m_pPickRT != nullptr) {
+    req.gpu = isGpuPickActive();
+    if (!req.gpu && m_pPickRT != nullptr) {
         // Switched off (or stereo): give the pick target's VRAM back; it is
         // recreated lazily when the GPU path is used again.
         releasePickBuffer();
     }
-    if (bGpu && !hitTestGpu(ax, ay, rend_id)) {
-        bGpu = false;  // GPU path unavailable at runtime: full CPU path
+    if (req.gpu && !requestPickTexels(ax, ay, req)) {
+        req.gpu = false;  // GPU path unavailable at runtime: full CPU path
+    }
+
+    // A request that is never taken must not pile up.
+    while (m_pickReqs.size() >= 8) m_pickReqs.erase(m_pickReqs.begin());
+    m_pickReqs[++m_nLastPickReq] = req;
+    return m_nLastPickReq;
+}
+
+LString GUIView::hitTestResult(int nreq)
+{
+    auto it = m_pickReqs.find(nreq);
+    if (it == m_pickReqs.end()) return LString();
+    const PickRequest req = it->second;
+    m_pickReqs.erase(it);
+    const int ax = req.ax, ay = req.ay;
+
+    m_hitdata.clear();
+
+    qlib::uid_t rend_id = qlib::invalid_uid;
+
+    bool bGpu = req.gpu;
+    if (bGpu && !takePickTexels(req, rend_id)) {
+        bGpu = false;  // the texels cannot be had: full CPU path
     }
 
     if (rend_id == qlib::invalid_uid) {
@@ -1335,10 +1381,8 @@ bool GUIView::renderPickBuffer()
     return true;
 }
 
-bool GUIView::hitTestGpu(int ax, int ay, qlib::uid_t &rend_id)
+bool GUIView::requestPickTexels(int ax, int ay, PickRequest &req)
 {
-    rend_id = qlib::invalid_uid;
-
     if (!renderPickBuffer()) return false;
     if (m_pPickRT == nullptr) return false;
 
@@ -1363,22 +1407,37 @@ bool GUIView::hitTestGpu(int ax, int ay, qlib::uid_t &rend_id)
     int radius = int(std::ceil(hitPrec * 0.5 * sx));
     if (radius < 1) radius = 1;
 
-    const int x0 = std::max(0, px - radius);
-    const int y0 = std::max(0, py - radius);
     const int x1 = std::min(pw - 1, px + radius);
     const int y1 = std::min(ph - 1, py + radius);
-    const int w = x1 - x0 + 1;
-    const int h = y1 - y0 + 1;
+    req.px = px;
+    req.py = py;
+    req.radius = radius;
+    req.x0 = std::max(0, px - radius);
+    req.y0 = std::max(0, py - radius);
+    req.w = x1 - req.x0 + 1;
+    req.h = y1 - req.y0 + 1;
+    req.ticket = m_pPickRT->requestReadColorUInt(0, req.x0, req.y0, req.w, req.h);
+    if (req.ticket == 0) return false;
+    // The pass may be rendered again before the texels are taken.
+    req.rendTab = m_pickRendTab;
+    return true;
+}
 
-    std::vector<quint32> buf(size_t(w) * size_t(h) * 4u);
-    if (!m_pPickRT->readColorUInt(0, x0, y0, w, h, buf.data())) return false;
+bool GUIView::takePickTexels(const PickRequest &req, qlib::uid_t &rend_id)
+{
+    rend_id = qlib::invalid_uid;
+    if (m_pPickRT == nullptr) return false;
+
+    std::vector<quint32> buf(size_t(req.w) * size_t(req.h) * 4u);
+    if (!m_pPickRT->takeReadColorUInt(req.ticket, buf.data())) return false;
 
     gfx::PickTexel texel;
-    if (!gfx::findNearestPickTexel(buf.data(), w, h, px - x0, py - y0, radius, texel)) {
+    if (!gfx::findNearestPickTexel(buf.data(), req.w, req.h, req.px - req.x0, req.py - req.y0,
+                                   req.radius, texel)) {
         return true;  // the GPU pass ran; nothing under the cursor
     }
 
-    if (!pickTexelToHitData(m_hitdata, m_pickRendTab, texel)) return true;
+    if (!pickTexelToHitData(m_hitdata, req.rendTab, texel)) return true;
     rend_id = m_hitdata.getNearestRendID();
     return true;
 }
@@ -1422,12 +1481,6 @@ qsys::View *GUIView::createOffScreenView(int w, int h, int aa_depth)
         return nullptr;
     }
     return pView;
-}
-
-void GUIView::readPixels(int x, int y, int width, int height, char *pbuf, int nbufsize,
-                         int ncomp)
-{
-    // not implemented yet
 }
 
 void GUIView::setFogColorImpl(DisplayContext *pdc)
@@ -1478,7 +1531,7 @@ bool GUIView::renderAOColorFrame(DisplayContext *pdc, const ScenePtr &pScene,
     const int bw = outRT->getWidth();
     const int bh = outRT->getHeight();
 
-    const bool useAO = pScene->isAOEnabled() && hasFBO();
+    const bool useAO = pScene->isAOEnabled() && hasFBO() && hasFloatColorTarget();
     // Translucent renderers are composited as veils by the pipeline, with or
     // without AO.
     const bool usePipe = (useAO || !pScene->getVeilAlphas().empty()) && hasFBO();

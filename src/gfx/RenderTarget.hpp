@@ -9,6 +9,8 @@
 
 #include <qlib/LTypes.hpp>
 
+#include <cstddef>
+
 namespace gfx {
 
 /// Attachment configuration flags for RenderTarget (bitmask).
@@ -32,7 +34,7 @@ enum RTFlags
     RT_COLOR_RGBA16F = 0x10,
     /// Make color attachment 0 an unsigned-integer RGBA32UI texture (always
     /// NEAREST; a pass clears it to (0,0,0,0) whatever its clear value). Used by
-    /// the GPU ID-buffer pick pass; read back with readColorUInt().
+    /// the GPU ID-buffer pick pass; read back with requestReadColorUInt().
     RT_COLOR_RGBA32UI = 0x20,
     /// MRT material color attachment 2 (RGBA8, NEAREST): the material of each
     /// pixel's lit colour, for the Fast GI composite (fog_inc.glsl
@@ -73,19 +75,58 @@ public:
     /// Unbind sampler textures bound by bindColorTex / bindDepthTex.
     virtual void unbindTextures() = 0;
 
-    /// Read back a sub-rectangle of color attachment idx into pbuf.
-    /// Coordinates are in framebuffer space (bottom-left origin). ncomp is 3
-    /// (RGB) or 4 (RGBA). pbuf must hold at least the platform row-aligned size.
-    virtual void readColor(int idx, int x, int y, int w, int h, int ncomp,
-                           void *pbuf) = 0;
+    /// Ask for a sub-rectangle of an 8-bit color attachment, as it is at
+    /// this call. Coordinates are in framebuffer space (bottom-left origin).
+    /// Returns a ticket (> 0) to take the pixels with, or 0 if they cannot
+    /// be read back. In two steps for the same reason as
+    /// requestReadColorUInt().
+    virtual int requestReadColor(int /*idx*/, int /*x*/, int /*y*/, int /*w*/, int /*h*/)
+    {
+        return 0;
+    }
 
-    /// Read back a sub-rectangle of an unsigned-integer color attachment
-    /// (RT_COLOR_RGBA32UI) as tightly packed RGBA uint32 texels (4 per pixel,
-    /// bottom-left origin). Returns false if unsupported by the backend.
-    virtual bool readColorUInt(int /*idx*/, int /*x*/, int /*y*/, int /*w*/, int /*h*/,
-                               qlib::quint32 * /*pbuf*/)
+    /// Take the pixels asked for with requestReadColor(): rows from the
+    /// bottom, tightly packed (no row padding), ncomp bytes a pixel (3 = RGB,
+    /// 4 = RGBA). Returns false when they have not arrived yet or the ticket
+    /// is not known; a ticket can be taken once.
+    virtual bool takeReadColor(int /*ticket*/, int /*ncomp*/, void * /*pbuf*/)
     {
         return false;
+    }
+
+    /// Ask for a sub-rectangle of an unsigned-integer color attachment
+    /// (RT_COLOR_RGBA32UI), as it is at this call. Returns a ticket (> 0) to
+    /// take the texels with, or 0 if the backend cannot read it back.
+    /// Reading back is in two steps because a backend may only be able to
+    /// deliver the texels later (WebGPU), and not while its caller is still
+    /// running: ask, return to the event loop if need be, then take.
+    virtual int requestReadColorUInt(int /*idx*/, int /*x*/, int /*y*/, int /*w*/, int /*h*/)
+    {
+        return 0;
+    }
+
+    /// Take the texels asked for with requestReadColorUInt(): tightly packed
+    /// RGBA uint32 (4 per pixel, bottom-left origin). Returns false when
+    /// they have not arrived yet or the ticket is not known; a ticket can
+    /// be taken once. The OpenGL backends have them at once.
+    virtual bool takeReadColorUInt(int /*ticket*/, qlib::quint32 * /*pbuf*/)
+    {
+        return false;
+    }
+
+    /// For the backends: RGBA pixels as takeReadColor() gives them out.
+    static void packPixels(const qlib::quint8 *rgba, size_t npix, int ncomp, void *pbuf)
+    {
+        qlib::quint8 *dst = static_cast<qlib::quint8 *>(pbuf);
+        if (ncomp == 4) {
+            for (size_t i = 0; i < npix * 4; ++i) dst[i] = rgba[i];
+            return;
+        }
+        for (size_t i = 0; i < npix; ++i) {
+            dst[i * 3 + 0] = rgba[i * 4 + 0];
+            dst[i * 3 + 1] = rgba[i * 4 + 1];
+            dst[i * 3 + 2] = rgba[i * 4 + 2];
+        }
     }
 
     /// True if an MRT normal attachment was allocated.

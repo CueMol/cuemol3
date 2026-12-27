@@ -22,6 +22,8 @@ private:
     /// The JS peer this view draws through (shared with the other views
     /// on the same canvas); null until attach().
     ElecGfxPeerPtr m_pPeer;
+    /// The peer's device count this view last knew (deviceRestored()).
+    int m_nPeerEpochSeen = 0;
 
     // ElecView(const ElecView &r);
 
@@ -40,6 +42,7 @@ public:
     virtual gfx::DisplayContext *getDisplayContext() override;
 
     virtual void swapBuffers() override;
+    virtual void deviceRestored() override;
 
     virtual void unloading() override;
 

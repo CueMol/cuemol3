@@ -25,12 +25,12 @@
  */
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
+import { pickAt } from '@renderer/worker/server/services/helpers/pickAt';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { MsgLog } from '@cuemol/core/src/wrappers/MsgLog';
 import type { DistPickDrawObj } from '@cuemol/core/src/wrappers/DistPickDrawObj';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
-import type { HitTestResult } from '@renderer/types';
 import type { AtomSpec } from '@renderer/worker/server/catalog/params';
 import { withUndoTxn } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
@@ -70,16 +70,6 @@ export interface BondAtomJSON {
 export type BondAtomPair = [BondAtomJSON, BondAtomJSON];
 
 // ---- internal helpers ----
-
-function hitTestOnView(view: GUIView, x: number, y: number): HitTestResult | null {
-    const sres = view.hitTest(x, y);
-    if (!sres) return null;
-    try {
-        return JSON.parse(sres) as HitTestResult;
-    } catch {
-        return null;
-    }
-}
 
 function writeMsgLog(ctx: WorkerContext, message: string): void {
     const msgLog = ctx.svc.getService('MsgLog') as MsgLog;
@@ -156,7 +146,7 @@ export interface BondEditPickResult {
     statusMessage?: string;
 }
 
-export function bondEditPick(ctx: WorkerContext, args: BondEditPickArgs): BondEditPickResult {
+export async function bondEditPick(ctx: WorkerContext, args: BondEditPickArgs): Promise<BondEditPickResult> {
     let buf = bondBuffers.get(args.viewId);
     if (!buf) {
         buf = { picks: [] };
@@ -166,7 +156,7 @@ export function bondEditPick(ctx: WorkerContext, args: BondEditPickArgs): BondEd
     const view = ctx.sceMgr.getView(args.viewId) as GUIView;
     if (!view) return { handled: false, picked: buf.picks.length };
 
-    const raw = hitTestOnView(view, args.x, args.y);
+    const raw = await pickAt(ctx, view, args.x, args.y);
     if (!raw || raw.objtype !== 'MolCoord') {
         // Missed click: keep any pending first pick so the user can retry.
         return { handled: false, picked: buf.picks.length };

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <map>
 #include "qsys.hpp"
 #include "View.hpp"
 #include "MouseEventHandler.hpp"
@@ -108,11 +109,15 @@ public:
     /// still alive, before the display context is torn down.
     void unloading() override;
 
+    void deviceRestored() override;
+
     ////////////////////////////////////////////////
     // Hit test operations
 
 public:
     LString hitTest(int x, int y) override;
+    int hitTestRequest(int x, int y) override;
+    LString hitTestResult(int req) override;
 
     LString hitTestRect(int x, int y, int w, int h, bool bNr) override;
 
@@ -271,10 +276,30 @@ private:
     /// unavailable (no target / no context); the caller falls back to CPU.
     bool renderPickBuffer();
 
-    /// GPU pick at logical pixel (ax, ay). Returns false when the GPU path is
-    /// unavailable; on success rend_id is the hit renderer (invalid_uid = miss)
-    /// and m_hitdata holds the hit.
-    bool hitTestGpu(int ax, int ay, qlib::uid_t &rend_id);
+    /// A hit test asked for and not taken yet (hitTestRequest()).
+    struct PickRequest
+    {
+        int ax = 0, ay = 0;
+        /// The GPU pick pass was read: the ticket of the read-back, the
+        /// window it covers (pick texels, the cursor at px, py) and the
+        /// renderer table of the pass it was read from.
+        bool gpu = false;
+        int ticket = 0;
+        int px = 0, py = 0, radius = 0, x0 = 0, y0 = 0, w = 0, h = 0;
+        std::vector<qlib::uid_t> rendTab;
+    };
+    std::map<int, PickRequest> m_pickReqs;
+    int m_nLastPickReq = 0;
+
+    /// Render the pick pass if it is stale and ask for the texels around
+    /// logical pixel (ax, ay). Returns false when the GPU path is
+    /// unavailable.
+    bool requestPickTexels(int ax, int ay, PickRequest &req);
+
+    /// Take the texels of a request. Returns false when they cannot be had
+    /// (the GPU path is unavailable after all); on success rend_id is the
+    /// hit renderer (invalid_uid = miss) and m_hitdata holds the hit.
+    bool takePickTexels(const PickRequest &req, qlib::uid_t &rend_id);
 
     ////////////////////////////////////////////////
     // Hover highlight state
@@ -336,9 +361,6 @@ private:
 public:
     /// Create a new off-screen view compatible with this view
     View *createOffScreenView(int w, int h, int aa_depth) override;
-
-    void readPixels(int x, int y, int width, int height, char *pbuf,
-                            int nbufsize, int ncomp) override;
 
     void setFogColorImpl(DisplayContext *pdc);
 

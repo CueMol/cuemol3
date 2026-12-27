@@ -100,6 +100,10 @@ public:
     /// subclass is gone.
     void dispose();
 
+    /// The backend has a new device: the targets are empty. Forget the frame
+    /// kept for presentLast() and bake the ambient probes again.
+    void deviceRestored();
+
     /// True once the core targets and post-process primitive exist (setSize ran).
     bool isReady() const;
 
@@ -233,10 +237,11 @@ private:
     /// jitter compose). Owned.
     gfx::PostProcGpuPrim *m_pAOPostProc = nullptr;
 
-    /// True when the float accumulation target was created successfully. Desktop
-    /// GL always supports it; a backend lacking float color attachments (e.g. a
-    /// WebGL2 context without EXT_color_buffer_float) leaves it false so the
-    /// jitter path degrades gracefully to non-jittered rendering.
+    /// True when the backend has float color targets
+    /// (View::hasFloatColorTarget()) and the accumulation target exists.
+    /// Desktop GL always has them; without (e.g. a WebGL2 context without
+    /// EXT_color_buffer_float) the jitter path degrades to non-jittered
+    /// rendering.
     bool m_jitterSupported = false;
 
     enum TimingPass {

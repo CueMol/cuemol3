@@ -153,6 +153,7 @@ export function makeWorkerCtx(opts: WorkerCtxOptions = {}): FakeWorkerCtx {
             return opts.createObj(className);
         }),
         getService: vi.fn((name: string) => opts.getService?.(name) ?? null),
+        readbacksSettled: async () => undefined,
         ...(opts.extra?.svc ?? {}),
     };
 

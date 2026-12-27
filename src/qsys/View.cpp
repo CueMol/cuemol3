@@ -1333,9 +1333,18 @@ View *View::createOffScreenView(int w, int h, int aa_depth)
     return NULL;
 }
 
-void View::readPixels(int x, int y, int width, int height, char *pbuf, int nbufsize,
-                      int ncomp)
+void View::deviceRestored()
 {
+}
+
+int View::requestReadPixels()
+{
+  return 0;
+}
+
+bool View::takeReadPixels(int ticket, char *pbuf, int ncomp)
+{
+  return false;
 }
 
 void View::swapBuffers() {}
@@ -1455,6 +1464,16 @@ LString View::hitTest(int x, int y)
   return LString();
 }
 
+int View::hitTestRequest(int x, int y)
+{
+  return 0;
+}
+
+LString View::hitTestResult(int req)
+{
+  return LString();
+}
+
 LString View::hitTestRect(int x, int y, int w, int h, bool bNearest)
 {
   return LString();
@@ -1504,6 +1523,20 @@ bool View::hasGpuPick()
 {
   if (m_spViewCap==NULL) return false;
   return m_spViewCap->hasGpuPick();
+}
+
+//static
+bool View::hasFloatColorTarget()
+{
+  if (m_spViewCap==NULL) return false;
+  return m_spViewCap->hasFloatColorTarget();
+}
+
+//static
+bool View::hasCompute()
+{
+  if (m_spViewCap==NULL) return false;
+  return m_spViewCap->hasCompute();
 }
 
 //////////////////////////////////

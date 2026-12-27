@@ -14,9 +14,11 @@ import type { CueMolInternal } from '@cuemol/core/src/interfaces';
 export interface ViewHost {
     /**
      * One-time init: take the canvas, attach `viewId` and draw it.
-     * `width` / `height` are CSS pixels, 0 when not known yet.
+     * `width` / `height` are CSS pixels, 0 when not known yet. Resolves when
+     * the host can draw: at once for WebGL2, later for a backend that has to
+     * ask for its device. The other calls are not made until then.
      */
-    bindCanvas(canvas: unknown, viewId: number, dpr: number, width: number, height: number): void;
+    bindCanvas(canvas: unknown, viewId: number, dpr: number, width: number, height: number): Promise<void>;
     /** Attach another view to the canvas and make it the drawn one. */
     addView(viewId: number, dpr: number): void;
     /** Make an attached view the drawn one. */
@@ -27,6 +29,17 @@ export interface ViewHost {
     resize(width: number, height: number, dpr: number): void;
     /** Rasterise a native TextRender request (called back synchronously). */
     renderText(textRender: unknown): void;
+    /**
+     * Resolves when what the engine asked the GPU to read back so far can be
+     * taken (`View.hitTestResult` after `View.hitTestRequest`). At once for
+     * a host that reads back synchronously.
+     */
+    readbacksSettled(): Promise<void>;
+    /**
+     * A diagnostic: lose the GPU device and have it restored. Resolves to
+     * false when this host cannot (nothing was lost).
+     */
+    simulateDeviceLoss(): Promise<boolean>;
 }
 
 /** What a host gets from the engine when the C++ library is up. */
@@ -41,10 +54,12 @@ export type CreateViewHost = (deps: ViewHostDeps) => ViewHost;
 
 /** The host of an engine that draws nothing. */
 export const NULL_VIEW_HOST: ViewHost = {
-    bindCanvas: () => undefined,
+    bindCanvas: () => Promise.resolve(),
     addView: () => undefined,
     activateView: () => undefined,
     removeView: () => undefined,
     resize: () => undefined,
     renderText: () => undefined,
+    readbacksSettled: () => Promise.resolve(),
+    simulateDeviceLoss: () => Promise.resolve(false),
 };

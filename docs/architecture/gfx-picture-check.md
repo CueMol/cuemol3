@@ -60,8 +60,14 @@ scene は**機能ごとではなく描画の経路ごと**に 1 つ置く (`gfxC
 | `slab_caps` | slab が球・tube・表面を切った切り口の蓋 (stencil) |
 | `labels_selection` | 文字の label と選択の表示 |
 | `hover` | pick 用の buffer の読み戻しと、それで描く hover の表示 |
+| `device_loss` | GPU の device を失わせて復帰させ、失う前と同じ絵に戻ること (基準との比較ではなく、同じ実行の中で比べる) |
 | `shader_reuse` | ある program を使う最後の scene を閉じたあと、別の scene が同じ program を頼む (消して compile し直す) |
 | `export` | off-screen の view と、PNG file への読み戻し (file も絵として比べる) |
+
+**実機の mouse pointer が検査用の window の上にあると、`hover` の case が失敗する。** window は pointer の
+event を無視する設定にしてあるが、page の layout が変わると (hover の label が出ると)、Chromium が実機の
+pointer の位置へ mouse move を自分に送り、hover がそこへ移る。script は起動時に pointer の位置を調べ、
+window が重なっていたら画面の隅へ動かす。それでも重なるときは、その旨を出す。
 
 ### desktop OpenGL の画像の比較 (`build_scripts/gfx_shots_uxp.py`)
 
@@ -93,6 +99,13 @@ case は `screen_fxaa`、`screen_gtao_smaa`、`screen_fastgi_jitter`、`screen_v
 **書き出した絵 (1 case)。** `export`: 画像の書き出し (off-screen の view、640x480) で PNG にする。
 書き出しは製品の機能で、画面とは別の経路 (独自の supersampling) を持つので、それが壊れていないことを
 1 枚で見る。画面と同じ内容を書き出しでも重ねて持つことはしていない。
+
+絵のほかに、**hit test の結果**も比べる: view の中央の半分に置いた 9 x 9 の点で `view.hitTest` を呼び、
+返った JSON を `hits.txt` に書いて、基準のものと行ごとに比べる。pick は絵に出ないので、これが無いと
+desktop の hit test を変えたときに気付けない。
+
+画面を撮る部分 (`screencapture`) は、**画面が lock されている間は動かない** (「could not create image from window」で
+止まる)。`--no-screen` を付けると画面の絵を飛ばし、書き出しの絵と hit test だけを比べる。
 
 どちらも、同じ機械では完全に一致する (2 回の実行で全画素の差が 0)。macOS だけで、基準の絵は機械ごと、
 repository には入れない。CI では回さない。UXP を一から build するのは重いが、build 済みの作業 directory

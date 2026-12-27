@@ -10,6 +10,9 @@
 #include <gfx/RenderTarget.hpp>
 #include <qlib/LTypes.hpp>
 
+#include <map>
+#include <vector>
+
 namespace gfx {
 class DisplayContext;
 struct PassDesc;
@@ -36,6 +39,12 @@ private:
     int m_nHeight;
     int m_nFlags;
 
+    /// Texels read for requestReadColorUInt() and not taken yet, by ticket.
+    std::map<int, std::vector<quint32>> m_readbacks;
+    /// RGBA pixels read for requestReadColor() and not taken yet, by ticket.
+    std::map<int, std::vector<quint8>> m_colorReadbacks;
+    int m_nLastTicket = 0;
+
 public:
     OcRenderTarget();
     ~OcRenderTarget() override;
@@ -55,11 +64,11 @@ public:
     void bindColorTex(int idx, int texUnit) override;
     void bindDepthTex(int texUnit) override;
     void unbindTextures() override;
-    void readColor(int idx, int x, int y, int w, int h, int ncomp,
-                   void *pbuf) override;
+    int requestReadColor(int idx, int x, int y, int w, int h) override;
+    bool takeReadColor(int ticket, int ncomp, void *pbuf) override;
 
-    bool readColorUInt(int idx, int x, int y, int w, int h,
-                       quint32 *pbuf) override;
+    int requestReadColorUInt(int idx, int x, int y, int w, int h) override;
+    bool takeReadColorUInt(int ticket, quint32 *pbuf) override;
 
     /// True if color attachment 0 is an unsigned-integer texture.
     bool isIntegerColor() const

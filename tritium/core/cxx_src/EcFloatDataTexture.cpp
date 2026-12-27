@@ -28,33 +28,44 @@ bool EcFloatDataTexture::create(int w, int h, int ncomp)
     m_nHeight = h;
     m_nComp = ncomp;
 
+    if (!makeOnPeer(pView->getPeer().get())) return false;
+
+    try {
+        // Zero-filled by V8, so the padding texels past the last atom
+        // stay defined without the caller writing them.
+        auto env = pView->getPeerObj().Env();
+        const size_t data_size = size_t(w) * size_t(h) * size_t(ncomp) * sizeof(float);
+        Napi::ArrayBuffer ab = Napi::ArrayBuffer::New(env, data_size);
+        m_stagingRef = Napi::Persistent(ab.As<Napi::Object>());
+        m_pStaging = ab.Data();
+    } catch (const Napi::Error &e) {
+        ElecView::reportPeerError(LString::format("EcFloatDataTexture::create failed: %s", e.Message().c_str()));
+        return false;
+    }
+    return true;
+}
+
+bool EcFloatDataTexture::makeOnPeer(ElecGfxPeer *pView)
+{
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
+    m_nEpoch = pView->epoch();
 
     bool result = false;
     try {
         auto method = pView->peerFn(PeerFn::createFloatDataTexture);
         auto rval = method.Call(
             peer,
-            {Napi::String::New(env, m_texName), Napi::Number::New(env, w),
-             Napi::Number::New(env, h), Napi::Number::New(env, ncomp)});
+            {Napi::String::New(env, m_texName), Napi::Number::New(env, m_nWidth),
+             Napi::Number::New(env, m_nHeight), Napi::Number::New(env, m_nComp)});
         result = rval.As<Napi::Boolean>().Value();
-        if (result) {
-            // Zero-filled by V8, so the padding texels past the last atom
-            // stay defined without the caller writing them.
-            const size_t data_size =
-                size_t(w) * size_t(h) * size_t(ncomp) * sizeof(float);
-            Napi::ArrayBuffer ab = Napi::ArrayBuffer::New(env, data_size);
-            m_stagingRef = Napi::Persistent(ab.As<Napi::Object>());
-            m_pStaging = ab.Data();
-        }
     } catch (const Napi::Error &e) {
         ElecView::reportPeerError(LString::format("EcFloatDataTexture::create failed: %s", e.Message().c_str()));
         return false;
     }
 
     MB_DPRINTLN("EcFloatDataTexture::create name=%s (%dx%d ncomp=%d) %s",
-                m_texName.c_str(), w, h, ncomp, result ? "OK" : "FAIL");
+                m_texName.c_str(), m_nWidth, m_nHeight, m_nComp, result ? "OK" : "FAIL");
     return result;
 }
 
@@ -78,6 +89,7 @@ void EcFloatDataTexture::upload()
 {
     ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
+    if (m_nEpoch != pEView->epoch() && !makeOnPeer(pEView)) return;
 
     auto peer = pEView->getPeerObj();
     auto env = peer.Env();
@@ -95,7 +107,7 @@ void EcFloatDataTexture::upload()
 EcFloatDataTexture::~EcFloatDataTexture()
 {
     ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
-    if (pEView == nullptr) return;
+    if (pEView == nullptr || m_nEpoch != pEView->epoch()) return;
 
     auto peer = pEView->getPeerObj();
     auto env = peer.Env();
@@ -112,6 +124,10 @@ void EcFloatDataTexture::bind(int texUnit)
 {
     ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
+    // The peer has a new device: the texture is made again and gets the
+    // coordinates the staging buffer holds (the owner sends them only when
+    // they change).
+    if (m_nEpoch != pEView->epoch() && m_pStaging != nullptr) upload();
 
     auto peer = pEView->getPeerObj();
     auto env = peer.Env();

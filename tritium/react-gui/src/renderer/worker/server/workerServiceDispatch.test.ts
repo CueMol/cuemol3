@@ -228,29 +228,60 @@ describe('WorkerService.bindCanvas sizing', () => {
         };
     }
 
-    it('sizes the backing store and the logical size before activating the view', () => {
+    it('sizes the backing store and the logical size before activating the view', async () => {
         const { svc } = makeSvc();
         const gfx = makeGfx();
         (svc as unknown as { _viewHost: unknown })._viewHost = new CanvasViewHost(gfx as never, {} as never);
         const canvas = { width: 300, height: 150 };
 
-        expect(svc.bindCanvas(canvas, 7, 2, 400, 300)).toBe(true);
+        expect(await svc.bindCanvas(canvas, 7, 2, 400, 300)).toBe(true);
 
         expect(canvas).toEqual({ width: 800, height: 600 });
         expect(gfx.setLogicalSize).toHaveBeenCalledWith(400, 300);
         expect(gfx.calls).toEqual(['bind', 'size', 'activate']);
     });
 
-    it('leaves the canvas alone when it had no size yet', () => {
+    it('leaves the canvas alone when it had no size yet', async () => {
         const { svc } = makeSvc();
         const gfx = makeGfx();
         (svc as unknown as { _viewHost: unknown })._viewHost = new CanvasViewHost(gfx as never, {} as never);
         const canvas = { width: 300, height: 150 };
 
-        svc.bindCanvas(canvas, 7, 2, 0, 0);
+        await svc.bindCanvas(canvas, 7, 2, 0, 0);
 
         expect(canvas).toEqual({ width: 300, height: 150 });
         expect(gfx.setLogicalSize).not.toHaveBeenCalled();
         expect(gfx.calls).toEqual(['bind', 'activate']);
+    });
+});
+
+/**
+ * A host may need time to come up (a GPU device is asked for asynchronously).
+ * The renderer does not wait for the reply of bindCanvas before it sends the
+ * next calls for the canvas.
+ */
+describe('WorkerService.bindCanvas, while the host is coming up', () => {
+    it('holds the calls for the canvas and runs them in order once it is there', async () => {
+        const { svc } = makeSvc();
+        const calls: string[] = [];
+        let ready = (): void => undefined;
+        (svc as unknown as { _viewHost: unknown })._viewHost = {
+            bindCanvas: () => new Promise<void>((r) => { ready = () => { calls.push('bound'); r(); }; }),
+            addView: (id: number) => { calls.push(`add ${id}`); },
+            activateView: (id: number) => { calls.push(`activate ${id}`); },
+        };
+
+        const bound = svc.bindCanvas({}, 7, 1, 0, 0);
+        expect(svc.addView(8, 1)).toBe(true);
+        svc.activateView(8);
+        expect(calls).toEqual([]);
+
+        ready();
+        expect(await bound).toBe(true);
+        expect(calls).toEqual(['bound', 'add 8', 'activate 8']);
+
+        // Afterwards a call goes straight through.
+        svc.addView(9, 1);
+        expect(calls[calls.length - 1]).toBe('add 9');
     });
 });

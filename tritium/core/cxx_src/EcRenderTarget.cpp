@@ -49,21 +49,40 @@ bool EcRenderTarget::init(gfx::DisplayContext *pdc, int w, int h, int flags)
     m_nHeight = h;
     m_nFlags = flags;
 
+    return makeOnPeer(pView->getPeer().get());
+}
+
+bool EcRenderTarget::makeOnPeer(ElecGfxPeer *pView)
+{
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
-    auto method = pView->peerFn(PeerFn::createFramebuffer);
-    bool result = false;
+    m_nEpoch = pView->epoch();
     try {
-        auto rval = method.Call(
-            peer, {Napi::String::New(env, m_fboName.c_str()),
-                   Napi::Number::New(env, w), Napi::Number::New(env, h),
-                   Napi::Number::New(env, flags)});
-        result = rval.As<Napi::Boolean>().Value();
+        auto rval = pView->peerFn(PeerFn::createFramebuffer)
+                        .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
+                                     Napi::Number::New(env, m_nWidth),
+                                     Napi::Number::New(env, m_nHeight),
+                                     Napi::Number::New(env, m_nFlags)});
+        return rval.As<Napi::Boolean>().Value();
     } catch (const Napi::Error &e) {
         ElecView::reportPeerError(LString::format("createFramebuffer failed: %s", e.Message().c_str()));
         return false;
     }
-    return result;
+}
+
+/// The peer, with the target on it: made again when the peer has a new
+/// device since it was made (what it held is lost; the frame draws it anew).
+ElecGfxPeer *EcRenderTarget::usable()
+{
+    ElecGfxPeer *pView = getView();
+    if (pView != nullptr && m_nEpoch != pView->epoch()) makeOnPeer(pView);
+    return pView;
+}
+
+const qlib::LString &EcRenderTarget::getPeerName()
+{
+    usable();
+    return m_fboName;
 }
 
 EcRenderTarget::~EcRenderTarget()
@@ -74,6 +93,8 @@ EcRenderTarget::~EcRenderTarget()
                     (int)m_nViewID, m_fboName.c_str());
         return;
     }
+    // (a target of a device the peer has lost is gone already)
+    if (m_nEpoch != pView->epoch()) return;
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
@@ -103,11 +124,12 @@ void EcRenderTarget::resize(int w, int h)
     }
     m_nWidth = w;
     m_nHeight = h;
+    m_nEpoch = pView->epoch();
 }
 
 void EcRenderTarget::bindColorTex(int idx, int texUnit)
 {
-    auto pView = getView();
+    auto pView = usable();
     if (pView == nullptr) return;
     // idx 1 selects the MRT normal attachment, idx 2 the material one (when
     // present), idx 0 the color attachment -- mirrors
@@ -129,7 +151,7 @@ void EcRenderTarget::bindColorTex(int idx, int texUnit)
 
 void EcRenderTarget::bindDepthTex(int texUnit)
 {
-    auto pView = getView();
+    auto pView = usable();
     if (pView == nullptr) return;
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
@@ -155,48 +177,28 @@ void EcRenderTarget::unbindTextures()
     }
 }
 
-void EcRenderTarget::readColor(int idx, int x, int y, int w, int h, int ncomp,
-                               void *pbuf)
+int EcRenderTarget::requestReadColor(int idx, int x, int y, int w, int h)
 {
-    auto pView = getView();
-    if (pView == nullptr) return;
+    if (idx != 0) return 0;
+    auto pView = usable();
+    if (pView == nullptr) return 0;
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
-
-    Napi::Value rval;
     try {
-        rval = pView->peerFn(PeerFn::readPixels)
-                   .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
-                                Napi::Number::New(env, x), Napi::Number::New(env, y),
-                                Napi::Number::New(env, w), Napi::Number::New(env, h)});
+        Napi::Value rval =
+            pView->peerFn(PeerFn::requestReadPixels)
+                .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
+                             Napi::Number::New(env, x), Napi::Number::New(env, y),
+                             Napi::Number::New(env, w), Napi::Number::New(env, h)});
+        return rval.IsNumber() ? rval.As<Napi::Number>().Int32Value() : 0;
     } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("readPixels failed: %s", e.Message().c_str()));
-        return;
-    }
-
-    if (!rval.IsTypedArray()) return;
-    Napi::Uint8Array arr = rval.As<Napi::Uint8Array>();
-    const uint8_t *src = arr.Data();
-    const size_t npix = static_cast<size_t>(w) * static_cast<size_t>(h);
-    if (arr.ByteLength() < npix * 4) return;
-
-    auto *dst = static_cast<uint8_t *>(pbuf);
-    if (ncomp == 4) {
-        memcpy(dst, src, npix * 4);
-    } else {
-        // RGB: drop the alpha channel.
-        for (size_t i = 0; i < npix; ++i) {
-            dst[i * 3 + 0] = src[i * 4 + 0];
-            dst[i * 3 + 1] = src[i * 4 + 1];
-            dst[i * 3 + 2] = src[i * 4 + 2];
-        }
+        ElecView::reportPeerError(LString::format("requestReadPixels failed: %s", e.Message().c_str()));
+        return 0;
     }
 }
 
-bool EcRenderTarget::readColorUInt(int idx, int x, int y, int w, int h, quint32 *pbuf)
+bool EcRenderTarget::takeReadColor(int ticket, int ncomp, void *pbuf)
 {
-    if ((m_nFlags & gfx::RT_COLOR_RGBA32UI) == 0 || idx != 0) return false;
-
     auto pView = getView();
     if (pView == nullptr) return false;
     auto peer = pView->getPeerObj();
@@ -204,21 +206,60 @@ bool EcRenderTarget::readColorUInt(int idx, int x, int y, int w, int h, quint32 
 
     Napi::Value rval;
     try {
-        rval = pView->peerFn(PeerFn::readPixelsUInt)
-                   .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
-                                Napi::Number::New(env, x), Napi::Number::New(env, y),
-                                Napi::Number::New(env, w), Napi::Number::New(env, h)});
+        rval = pView->peerFn(PeerFn::takeReadPixels).Call(peer, {Napi::Number::New(env, ticket)});
     } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("readPixelsUInt failed: %s", e.Message().c_str()));
+        ElecView::reportPeerError(LString::format("takeReadPixels failed: %s", e.Message().c_str()));
         return false;
     }
 
+    // null: not there yet (a peer that reads back asynchronously)
+    if (!rval.IsTypedArray()) return false;
+    Napi::Uint8Array arr = rval.As<Napi::Uint8Array>();
+    gfx::RenderTarget::packPixels(arr.Data(), arr.ByteLength() / 4u, ncomp, pbuf);
+    return true;
+}
+
+int EcRenderTarget::requestReadColorUInt(int idx, int x, int y, int w, int h)
+{
+    if ((m_nFlags & gfx::RT_COLOR_RGBA32UI) == 0 || idx != 0) return 0;
+
+    auto pView = usable();
+    if (pView == nullptr) return 0;
+    auto peer = pView->getPeerObj();
+    auto env = peer.Env();
+    try {
+        Napi::Value rval =
+            pView->peerFn(PeerFn::requestReadPixelsUInt)
+                .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
+                             Napi::Number::New(env, x), Napi::Number::New(env, y),
+                             Napi::Number::New(env, w), Napi::Number::New(env, h)});
+        return rval.IsNumber() ? rval.As<Napi::Number>().Int32Value() : 0;
+    } catch (const Napi::Error &e) {
+        ElecView::reportPeerError(LString::format("requestReadPixelsUInt failed: %s", e.Message().c_str()));
+        return 0;
+    }
+}
+
+bool EcRenderTarget::takeReadColorUInt(int ticket, quint32 *pbuf)
+{
+    auto pView = getView();
+    if (pView == nullptr) return false;
+    auto peer = pView->getPeerObj();
+    auto env = peer.Env();
+
+    Napi::Value rval;
+    try {
+        rval = pView->peerFn(PeerFn::takeReadPixelsUInt)
+                   .Call(peer, {Napi::Number::New(env, ticket)});
+    } catch (const Napi::Error &e) {
+        ElecView::reportPeerError(LString::format("takeReadPixelsUInt failed: %s", e.Message().c_str()));
+        return false;
+    }
+
+    // null: not there yet (a peer that reads back asynchronously)
     if (!rval.IsTypedArray()) return false;
     Napi::Uint32Array arr = rval.As<Napi::Uint32Array>();
-    const size_t npix = static_cast<size_t>(w) * static_cast<size_t>(h);
-    if (arr.ByteLength() < npix * 16) return false;
-
-    memcpy(pbuf, arr.Data(), npix * 16);
+    memcpy(pbuf, arr.Data(), arr.ByteLength());
     return true;
 }
 

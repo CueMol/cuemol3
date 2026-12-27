@@ -58,6 +58,8 @@ export class GfxManager implements GfxPeer {
 
     private _context!: WebGL2RenderingContext;
     private readonly _renderState = new glState.RenderStateTracker();
+    // Float colour render targets (EXT_color_buffer_float), known at bindCanvas.
+    private _floatColorTarget = false;
 
     /**
      * @param cuemol - the native addon root
@@ -94,23 +96,15 @@ export class GfxManager implements GfxPeer {
         // off) is left without any geometry AA -- pick a post-AA method
         // instead of relying on MSAA.
         this._context = canvas.getContext('webgl2', { antialias: false });
-        const gl = this._context;
-        // Required for rendering to RGBA16F color/normal attachments (GTAO MRT
-        // normal buffer, float jitter accumulator). Acquire once; without it the
-        // off-screen AO float framebuffers are incomplete.
-        const floatColorExt = gl.getExtension('EXT_color_buffer_float');
-        console.log('EXT_color_buffer_float =', floatColorExt !== null);
+        this._initContext();
 
-        // Wire the GL context (and FBO capability flags) into the collaborators.
-        this.shaders.setContext(gl);
-        this.buffers.setContext(gl);
-        this.textures.setContext(gl);
-        this.fbos.setContext(gl, canvas, floatColorExt !== null);
-
-        gl.depthFunc(gl.LEQUAL);
-        this._renderState.reset(gl);
-
-        this.createUBO();
+        // A lost context comes back (the GPU process restarted, the driver was
+        // reset): without preventDefault the browser never restores it.
+        canvas.addEventListener('webglcontextlost', (e: Event) => {
+            e.preventDefault();
+            this._onContextLost();
+        });
+        canvas.addEventListener('webglcontextrestored', () => this._onContextRestored());
 
         const view = this._sceMgr.invokeMethod('getView', view_id);
 
@@ -122,6 +116,92 @@ export class GfxManager implements GfxPeer {
         this.cuemol.bindPeer(view, this);
         this.bound_views.push(view_id);
 
+    }
+
+    /**
+     * The state a new context needs before anything is drawn. Run for the
+     * first context and again for each restored one.
+     */
+    private _initContext(): void {
+        const canvas = this._canvas;
+        const gl = this._context;
+        // Required for rendering to RGBA16F color/normal attachments (GTAO MRT
+        // normal buffer, float jitter accumulator). Acquire once; without it the
+        // off-screen AO float framebuffers are incomplete.
+        const floatColorExt = gl.getExtension('EXT_color_buffer_float');
+        console.log('EXT_color_buffer_float =', floatColorExt !== null);
+        this._floatColorTarget = floatColorExt !== null;
+
+        // Wire the GL context (and FBO capability flags) into the collaborators.
+        this.shaders.setContext(gl);
+        this.buffers.setContext(gl);
+        this.textures.setContext(gl);
+        this.fbos.setContext(gl, canvas, floatColorExt !== null);
+
+        gl.depthFunc(gl.LEQUAL);
+        this._renderState.reset(gl);
+
+        this.createUBO();
+    }
+
+    /** The view that was being drawn when the context was lost. */
+    private _lostActiveView: number | null = null;
+
+    private _onContextLost(): void {
+        console.warn('WebGL context lost');
+        // Nothing can be drawn until it is back: a draw would only make
+        // objects that do not exist.
+        const active = this.viewLoop.activeViewIds();
+        this._lostActiveView = active.length > 0 ? active[0] : null;
+        for (const vid of active) this.stopViewLoop(vid);
+    }
+
+    private _onContextRestored(): void {
+        console.warn('WebGL context restored');
+        // Every GL object went with the old context.
+        this.shaders.forgetAll();
+        this.buffers.forgetAll();
+        this.textures.forgetAll();
+        this.fbos.forgetAll();
+        this._initContext();
+        // The addon makes its resources again as it uses them, and each view
+        // forgets what it kept from earlier frames.
+        for (const vid of this.bound_views) {
+            try {
+                this._sceMgr.invokeMethod('getView', vid).invokeMethod('deviceRestored');
+            } catch (e) {
+                console.warn(`deviceRestored: view ${vid}:`, e);
+            }
+        }
+        const vid = this._lostActiveView;
+        this._lostActiveView = null;
+        if (vid !== null && this.bound_views.includes(vid)) this.activateView(vid);
+    }
+
+    /**
+     * Lose the WebGL context and have it restored, as a GPU reset does
+     * (WEBGL_lose_context). For checking that the view comes back; resolves
+     * when it has been restored.
+     */
+    simulateDeviceLoss(): Promise<boolean> {
+        const ext = this._context?.getExtension('WEBGL_lose_context');
+        if (!ext) return Promise.resolve(false);
+        return new Promise((resolve) => {
+            const canvas = this._canvas;
+            const onLost = (): void => {
+                canvas.removeEventListener('webglcontextlost', onLost);
+                // Restoring is only allowed once the loss has been delivered.
+                setTimeout(() => ext.restoreContext(), 0);
+            };
+            const onRestored = (): void => {
+                canvas.removeEventListener('webglcontextrestored', onRestored);
+                // After this class's own handler (added first) has run.
+                setTimeout(() => resolve(true), 0);
+            };
+            canvas.addEventListener('webglcontextlost', onLost);
+            canvas.addEventListener('webglcontextrestored', onRestored);
+            ext.loseContext();
+        });
     }
 
     get canvas(): any {
@@ -281,6 +361,11 @@ export class GfxManager implements GfxPeer {
         this.shaders.updateDrawParamsUBO(shader_name, data);
     }
 
+    /** Peer API. What this backend can do (asked when a view is bound). */
+    getCaps(): { floatColorTarget: boolean; compute: boolean } {
+        return { floatColorTarget: this._floatColorTarget, compute: false };
+    }
+
     /** Peer API. The frame is complete; a WebGL2 canvas shows it by itself. */
     endFrame(): void {}
 
@@ -360,8 +445,8 @@ export class GfxManager implements GfxPeer {
     }
 
     /**
-     * API: create a mutable float data texture (RGB32F, NEAREST, clamp-to-edge)
-     * for per-atom coordinate lookup from vertex shaders. ncomp is limited to 3.
+     * API: create a mutable float data texture (RGBA32F, NEAREST, clamp-to-edge)
+     * for per-atom coordinate lookup from vertex shaders. ncomp is 4.
      * Returns false if `name` is taken or the component count is unsupported.
      */
     createFloatDataTexture(name: string, width: number, height: number,
@@ -422,17 +507,33 @@ export class GfxManager implements GfxPeer {
         this.fbos.copyDepth(src, dst);
     }
 
-    // read back an RGBA sub-rectangle of the named FBO's color
-    /// attachment 0 (bottom-left origin). Returns w*h*4 bytes.
-    readPixels(name: string, x: number, y: number, w: number, h: number): Uint8Array {
-        return this.fbos.readPixels(name, x, y, w, h);
+    // read back an RGBA sub-rectangle of the named FBO's color attachment 0
+    // (bottom-left origin; an exported image), in two steps: ask, then take.
+    requestReadPixels(name: string, x: number, y: number, w: number, h: number): number {
+        return this.fbos.requestReadPixels(name, x, y, w, h);
     }
 
-    // read back an RGBA32UI sub-rectangle of the named FBO's color
-    /// attachment 0 (bottom-left origin) as w*h*4 uint32 values (GPU ID-buffer
-    /// pick readback).
-    readPixelsUInt(name: string, x: number, y: number, w: number, h: number): Uint32Array {
-        return this.fbos.readPixelsUInt(name, x, y, w, h);
+    takeReadPixels(ticket: number): Uint8Array | null {
+        return this.fbos.takeReadPixels(ticket);
+    }
+
+
+    // read back an RGBA32UI sub-rectangle of the named FBO's color attachment
+    // 0 (the GPU ID-buffer pick), in two steps: ask, then take by ticket.
+    requestReadPixelsUInt(name: string, x: number, y: number, w: number, h: number): number {
+        return this.fbos.requestReadPixelsUInt(name, x, y, w, h);
+    }
+
+    takeReadPixelsUInt(ticket: number): Uint32Array | null {
+        return this.fbos.takeReadPixelsUInt(ticket);
+    }
+
+    /**
+     * Resolves when every read-back asked for so far can be taken. WebGL2
+     * reads at once, so there is nothing to wait for.
+     */
+    readbacksSettled(): Promise<void> {
+        return Promise.resolve();
     }
 
     // delete the named FBO and its attachments.

@@ -35,6 +35,11 @@ export interface CueMolE2eApi {
   openView(id: string): void
   /** The sidebar view ids that exist now (built-ins, then enabled plugins'). */
   views(): string[]
+  /**
+   * Lose the 3D view's GPU device and have it restored (the worker's
+   * `simulateDeviceLoss` diagnostic). Resolves to whether it was lost.
+   */
+  simulateDeviceLoss(): Promise<boolean>
 }
 
 declare global {
@@ -74,7 +79,7 @@ export function useE2eHook(name: string, fn: HookFn): void {
 /** Publishes `window.__cuemolE2E` while mounted, when enabled. Renders nothing. */
 export const E2eBridge: React.FC = () => {
   const commands = useCommands()
-  const { cueMolReady } = useCueMol()
+  const { cueMolReady, cm } = useCueMol()
   const { loaded: layoutLoaded } = useLayout()
   const { setTheme, loaded: themeLoaded } = useTheme()
   const { setEnabled, prefsLoaded } = usePlugins()
@@ -82,7 +87,7 @@ export const E2eBridge: React.FC = () => {
 
   // Read through a ref so the published object stays the same instance and
   // always sees the latest render's values.
-  const current = { commands, cueMolReady, layoutLoaded, setTheme, themeLoaded, setEnabled, prefsLoaded, pluginViews }
+  const current = { commands, cm, cueMolReady, layoutLoaded, setTheme, themeLoaded, setEnabled, prefsLoaded, pluginViews }
   const live = useRef(current)
   live.current = current
 
@@ -112,6 +117,12 @@ export const E2eBridge: React.FC = () => {
         ...BUILTIN_ACTIVITY_ITEMS.map((item) => item.id),
         ...live.current.pluginViews.map((view) => view.id),
       ],
+      simulateDeviceLoss: async () => {
+        const cm = live.current.cm
+        if (!cm) return false
+        const res = await cm.invokeService('simulateDeviceLoss', {})
+        return res.ok && res.lost
+      },
     }
     window.__cuemolE2E = api
     return () => {

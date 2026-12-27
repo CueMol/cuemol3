@@ -76,8 +76,69 @@ tritium の 3D 表示は、libcuemol2 の描画 (`gfx::DisplayContext` と `GpuP
 - 共有の 2 つ (行列 = binding 0、fog と light = binding 1) と、program ごとの描画の parameter (binding 2)。
 - program ごとの buffer は **program に 1 つ**。`GpuPrim` は初期化のたびに `initDrawParamsUBO` を呼ぶが、
   同じ大きさなら既にあるものを使う (以前は呼ばれるたびに新しい buffer を作り、古いものを消していなかった)。
+- **block の更新の約束は「次の描画から使う値を渡す」**。描画は、その時点の 3 つの block の値を使う
+  (`ShaderObject::updateMatricesUBO` / `updateFogUBO` / `updateDrawParamsUBO`)。GLSL の block の構造は 3 つとも
+  そのままで、「pass の間変わらないもの」と「描画ごとのもの」には分けていない (light と material は renderer ごと、
+  射影行列は断面の蓋 `gfx::ClipCapPrim`・view の中心の印 `CenterMarkDrawObj`・UI の重ね描きで、どれも pass の途中で変わる)。
+- **同じ値は送らない。** `GpuPrim` は描画のたびに 3 つとも更新を呼ぶが、`ElecGfxPeer::blockChanged` が peer ごとに
+  「最後に送った中身」を覚えていて、同じなら bridge を越えない。共有の 2 つは peer に 1 つずつ、program ごとの
+  ものは program の名前ごと。program の buffer が作り直されうるとき (`initDrawParamsUBO`) と、program が
+  消えたときは忘れる。小さい renderer が約 50 個の scene で、1 frame の CPU の費用が約 0.47 ms から約 0.30 ms に
+  下がった (`gfx_shots_tritium --timing`)。
+- 送らない描画があるので、program の buffer を binding 2 に結ぶのは更新のときではなく **`enableShader` のとき**
+  (`ShaderStore.enableShader`)。更新のときに結ぶ形のままだと、送らなかった描画が直前の program の buffer を読む。
+- desktop OpenGL (`OglProgramObject`) は今までどおり毎回上書きする (buffer が program ごとにあり、更新が
+  binding も兼ねている)。
+- WebGPU backend は、値が変わったときだけ buffer の新しい領域を切って描画に offset を付ける。同じ値を
+  送らないので、領域の数は値の変化の数で済む (試作では、送り直しのため約 50 回の描画で 146 個になっていた)。
+
+## 初期化と能力
+
+- **`ViewHost.bindCanvas` は Promise を返す。** WebGL2 はその場で使えるが、WebGPU は device を非同期で受け取る。
+  `WorkerService.bindCanvas` は終わるまで待ち、その間に届いた canvas 宛ての呼び出し (`addView`、`activateView`、
+  `removeView`、`resized`) を取っておいて、終わってから届いた順に実行する。renderer は `bindCanvas` の返事を
+  待たずに次を送るので、取っておかないと host の準備ができる前に view を描こうとする。
+- **backend にできることは、最初に 1 回聞く** (`GfxPeer.getCaps()`、`ElecView::attach` が呼んで `ElecViewCap` に入れる)。
+  今ある項目は 2 つで、`qsys::ViewCap` から読む。
+  - `hasFloatColorTarget()`: float の色の target (jitter の積算、AO の法線、veil の合成)。WebGL2 では
+    `EXT_color_buffer_float` の有無。無ければ jitter は積算なし、AO は切る。
+  - `hasCompute()`: compute shader。WebGL2 と desktop OpenGL では無い。
+- 以前は「target を作ってみて、失敗したら無い」と判断していた。WebGPU では作成の失敗があとから届くので、
+  作る前に分かっていないと fallback を選べない。作成の結果の確認 (`nullptr`) は、ほかの理由の失敗に備えて残してある。
+
+## device の喪失 (WebGL の context の喪失)
+
+GPU の process の再起動や driver の reset で、WebGL の context は失われる。以前は何もしておらず、view は
+描けないままになっていた。今は復帰して描き直す。同じ仕組みを WebGPU の device の喪失にも使う。
+
+- **peer が「device の世代」を数える** (`ElecGfxPeer::epoch()`)。device を失って新しいものになるたびに 1 進む。
+- **addon の resource は、作られたときの世代を覚えている。** 使われるときに peer の世代と比べ、違っていたら
+  自分を作り直す。全部の resource を訪ねて回る code は無く、使われないものは作り直されない。
+
+  | resource | 作り直す場所 | 何から作り直すか |
+  |---|---|---|
+  | 頂点の buffer (`EcBufferRep`) | `draw` | 持ち続けている ArrayBuffer (頂点と index) と、描画のたびに渡される layout |
+  | label の texture (`EcTexRep`) | `bind` | 持ち続けている画素 |
+  | 表の texture (`EcDataTexture`、SMAA の表) | `bind` | 作ったときの byte 列 (このために持ち続ける) |
+  | 座標の texture (`EcFloatDataTexture`) | `bind`、upload | staging の buffer (持ち主は座標が変わったときしか送らないので、ここで送り直す) |
+  | render target (`EcRenderTarget`) | pass の開始、texture としての bind、読み戻し | 大きさと flags。中身は失われる |
+  | program (`EcShaderObject`) | `enable` | source の file、block の buffer の大きさ、名前で設定した整数の uniform (sampler の slot) |
+
+- 失われた世代の resource は、破棄のときに peer へ削除を頼まない (peer はもう持っていない)。
+- **view には `View::deviceRestored()` が届く。** target の中身に頼っていたものを忘れる: pick の pass、hover の mask、
+  `presentLast` が再表示する frame、jitter の積算、焼いた ambient probe。そのうえで 1 frame 描き直す。
+  peer の uniform の block の覚え書きも消える (`ElecGfxPeer::deviceLost`)。描画の状態は、addon が今の値を送り直す。
+- worker 側 (`GfxManager`): `webglcontextlost` で `preventDefault` して描画の loop を止める (止めないと、存在しない
+  object を作る呼び出しが続く)。`webglcontextrestored` で 4 つの store の表を空にし (`forgetAll`)、context の
+  最初の設定をやり直し (`_initContext`)、全 view に `deviceRestored` を呼んで、描いていた view を再開する。
+- 確かめ方: 画像の比較の `device_loss` の case。`WEBGL_lose_context` で context を失わせて復帰させ
+  (worker の診断用の service `simulateDeviceLoss`。UI からは呼ばない)、**失う前の絵と復帰後の絵が同じ**ことを見る。
+  scene は resource の種類をひととおり使う (mesh、impostor、線と座標の texture、label、半透明、Fast GI の probe、SMAA の表)。
+- 計画では「全部の `GpuPrim` を invalidate して作り直す」としていた。`GpuPrim` や renderer を訪ねて回るには、
+  すべての持ち主 (renderer の cache、view の重ね描き、pipeline) に入口が要る。GPU の object を持っているのは
+  backend の resource なので、そこで作り直す形にした。libcuemol2 の描画の code は変えていない。
 
 ## 分かっていて残しているもの
 
-- GL の context を失ったときの処理は無い (計画の R7)。
+- desktop OpenGL (UXP) には device の喪失の処理は無い (`View::deviceRestored` は呼ばれない)。
 - resource の id は C++ の pointer から作った文字列 (`buf_%p`) のまま。

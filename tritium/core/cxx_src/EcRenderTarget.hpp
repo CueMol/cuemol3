@@ -43,18 +43,18 @@ public:
     /// Allocate the FBO via the peer. Returns false if creation failed.
     bool init(gfx::DisplayContext *pdc, int w, int h, int flags);
 
-    /// The name the peer knows the target by.
-    const qlib::LString &getPeerName() const { return m_fboName; }
+    /// The name the peer knows the target by (the target is there to use).
+    const qlib::LString &getPeerName();
 
     void resize(int w, int h) override;
     void bindColorTex(int idx, int texUnit) override;
     void bindDepthTex(int texUnit) override;
     void unbindTextures() override;
-    void readColor(int idx, int x, int y, int w, int h, int ncomp,
-                   void *pbuf) override;
+    int requestReadColor(int idx, int x, int y, int w, int h) override;
+    bool takeReadColor(int ticket, int ncomp, void *pbuf) override;
 
-    bool readColorUInt(int idx, int x, int y, int w, int h,
-                       quint32 *pbuf) override;
+    int requestReadColorUInt(int idx, int x, int y, int w, int h) override;
+    bool takeReadColorUInt(int ticket, quint32 *pbuf) override;
 
     bool hasMaterial() const override
     {
@@ -76,6 +76,12 @@ public:
 private:
     /// Resolve the owning ElecView (and its peer) by view id. May be null.
     ElecGfxPeer *getView() const;
+
+    bool makeOnPeer(ElecGfxPeer *pView);
+    ElecGfxPeer *usable();
+
+    /// The peer's device count the target was made at (ElecGfxPeer::epoch()).
+    int m_nEpoch = -1;
 };
 
 }  // namespace node_jsbr

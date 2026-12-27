@@ -32,7 +32,7 @@ public:
     }
     virtual ~EcFloatDataTexture();
 
-    /// Allocate the GL texture (RGB32F, ncomp must be 3). Returns false on
+    /// Allocate the GL texture (RGBA32F, ncomp must be 4). Returns false on
     /// failure.
     bool create(int w, int h, int ncomp) override;
 
@@ -68,6 +68,10 @@ private:
     ElecGfxPeerPtr m_pPeer;
     qlib::LString m_texName;
     int m_nWidth, m_nHeight, m_nComp;
+    /// The peer's device count the texture was made at (ElecGfxPeer::epoch()).
+    int m_nEpoch = -1;
+
+    bool makeOnPeer(ElecGfxPeer *pView);
 };
 
 }  // namespace node_jsbr

@@ -30,14 +30,17 @@
     X(drawBuffer) \
     X(enableShader) \
     X(endFrame) \
+    X(getCaps) \
     X(initDrawParamsUBO) \
-    X(readPixels) \
-    X(readPixelsUInt) \
+    X(requestReadPixels) \
+    X(requestReadPixelsUInt) \
     X(setRenderState) \
     X(setMatrix) \
     X(setUniformF) \
     X(setUniformI) \
     X(setViewport) \
+    X(takeReadPixels) \
+    X(takeReadPixelsUInt) \
     X(unbindTexture) \
     X(updateDrawParamsUBO) \
     X(updateFloatDataTexture) \

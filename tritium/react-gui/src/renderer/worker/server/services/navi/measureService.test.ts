@@ -84,7 +84,8 @@ function makeHarness({ existing = false }: { existing?: boolean } = {}) {
 
     let hits: (string | null)[] = [];
     const view = {
-        hitTest: vi.fn(() => hits.shift() ?? null),
+        hitTestRequest: () => 1,
+        hitTestResult: vi.fn(() => hits.shift() ?? null),
         getScene: () => scene,
         getDrawObj: vi.fn(() => dobj),
         invalidate: () => s.invalidate(),
@@ -92,7 +93,10 @@ function makeHarness({ existing = false }: { existing?: boolean } = {}) {
 
     const ctx = {
         sceMgr: { getView: vi.fn(() => view) },
-        svc: { getService: vi.fn(() => ({ writeln: s.writeln })) },
+        svc: {
+            readbacksSettled: async () => undefined,
+            getService: vi.fn(() => ({ writeln: s.writeln })),
+        },
     } as unknown as WorkerContext;
 
     return { ctx, s, mol, scene, view, setHits: (h: (string | null)[]) => { hits = h; } };
@@ -109,16 +113,16 @@ function pick(ctx: WorkerContext, viewId: number, mode: MeasureMode, target = ''
 }
 
 describe('measurePick - distance', () => {
-    it('creates a named atomintr renderer and appends in undo txn after 2 picks', () => {
+    it('creates a named atomintr renderer and appends in undo txn after 2 picks', async () => {
         const h = makeHarness({ existing: false });
         h.setHits([makeHit(10, 1), makeHit(10, 2)]);
 
-        const r1 = pick(h.ctx, vid, 'distance');
+        const r1 = await pick(h.ctx, vid, 'distance');
         expect(r1).toMatchObject({ handled: true, picked: 1 });
         expect(r1.done).toBeFalsy();
         expect(h.s.dappend).toHaveBeenCalledWith(10, 1);
 
-        const r2 = pick(h.ctx, vid, 'distance');
+        const r2 = await pick(h.ctx, vid, 'distance');
         expect(r2).toMatchObject({ handled: true, done: true, picked: 0 });
 
         // create -> name -> applyStyles -> appendById, all inside the txn.
@@ -141,12 +145,12 @@ describe('measurePick - distance', () => {
         expect(h.s.enabled).toHaveBeenLastCalledWith(false);
     });
 
-    it('reuses an existing named renderer without create/applyStyles', () => {
+    it('reuses an existing named renderer without create/applyStyles', async () => {
         const h = makeHarness({ existing: true });
         h.setHits([makeHit(10, 1), makeHit(10, 2)]);
 
-        pick(h.ctx, vid, 'distance', 'sites');
-        pick(h.ctx, vid, 'distance', 'sites');
+        await pick(h.ctx, vid, 'distance', 'sites');
+        await pick(h.ctx, vid, 'distance', 'sites');
 
         expect(h.mol.getRendererByNameType).toHaveBeenCalledWith('sites', 'atomintr');
         expect(h.mol.createRenderer).not.toHaveBeenCalled();
@@ -154,20 +158,20 @@ describe('measurePick - distance', () => {
         expect(h.s.appendById).toHaveBeenCalledWith(1, 10, 2, true);
     });
 
-    it('uses "measure" as the default name when target is empty', () => {
+    it('uses "measure" as the default name when target is empty', async () => {
         const h = makeHarness({ existing: false });
         h.setHits([makeHit(10, 1), makeHit(10, 2)]);
-        pick(h.ctx, vid, 'distance', '');
-        pick(h.ctx, vid, 'distance', '');
+        await pick(h.ctx, vid, 'distance', '');
+        await pick(h.ctx, vid, 'distance', '');
         expect(h.mol.getRendererByNameType).toHaveBeenCalledWith('measure', 'atomintr');
         expect(h.s.setName).toHaveBeenCalledWith('measure');
     });
 
-    it('cancels a same-atom pick without starting a transaction', () => {
+    it('cancels a same-atom pick without starting a transaction', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 5), makeHit(10, 5)]);
-        pick(h.ctx, vid, 'distance');
-        const r = pick(h.ctx, vid, 'distance');
+        await pick(h.ctx, vid, 'distance');
+        const r = await pick(h.ctx, vid, 'distance');
         expect(r.done).toBe(true);
         expect(r.statusMessage).toMatch(/cancel/i);
         expect(h.s.startUndo).not.toHaveBeenCalled();
@@ -176,12 +180,12 @@ describe('measurePick - distance', () => {
 });
 
 describe('measurePick - angle / torsion', () => {
-    it('angle: appendAngleById with the second pick as the vertex', () => {
+    it('angle: appendAngleById with the second pick as the vertex', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 1), makeHit(11, 2), makeHit(12, 3)]);
-        pick(h.ctx, vid, 'angle');
-        pick(h.ctx, vid, 'angle');
-        const r = pick(h.ctx, vid, 'angle');
+        await pick(h.ctx, vid, 'angle');
+        await pick(h.ctx, vid, 'angle');
+        const r = await pick(h.ctx, vid, 'angle');
         expect(r.done).toBe(true);
         expect(h.s.appendAngle).toHaveBeenCalledWith(1, 11, 2, 12, 3);
         expect(h.s.startUndo).toHaveBeenCalledWith('Define Angle Label');
@@ -189,13 +193,13 @@ describe('measurePick - angle / torsion', () => {
         expect(h.scene.getObject).toHaveBeenCalledWith(10);
     });
 
-    it('torsion: appendTorsionById with all four atoms in order', () => {
+    it('torsion: appendTorsionById with all four atoms in order', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 1), makeHit(11, 2), makeHit(12, 3), makeHit(13, 4)]);
-        pick(h.ctx, vid, 'torsion');
-        pick(h.ctx, vid, 'torsion');
-        pick(h.ctx, vid, 'torsion');
-        const r = pick(h.ctx, vid, 'torsion');
+        await pick(h.ctx, vid, 'torsion');
+        await pick(h.ctx, vid, 'torsion');
+        await pick(h.ctx, vid, 'torsion');
+        const r = await pick(h.ctx, vid, 'torsion');
         expect(r.done).toBe(true);
         expect(h.s.appendTorsion).toHaveBeenCalledWith(1, 11, 2, 12, 3, 13, 4);
         expect(h.s.startUndo).toHaveBeenCalledWith('Define Torsion Label');
@@ -203,29 +207,29 @@ describe('measurePick - angle / torsion', () => {
 });
 
 describe('measurePick - feedback / non-hits', () => {
-    it('enables the draw object and appends a crosshair on each pick', () => {
+    it('enables the draw object and appends a crosshair on each pick', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 1)]);
-        pick(h.ctx, vid, 'distance');
+        await pick(h.ctx, vid, 'distance');
         expect(h.view.getDrawObj).toHaveBeenCalledWith('DistPickDrawObj');
         expect(h.s.enabled).toHaveBeenCalledWith(true);
         expect(h.s.dappend).toHaveBeenCalledWith(10, 1);
     });
 
-    it('ignores a click that does not hit a molecule', () => {
+    it('ignores a click that does not hit a molecule', async () => {
         const h = makeHarness();
         h.setHits([null]);
-        const r = pick(h.ctx, vid, 'distance');
+        const r = await pick(h.ctx, vid, 'distance');
         expect(r).toMatchObject({ handled: false, picked: 0 });
         expect(h.s.dappend).not.toHaveBeenCalled();
     });
 });
 
 describe('measureReset', () => {
-    it('clears an in-progress sequence and reports it', () => {
+    it('clears an in-progress sequence and reports it', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 1)]);
-        pick(h.ctx, vid, 'distance');
+        await pick(h.ctx, vid, 'distance');
 
         const r = services.measureReset(h.ctx, { viewId: vid });
         expect(r).toEqual({ ok: true, cleared: true });
@@ -237,7 +241,7 @@ describe('measureReset', () => {
 });
 
 describe('measureListTargets', () => {
-    it('returns unique sorted atomintr renderer names, recursing into groups', () => {
+    it('returns unique sorted atomintr renderer names, recursing into groups', async () => {
         const h = makeHarness();
         h.s.sceneJSON.mockReturnValue(
             JSON.stringify([
@@ -262,7 +266,7 @@ describe('measureListTargets', () => {
         expect(r.names).toEqual(['measure', 'sites']);
     });
 
-    it('returns an empty list on malformed scene JSON', () => {
+    it('returns an empty list on malformed scene JSON', async () => {
         const h = makeHarness();
         h.s.sceneJSON.mockReturnValue('not json');
         expect(services.measureListTargets(h.ctx, { viewId: vid }).names).toEqual([]);

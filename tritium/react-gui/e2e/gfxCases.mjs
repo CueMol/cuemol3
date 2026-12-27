@@ -145,6 +145,20 @@ export const CASES = [
     ],
   },
   {
+    name: 'device_loss',
+    what: 'the picture comes back after the GPU device is lost and restored: buffers, coordinate and label textures, lookup tables, targets, programs and the baked probes are all made again',
+    steps: [
+      MOL,
+      'set aoMethod, fastgi; set aa_method, smaa',
+      'create_renderer 1CRN, cartoon, r1; set 1CRN/r1.egtype, edges',
+      'create_renderer 1CRN, ballstick, r2; set 1CRN/r2.sel, resi 1:15',
+      'create_renderer 1CRN, simple, r3; set 1CRN/r3.sel, resi 16:30',
+      'create_renderer 1CRN, cpk, r4; set 1CRN/r4.sel, resi 40:46; set 1CRN/r4.alpha, 0.5',
+      'set_atom_labels 1CRN, name CA and resi 1:8, "{resn}{resi}"',
+    ],
+    loseDevice: true,
+  },
+  {
     name: 'export',
     what: 'the off-screen view and its read-back into a PNG file',
     steps: [MOL, 'create_renderer 1CRN, cartoon, r1; create_renderer 1CRN, ballstick, r2', 'export_image $OUT/export_file.png, 640, 480'],

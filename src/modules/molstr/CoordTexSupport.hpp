@@ -46,6 +46,12 @@ public:
     /// Texture width in texels; must match TEX2D_WIDTH in lib_atoms.glsl.
     static const int TEX2D_WIDTH = 1024;
 
+    /// Floats a texel: x, y, z and one unused (left 0). Four and not three,
+    /// because a backend may have no three-component float texture (WebGPU
+    /// has none), and repacking on every upload costs a pass over the
+    /// coordinates of a trajectory frame.
+    static const int COORD_COMPS = 4;
+
     CoordTexSupport();
     virtual ~CoordTexSupport();
 

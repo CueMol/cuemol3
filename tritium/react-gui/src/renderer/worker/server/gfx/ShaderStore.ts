@@ -51,6 +51,19 @@ export class ShaderStore {
 
     private _gl!: GL;
 
+    /**
+     * The context was lost and restored: every GL object went with the old
+     * one. Forget them; the addon makes what it uses again, under the same
+     * names.
+     */
+    forgetAll(): void {
+        this._prog_data = {};
+        this._mat_ubo = null;
+        this._light_ubo = null;
+        this._draw_params_ubo = {};
+        this._draw_params_size = {};
+    }
+
     /** Inject the WebGL2 context once it has been acquired in bindCanvas. */
     setContext(gl: GL): void {
         this._gl = gl;
@@ -191,6 +204,10 @@ export class ShaderStore {
             throw `shader ${shader_name} not found`;
         }
         gl.useProgram(prog);
+        // The program's own block. Bound here and not when it is updated: the
+        // addon does not send a value the buffer already holds.
+        const ubo = this._draw_params_ubo[shader_name];
+        if (ubo) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, ubo);
     }
 
     disableShader(): void {
@@ -275,7 +292,6 @@ export class ShaderStore {
         if (!ubo) return;
         gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
         gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
-        gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, ubo);
         gl.bindBuffer(gl.UNIFORM_BUFFER, null);
     }
 

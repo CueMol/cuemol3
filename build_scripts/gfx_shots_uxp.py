@@ -20,7 +20,7 @@ compared with those of an earlier run.
 Like the tritium picture check, a baseline belongs to one machine (GPU,
 driver, display) and is not stored: record before a change, compare after it.
 
-Usage: gfx_shots_uxp.py --app <cuemol2 binary> --data <tests/test_data> --out <dir> [--baseline <dir>]
+Usage: gfx_shots_uxp.py --app <cuemol2 binary> --data <tests/test_data> --out <dir> [--baseline <dir>] [--no-screen]
 Exit code: 0 pictures taken (and equal to the baseline, when given),
            1 a picture differs, 2 the run failed.
 """
@@ -51,15 +51,15 @@ SCREEN_CASES = [
 
 SCRIPT = r'''
 var OUT = %(out)s;
-function wlog(msg) {
+function wfile(name, text) {
   var f = Components.classes["@mozilla.org/file/local;1"].createInstance(Components.interfaces.nsIFile);
-  f.initWithPath(OUT + "/script.log");
+  f.initWithPath(OUT + "/" + name);
   var st = Components.classes["@mozilla.org/network/file-output-stream;1"].createInstance(Components.interfaces.nsIFileOutputStream);
   st.init(f, 0x02 | 0x08 | 0x10, 420, 0);
-  var line = msg + "\n";
-  st.write(line, line.length);
+  st.write(text, text.length);
   st.close();
 }
+function wlog(msg) { wfile("script.log", msg + "\n"); }
 try {
   var cm = require("cuemol");
   var qsc = require("qsc-io");
@@ -114,7 +114,20 @@ try {
     try {
       if (si >= 0 && !acked(screens[si].name)) { window.setTimeout(step, 200); return; }
       si++;
-      if (si >= screens.length) { wlog("done"); quit(); return; }
+      if (si >= screens.length) {
+        // The hit test (pick) at a grid of points of the view: what is under
+        // each, as the view answers it. One line a point.
+        var w = view.width, h = view.height, lines = [];
+        // (the middle half of the view, where the molecule is)
+        for (var gy = 1; gy <= 9; ++gy) {
+          for (var gx = 1; gx <= 9; ++gx) {
+            var hx = Math.floor(w * (0.25 + 0.05 * gx)), hy = Math.floor(h * (0.25 + 0.05 * gy));
+            lines.push(gx + "," + gy + " " + view.hitTest(hx, hy));
+          }
+        }
+        wfile("hits.txt", lines.join("\n") + "\n");
+        wlog("done"); quit(); return;
+      }
       var c = screens[si];
       veil.alpha = 1.0;
       for (var k in c.props) {
@@ -258,17 +271,21 @@ def main():
     ap.add_argument('--tolerance', type=int, default=2)
     ap.add_argument('--max-ratio', type=float, default=0.0005)
     ap.add_argument('--timeout', type=int, default=240)
+    ap.add_argument('--no-screen', action='store_true',
+                    help='skip the pictures of the view on screen (they cannot be taken while the screen is locked); '
+                         'the exported picture and the hit test are still checked')
     a = ap.parse_args()
 
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     for name in os.listdir(out):
-        if name.endswith(('.png', '.bmp', '.log', '.json')) or name.startswith('ack_'):
+        if name.endswith(('.png', '.bmp', '.log', '.json', '.txt')) or name.startswith('ack_'):
             os.remove(os.path.join(out, name))
     # The two captures that locate the view come first: its background black, then white.
     keys = [('_key_black', '', {'aoEnabled': False, 'aa_method': 'none', 'aaJitterLevel': 0, '_bg': '#000000'}),
             ('_key_white', '', {'_bg': '#FFFFFF'})]
-    screens = keys + [(n, w, dict(p, _bg='#000000')) for n, w, p in SCREEN_CASES]
+    screen_cases = [] if a.no_screen else SCREEN_CASES
+    screens = [] if a.no_screen else keys + [(n, w, dict(p, _bg='#000000')) for n, w, p in screen_cases]
     script = os.path.join(out, 'shots.js')
     open(script, 'w').write(SCRIPT % {
         'out': json.dumps(out),
@@ -341,9 +358,9 @@ def main():
     base = os.path.abspath(a.baseline) if a.baseline else None
     if base:
         was = os.path.join(base, 'view.json')
-        if os.path.exists(was) and json.load(open(was))['rect'][2:] != list(rect[2:]):
+        if rect is not None and os.path.exists(was) and json.load(open(was))['rect'][2:] != list(rect[2:]):
             print('[uxp] the view has another size than in the baseline: the on-screen pictures cannot be compared')
-    for name, what, _ in SCREEN_CASES + CASES:
+    for name, what, _ in screen_cases + CASES:
         png = os.path.join(out, name + '.png')
         note = ' (did not settle)' if name in unsettled else ''
         if not os.path.exists(png):
@@ -368,6 +385,26 @@ def main():
         print(f'[uxp] {name}: {"same" if same else "DIFFERS"}{note}  over={over} ({over / total * 100:.4f}%) max={worst}')
         if not same:
             code = max(code, 1)
+    # The hit test at a grid of points of the view (the pick is not in a picture).
+    hits = os.path.join(out, 'hits.txt')
+    got = open(hits).read().split('\n') if os.path.exists(hits) else []
+    nhit = sum(1 for line in got if '{' in line)
+    if nhit == 0:
+        print('[uxp] hit test: FAILED, nothing was hit at any of the points')
+        code = 2
+    elif not base:
+        print(f'[uxp] hit test: ok  ({nhit} of 81 points hit something)')
+    elif not os.path.exists(os.path.join(base, 'hits.txt')):
+        print('[uxp] hit test: no baseline')
+        code = max(code, 1)
+    else:
+        was = open(os.path.join(base, 'hits.txt')).read().split('\n')
+        diff = [g.split(' ')[0] for g, w in zip(got, was) if g != w]
+        if diff or len(got) != len(was):
+            print(f'[uxp] hit test: DIFFERS at points {" ".join(diff)}')
+            code = max(code, 1)
+        else:
+            print(f'[uxp] hit test: same  ({nhit} of 81 points hit something)')
     for name in os.listdir(out):
         if name.endswith('.bmp'):
             os.remove(os.path.join(out, name))

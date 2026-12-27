@@ -503,6 +503,18 @@ namespace qsys {
     
     /// Perform renderer hittest
     virtual LString hitTest(int x, int y);
+
+    /// The same in two steps, for a host that may have to wait for the GPU
+    /// between them (a backend that reads back asynchronously): ask here,
+    /// wait until the host says its read-backs have arrived, then take the
+    /// result with hitTestResult(). Returns the request to pass there (> 0),
+    /// or 0 when there is nothing to ask (no hit test in this view).
+    virtual int hitTestRequest(int x, int y);
+
+    /// The result of hitTestRequest(), in the form hitTest() returns; empty
+    /// for a miss and for a request that is not known (taken already, or
+    /// pushed out by later ones).
+    virtual LString hitTestResult(int req);
     
     /// Perform hittest by rectangle (in screen coordinate system)
     /// @param bNearest only returns the hittest result for the nearest renderer
@@ -530,8 +542,23 @@ namespace qsys {
     ////////////////////////////////////////////////
     // Framebuffer operations
     
-    virtual void readPixels(int x, int y, int width, int height, char *pbuf, int nbufsize, int ncomp);
+    /// Ask for the image this view has drawn (an off-screen view), to take
+    /// with takeReadPixels(). Returns a ticket (> 0), or 0 when the view has
+    /// no image to read back.
+    virtual int requestReadPixels();
+
+    /// Take the image asked for: rows from the bottom, tightly packed, ncomp
+    /// bytes a pixel (3 = RGB, 4 = RGBA). Returns false when it has not
+    /// arrived yet (a backend that reads back asynchronously).
+    virtual bool takeReadPixels(int ticket, char *pbuf, int ncomp);
     
+    /// The backend has a new device (a lost WebGL context was restored, a
+    /// WebGPU device was lost and replaced): what this view keeps from
+    /// earlier frames on the GPU is gone. The GPU resources themselves are
+    /// made again by the backend as they are used; here the view forgets
+    /// what it took for still drawn, and asks for a frame.
+    virtual void deviceRestored();
+
     /// Create a new off-screen view compatible with this view
     virtual View *createOffScreenView(int w, int h, int aa_depth);
 
@@ -718,6 +745,8 @@ namespace qsys {
     static bool hasFBO();
     static bool hasVBO();
     static bool hasGpuPick();
+    static bool hasFloatColorTarget();
+    static bool hasCompute();
 
   };
 

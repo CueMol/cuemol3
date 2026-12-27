@@ -7,6 +7,7 @@
 #include <common.h>
 #include "FrameRenderPipeline.hpp"
 #include "Scene.hpp"
+#include "View.hpp"
 #include "AmbientProbeVolume.hpp"
 
 #include <gfx/DisplayContext.hpp>
@@ -201,9 +202,11 @@ void FrameRenderPipeline::setSize(gfx::DisplayContext *pdc, int w, int h, bool h
     } else {
         m_pJitterSampleRT->resize(w, h);
     }
-    if (m_pJitterAccumRT == nullptr) {
-        // The float accumulation target may be refused by a backend without
-        // float color attachments; if so, jitter degrades to non-jittered.
+    if (!View::hasFloatColorTarget()) {
+        // A backend without float color attachments: jitter degrades to
+        // non-jittered.
+        m_jitterSupported = false;
+    } else if (m_pJitterAccumRT == nullptr) {
         m_pJitterAccumRT = pdc->createRenderTarget(w, h, gfx::RT_COLOR_RGBA16F);
         m_jitterSupported = (m_pJitterAccumRT != nullptr);
     } else {
@@ -287,6 +290,12 @@ void FrameRenderPipeline::dispose()
     }
     m_jitterSupported = false;
     m_lastStage.kind = StageRecord::NONE;
+}
+
+void FrameRenderPipeline::deviceRestored()
+{
+    m_lastStage.kind = StageRecord::NONE;
+    if (m_pProbe != nullptr) m_pProbe->release();
 }
 
 bool FrameRenderPipeline::isReady() const

@@ -22,17 +22,18 @@ something UXP never had, or concerns build / packaging / internal
 architecture, it belongs here.
 
 - [frame と pass](gfx-render-pass.md) (日本語) -- GPU への描画を「target と clear」を持つ pass の列にする約束: off-screen の pass を先に済ませて画面の pass を 1 つにする frame の形、depth の copy、frame の終わりの通知、蓋の stencil の clear で pass を分けない理由
+- [GPU からの読み戻し](gfx-readback.md) (日本語) -- GPU pick と画像の書き出しの読み戻しを「頼む」と「受け取る」の 2 段にした約束: C++ の中では待てない理由、層ごとの口 (`RenderTarget`、`View`、`ImgSceneExporter`、peer、`ViewHost.readbacksSettled`)、tritium の service が間で待つ形
 - [描画の状態](gfx-draw-state.md) (日本語) -- blend・depth・culling・蓋の stencil の段を 1 つの値 (`gfx::RenderState`) で backend に渡す。値の中身、stencil の clear を別の命令にした理由、WebGL2 では違う field の分だけ GL を呼ぶこと
 - [shader の書き方の約束](gfx-shader-conventions.md) (日本語) -- GLSL を 1 回だけ書いて 3 つの backend で使うための約束:
   sampler 以外の uniform は block で渡す (全画面の pass は `gfx::UniformBlock` に名前で入れて 1 回で送り、宣言と shader の
   ずれは gtest が照合する)、WGSL に変換できる source にしておく (行列を stage の間で渡さない、全画面の pass は
-  `textureLod`)、変換できることの検査 `task check_shader_wgsl`。
+  `textureLod`)、座標の規約は OpenGL のもので書く (`gl_DepthRange` を使わない、depth は window の値から計算する)、変換できることの検査 `task check_shader_wgsl`。
 - [addon と WebGL2 の間の bridge (graphics peer)](gfx-peer-bridge.md) (日本語) -- libcuemol2 の描画を addon が JS の
   peer に取り次ぐ約束: C++ の名前の一覧 (`PeerApi.hpp`) と TS の `GfxPeer` interface、method は view ごとに 1 回だけ
   探す、resource は view ではなく peer に属する (shader program は名前ごとに数え、最後の 1 つで消す)、JS 側の例外は release でも
-  log に出す、shader の失敗は `nullptr` で返る、program ごとの uniform buffer は 1 つ。
+  log に出す、shader の失敗は `nullptr` で返る、program ごとの uniform buffer は 1 つ、uniform の block は値が変わったときだけ送る、`bindCanvas` は待てる形で能力 (float の target、compute) は最初に聞く、device (WebGL の context) を失ったら resource が自分を作り直す。
 - [3D 表示の絵と frame の手順を守る検査](gfx-picture-check.md) (日本語) -- 描画の code を変えたときに絵が
-  変わっていないことを確かめる 3 つの検査: 実物の GPU で描いた 10 個の scene (描画の経路ごとに 1 つ) の絵を
+  変わっていないことを確かめる 3 つの検査: 実物の GPU で描いた scene (描画の経路ごとに 1 つ、ほかに device の喪失からの復帰) の絵を
   変更の前後で比べる `task gfx_shots_tritium`、1 frame の pass の順を pin する gtest、view を回している間の
   pass ごとの CPU の費用。基準の絵は機械ごとで、repository には入れない。
 - [アプリの自動更新 (署名なし、macOS / Windows)](auto-update.md) (日本語) -- electron-updater を使わず、
@@ -534,7 +535,7 @@ architecture, it belongs here.
   分担の仕組み、読み込み・書き込みの失敗を終了コード 1 にする規則、`CUEMOL_TBB_THREADS` によるスレッド数、CI の確認。
 
 - [座標テクスチャの直接更新](coord-texture-direct-update.md) (日本語) -- CPK・simple・selection・trace・ball & stick・
-  trace stick が原子の座標を float texture (幅 1024、RGB32F、`texelFetch`) に置き、原子が動いたときは座標だけを
+  trace stick が原子の座標を float texture (幅 1024、RGBA32F、`texelFetch`) に置き、原子が動いたときは座標だけを
   送り直す仕組み。`gfx::FloatDataTexture` と backend ごとの実装、primitive ごとの shader、`CoordTexSupport`
   (renderer ごとの texture、AID と texel の対応、`display()` での遅延転送、`AnimMol` の配列からの直接の読み出し)、
   従来の経路に戻る条件と既知の制限。

@@ -9,6 +9,9 @@
 #include "ImgSceneExporter.hpp"
 
 
+
+#include <memory>
+#include <vector>
 #include <qlib/FileStream.hpp>
 #include <gfx/DisplayContext.hpp>
 #include <qsys/View.hpp>
@@ -34,6 +37,8 @@ ImgSceneExporter::ImgSceneExporter()
 
 ImgSceneExporter::~ImgSceneExporter()
 {
+  // beginWrite() without endWrite()
+  delete m_pImgView;
 }
 
 namespace {
@@ -78,6 +83,14 @@ private:
 
 void ImgSceneExporter::write()
 {
+  // In one go: right for a backend that has its read-backs at once (the
+  // OpenGL ones).
+  beginWrite();
+  endWrite();
+}
+
+void ImgSceneExporter::beginWrite()
+{
   ScenePtr pScene = getClient();
 
   int height = getHeight();
@@ -93,11 +106,17 @@ void ImgSceneExporter::write()
   }
   ViewPtr pView = vi->second;
 
+  if (m_pImgView != nullptr) {
+    delete m_pImgView;
+    m_pImgView = nullptr;
+  }
   View *pImgView = pView->createOffScreenView(width, height, aa_opt);
   if (pImgView==NULL) {
     MB_THROW(qlib::RuntimeException, "Current view does not suuport off-screen rendering.");
     return;
   }
+  m_pImgView = pImgView;
+  m_nReadTicket = 0;
   pImgView->setSceneID(pScene->getUID());
 
   // Setup view params
@@ -117,86 +136,53 @@ void ImgSceneExporter::write()
     pImgView->drawScene();
   }
 
-  // int nBandSize = 4 * ((3 * width + 3) / 4);
+  // The whole image, in one read-back.
+  m_nReadTicket = pImgView->requestReadPixels();
+}
 
-  char *pbuf = NULL;
+void ImgSceneExporter::endWrite()
+{
+  // The off-screen view goes whatever happens below.
+  std::unique_ptr<View> pImgView(m_pImgView);
+  m_pImgView = nullptr;
+  if (!pImgView) {
+    MB_THROW(qlib::RuntimeException, "endWrite() without beginWrite()");
+    return;
+  }
+
+  const int width = getWidth();
+  const int height = getHeight();
+  const int ncomp = (m_bUseAlpha)?4:3;
+  const size_t nRow = size_t(width) * size_t(ncomp);
+
+  std::vector<char> image(nRow * size_t(height));
+  if (m_nReadTicket == 0 || !pImgView->takeReadPixels(m_nReadTicket, image.data(), ncomp)) {
+    MB_THROW(qlib::RuntimeException, "The rendered image could not be read back.");
+    return;
+  }
+
   LString filename = getPath();
-
-  int ncomp = (m_bUseAlpha)?4:3;
-  
   try {
-    int nBufSize = prepare(filename);
-    pbuf = MB_NEW char[nBufSize];
-    // qlib::FileOutStream fos;
-    // fos.open(filename);
+    // The encoder asks for the image a band at a time (a row, from the top).
+    const int nBufSize = prepare(filename);
+    std::vector<char> band(nBufSize, 0);
 
     int posx, posy;
-    int width, height;
-    while (request(posx, posy, width, height)) {
-      pImgView->readPixels(posx, posy, width, height,
-                          pbuf, nBufSize, ncomp);
-      writeData(pbuf, nBufSize);
+    int bw, bh;
+    while (request(posx, posy, bw, bh)) {
+      for (int r = 0; r < bh; ++r) {
+        const char *src = image.data() + size_t(posy + r) * nRow + size_t(posx) * size_t(ncomp);
+        std::copy(src, src + size_t(bw) * size_t(ncomp), band.data() + size_t(r) * size_t(bw) * size_t(ncomp));
+      }
+      writeData(band.data(), nBufSize);
     }
   }
   catch (...) {
     completed();
-    if (pbuf!=NULL)
-      delete [] pbuf;
-    delete pImgView;
-    // // restore view settings
-    // DisplayContext *pdc = pView->getDisplayContext();
-    // pView->setUpProjMat(-1, -1);
     throw;
   }
 
   completed();
-  delete [] pbuf;
-  delete pImgView;
-
-  // // restore view settings
-  // DisplayContext *pdc = pView->getDisplayContext();
-  // pView->setUpProjMat(-1, -1);
-
-
-/*
-  LString str_povpath = getPath();
-  LString str_incpath = getPath("inc");
-  
-  // Main stream
-  qlib::OutStream *pOutPov = createOutStream();
-
-  ScenePtr pScene = getClient();
-
-  CameraPtr pCam = pScene->getCamera(m_cameraName);
-  qlib::ensureNotNull(pCam.get());
-
-  // ppovdc->setTargetView(pView);
-  ppovdc->init(pOutPov, pOutInc);
-  //ppovdc->startPovRender();
-  
-  ppovdc->setTexBlend(m_bTexBlend);
-  ppovdc->setPerspective(m_bPerspective);
-  ppovdc->setViewDist(200.0);
-  ppovdc->setBgColor(pScene->getBgColor());
-
-  ppovdc->setZoom(pCam->m_fZoom);
-  ppovdc->setSlabDepth(pCam->m_fSlabDepth);
-
-  ppovdc->loadIdent();
-  ppovdc->rotate(pCam->m_rotQuat);
-  ppovdc->translate(-(pCam->m_center));
-  
-  pScene->display(ppovdc);
-
-  //ppovdc->endPovRender();
-  delete ppovdc;
-
-  // cleanup the created streams
-  pOutPov->close();
-  pOutInc->close();
-  delete pOutPov;
-  delete pOutInc;
-*/
 }
 
 /** name of the writer */

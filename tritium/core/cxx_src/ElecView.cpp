@@ -51,6 +51,20 @@ void ElecView::swapBuffers()
 }
 
 /**
+ * The peer has a new device. Every view of the peer is told; the first one
+ * moves the peer's device count on, at which the resources on the peer make
+ * themselves again as they are used (ElecGfxPeer::epoch()).
+ */
+void ElecView::deviceRestored()
+{
+    if (m_pPeer && m_nPeerEpochSeen == m_pPeer->epoch()) m_pPeer->deviceLost();
+    if (m_pPeer) m_nPeerEpochSeen = m_pPeer->epoch();
+    // The peer's context is back in its first state: give it this one's.
+    m_pCtxt->setRenderState(m_pCtxt->getRenderState());
+    GUIView::deviceRestored();
+}
+
+/**
  * Tear down while the GL context is still reachable.
  *
  * This used to be an empty override, which swallowed the base chain:
@@ -74,6 +88,7 @@ bool ElecView::attach(Napi::Object peer)
 {
     MB_DPRINTLN("ElecView::attach called");
     m_pPeer = ElecGfxPeer::forObject(peer);
+    m_nPeerEpochSeen = m_pPeer->epoch();
     auto env = peer.Env();
 
     // // Create UBOs
@@ -82,6 +97,21 @@ bool ElecView::attach(Napi::Object peer)
     // createLightArrayBuf(env);
 
     m_bBound = true;
+
+    // What the backend can do is asked once, here, and not found out later
+    // by something that fails to be made.
+    if (auto *pCap = dynamic_cast<ElecViewCap *>(qsys::View::getViewCap())) {
+        try {
+            Napi::Value caps = peerFn(PeerFn::getCaps).Call(peer, {});
+            if (caps.IsObject()) {
+                Napi::Object o = caps.As<Napi::Object>();
+                pCap->setFromPeer(o.Get("floatColorTarget").ToBoolean().Value(),
+                                  o.Get("compute").ToBoolean().Value());
+            }
+        } catch (const Napi::Error &e) {
+            reportPeerError(LString::format("getCaps failed: %s", e.Message().c_str()));
+        }
+    }
 
     setUpProjMat(-1, -1);
 

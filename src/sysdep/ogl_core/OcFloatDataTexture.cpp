@@ -21,8 +21,8 @@ OcFloatDataTexture::OcFloatDataTexture(gfx::DisplayContext *pdc)
 
 bool OcFloatDataTexture::create(int w, int h, int ncomp)
 {
-    // Only RGB (3 floats/texel) is supported in phase 1.
-    if (ncomp != 3) {
+    // RGBA (4 floats a texel): what a coordinate texture is made with.
+    if (ncomp != 4) {
         LOG_DPRINTLN("OcFloatDataTexture> unsupported ncomp=%d", ncomp);
         return false;
     }
@@ -38,7 +38,7 @@ bool OcFloatDataTexture::create(int w, int h, int ncomp)
     m_nTex = tex;
 
     glBindTexture(GL_TEXTURE_2D, m_nTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB32F, w, h, 0, GL_RGB, GL_FLOAT, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, w, h, 0, GL_RGBA, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -59,7 +59,7 @@ void OcFloatDataTexture::update(const void *data)
 {
     if (m_nTex == 0) return;
     glBindTexture(GL_TEXTURE_2D, m_nTex);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_nWidth, m_nHeight, GL_RGB, GL_FLOAT,
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_nWidth, m_nHeight, GL_RGBA, GL_FLOAT,
                     data);
     glBindTexture(GL_TEXTURE_2D, 0);
 }

@@ -21,7 +21,9 @@ class GFX_API FloatDataTexture
 public:
     virtual ~FloatDataTexture() {}
 
-    /// Allocate the texture storage (w*h texels, ncomp floats each).
+    /// Allocate the texture storage (w*h texels, ncomp floats each). The
+    /// backends take ncomp 4 (RGBA32F): there is no three-component float
+    /// texture in WebGPU.
     /// Returns false on failure (caller must fall back).
     virtual bool create(int w, int h, int ncomp) = 0;
 
