@@ -169,6 +169,9 @@ add_executable(test_molstr
   modules/molstr/test_modified_residue.cpp
   modules/molstr/test_mainchain_linkmode.cpp
   modules/molstr/test_autobond.cpp
+  modules/molstr/test_pdb_roundtrip.cpp
+  modules/molstr/test_prot2ndry.cpp
+  modules/molstr/test_sel_around_eval.cpp
 )
 target_include_directories(test_molstr PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -178,6 +181,7 @@ target_include_directories(test_molstr PRIVATE
 )
 target_compile_definitions(test_molstr PRIVATE
   CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
 target_link_libraries(test_molstr PRIVATE molstr qsys gfx qlib Boost::filesystem GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
