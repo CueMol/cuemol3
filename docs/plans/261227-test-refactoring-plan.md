@@ -23,70 +23,24 @@ libcuemol2 の C++ gtest、Python、node addon の Jest、tritium/react-gui の 
 
 | 対象 | 足すテスト |
 |---|---|
-| 構造因子から map を作る経路 (`xtal/MapFFT.cpp`、`MTZ2MapReader.cpp`、`MmcifMapReader.cpp`、`CifParser.cpp`) | 数個の P1 の反射を持つ小さな MTZ (メモリ上) から、解析的に分かる余弦波の map。P1 でない空間群で対称性が map に出ること。`guessFFTColumns` / `getColumnInfoJSON` の列の選択。構造因子 CIF から同じ map (LFS でない小さな fixture)。FFTW の有無による guard は着手時に確認 |
-| 複数 chunk のコンテナ (`qlib/ChunkFilterImpl2.hpp`、`LObjStream3.cpp`) | 区切りが読み取りブロックの境界をまたぐ 2 chunk。終端が無いときのエラー |
-| disulfide と末端の patch (`molstr/ResiPatch.cpp`) | 辞書の patch が掛かること。1 件 |
-| `DisplayList` の primitive の組み立て (`gfx/DisplayList.cpp`) | strip / fan / line strip の三角形と線分の数と向き。記録時の行列の適用 |
-| trajectory のフレーム平均 (`mdtools/Trajectory.cpp` の `fillCrdArray`) | 平均の窓が両端で切り詰められること |
-| `AtomIntrRenderer` (`molvis/AtomIntrRenderer.cpp`) | 距離・角度・二面角の qsc round trip と `getValue` |
-| contact map の同一分子の経路 (`molanl/ContactMap.cpp` の `doit`) | 2 つの選択、`hbond` で炭素の対が落ちること、`nMax` |
-| symm (`SymOpDB::findMatesJSON`、`SymmRenderer::genByExtent`、CRYST1 の読み書き) | 小さな cell での操作の集合、CRYST1 の round trip。`test_symm` は作らず `test_xtal` に置く |
-| exporter 共通の幾何 (`rendering/RendIntData.cpp`) | 球の分割が閉じた mesh になること、slab をまたぐ三角形の clip、立方体の稜線の数 |
 | POV-Ray の書き出し (`rendering/PovDisplayContext.cpp` ほか) | legacy component を plugin に出す計画 ([260908-tritium-plugin-system-plan.md](260908-tritium-plugin-system-plan.md)) の進み方を見て決める |
-| STL の書き出し (`rendering/StlDisplayContext.cpp`) | header、面の数、単位法線 |
-
-**Jest に残したエンジンの規則** (C++ に同じ検査が無いので、畳んで Jest に残してある。C++ に
-足せば Jest から約 60 件を消せる。各テストに「C++ に無い」旨のコメントがある):
-`RangeSet` (2 要素をまたぐ append、空の `negate`)、`LScrVector4D` (`isZero` の許容誤差、
-`scale` / `divide`、w を含む `sqlen` / `dot`)、`LScrMatrix4D` (`setRow` / `setCol` / `setTranslate`、
-`toString`、`addAt`)、`LScrQuat` (積の順序、`equals`、`normalizeSelf`)、`RegExpr` (範囲外の
-substring)、`LScrTime` (不正な文字列、ミリ秒未満の精度)、`MsgLog` (redirect の切り替え)、
-camera の enum の文字列 ID、`MultiGradient` の JSON の `r` / `g` / `b`、`Color` の setter の
-mask、`GradientColor` の切り捨て、色の modifier (`mod_h` / `mod_s` / `mod_b`、named でない色への
-modifier、`$molcol`)、`ByteArray` の型ごとの要素の読み書き。
+| 隠線と輪郭線 (`rendering/RendIntData.cpp` の `calcSilhIntrsec`、`writeSilhLines`) | 可視の判定と、輪郭の交点。umbreon の suite を畳むとき (§3) に、そちらが持つ分を確かめてから |
 
 ---
 
 ## 2. 境界をつなぐ (C++ が出す JSON と、それを読む TS)
 
-worker の service のテストはエンジンを読み込まず、C++ が出す JSON を手書きの例で検査している。
-生成側の C++ テストも、実エンジンでの突き合わせも無い形式が残っている。consumer は不正な入力を
-空の list として扱うものが多く、key がずれても全テストが通る。
-
-- **生成側の C++ テスト** (形式ごとに 1 件): `MorphMol::getFrameInfoJSON`、`getChainsJSON` /
-  `getResidsJSON` / `getAtomsJSON`、`StyleMgr::getStyleNamesJSON` / `getColorDefsJSON` /
-  `getStrDataDefsJSON`、MTZ の `getColumnInfoJSON`、`getPropsJSON` の `enumdef` / `isdefault`、
-  `Scene::getSceneDataJSON` と `Object::get*RendListJSON` の key と順序 (いまは Jest の
-  `NameEscape.test.ts` / `RendGroupList.test.ts` が一部を見ている)。hit test の JSON は、
-  gfx の計画の R7 (hit test と pick の非同期化) の後。
-- **結合テスト** (`tritium/react-gui/src/renderer/worker/integration/`): `ops.itest.ts` が「成功
-  したか」しか見ていない一覧系の op のうち、上の形式を読むものについて、実データで件数と key を
-  1 回ずつ確かめる。`opMatrix.ts` の `NOT_RUN` のうち fixture が無いだけのもの (`load_mtz`、
-  `load_psf`、`load_amber`、`load_msms`、`load_trajectory`) に小さな fixture を足す。MOL2 の
-  読み込みも 1 行足す (reader の不具合に気づけなかったのは、どの層にも読み込みが無かったため)。
-- **数値の写し**: `shared/inDevModif.test.ts` は TS の写しを TS の値と比べている。
-  `gfxManagerContract.test.ts` と同じく、C++ の header (`InDevEvent.hpp`) を読んで比べる形にする。
-- **二重実装**: `anim/timeRefGraph.ts` は C++ の `AnimMgr::resolveRelTime` と同じ解決を TS で持つ。
-  結合テスト 1 ケースの中で 2 回に分けて突き合わせる (正常な連鎖の時刻の一致、循環での失敗の
-  一致)。C++ は循環が 1 つでもあると全要素の時刻を巻き戻すので、1 つの入力には混ぜられない。
-  `timeRefGraph.test.ts` から減らせるのは C++ と重なる 2〜3 件まで。C++ が解決した時刻を読む
-  service が無く、新しく足さないと比べられないなら見送る。
-- **`recordOp` (action log に残す操作名と引数) が未固定の service**: `anim/detail.ts`、
-  `anim/genericProps.ts`、`apbs/run.ts`、`coloring/applyColoring.ts`、`coloring/elepotWriter.ts`、
-  `coloring/paintClipboard.ts`、`coloring/paintCrud.ts` (`add_paint` 以外)、`helpers/atomintr.ts`、
-  `morph/morphMol.ts`、`navi/*`、`rend/*` (atomIntrEdit、createRendererGroup、
-  generateRendererSurfObj、rendererStyle、setRendererSelection)、`renderSettings`、
-  `sceneTree/bulkSceneNodeOps.ts`、`sceneTree/reorderSceneNode.ts`、`select/focusMolSelection.ts`、
-  `select/saveSelDef.ts`、`select/selectObjectMol.ts`、`style/*`。service ごとに 1 件。
+- hit test の JSON: gfx の計画の R7 (hit test と pick の非同期化) の後に、生成側の C++ テストと
+  結合テストを 1 件ずつ。
+- 重ね合わせの統計、空間群の名前、material の名前、gradient の node も C++ の JSON を TS が読むが、
+  結合テストが無い。
+- `opMatrix.ts` の `load_mtz` は `NOT_RUN` のまま (リポジトリに小さな `.mtz` が無い)。C++ の
+  `test_sf_to_map.cpp` はメモリ上で MTZ を組み立てているので、同じ形の fixture を作れば足せる。
 
 ---
 
 ## 3. まだ畳んでいないもの
 
-- `src/tests/qsys/test_guiview.cpp` (27 件、前半の「scene 無しで空を返す」10 件など):
-  gfx の計画の R5 と R7 の後。
-- `src/tests/gfx/test_gpuprim.cpp` (49 件、mock context 上の init / alloc / draw と accessor):
-  gfx の計画の R7 の後。
 - `src/tests/modules/rendering/test_umbreon_export.cpp` (45 件、同じ経路の繰り返しと smoke が
   約 10 件、scene の組み立てのコピーが約 1,000 行): `ENABLE_UMBREON` が既定 OFF で、ローカルの
   既定のビルドでは走らない。ON でビルドして畳む。
@@ -146,13 +100,24 @@ worker の service のテストはエンジンを読み込まず、C++ が出す
 - `SDFMolWriter` は title を固定の文字列で書くので、残基名と原子名は SDF の書き出し → 読み込みで
   保たれない。
 - `MOL2MolReader.qif` に `load_as_chain` の property が無く、app から切り替えられない。
+- 辞書の disulfide の link が一度も掛からない: `TopoDB::findLink` は `poly="true"` の無い link を
+  飛ばし、`TopoBuilder` は chain の中で隣り合う残基しか見ない。`data/prot_top.xml` の
+  `disulfide` / `CYS-MPR` / `MPR-CYS` は使われず、SG-SG の結合は file の record (SSBOND など)
+  からだけできる。未実装の機能か、要らないデータかを決めてから。
+- `RainbowColoring` の残基ごとの色 (`incr_mode=resid`) は色相の幅を残基数 N で割るので、最後の
+  残基が `end_hue` に届かない (chain ごとのときは届く)。意図を確かめてから。
+
+以下はソースを読んで見つけたもので、再現はしていない:
+
+- `xtal/MapFFT.cpp` の `doFFT` は体積の代わりに `a*b*c` で割る。直交でない cell では密度の絶対値が
+  ずれる (gamma = 120 度で約 13% 低い)。sigma 単位の contour には影響しない。
+- `xtal/MTZ2MapReader.cpp` は DCELL の record だけを読み、`CELL` は無視する。DCELL の無い file では
+  cell の値が、RESO の無い file では分解能の範囲が、未初期化のまま使われる。
+- `xtal/MmcifMapReader.cpp` は `_symmetry.Int_Tables_number` が無いと例外になる。空間群の名前は
+  読んでいるが、代わりに使っていない。
 
 **テストの基盤**
 
-- `test_qsys` のバイナリを直接通しで走らせると、`MouseEventHandler` の 2 件が落ちる
-  (`ViewAnimTimerTest` / `ViewCameraAnimTest` / `AnimMgrRestoreTest` の後に限る。共有の
-  `MockTimerImpl` が残って時計が止まるためと見ている)。ctest は 1 件ずつ別のプロセスで走らせる
-  ので通る。
 - `test_trajio.cpp` の一時 file が消されない (lazy な reader が後で開き直すので、テストごとの
   寿命で消す必要がある)。
 
