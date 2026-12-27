@@ -62,6 +62,8 @@ const PLAIN = 'set aoEnabled, false; set aa_method, none; set aaJitterLevel, 0'
 
 export const CASES = [
   { name: 'spike_trig', what: 'SPIKE: lit triangles straight to the canvas', steps: [MOL, PLAIN, 'create_renderer 1CRN, cartoon, r1'] },
+  { name: 'spike_impostor', what: 'SPIKE: sphere impostors (fragment depth) among triangles, and lines', steps: [MOL, PLAIN, 'create_renderer 1CRN, cartoon, r1; create_renderer 1CRN, cpk, r2; set 1CRN/r2.sel, resi 1:12; create_renderer 1CRN, simple, r3'] },
+  { name: 'spike_fxaa', what: 'SPIKE: the scene into a target, then two fullscreen passes that read textures', steps: [MOL, 'set aoEnabled, false; set aa_method, fxaa; set aaJitterLevel, 0', 'create_renderer 1CRN, cartoon, r1; create_renderer 1CRN, cpk, r2; set 1CRN/r2.sel, resi 1:12'] },
   {
     name: 'lines',
     what: 'line primitives over the coordinate texture; no AO, no AA (the frame without the pass chain)',
@@ -164,5 +166,24 @@ export const TIMING_STEPS = [
   'create_renderer 1CRN, cartoon, r3; set 1CRN/r3.egtype, edges',
   'create_renderer 1CRN, dsurface, r4; set 1CRN/r4.sel, resi 30:46; set 1CRN/r4.alpha, 0.5',
   'set_atom_labels 1CRN, name CA and resi 1:20, "{resn}{resi}"',
+  'set renderTiming, true',
+]
+
+/**
+ * SPIKE: the timing scene with only what the WebGPU spike peer draws (spheres,
+ * lines, a cartoon; FXAA, no AO), so both backends do the same work.
+ */
+const plainPair = []
+for (let i = 1; i <= 45; i += 2) {
+  plainPair.push(
+    `create_renderer 1CRN, cpk, b${i}; set 1CRN/b${i}.sel, resi ${i}:${i + 1}; ` +
+      `create_renderer 1CRN, simple, s${i}; set 1CRN/s${i}.sel, resi ${i}:${i + 1}`,
+  )
+}
+export const TIMING_STEPS_PLAIN = [
+  MOL,
+  'set aoEnabled, false; set aaJitterLevel, 0',
+  ...plainPair,
+  'create_renderer 1CRN, cartoon, r3',
   'set renderTiming, true',
 ]

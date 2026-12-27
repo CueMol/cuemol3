@@ -191,12 +191,9 @@ export class WorkerTransport {
         this._onEventNotify = opts.onEventNotify;
         log.info('launch worker...');
         // SPIKE: the page query gfx=webgpu reaches the worker as its name.
-        const gfx = new URLSearchParams(globalThis.location?.search ?? '').get('gfx');
-        const wgpu = gfx === 'webgpu';
+        const wgpu = new URLSearchParams(globalThis.location?.search ?? '').get('gfx') === 'webgpu';
         // Two literal calls: Vite reads the options statically.
-        this._worker = gfx === 'webgpu-gen'
-            ? new Worker(new URL('../server/worker_launcher.ts', import.meta.url), { name: 'cuemol-webgpu-gen' })
-            : wgpu
+        this._worker = wgpu
             ? new Worker(new URL('../server/worker_launcher.ts', import.meta.url), { name: 'cuemol-webgpu' })
             : new Worker(new URL('../server/worker_launcher.ts', import.meta.url));
         log.info('launch worker OK');

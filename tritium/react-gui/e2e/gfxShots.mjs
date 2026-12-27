@@ -26,7 +26,7 @@ import { mkdirSync, writeFileSync, createWriteStream, existsSync, readFileSync, 
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { CASES, TIMING_STEPS } from './gfxCases.mjs'
+import { CASES, TIMING_STEPS, TIMING_STEPS_PLAIN } from './gfxCases.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const APP_DIR = resolve(HERE, '..')
@@ -63,6 +63,7 @@ const { values: opt } = parseArgs({
     'max-ratio': { type: 'string', default: '0.0005' },
     serve: { type: 'boolean', default: false },
     timing: { type: 'boolean', default: false },
+    'timing-plain': { type: 'boolean', default: false },
     timeout: { type: 'string', default: '90' },
     help: { type: 'boolean', short: 'h', default: false },
   },
@@ -234,9 +235,9 @@ try {
   if (opt.serve) {
     log(`serving. Try: CUEMOL_LOCAL_API_INFO=${INFO_FILE} node ${CLI} --no-launch -c "help"`)
     await new Promise((r) => process.on('SIGINT', r))
-  } else if (opt.timing) {
+  } else if (opt.timing || opt['timing-plain']) {
     await consoleRun('create_scene timing')
-    for (const step of TIMING_STEPS) await consoleRun(expand(step))
+    for (const step of opt['timing-plain'] ? TIMING_STEPS_PLAIN : TIMING_STEPS) await consoleRun(expand(step))
     await sleep(3000)
     appOut = ''
     // Drag in a circle: every move is a camera change, so a frame.

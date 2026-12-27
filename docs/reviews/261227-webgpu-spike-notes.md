@@ -32,7 +32,8 @@ macOS arm64 で分かったこと:
 
 ## 2. C++ の描画の呼び出しのまま、WebGPU で 1 frame が描けるか
 
-**三角形 (cartoon) は描けた。** impostor と全画面の pass はこれから。
+**描けた。** 三角形 (cartoon)、球の impostor、線、座標の texture、off-screen の target と全画面の pass 2 つまで
+(下の「2 の続き」)。この節は最初の三角形だけの段階の記録。
 
 ![WebGPU で描いた cartoon](261227-webgpu-spike-trig.png)
 
@@ -145,3 +146,71 @@ script は `tritium/react-gui/e2e/spike/glslToWgsl.py`。対象は build が前�
 - 変換の道具は build の依存に増える (`glslang`、`spirv-tools`、`naga`)。CI の 3 OS で揃うかは未確認。
   変換結果を repository に置く (build では変換しない) 手もある。
 - 未確認: 変換した impostor・GTAO・SMAA が**正しく描くか** (変換が通ることと validation までを確かめた)。
+
+
+## 2 の続き: impostor、線、座標の texture、全画面の pass
+
+変換した shader (3 の経路) を program 単位で作る script (`e2e/spike/genWgsl.py`) を足し、peer を
+「変換した WGSL だけで描く」形に書き直した。手書きの WGSL は捨てた。
+
+| scene | 通る経路 | WebGL2 との差 (channel の差 8 超) |
+|---|---|---|
+| cartoon | 三角形 | 1.3% (中心の十字の色を含む) |
+| cartoon + cpk + simple | 球の impostor (`gl_FragDepth`)、線 (instance)、**座標の texture** | 0.86% |
+| cartoon + cpk、FXAA | scene を target に描く -> 合成の pass -> FXAA の pass -> canvas | 2.5% |
+
+![球の impostor と線](261227-webgpu-spike-impostor.png)
+![target と全画面の pass 2 つを通した絵](261227-webgpu-spike-fxaa.png)
+
+球と cartoon の前後関係は合っている (fragment の depth が三角形の depth と同じ尺度になっている)。
+残る差は、輪郭の 1 画素、中心の十字 (色の反転の blend を実装していない)、FXAA の縁。
+
+### 分かったこと (続き)
+
+11. **impostor の depth の式は、`gl_DepthRange` を 0 / 1 に置き換えるだけで合った。** C++ の射影行列を GL の
+    規約のままにしておけば、式 `((far - near) * ndc + near + far) / 2` は 0..1 の depth を返す。review が
+    心配した「0.5..1 にずれる」は、**射影行列のほうを 0..1 に変えた場合**に起きる。つまり R8 は
+    「行列は GL の規約のまま、頂点 shader の出口で z を直す」を採れば、impostor の式を書き換えずに済む。
+12. **off-screen の UV の上下は、偶数回の pass では打ち消し合って見えない。** `postproc_vert` の
+    `v_uv = aVertex * 0.5 + 0.5` をそのまま使うと、全画面の pass 1 回ごとに絵が上下逆になる。合成と FXAA の
+    2 回では元に戻るので、直しても直さなくても同じ絵になった (差の画素数まで同じ)。奇数回の構成
+    (SMAA の 3 pass、jitter の積算など) では逆さになるはずで、review の指摘どおり R8 で `v_uv.y` を
+    反転する (試作では変換のときに 1 行足した)。`gl_FragCoord` を使う shader (probe の bake) は未確認。
+13. **WGSL は「分岐の中での texture の読み方」に制限がある。** 変換は通っても、Chromium の compiler が
+    `textureSample` を分岐の中で使う shader を断った (FXAA と合成)。GLSL の `texture()` を `textureLod(..., 0.0)` に、
+    `textureOffset()` を `textureLodOffset(..., 0.0, ...)` に変えれば通る。どちらも GLSL として有効なので、
+    source を直せば 3 つの backend で同じものが使える。**naga の検査は通るのに実行時に断られる**ので、
+    変換結果は Chromium の compiler でも確かめる必要がある。
+14. **texture の unit という考え方は、削除と相性が悪い。** unit に「前の frame で結んだ target」が残り、
+    その target が作り直されたあとも bind group に入って、**frame 全体が無効**になった (絵が真っ黒で、
+    error は最初の 1 回しか出ない)。GL では使われない unit に何が残っていても害が無い。R3 の「slot の表」は、
+    program が読む texture を描画のたびに全部渡す形にして、unit に残る状態を無くす。
+15. **sampler の既定値。** GL では、設定していない sampler は unit 0 を読む。合わせないと何も映らない。
+16. **座標の texture (RGB32F) は RGBA に広げて受けた。** 上げるたびに CPU で 3 -> 4 成分に詰め直す。
+    1024 texel で 0.022 ms なので、24 万原子なら 1 回 5 ms 前後の見込み (測ってはいない)。trajectory の再生では
+    毎 frame かかるので、R8 では C++ の側で最初から 4 成分で持つか、storage buffer にする。
+17. **座標の texture を使わない経路は、実際には動かない。** `createFloatDataTexture` が false を返すと、
+    `CPK2Renderer` は球を描かなかった (「texture 無しの fallback」は WebGL2 でも desktop GL でも通らない経路)。
+    別の不具合として記録しておく。
+18. **頂点 stage と fragment stage の texture は bind group を分けた** (頂点 = group 2、fragment = group 1)。
+    stage ごとに番号を振ると衝突するため。32 bit float の texture は「補間しない」種類で宣言する必要があった
+    (review 6-1 の「読み方の種類」の実例)。
+19. depth の texture を pass で読むこと (AO の合成)、depth の copy、pick 用の整数の target、蓋の stencil、
+    色の反転の blend は実装していない。AO、SMAA、jitter、veil の pass も通していない。
+
+## 4. uniform の ring の費用
+
+同じ scene (小さい renderer 約 47 個: cpk 23、simple 23、cartoon 1。FXAA、AO なし) を両方の backend で
+回して、`FrameRenderPipeline` の報告する 1 frame の CPU の時間を比べた (`gfx_shots_tritium --timing-plain`、2 回ずつ)。
+
+| backend | 1 frame の CPU (ms) | 内訳 |
+|---|---|---|
+| WebGL2 | 0.47、0.54 | scene 0.43-0.49 |
+| WebGPU (試作) | 0.82、0.76 | scene 0.66-0.71 |
+
+- 1 frame に約 50 回の描画、**uniform の領域は約 146 個** (描画 1 回につき 3 個: 行列、fog と light、描画の parameter)、
+  pass は 3 つ、pipeline は全部で 7 個。
+- 試作のほうが 1 frame あたり 0.3 ms ほど多い。描画 1 回につき約 6 マイクロ秒。試作は bind group を描画のたびに
+  作り直し、debug 用の記録も挟んでいるので、上限の目安と見てよい。**ring そのものは問題にならない。**
+- 減らす余地: 値が変わっていない block を送り直さない (C++ の R6)、bind group を使い回す。
+- frame の間隔は両方とも display の更新 (16.7 ms) に張り付いていて、GPU の側の差は見えなかった。

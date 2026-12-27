@@ -92,7 +92,26 @@ export class GfxManager implements GfxPeer {
         // WebGPU spike peer and nothing below (the WebGL2 context) is set up.
         const wgpuDevice = (globalThis as any).__cuemolWgpuDevice;
         if (wgpuDevice) {
-            this._wgpuPeer = new WebGpuSpikePeer(wgpuDevice, canvas);
+            const real = new WebGpuSpikePeer(wgpuDevice, canvas);
+            // SPIKE debug: the names of the calls of one frame, once things have settled.
+            let frame = 0;
+            let trace: string[] = [];
+            this._wgpuPeer = new Proxy(real, {
+                get(t: any, prop: string) {
+                    const v = t[prop];
+                    if (typeof v !== 'function') return v;
+                    return (...a: any[]) => {
+                        trace.push(prop + '(' + a.filter((x) => typeof x !== 'object').slice(0, 3).join(',') + ')');
+                        if (prop === 'endFrame') {
+                            // The last frames of a scene are the ones that stay on screen.
+                            if (trace.some((x) => x.startsWith('enableShader(fxaa')) && frame > 20 && frame % 7 === 0) console.log('[wgpu spike] frame trace ' + frame + ': ' + trace.join(' '));
+                            frame++;
+                            trace = [];
+                        }
+                        return v.apply(t, a);
+                    };
+                },
+            }) as WebGpuSpikePeer;
             (globalThis as any).__cuemolWgpuPeer = this._wgpuPeer;
             const v = this._sceMgr.invokeMethod('getView', view_id);
             if (dpr !== null) v.invokeMethod('setSclFac', dpr, dpr);
