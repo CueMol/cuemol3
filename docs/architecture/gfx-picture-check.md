@@ -39,6 +39,8 @@ view の canvas を PNG に保存する。`--baseline` を付けると、前の�
   引き伸ばしたように見える (絵の大きさを display に依らず同じにするため。普段のアプリは display の倍率で描く)。
   `--native-scale` を付けると display の倍率で描く。HiDPI の経路 (倍率を掛けた canvas の大きさ、線の太さ、label) を
   確かめたいときに使う。その絵は display に依るので、基準も同じ display で撮ったものと比べる。
+- `hover` の case は、hover が絵の落ち着くまで残っていなければ、hover からやり直す (4 回まで)。scene を作った
+  直後は、周囲光の probe の焼き込みによる再描画などで hover が外れることがある。
 - 検査の window は、実際の mouse を無視する (`setIgnoreMouseEvents`)。window は画面に出ているので、
   作業中の pointer が上を通ると hover や click として届き、検査の hover を上書きしてしまう
   (script 自身の mouse の操作は OS を通らないので届く)。
