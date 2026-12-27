@@ -330,13 +330,6 @@ describe('Camera', () => {
             expect(sut.vis_size).toBe(0);
         });
 
-        it('should be readonly', () => {
-            // TypeScript should prevent this, but we can verify the value doesn't change
-            const initialSize = sut.vis_size;
-
-            // Attempt to set would fail at compile time in TypeScript
-            expect(sut.vis_size).toBe(initialSize);
-        });
     });
 
     describe('clearVisSettings()', () => {

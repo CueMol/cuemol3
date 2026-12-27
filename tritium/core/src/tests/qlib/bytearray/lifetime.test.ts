@@ -80,6 +80,12 @@ const flushAndReset = async (): Promise<void> => {
 
 const describeGC = GC_AVAILABLE ? describe : describe.skip;
 
+// The suites below are skipped without gc(); this one fails instead, so a
+// run that lost --expose-gc cannot pass with the lifetime checks left out.
+it('runs with gc() exposed', () => {
+    expect(GC_AVAILABLE).toBe(true);
+});
+
 // ============================================================================
 // toTypedArray - ArrayBuffer finalizer lifecycle
 // ============================================================================

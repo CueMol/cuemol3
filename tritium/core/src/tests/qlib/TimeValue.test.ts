@@ -243,35 +243,6 @@ describe('TimeValue', () => {
             });
         });
 
-        it('handles negative values gracefully', () => {
-            // Note: TimeValue represents time spans, not absolute time
-            // Negative values may be supported for representing "time ago" or deltas
-            // This test documents the actual behavior without asserting correctness
-
-            const negativeSeconds = -10;
-
-            // Attempt to set negative value
-            // Implementation may either accept it or throw an error
-            try {
-                timeValue.second = negativeSeconds;
-
-                // If accepted, verify it's stored
-                const storedValue = timeValue.second;
-                expect(typeof storedValue).toBe('number');
-
-                // Document the actual behavior
-                if (storedValue < 0) {
-                    // Implementation supports negative time values
-                    expect(storedValue).toBeCloseTo(negativeSeconds);
-                } else {
-                    // Implementation may clamp to zero or use absolute value
-                    console.log(`Negative value ${negativeSeconds} stored as ${storedValue}`);
-                }
-            } catch (error) {
-                // Implementation rejects negative values - this is also valid
-                expect(error).toBeDefined();
-            }
-        });
     });
 
     describe('boundary and special values', () => {
