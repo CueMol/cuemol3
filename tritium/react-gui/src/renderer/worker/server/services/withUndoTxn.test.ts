@@ -57,6 +57,12 @@ describe('undoTxnResult', () => {
 })
 
 describe('withUndoTxn (unchanged contract)', () => {
+    it('commits after the body and passes its return value through', () => {
+        const { scene, calls } = makeScene()
+        expect(withUndoTxn(scene, 'Edit', () => 42)).toBe(42)
+        expect(calls).toEqual(['start:Edit', 'commit'])
+    })
+
     it('still rethrows so existing callers can translate it themselves', () => {
         const { scene, calls } = makeScene()
         expect(() =>
