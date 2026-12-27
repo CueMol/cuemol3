@@ -5,7 +5,7 @@
 (Linux の `gpu_mapmesh` の登録だけは対象から外した。§7)。
 段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
 bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md)、shader の parameter の渡し方と変換できる source の
-約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。この plan が持つのは R3 の残りと R4 以降。
+約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。この plan が持つのは R4 以降。
 **R3 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。
 
@@ -125,7 +125,6 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R3 | texture を slot に (描画と一緒に渡す)。program を記述で持つ | `GpuPrim`、peer、`ShaderStore.ts`、`TextureStore.ts` | 不変 |
 | R4 | 描画の状態を値にする | `GpuPrim`、peer、`glState.ts` | 不変 |
 | R5 | frame と pass を明示する | `FrameRenderPipeline`、`GUIView` の後半、`RenderTarget`、`FboStore.ts` | 不変 |
 | R6 | uniform の block を「値が変わったときだけ、新しい領域として」送る | `ShaderObject`、`ShaderStore.ts` | 不変 |
@@ -135,32 +134,6 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 **header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
-
-### R3: texture を slot に、program を記述で持つ
-
-uniform を block にまとめることと、変換できる source にすることは済んでいる
-([gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md))。残りは texture と program の記述。
-
-- **texture は unit に結ばず、描画のたびに「この program が読む texture の全部」を渡す。** 今は
-  `RenderTarget::bindColorTex(idx, unit)` や `DataTexture::bind(unit)` で unit に結び、program の sampler に
-  `setUniform("u_colorTex", unit)` で unit の番号を教えている。試作では、unit に残っていた「作り直す前の
-  target」が bind group に入り、frame 全体が無効になった (絵が黒くなり、error は 1 回しか出ない)。
-  GL では使わない unit に何が残っていても害が無いので、今の code では表に出ない。
-- program が「slot 番号と中身」の表を持つ。slot には**読み方の種類**を最初から書く: 補間できる float
-  (RGBA8、RGBA16F)、補間しない float (32F の data texture を `texelFetch` で読む。sampler 無し)、depth、
-  符号なし整数 (pick の RGBA32UI。sampler 無し)。WebGPU の bind group の layout はこの区別が無いと作れない。
-  試作で要ったもの: texture と sampler の 2 つ組 (変換すると 1 つの sampler が 2 つの binding になる)、
-  どの stage が読むか (頂点 stage と fragment stage で group を分ける)。
-- program を**記述**で持つ: 論理名、source、頂点の属性の layout、block、texture の slot、
-  variant (`PICK_MODE` など)。`GpuPrim::init()` が `.glsl` の path を直接持つのをやめる。
-  この記述が、WebGPU で pipeline と bind group の layout を作る元になる。
-- これが済むと、`ShaderObject` と peer から `setUniform` / `setUniformF` / `setMatrix` が消える
-  (今は sampler の unit と、下の `gpu_mapmesh` だけが使っている)。
-- `gpu_mapmesh` (`MapMeshGpuPrim`) の lookup table 2 つ (`ivdel`、`edgetab`) は、まだ block の外の uniform で、
-  名前で設定している。値が固定なので shader の中の定数にできるが、この renderer は console から作れず
-  (新規作成の一覧から隠している)、画像の比較に載せられないので手を付けていない。確かめる手段を
-  用意してから直すか、compute での置き換え (§8) のときに消す。
-- 変換そのもの (script と build への組み込み) はこの plan では入れない (backend の実装のとき)。
 
 ### R4: 描画の状態を値にする
 
@@ -336,6 +309,12 @@ shader の出口で吸収する。**
 - 変換の道具 (`glslang`・`spirv-tools`・`naga`) が CI の 3 OS で揃うか。揃わなければ変換結果を repository に置く。
 - `renderer-update-cost.md` が触れている以前の WebGPU の試作の code の所在 (repository には見つからなかった)。
 - WebP の書き出しの経路。
+
+`gpu_mapmesh` (`MapMeshGpuPrim`) だけは、lookup table 2 つ (`ivdel`、`edgetab`) を block の外の uniform として
+名前で設定したまま残している。値が固定なので shader の中の定数にできるが、この renderer は console から
+作れず (新規作成の一覧から隠している)、画像の比較に載せられないので手を付けていない。確かめる手段を
+用意してから直すか、compute での置き換え (§8) のときに消す。これが残る間、`ShaderObject` の名前での
+uniform の設定 (`setUniform` ほか) は interface から消せない。
 
 試作で見つかった、この plan の外の不具合: 座標の texture が作れないとき、`CPK2Renderer` の
 「texture 無しの fallback」が球を描かない (WebGL2 でも desktop GL でも通らない経路)。
