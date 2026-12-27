@@ -4,7 +4,8 @@
 [review](../reviews/261227-webgpu-ready-gfx-refactoring-plan-review.md) の 6 点を反映済み
 (Linux の `gpu_mapmesh` の登録だけは対象から外した。§7)。
 段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
-bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。この plan が持つのは S (試作) と R2 以降。
+bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。この plan が持つのは R2 以降。
+**R2 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 
 tritium の 3D 表示を WebGL2 から WebGPU に移し、compute shader などを使えるようにする。その実装の
 **前に**行う refactoring の計画である。対象は libcuemol2 の描画の抽象 (`src/gfx`、`src/qsys`)、
@@ -20,10 +21,10 @@ addon の bridge (`tritium/core/cxx_src` の `Ec*` / `Elec*`)、worker の WebGL
 | | 前提 | 理由 | 採らなかった選択肢 |
 |---|---|---|---|
 | A | WebGPU は **Electron (Chromium) のもの**を worker の中で使う。C++ から JS の peer を呼ぶ今の形を保つ | 画面に出す canvas が Chromium のものである。同期の N-API 呼び出しのまま載せられる (WebGPU の描画の命令は同期で、非同期なのは初期化と読み戻しだけ) | Dawn / wgpu を addon に link して C++ から直接呼ぶ。canvas への表示に copy が要り、build も重くなる |
-| B | **WebGL2 backend は残す** (WebGPU が使えない環境の fallback) | Chromium の WebGPU は OS と GPU で使えない場合がある。アプリの Electron 42 は Chromium 148 で、macOS と Windows は既定で有効。Linux は Chrome 144 から Intel (第 12 世代以降)、147-148 から NVIDIA (2024-05 以降の driver、Wayland) に広がった段階で、X11・AMD・古い driver・GPU の無い環境では使えない可能性がある。実際にどこで動くかは S (試作) で確かめる | WebGPU だけにする。使えない環境で 3D が出なくなる |
+| B | **WebGL2 backend は残す** (WebGPU が使えない環境の fallback) | Chromium の WebGPU は OS と GPU で使えない場合がある。アプリの Electron 42 は Chromium 148 で、macOS と Windows は既定で有効。Linux は Chrome 144 から Intel (第 12 世代以降)、147-148 から NVIDIA (2024-05 以降の driver、Wayland) に広がった段階で、X11・AMD・古い driver・GPU の無い環境では使えない可能性がある。試作で確かめたのは macOS arm64 だけ (動く)。macOS x64・Windows・Linux は未確認 | WebGPU だけにする。使えない環境で 3D が出なくなる |
 | C | UXP の **desktop OpenGL backend (`src/sysdep`) は動く状態を保つ** | `src/gfx` を共有していて、CI が macOS / Windows で build している | build が通るだけにして動作は保証しない (作業は減る) |
-| D | shader を GLSL 1 本から変換するか WGSL を別に書くかは、**§4 の試作で決める** | GLSL は 72 file / 5,299 行で、desktop GL と WebGL2 が共有している。手書きの二重管理は重いが、変換は `gl_FragDepth` などで詰まる可能性がある | 今決める |
-| E | compute は **入口だけ**を interface に用意し、処理 (isosurface など) の移植はしない | 実装の無い interface は確かめようがないので、形は §4 の試作で確かめる | この plan で 1 つ移植する |
+| D | shader は **GLSL 1 本を保ち、WGSL は build 時に変換して作る** | 試作で、前処理済みの 48 個のうち 42 個が source を手で書き直さずに変換できた (glslang -> SPIR-V -> `spirv-opt` で sampler を分ける -> naga)。変換した program で実際に描けて、絵も合った。残る 6 個 (cylinder) は source の小さな直しで済む | WGSL を別に手で書く (二重管理になる) |
+| E | compute は **入口だけ**を interface に用意し、処理 (isosurface など) の移植はしない | 試作で、compute shader の marching cubes が 320^3 の格子を 4.4 ms で処理し、三角形の数も CPU と一致した。使えることは分かったが、処理の移植は backend の実装のあと | この plan で 1 つ移植する |
 
 ## 1. 現状 (2026-12-27、commit `cb0ed6a84` で調査)
 
@@ -102,42 +103,24 @@ bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.m
    (pipeline の状態、uniform、texture) を描画と一緒に渡す。GL の backend は差分だけを適用すればよく、
    WebGPU の backend は pipeline の key にできる。
 4. **形を受け取る口は変えない。** file 出力と CPU の hit test と renderer の `render()` には触らない。
-5. **interface の形は試作で確かめてから固める** (§4)。実装の無い抽象を先に作らない。
+5. **interface の形は試作で確かめた** ([記録](../reviews/261227-webgpu-spike-notes.md))。`GfxPeer` の 2 つ目の実装 (WebGPU) で、
+   renderer と `GpuPrim` を変えずに cartoon・球の impostor・線・全画面の pass が描けた。以下の段は、そこで
+   分かった要求に合わせてある。
 6. bridge の呼び出しを command buffer にはしない (§7)。
 
 ## 3. 段階
 
-PR は 1 段 = 1 本。積まずに、merge してから次に進む。次は S (試作) で、その結果で R2 以降の中身を
-見直してから着手する。
+PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| S | **WebGPU の試作 (merge しない)** | 別 branch | - |
 | R2 | `DisplayContext` から GPU の device を分ける | `src/gfx`、`Ec*`、`Oc*` | 不変 |
-| R3 | uniform を block に、texture を slot に。program を記述で持つ | `GpuPrim`、GLSL、`ShaderStore.ts` | 不変 |
+| R3 | uniform を block に、texture を slot に。program を記述で持つ。変換できる source にする | `GpuPrim`、GLSL、`ShaderStore.ts` | 不変 |
 | R4 | 描画の状態を値にする | `GpuPrim`、peer、`glState.ts` | 不変 |
-| R5 | pass を明示する | `FrameRenderPipeline`、`GUIView` の後半、`RenderTarget`、`FboStore.ts` | 不変 |
+| R5 | frame と pass を明示する | `FrameRenderPipeline`、`GUIView` の後半、`RenderTarget`、`FboStore.ts` | 不変 |
 | R6 | uniform の block を「値が変わったら新しい領域」にする | `ShaderObject`、`ShaderStore.ts` | 不変 |
 | R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | pick、画像の書き出し、`ViewHost` | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
-
-### S: WebGPU の試作 (merge しない、目安 3 日)
-
-R2 以降の interface を**形だけ先に書き**、それを WebGPU で実装できるかを小さく確かめる。確かめること:
-
-1. Electron 42 で、worker の `OffscreenCanvas` に WebGPU で描けるか。macOS (arm64 / x64)、Windows、Linux。
-2. C++ からの同期の呼び出しのまま、1 frame (球の impostor + 三角形 + 全画面の pass 1 つ) が描けるか。
-   **depth 0..1 と上下の規約をここで確かめる**: impostor の `gl_FragDepth` と三角形の前後関係が合うこと、
-   off-screen に描いた texture を全画面の pass で読んだとき上下が合うこと (R8 の一覧の代表)。
-3. shader: GLSL を build 時に WGSL へ変換できるか (候補は naga と tint)。`gl_FragDepth`、MRT、
-   整数の texture、`texelFetch` を含む shader で試す。だめなら、どこまで手で書くかを見積もる。
-4. 描画ごとの uniform の渡し方 (ring と offset) の費用。
-5. pick の読み戻しを非同期にしたときの遅れ (hover の表示で気になるか)。
-6. compute: voxel から isosurface の頂点を作る pass を 1 つ動かし、結果を描画に渡す形と、
-   CPU に読み戻す形 (file 出力、dust の除去、hit test が CPU の mesh を読むため) を確かめる。
-
-結果は `docs/reviews/` に記録し、R3 以降の中身と §0 の D・E を確定する。**試作が「WebGPU は当面
-使えない」と示したら、R2 までで止める** (R2 までは WebGL2 だけでも益がある)。
 
 ### R2: GPU の device を分ける
 
@@ -170,6 +153,19 @@ R2 以降の interface を**形だけ先に書き**、それを WebGPU で実装
   variant (`PICK_MODE` など)。`GpuPrim::init()` が `.glsl` の path を直接持つのをやめる。
   この記述が、WebGPU で pipeline と bind group の layout を作る元になる。
 - peer から `setUniformI` / `setUniformF` / `setMatrix` が消える。
+- **texture は unit に結ばず、描画のたびに「この program が読む texture の全部」を渡す。** 試作では、
+  unit に残っていた「作り直す前の target」が bind group に入り、frame 全体が無効になった (絵が黒くなり、
+  error は 1 回しか出ない)。GL では使わない unit に何が残っていても害が無いので、今の code では表に出ない。
+- slot の表が持つもの (試作で要ったもの): texture と sampler の 2 つ組 (変換すると 1 つの sampler が
+  2 つの binding になる)、どの stage が読むか (頂点 stage と fragment stage で group を分ける)、読み方の種類。
+- **WGSL に変換できる source にする** (どれも GLSL として有効で、3 つの backend が同じ source を使える):
+  - block の外の uniform を無くす (この段の本題。残っていると 16 個の shader が変換で止まる)。
+  - 分岐の中の `texture()` を `textureLod(..., 0.0)` に、`textureOffset()` を `textureLodOffset()` に
+    (全画面の pass。WGSL は分岐の中での暗黙の微分を許さない)。
+  - cylinder の program が stage の間で渡している行列を、vec3 を 3 本に。
+  - stage の間の変数に location を明示する。
+- 変換そのもの (script と build への組み込み) はこの段では入れない。**変換が通ることを確かめる検査だけ**を
+  足す (試作の `glslToWgsl.py` を元に、全 shader が変換できることを見る。道具が無い環境では skip)。
 
 ### R4: 描画の状態を値にする
 
@@ -185,7 +181,12 @@ R2 以降の interface を**形だけ先に書き**、それを WebGPU で実装
 - 描画の形は list と strip だけにする (`LINE_LOOP`・`TRIANGLE_FAN`・`QUADS`・`POLYGON` を `GpuDevice` の
   interface から外す。変換は `DisplayList` が既にしている)。
 
-### R5: pass を明示する
+### R5: frame と pass を明示する
+
+- **frame の始めと終わりを peer に伝える。** WebGL2 は何もしなくても画面に出るが、WebGPU は記録した命令を
+  submit しないと出ず、描画の呼び出しの列からは frame の終わりが分からない (「microtask で submit する」は
+  この worker では canvas の texture の期限に間に合わなかった)。`GUIView` が frame の最後に呼ぶ
+  `swapBuffers()` を、`ElecView` から peer の `endFrame` につなぐ (WebGL2 では何もしない)。
 
 - `beginPass({ 色の target、depth の target、それぞれ clear するか残すか、clear の値 })` と `endPass()` を
   `GpuDevice` に入れ、`RenderTarget::bind` / `unbind` と途中の `clear` を置き換える。
@@ -238,21 +239,28 @@ R2 以降の interface を**形だけ先に書き**、それを WebGPU で実装
 
 ### R8: 座標の規約と texture の形式
 
-- clip 空間の depth の範囲と framebuffer の上下を backend に聞き、射影行列と読み戻しの行の順に
-  1 か所で反映する。`gl_DepthRange` を使う shader は block の値で置き換える。
-- GL の規約を式に直書きしている箇所を、規約の値から計算する形に直す。分かっている箇所:
-  - impostor の `gl_FragDepth` の式 (`sphere_body_frag.glsl:123-126`、`cylinder_body_frag.glsl:128-131`)。
-    `ndc_depth` が -1..1 である前提の式で、射影行列だけ 0..1 にすると値が 0.5..1 にずれ、三角形との
-    前後関係が壊れる。
-  - 蓋の near 平面の計算 (`ClipCapPrim.cpp:47-61` の `countProjMat()` と `capPlanePoint()`)。
-  - 全画面の pass の UV (`postproc_vert.glsl:11-12` の `aVertex * 0.5 + 0.5`)。これに連動して、
-    `gtao_frag.glsl:73-81` の view 空間の位置の Y の符号と法線の Y、`probe_bake_frag.glsl:41-66` の
-    `gl_FragCoord` と tile の UV、`GUIView::hitTestGpu` の `py`。
-  - ほかにもあり得るので、着手時に `gl_FragCoord`・`gl_FragDepth`・`* 0.5 + 0.5`・`-1.0` を shader と
-    `src/gfx`・`src/qsys` で探して一覧を作る。
-- 座標の texture (RGB32F) は、形式を backend が選べるようにする。WebGL2 で RGBA32F にしたときの
-  upload の費用を測り、差が小さければ両 backend とも RGBA にそろえる。
-  大きければ backend ごとに変える (WebGPU は storage buffer にする案を S で確かめる)。
+試作で方針が決まった。**C++ の射影行列は GL の規約 (depth -w..w) のままにし、backend ごとの違いは
+shader の出口で吸収する。**
+
+- 頂点 shader の出口で `z = (z + w) / 2` とする (WebGPU 向けの変換で足す 1 行。GLSL の source は変えない)。
+  こうすると impostor の `gl_FragDepth` の式 (`sphere_body_frag.glsl`、`cylinder_body_frag.glsl`) は
+  **書き換えなくてよい**: `gl_DepthRange` を 0 / 1 に置き換えるだけで 0..1 の depth になり、三角形との
+  前後関係も合った。review が心配した「0.5..1 にずれる」は、射影行列のほうを 0..1 に変えた場合に起きる。
+  蓋の near 平面の計算 (`ClipCapPrim.cpp` の `countProjMat()` と `capPlanePoint()`) も、行列が GL の規約の
+  ままなので変えなくてよい見込み (試作では蓋を通していない。着手時に確かめる)。
+- `gl_DepthRange` を使う shader は、block の値 (または定数) で置き換える。
+- **全画面の pass の UV を反転する** (`postproc_vert.glsl` の `v_uv.y`)。target の 1 行目は、GL では下、
+  WebGPU では上。反転しないと pass 1 回ごとに絵が上下逆になる。**偶数回では打ち消し合って見えない**ので
+  (試作の合成 + FXAA は直しても直さなくても同じ絵だった)、奇数回の構成 (SMAA の 3 pass、jitter の積算) で
+  確かめる。連動する箇所: `gtao_frag.glsl:73-81` の view 空間の位置の Y と法線の Y、
+  `probe_bake_frag.glsl:41-66` の `gl_FragCoord` と tile の UV、`GUIView::hitTestGpu` の `py`、読み戻しの行の順。
+- viewport の原点 (GL は左下、WebGPU は左上) は peer の側で直す。C++ は変えない。
+- 着手時に `gl_FragCoord`・`gl_FragDepth`・`* 0.5 + 0.5`・`-1.0` を shader と `src/gfx`・`src/qsys` で探して、
+  上のほかに規約を直書きしている箇所が無いかを一覧にする。
+- **座標の texture は 4 成分 (RGBA32F) で持つ。** WebGPU に 3 成分の float の texture は無く、試作では
+  上げるたびに CPU で詰め直した (1024 texel で 0.022 ms。24 万原子なら 1 回 5 ms 前後の見込みで、
+  trajectory の再生では毎 frame かかる)。C++ の staging buffer を最初から 4 成分にし、WebGL2 でも同じ形にする。
+  WebGL2 での upload の費用が増える分は `--timing` と trajectory の再生で測る。
 
 ## 4. 検証
 
@@ -281,8 +289,8 @@ R2 以降の interface を**形だけ先に書き**、それを WebGPU で実装
 | desktop GL が壊れても気付かない | 段ごとに UXP を起動して見る。負担が大きければ前提 C を見直す (ユーザーに相談) |
 | 状態を値にして GL の呼び出しが増え、遅くなる | 差分の適用にする。`--timing` の total が 5% を超えて遅くなったら原因を調べ、説明がつくまで merge しない (実行ごとのぶれは約 2.5%) |
 | pass の書き直しで AO・蓋・group alpha が崩れる | R5 を frame の種類ごとの commit に分け、1 つずつ画像を比べる |
-| 試作が「変換できない shader が多い」と示す | WGSL を手で書く範囲を見積もり、R3 の「program の記述」に source を 2 種類持てるようにする |
-| 試作が「Electron の WebGPU は使えない OS がある」と示す | 前提 B のとおり WebGL2 を残す。Linux は WebGL2 のままにする |
+| 変換は通るのに、Chromium の compiler が実行時に断る shader がある (試作で 2 個) | 変換の検査に、Chromium の compiler でも通すことを足す (backend の実装のとき) |
+| Windows や Linux で WebGPU が使えない | 前提 B のとおり WebGL2 を残す。backend の実装の最初に 3 OS で確かめる |
 | Windows の UXP の build が C++17 の構文で落ちる (手元では気付けない) | R2 の header の制約を守る。段ごとに develop の `Build and release` の結果を見る |
 | 段が大きくなりすぎる | 各段の目安は diff 2,000 行。超えそうなら分ける |
 
@@ -314,9 +322,14 @@ R2 以降の interface を**形だけ先に書き**、それを WebGPU で実装
    `261017-tube-gpu-mesh-plan.md`、`261017-tube-color-texture-plan.md`、`261211-headless-cli-plan.md`
    (engine は GPU なしで動くこと。この plan はそれを変えない)。
 
-## 9. 調査で未確認のこと
+## 9. 未確認のこと
 
-- Electron 42 (Chromium) の WebGPU の対応状況 (OS ごと、worker の `OffscreenCanvas`)。S で確かめる。
+- WebGPU が macOS x64・Windows・Linux の Electron 42 で動くか (試作は macOS arm64 だけ)。
+- 試作で通していない経路: AO (depth の texture を pass で読む)、SMAA、jitter、veil、pick 用の整数の target、
+  depth の copy、蓋の stencil、色の反転の blend、cylinder。
+- 変換の道具 (`glslang`・`spirv-tools`・`naga`) が CI の 3 OS で揃うか。揃わなければ変換結果を repository に置く。
 - `renderer-update-cost.md` が触れている以前の WebGPU の試作の code の所在 (repository には見つからなかった)。
-- 速度の数字は既存の文書からの引用で、今回は測っていない。
 - WebP の書き出しの経路。
+
+試作で見つかった、この plan の外の不具合: 座標の texture が作れないとき、`CPK2Renderer` の
+「texture 無しの fallback」が球を描かない (WebGL2 でも desktop GL でも通らない経路)。
