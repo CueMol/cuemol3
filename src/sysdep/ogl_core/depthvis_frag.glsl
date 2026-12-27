@@ -17,7 +17,7 @@ out vec4 o_FragColor;
 
 void main()
 {
-    float d = texture(u_depthTex, v_uv).r;        // window depth [0,1]
+    float d = textureLod(u_depthTex, v_uv, 0.0).r;        // window depth [0,1]
     float z_ndc = d * 2.0 - 1.0;                  // NDC depth [-1,1]
     float denom = (u_far + u_near) - z_ndc * (u_far - u_near);
     float lin = (2.0 * u_near * u_far) / denom;   // eye-space distance

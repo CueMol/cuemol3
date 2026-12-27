@@ -24,7 +24,7 @@ out vec4 o_FragColor;
 
 void main()
 {
-    vec4 s = texture(u_veilTex, v_uv);
+    vec4 s = textureLod(u_veilTex, v_uv, 0.0);
     if (s.a <= 0.0) discard;
     if (u_mode == 0)
         o_FragColor = vec4(u_alpha * s.rgb, u_alpha);

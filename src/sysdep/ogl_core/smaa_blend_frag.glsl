@@ -23,13 +23,13 @@ vec4 SMAANeighborhoodBlendingPS(vec2 texCoord, vec4 offset[2], sampler2D colorTe
 {
     // Fetch the blending weights for the current pixel:
     vec4 a;
-    a.xz = texture(blendTex, texCoord).xz;
-    a.y = texture(blendTex, offset[1].zw).g;
-    a.w = texture(blendTex, offset[1].xy).a;
+    a.xz = textureLod(blendTex, texCoord, 0.0).xz;
+    a.y = textureLod(blendTex, offset[1].zw, 0.0).g;
+    a.w = textureLod(blendTex, offset[1].xy, 0.0).a;
 
     // Any blending weight greater than 0?
     if (dot(a, vec4(1.0, 1.0, 1.0, 1.0)) < 1e-5) {
-        return texture(colorTex, texCoord);
+        return textureLod(colorTex, texCoord, 0.0);
     } else {
         // Pick the direction with the maximum weight (renamed from SMAA's
         // 'offset' to avoid shadowing the parameter):
@@ -45,9 +45,9 @@ vec4 SMAANeighborhoodBlendingPS(vec2 texCoord, vec4 offset[2], sampler2D colorTe
         }
 
         // Fetch the opposite color and lerp by hand:
-        vec4 C = texture(colorTex, texCoord);
+        vec4 C = textureLod(colorTex, texCoord, 0.0);
         texCoord += sign(dir) * u_rcpFrame;
-        vec4 Cop = texture(colorTex, texCoord);
+        vec4 Cop = textureLod(colorTex, texCoord, 0.0);
         float s = abs(dir.x) > abs(dir.y) ? abs(dir.x) : abs(dir.y);
 
         // Gamma correction (as in Mol*):

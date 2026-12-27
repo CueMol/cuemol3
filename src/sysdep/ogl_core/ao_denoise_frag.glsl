@@ -32,19 +32,19 @@ void main()
 {
     vec2 e = u_viewportPixelSize;
 
-    vec2 cC = texture(u_aoTex, v_uv).rg;
+    vec2 cC = textureLod(u_aoTex, v_uv, 0.0).rg;
     float aoC = cC.r;
     vec4 edgesC = unpackEdges(cC.g);    // connectivity to (L, R, T, B)
 
     // Neighbour AO and edges.
-    vec2 cL = texture(u_aoTex, v_uv - vec2(e.x, 0.0)).rg;
-    vec2 cR = texture(u_aoTex, v_uv + vec2(e.x, 0.0)).rg;
-    vec2 cT = texture(u_aoTex, v_uv + vec2(0.0, e.y)).rg;
-    vec2 cB = texture(u_aoTex, v_uv - vec2(0.0, e.y)).rg;
-    vec2 cTL = texture(u_aoTex, v_uv + vec2(-e.x, e.y)).rg;
-    vec2 cTR = texture(u_aoTex, v_uv + vec2(e.x, e.y)).rg;
-    vec2 cBL = texture(u_aoTex, v_uv + vec2(-e.x, -e.y)).rg;
-    vec2 cBR = texture(u_aoTex, v_uv + vec2(e.x, -e.y)).rg;
+    vec2 cL = textureLod(u_aoTex, v_uv - vec2(e.x, 0.0), 0.0).rg;
+    vec2 cR = textureLod(u_aoTex, v_uv + vec2(e.x, 0.0), 0.0).rg;
+    vec2 cT = textureLod(u_aoTex, v_uv + vec2(0.0, e.y), 0.0).rg;
+    vec2 cB = textureLod(u_aoTex, v_uv - vec2(0.0, e.y), 0.0).rg;
+    vec2 cTL = textureLod(u_aoTex, v_uv + vec2(-e.x, e.y), 0.0).rg;
+    vec2 cTR = textureLod(u_aoTex, v_uv + vec2(e.x, e.y), 0.0).rg;
+    vec2 cBL = textureLod(u_aoTex, v_uv + vec2(-e.x, -e.y), 0.0).rg;
+    vec2 cBR = textureLod(u_aoTex, v_uv + vec2(e.x, -e.y), 0.0).rg;
 
     // Enforce symmetry: a connection counts only if both sides agree (C's edge
     // toward the neighbour AND the neighbour's edge back toward C).
@@ -77,5 +77,5 @@ void main()
     // Preserve the packed edges in G so further denoise passes (ping-pong) can
     // still read them; the composite only uses R.
     // B = the key-light shadow (bitmask AO), smooth already: passed through.
-    o_FragColor = vec4(ao, cC.g, texture(u_aoTex, v_uv).b, 1.0);
+    o_FragColor = vec4(ao, cC.g, textureLod(u_aoTex, v_uv, 0.0).b, 1.0);
 }

@@ -19,8 +19,8 @@ out vec4 o_FragColor;
 
 void main()
 {
-    vec4 acc = texture(u_accTex, v_uv);
+    vec4 acc = textureLod(u_accTex, v_uv, 0.0);
     if (acc.a <= 0.0) discard;
-    float T = exp(-texture(u_logTex, v_uv).r);
+    float T = exp(-textureLod(u_logTex, v_uv, 0.0).r);
     o_FragColor = vec4(acc.rgb / acc.a, 1.0 - T);
 }

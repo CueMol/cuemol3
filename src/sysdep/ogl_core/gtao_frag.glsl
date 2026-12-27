@@ -127,10 +127,10 @@ float packEdges(vec4 e)
 vec3 reconstructNormal(vec2 uv, vec3 pC)
 {
     vec2 e = u_viewportPixelSize;
-    vec3 pR = viewPos(uv + vec2(e.x, 0.0), linearizeZ(texture(u_depthTex, uv + vec2(e.x, 0.0)).r));
-    vec3 pL = viewPos(uv - vec2(e.x, 0.0), linearizeZ(texture(u_depthTex, uv - vec2(e.x, 0.0)).r));
-    vec3 pT = viewPos(uv + vec2(0.0, e.y), linearizeZ(texture(u_depthTex, uv + vec2(0.0, e.y)).r));
-    vec3 pB = viewPos(uv - vec2(0.0, e.y), linearizeZ(texture(u_depthTex, uv - vec2(0.0, e.y)).r));
+    vec3 pR = viewPos(uv + vec2(e.x, 0.0), linearizeZ(textureLod(u_depthTex, uv + vec2(e.x, 0.0), 0.0).r));
+    vec3 pL = viewPos(uv - vec2(e.x, 0.0), linearizeZ(textureLod(u_depthTex, uv - vec2(e.x, 0.0), 0.0).r));
+    vec3 pT = viewPos(uv + vec2(0.0, e.y), linearizeZ(textureLod(u_depthTex, uv + vec2(0.0, e.y), 0.0).r));
+    vec3 pB = viewPos(uv - vec2(0.0, e.y), linearizeZ(textureLod(u_depthTex, uv - vec2(0.0, e.y), 0.0).r));
     vec3 ddx = (abs(pR.z - pC.z) < abs(pC.z - pL.z)) ? (pR - pC) : (pC - pL);
     vec3 ddy = (abs(pT.z - pC.z) < abs(pC.z - pB.z)) ? (pT - pC) : (pC - pB);
     vec3 N = normalize(cross(ddx, ddy));
@@ -154,7 +154,7 @@ vec3 selectNormal(vec2 uv, vec3 pC, out bool isExcluded)
 {
     isExcluded = false;
     if (u_hasNormal != 0) {
-        vec3 n = texture(u_normalTex, uv).xyz;
+        vec3 n = textureLod(u_normalTex, uv, 0.0).xyz;
         if (dot(n, n) > 0.5) {
             // Stored eye-space normal: +Z faces the camera, so flip Z only to
             // reach the GTAO space (vz > 0 forward).
@@ -238,8 +238,8 @@ vec4 sampleProbeGrid(vec3 g)
     vec2 atlas = vec2(dim.x * dim.z, dim.y);
     // Bilinear within a slice: g.xy is clamped to [0, n-1], so the filter
     // never reaches into the neighbouring slice.
-    vec4 s0 = texture(u_probeAtlas, (vec2(g.x + z0 * dim.x, g.y) + 0.5) / atlas);
-    vec4 s1 = texture(u_probeAtlas, (vec2(g.x + z1 * dim.x, g.y) + 0.5) / atlas);
+    vec4 s0 = textureLod(u_probeAtlas, (vec2(g.x + z0 * dim.x, g.y) + 0.5) / atlas, 0.0);
+    vec4 s1 = textureLod(u_probeAtlas, (vec2(g.x + z1 * dim.x, g.y) + 0.5) / atlas, 0.0);
     return mix(s0, s1, fz);
 }
 
@@ -311,7 +311,7 @@ float probeVisibility(vec3 pw, vec3 nw)
 // GTAO view space.
 vec3 occluderRadiance(vec2 uv, float viewZ, vec4 sn, vec3 pG, vec3 nG)
 {
-    vec3 c = texture(u_sceneColorTex, uv).rgb;
+    vec3 c = textureLod(u_sceneColorTex, uv, 0.0).rgb;
     float fogVis = clamp((u_fogEnd - viewZ) * u_fogScale, 0.0, 1.0);
     vec3 lit = max((c - (1.0 - fogVis) * u_fogColor) / max(fogVis, 0.05), vec3(0.0));
     if (u_hasProbe != 0) {
@@ -393,14 +393,14 @@ float fastGIVisibility(vec3 vP, vec3 vN, float searchDistance, int sliceCount, i
                 float r = (float(j) + noise.y) / float(sampleCount);
                 float time = 1.0 + r * r * maxTime;
                 vec2 suv = ssStart.xy + ssDir.xy * time;
-                float sd = texture(u_depthTex, suv).r;
+                float sd = textureLod(u_depthTex, suv, 0.0).r;
                 if (sd >= 1.0) continue;  // background
                 // A primitive drawn without a normal (line, label, edge line,
                 // unlit surface) is no occluder: skip it for the occlusion,
                 // the thickness estimate and the bounce alike (the GTAO path
                 // drops these samples the same way).
                 if (u_hasNormal != 0) {
-                    vec3 sn = texture(u_normalTex, suv).xyz;
+                    vec3 sn = textureLod(u_normalTex, suv, 0.0).xyz;
                     if (dot(sn, sn) < 0.5) continue;
                 }
 
@@ -436,7 +436,7 @@ float fastGIVisibility(vec3 vP, vec3 vN, float searchDistance, int sliceCount, i
                         // Cosine weight of the newly occluded sectors.
                         float w = 1.0 - bitmaskToVisibilityCosine(newBits);
                         // Two-sided surfaces (ribbons): either side emits.
-                        vec4 sn = texture(u_normalTex, suv);
+                        vec4 sn = textureLod(u_normalTex, suv, 0.0);
                         vec3 dirL = normalize(lsF);  // receiver -> occluder (GL eye)
                         float facing = 1.0;
                         vec3 nE = -dirL;             // no normal: face the receiver
@@ -558,8 +558,8 @@ float gtaoVisibility(vec3 pixCenterPos, vec3 N, float viewspaceZ, float effectRa
 
             vec2 sp0 = v_uv + sampleOffset;
             vec2 sp1 = v_uv - sampleOffset;
-            vec3 samplePos0 = viewPos(sp0, linearizeZ(texture(u_depthTex, sp0).r));
-            vec3 samplePos1 = viewPos(sp1, linearizeZ(texture(u_depthTex, sp1).r));
+            vec3 samplePos0 = viewPos(sp0, linearizeZ(textureLod(u_depthTex, sp0, 0.0).r));
+            vec3 samplePos1 = viewPos(sp1, linearizeZ(textureLod(u_depthTex, sp1, 0.0).r));
 
             vec3 sampleDelta0 = samplePos0 - pixCenterPos;
             vec3 sampleDelta1 = samplePos1 - pixCenterPos;
@@ -579,11 +579,11 @@ float gtaoVisibility(vec3 pixCenterPos, vec3 N, float viewspaceZ, float effectRa
             // either way, so skipping it is exact and saves the texture read.
             if (u_hasNormal != 0) {
                 if (weight0 > 0.0) {
-                    vec3 sn0 = texture(u_normalTex, sp0).xyz;
+                    vec3 sn0 = textureLod(u_normalTex, sp0, 0.0).xyz;
                     if (dot(sn0, sn0) < 0.5) weight0 = 0.0;
                 }
                 if (weight1 > 0.0) {
-                    vec3 sn1 = texture(u_normalTex, sp1).xyz;
+                    vec3 sn1 = textureLod(u_normalTex, sp1, 0.0).xyz;
                     if (dot(sn1, sn1) < 0.5) weight1 = 0.0;
                 }
             }
@@ -613,7 +613,7 @@ float gtaoVisibility(vec3 pixCenterPos, vec3 N, float viewspaceZ, float effectRa
 void main()
 {
     o_Bounce = vec4(0.0);
-    float rawDepth = texture(u_depthTex, v_uv).r;
+    float rawDepth = textureLod(u_depthTex, v_uv, 0.0).r;
     float viewspaceZ = linearizeZ(rawDepth);
     vec3 pixCenterPos = viewPos(v_uv, viewspaceZ);
     bool isExcluded;
@@ -646,10 +646,10 @@ void main()
 
     // Depth-discontinuity edges for the denoise pass (uses un-nudged depth).
     vec2 ep = u_viewportPixelSize;
-    float zL = linearizeZ(texture(u_depthTex, v_uv - vec2(ep.x, 0.0)).r);
-    float zR = linearizeZ(texture(u_depthTex, v_uv + vec2(ep.x, 0.0)).r);
-    float zT = linearizeZ(texture(u_depthTex, v_uv + vec2(0.0, ep.y)).r);
-    float zB = linearizeZ(texture(u_depthTex, v_uv - vec2(0.0, ep.y)).r);
+    float zL = linearizeZ(textureLod(u_depthTex, v_uv - vec2(ep.x, 0.0), 0.0).r);
+    float zR = linearizeZ(textureLod(u_depthTex, v_uv + vec2(ep.x, 0.0), 0.0).r);
+    float zT = linearizeZ(textureLod(u_depthTex, v_uv + vec2(0.0, ep.y), 0.0).r);
+    float zB = linearizeZ(textureLod(u_depthTex, v_uv - vec2(0.0, ep.y), 0.0).r);
     float packedEdges = packEdges(calculateEdges(viewspaceZ, zL, zR, zT, zB));
 
     if (u_method == 1) {

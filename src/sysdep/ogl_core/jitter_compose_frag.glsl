@@ -23,7 +23,7 @@ out vec4 o_FragColor;
 
 void main()
 {
-    vec4 c = texture(u_colorTex, v_uv) * u_weight;
+    vec4 c = textureLod(u_colorTex, v_uv, 0.0) * u_weight;
     if (u_unpremul != 0) c.rgb = (c.a > 0.0) ? clamp(c.rgb / c.a, 0.0, 1.0) : vec3(0.0);
     o_FragColor = c;
 }

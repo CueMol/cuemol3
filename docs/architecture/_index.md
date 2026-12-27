@@ -21,6 +21,10 @@ instead. If a change ports a UXP surface it belongs there; if it adds
 something UXP never had, or concerns build / packaging / internal
 architecture, it belongs here.
 
+- [shader の書き方の約束](gfx-shader-conventions.md) (日本語) -- GLSL を 1 回だけ書いて 3 つの backend で使うための約束:
+  sampler 以外の uniform は block で渡す (全画面の pass は `gfx::UniformBlock` に名前で入れて 1 回で送り、宣言と shader の
+  ずれは gtest が照合する)、WGSL に変換できる source にしておく (行列を stage の間で渡さない、全画面の pass は
+  `textureLod`)、変換できることの検査 `task check_shader_wgsl`。
 - [addon と WebGL2 の間の bridge (graphics peer)](gfx-peer-bridge.md) (日本語) -- libcuemol2 の描画を addon が JS の
   peer に取り次ぐ約束: C++ の名前の一覧 (`PeerApi.hpp`) と TS の `GfxPeer` interface、method は view ごとに 1 回だけ
   探す、resource は view ではなく peer に属する (shader program は名前ごとに数え、最後の 1 つで消す)、JS 側の例外は release でも

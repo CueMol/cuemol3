@@ -31,7 +31,7 @@ const float SOFT = 0.06;     // ramp width of the outline edges in mask units
 
 void main()
 {
-    float s = texture(u_maskTex, v_uv).r;
+    float s = textureLod(u_maskTex, v_uv, 0.0).r;
     if (s <= BAND_LO - SOFT) discard;
 
     float band = smoothstep(BAND_LO - SOFT, BAND_LO + SOFT, s) *
