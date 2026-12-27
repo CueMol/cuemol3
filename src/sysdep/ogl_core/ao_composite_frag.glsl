@@ -14,42 +14,46 @@
 uniform sampler2D u_colorTex;
 uniform sampler2D u_aoTex;       // AO term in R (half or full resolution)
 uniform sampler2D u_depthTex;    // full-res scene depth
-uniform vec2 u_depthUnpack;      // (depthLinearizeMul, depthLinearizeAdd)
-uniform vec2 u_aoTexelSize;      // (1/aoWidth, 1/aoHeight)
-uniform int u_hasAO;
-uniform int u_upsample;          // 1 = edge-aware upsample the AO term
-uniform float u_fogEnd;          // linear fog far limit (view-space Z)
-uniform float u_fogScale;        // 1/(fogEnd - fogStart)
-uniform vec3 u_fogColor;         // fog colour (= background)
-uniform int u_isOrtho;           // 1 = orthographic projection, 0 = perspective
-uniform int u_debugView;         // 0 = color * AO, 1 = AO in gray, 2 = AO buffer RGB
-// 1 = apply the AO to the ambient light only (direct light is not occluded,
-// as in Blender's Fast GI): the scene normal
-// target's length is 2 - f, f = the ambient fraction of the lit colour, and the
-// colour becomes c * (1 - f * (1 - ao)). The scene colour may exceed 1 (HDR target);
-// the output is clamped here.
-uniform int u_ambientOnly;
-// Full-resolution scene normal (both AO methods). (0,0,0) = drawn without a
-// normal: the background, lines, labels, edge lines and unlit surfaces.
-uniform int u_hasSceneNormal;
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_depthUnpack;      // (depthLinearizeMul, depthLinearizeAdd)
+    vec2 u_aoTexelSize;      // (1/aoWidth, 1/aoHeight)
+    int u_hasAO;
+    int u_upsample;          // 1 = edge-aware upsample the AO term
+    float u_fogEnd;          // linear fog far limit (view-space Z)
+    float u_fogScale;        // 1/(fogEnd - fogStart)
+    vec3 u_fogColor;         // fog colour (= background)
+    int u_isOrtho;           // 1 = orthographic projection, 0 = perspective
+    int u_debugView;         // 0 = color * AO, 1 = AO in gray, 2 = AO buffer RGB
+    // 1 = apply the AO to the ambient light only (direct light is not occluded,
+    // as in Blender's Fast GI): the scene normal
+    // target's length is 2 - f, f = the ambient fraction of the lit colour, and the
+    // colour becomes c * (1 - f * (1 - ao)). The scene colour may exceed 1 (HDR target);
+    // the output is clamped here.
+    int u_ambientOnly;
+    // Full-resolution scene normal (both AO methods). (0,0,0) = drawn without a
+    // normal: the background, lines, labels, edge lines and unlit surfaces.
+    int u_hasSceneNormal;
+    // Bitmask: gathered near-field indirect irradiance (RGB, AO resolution) and
+    // bounceStrength / lightAmbient (the albedo is the ambient part / ambient).
+    // Specular occlusion (1 = on): the highlight of the lit colour is darkened by
+    // the AO too, with the approximation of Lagarde & de Rousiers (Frostbite). u_lightAmbient /
+    // u_lightDiffuse split the non-ambient part into diffuse and specular.
+    int u_specOcclusion;
+    float u_lightAmbient;
+    float u_lightDiffuse;
+    vec3 u_lightDir;  // eye-space direction to the light (not normalized)
+    int u_keyShadow;   // 1 = the AO buffer's B is the key-light visibility
+    int u_hasBounce;
+    float u_bounceScale;
+    // Material of each pixel (fog_inc.glsl encodeMaterial): the renderers' own
+    // lights replace u_lightAmbient / u_lightDiffuse and the exponent the
+    // specular occlusion assumes. A pixel without one (a = 0) keeps the uniforms.
+    int u_hasMaterial;
+};
 uniform sampler2D u_sceneNormalTex;
-// Bitmask: gathered near-field indirect irradiance (RGB, AO resolution) and
-// bounceStrength / lightAmbient (the albedo is the ambient part / ambient).
-// Specular occlusion (1 = on): the highlight of the lit colour is darkened by
-// the AO too, with the approximation of Lagarde & de Rousiers (Frostbite). u_lightAmbient /
-// u_lightDiffuse split the non-ambient part into diffuse and specular.
-uniform int u_specOcclusion;
-uniform float u_lightAmbient;
-uniform float u_lightDiffuse;
-uniform vec3 u_lightDir;  // eye-space direction to the light (not normalized)
-uniform int u_keyShadow;   // 1 = the AO buffer's B is the key-light visibility
-uniform int u_hasBounce;
 uniform sampler2D u_bounceTex;
-uniform float u_bounceScale;
-// Material of each pixel (fog_inc.glsl encodeMaterial): the renderers' own
-// lights replace u_lightAmbient / u_lightDiffuse and the exponent the
-// specular occlusion assumes. A pixel without one (a = 0) keeps the uniforms.
-uniform int u_hasMaterial;
 uniform sampler2D u_sceneMaterialTex;
 
 in vec2 v_uv;

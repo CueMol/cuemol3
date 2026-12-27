@@ -7,10 +7,14 @@
 // shader, so the shared postproc_vert.glsl can be reused.
 
 uniform sampler2D u_colorTex;
-uniform vec2 u_rcpFrame;  // (1/width, 1/height), == SMAA uTexSizeInv
-// Edge-detection threshold (max RGB delta), Scene.aaSmaaThreshold.
-// 0.1 = SMAA Medium/High preset, 0.05 = Ultra.
-uniform float u_threshold;
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_rcpFrame;  // (1/width, 1/height), == SMAA uTexSizeInv
+    // Edge-detection threshold (max RGB delta), Scene.aaSmaaThreshold.
+    // 0.1 = SMAA Medium/High preset, 0.05 = Ultra.
+    float u_threshold;
+};
 
 in vec2 v_uv;
 

@@ -6,7 +6,11 @@
 // them). Run a few times, ping-ponging between two atlases.
 
 uniform sampler2D u_src;      // probe atlas: texel (x + z * nx, y)
-uniform ivec3 u_dim;
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    ivec3 u_dim;
+};
 
 in vec2 v_uv;
 

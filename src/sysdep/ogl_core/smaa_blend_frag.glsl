@@ -8,7 +8,11 @@
 
 uniform sampler2D u_colorTex;
 uniform sampler2D u_weightsTex;
-uniform vec2 u_rcpFrame;  // (1/width, 1/height), == SMAA uTexSizeInv
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_rcpFrame;  // (1/width, 1/height), == SMAA uTexSizeInv
+};
 
 in vec2 v_uv;
 

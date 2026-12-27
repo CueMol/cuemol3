@@ -11,8 +11,12 @@
 // a is the veil's alpha (u_alpha); veils are below 1, so the log is finite.
 
 uniform sampler2D u_veilTex;
-uniform float u_alpha;
-uniform int u_mode;
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    float u_alpha;
+    int u_mode;
+};
 
 in vec2 v_uv;
 

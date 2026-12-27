@@ -8,10 +8,14 @@
 //               target -> normalizes the partial sum to an average for output.
 
 uniform sampler2D u_colorTex;
-uniform float u_weight;
-// 1 = divide the colour by its alpha (an export with a transparent
-// background resolves its premultiplied colour this way).
-uniform int u_unpremul;
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    float u_weight;
+    // 1 = divide the colour by its alpha (an export with a transparent
+    // background resolves its premultiplied colour this way).
+    int u_unpremul;
+};
 
 in vec2 v_uv;
 

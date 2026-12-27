@@ -8,10 +8,14 @@
 // turns the coarse pick grid into a smooth outline.
 
 uniform highp usampler2D u_pickTex;
-uniform ivec3 u_hlId;   // (rendIdx, encodeHitName(atom), encodeHitName(outer))
-uniform ivec2 u_size;   // pick buffer size in texels
-uniform float u_sigma;  // Gaussian sigma in texels
-uniform int u_radius;   // kernel half-width in texels
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    ivec3 u_hlId;   // (rendIdx, encodeHitName(atom), encodeHitName(outer))
+    ivec2 u_size;   // pick buffer size in texels
+    float u_sigma;  // Gaussian sigma in texels
+    int u_radius;   // kernel half-width in texels
+};
 
 in vec2 v_uv;
 

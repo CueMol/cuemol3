@@ -6,9 +6,13 @@
 // boundary, 1 deep inside, 0 far outside.
 
 uniform sampler2D u_maskTex;
-uniform ivec2 u_size;   // mask size in texels
-uniform float u_sigma;  // Gaussian sigma in texels
-uniform int u_radius;   // kernel half-width in texels
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    ivec2 u_size;   // mask size in texels
+    float u_sigma;  // Gaussian sigma in texels
+    int u_radius;   // kernel half-width in texels
+};
 
 in vec2 v_uv;
 

@@ -4,8 +4,12 @@
 // orthographic view the mapping is still monotonic.
 
 uniform sampler2D u_depthTex;
-uniform float u_near;
-uniform float u_far;
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    float u_near;
+    float u_far;
+};
 
 in vec2 v_uv;
 

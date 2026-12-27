@@ -13,9 +13,13 @@
 // blending; fragments outside the outline are discarded.
 
 uniform sampler2D u_maskTex;  // soft mask, red channel
-uniform vec4 u_fillColor;     // rgb + strength inside the element
-uniform vec4 u_edgeInner;     // rgb + strength of the inner outline
-uniform vec4 u_edgeOuter;     // rgb + strength of the outer outline
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec4 u_fillColor;     // rgb + strength inside the element
+    vec4 u_edgeInner;     // rgb + strength of the inner outline
+    vec4 u_edgeOuter;     // rgb + strength of the outer outline
+};
 
 in vec2 v_uv;
 

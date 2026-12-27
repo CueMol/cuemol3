@@ -12,17 +12,21 @@
 // AmbientProbeVolume::probeDir / probeBasis.
 
 uniform sampler2D u_depthAtlas;   // window depth of the u_numDirs light views
-uniform vec3 u_center;            // centre of the bounding sphere (world)
-uniform float u_radius;           // half extent of each orthographic view
-uniform float u_camDist;          // camera distance from the centre
-uniform vec2 u_nearFar;           // light camera near / far
-uniform int u_tileSize;           // pixels per tile
-uniform int u_tilesPerRow;
-uniform ivec3 u_dim;              // probe grid size
-uniform vec3 u_origin;            // grid corner (texel 0 edge)
-uniform float u_spacing;          // probe spacing
-uniform float u_depthBias;        // window-depth bias against self-shadowing
-uniform int u_numDirs;            // number of directions (tiles)
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec3 u_center;            // centre of the bounding sphere (world)
+    float u_radius;           // half extent of each orthographic view
+    float u_camDist;          // camera distance from the centre
+    vec2 u_nearFar;           // light camera near / far
+    int u_tileSize;           // pixels per tile
+    int u_tilesPerRow;
+    ivec3 u_dim;              // probe grid size
+    vec3 u_origin;            // grid corner (texel 0 edge)
+    float u_spacing;          // probe spacing
+    float u_depthBias;        // window-depth bias against self-shadowing
+    int u_numDirs;            // number of directions (tiles)
+};
 
 in vec2 v_uv;
 

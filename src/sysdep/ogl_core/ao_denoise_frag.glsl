@@ -6,7 +6,11 @@
 // discontinuities. Single-pass full resolution (no TAA).
 
 uniform sampler2D u_aoTex;              // R = AO term, G = packed edges
-uniform vec2 u_viewportPixelSize;       // (1/width, 1/height)
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_viewportPixelSize;       // (1/width, 1/height)
+};
 
 in vec2 v_uv;
 

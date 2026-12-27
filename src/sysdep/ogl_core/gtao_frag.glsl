@@ -13,46 +13,50 @@
 
 uniform sampler2D u_depthTex;
 uniform sampler2D u_normalTex;          // MRT eye-space normal (when u_hasNormal)
-uniform vec2 u_depthUnpack;             // (depthLinearizeMul, depthLinearizeAdd)
-uniform vec2 u_ndcToViewMul;
-uniform vec2 u_ndcToViewAdd;
-uniform vec2 u_viewportPixelSize;       // (1/width, 1/height)
-uniform float u_effectRadius;           // occlusion sphere radius (view units)
-uniform float u_finalValuePower;        // occlusion = pow(occlusion, power)
-uniform int u_sliceCount;               // number of horizon slices (quality)
-uniform int u_stepCount;                // number of steps marched per slice
-uniform int u_hasNormal;                // 1 = use the stored geometry normal
-uniform int u_debugMode;                // 0 = AO, 1 = normal, 2 = linear depth
-uniform float u_aoNoiseOffset;          // per-sample noise rotation (temporal SS)
-uniform float u_maxScreenspaceRadius;   // horizon search radius cap (pass pixels)
-uniform int u_isOrtho;                  // 1 = orthographic projection, 0 = perspective
-uniform int u_method;                   // 0 = GTAO, 1 = Fast GI (visibility bitmask)
-uniform float u_thicknessNear;          // bitmask: constant minimum thickness (view units)
-uniform vec2 u_fullPixelSize;          // (1/width, 1/height) of the full-res output
-// Bitmask: baked world-space ambient probes (qsys::AmbientProbeVolume), the
-// occlusion of the large cavities. RGBA = (m0, m1.xyz): mean
-// visibility and mean visibility-weighted direction over the sphere.
-// The probe grid is a 2D atlas, z slices side by side (x + z * nx, y).
-uniform int u_hasProbe;                 // 1 = probes bound
+// The parameters of this pass (binding point 2). The members match the
+// block declared for the program in gfx/PostProcGpuPrim.cpp, in order.
+layout(std140) uniform DrawParamsBlock {
+    vec2 u_depthUnpack;             // (depthLinearizeMul, depthLinearizeAdd)
+    vec2 u_ndcToViewMul;
+    vec2 u_ndcToViewAdd;
+    vec2 u_viewportPixelSize;       // (1/width, 1/height)
+    float u_effectRadius;           // occlusion sphere radius (view units)
+    float u_finalValuePower;        // occlusion = pow(occlusion, power)
+    int u_sliceCount;               // number of horizon slices (quality)
+    int u_stepCount;                // number of steps marched per slice
+    int u_hasNormal;                // 1 = use the stored geometry normal
+    int u_debugMode;                // 0 = AO, 1 = normal, 2 = linear depth
+    float u_aoNoiseOffset;          // per-sample noise rotation (temporal SS)
+    float u_maxScreenspaceRadius;   // horizon search radius cap (pass pixels)
+    int u_isOrtho;                  // 1 = orthographic projection, 0 = perspective
+    int u_method;                   // 0 = GTAO, 1 = Fast GI (visibility bitmask)
+    float u_thicknessNear;          // bitmask: constant minimum thickness (view units)
+    vec2 u_fullPixelSize;          // (1/width, 1/height) of the full-res output
+    // Bitmask: baked world-space ambient probes (qsys::AmbientProbeVolume), the
+    // occlusion of the large cavities. RGBA = (m0, m1.xyz): mean
+    // visibility and mean visibility-weighted direction over the sphere.
+    // The probe grid is a 2D atlas, z slices side by side (x + z * nx, y).
+    int u_hasProbe;                 // 1 = probes bound
+    ivec3 u_probeDim;
+    float u_probeSpacing;
+    mat4 u_viewToWorld;             // GTAO view space -> world
+    vec3 u_probeOrigin;
+    float u_probeBias;              // lookup offset along the normal
+    float u_probeStrength;          // probe visibility = mix(1, probe, strength)
+    vec3 u_lightDirEye;             // eye-space direction to the key light
+    float u_keyShadow;              // key-light shadow strength (0 = off)
+    float u_keyShadowPower;         // contrast of the key-light shadow
+    // Bitmask: near-field indirect diffuse light (the colour that neighbouring
+    // surfaces reflect into a cavity).
+    // The lit scene colour (fog included) is the radiance of the occluders.
+    int u_bounce;                   // 1 = gather into o_Bounce
+    float u_fogEnd;                 // linear fog of the scene colour
+    float u_fogScale;
+    vec3 u_fogColor;
+};
 uniform sampler2D u_probeAtlas;
-uniform ivec3 u_probeDim;
-uniform float u_probeSpacing;
-uniform mat4 u_viewToWorld;             // GTAO view space -> world
-uniform vec3 u_probeOrigin;
-uniform float u_probeBias;              // lookup offset along the normal
-uniform float u_probeStrength;          // probe visibility = mix(1, probe, strength)
-uniform vec3 u_lightDirEye;             // eye-space direction to the key light
-uniform float u_keyShadow;              // key-light shadow strength (0 = off)
-uniform float u_keyShadowPower;         // contrast of the key-light shadow
 
-// Bitmask: near-field indirect diffuse light (the colour that neighbouring
-// surfaces reflect into a cavity).
-// The lit scene colour (fog included) is the radiance of the occluders.
-uniform int u_bounce;                   // 1 = gather into o_Bounce
 uniform sampler2D u_sceneColorTex;
-uniform float u_fogEnd;                 // linear fog of the scene colour
-uniform float u_fogScale;
-uniform vec3 u_fogColor;
 
 in vec2 v_uv;
 
