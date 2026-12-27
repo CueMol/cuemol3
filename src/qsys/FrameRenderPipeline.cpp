@@ -496,6 +496,12 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
 {
     if (!isReady()) return false;
 
+    // The probe state is this frame's: a frame without the AO passes does not
+    // reach prepareProbes(), and a "baked" left over from the last AO frame
+    // would make the view restart its jitter accumulation on every frame.
+    m_bProbePending = false;
+    m_bProbeBaked = false;
+
     const bool jitter = params.jitterActive && m_jitterSupported;
     // AA-only mode skips the GTAO/denoise passes and composites without an AO
     // term. The RT guards also cover the case where the AO targets were not
