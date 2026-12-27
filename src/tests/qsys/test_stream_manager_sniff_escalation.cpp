@@ -423,3 +423,54 @@ TEST_F(SniffEscalationTest, GzipPayloadEscalatesOnDecompressedBytes)
     EXPECT_EQ(calls[0].bytesRead, kInitial);
     EXPECT_GE(calls[1].bytesRead, marker);
 }
+
+// -----------------------------------------------------------------------
+// Candidate selection and input handling, on the same fakes. A fake set
+// to yesAt = 0 claims any stream it is handed, so an empty result means
+// the reader was never asked.
+// -----------------------------------------------------------------------
+
+// The nickname list narrows the candidates, and padding around the
+// commas is not part of a nickname.
+TEST_F(SniffEscalationTest, NicknameListNarrowsCandidatesAndIgnoresPadding)
+{
+    RecReaderA::recorder().script.yesAt = 0;
+    RecReaderB::recorder().script.yesAt = 0;
+    const LString path = writeTempFile(".txt", makeText(kKiB));
+
+    const LString hits = StreamManager::getInstance()->searchReadersByContent(
+        path, LString(" esc_b , __no_such_reader__ "), sniff_escalation::kFakeCategory);
+
+    EXPECT_EQ(hits, LString("esc_b"));
+    EXPECT_TRUE(RecReaderA::recorder().calls.empty());
+}
+
+// Without transparent decompression a .gz / .xz path is skipped by its
+// extension, whatever case it is written in: no reader sees the raw bytes.
+TEST_F(SniffEscalationTest, CompressedExtensionIsSkippedWhenDecompressionIsOff)
+{
+    RecReaderA::recorder().script.yesAt = 0;
+    RecReaderB::recorder().script.yesAt = 0;
+
+    EXPECT_TRUE(searchAll(writeTempFile(".txt.gz", makeText(kKiB)), 0).isEmpty());
+    EXPECT_TRUE(searchAll(writeTempFile(".txt.XZ", makeText(kKiB)), 0).isEmpty());
+
+    EXPECT_TRUE(RecReaderA::recorder().calls.empty());
+    EXPECT_TRUE(RecReaderB::recorder().calls.empty());
+}
+
+// A file that cannot be opened, and a gzip stream that breaks while it
+// is decoded, match no reader instead of raising.
+TEST_F(SniffEscalationTest, UnreadableInputMatchesNoReader)
+{
+    RecReaderA::recorder().script.yesAt = 1;
+    RecReaderB::recorder().script.yesAt = 1;
+
+    EXPECT_TRUE(searchAll(LString("/no/such/dir/missing.txt"), 0).isEmpty());
+
+    // gzip magic and header, then bytes that are not a deflate stream
+    std::string broken("\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03", 10);
+    broken += makeText(kKiB);
+    EXPECT_TRUE(searchFirst(writeTempFile(".dat.gz", broken), 0,
+                            /*supportCompression=*/true).isEmpty());
+}
