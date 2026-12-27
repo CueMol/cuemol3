@@ -31,6 +31,7 @@ class View;
 namespace gfx {
 
 struct ShaderDesc;
+struct PassDesc;
 
 class Mesh;
 class AbstDrawElem;
@@ -114,6 +115,10 @@ private:
     /// The current draw state (setRenderState())
     RenderState m_renderState;
 
+    /// A pass is open (beginPass()), and its target (nullptr = the screen)
+    bool m_bInPass = false;
+    RenderTarget *m_pPassTarget = nullptr;
+
     /// Model-view matrix stack
     std::deque<qlib::Matrix4D> m_matstack;
 
@@ -149,6 +154,10 @@ protected:
     /// setRenderState(); the backend applies what differs from the state it
     /// last applied. Default is a no-op.
     virtual void applyRenderState(const RenderState &) {}
+
+    /// Backend part of beginPass() / endPass(). Default is a no-op.
+    virtual void applyBeginPass(const PassDesc &) {}
+    virtual void applyEndPass(RenderTarget *) {}
 
     /// For a backend whose GL context starts in another state than
     /// RenderState(): say so, without applying anything.
@@ -502,7 +511,7 @@ public:
         return m_renderState;
     }
 
-    /// Clear the stencil of the bound target to 0, whatever the draw state
+    /// Clear the stencil of the pass's target to 0, whatever the draw state
     /// is. A slab cap clears it before each count (ClipCapPrim). Default is
     /// a no-op (a context without the cap passes).
     virtual void clearStencil() {}
@@ -792,9 +801,6 @@ public:
 
     ////
 
-    /// Clear the target buffer with the specified color.
-    virtual void clearBuffer(const gfx::ColorPtr &pcol) {}
-
     ///////////////////////////////
     // Shader object support
 
@@ -860,12 +866,18 @@ public:
     /// Returns nullptr if not supported (caller must fall back).
     virtual FloatDataTexture *createFloatDataTexture();
 
-    /// Make the given render target the current draw target. Passing nullptr
-    /// restores the default framebuffer. Default is a no-op.
-    virtual void bindRenderTarget(RenderTarget *prt) {}
+    /// Start a pass: the draws up to endPass() go to its target, whose whole
+    /// area is the viewport of a fullscreen draw (a draw of the scene sets
+    /// getViewport()). Every draw belongs to a pass, and passes do not nest:
+    /// finish the off-screen ones a pass reads from before it starts. Use
+    /// gfx::RenderPass (RenderPass.hpp), which ends the pass with its scope.
+    void beginPass(const PassDesc &desc);
+    void endPass();
 
-    /// Restore the default framebuffer as the draw target. Default no-op.
-    virtual void bindDefaultFramebuffer() {}
+    /// Copy the depth of one target (created with RT_DEPTH_TEX) into another
+    /// of the same size, or into the screen's (pDst == nullptr). Between
+    /// passes only. Default is a no-op.
+    virtual void copyDepth(RenderTarget *pSrc, RenderTarget *pDst) {}
 
     ///////////////////////////////
     // Buffer allocation

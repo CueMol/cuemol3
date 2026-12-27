@@ -85,12 +85,12 @@ GUIView::hitTest(x, y)   [View::hasGpuPick() && stereo == CSM_NONE]
 - UBO は既存の DrawParamsBlock の末尾に 16 byte の tail を足した `PickDrawParams` (各 GpuPrim に定義)。
 
 ### 3.2 render target と読み戻し
-- `gfx::RT_COLOR_RGBA32UI` (`RenderTarget.hpp`): attachment 0 を RGBA32UI (常に NEAREST)、`clear()` は
+- `gfx::RT_COLOR_RGBA32UI` (`RenderTarget.hpp`): attachment 0 を RGBA32UI (常に NEAREST)、pass の clear は
   `glClearBufferuiv` で (0,0,0,0)。`readColorUInt(idx, x, y, w, h, quint32*)` を追加。
 - desktop: `OcRenderTarget` (`GL_RGBA_INTEGER` / `GL_UNSIGNED_INT`)。WebGL2: `EcRenderTarget::readColorUInt`
   -> peer `readPixelsUInt` (`FboStore.readPixelsUInt`: `readPixels(RGBA_INTEGER, UNSIGNED_INT, Uint32Array)`)。
   `FboStore.createFramebuffer` は `RT_COLOR_RGBA32UI` で `texImage2D(RGBA32UI, RGBA_INTEGER, UNSIGNED_INT)`、
-  `clearRenderTarget` は整数 target なら `clearBufferuiv` (`gl.clear` は整数 draw buffer に INVALID_OPERATION)。
+  `beginPass` は整数 target なら `clearBufferuiv` (`gl.clear` は整数 draw buffer に INVALID_OPERATION)。
 - 整数頂点属性: `AbstDrawAttrs::setAttrInteger(ind, true)` -> `OcBufferRep` は `glVertexAttribIPointer`、
   `EcBufferRep` は elem_info JSON に `"integer"`、`BufferStore` は `gl.vertexAttribIPointer`。
 - pick pass の far clip は **fog end (center + slab/2)** (`GUIView::computeSlabPlanes(bPickProj = true)`、
@@ -269,7 +269,7 @@ pass 3 (画面解像度, hover_hl_frag.glsl):     s = texture(maskRT[1], uv).r  
 値 s は境界からの符号付き距離 d の `Phi(d / sigma)` になるので、閾値だけで「内側 / 輪郭帯 / 外側」が滑らかに
 分かれる。pick 格子 (backing 2 px) の階段は 2 次元の blur と bilinear 参照で消える。
 pass 1-2 は **pick buffer が描き直されたか (`m_pickSerial`)、hover 要素か、sigma が変わったフレームだけ** 走る
-(`GUIView::drawHoverOverlay` のキャッシュ判定)。jitter の progressive フレームでは overlay の 1 sample だけ。
+(`GUIView::prepareHoverMask` のキャッシュ判定)。jitter の progressive フレームでは overlay の 1 sample だけ。
 maskRT は RGBA8 × 2 (pick 解像度 = backing の 1/4 画素、dpr 2 の 4K 相当で約 5 MB)。
 `ShaderObject` に unsigned の setter が無いので ID は `ivec3` で渡し、shader 側で `uvec3` に変換する。
 
@@ -313,10 +313,11 @@ pipeline の **最終段だけ** を保持済みの中間 RT から再実行し�
 ```
 通常フレーム (scene / camera 変更、jitter progressive):
   scene -> FrameRenderPipeline::render (最終段 = composite / FXAA / SMAA blend / jitter 表示 を StageRecord に記録)
-  -> [highlight 中: sceneChanged なら pick pass] -> overlay pass -> UI DrawObj -> swap
+  -> [highlight 中: sceneChanged なら pick pass、強調の mask] -> depth copy
+  -> 画面の pass (presentLast で最終段、overlay、UI DrawObj) -> swap
 
 present 専用フレーム (setHoverHit / clearHoverHit だけが起きた):
-  FrameRenderPipeline::presentLast (記録した最終段 1 回 + depth blit) -> overlay pass -> UI DrawObj -> swap
+  [mask が古ければ作り直す] -> depth copy -> 画面の pass (presentLast、overlay、UI DrawObj) -> swap
 ```
 
 - `GUIView::setHoverHit(rend_id, atom_id, symm_id)` / `clearHoverHit()` (View.qif) は値が変わったときだけ

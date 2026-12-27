@@ -25,7 +25,7 @@ veil があるフレームは、AO・AA の設定によらずフレームパイ�
 
 1. 背景のパス → AO → AO の合成。合成の出力先は合成の RT (`m_pCompRT`)。
 2. veil ごとに (`compositeVeils`):
-   - veil の RT (RGBA8 + 深度) をクリアし、背景の深度を写す (`RenderTarget::blitDepthTo`)。
+   - veil の RT (RGBA8 + 深度) に背景の深度を写し (`DisplayContext::copyDepth`)、色だけをクリアして始める。
    - veil の renderer を不透明として描く (深度テストと書き込みあり)。背景の不透明物より奥の面は捨てられ、veil の中は最前面の面だけが残る (自分の裏面は見えず、色も二重に乗らない)。書かれた画素 (alpha > 0) がこの veil の覆う画素。
    - 覆う画素だけ、2 枚の RGBA16F に加算で足す (`veil_accum_frag.glsl`): 1 枚目に `(a_i S_i, a_i)`、2 枚目に `-log(1 - a_i)`。透過率は乗算で溜めず、最後に `T = exp(-Σ)` で戻す。どちらも加算のブレンドだけで済む。
 3. 合成 (`veil_composite_frag.glsl`): 背景 B の入った `m_pCompRT` に重ねる。シェーダは累積の 2 枚だけを読み、`(Σ a_i S_i / Σ a_i, 1 - T)` を出す (覆う veil が無い画素は捨てる)。ブレンドは色が `(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)`、alpha が `(ONE, ONE_MINUS_SRC_ALPHA)` (`DisplayContext::setBlendModeVeil`)。結果は umbreon の PerPixel と同じ:
@@ -63,7 +63,7 @@ veil があるフレームは、AO・AA の設定によらずフレームパイ�
 
 - 合成の式: 黒・照明なしの 2 つの veil を白い背景に重ね、fog を外して (slab を大きく) 書き出した。両方が重なる画素は 255 × (1 - 0.6)(1 - 0.5) = 51、表面だけ (alpha 0.5 / 0.6) は 128 / 102。2 つの alpha を入れ替えても重なる画素は 51 のまま。
 - 1CRN の stick と ribbon を alpha 0.5 の分子表面で覆ったシーンで、表面の裏側が二重に乗らず、中が均一に透けること、umbreon と同じ重なり方になることを確かめた (陰影の違いは光と GI の違い)。
-- テスト: `src/tests/qsys/test_scene_veils.cpp` (振り分け)、`test_scene_occluder_gen.cpp` (alpha の変更で焼き直す)、tritium の `gfxManagerContract.test.ts` (peer の API に `blitDepthTo`・`setBlendModeVeil`)。
+- テスト: `src/tests/qsys/test_scene_veils.cpp` (振り分け)、`test_scene_occluder_gen.cpp` (alpha の変更で焼き直す)、tritium の `gfxManagerContract.test.ts` (peer の API に `copyDepth`・`setRenderState`)。
 
 ## 4. 既知の制限
 

@@ -13,6 +13,7 @@
 #include <sysdep/OglProgramObject.hpp>
 
 #include <gfx/PixelBuffer.hpp>
+#include <gfx/RenderPass.hpp>
 #include <gfx/RenderTarget.hpp>
 #include "OcBufTexRep.hpp"
 #include "OcRenderTarget.hpp"
@@ -80,10 +81,33 @@ void OcDisplayContext::applyRenderState(const gfx::RenderState &st)
     glFrontFace(st.frontCCW ? GL_CCW : GL_CW);
 }
 
-void OcDisplayContext::clearBuffer(const gfx::ColorPtr &pcol)
+void OcDisplayContext::applyBeginPass(const gfx::PassDesc &desc)
 {
-    glClearColor(float(pcol->fr()), float(pcol->fg()), float(pcol->fb()), 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (desc.target != nullptr) {
+        static_cast<OcRenderTarget *>(desc.target)->beginPass(desc);
+        return;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    const qlib::Vector4D vp = getViewport();
+    glViewport(GLint(vp.x()), GLint(vp.y()), GLsizei(vp.z()), GLsizei(vp.w()));
+    GLbitfield mask = 0;
+    if (desc.clearColor) {
+        glClearColor(desc.color[0], desc.color[1], desc.color[2], desc.color[3]);
+        mask |= GL_COLOR_BUFFER_BIT;
+    }
+    if (desc.clearDepth) mask |= GL_DEPTH_BUFFER_BIT;
+    if (mask != 0) glClear(mask);
+}
+
+void OcDisplayContext::applyEndPass(gfx::RenderTarget *pTarget)
+{
+    if (pTarget != nullptr) static_cast<OcRenderTarget *>(pTarget)->endPass();
+}
+
+void OcDisplayContext::copyDepth(gfx::RenderTarget *pSrc, gfx::RenderTarget *pDst)
+{
+    if (pSrc == nullptr) return;
+    static_cast<OcRenderTarget *>(pSrc)->copyDepthTo(static_cast<OcRenderTarget *>(pDst));
 }
 
 gfx::VBORep *OcDisplayContext::createVBORep(const gfx::AbstDrawAttrs &ada)
@@ -168,19 +192,6 @@ gfx::DataTexture *OcDisplayContext::createDataTextureFromFile(const LString &pat
     }
 
     return createDataTexture(w, h, ncomp, linear, buf.data());
-}
-
-void OcDisplayContext::bindRenderTarget(gfx::RenderTarget *prt)
-{
-    if (prt != nullptr)
-        prt->bind();
-    else
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-}
-
-void OcDisplayContext::bindDefaultFramebuffer()
-{
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 //////////

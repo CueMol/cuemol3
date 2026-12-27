@@ -1,0 +1,85 @@
+# frame と pass (`gfx::PassDesc` / `gfx::RenderPass`)
+
+GPU への描画は、すべて **pass** の中で行う。pass は「どこに描くか、始めに何を clear して何を残すか」を
+1 つの値 (`PassDesc`) で持ち、始めと終わりがある。定義は `src/gfx/RenderPass.hpp`、口は
+`DisplayContext::beginPass()` / `endPass()` / `copyDepth()`。
+
+## なぜ pass にしたか
+
+以前は `RenderTarget::bind()` / `unbind()` と、その間のどこでも呼べる `clear()`、framebuffer どうしの blit で
+書いていた。WebGPU には「今の target」が無く、target と clear は pass の始めに決め、depth の copy は pass の外で
+しか行えない。描画の途中の bind や clear からは pass を組み立てられないので、呼ぶ側を pass の列にした。
+tritium では bind と clear が 1 回の呼び出しになり、bridge を越える回数も減った。
+
+## 使い方
+
+```cpp
+{
+    gfx::RenderPass pass(pdc, gfx::PassDesc(m_pAoRT).withClear(1.0f, 1.0f, 1.0f, 1.0f));
+    m_pAOPostProc->drawGtao(pdc, ...);
+}
+```
+
+- `PassDesc(target)`: 何も clear せず、前の内容を残す。`PassDesc()` は画面。
+- `withClear(r, g, b, a)`: 色と depth を clear する。`withClearColor(...)`: 色だけ (depth は残す)。
+- clear の値は 1 枚目の色のもの。法線と material の attachment、整数の target (pick) は、値に依らず 0 に
+  なる (0 = 何も描かれていない)。
+- `RenderPass` は scope で終わる。renderer が例外を投げても pass が開いたままにならない。
+
+## 約束
+
+- **描画は必ず pass の中**。pass は入れ子にしない (開いたまま次を始めると、log に出して前のものを終える)。
+- **pass が読む target は、その pass の前に仕上げておく。** 途中で別の target に描きに行くことはできない。
+- **`copyDepth(src, dst)` は pass の間で呼ぶ。** `dst` が `nullptr` なら画面。
+- viewport: pass の始めに target 全体になる。全画面の pass はこれを使う。scene の描画は shader ごとに
+  `getViewport()` を設定する (probe の atlas のように、1 つの pass の中で区画を変えられる)。
+
+## 1 frame の形
+
+pipeline を通る frame (AO、AA、jitter、veil、hover の強調のどれかがある。既定はこれ):
+
+1. `FrameRenderPipeline::render()`: scene、AO、合成、AA の途中、jitter の積算。**すべて off-screen**。
+   画面に出す最後の段は描かずに、記録だけする。
+2. `GUIView::drawPipelineFrame()`:
+   1. hover の強調があれば、pick の buffer (古いときだけ) と強調の mask を off-screen で用意する (`prepareHoverMask`)
+   2. scene の depth を画面に copy する (`copyDepthToScreen`)。画面の印や線が scene に隠れるため
+   3. **画面の pass は 1 つ**: 記録した最後の段 (`presentLast`)、hover の強調、UI の重ね描き
+3. `swapBuffers()`
+
+hover だけが変わった frame (`presentFrame`) は 2 と 3 だけを行う。通常の frame と同じ経路を通る。
+
+pipeline を通らない frame は、画面の pass 1 つに scene と UI を描く。
+
+veil は、背景の depth を veil の target に copy してから、色だけを clear する pass で描く。元の depth は
+次の veil と画面のためにそのまま要るので、target の共有にはできない。
+
+## frame の終わり
+
+`GUIView` は frame の最後に `swapBuffers()` を呼ぶ。`ElecView` はこれを peer の `endFrame()` に伝える。
+WebGL2 の canvas は何もしなくても画面に出るので `GfxManager.endFrame()` は空だが、命令を記録してから送る
+backend (WebGPU) は、描画の列からは frame の終わりが分からない。
+
+pick と画像の書き出しは frame の外で pass を実行し、結果を読み戻す。`endFrame()` は来ない。
+
+## 蓋の stencil の clear は pass を分けない
+
+断面の蓋は、renderer ごとに数える前に stencil を 0 にする (`DisplayContext::clearStencil()`)。これは pass の途中の
+clear で、WebGPU には無い。pass を分けると scene の target (色、法線、material、depth) を renderer ごとに
+保存して読み直すことになるので、分けない。WebGPU backend は、この呼び出しを「stencil に 0 を書く全画面の
+描画」として実装する。
+
+## backend ごとの実装
+
+- **WebGL2 (tritium)**: peer の `beginPass(name, clearColor, clearDepth, r, g, b, a)` と `copyDepth(src, dst)`。
+  名前の空文字列が canvas。pass の終わりは伝えない (次の pass が自分の target を bind するので、することが無い)。
+  canvas が multisample のときは canvas への depth の copy を飛ばす (blit できない)。
+- **desktop OpenGL (UXP)**: `OcRenderTarget::beginPass` / `endPass`。終わりに window の framebuffer へ戻す。
+  画面の pass の viewport は `getViewport()`。
+- **file 出力、hit test**: 既定の実装 (何もしない)。
+
+## 確かめ方
+
+- `test_frame_pipeline_trace.cpp`: pass の列、描画がすべて pass の中にあること、depth の copy が pass の外に
+  あること。
+- `fboStore.test.ts`: clear の対象 (法線は色で clear しない、残すと言ったものを clear しない)、depth の copy。
+- 画像の比較 ([gfx-picture-check.md](gfx-picture-check.md))。

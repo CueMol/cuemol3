@@ -12,6 +12,7 @@
 
 namespace gfx {
 class DisplayContext;
+struct PassDesc;
 }
 
 namespace sysdep {
@@ -35,9 +36,6 @@ private:
     int m_nHeight;
     int m_nFlags;
 
-    /// Viewport saved by bind(), restored by unbind().
-    int m_savedVp[4];
-
 public:
     OcRenderTarget();
     ~OcRenderTarget() override;
@@ -46,9 +44,13 @@ public:
     /// cleanup. Returns false if the framebuffer is incomplete.
     bool init(gfx::DisplayContext *pdc, int w, int h, int flags);
 
-    void bind() override;
-    void unbind() override;
-    void clear(float r, float g, float b, float a) override;
+    /// For OcDisplayContext's passes: the start of a pass on this target, its
+    /// end (back to the window's framebuffer), and the depth copy into another
+    /// target or the window (nullptr).
+    void beginPass(const gfx::PassDesc &desc);
+    void endPass();
+    void copyDepthTo(OcRenderTarget *pDst);
+
     void resize(int w, int h) override;
     void bindColorTex(int idx, int texUnit) override;
     void bindDepthTex(int texUnit) override;
@@ -58,9 +60,6 @@ public:
 
     bool readColorUInt(int idx, int x, int y, int w, int h,
                        quint32 *pbuf) override;
-
-    void blitDepthToDefault() override;
-    void blitDepthTo(gfx::RenderTarget *pDst) override;
 
     /// True if color attachment 0 is an unsigned-integer texture.
     bool isIntegerColor() const
@@ -83,6 +82,9 @@ public:
     }
 
 private:
+    /// Clear what the pass asks for (the target is bound).
+    void clear(const gfx::PassDesc &desc);
+
     /// (Re-)allocate attachment textures at the given size.
     void allocAttachments(int w, int h);
 };

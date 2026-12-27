@@ -53,8 +53,9 @@ struct FrameRenderParams
     bool bgTransparent = false;
 
     /// Apply the Scene's spatial post-AA (FXAA/SMAA) after the composite. The
-    /// live path passes true; the off-screen exporter passes false (composite
-    /// only, blend off so transparent pixels keep their alpha).
+    /// live path passes true, and presents the frame with presentLast(); the
+    /// off-screen exporter passes false (composite only into outRT, blend off
+    /// so transparent pixels keep their alpha).
     bool enablePostAA = true;
 
     /// Temporal-jitter supersampling: accumulate this sample into the float
@@ -64,14 +65,9 @@ struct FrameRenderParams
     int jitterIndex = 0;
     int jitterCount = 1;
 
-    /// Final output target when not jittering. nullptr = default framebuffer.
-    /// When jitterActive, the per-sample color goes to the internal sample target
-    /// and the average is displayed to the default framebuffer regardless.
+    /// Output target of the exporter (enablePostAA == false). Not used by the
+    /// live path.
     gfx::RenderTarget *outRT = nullptr;
-
-    /// Restore the scene depth into the default framebuffer so the UI overlay
-    /// z-tests against the scene (live path). The exporter passes false.
-    bool blitDepthToDefault = false;
 
     /// Live path: defer the ambient probe bake while the geometry keeps
     /// changing (draw without the probes, bake once it has settled). The
@@ -108,25 +104,29 @@ public:
     bool isReady() const;
 
     /// Run the pass chain: scene(via sceneRenderFn) -> [GTAO -> denoise (when
-    /// params.enableAO)] -> composite -> [post-AA] -> [jitter
-    /// accumulate/display] -> [depth blit]. pScene supplies AO/AA/background
-    /// settings. sceneRenderFn sets the model matrix and calls
-    /// pScene->display(pdc); the pipeline binds/clears the scene target around
-    /// it. Returns true when the chain ran (always true once isReady()); the
-    /// caller handles the plain-scene fallback when not ready.
+    /// params.enableAO)] -> composite -> [post-AA] -> [jitter accumulate].
+    /// pScene supplies AO/AA/background settings. sceneRenderFn sets the model
+    /// matrix and calls pScene->display(pdc); the pipeline runs it in the pass
+    /// of the scene target. All passes are off-screen, so call it outside a
+    /// pass. A live frame (enablePostAA) is then shown by copyDepthToScreen()
+    /// and, in the screen pass, presentLast(). Returns true when the chain ran
+    /// (always true once isReady()); the caller handles the plain-scene
+    /// fallback when not ready.
     bool render(gfx::DisplayContext *pdc, const ScenePtr &pScene,
                 const FrameRenderParams &params,
                 const std::function<void()> &sceneRenderFn);
 
-    /// Re-present the last live frame (render() with enablePostAA) into the
-    /// currently bound default framebuffer by replaying only its final stage
-    /// (composite / FXAA / SMAA blend / jitter average display) from the
-    /// intermediate targets, which are untouched until the next render(), then
-    /// restore the scene depth like render() does. Serves a frame whose 3D
-    /// content is unchanged (only the hover highlight overlay changed) without
-    /// re-rendering the scene or disturbing the jitter accumulation. Returns
-    /// false when no live frame is cached (never rendered, or setSize /
-    /// dispose since).
+    /// Copy the scene depth of the last live frame to the screen, for the
+    /// overlays that are hidden by the scene. Before the screen pass.
+    void copyDepthToScreen(gfx::DisplayContext *pdc);
+
+    /// Draw the last live frame (render() with enablePostAA) in the open screen
+    /// pass: its final stage only (composite / FXAA / SMAA blend / jitter
+    /// average display), from the intermediate targets, which are untouched
+    /// until the next render(). Called again without a render() it serves a
+    /// frame whose 3D content is unchanged (only the hover highlight overlay
+    /// changed), without disturbing the jitter accumulation. Returns false when
+    /// no live frame is cached (never rendered, or setSize / dispose since).
     bool presentLast(gfx::DisplayContext *pdc);
 
     /// True while presentLast() can replay the last live frame.
@@ -152,10 +152,6 @@ public:
     }
 
 private:
-    /// Final blend output target: the internal jitter sample target while
-    /// jittering, otherwise the caller-supplied target (nullptr = default fb).
-    gfx::RenderTarget *selectOutRT(const FrameRenderParams &params) const;
-
     /// The AO pass target when its second attachment holds the bitmask AO's
     /// gathered indirect light for the composite, otherwise nullptr.
     gfx::RenderTarget *bounceRT(const gfx::AoConstants &aoc, bool aoActive) const
@@ -178,11 +174,10 @@ private:
         bool aoActive = false;
         /// JITTER: normalization weight of the displayed partial average.
         float dispWeight = 1.0f;
-        bool blitDepth = false;
     };
     StageRecord m_lastStage;
 
-    /// Draw the given final stage into the currently bound framebuffer. The
+    /// Draw the given final stage in the open pass. The
     /// caller sets depth test / blend off around it.
     void presentStage(gfx::DisplayContext *pdc, const StageRecord &st);
 
@@ -198,9 +193,8 @@ private:
 
     /// Bake (or keep) the ambient probes of the bitmask AO and fill `probe`
     /// for the AO pass. Sets m_bProbePending / m_bProbeBaked for this frame
-    /// (see isProbeBakePending / isProbeBaked). Called before the AO target is
-    /// bound: a (re)bake binds its own targets, and unbinding them returns to
-    /// the default framebuffer.
+    /// (see isProbeBakePending / isProbeBaked). Called before the AO pass: a
+    /// (re)bake runs passes of its own.
     /// @return &probe when the probes are used this frame, otherwise nullptr.
     const gfx::AoProbeParams *prepareProbes(gfx::DisplayContext *pdc, const ScenePtr &pScene,
                                             int aoMethod, const qlib::Matrix4D &modelView,
@@ -280,6 +274,8 @@ private:
     enum { TIMING_REPORT_FRAMES = 30 };
     double m_timingSum[TP_COUNT] = {0, 0, 0, 0, 0};
     int m_timingFrames = 0;
+    /// The next presentLast() is part of a timed frame.
+    bool m_bTimePresent = false;
     /// Wall time between consecutive timed frames (the real frame time: the
     /// render loop waits for the GPU when it falls behind). Gaps over 200 ms
     /// (idle) are not counted.

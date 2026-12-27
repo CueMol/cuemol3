@@ -34,10 +34,12 @@ public:
 
 protected:
     virtual void applyRenderState(const gfx::RenderState &st) override;
+    /// The end of a pass is not told to the WebGL2 peer: it has nothing to do
+    /// there, as the next pass binds its own target.
+    virtual void applyBeginPass(const gfx::PassDesc &desc) override;
 
 public:
-    /// Clear the target buffer with the specified color.
-    virtual void clearBuffer(const gfx::ColorPtr &pcol) override;
+    virtual void copyDepth(gfx::RenderTarget *pSrc, gfx::RenderTarget *pDst) override;
 
     // Pure virtual overrides
     virtual bool setCurrent() override;
@@ -67,10 +69,6 @@ public:
 
     /// Create a mutable float data texture (per-atom coordinate lookup).
     virtual gfx::FloatDataTexture *createFloatDataTexture() override;
-
-    virtual void bindRenderTarget(gfx::RenderTarget *prt) override;
-
-    virtual void bindDefaultFramebuffer() override;
 
     /// Allocate vertex/index buffers in V8 cage memory so the C++ side
     /// can write directly into them via qlib::Array::refer(), and the

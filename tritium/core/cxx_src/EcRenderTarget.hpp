@@ -21,7 +21,7 @@ namespace node_jsbr {
 class ElecView;
 
 /// WebGL implementation of gfx::RenderTarget. Forwards all operations to the
-/// JS-side GfxManager peer (createFramebuffer / bindFramebuffer / readPixels
+/// JS-side GfxManager peer (createFramebuffer / bindFBOTexture / readPixels
 /// ...). Mirrors the OpenGL OcRenderTarget so the portable off-screen view and
 /// image exporter work unchanged on the WebGL backend.
 class EcRenderTarget : public gfx::RenderTarget
@@ -43,14 +43,12 @@ public:
     /// Allocate the FBO via the peer. Returns false if creation failed.
     bool init(gfx::DisplayContext *pdc, int w, int h, int flags);
 
-    void bind() override;
-    void unbind() override;
-    void clear(float r, float g, float b, float a) override;
+    /// The name the peer knows the target by.
+    const qlib::LString &getPeerName() const { return m_fboName; }
+
     void resize(int w, int h) override;
     void bindColorTex(int idx, int texUnit) override;
     void bindDepthTex(int texUnit) override;
-    void blitDepthToDefault() override;
-    void blitDepthTo(gfx::RenderTarget *pDst) override;
     void unbindTextures() override;
     void readColor(int idx, int x, int y, int w, int h, int ncomp,
                    void *pbuf) override;

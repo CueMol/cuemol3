@@ -61,21 +61,28 @@ export interface GfxPeer {
 
     /** `flags` is a gfx::RTFlags bitmask. */
     createFramebuffer(name: string, width: number, height: number, flags: number): boolean;
-    bindFramebuffer(name: string): void;
-    bindDefaultFramebuffer(): void;
-    clearRenderTarget(r: number, g: number, b: number, a: number): void;
     /** `which` is 'color', 'depth', 'normal' or 'material'. */
     bindFBOTexture(name: string, which: string, texUnit: number): void;
-    blitDepthToDefault(name: string): void;
-    blitDepthTo(src: string, dst: string): void;
     readPixels(name: string, x: number, y: number, w: number, h: number): Uint8Array;
     readPixelsUInt(name: string, x: number, y: number, w: number, h: number): Uint32Array;
     deleteFramebuffer(name: string): boolean;
 
+    // --- frame and passes ---
+
+    /**
+     * The draws that follow go to this target ('' = the canvas), up to the next
+     * beginPass. What is not cleared is kept; the color is for attachment 0.
+     */
+    beginPass(name: string, clearColor: boolean, clearDepth: boolean,
+              r: number, g: number, b: number, a: number): void;
+    /** Between passes: copy the depth of a target into another ('' = the canvas). */
+    copyDepth(src: string, dst: string): void;
+    /** The frame is complete. */
+    endFrame(): void;
+
     // --- state ---
 
     setViewport(x: number, y: number, width: number, height: number): void;
-    clear(r: number, g: number, b: number): void;
 /**
      * The draw state of the draws that follow, as gfx::RenderState::pack()
      * gives it (decoded in glState.ts).

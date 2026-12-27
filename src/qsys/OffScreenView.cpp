@@ -9,6 +9,7 @@
 #include "Scene.hpp"
 
 #include <gfx/DisplayContext.hpp>
+#include <gfx/RenderPass.hpp>
 #include <gfx/RenderTarget.hpp>
 #include <gfx/PostProcGpuPrim.hpp>
 #include <gfx/JitterSamples.hpp>
@@ -115,13 +116,14 @@ void OffScreenView::drawScene()
         gfx::ColorPtr bgcol = pScene->getBgColor();
         const float bg_a = m_bBgTransparent ? 0.0f : 1.0f;
         setJitterOffsetPx(0.0, 0.0);
-        m_pRT->bind();
         setUpProjMat(getWidth(), getHeight());
         setUpModelMat(MM_NORMAL);
-        m_pRT->clear(float(bgcol->fr()), float(bgcol->fg()), float(bgcol->fb()),
-                     bg_a);
-        pScene->display(pdc);
-        m_pRT->unbind();
+        {
+            gfx::RenderPass pass(pdc, gfx::PassDesc(m_pRT).withClear(
+                                          float(bgcol->fr()), float(bgcol->fg()),
+                                          float(bgcol->fb()), bg_a));
+            pScene->display(pdc);
+        }
         m_pReadRT = m_pRT;
         drawDepthVis(pdc);
     } else if (accum) {
@@ -144,10 +146,6 @@ void OffScreenView::drawScene()
             // Render nAccum sub-pixel-jittered color frames (each with the
             // scene's AO) into m_pRT and average them into the float buffer.
             const float invN = 1.0f / float(nAccum);
-            m_pAccumRT->bind();
-            m_pAccumRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-            m_pAccumRT->unbind();
-
             for (int i = 0; i < nAccum; ++i) {
                 double jpx = 0.0, jpy = 0.0;
                 if (jitter) gfx::jitterOffset(level, i, jpx, jpy);
@@ -160,11 +158,14 @@ void OffScreenView::drawScene()
                 renderAOColorFrame(pdc, pScene, m_pRT, m_bBgTransparent, noiseOff);
 
                 // Additive accumulate m_pRT * (1/N) into the float buffer.
-                m_pAccumRT->bind();
                 pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(true).withBlendMode(gfx::RenderState::BLEND_ADD));
-                m_pPostProc->drawJitterCompose(pdc, m_pRT, invN);
+                {
+                    gfx::PassDesc desc(m_pAccumRT);
+                    if (i == 0) desc = desc.withClear(0.0f, 0.0f, 0.0f, 0.0f);
+                    gfx::RenderPass pass(pdc, desc);
+                    m_pPostProc->drawJitterCompose(pdc, m_pRT, invN);
+                }
                 pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER).withBlend(true).withDepthTest(true));
-                m_pAccumRT->unbind();
             }
             setJitterOffsetPx(0.0, 0.0);
             MB_DPRINTLN("OffScreenView> jitter SS export (level=%d, %d samples)",
@@ -177,11 +178,12 @@ void OffScreenView::drawScene()
             // averaged the samples (additive blend, weight 1/N), so this is a
             // plain replace-copy (no blend, weight 1.0). RGBA is preserved, so
             // a transparent background keeps its averaged alpha.
-            m_pRT->bind();
             pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
-            m_pPostProc->drawJitterCompose(pdc, m_pAccumRT, 1.0f, m_bBgTransparent);
+            {
+                gfx::RenderPass pass(pdc, gfx::PassDesc(m_pRT));
+                m_pPostProc->drawJitterCompose(pdc, m_pAccumRT, 1.0f, m_bBgTransparent);
+            }
             pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
-            m_pRT->unbind();
             m_pReadRT = m_pRT;
         } else {
             // Single un-jittered color frame (scene AO applied).
@@ -228,9 +230,10 @@ void OffScreenView::drawDepthVis(gfx::DisplayContext *pdc)
     if (slabnear < 0.1) slabnear = 0.1;
     double slabfar = dist + slabdepth;
 
-    m_pDepthVisRT->bind();
-    m_pPostProc->drawDepthVis(pdc, m_pRT, float(slabnear), float(slabfar));
-    m_pDepthVisRT->unbind();
+    {
+        gfx::RenderPass pass(pdc, gfx::PassDesc(m_pDepthVisRT));
+        m_pPostProc->drawDepthVis(pdc, m_pRT, float(slabnear), float(slabfar));
+    }
 
     m_pReadRT = m_pDepthVisRT;
 }

@@ -10,6 +10,7 @@
 #include "AmbientProbeVolume.hpp"
 
 #include <gfx/DisplayContext.hpp>
+#include <gfx/RenderPass.hpp>
 #include <gfx/RenderTarget.hpp>
 #include <gfx/PostProcGpuPrim.hpp>
 #include <gfx/AbstractColor.hpp>
@@ -295,15 +296,6 @@ bool FrameRenderPipeline::isReady() const
     return m_pAOSceneRT != nullptr && m_pAOPostProc != nullptr;
 }
 
-gfx::RenderTarget *FrameRenderPipeline::selectOutRT(const FrameRenderParams &params) const
-{
-    // While jittering, the final blend lands in the internal per-sample target
-    // (accumulated afterwards); otherwise it goes to the caller-supplied target
-    // (nullptr = default framebuffer).
-    return (params.jitterActive && m_jitterSupported) ? m_pJitterSampleRT
-                                                      : params.outRT;
-}
-
 int FrameRenderPipeline::getWidth() const
 {
     return (m_pAOSceneRT != nullptr) ? m_pAOSceneRT->getWidth() : 0;
@@ -361,17 +353,30 @@ void FrameRenderPipeline::presentStage(gfx::DisplayContext *pdc, const StageReco
     }
 }
 
+void FrameRenderPipeline::copyDepthToScreen(gfx::DisplayContext *pdc)
+{
+    if (hasCachedStage()) pdc->copyDepth(m_pAOSceneRT, nullptr);
+}
+
 bool FrameRenderPipeline::presentLast(gfx::DisplayContext *pdc)
 {
     if (pdc == nullptr || !hasCachedStage()) return false;
 
-    // Same state as the live path's final stage: the fullscreen pass replaces
-    // the pixels of the bound (default) framebuffer.
+    // The first present of a timed frame counts as a part of it.
+    const double t0 = m_bTimePresent ? nowMs() : 0.0;
+
+    // The fullscreen pass replaces the pixels of the screen, and leaves its
+    // depth (copyDepthToScreen) alone.
     pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
     presentStage(pdc, m_lastStage);
+    // Over-blend / depth test for the overlays drawn afterwards.
     pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
 
-    if (m_lastStage.blitDepth) m_pAOSceneRT->blitDepthToDefault();
+    if (m_bTimePresent) {
+        const bool comp = m_lastStage.kind == StageRecord::COMPOSITE;
+        m_timingSum[comp ? TP_COMPOSITE : TP_POSTAA] += nowMs() - t0;
+        m_bTimePresent = false;
+    }
     return true;
 }
 
@@ -437,37 +442,33 @@ bool FrameRenderPipeline::compositeVeils(gfx::DisplayContext *pdc, const ScenePt
         // scene hides what lies behind it, and within the veil only its
         // front-most surface remains (it writes depth). Lit without the HDR
         // clamp-off of the background (the composite is in display values).
-        m_pVeilRT->bind();
-        m_pVeilRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-        m_pVeilRT->unbind();
-        m_pAOSceneRT->blitDepthTo(m_pVeilRT);
-        m_pVeilRT->bind();
+        pdc->copyDepth(m_pAOSceneRT, m_pVeilRT);
         pdc->setRenderState(pdc->getRenderState().withDepthTest(true).withBlend(true));
         {
+            gfx::RenderPass pass(
+                pdc, gfx::PassDesc(m_pVeilRT).withClearColor(0.0f, 0.0f, 0.0f, 0.0f));
             Scene::DrawFilter df;
             df.kind = Scene::DrawFilter::DF_VEIL;
             df.veil = int(v);
             Scene::AutoDrawFilter adf(pScene.get(), df);
             sceneRenderFn();
         }
-        m_pVeilRT->unbind();
 
         // 2. Accumulate it (additive into both float targets).
         pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(true).withBlendMode(gfx::RenderState::BLEND_ADD));
         const float a = float(veils[v]);
-        m_pVeilAccRT->bind();
-        if (v == 0) m_pVeilAccRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-        m_pAOPostProc->drawVeilAccum(pdc, m_pVeilRT, a, 0);
-        m_pVeilAccRT->unbind();
-        m_pVeilLogRT->bind();
-        if (v == 0) m_pVeilLogRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-        m_pAOPostProc->drawVeilAccum(pdc, m_pVeilRT, a, 1);
-        m_pVeilLogRT->unbind();
+        gfx::RenderTarget *const accs[2] = {m_pVeilAccRT, m_pVeilLogRT};
+        for (int i = 0; i < 2; ++i) {
+            gfx::PassDesc desc(accs[i]);
+            if (v == 0) desc = desc.withClear(0.0f, 0.0f, 0.0f, 0.0f);
+            gfx::RenderPass pass(pdc, desc);
+            m_pAOPostProc->drawVeilAccum(pdc, m_pVeilRT, a, i);
+        }
         pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
     }
 
     // 3. Over the background in m_pCompRT (read by the blend, not sampled).
-    m_pCompRT->bind();
+    gfx::RenderPass pass(pdc, gfx::PassDesc(m_pCompRT));
     pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(true).withBlendMode(gfx::RenderState::BLEND_VEIL));
     m_pAOPostProc->drawVeilComposite(pdc, m_pVeilAccRT, m_pVeilLogRT);
     pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
@@ -479,7 +480,6 @@ bool FrameRenderPipeline::compositeVeils(gfx::DisplayContext *pdc, const ScenePt
         Scene::AutoDrawFilter adf(pScene.get(), df);
         sceneRenderFn();
     }
-    m_pCompRT->unbind();
     return true;
 }
 
@@ -494,6 +494,10 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
     // would make the view restart its jitter accumulation on every frame.
     m_bProbePending = false;
     m_bProbeBaked = false;
+
+    // The exporter's frame ends in the caller's target; the live one is
+    // presented by the caller (presentLast).
+    if (!params.enablePostAA && params.outRT == nullptr) return false;
 
     const bool jitter = params.jitterActive && m_jitterSupported;
     // AA-only mode skips the GTAO/denoise passes and composites without an AO
@@ -522,17 +526,16 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
         if (m_pAOSceneRT == nullptr) return false;
     }
 
-        PassTimer timer(pdc, pScene->isRenderTiming());
+    PassTimer timer(pdc, pScene->isRenderTiming());
     gfx::ColorPtr bg = pScene->getBgColor();
-    m_pAOSceneRT->bind();
     // A transparent background keeps the colour premultiplied by its alpha
     // (cleared to 0, and the scene blend accumulates the alpha as
     // a + (1 - a) * dst): the veil composite and the AO composite are linear
     // in it, and the exporter divides by the alpha at the end.
-    if (params.bgTransparent)
-        m_pAOSceneRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-    else
-        m_pAOSceneRT->clear(float(bg->fr()), float(bg->fg()), float(bg->fb()), 1.0f);
+    gfx::PassDesc sceneDesc(m_pAOSceneRT);
+    sceneDesc = params.bgTransparent
+                    ? sceneDesc.withClear(0.0f, 0.0f, 0.0f, 0.0f)
+                    : sceneDesc.withClear(float(bg->fr()), float(bg->fg()), float(bg->fb()), 1.0f);
     if (params.bgTransparent) pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_VEIL));
     // Translucent renderers composited as veils after the AO composite
     // (compositeVeils); the background pass leaves them out, and the labels
@@ -541,6 +544,7 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
     const bool hasVeils = !veils.empty() && m_pCompRT != nullptr;
     pdc->setLightNoClamp(m_bSceneHdr);
     {
+        gfx::RenderPass pass(pdc, sceneDesc);
         Scene::DrawFilter df;
         if (hasVeils) df.kind = Scene::DrawFilter::DF_BACKGROUND;
         Scene::AutoDrawFilter adf(pScene.get(), df);
@@ -551,7 +555,6 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
     // Camera modelview the scene was drawn with (world -> eye), for the probe
     // lookup's view -> world reconstruction.
     const qlib::Matrix4D modelView = pdc->getModelViewMat();
-    m_pAOSceneRT->unbind();
     timer.mark(TP_SCENE);
 
     // AO debug view: the GTAO pass's own normal / depth images bypass the
@@ -624,23 +627,24 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
             256.0f * (aoc.viewportPixelSize[0] / aoc.aoTexelSize[0]);
 
         // Bitmask AO: baked world-space ambient probes (AmbientProbeVolume).
-        // Updated before the AO target is bound: a (re)bake binds its own
-        // targets and unbinding them returns to the default framebuffer.
+        // Updated before the AO pass: a (re)bake runs passes of its own.
         gfx::AoProbeParams probe;
         const gfx::AoProbeParams *pProbe = prepareProbes(
             pdc, pScene, aoc.aoMethod, modelView, params.deferProbeBake, probe);
 
         // 3. GTAO pass: read the scene depth, write AO + packed edges.
-        m_pAoRT->bind();
-        m_pAoRT->clear(1.0f, 1.0f, 1.0f, 1.0f);
-        m_pAOPostProc->drawGtao(pdc, m_pAOSceneRT, aocAO, gtaoDebug, pProbe);
-        m_pAoRT->unbind();
+        {
+            gfx::RenderPass pass(pdc,
+                                 gfx::PassDesc(m_pAoRT).withClear(1.0f, 1.0f, 1.0f, 1.0f));
+            m_pAOPostProc->drawGtao(pdc, m_pAOSceneRT, aocAO, gtaoDebug, pProbe);
+        }
         timer.mark(TP_GTAO);
 
         // 4. Edge-aware denoise of the AO term (single pass).
-        m_pAoDenRT->bind();
-        m_pAOPostProc->drawDenoise(pdc, m_pAoRT, aocAO);
-        m_pAoDenRT->unbind();
+        {
+            gfx::RenderPass pass(pdc, gfx::PassDesc(m_pAoDenRT));
+            m_pAOPostProc->drawDenoise(pdc, m_pAoRT, aocAO);
+        }
         timer.mark(TP_DENOISE);
 
     } else {
@@ -651,17 +655,20 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
         aoc.aoTexelSize[1] = aoc.viewportPixelSize[1];
     }
 
-    gfx::RenderTarget *outRT = selectOutRT(params);
     // The composite multiplies the denoised AO term, or plain-copies the scene
     // color when the AO passes did not run (nullptr -> u_hasAO == 0).
     gfx::RenderTarget *pAoDen =
         !aoActive ? nullptr : (gtaoDebug != 0) ? m_pAoRT : m_pAoDenRT;
+    const auto drawCompositeTo = [&](gfx::RenderTarget *pRT) {
+        gfx::RenderPass pass(pdc, gfx::PassDesc(pRT));
+        m_pAOPostProc->drawComposite(pdc, m_pAOSceneRT, pAoDen, aoc, bounceRT(aoc, aoActive));
+    };
 
     if (params.enablePostAA) {
         // ---- Live path: composite scene color * denoised AO, then the selected
-        // post-process AA, then optional temporal-jitter accumulate/display. The
-        // final stage goes through presentStage() and is recorded, so
-        // presentLast() can replay it for a present-only frame. ----
+        // post-process AA, then optional temporal-jitter accumulation. The final
+        // stage is only recorded: presentLast() draws it in the caller's screen
+        // pass, for this frame and again for a present-only one. ----
         const int aaMethod = pScene->getAAMethod();
         const bool postAA = (aaMethod == Scene::AA_FXAA ||
                              aaMethod == Scene::AA_SMAA) &&
@@ -669,7 +676,6 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
         StageRecord st;
         st.aoc = aoc;
         st.aoActive = aoActive;
-        st.blitDepth = params.blitDepthToDefault;
 
         // The fullscreen passes replace pixels. The post-AA passes write data
         // (SMAA edges have alpha 0, the weights' alpha carries data); with
@@ -680,9 +686,7 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
         // present-only frame (presentLast) all read that one result.
         bool veilsDone = false;
         if (hasVeils) {
-            m_pCompRT->bind();
-            m_pAOPostProc->drawComposite(pdc, m_pAOSceneRT, pAoDen, aoc, bounceRT(aoc, aoActive));
-            m_pCompRT->unbind();
+            drawCompositeTo(m_pCompRT);
             timer.mark(TP_COMPOSITE);
             veilsDone = compositeVeils(pdc, pScene, veils, sceneRenderFn);
             pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
@@ -691,24 +695,24 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
             st.kind = StageRecord::COPY;
         } else if (postAA) {
             if (!veilsDone) {
-                m_pCompRT->bind();
-                m_pAOPostProc->drawComposite(pdc, m_pAOSceneRT, pAoDen, aoc, bounceRT(aoc, aoActive));
-                m_pCompRT->unbind();
+                drawCompositeTo(m_pCompRT);
                 timer.mark(TP_COMPOSITE);
             }
 
             if (aaMethod == Scene::AA_SMAA && m_pSmaaEdgeRT != nullptr &&
                 m_pSmaaWeightRT != nullptr) {
                 // 1. Edge detection (cleared so non-edge pixels read 0).
-                m_pSmaaEdgeRT->bind();
-                m_pSmaaEdgeRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-                m_pAOPostProc->drawSmaaEdges(pdc, m_pCompRT, aoc);
-                m_pSmaaEdgeRT->unbind();
+                {
+                    gfx::RenderPass pass(
+                        pdc, gfx::PassDesc(m_pSmaaEdgeRT).withClear(0.0f, 0.0f, 0.0f, 0.0f));
+                    m_pAOPostProc->drawSmaaEdges(pdc, m_pCompRT, aoc);
+                }
                 // 2. Blending weight calculation.
-                m_pSmaaWeightRT->bind();
-                m_pSmaaWeightRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-                m_pAOPostProc->drawSmaaWeights(pdc, m_pSmaaEdgeRT, aoc);
-                m_pSmaaWeightRT->unbind();
+                {
+                    gfx::RenderPass pass(
+                        pdc, gfx::PassDesc(m_pSmaaWeightRT).withClear(0.0f, 0.0f, 0.0f, 0.0f));
+                    m_pAOPostProc->drawSmaaWeights(pdc, m_pSmaaEdgeRT, aoc);
+                }
                 // 3. Neighborhood blending is the final stage.
                 st.kind = StageRecord::SMAA;
             } else {
@@ -718,67 +722,59 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
             st.kind = StageRecord::COMPOSITE;
         }
 
-        // Final stage of this sample -> outRT (jitter sample target / caller
-        // target) or the default framebuffer.
-        if (outRT != nullptr) outRT->bind();
-        presentStage(pdc, st);
-        if (outRT != nullptr) outRT->unbind();
-        // Without post-AA the final stage is the composite itself.
-        timer.mark(postAA ? TP_POSTAA : TP_COMPOSITE);
-
-        // Temporal-jitter accumulate + display. The final color of this sample is
-        // in m_pJitterSampleRT.
+        // Temporal jitter: the final color of this sample goes to
+        // m_pJitterSampleRT and is added to the float accumulation buffer
+        // (cleared on the first sample); the stage to present is then the
+        // normalized partial average.
         if (jitter) {
-            const float invN = 1.0f / float(params.jitterCount);
-            // Additive sum into the float accumulation buffer (cleared on the
-            // first sample).
-            m_pJitterAccumRT->bind();
-            if (params.jitterIndex == 0)
-                m_pJitterAccumRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-            pdc->setRenderState(pdc->getRenderState().withBlend(true).withBlendMode(gfx::RenderState::BLEND_ADD));
-            m_pAOPostProc->drawJitterCompose(pdc, m_pJitterSampleRT, invN);
-            pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER).withBlend(false));
-            m_pJitterAccumRT->unbind();
+            {
+                gfx::RenderPass pass(pdc, gfx::PassDesc(m_pJitterSampleRT));
+                presentStage(pdc, st);
+            }
+            // Without post-AA the final stage is the composite itself.
+            timer.mark(postAA ? TP_POSTAA : TP_COMPOSITE);
 
-            // Display the normalized partial average to the default framebuffer;
-            // this display is the stage a present-only frame replays.
+            const float invN = 1.0f / float(params.jitterCount);
+            pdc->setRenderState(pdc->getRenderState().withBlend(true).withBlendMode(gfx::RenderState::BLEND_ADD));
+            {
+                gfx::PassDesc desc(m_pJitterAccumRT);
+                if (params.jitterIndex == 0) desc = desc.withClear(0.0f, 0.0f, 0.0f, 0.0f);
+                gfx::RenderPass pass(pdc, desc);
+                m_pAOPostProc->drawJitterCompose(pdc, m_pJitterSampleRT, invN);
+            }
+            pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER).withBlend(false));
+
             st.kind = StageRecord::JITTER;
             st.dispWeight = float(params.jitterCount) / float(params.jitterIndex + 1);
-            presentStage(pdc, st);
-            timer.mark(TP_POSTAA);
         }
-        // Restore over-blend / depth test for the UI overlay drawn afterwards.
+        timer.mark(TP_POSTAA);
+        // Restore over-blend / depth test for what is drawn after this frame.
         pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
-
-        // Restore the scene depth into the default framebuffer so the UI overlays
-        // depth-test against the scene as usual.
-        if (params.blitDepthToDefault) m_pAOSceneRT->blitDepthToDefault();
 
         m_lastStage = st;
     } else {
         // ---- Exporter path: composite only (color * AO, edge-aware upsampled
-        // when half res) -> outRT. No spatial post-AA. Blend off so the
+        // when half res) -> params.outRT. No spatial post-AA. Blend off so the
         // fullscreen pass replaces (transparent-bg pixels keep alpha 0). ----
         pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
         bool veilsDone = false;
         if (hasVeils) {
-            m_pCompRT->bind();
-            m_pAOPostProc->drawComposite(pdc, m_pAOSceneRT, pAoDen, aoc, bounceRT(aoc, aoActive));
-            m_pCompRT->unbind();
+            drawCompositeTo(m_pCompRT);
             veilsDone = compositeVeils(pdc, pScene, veils, sceneRenderFn);
             pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
         }
-        if (outRT != nullptr) outRT->bind();
-        if (veilsDone)
+        if (veilsDone) {
+            gfx::RenderPass pass(pdc, gfx::PassDesc(params.outRT));
             m_pAOPostProc->drawJitterCompose(pdc, m_pCompRT, 1.0f);
-        else
-            m_pAOPostProc->drawComposite(pdc, m_pAOSceneRT, pAoDen, aoc, bounceRT(aoc, aoActive));
-        if (outRT != nullptr) outRT->unbind();
+        } else {
+            drawCompositeTo(params.outRT);
+        }
         timer.mark(TP_COMPOSITE);
         pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
     }
 
     reportTiming(timer);
+    m_bTimePresent = timer.isOn() && params.enablePostAA;
     return true;
 }
 

@@ -37,7 +37,18 @@ gfx::DisplayContext *ElecView::getDisplayContext()
     return m_pCtxt;
 }
 
-void ElecView::swapBuffers() {}
+/// The end of a frame. A WebGL2 canvas shows what was drawn by itself; a peer
+/// that records its commands submits them here.
+void ElecView::swapBuffers()
+{
+    if (!isBound()) return;
+    auto peer = getPeerObj();
+    try {
+        peerFn(PeerFn::endFrame).Call(peer, {});
+    } catch (const Napi::Error &e) {
+        reportPeerError(LString::format("endFrame failed: %s", e.Message().c_str()));
+    }
+}
 
 /**
  * Tear down while the GL context is still reachable.

@@ -1,7 +1,7 @@
 // -*-Mode: C++;-*-
 //
 // The order of what FrameRenderPipeline::render() asks of the display
-// context for one frame: which target is bound and cleared, which program
+// context for one frame: the passes (target, clears), which program
 // is used, when the scene and each fullscreen pass are drawn, and where the
 // depth is copied. Recorded with a display context that draws nothing.
 //
@@ -16,6 +16,7 @@
 
 #include "gfx/DataTexture.hpp"
 #include "gfx/DisplayContext.hpp"
+#include "gfx/RenderPass.hpp"
 #include "gfx/RenderTarget.hpp"
 #include "gfx/ShaderObject.hpp"
 #include "qsys/FrameRenderPipeline.hpp"
@@ -76,9 +77,6 @@ public:
     {
     }
 
-    void bind() override { m_pTrace->push_back("bind " + m_name); }
-    void unbind() override { m_pTrace->push_back("unbind " + m_name); }
-    void clear(float, float, float, float) override { m_pTrace->push_back("clear " + m_name); }
     void resize(int w, int h) override
     {
         m_w = w;
@@ -95,11 +93,6 @@ public:
     }
     void unbindTextures() override {}
     void readColor(int, int, int, int, int, int, void *) override {}
-    void blitDepthToDefault() override { m_pTrace->push_back("depth " + m_name + " -> screen"); }
-    void blitDepthTo(gfx::RenderTarget *pDst) override
-    {
-        m_pTrace->push_back("depth " + m_name + " -> " + static_cast<RecTarget *>(pDst)->m_name);
-    }
     bool hasNormal() const override { return (m_flags & gfx::RT_NORMAL_RGBA16F) != 0; }
     int getWidth() const override { return m_w; }
     int getHeight() const override { return m_h; }
@@ -187,7 +180,23 @@ public:
         m_applied = st;
     }
     gfx::RenderState m_applied;
-    void bindDefaultFramebuffer() override { m_trace.push_back("bind screen"); }
+
+    static std::string nameOf(gfx::RenderTarget *p)
+    {
+        return p != nullptr ? static_cast<RecTarget *>(p)->m_name : "screen";
+    }
+    void applyBeginPass(const gfx::PassDesc &d) override
+    {
+        std::string s = "pass " + nameOf(d.target);
+        if (d.clearColor) s += " clear color";
+        if (d.clearDepth) s += " clear depth";
+        m_trace.push_back(s);
+    }
+    void applyEndPass(gfx::RenderTarget *p) override { m_trace.push_back("end " + nameOf(p)); }
+    void copyDepth(gfx::RenderTarget *pSrc, gfx::RenderTarget *pDst) override
+    {
+        m_trace.push_back("depth " + nameOf(pSrc) + " -> " + nameOf(pDst));
+    }
 
     /// The trace so far, one entry a line, and start a new one.
     std::string take()
@@ -274,7 +283,6 @@ protected:
         qsys::FrameRenderParams params;
         params.enableAO = ao;
         params.enablePostAA = true;
-        params.blitDepthToDefault = true;
         params.jitterActive = jitterIndex >= 0;
         params.jitterIndex = jitterIndex < 0 ? 0 : jitterIndex;
         params.jitterCount = jitterCount;
@@ -283,6 +291,22 @@ protected:
             m_pScene->display(&m_dc);
         });
         EXPECT_TRUE(ok);
+        // Then the screen, as GUIView::drawPipelineFrame.
+        m_pipe.copyDepthToScreen(&m_dc);
+        {
+            gfx::RenderPass pass(&m_dc, gfx::PassDesc());
+            EXPECT_TRUE(m_pipe.presentLast(&m_dc));
+        }
+        // Every draw is in a pass, and the depth is copied between passes: a
+        // backend that records passes (WebGPU) cannot do it otherwise.
+        bool inPass = false;
+        for (const auto &e : m_dc.m_trace) {
+            if (e.compare(0, 5, "pass ") == 0) inPass = true;
+            if (e.compare(0, 4, "end ") == 0) inPass = false;
+            if (e == "draw" || e == "scene") EXPECT_TRUE(inPass) << e << " outside a pass";
+            if (e.compare(0, 6, "depth ") == 0 && e.find("->") != std::string::npos)
+                EXPECT_FALSE(inPass) << e << " in a pass";
+        }
         // A pass puts its textures on their slots after it has made its
         // program the current one, and before it draws: a backend that binds
         // textures to the program (not to global units) relies on that.
@@ -304,24 +328,29 @@ TEST_F(FramePipelineTrace, AaOnlyFrame)
     m_pScene->setAOEnabled(false);
     m_pScene->setAAMethod(qsys::Scene::AA_FXAA);
     EXPECT_EQ(frame(false), R"(
-bind rt1
-clear rt1
+pass rt1 clear color clear depth
 scene
   renderer a
-unbind rt1
+end rt1
 depth test off
 blend off
-bind rt2
+pass rt2
 use ao_composite
 tex 0 = rt1.color0
 draw
-unbind rt2
+end rt2
+depth test on
+blend on
+depth rt1 -> screen
+pass screen
+depth test off
+blend off
 use fxaa
 tex 0 = rt2.color0
 draw
 depth test on
 blend on
-depth rt1 -> screen
+end screen
 )");
 }
 
@@ -334,54 +363,56 @@ TEST_F(FramePipelineTrace, GtaoSmaaFrame)
     m_pScene->setAOMethod(qsys::Scene::AOM_GTAO);
     m_pScene->setAAMethod(qsys::Scene::AA_SMAA);
     EXPECT_EQ(frame(true), R"(
-bind rt1
-clear rt1
+pass rt1 clear color clear depth
 scene
   renderer a
-unbind rt1
-bind rt2
-clear rt2
+end rt1
+pass rt2 clear color clear depth
 use gtao
 tex 1 = rt1.depth
 tex 2 = rt1.color1
 draw
-unbind rt2
-bind rt3
+end rt2
+pass rt3
 use ao_denoise
 tex 0 = rt2.color0
 draw
-unbind rt3
+end rt3
 depth test off
 blend off
-bind rt4
+pass rt4
 use ao_composite
 tex 0 = rt1.color0
 tex 2 = rt3.color0
 tex 1 = rt1.depth
 tex 3 = rt1.color1
 draw
-unbind rt4
-bind rt5
-clear rt5
+end rt4
+pass rt5 clear color clear depth
 use smaa_edges
 tex 0 = rt4.color0
 draw
-unbind rt5
-bind rt6
-clear rt6
+end rt5
+pass rt6 clear color clear depth
 use smaa_weights
 tex 0 = rt5.color0
 tex 4 = table 160x560
 tex 5 = table 66x33
 draw
-unbind rt6
+end rt6
+depth test on
+blend on
+depth rt1 -> screen
+pass screen
+depth test off
+blend off
 use smaa_blend
 tex 0 = rt4.color0
 tex 2 = rt6.color0
 draw
 depth test on
 blend on
-depth rt1 -> screen
+end screen
 )");
 }
 
@@ -394,73 +425,82 @@ TEST_F(FramePipelineTrace, JitterSamples)
     m_pScene->setAAMethod(qsys::Scene::AA_FXAA);
     m_pScene->setAAJitterLevel(1);
     EXPECT_EQ(frame(false, 0, 2), R"(
-bind rt1
-clear rt1
+pass rt1 clear color clear depth
 scene
   renderer a
-unbind rt1
+end rt1
 depth test off
 blend off
-bind rt2
+pass rt2
 use ao_composite
 tex 0 = rt1.color0
 draw
-unbind rt2
-bind rt5
+end rt2
+pass rt5
 use fxaa
 tex 0 = rt2.color0
 draw
-unbind rt5
-bind rt6
-clear rt6
+end rt5
 blend on
 blend mode add
+pass rt6 clear color clear depth
 use jitter_compose
 tex 0 = rt5.color0
 draw
+end rt6
 blend off
 blend mode over
-unbind rt6
+depth test on
+blend on
+depth rt1 -> screen
+pass screen
+depth test off
+blend off
 use jitter_compose
 tex 0 = rt6.color0
 draw
 depth test on
 blend on
-depth rt1 -> screen
+end screen
 )");
     EXPECT_EQ(frame(false, 1, 2), R"(
-bind rt1
-clear rt1
+pass rt1 clear color clear depth
 scene
   renderer a
-unbind rt1
+end rt1
 depth test off
 blend off
-bind rt2
+pass rt2
 use ao_composite
 tex 0 = rt1.color0
 draw
-unbind rt2
-bind rt5
+end rt2
+pass rt5
 use fxaa
 tex 0 = rt2.color0
 draw
-unbind rt5
-bind rt6
+end rt5
 blend on
 blend mode add
+pass rt6
 use jitter_compose
 tex 0 = rt5.color0
 draw
+end rt6
 blend off
 blend mode over
-unbind rt6
+depth test on
+blend on
+depth rt1 -> screen
+pass screen
+depth test off
+blend off
 use jitter_compose
 tex 0 = rt6.color0
 draw
 depth test on
 blend on
-depth rt1 -> screen
+end screen
 )");
 }
 
@@ -474,44 +514,38 @@ TEST_F(FramePipelineTrace, VeilFrame)
     m_pScene->setAOEnabled(false);
     m_pScene->setAAMethod(qsys::Scene::AA_FXAA);
     EXPECT_EQ(frame(false), R"(
-bind rt1
-clear rt1
+pass rt1 clear color clear depth
 scene
   renderer opaque
-unbind rt1
+end rt1
 depth test off
 blend off
-bind rt2
+pass rt2
 use ao_composite
 tex 0 = rt1.color0
 draw
-unbind rt2
-bind rt7
-clear rt7
-unbind rt7
+end rt2
 depth rt1 -> rt7
-bind rt7
 depth test on
 blend on
+pass rt7 clear color
 scene
   renderer veil
-unbind rt7
+end rt7
 depth test off
 blend mode add
-bind rt8
-clear rt8
+pass rt8 clear color clear depth
 use veil_accum
 tex 0 = rt7.color0
 draw
-unbind rt8
-bind rt9
-clear rt9
+end rt8
+pass rt9 clear color clear depth
 use veil_accum
 tex 0 = rt7.color0
 draw
-unbind rt9
+end rt9
 blend mode over
-bind rt2
+pass rt2
 blend mode veil
 use veil_composite
 tex 0 = rt8.color0
@@ -519,13 +553,19 @@ tex 2 = rt9.color0
 draw
 blend mode over
 scene
-unbind rt2
+end rt2
+blend off
+depth test on
+blend on
+depth rt1 -> screen
+pass screen
+depth test off
 blend off
 use fxaa
 tex 0 = rt2.color0
 draw
 depth test on
 blend on
-depth rt1 -> screen
+end screen
 )");
 }

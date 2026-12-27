@@ -66,6 +66,7 @@ TrigGpuPrim.hpp
 ClipCapPrim.hpp
 ClipPlane.hpp
 RenderState.hpp
+RenderPass.hpp
 LineGpuPrim.hpp
 LineIdxGpuPrim.hpp
 LineValIdxGpuPrim.hpp
