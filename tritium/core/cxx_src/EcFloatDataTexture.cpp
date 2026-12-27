@@ -32,7 +32,7 @@ bool EcFloatDataTexture::create(int w, int h, int ncomp)
 
     bool result = false;
     try {
-        auto method = peer.Get("createFloatDataTexture").As<Napi::Function>();
+        auto method = pView->peerFn(PeerFn::createFloatDataTexture);
         auto rval = method.Call(
             peer,
             {Napi::String::New(env, m_texName), Napi::Number::New(env, w),
@@ -48,7 +48,7 @@ bool EcFloatDataTexture::create(int w, int h, int ncomp)
             m_pStaging = ab.Data();
         }
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("EcFloatDataTexture::create failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("EcFloatDataTexture::create failed: %s", e.Message().c_str()));
         return false;
     }
 
@@ -91,10 +91,10 @@ void EcFloatDataTexture::upload()
     try {
         // updateFloatDataTexture copies into the GL texture synchronously
         // during the call, so the same buffer can be refilled for the next one.
-        auto method = peer.Get("updateFloatDataTexture").As<Napi::Function>();
+        auto method = pEView->peerFn(PeerFn::updateFloatDataTexture);
         method.Call(peer, {Napi::String::New(env, m_texName), m_stagingRef.Value()});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("EcFloatDataTexture::update failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("EcFloatDataTexture::update failed: %s", e.Message().c_str()));
     }
 }
 
@@ -113,11 +113,11 @@ EcFloatDataTexture::~EcFloatDataTexture()
     auto peer = pEView->getPeerObj();
     auto env = peer.Env();
 
-    auto method = peer.Get("deleteTexture").As<Napi::Function>();
+    auto method = pEView->peerFn(PeerFn::deleteTexture);
     try {
         method.Call(peer, {Napi::String::New(env, m_texName)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("EcFloatDataTexture> deleteTexture failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("EcFloatDataTexture> deleteTexture failed: %s", e.Message().c_str()));
     }
 }
 
@@ -135,12 +135,12 @@ void EcFloatDataTexture::bind(int texUnit)
     auto peer = pEView->getPeerObj();
     auto env = peer.Env();
 
-    auto method = peer.Get("bindTexture").As<Napi::Function>();
+    auto method = pEView->peerFn(PeerFn::bindTexture);
     try {
         method.Call(peer,
                     {Napi::String::New(env, m_texName), Napi::Number::New(env, texUnit)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("EcFloatDataTexture::bind> bindTexture failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("EcFloatDataTexture::bind> bindTexture failed: %s", e.Message().c_str()));
     }
 }
 
@@ -158,11 +158,11 @@ void EcFloatDataTexture::unbind()
     auto peer = pEView->getPeerObj();
     auto env = peer.Env();
 
-    auto method = peer.Get("unbindTexture").As<Napi::Function>();
+    auto method = pEView->peerFn(PeerFn::unbindTexture);
     try {
         method.Call(peer, {});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("EcFloatDataTexture::unbind> unbindTexture failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("EcFloatDataTexture::unbind> unbindTexture failed: %s", e.Message().c_str()));
     }
 }
 

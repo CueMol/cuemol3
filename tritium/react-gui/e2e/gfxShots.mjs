@@ -281,8 +281,19 @@ try {
         }
         if (c.hover) {
           // Point at a fixed place of the view; what is under it shows in the picture.
+          // One move can be dropped while the worker is still busy with the
+          // scene, so approach the place again until the hover label shows.
           const box = await page.locator(VIEW).first().boundingBox()
-          await page.mouse.move(box.x + box.width * c.hover[0], box.y + box.height * c.hover[1])
+          const x = box.x + box.width * c.hover[0]
+          const y = box.y + box.height * c.hover[1]
+          const label = page.locator('.molview-hover-label')
+          for (let i = 0; i < 20 && !(await label.isVisible().catch(() => false)); i++) {
+            await page.mouse.move(x - 12, y - 12)
+            await sleep(150)
+            await page.mouse.move(x, y)
+            await sleep(350)
+          }
+          if (!(await label.isVisible().catch(() => false))) throw new Error('nothing was picked under the mouse')
         } else {
           await page.mouse.move(0, 0)
         }
