@@ -109,10 +109,13 @@ interface SceneExporterLike {
     setPath: (path: string) => void;
     setSubPath?: (key: string, path: string) => void;
     write: () => void;
+    /** The image exporters: `write` in two steps (see ImgSceneExporter). */
+    beginWrite?: () => void;
+    endWrite?: () => void;
     detach: () => void;
 }
 
-export function exportScene(ctx: WorkerContext, args: ExportSceneArgs): ExportSceneResult {
+export async function exportScene(ctx: WorkerContext, args: ExportSceneArgs): Promise<ExportSceneResult> {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail('scene not found', 'not-found');
     reportTask(ctx, { label: 'Exporting scene', detail: baseName(args.filePath) });
@@ -155,7 +158,21 @@ export function exportScene(ctx: WorkerContext, args: ExportSceneArgs): ExportSc
         if (args.exporterName === 'pov' && typeof exporter.setSubPath === 'function') {
             exporter.setSubPath('inc', replaceExt(args.filePath, 'inc'));
         }
-        exporter.write();
+        if (typeof exporter.beginWrite === 'function' && typeof exporter.endWrite === 'function') {
+            // An image: the scene is drawn off screen and read back from the
+            // GPU, which a backend may only deliver once this call has
+            // returned to the event loop. So the wait is here, between the
+            // drawing and the encoding, and not inside C++.
+            exporter.beginWrite();
+            try {
+                await ctx.svc.readbacksSettled();
+            } finally {
+                // Always: it releases the off-screen view.
+                exporter.endWrite();
+            }
+        } else {
+            exporter.write();
+        }
     } finally {
         // write() throws for an unwritable path, and for an off-screen buffer
         // whose requested size exceeds MAX_TEXTURE_SIZE. Without the finally the

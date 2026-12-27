@@ -238,12 +238,18 @@ void OffScreenView::drawDepthVis(gfx::DisplayContext *pdc)
     m_pReadRT = m_pDepthVisRT;
 }
 
-void OffScreenView::readPixels(int x, int y, int width, int height, char *pbuf,
-                               int nbufsize, int ncomp)
+int OffScreenView::requestReadPixels()
 {
     gfx::RenderTarget *prt = (m_pReadRT != nullptr) ? m_pReadRT : m_pRT;
-    if (prt == nullptr) return;
-    prt->readColor(0, x, y, width, height, ncomp, pbuf);
+    if (prt == nullptr) return 0;
+    return prt->requestReadColor(0, 0, 0, getWidth(), getHeight());
+}
+
+bool OffScreenView::takeReadPixels(int ticket, char *pbuf, int ncomp)
+{
+    gfx::RenderTarget *prt = (m_pReadRT != nullptr) ? m_pReadRT : m_pRT;
+    if (prt == nullptr) return false;
+    return prt->takeReadColor(ticket, ncomp, pbuf);
 }
 
 }  // namespace qsys

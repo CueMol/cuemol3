@@ -360,9 +360,6 @@ public:
     /// Create a new off-screen view compatible with this view
     View *createOffScreenView(int w, int h, int aa_depth) override;
 
-    void readPixels(int x, int y, int width, int height, char *pbuf,
-                            int nbufsize, int ncomp) override;
-
     void setFogColorImpl(DisplayContext *pdc);
 
     ////////////////////////////////////////////////

@@ -422,11 +422,16 @@ export class GfxManager implements GfxPeer {
         this.fbos.copyDepth(src, dst);
     }
 
-    // read back an RGBA sub-rectangle of the named FBO's color
-    /// attachment 0 (bottom-left origin). Returns w*h*4 bytes.
-    readPixels(name: string, x: number, y: number, w: number, h: number): Uint8Array {
-        return this.fbos.readPixels(name, x, y, w, h);
+    // read back an RGBA sub-rectangle of the named FBO's color attachment 0
+    // (bottom-left origin; an exported image), in two steps: ask, then take.
+    requestReadPixels(name: string, x: number, y: number, w: number, h: number): number {
+        return this.fbos.requestReadPixels(name, x, y, w, h);
     }
+
+    takeReadPixels(ticket: number): Uint8Array | null {
+        return this.fbos.takeReadPixels(ticket);
+    }
+
 
     // read back an RGBA32UI sub-rectangle of the named FBO's color attachment
     // 0 (the GPU ID-buffer pick), in two steps: ask, then take by ticket.

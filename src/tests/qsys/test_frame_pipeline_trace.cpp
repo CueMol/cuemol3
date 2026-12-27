@@ -92,7 +92,6 @@ public:
         m_pTrace->push_back("tex " + std::to_string(texUnit) + " = " + m_name + ".depth");
     }
     void unbindTextures() override {}
-    void readColor(int, int, int, int, int, int, void *) override {}
     bool hasNormal() const override { return (m_flags & gfx::RT_NORMAL_RGBA16F) != 0; }
     int getWidth() const override { return m_w; }
     int getHeight() const override { return m_h; }

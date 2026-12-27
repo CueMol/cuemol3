@@ -22,6 +22,7 @@ something UXP never had, or concerns build / packaging / internal
 architecture, it belongs here.
 
 - [frame と pass](gfx-render-pass.md) (日本語) -- GPU への描画を「target と clear」を持つ pass の列にする約束: off-screen の pass を先に済ませて画面の pass を 1 つにする frame の形、depth の copy、frame の終わりの通知、蓋の stencil の clear で pass を分けない理由
+- [GPU からの読み戻し](gfx-readback.md) (日本語) -- GPU pick と画像の書き出しの読み戻しを「頼む」と「受け取る」の 2 段にした約束: C++ の中では待てない理由、層ごとの口 (`RenderTarget`、`View`、`ImgSceneExporter`、peer、`ViewHost.readbacksSettled`)、tritium の service が間で待つ形
 - [描画の状態](gfx-draw-state.md) (日本語) -- blend・depth・culling・蓋の stencil の段を 1 つの値 (`gfx::RenderState`) で backend に渡す。値の中身、stencil の clear を別の命令にした理由、WebGL2 では違う field の分だけ GL を呼ぶこと
 - [shader の書き方の約束](gfx-shader-conventions.md) (日本語) -- GLSL を 1 回だけ書いて 3 つの backend で使うための約束:
   sampler 以外の uniform は block で渡す (全画面の pass は `gfx::UniformBlock` に名前で入れて 1 回で送り、宣言と shader の

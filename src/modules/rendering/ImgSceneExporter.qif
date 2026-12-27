@@ -48,6 +48,10 @@ runtime_class ImgSceneExporter extends SceneExporter
   object<Scene$> detach();
 
   void write();
+  // write() in two steps: draw and ask for the image; then, once the host's
+  // read-backs have arrived, take it and encode it. endWrite() always follows.
+  void beginWrite();
+  void endWrite();
 
 };
 

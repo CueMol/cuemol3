@@ -270,15 +270,28 @@ void OcRenderTarget::unbindTextures()
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-void OcRenderTarget::readColor(int idx, int x, int y, int w, int h, int ncomp,
-                               void *pbuf)
+int OcRenderTarget::requestReadColor(int idx, int x, int y, int w, int h)
 {
-    GLenum fmt = (ncomp == 4) ? GL_RGBA : GL_RGB;
+    if (w <= 0 || h <= 0) return 0;
+    while (m_colorReadbacks.size() >= 2) m_colorReadbacks.erase(m_colorReadbacks.begin());
+    std::vector<quint8> &buf = m_colorReadbacks[++m_nLastTicket];
+    buf.resize(size_t(w) * size_t(h) * 4u);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_nFBO);
     glReadBuffer(GL_COLOR_ATTACHMENT0 + idx);
-    glReadPixels(x, y, w, h, fmt, GL_UNSIGNED_BYTE, pbuf);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, buf.data());
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    CHK_GLERROR("OcRenderTarget::readColor");
+    CHK_GLERROR("OcRenderTarget::requestReadColor");
+    return m_nLastTicket;
+}
+
+bool OcRenderTarget::takeReadColor(int ticket, int ncomp, void *pbuf)
+{
+    auto it = m_colorReadbacks.find(ticket);
+    if (it == m_colorReadbacks.end()) return false;
+    gfx::RenderTarget::packPixels(it->second.data(), it->second.size() / 4u, ncomp, pbuf);
+    m_colorReadbacks.erase(it);
+    return true;
 }
 
 int OcRenderTarget::requestReadColorUInt(int idx, int x, int y, int w, int h)

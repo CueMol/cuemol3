@@ -155,42 +155,46 @@ void EcRenderTarget::unbindTextures()
     }
 }
 
-void EcRenderTarget::readColor(int idx, int x, int y, int w, int h, int ncomp,
-                               void *pbuf)
+int EcRenderTarget::requestReadColor(int idx, int x, int y, int w, int h)
+{
+    if (idx != 0) return 0;
+    auto pView = getView();
+    if (pView == nullptr) return 0;
+    auto peer = pView->getPeerObj();
+    auto env = peer.Env();
+    try {
+        Napi::Value rval =
+            pView->peerFn(PeerFn::requestReadPixels)
+                .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
+                             Napi::Number::New(env, x), Napi::Number::New(env, y),
+                             Napi::Number::New(env, w), Napi::Number::New(env, h)});
+        return rval.IsNumber() ? rval.As<Napi::Number>().Int32Value() : 0;
+    } catch (const Napi::Error &e) {
+        ElecView::reportPeerError(LString::format("requestReadPixels failed: %s", e.Message().c_str()));
+        return 0;
+    }
+}
+
+bool EcRenderTarget::takeReadColor(int ticket, int ncomp, void *pbuf)
 {
     auto pView = getView();
-    if (pView == nullptr) return;
+    if (pView == nullptr) return false;
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
 
     Napi::Value rval;
     try {
-        rval = pView->peerFn(PeerFn::readPixels)
-                   .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
-                                Napi::Number::New(env, x), Napi::Number::New(env, y),
-                                Napi::Number::New(env, w), Napi::Number::New(env, h)});
+        rval = pView->peerFn(PeerFn::takeReadPixels).Call(peer, {Napi::Number::New(env, ticket)});
     } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("readPixels failed: %s", e.Message().c_str()));
-        return;
+        ElecView::reportPeerError(LString::format("takeReadPixels failed: %s", e.Message().c_str()));
+        return false;
     }
 
-    if (!rval.IsTypedArray()) return;
+    // null: not there yet (a peer that reads back asynchronously)
+    if (!rval.IsTypedArray()) return false;
     Napi::Uint8Array arr = rval.As<Napi::Uint8Array>();
-    const uint8_t *src = arr.Data();
-    const size_t npix = static_cast<size_t>(w) * static_cast<size_t>(h);
-    if (arr.ByteLength() < npix * 4) return;
-
-    auto *dst = static_cast<uint8_t *>(pbuf);
-    if (ncomp == 4) {
-        memcpy(dst, src, npix * 4);
-    } else {
-        // RGB: drop the alpha channel.
-        for (size_t i = 0; i < npix; ++i) {
-            dst[i * 3 + 0] = src[i * 4 + 0];
-            dst[i * 3 + 1] = src[i * 4 + 1];
-            dst[i * 3 + 2] = src[i * 4 + 2];
-        }
-    }
+    gfx::RenderTarget::packPixels(arr.Data(), arr.ByteLength() / 4u, ncomp, pbuf);
+    return true;
 }
 
 int EcRenderTarget::requestReadColorUInt(int idx, int x, int y, int w, int h)

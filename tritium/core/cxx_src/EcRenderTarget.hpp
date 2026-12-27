@@ -50,8 +50,8 @@ public:
     void bindColorTex(int idx, int texUnit) override;
     void bindDepthTex(int texUnit) override;
     void unbindTextures() override;
-    void readColor(int idx, int x, int y, int w, int h, int ncomp,
-                   void *pbuf) override;
+    int requestReadColor(int idx, int x, int y, int w, int h) override;
+    bool takeReadColor(int ticket, int ncomp, void *pbuf) override;
 
     int requestReadColorUInt(int idx, int x, int y, int w, int h) override;
     bool takeReadColorUInt(int ticket, quint32 *pbuf) override;

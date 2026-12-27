@@ -59,14 +59,14 @@ export const exportSceneOp = defineOp({
   mutates: false,
   expose: { tool: 'files', console: true },
   group: 'files',
-  run(ctx, args, oc): OpOutcome {
+  async run(ctx, args, oc): Promise<OpOutcome> {
     const ext = args.path.trim().toLowerCase().match(/\.(png|pov|stl|mqo)$/)?.[1] as keyof typeof EXPORT_EXT | undefined
     const format = args.format ?? ext ?? 'png'
     const target = outputPath(oc, args.path, EXPORT_EXT[format])
     if ('error' in target) return { ok: false, error: target.error }
     const info = getSceneExportInfo(ctx, { sceneId: oc.sceneId, viewId: oc.viewId })
     if (!info.ok) return { ok: false, error: withReason('The view could not be read for export.', info) }
-    const res = exportScene(ctx, {
+    const res = await exportScene(ctx, {
       sceneId: oc.sceneId,
       viewId: oc.viewId,
       filePath: target.path,

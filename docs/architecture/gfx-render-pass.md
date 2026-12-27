@@ -69,7 +69,7 @@ veil は、背景の depth を veil の target に copy してから、色だけ
 WebGL2 の canvas は何もしなくても画面に出るので `GfxManager.endFrame()` は空だが、命令を記録してから送る
 backend (WebGPU) は、描画の列からは frame の終わりが分からない。
 
-pick と画像の書き出しは frame の外で pass を実行し、結果を読み戻す。`endFrame()` は来ない。
+pick と画像の書き出しは frame の外で pass を実行し、結果を読み戻す ([gfx-readback.md](gfx-readback.md))。`endFrame()` は来ない。
 
 ## 断面の蓋の stencil の clear では pass を分けない
 

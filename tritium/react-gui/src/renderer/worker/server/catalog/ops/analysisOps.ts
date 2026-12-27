@@ -107,14 +107,14 @@ export const exportImage = defineOp({
  *
  * @param width - null uses the size of the view on screen; so does `height`.
  */
-export function writePng(
+export async function writePng(
   ctx: Parameters<typeof exportScene>[0],
   sceneId: number,
   viewId: number,
   filePath: string,
   w: number | null,
   h: number | null,
-): { ok: true; data: { path: string; width: number; height: number } } | { ok: false; error: string } {
+): Promise<{ ok: true; data: { path: string; width: number; height: number } } | { ok: false; error: string }> {
   const info = getSceneExportInfo(ctx, { sceneId, viewId })
   if (!info.ok) return { ok: false, error: withReason('The view could not be read for export.', info) }
 
@@ -124,7 +124,7 @@ export function writePng(
     return { ok: false, error: 'The image size must be positive.' }
   }
 
-  const result = exportScene(ctx, {
+  const result = await exportScene(ctx, {
     sceneId,
     viewId,
     filePath,
@@ -178,7 +178,7 @@ export const captureView = defineOp({
   // A picture is for a model to look at; a console has nowhere to show it.
   expose: { tool: 'core', console: false },
   group: 'viewing',
-  run(ctx, args, oc) {
+  async run(ctx, args, oc) {
     const info = getSceneExportInfo(ctx, { sceneId: oc.sceneId, viewId: oc.viewId })
     if (!info.ok || info.width <= 0 || info.height <= 0) {
       return { ok: false, error: VIEW_UNREADABLE }
@@ -194,7 +194,7 @@ export const captureView = defineOp({
       `cuemol-agent-view-${oc.callId.replace(/[^A-Za-z0-9_-]/g, '') || Date.now()}.png`,
     )
     try {
-      const result = exportScene(ctx, {
+      const result = await exportScene(ctx, {
         sceneId: oc.sceneId,
         viewId: oc.viewId,
         filePath,

@@ -31,13 +31,14 @@
     X(enableShader) \
     X(endFrame) \
     X(initDrawParamsUBO) \
-    X(readPixels) \
+    X(requestReadPixels) \
     X(requestReadPixelsUInt) \
     X(setRenderState) \
     X(setMatrix) \
     X(setUniformF) \
     X(setUniformI) \
     X(setViewport) \
+    X(takeReadPixels) \
     X(takeReadPixelsUInt) \
     X(unbindTexture) \
     X(updateDrawParamsUBO) \

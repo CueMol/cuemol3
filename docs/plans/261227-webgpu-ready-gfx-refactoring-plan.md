@@ -76,7 +76,6 @@ GL の呼び出しは無いが、**GL の考え方**が interface に残って�
 | # | 今の形 | WebGPU での問題 | 場所 |
 |---|---|---|---|
 | M2 | uniform を名前で 1 つずつ設定する。sampler の texture unit も名前で設定する | uniform は buffer、texture は bind group で渡す。名前での設定は無い | `PostProcGpuPrim.cpp` (111 行)、`MapMeshGpuPrim.cpp` (29 行、`"ivdel[0]"` など)、`*IdxGpuPrim` |
-| M5 | GPU から同期で読み戻す | 読み戻しは非同期だけ。しかも **C++ が call stack に乗っている間は worker の event loop が回らない**ので、C++ の関数の中で待つことはできない | 画像の書き出し (`ImgSceneExporter::write()` が全体を描いたあと 1 行ずつ `readPixels` を呼ぶ。`exportImage.ts:148-162` から同期の N-API で呼ばれる) |
 | M6 | 作成の成否を同期の bool で返す。初期化も同期 | shader と pipeline の error、adapter / device の取得は非同期 | `createShader` / `createFramebuffer` の戻り値、`m_jitterSupported` などの fallback、`bindCanvas` |
 | M7 | shader は GLSL だけ。file の path を `GpuPrim::init()` が直接持つ | WGSL が要る。`gl_FragDepth`・`gl_DepthRange`・`gl_VertexID`・`texelFetch` に移植の注意がある | 72 file / 5,299 行、約 36 program |
 | M8 | 座標の texture が RGB32F | WebGPU に RGB32F の texture は無い | `CoordTexSupport`、`TextureStore.ts` |
@@ -121,21 +120,17 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | 画像の書き出し、`ViewHost` | 不変 |
+| R7 | 初期化を待てる形にし、能力を最初に聞き、device の喪失を扱う | `ViewHost`、`ViewCap`、`GpuPrim` | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
 
 **header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
 
-### R7: 読み戻しと初期化を「頼む」と「受け取る」に分ける
+### R7: 初期化、能力、device の喪失
 
-- **画像の書き出し。** 今は `write()` が全体を描いたあと、1 行ずつ `readPixels` を呼んで PNG に流している。
-  - 読み戻しを**画像全体の 1 回**にする。
-  - 待つ境界は C++ の中ではなく **TS (`exportImage.ts`)** に置く: (1) C++ が `OffScreenView` に描く、
-    (2) TS が読み戻しを待つ、(3) C++ が受け取った画素を encode する (DPI の `pHYs` を含む) と後始末。
-    exporter の API を (1) と (3) の 2 つに分ける。
-  - desktop GL の `write()` は、(1)、同期の読み戻し、(3) を続けて呼ぶ形で残す。
+読み戻し (pick、画像の書き出し) を「頼む」と「受け取る」に分けた仕様は [gfx-readback.md](../architecture/gfx-readback.md) にある。
+
 - **初期化。** `ViewHost.bindCanvas` を待てる形 (Promise) にする。終わる前に届いた `addView` /
   `activateView` / `resized` は、終わるまで待たせる。
 - **能力。** 作成の失敗で fallback を選ぶ箇所 (`m_jitterSupported` など) を、最初に聞く `ViewCap` の
@@ -175,7 +170,7 @@ shader の出口で吸収する。**
 - desktop GL (前提 C): `task build_uxpgui` のあと `task gfx_shots_uxp` で、変更の前後の絵を比べる
   (段ごと。画面の view を撮った絵 4 枚、書き出した絵 1 枚、hit test の結果)。
   Windows は CI の build だけ。
-- ユーザーの目視: R7 のあと (書き出しと初期化が変わる段)。
+- ユーザーの目視: R7 のあと (初期化が変わる段)。
 - develop の `Build and release` は段ごとに結果を見る (Windows の UXP の build は手元で確かめられない)。
 
 ## 5. テスト (最小)

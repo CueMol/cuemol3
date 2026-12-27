@@ -63,7 +63,9 @@ export interface GfxPeer {
     createFramebuffer(name: string, width: number, height: number, flags: number): boolean;
     /** `which` is 'color', 'depth', 'normal' or 'material'. */
     bindFBOTexture(name: string, which: string, texUnit: number): void;
-    readPixels(name: string, x: number, y: number, w: number, h: number): Uint8Array;
+    /** As the UInt pair below, for the RGBA bytes of an 8-bit target (w*h*4). */
+    requestReadPixels(name: string, x: number, y: number, w: number, h: number): number;
+    takeReadPixels(ticket: number): Uint8Array | null;
     /**
      * Ask for the texels of an integer target; the ticket (> 0, or 0 when it
      * cannot be read) takes them once they are there (null until then).

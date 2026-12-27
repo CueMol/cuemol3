@@ -1333,9 +1333,14 @@ View *View::createOffScreenView(int w, int h, int aa_depth)
     return NULL;
 }
 
-void View::readPixels(int x, int y, int width, int height, char *pbuf, int nbufsize,
-                      int ncomp)
+int View::requestReadPixels()
 {
+  return 0;
+}
+
+bool View::takeReadPixels(int ticket, char *pbuf, int ncomp)
+{
+  return false;
 }
 
 void View::swapBuffers() {}

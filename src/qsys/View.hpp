@@ -542,7 +542,15 @@ namespace qsys {
     ////////////////////////////////////////////////
     // Framebuffer operations
     
-    virtual void readPixels(int x, int y, int width, int height, char *pbuf, int nbufsize, int ncomp);
+    /// Ask for the image this view has drawn (an off-screen view), to take
+    /// with takeReadPixels(). Returns a ticket (> 0), or 0 when the view has
+    /// no image to read back.
+    virtual int requestReadPixels();
+
+    /// Take the image asked for: rows from the bottom, tightly packed, ncomp
+    /// bytes a pixel (3 = RGB, 4 = RGBA). Returns false when it has not
+    /// arrived yet (a backend that reads back asynchronously).
+    virtual bool takeReadPixels(int ticket, char *pbuf, int ncomp);
     
     /// Create a new off-screen view compatible with this view
     virtual View *createOffScreenView(int w, int h, int aa_depth);

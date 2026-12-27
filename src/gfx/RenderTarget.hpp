@@ -9,6 +9,8 @@
 
 #include <qlib/LTypes.hpp>
 
+#include <cstddef>
+
 namespace gfx {
 
 /// Attachment configuration flags for RenderTarget (bitmask).
@@ -73,11 +75,24 @@ public:
     /// Unbind sampler textures bound by bindColorTex / bindDepthTex.
     virtual void unbindTextures() = 0;
 
-    /// Read back a sub-rectangle of color attachment idx into pbuf.
-    /// Coordinates are in framebuffer space (bottom-left origin). ncomp is 3
-    /// (RGB) or 4 (RGBA). pbuf must hold at least the platform row-aligned size.
-    virtual void readColor(int idx, int x, int y, int w, int h, int ncomp,
-                           void *pbuf) = 0;
+    /// Ask for a sub-rectangle of an 8-bit color attachment, as it is at
+    /// this call. Coordinates are in framebuffer space (bottom-left origin).
+    /// Returns a ticket (> 0) to take the pixels with, or 0 if they cannot
+    /// be read back. In two steps for the same reason as
+    /// requestReadColorUInt().
+    virtual int requestReadColor(int /*idx*/, int /*x*/, int /*y*/, int /*w*/, int /*h*/)
+    {
+        return 0;
+    }
+
+    /// Take the pixels asked for with requestReadColor(): rows from the
+    /// bottom, tightly packed (no row padding), ncomp bytes a pixel (3 = RGB,
+    /// 4 = RGBA). Returns false when they have not arrived yet or the ticket
+    /// is not known; a ticket can be taken once.
+    virtual bool takeReadColor(int /*ticket*/, int /*ncomp*/, void * /*pbuf*/)
+    {
+        return false;
+    }
 
     /// Ask for a sub-rectangle of an unsigned-integer color attachment
     /// (RT_COLOR_RGBA32UI), as it is at this call. Returns a ticket (> 0) to
@@ -97,6 +112,21 @@ public:
     virtual bool takeReadColorUInt(int /*ticket*/, qlib::quint32 * /*pbuf*/)
     {
         return false;
+    }
+
+    /// For the backends: RGBA pixels as takeReadColor() gives them out.
+    static void packPixels(const qlib::quint8 *rgba, size_t npix, int ncomp, void *pbuf)
+    {
+        qlib::quint8 *dst = static_cast<qlib::quint8 *>(pbuf);
+        if (ncomp == 4) {
+            for (size_t i = 0; i < npix * 4; ++i) dst[i] = rgba[i];
+            return;
+        }
+        for (size_t i = 0; i < npix; ++i) {
+            dst[i * 3 + 0] = rgba[i * 4 + 0];
+            dst[i * 3 + 1] = rgba[i * 4 + 1];
+            dst[i * 3 + 2] = rgba[i * 4 + 2];
+        }
     }
 
     /// True if an MRT normal attachment was allocated.

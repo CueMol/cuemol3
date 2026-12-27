@@ -10,7 +10,7 @@
  *
  * GfxManager composes one of these and forwards its peer-API framebuffer
  * methods (createFramebuffer / beginPass / copyDepth / bindFBOTexture /
- * readPixels / deleteFramebuffer) here; the public method names stay on GfxManager's
+ * requestReadPixels / deleteFramebuffer) here; the public method names stay on GfxManager's
  * prototype for the C++ peer.
  *
  * Console signposts ("createFramebuffer OK") are E2E launch markers and are
@@ -62,6 +62,7 @@ export class FboStore {
 
     // Read-backs asked for and not taken yet, by ticket.
     private _readbacks = new Map<number, Uint32Array>();
+    private _images = new Map<number, Uint8Array>();
     private _lastTicket = 0;
 
     // True when EXT_color_buffer_float is available; required to render to
@@ -297,17 +298,29 @@ export class FboStore {
 
     /**
      * Read back an RGBA sub-rectangle of the named FBO's color attachment 0
-     * (bottom-left origin). Returns w*h*4 bytes.
+     * (bottom-left origin) as w*h*4 bytes, to be taken with takeReadPixels.
+     * Returns the ticket (> 0), or 0 for an unknown target. In two steps for
+     * the same reason as requestReadPixelsUInt.
      */
-    readPixels(name: string, x: number, y: number, w: number, h: number): Uint8Array {
+    requestReadPixels(name: string, x: number, y: number, w: number, h: number): number {
         const gl = this._gl;
         const info = this._fbo_data[name];
-        if (!info) return new Uint8Array(0);
+        if (!info) return 0;
         const buf = new Uint8Array(w * h * 4);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, info.fbo);
         gl.readBuffer(gl.COLOR_ATTACHMENT0);
         gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        // An image is large: keep the one that is being exported and no more.
+        this._images.clear();
+        this._images.set(++this._lastTicket, buf);
+        return this._lastTicket;
+    }
+
+    /** The pixels of a request, once; null for a ticket that is not known. */
+    takeReadPixels(ticket: number): Uint8Array | null {
+        const buf = this._images.get(ticket) ?? null;
+        this._images.delete(ticket);
         return buf;
     }
 

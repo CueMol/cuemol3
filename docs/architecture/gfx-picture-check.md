@@ -103,6 +103,9 @@ case は `screen_fxaa`、`screen_gtao_smaa`、`screen_fastgi_jitter`、`screen_v
 返った JSON を `hits.txt` に書いて、基準のものと行ごとに比べる。pick は絵に出ないので、これが無いと
 desktop の hit test を変えたときに気付けない。
 
+画面を撮る部分 (`screencapture`) は、**画面が lock されている間は動かない** (「could not create image from window」で
+止まる)。書き出しの絵だけは lock 中でも `export.png` に出るので、基準のものと file として比べられる。
+
 どちらも、同じ機械では完全に一致する (2 回の実行で全画素の差が 0)。macOS だけで、基準の絵は機械ごと、
 repository には入れない。CI では回さない。UXP を一から build するのは重いが、build 済みの作業 directory
 (`uxp_gui/obj-*`) があれば、libcuemol2 を変えたあとの `task build_uxpgui` は 20 秒ほどで済む。

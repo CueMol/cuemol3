@@ -98,9 +98,9 @@ public:
     /// Render the scene into the off-screen render target.
     void drawScene() override;
 
-    /// Read back a sub-rectangle of the color attachment (ncomp 3=RGB / 4=RGBA).
-    void readPixels(int x, int y, int width, int height, char *pbuf,
-                            int nbufsize, int ncomp) override;
+    /// The image drawn by drawScene(), in two steps (see View).
+    int requestReadPixels() override;
+    bool takeReadPixels(int ticket, char *pbuf, int ncomp) override;
 
 private:
     /// Run the fullscreen depth-visualization pass into m_pDepthVisRT and point

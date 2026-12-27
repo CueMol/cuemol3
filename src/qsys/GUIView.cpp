@@ -1468,12 +1468,6 @@ qsys::View *GUIView::createOffScreenView(int w, int h, int aa_depth)
     return pView;
 }
 
-void GUIView::readPixels(int x, int y, int width, int height, char *pbuf, int nbufsize,
-                         int ncomp)
-{
-    // not implemented yet
-}
-
 void GUIView::setFogColorImpl(DisplayContext *pdc)
 {
     qsys::ScenePtr pScene = getScene();
