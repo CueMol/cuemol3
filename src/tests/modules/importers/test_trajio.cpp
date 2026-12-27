@@ -382,9 +382,16 @@ float dcdCoord(int frame, int atom, int axis)
            0.1f * static_cast<float>(axis + 1);
 }
 
-// Build a minimal DCD byte stream (no unit cell) with the given atom/frame
-// count, using dcdCoord() for the coordinates.
-std::string buildDCD(int natom, int nframes)
+// Deterministic unit cell value of a frame (6 values per frame).
+double dcdCell(int frame, int i)
+{
+    return 50.0 + static_cast<double>(frame) + 0.5 * static_cast<double>(i);
+}
+
+// Build a minimal DCD byte stream with the given atom/frame count, using
+// dcdCoord() for the coordinates. With `withCell`, each frame is preceded by
+// a unit cell record (6 doubles, dcdCell()), as NAMD and CHARMM write it.
+std::string buildDCD(int natom, int nframes, bool withCell = false)
 {
     std::string buf;
 
@@ -392,7 +399,7 @@ std::string buildDCD(int natom, int nframes)
     int hdr[21] = {0};
     std::memcpy(&hdr[0], "CORD", 4);
     hdr[1] = nframes;
-    hdr[11] = 0;  // no unit cell
+    hdr[11] = withCell ? 1 : 0;  // FCELL
     appendRecord(buf, hdr, sizeof(hdr));
 
     // Title record (content ignored by the reader).
@@ -405,6 +412,11 @@ std::string buildDCD(int natom, int nframes)
 
     // X/Y/Z record per frame.
     for (int f = 0; f < nframes; ++f) {
+        if (withCell) {
+            double cell[6];
+            for (int i = 0; i < 6; ++i) cell[i] = dcdCell(f, i);
+            appendRecord(buf, cell, sizeof(cell));
+        }
         std::vector<float> ax(natom);
         for (int axis = 0; axis < 3; ++axis) {
             for (int a = 0; a < natom; ++a) ax[a] = dcdCoord(f, a, axis);
@@ -2124,6 +2136,42 @@ TEST(TrajectoryTest, DcdLazyMatchesEagerAndDefersFrames)
     for (int k = 0; k < nframes; ++k) expectSameFrame(pLazy, pEager, order[k], natom);
 
     EXPECT_TRUE(pBlk->isAllLoaded());
+}
+
+// A DCD with a unit cell record in front of each frame (what NAMD and
+// CHARMM write for a periodic system): the cell is read, the coordinates
+// stay aligned with their frames on the eager and the lazy path (whose
+// seek offsets count the extra record), and skipping frames skips the
+// cell records with them.
+TEST(TrajectoryTest, DcdWithUnitCellKeepsFramesAlignedAndReadsTheCell)
+{
+    const int natom = 3;
+    const int nframes = 5;
+    const std::string dcd = buildDCD(natom, nframes, /*withCell=*/true);
+
+    TrajectoryPtr pEager = makeWaterTrajectory();
+    appendDCD(pEager, dcd);
+    ASSERT_EQ(pEager->getFrameSize(), nframes);
+    pEager->setFrame(3);
+    EXPECT_NEAR(pEager->getAtom(pEager->getAtomIDByArrayInd(2))->getPos().y(),
+                dcdCoord(3, 2, 1), 1e-4);
+
+    TrajectoryPtr pLazy = makeWaterTrajectory();
+    mdtools::TrajBlockPtr pBlk = appendLazy<DCDTrajReader>(pLazy, dcd, ".dcd");
+    ASSERT_EQ(pLazy->getFrameSize(), nframes);
+    const int order[nframes] = {4, 1, 0, 3, 2};
+    for (int k = 0; k < nframes; ++k) expectSameFrame(pLazy, pEager, order[k], natom);
+    for (int i = 0; i < 6; ++i)
+        EXPECT_FLOAT_EQ(pBlk->getCellArray(3)[i], static_cast<float>(dcdCell(3, i))) << i;
+
+    // every 2nd frame: file frames 0, 2, 4
+    TrajectoryPtr pSkip = makeWaterTrajectory();
+    mdtools::TrajBlockPtr pSkipBlk = appendLazy<DCDTrajReader>(pSkip, dcd, ".dcd", 2);
+    ASSERT_EQ(pSkip->getFrameSize(), 3);
+    pSkip->setFrame(2);
+    EXPECT_NEAR(pSkip->getAtom(pSkip->getAtomIDByArrayInd(1))->getPos().x(),
+                dcdCoord(4, 1, 0), 1e-4);
+    EXPECT_FLOAT_EQ(pSkipBlk->getCellArray(2)[0], static_cast<float>(dcdCell(4, 0)));
 }
 
 TEST(TrajectoryTest, TrrLazyMatchesEagerAndDefersFrames)
