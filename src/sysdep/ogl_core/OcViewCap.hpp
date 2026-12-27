@@ -38,6 +38,12 @@ public:
 
     ~OcViewCap() override {}
 
+    /// Float colour render targets (core profile)
+    bool hasFloatColorTarget() const override
+    {
+        return true;
+    }
+
     /// vertex buffer object
     bool hasVBO() const override
     {

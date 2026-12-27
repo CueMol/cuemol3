@@ -30,6 +30,7 @@
     X(drawBuffer) \
     X(enableShader) \
     X(endFrame) \
+    X(getCaps) \
     X(initDrawParamsUBO) \
     X(requestReadPixels) \
     X(requestReadPixelsUInt) \

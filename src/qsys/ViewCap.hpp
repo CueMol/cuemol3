@@ -34,6 +34,16 @@ namespace qsys {
     /// uses the CPU point hit test (uxp_gui / desktop OpenGL).
     virtual bool hasGpuPick() const { return false; }
 
+    /// Float colour render targets (gfx::RT_COLOR_RGBA16F,
+    /// RT_NORMAL_RGBA16F): the temporal jitter accumulation, the AO passes
+    /// and the veil composite need them. Asked here, up front, and not
+    /// found out by a target that fails to be made: a backend may report
+    /// such a failure only later (WebGPU).
+    virtual bool hasFloatColorTarget() const { return false; }
+
+    /// Compute shaders (no OpenGL backend has them; a WebGPU one does).
+    virtual bool hasCompute() const { return false; }
+
   };
 }
 

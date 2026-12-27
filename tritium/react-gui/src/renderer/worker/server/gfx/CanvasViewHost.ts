@@ -14,7 +14,7 @@ export class CanvasViewHost implements ViewHost {
         private readonly cm: CueMol,
     ) {}
 
-    bindCanvas(canvas: any, viewId: number, dpr: number, width: number, height: number): void {
+    async bindCanvas(canvas: any, viewId: number, dpr: number, width: number, height: number): Promise<void> {
         this.gfx.bindCanvas(canvas, viewId, dpr);
         // Size the backing store before the first frame. The transferred
         // canvas arrives at its attribute size (300x150 unless set), and a

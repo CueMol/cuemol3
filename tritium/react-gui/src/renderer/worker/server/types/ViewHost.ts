@@ -14,9 +14,11 @@ import type { CueMolInternal } from '@cuemol/core/src/interfaces';
 export interface ViewHost {
     /**
      * One-time init: take the canvas, attach `viewId` and draw it.
-     * `width` / `height` are CSS pixels, 0 when not known yet.
+     * `width` / `height` are CSS pixels, 0 when not known yet. Resolves when
+     * the host can draw: at once for WebGL2, later for a backend that has to
+     * ask for its device. The other calls are not made until then.
      */
-    bindCanvas(canvas: unknown, viewId: number, dpr: number, width: number, height: number): void;
+    bindCanvas(canvas: unknown, viewId: number, dpr: number, width: number, height: number): Promise<void>;
     /** Attach another view to the canvas and make it the drawn one. */
     addView(viewId: number, dpr: number): void;
     /** Make an attached view the drawn one. */
@@ -47,7 +49,7 @@ export type CreateViewHost = (deps: ViewHostDeps) => ViewHost;
 
 /** The host of an engine that draws nothing. */
 export const NULL_VIEW_HOST: ViewHost = {
-    bindCanvas: () => undefined,
+    bindCanvas: () => Promise.resolve(),
     addView: () => undefined,
     activateView: () => undefined,
     removeView: () => undefined,

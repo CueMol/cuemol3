@@ -58,6 +58,8 @@ export class GfxManager implements GfxPeer {
 
     private _context!: WebGL2RenderingContext;
     private readonly _renderState = new glState.RenderStateTracker();
+    // Float colour render targets (EXT_color_buffer_float), known at bindCanvas.
+    private _floatColorTarget = false;
 
     /**
      * @param cuemol - the native addon root
@@ -100,6 +102,7 @@ export class GfxManager implements GfxPeer {
         // off-screen AO float framebuffers are incomplete.
         const floatColorExt = gl.getExtension('EXT_color_buffer_float');
         console.log('EXT_color_buffer_float =', floatColorExt !== null);
+        this._floatColorTarget = floatColorExt !== null;
 
         // Wire the GL context (and FBO capability flags) into the collaborators.
         this.shaders.setContext(gl);
@@ -279,6 +282,11 @@ export class GfxManager implements GfxPeer {
     // upload data to per-shader DrawParamsBlock UBO (binding point 2)
     updateDrawParamsUBO(shader_name: string, data: ArrayBuffer): void {
         this.shaders.updateDrawParamsUBO(shader_name, data);
+    }
+
+    /** Peer API. What this backend can do (asked when a view is bound). */
+    getCaps(): { floatColorTarget: boolean; compute: boolean } {
+        return { floatColorTarget: this._floatColorTarget, compute: false };
     }
 
     /** Peer API. The frame is complete; a WebGL2 canvas shows it by itself. */

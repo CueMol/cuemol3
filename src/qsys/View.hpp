@@ -738,6 +738,8 @@ namespace qsys {
     static bool hasFBO();
     static bool hasVBO();
     static bool hasGpuPick();
+    static bool hasFloatColorTarget();
+    static bool hasCompute();
 
   };
 

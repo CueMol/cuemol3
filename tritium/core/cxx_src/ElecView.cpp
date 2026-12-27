@@ -83,6 +83,21 @@ bool ElecView::attach(Napi::Object peer)
 
     m_bBound = true;
 
+    // What the backend can do is asked once, here, and not found out later
+    // by something that fails to be made.
+    if (auto *pCap = dynamic_cast<ElecViewCap *>(qsys::View::getViewCap())) {
+        try {
+            Napi::Value caps = peerFn(PeerFn::getCaps).Call(peer, {});
+            if (caps.IsObject()) {
+                Napi::Object o = caps.As<Napi::Object>();
+                pCap->setFromPeer(o.Get("floatColorTarget").ToBoolean().Value(),
+                                  o.Get("compute").ToBoolean().Value());
+            }
+        } catch (const Napi::Error &e) {
+            reportPeerError(LString::format("getCaps failed: %s", e.Message().c_str()));
+        }
+    }
+
     setUpProjMat(-1, -1);
 
     // setLighting(0.2f, 0.8f, 0.4f, 32.0f);

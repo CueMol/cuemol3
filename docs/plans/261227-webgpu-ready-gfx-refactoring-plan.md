@@ -76,7 +76,6 @@ GL の呼び出しは無いが、**GL の考え方**が interface に残って�
 | # | 今の形 | WebGPU での問題 | 場所 |
 |---|---|---|---|
 | M2 | uniform を名前で 1 つずつ設定する。sampler の texture unit も名前で設定する | uniform は buffer、texture は bind group で渡す。名前での設定は無い | `PostProcGpuPrim.cpp` (111 行)、`MapMeshGpuPrim.cpp` (29 行、`"ivdel[0]"` など)、`*IdxGpuPrim` |
-| M6 | 作成の成否を同期の bool で返す。初期化も同期 | shader と pipeline の error、adapter / device の取得は非同期 | `createShader` / `createFramebuffer` の戻り値、`m_jitterSupported` などの fallback、`bindCanvas` |
 | M7 | shader は GLSL だけ。file の path を `GpuPrim::init()` が直接持つ | WGSL が要る。`gl_FragDepth`・`gl_DepthRange`・`gl_VertexID`・`texelFetch` に移植の注意がある | 72 file / 5,299 行、約 36 program |
 | M8 | 座標の texture が RGB32F | WebGPU に RGB32F の texture は無い | `CoordTexSupport`、`TextureStore.ts` |
 | M9 | clip 空間の depth の範囲 (-1..1) と framebuffer の上下 (左下が原点) が GL の前提 | depth は 0..1、上下が逆 | 射影行列と読み戻しの行の順のほか、式に直書きしている箇所がある (R8 に一覧) |
@@ -120,21 +119,18 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R7 | 初期化を待てる形にし、能力を最初に聞き、device の喪失を扱う | `ViewHost`、`ViewCap`、`GpuPrim` | 不変 |
+| R7 | device (GL の context) の喪失を扱う | `GpuPrim`、peer の resource の表 | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
 
 **header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
 
-### R7: 初期化、能力、device の喪失
+### R7: device の喪失
 
-読み戻し (pick、画像の書き出し) を「頼む」と「受け取る」に分けた仕様は [gfx-readback.md](../architecture/gfx-readback.md) にある。
+読み戻し (pick、画像の書き出し) を「頼む」と「受け取る」に分けた仕様は [gfx-readback.md](../architecture/gfx-readback.md)、
+初期化を待つ形と能力の聞き方は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) の「初期化と能力」にある。
 
-- **初期化。** `ViewHost.bindCanvas` を待てる形 (Promise) にする。終わる前に届いた `addView` /
-  `activateView` / `resized` は、終わるまで待たせる。
-- **能力。** 作成の失敗で fallback を選ぶ箇所 (`m_jitterSupported` など) を、最初に聞く `ViewCap` の
-  項目に変える。compute の有無もここに置く (WebGL2 と desktop GL では無い)。
 - device を失ったとき: 全 `GpuPrim` を invalidate して作り直す経路を 1 つ作る。WebGL2 の context の
   喪失も同じ経路で扱う。
 

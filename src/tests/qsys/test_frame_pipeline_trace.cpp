@@ -24,6 +24,8 @@
 #include "qsys/Renderer.hpp"
 #include "qsys/Scene.hpp"
 #include "qsys/SceneManager.hpp"
+#include "qsys/View.hpp"
+#include "qsys/ViewCap.hpp"
 
 #include <map>
 #include <memory>
@@ -242,8 +244,20 @@ protected:
     qsys::FrameRenderPipeline m_pipe;
     bool m_bWarm = false;
 
+    /// The backend of the traces has the targets every pass needs.
+    class Cap : public qsys::ViewCap
+    {
+    public:
+        bool hasFBO() const override { return true; }
+        bool hasFloatColorTarget() const override { return true; }
+    };
+    Cap m_cap;
+    qsys::ViewCap *m_pPrevCap = nullptr;
+
     void SetUp() override
     {
+        m_pPrevCap = qsys::View::getViewCap();
+        qsys::View::setViewCap(&m_cap);
         m_pScene = qsys::SceneManager::getInstance()->createScene();
         m_pObj = qsys::ObjectPtr(MB_NEW TraceObject());
         m_pScene->addObject(m_pObj);
@@ -252,6 +266,7 @@ protected:
 
     void TearDown() override
     {
+        qsys::View::setViewCap(m_pPrevCap);
         m_pipe.dispose();
         const qlib::uid_t uid = m_pScene->getUID();
         m_pObj = qsys::ObjectPtr();

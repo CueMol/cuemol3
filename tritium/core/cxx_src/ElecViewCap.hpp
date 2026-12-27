@@ -25,10 +25,33 @@ public:
     ElecViewCap() {}
     virtual ~ElecViewCap() {}
 
+private:
+    bool m_bFloatColorTarget = false;
+    bool m_bCompute = false;
+
+public:
+
     /// framebuffer object (off-screen render targets) -- enables the AO path.
     virtual bool hasFBO() const override
     {
         return true;
+    }
+
+    /// What the peer said it has (ElecView::attach asks it once it is bound).
+    void setFromPeer(bool floatColorTarget, bool compute)
+    {
+        m_bFloatColorTarget = floatColorTarget;
+        m_bCompute = compute;
+    }
+
+    virtual bool hasFloatColorTarget() const override
+    {
+        return m_bFloatColorTarget;
+    }
+
+    virtual bool hasCompute() const override
+    {
+        return m_bCompute;
     }
 
     /// GPU ID-buffer picking: WebGL2 guarantees RGBA32UI color-renderable

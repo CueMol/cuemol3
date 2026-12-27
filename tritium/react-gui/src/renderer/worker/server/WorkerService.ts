@@ -78,6 +78,8 @@ export class WorkerService {
     private _createViewHost: CreateViewHost;
     /** Null until `initCueMol`. */
     private _viewHost: ViewHost | null = null;
+    /** Calls for the canvas that arrived while bindCanvas was under way; null otherwise. */
+    private _hostPending: Array<() => void> | null = null;
     private _postMessage: (data: any[]) => void;
     private _close: () => void;
     private _sceMgr: SceneManager | null = null;
@@ -256,7 +258,15 @@ export class WorkerService {
         if (methodFn) {
             try {
                 const result = methodFn.apply(this, args);
-                if (Array.isArray(result)) {
+                if (result instanceof Promise) {
+                    // A method that waits (bindCanvas): answer when it is done.
+                    result
+                        .then((r) => reply([method, seqno, true, r]))
+                        .catch((e) => {
+                            log.error(`Worker> call method failed: ${method},`, e);
+                            reply([method, seqno, false, String(e)]);
+                        });
+                } else if (Array.isArray(result)) {
                     reply([method, seqno, true, ...result]);
                 } else {
                     reply([method, seqno, true, result]);
@@ -409,13 +419,36 @@ export class WorkerService {
      * activate the given view. Calling twice throws (the canvas can only be
      * transferred once); use `addView` for extra views.
      */
-    bindCanvas(canvas: any, view_id: number, dpr: number, width: number, height: number): boolean {
+    async bindCanvas(canvas: any, view_id: number, dpr: number, width: number, height: number): Promise<boolean> {
         if (!this._viewHost) {
             console.error('bindCanvas: view host not initialized');
             return false;
         }
         console.log('bindCanvas:', view_id, dpr, width, height);
-        this._viewHost.bindCanvas(canvas, view_id, dpr, width, height);
+        // A host may need time to come up (a GPU device is asked for
+        // asynchronously). What arrives for the canvas meanwhile waits, and
+        // runs in the order it came once the host is there.
+        this._hostPending = [];
+        try {
+            await this._viewHost.bindCanvas(canvas, view_id, dpr, width, height);
+        } finally {
+            const pending = this._hostPending;
+            this._hostPending = null;
+            for (const run of pending) {
+                try {
+                    run();
+                } catch (e) {
+                    console.error('a call that waited for bindCanvas failed:', e);
+                }
+            }
+        }
+        return true;
+    }
+
+    /** bindCanvas is under way: keep the call for when it has finished. */
+    private _deferUntilBound(run: () => void): boolean {
+        if (this._hostPending === null) return false;
+        this._hostPending.push(run);
         return true;
     }
 
@@ -428,6 +461,7 @@ export class WorkerService {
             console.error('addView: view host not initialized');
             return false;
         }
+        if (this._deferUntilBound(() => { this.addView(view_id, dpr); })) return true;
         console.log('addView:', view_id, dpr);
         this._viewHost.addView(view_id, dpr);
         return true;
@@ -446,6 +480,7 @@ export class WorkerService {
             console.error('activateView: view host not initialized');
             return;
         }
+        if (this._deferUntilBound(() => { this.activateView(view_id); })) return;
         this._viewHost.activateView(view_id);
 
         if (!this._sceMgr) return;
@@ -485,6 +520,7 @@ export class WorkerService {
             console.error('removeView: view host not initialized');
             return false;
         }
+        if (this._deferUntilBound(() => { this.removeView(view_id); })) return true;
         console.log('removeView:', view_id);
 
         const sceMgr = this._sceMgr;
@@ -553,6 +589,7 @@ export class WorkerService {
             console.error('resized: scene manager or view host not initialized');
             return;
         }
+        if (this._deferUntilBound(() => { this.resized(view_id, w, h, dpr); })) return;
         // Resolve the view BEFORE touching the canvas. Resizing the backing
         // store clears it, so discovering the view is gone afterwards leaves
         // a blank canvas and throws on the way out -- one black frame with no

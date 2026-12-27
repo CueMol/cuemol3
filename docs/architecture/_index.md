@@ -31,7 +31,7 @@ architecture, it belongs here.
 - [addon と WebGL2 の間の bridge (graphics peer)](gfx-peer-bridge.md) (日本語) -- libcuemol2 の描画を addon が JS の
   peer に取り次ぐ約束: C++ の名前の一覧 (`PeerApi.hpp`) と TS の `GfxPeer` interface、method は view ごとに 1 回だけ
   探す、resource は view ではなく peer に属する (shader program は名前ごとに数え、最後の 1 つで消す)、JS 側の例外は release でも
-  log に出す、shader の失敗は `nullptr` で返る、program ごとの uniform buffer は 1 つ。
+  log に出す、shader の失敗は `nullptr` で返る、program ごとの uniform buffer は 1 つ、uniform の block は値が変わったときだけ送る、`bindCanvas` は待てる形で能力 (float の target、compute) は最初に聞く。
 - [3D 表示の絵と frame の手順を守る検査](gfx-picture-check.md) (日本語) -- 描画の code を変えたときに絵が
   変わっていないことを確かめる 3 つの検査: 実物の GPU で描いた 10 個の scene (描画の経路ごとに 1 つ) の絵を
   変更の前後で比べる `task gfx_shots_tritium`、1 frame の pass の順を pin する gtest、view を回している間の

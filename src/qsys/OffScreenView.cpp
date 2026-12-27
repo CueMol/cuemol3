@@ -107,7 +107,8 @@ void OffScreenView::drawScene()
     // resolved (divided by the alpha) at the end, through the accumulation
     // target even with a single sample (the average of premultiplied
     // samples is the right one).
-    const bool accum = !m_bDepthMode && (jitter || m_bBgTransparent);
+    const bool accum =
+        !m_bDepthMode && (jitter || m_bBgTransparent) && hasFloatColorTarget();
     const int nAccum = jitter ? nSamp : 1;
 
     if (m_bDepthMode) {

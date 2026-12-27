@@ -87,6 +87,15 @@ export interface GfxPeer {
     /** The frame is complete. */
     endFrame(): void;
 
+    // --- capabilities ---
+
+    /**
+     * What this backend can do, asked once when a view is bound:
+     * float colour render targets (jitter accumulation, AO, veils) and
+     * compute shaders.
+     */
+    getCaps(): { floatColorTarget: boolean; compute: boolean };
+
     // --- state ---
 
     setViewport(x: number, y: number, width: number, height: number): void;

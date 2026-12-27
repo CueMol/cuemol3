@@ -1521,6 +1521,20 @@ bool View::hasGpuPick()
   return m_spViewCap->hasGpuPick();
 }
 
+//static
+bool View::hasFloatColorTarget()
+{
+  if (m_spViewCap==NULL) return false;
+  return m_spViewCap->hasFloatColorTarget();
+}
+
+//static
+bool View::hasCompute()
+{
+  if (m_spViewCap==NULL) return false;
+  return m_spViewCap->hasCompute();
+}
+
 //////////////////////////////////
 // view factory methods
 

@@ -92,6 +92,20 @@ tritium の 3D 表示は、libcuemol2 の描画 (`gfx::DisplayContext` と `GpuP
 - WebGPU backend は、値が変わったときだけ buffer の新しい領域を切って描画に offset を付ける。同じ値を
   送らないので、領域の数は値の変化の数で済む (試作では、送り直しのため約 50 回の描画で 146 個になっていた)。
 
+## 初期化と能力
+
+- **`ViewHost.bindCanvas` は Promise を返す。** WebGL2 はその場で使えるが、WebGPU は device を非同期で受け取る。
+  `WorkerService.bindCanvas` は終わるまで待ち、その間に届いた canvas 宛ての呼び出し (`addView`、`activateView`、
+  `removeView`、`resized`) を取っておいて、終わってから届いた順に実行する。renderer は `bindCanvas` の返事を
+  待たずに次を送るので、取っておかないと host の準備ができる前に view を描こうとする。
+- **backend にできることは、最初に 1 回聞く** (`GfxPeer.getCaps()`、`ElecView::attach` が呼んで `ElecViewCap` に入れる)。
+  今ある項目は 2 つで、`qsys::ViewCap` から読む。
+  - `hasFloatColorTarget()`: float の色の target (jitter の積算、AO の法線、veil の合成)。WebGL2 では
+    `EXT_color_buffer_float` の有無。無ければ jitter は積算なし、AO は切る。
+  - `hasCompute()`: compute shader。WebGL2 と desktop OpenGL では無い。
+- 以前は「target を作ってみて、失敗したら無い」と判断していた。WebGPU では作成の失敗があとから届くので、
+  作る前に分かっていないと fallback を選べない。作成の結果の確認 (`nullptr`) は、ほかの理由の失敗に備えて残してある。
+
 ## 分かっていて残しているもの
 
 - GL の context を失ったときの処理は無い (計画の R7)。

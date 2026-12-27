@@ -625,7 +625,8 @@ void GUIView::drawScene()
             // pipeline's final stage), so while it is shown the plain mode goes
             // through the pipeline as well (AA-only composite = plain copy).
             const bool pipeAvail = hasFBO();
-            const bool aoOn = pScene->isAOEnabled() && pipeAvail;
+            // The AO passes need float targets (the normals).
+            const bool aoOn = pScene->isAOEnabled() && pipeAvail && hasFloatColorTarget();
             const bool usePipeline =
                 pipeAvail && (pScene->requiresFramePipeline() || hlActive);
 
@@ -1516,7 +1517,7 @@ bool GUIView::renderAOColorFrame(DisplayContext *pdc, const ScenePtr &pScene,
     const int bw = outRT->getWidth();
     const int bh = outRT->getHeight();
 
-    const bool useAO = pScene->isAOEnabled() && hasFBO();
+    const bool useAO = pScene->isAOEnabled() && hasFBO() && hasFloatColorTarget();
     // Translucent renderers are composited as veils by the pipeline, with or
     // without AO.
     const bool usePipe = (useAO || !pScene->getVeilAlphas().empty()) && hasFBO();
