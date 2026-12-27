@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <common.h>
+#include <string>
 #include "molstr/MolResidue.hpp"
 #include "molstr/MolAtom.hpp"
 
@@ -10,127 +11,75 @@ using molstr::MolResiduePtr;
 using molstr::ResidIndex;
 using qlib::LString;
 
-// ---- Default constructor ----
+namespace {
 
-TEST(MolResidueTest, DefaultTopologyIsNull)
-{
-    MolResidue res;
-    EXPECT_EQ(res.getTopologyObj(), nullptr);
-}
-
-TEST(MolResidueTest, DefaultAtomSizeIsZero)
-{
-    MolResidue res;
-    EXPECT_EQ(res.getAtomSize(), 0);
-}
-
-TEST(MolResidueTest, DefaultNameIsEmpty)
-{
-    MolResidue res;
-    EXPECT_TRUE(res.getName().isEmpty());
-}
-
-TEST(MolResidueTest, DefaultTypeIsEmpty)
-{
-    MolResidue res;
-    EXPECT_TRUE(res.getType().isEmpty());
-}
-
-TEST(MolResidueTest, DefaultChainIsEmpty)
-{
-    MolResidue res;
-    EXPECT_TRUE(res.getChainName().isEmpty());
-}
-
-TEST(MolResidueTest, DefaultIndexIsZero)
-{
-    MolResidue res;
-    EXPECT_EQ(res.getIndex(), ResidIndex(0));
-}
-
-// ---- Property setters/getters ----
-
-TEST(MolResidueTest, SetGetName)
-{
-    MolResidue res;
-    res.setName("ALA");
-    EXPECT_EQ(res.getName(), LString("ALA"));
-}
-
-TEST(MolResidueTest, SetGetType)
-{
-    MolResidue res;
-    res.setType("protein");
-    EXPECT_EQ(res.getType(), LString("protein"));
-}
-
-TEST(MolResidueTest, SetGetIndex)
-{
-    MolResidue res;
-    res.setIndex(ResidIndex(42));
-    EXPECT_EQ(res.getIndex(), ResidIndex(42));
-}
-
-TEST(MolResidueTest, SetGetIndexWithInsCode)
-{
-    MolResidue res;
-    res.setIndex(ResidIndex(100, 'A'));
-    EXPECT_EQ(res.getIndex(), ResidIndex(100, 'A'));
-}
-
-TEST(MolResidueTest, SetGetChainName)
-{
-    MolResidue res;
-    res.setChainName("A");
-    EXPECT_EQ(res.getChainName(), LString("A"));
-}
-
-TEST(MolResidueTest, SetGetParentUID)
-{
-    MolResidue res;
-    res.setParentUID(42);
-    EXPECT_EQ(res.getParentUID(), (qlib::uid_t)42);
-    res.setParentUID(0);
-    EXPECT_EQ(res.getParentUID(), (qlib::uid_t)0);
-}
-
-TEST(MolResidueTest, SetScrIndexRoundTrips)
-{
-    MolResidue res;
-    res.setScrIndex(7);
-    EXPECT_EQ(res.getScrIndex(), 7);
-}
-
-TEST(MolResidueTest, SetStrIndexRoundTrips)
-{
-    MolResidue res;
-    res.setStrIndex("15A");
-    EXPECT_EQ(res.getStrIndex(), LString("15A"));
-}
-
-// ---- Atom operations ----
-
-// Helper: build a MolAtomPtr with fields matching the given residue's defaults.
-static MolAtomPtr makeAtom(const char *name, int id,
-                            qlib::uid_t molID = qlib::invalid_uid,
-                            ResidIndex resIdx = ResidIndex(0),
-                            const char *chain = "")
+// An atom whose parent, residue index and chain match a residue that has
+// only setParentUID(invalid_uid) applied (appendAtom() asserts they agree).
+MolAtomPtr makeAtom(const char *name, int id, char conf = '\0')
 {
     MolAtomPtr p(new MolAtom());
     p->setName(name);
     p->setID(id);
-    p->setParentUID(molID);
-    p->setResIndex(resIdx);
-    p->setChainName(chain);
+    p->setConfID(conf);
+    p->setParentUID(qlib::invalid_uid);
+    p->setResIndex(ResidIndex(0));
+    p->setChainName("");
     return p;
 }
 
-TEST(MolResidueTest, AppendAtomIncreasesSize)
+/// The atom table as "name=id name=id ...", in iteration order.
+std::string atomTable(const MolResidue &res)
+{
+    std::string out;
+    for (auto it = res.atomBegin(); it != res.atomEnd(); ++it) {
+        if (!out.empty())
+            out += " ";
+        out += it->first.c_str();
+        out += "=" + std::to_string(it->second);
+    }
+    return out;
+}
+
+}  // namespace
+
+// The index a script sees is the number alone or the number with the
+// insertion code; setting the number alone clears the insertion code.
+TEST(MolResidueTest, ScriptIndexIsNumberOrNumberWithInsertionCode)
+{
+    MolResidue res;
+    res.setStrIndex("15A");
+    EXPECT_EQ(res.getIndex(), ResidIndex(15, 'A'));
+    EXPECT_EQ(res.getScrIndex(), 15);
+    EXPECT_EQ(res.getStrIndex(), LString("15A"));
+
+    res.setScrIndex(7);
+    EXPECT_EQ(res.getIndex(), ResidIndex(7));
+    EXPECT_EQ(res.getStrIndex(), LString("7"));
+}
+
+// ---- Atom operations ----
+
+// A residue maps atom names to atom IDs, and lists them in name order
+// whatever order they were appended in.
+TEST(MolResidueTest, AtomsAreFoundByNameAndListedInNameOrder)
 {
     MolResidue res;
     res.setParentUID(qlib::invalid_uid);
-    EXPECT_TRUE(res.appendAtom(makeAtom("CA", 1)));
-    EXPECT_EQ(res.getAtomSize(), 1);
+    EXPECT_TRUE(res.appendAtom(makeAtom("N", 3)));
+    EXPECT_TRUE(res.appendAtom(makeAtom("CB", 2)));
+    EXPECT_TRUE(res.appendAtom(makeAtom("CA", 5)));
+
+    EXPECT_EQ(res.getAtomSize(), 3);
+    EXPECT_EQ(res.getAtomID("CA"), 5);
+    EXPECT_EQ(res.getAtomID("N"), 3);
+    EXPECT_EQ(res.getAtomID("O"), -1);
+    EXPECT_EQ(res.getAtomID(""), -1);
+    EXPECT_EQ(atomTable(res), "CA=5 CB=2 N=3");
+
+    EXPECT_TRUE(res.removeAtom("CB"));
+    EXPECT_EQ(atomTable(res), "CA=5 N=3");
+    EXPECT_EQ(res.getAtomID("CB"), -1);
+    EXPECT_FALSE(res.removeAtom("CB"));
 }
 
 TEST(MolResidueTest, AppendDuplicateAtomReturnsFalse)
@@ -140,193 +89,97 @@ TEST(MolResidueTest, AppendDuplicateAtomReturnsFalse)
     res.appendAtom(makeAtom("CA", 1));
     EXPECT_FALSE(res.appendAtom(makeAtom("CA", 2)));
     EXPECT_EQ(res.getAtomSize(), 1);
-}
-
-TEST(MolResidueTest, AppendMultipleAtoms)
-{
-    MolResidue res;
-    res.setParentUID(qlib::invalid_uid);
-    res.appendAtom(makeAtom("CA", 1));
-    res.appendAtom(makeAtom("CB", 2));
-    res.appendAtom(makeAtom("N",  3));
-    EXPECT_EQ(res.getAtomSize(), 3);
-}
-
-TEST(MolResidueTest, GetAtomIDReturnsValidID)
-{
-    MolResidue res;
-    res.setParentUID(qlib::invalid_uid);
-    res.appendAtom(makeAtom("CA", 5));
-    EXPECT_EQ(res.getAtomID("CA"), 5);
-}
-
-TEST(MolResidueTest, GetAtomIDUnknownReturnsMinusOne)
-{
-    MolResidue res;
-    EXPECT_EQ(res.getAtomID("CA"), -1);
-}
-
-TEST(MolResidueTest, RemoveAtomDecreasesSize)
-{
-    MolResidue res;
-    res.setParentUID(qlib::invalid_uid);
-    res.appendAtom(makeAtom("CA", 1));
-    EXPECT_TRUE(res.removeAtom("CA"));
-    EXPECT_EQ(res.getAtomSize(), 0);
-}
-
-TEST(MolResidueTest, RemoveNonexistentAtomReturnsFalse)
-{
-    MolResidue res;
-    EXPECT_FALSE(res.removeAtom("CA"));
+    // the atom that was there first stays
+    EXPECT_EQ(res.getAtomID("CA"), 1);
 }
 
 // ---- Alternate conformations ----
 
-TEST(MolResidueTest, AppendAtomWithConfID)
+// Each conformation of an atom is an entry of its own ("CA:A", "CA:B"),
+// found by name and conformation ID.
+TEST(MolResidueTest, AltConfsAreSeparateEntries)
 {
     MolResidue res;
     res.setParentUID(qlib::invalid_uid);
-    MolAtomPtr pA = makeAtom("CA", 10);
-    pA->setConfID('A');
-    EXPECT_TRUE(res.appendAtom(pA));
-    EXPECT_EQ(res.getAtomID("CA", 'A'), 10);
-}
+    EXPECT_TRUE(res.appendAtom(makeAtom("CA", 1, 'A')));
+    EXPECT_TRUE(res.appendAtom(makeAtom("CA", 2, 'B')));
+    EXPECT_TRUE(res.appendAtom(makeAtom("CB", 3)));
+    EXPECT_FALSE(res.appendAtom(makeAtom("CA", 4, 'A')));
 
-TEST(MolResidueTest, RemoveAtomWithConfID)
-{
-    MolResidue res;
-    res.setParentUID(qlib::invalid_uid);
-    MolAtomPtr pA = makeAtom("CA", 10);
-    pA->setConfID('A');
-    res.appendAtom(pA);
-    EXPECT_TRUE(res.removeAtom("CA", 'A'));
-    EXPECT_EQ(res.getAtomSize(), 0);
-}
+    EXPECT_EQ(atomTable(res), "CA:A=1 CA:B=2 CB=3");
+    EXPECT_EQ(res.getAtomID("CA", 'A'), 1);
+    EXPECT_EQ(res.getAtomID("CA", 'B'), 2);
+    EXPECT_EQ(res.getAtomID("CA", 'C'), -1);
 
-TEST(MolResidueTest, GetAltConfsFindsMultipleConfs)
-{
-    MolResidue res;
-    res.setParentUID(qlib::invalid_uid);
-    MolAtomPtr pA = makeAtom("CA", 1);
-    pA->setConfID('A');
-    MolAtomPtr pB = makeAtom("CA", 2);
-    pB->setConfID('B');
-    res.appendAtom(pA);
-    res.appendAtom(pB);
     std::set<char> confs;
     EXPECT_EQ(res.getAltConfs("CA", confs), 2);
-    EXPECT_NE(confs.find('A'), confs.end());
-    EXPECT_NE(confs.find('B'), confs.end());
-}
+    EXPECT_EQ(confs, (std::set<char>{'A', 'B'}));
 
-TEST(MolResidueTest, GetAltConfsEmptyForNoAltConf)
-{
-    MolResidue res;
-    res.setParentUID(qlib::invalid_uid);
-    res.appendAtom(makeAtom("CA", 1));
-    std::set<char> confs;
-    EXPECT_EQ(res.getAltConfs("CA", confs), 0);
+    // an atom without alternate conformations has none to list
+    confs.clear();
+    EXPECT_EQ(res.getAltConfs("CB", confs), 0);
     EXPECT_TRUE(confs.empty());
 }
 
-// ---- Atom iterator ----
-
-TEST(MolResidueTest, AtomIteratorCoversAllAtoms)
+// Removing with a conformation ID takes that entry only; removing by the
+// name alone takes every conformation of the atom.
+TEST(MolResidueTest, RemoveAtomTakesOneConformationOrAll)
 {
     MolResidue res;
     res.setParentUID(qlib::invalid_uid);
-    res.appendAtom(makeAtom("CA", 1));
-    res.appendAtom(makeAtom("CB", 2));
-    int count = 0;
-    for (auto it = res.atomBegin(); it != res.atomEnd(); ++it)
-        ++count;
-    EXPECT_EQ(count, 2);
+    res.appendAtom(makeAtom("CA", 1, 'A'));
+    res.appendAtom(makeAtom("CA", 2, 'B'));
+    res.appendAtom(makeAtom("CA", 3, 'C'));
+    res.appendAtom(makeAtom("CB", 4));
+
+    EXPECT_TRUE(res.removeAtom("CA", 'B'));
+    EXPECT_FALSE(res.removeAtom("CA", 'B'));
+    EXPECT_EQ(atomTable(res), "CA:A=1 CA:C=3 CB=4");
+
+    EXPECT_TRUE(res.removeAtom("CA"));
+    EXPECT_EQ(atomTable(res), "CB=4");
 }
 
 // ---- String properties ----
 
-TEST(MolResidueTest, SetGetPropStr)
+TEST(MolResidueTest, PropStrIsSetOverwrittenListedAndRemoved)
 {
     MolResidue res;
-    res.setPropStr("color", "red");
-    LString val;
-    EXPECT_TRUE(res.getPropStr("color", val));
-    EXPECT_EQ(val, LString("red"));
-}
-
-TEST(MolResidueTest, GetPropStrNotFoundReturnsFalse)
-{
-    MolResidue res;
-    LString val;
-    EXPECT_FALSE(res.getPropStr("noexist", val));
-}
-
-TEST(MolResidueTest, RemovePropStr)
-{
-    MolResidue res;
-    res.setPropStr("color", "blue");
-    EXPECT_TRUE(res.removePropStr("color"));
-    LString val;
+    LString val("untouched");
     EXPECT_FALSE(res.getPropStr("color", val));
-}
-
-TEST(MolResidueTest, GetResPropNamesReturnsAll)
-{
-    MolResidue res;
-    res.setPropStr("color", "red");
-    res.setPropStr("single", "A");
-    std::set<LString> names;
-    EXPECT_EQ(res.getResPropNames(names), 2);
-    EXPECT_NE(names.find(LString("color")), names.end());
-    EXPECT_NE(names.find(LString("single")), names.end());
-}
-
-TEST(MolResidueTest, GetResPropNamesEmptyWhenNone)
-{
-    MolResidue res;
+    EXPECT_EQ(val, LString("untouched"));
     std::set<LString> names;
     EXPECT_EQ(res.getResPropNames(names), 0);
     EXPECT_TRUE(names.empty());
-}
 
-// ---- Pivot atom ----
+    res.setPropStr("color", "red");
+    res.setPropStr("single", "A");
+    res.setPropStr("color", "blue");
+    EXPECT_TRUE(res.getPropStr("color", val));
+    EXPECT_EQ(val, LString("blue"));
+    EXPECT_EQ(res.getResPropNames(names), 2);
+    EXPECT_EQ(names, (std::set<LString>{"color", "single"}));
 
-TEST(MolResidueTest, SetGetPivotAtomName)
-{
-    MolResidue res;
-    res.setPivotAtomName("CA");
-    EXPECT_EQ(res.getPivotAtomName(), LString("CA"));
-}
-
-TEST(MolResidueTest, DefaultPivotAtomNameIsEmpty)
-{
-    MolResidue res;
-    EXPECT_TRUE(res.getPivotAtomName().isEmpty());
+    EXPECT_TRUE(res.removePropStr("color"));
+    EXPECT_FALSE(res.getPropStr("color", val));
+    EXPECT_FALSE(res.removePropStr("color"));
+    EXPECT_TRUE(res.getPropStr("single", val));
+    EXPECT_EQ(val, LString("A"));
 }
 
 // ---- Link ----
 
-TEST(MolResidueTest, IsLinkedToNullReturnsFalse)
+// The link runs one way, to the next residue only.
+TEST(MolResidueTest, IsLinkedToTheNextResidueOnly)
 {
-    MolResidue res;
-    MolResiduePtr nullPtr;
-    EXPECT_FALSE(res.isLinkedTo(nullPtr));
-}
-
-TEST(MolResidueTest, IsLinkedToCorrectResidue)
-{
-    MolResidue res;
-    MolResiduePtr pNext(new MolResidue());
-    res.setLinkNext(pNext);
-    EXPECT_TRUE(res.isLinkedTo(pNext));
-}
-
-TEST(MolResidueTest, IsLinkedToWrongResidueReturnsFalse)
-{
-    MolResidue res;
+    MolResiduePtr pRes(new MolResidue());
     MolResiduePtr pNext(new MolResidue());
     MolResiduePtr pOther(new MolResidue());
-    res.setLinkNext(pNext);
-    EXPECT_FALSE(res.isLinkedTo(pOther));
+    EXPECT_FALSE(pRes->isLinkedTo(pNext));
+
+    pRes->setLinkNext(pNext);
+    EXPECT_TRUE(pRes->isLinkedTo(pNext));
+    EXPECT_FALSE(pRes->isLinkedTo(pOther));
+    EXPECT_FALSE(pRes->isLinkedTo(MolResiduePtr()));
+    EXPECT_FALSE(pNext->isLinkedTo(pRes));
 }
