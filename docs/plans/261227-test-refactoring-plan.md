@@ -122,29 +122,25 @@ Phase 3 以降の削除の前提になる。領域ごとに 1 PR。件数は「�
 番号は初版のまま (欠番は実装済み: PDB の write → read の round trip、1CRN の二次構造の割り当て、
 `around` / `expand` / `byres` が選ぶ原子集合、`MolAnlManager` の chain の改名・残基番号の shift と
 振り直し・bond の作成と削除・手動の二次構造とそれぞれの undo、`getNostdBondsJSON` の形、
-MOL2 の atom と bond の表の読み込み)。PDB の CRYST1 は symm の handler が書くので、
+色文字列の文法と round trip、`makeRelativePath` / `makeAbsolutePath`、base64 / gzip / xz の codec、
+行列の非自明な積・逆行列・`diag3`・`setRotate`、gradient の色の補間、vector の文字列の形、
+process の引数の分割 (`LProcMgr::queueTask` 経由、POSIX のみ) と log file、
+実 `Scene` 上の object の追加の undo / redo / rollback、object の追加と削除の event、
+event の slot の filter と伝播の停止、`Scene::convSrcPaths`、MOL2 の atom と bond の表の読み込み)。PDB の CRYST1 は symm の handler が書くので、
 #10 の symm の項で扱う。
 
 | # | 対象 | 足すテスト |
 |---|---|---|
-| 5 | 保存形式の round trip | 色文字列 (`toString` → `compile`)。`makeRelativePath` / `makeAbsolutePath` と `Scene::convSrcPaths` の表。`Base64Stream` / `XzStream` / `GzipStream` の codec。camera の表示フラグ。scene 全体の qsc round trip (いまは結合テストにしか無い)。計 8 件前後 |
+| 5 | 保存形式の round trip | camera の表示フラグ (保存 → 読込で保たれ、知らない対象は落とす)。scene 全体の qsc round trip (いまは結合テストにしか無い)。計 3 件前後 |
 | 6 | 読み込みが一度も走らない reader | unit cell 付きの DCD。MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmCIF の cell / 空間群、multi-model、原子なしの例外。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
 | 7 | surface の平面カット (`CutByPlane2.cpp`) | 切った側の頂点だけが残ること。1 回のカットが 1 undo step。計 2 件 |
-| 8 | 実 `Scene` 上の undo と event | `addObject` を txn で包んだときの commit / rollback / undo / redo (いまの `test_undomanager.cpp` は mock の `EditInfo` 単体の検査で、実 `Scene` での検査は Jest `SceneUndo.test.ts` にしか無い)。`addObject` / `destroyObject` とその undo が `SCE_OBJ_ADDED` / `SCE_OBJ_REMOVING` を出す。`ScrEventManager` の slot の filter と伝播の停止。計 4 件 |
 | 9 | 複数 chunk のコンテナ (`ChunkFilterImpl2.hpp`、`LObjStream3.cpp`) | 区切りが読み取りブロックの境界をまたぐ 2 chunk。終端が無いときのエラー。計 2 件 |
-| 10 | その他 | `DisplayList` の strip / fan / line strip と記録時の行列。`Matrix3D::diag` の既知の対称行列。trajectory のフレーム平均。`AtomIntrRenderer` の qsc round trip と `getValue`。contact map の同一分子の経路。symm の `genByExtent` と CRYST1 の round trip (`test_symm` は作らず、symm を link 済みの `test_xtal` に置く)。process の引数の分割 (下の注)。各 1〜2 件 |
+| 10 | その他 | `DisplayList` の strip / fan / line strip と記録時の行列。`Matrix3D::diag` の既知の対称行列。trajectory のフレーム平均。`AtomIntrRenderer` の qsc round trip と `getValue`。contact map の同一分子の経路。symm の `genByExtent` と CRYST1 の round trip (`test_symm` は作らず、symm を link 済みの `test_xtal` に置く)。各 1〜2 件 |
 
 POV-Ray の書き出しと `RendIntData.cpp` の幾何処理もテストが無いが、legacy component を
 native plugin に出す計画 ([260908-tritium-plugin-system-plan.md](260908-tritium-plugin-system-plan.md))
 と重なる。`RendIntData` (umbreon / STL と共用) の 3 件だけを先に足し、POV 固有の分は
 その計画の進み方を見て決める。
-
-process の引数の分割 (#10): 分割をする `PosixProcMgrImpl::parseCmdLine`
-(`src/qlib/PosixProcImpl.hpp:139`) は公開 API でなく、`test_qlib` から直接は呼べない。Windows には
-この関数が無く、文字列をそのまま `CreateProcess` に渡す。テストだけを触る規則 (§2.2) の下では、
-`test_lprocmgr.cpp` と同じく `LProcMgr::queueTask` を通し、空白を含む引数と `\"` を含む引数が
-1 つの引数として子 process に届くことを出力で確かめる (POSIX のみ、1 件)。入力の文字列は、
-TS の `quoteProcArg` が出す形 (`"..."` で囲み、内側の `"` は `\"`) をそのまま使う (§5.4)。
 
 topology の辞書 (`prot_top.xml`) をテスト環境で読むかどうかは判断が要る (§9)。
 
@@ -152,15 +148,11 @@ topology の辞書 (`prot_top.xml`) をテスト環境で読むかどうかは�
 
 | いまの置き場所 | 契約 | C++ 側の形 |
 |---|---|---|
-| Jest `qlib/Matrix.test.ts:342`、`:420`、`:487-537` | 非可換な積、(1,1,1) 軸 60 度の回転、`diag3` | `test_matrix4d.cpp` の単位行列だけのテストと置き換える |
-| Jest `gfx/GradientColor.test.ts:139-212` | 2 色の間の補間 | gfx に 2 件 |
-| Jest `gfx/compile-color.test.ts` | `compileColor` の結果の値、modifier | 色文字列の表 (受理 / 拒否と値) 1 つ。Python `test_color_syntax.py` の表もここに集める |
-| Jest `qlib/Vector.test.ts:183-211` | `LScrVector4D` の文字列 parse / format | qlib に 1 件 |
+| Jest `gfx/compile-color.test.ts` | 名前つきの色 (`red`、`orange` など) の値と、modifier を掛けた結果の値 | C++ のテスト環境は style file を読まず、名前はすべて fallback の色になる (§9)。環境が style を読むようになるまで Jest に残す。色の文法 (受理 / 拒否) と `#RGB` / `rgb()` / `hsb()` の値、書き出した文字列の round trip は C++ に入った |
 | Python `tests/molstr_tests/test_sel_*.py` | 選択式の文法 (token の規則、省略形、優先順位、`dumpNodes()` の正規化、拒否) | 表形式 1 つ、40〜60 行。名前リストの文法は `alt` / `name` / `chain` / `elem` / `resn` で 1 回だけ |
 | Python `tests/qsys_tests/test_color_proof.py` | CMYK 色校正の device code と gamut | qsys に 1 件 |
 | Python `tests/molvis_tests/test_atomintr_chain.py` | 数字名の chain を含む aid の解決 | molvis に 1 件 |
 | Python `tests/importers_tests/test_mmcifmol_reader.py` | 実ファイルでの原子数と bond 数 | importers に 1 件 |
-| Python / Jest | `ProcessManager::setLogPath` | qlib に 1 件 |
 | Jest `qsys/RendGroupList.test.ts`、`NameEscape.test.ts` | `getSceneDataJSON` の group の扱いと escape | qsys に、`getSceneDataJSON` と `get*RendListJSON` の key と順序のテストを足す。Jest 側は文字列の受け渡しの検査として残す |
 
 ---
@@ -187,7 +179,8 @@ script の ABI になっている定数 (`IOH_CAT_*`、`SEM_*`、category の文
 Jest と Python で 1 PR ずつ。前提は §4.2 の全部と、§4.1 の次の 2 つ。
 
 - §4.1 #6 の mmcifmap の実読み込み: Python `test_cifmap_reader.py` を消す前提。
-- §4.1 #8 の実 `Scene` 上の undo: Jest `SceneUndo.test.ts` を 1 件に絞る前提。
+- 実 `Scene` 上の undo (`SceneTest.AddingAnObjectIsUndoneRedoneAndRolledBack`、実装済み):
+  Jest `SceneUndo.test.ts` を 1 件に絞る前提。
 
 この 2 つが先に入らない場合は、該当の 2 ファイルだけ後の PR に回す。
 
@@ -254,8 +247,10 @@ Jest と Python で 1 PR ずつ。前提は §4.2 の全部と、§4.1 の次の
   `select/getMolStructure` 17 → 10。
 - `renderjob/backends/procArgs.test.ts` (4 件): C++ の splitter を正規表現で書き直した写しを
   消し、`quoteProcArg` の出力の文字列そのもの (空白を含む値は `"..."`、内側の `"` は `\"`) を
-  固定する 1 件にする。同じ文字列を §4.1 #10 の C++ テストの入力に使い、生成側と解釈側が
-  同じ形式を見ている状態にする。§4.1 #10 が入ってから。
+  固定する 1 件にする。入力と期待値は C++ 側の
+  `LProcMgrTest.QuotedArgumentsReachTheChildWhole` (`src/tests/qlib/test_lprocmgr.cpp`) と同じ
+  文字列 (`/tmp/my renders/out.png`、`/tmp/we"ird/out.png`) を使い、生成側と解釈側が同じ形式を
+  見ている状態にする。
 - main / shared: `artifactNaming`、`fileDialogs`、`windowActions`、`renderHistory`、
   `inferContentFirst`、`fileExt`、`collapseSeparators`、`recentFilesLogic`、`menuStateApply`。
 
@@ -345,9 +340,14 @@ gfx の refactoring ([261227-webgpu-ready-gfx-refactoring-plan.md](261227-webgpu
     比較になる代表ケースは残す。削れるのは golden が他のケースと同じもの (`FullRegion`、
     `FullRegionStep2`) 程度。
   - `src/tests/gfx/test_gpuprim.cpp:380-586` (buffer 確保の refactor 用) は §8 のとおり R7 の後。
-- **テスト環境で topology の辞書を読むか**: いまは sysconfig が `prot_top.xml` を読まず、3 件を
-  除く全テストが辞書なしで走る。アプリと同じ条件にすると fixture の手作業の link が不要に
-  なるが、既存のテストの前提が変わる。
+- **テスト環境で topology の辞書と style を読むか**: いまは 3 件を除く全テストが辞書なしで走り、
+  色の名前も解決されない。原因は 1 つで、`data/sysconfig.xml` が install 後の配置
+  (`%%CONFDIR%%/data/prot_top.xml`、`style_dir` も同じ) を指しているのに、テストは source tree の
+  `data/sysconfig.xml` を読むので `data/data/...` を探して見つからない (起動時の log に
+  `cannot read ".../data/data/prot_props.xml"` が出る)。テストが install 済みの配置か、
+  source tree 用の sysconfig を読むようにすれば、辞書・style・色の名前がアプリと同じになる。
+  fixture の手作業の link が不要になり、名前つきの色の値を C++ で検査できるようになるが、
+  既存のテストの前提 (distance による bond など) が変わるので、影響を見てから決める。
 - **`test_umbreon` をローカルの既定ビルドで走らせるか**: `ENABLE_UMBREON` が既定 OFF のため
   45 件がローカルで走らない (CI では ON)。
 - **Python の LFS の fixture**: CI は `lfs: false` で、該当の 2 件は skip される。§5.2 で
