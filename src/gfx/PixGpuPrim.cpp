@@ -6,6 +6,7 @@
 #include <common.h>
 
 #include "PixGpuPrim.hpp"
+#include "ShaderDesc.hpp"
 #include "ShaderObject.hpp"
 #include "DisplayContext.hpp"
 #include "AbstractColor.hpp"
@@ -30,15 +31,22 @@ struct PixDrawUBO {
     float _p5;              // offset 60
 };
 
+// The image of the label.
+const int kPixTexSlot = 0;
+const gfx::SamplerSlot kPixDrawSlots[] = {
+    {"u_texture", kPixTexSlot, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kPixDrawDesc = {
+    "pixdraw", "%%CONFDIR%%/data/shaders/pixdraw_vert.glsl",
+    "%%CONFDIR%%/data/shaders/pixdraw_frag.glsl", kPixDrawSlots, 1};
+
 }  // namespace
 
 bool PixGpuPrim::init(DisplayContext *pDC)
 {
     if (m_pPO != nullptr) return true;
 
-    m_pPO = pDC->loadShaderObject("pixdraw",
-                                   "%%CONFDIR%%/data/shaders/pixdraw_vert.glsl",
-                                   "%%CONFDIR%%/data/shaders/pixdraw_frag.glsl");
+    m_pPO = pDC->loadShaderObject(kPixDrawDesc);
     if (m_pPO == nullptr) {
         LOG_DPRINTLN("PixGpuPrim> ERROR: cannot load shader.");
         return false;
@@ -118,14 +126,11 @@ void PixGpuPrim::draw(DisplayContext *pDC, const qlib::Vector4D &pos,
     ubo.u_colorBias[1]  = g;
     ubo.u_colorBias[2]  = b;
 
-    pRep->bind(0);
-
     m_pPO->enable();
     m_pPO->setupFog(pDC);
     m_pPO->setupMat(pDC);
     m_pPO->updateDrawParamsUBO(&ubo, sizeof(ubo));
-    // u_texture is a sampler2D; must remain as a regular uniform
-    m_pPO->setUniform("u_texture", 0);
+    pRep->bind(kPixTexSlot);
 
     pDC->drawElem(*m_pDrawElem);
 

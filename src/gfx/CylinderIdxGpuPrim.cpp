@@ -6,6 +6,7 @@
 #include <common.h>
 
 #include "CylinderIdxGpuPrim.hpp"
+#include "ShaderDesc.hpp"
 #include "ShaderObject.hpp"
 #include "DisplayContext.hpp"
 #include "FloatDataTexture.hpp"
@@ -13,6 +14,20 @@
 #include <qlib/LTypes.hpp>
 
 using namespace gfx;
+
+namespace {
+// The atom coordinate texture, read texel by texel in the vertex shader.
+const gfx::SamplerSlot kCoordTexSlots[] = {
+    {"u_coordTex", gfx::kCoordTexSlot, gfx::SamplerSlot::UNFILTERABLE},
+};
+const gfx::ShaderDesc kGpuCylinderidxDesc = {
+    "gpu_cylinderidx", "%%CONFDIR%%/data/shaders/cylinder_idx_vertex.glsl", "%%CONFDIR%%/data/shaders/cylinder_frag.glsl",
+    kCoordTexSlots, 1};
+const gfx::ShaderDesc kGpuCylinderIdxPickDesc = {
+    "gpu_cylinder_idx_pick", "%%CONFDIR%%/data/shaders/cylinder_idx_pick_vertex.glsl", "%%CONFDIR%%/data/shaders/cylinder_pick_frag.glsl",
+    kCoordTexSlots, 1};
+}  // namespace
+
 
 //////////////////////////////////////////////////////////////////////////
 // CylinderIdxGpuPrim
@@ -43,9 +58,7 @@ bool CylinderIdxGpuPrim::init(DisplayContext *pDC)
 {
     if (m_pPO != nullptr) return true;
 
-    m_pPO = pDC->loadShaderObject("gpu_cylinderidx",
-                                  "%%CONFDIR%%/data/shaders/cylinder_idx_vertex.glsl",
-                                  "%%CONFDIR%%/data/shaders/cylinder_frag.glsl");
+    m_pPO = pDC->loadShaderObject(kGpuCylinderidxDesc);
     if (m_pPO == nullptr) {
         LOG_DPRINTLN("CylinderIdxGpuPrim> ERROR: cannot load shader.");
         return false;
@@ -194,8 +207,7 @@ void CylinderIdxGpuPrim::draw(DisplayContext *pDC)
     m_pPO->setupMat(pDC);
     m_pPO->updateDrawParamsUBO(&ubo, sizeof(ubo));
 
-    m_pCoordTex->bind(m_nCoordTexUnit);
-    m_pPO->setUniform("u_coordTex", m_nCoordTexUnit);
+    m_pCoordTex->bind(kCoordTexSlot);
 
     pDC->drawElem(*m_pDrawElem);
 
@@ -207,9 +219,7 @@ bool CylinderIdxGpuPrim::initPick(DisplayContext *pDC)
 {
     if (m_pPickPO != nullptr) return true;
 
-    m_pPickPO = pDC->loadShaderObject("gpu_cylinder_idx_pick",
-                                      "%%CONFDIR%%/data/shaders/cylinder_idx_pick_vertex.glsl",
-                                      "%%CONFDIR%%/data/shaders/cylinder_pick_frag.glsl");
+    m_pPickPO = pDC->loadShaderObject(kGpuCylinderIdxPickDesc);
     if (m_pPickPO == nullptr) {
         LOG_DPRINTLN("CylinderIdxGpuPrim> ERROR: cannot load pick shader.");
         return false;
@@ -233,8 +243,7 @@ void CylinderIdxGpuPrim::drawPick(DisplayContext *pDC)
     m_pPickPO->setupMat(pDC);
     m_pPickPO->updateDrawParamsUBO(&ubo, sizeof(ubo));
 
-    m_pCoordTex->bind(m_nCoordTexUnit);
-    m_pPickPO->setUniform("u_coordTex", m_nCoordTexUnit);
+    m_pCoordTex->bind(kCoordTexSlot);
 
     pDC->drawElem(*m_pDrawElem);
 

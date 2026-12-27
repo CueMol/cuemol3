@@ -175,6 +175,8 @@ private:
     gfx::ShaderObject *m_pPickPO;   ///< ID-buffer pick program (lazy)
     LineValArray *m_pDrawAry;
     FloatDataTexture *m_pCoordTex;   ///< non-owning
+    /// Kept from setCoordTex(); the texture goes on gfx::kCoordTexSlot,
+    /// where the program's description points the sampler.
     int m_nCoordTexUnit;
 
     float m_linew;

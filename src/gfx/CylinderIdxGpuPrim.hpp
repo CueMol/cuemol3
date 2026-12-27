@@ -149,6 +149,8 @@ private:
     gfx::ShaderObject *m_pPickPO;   ///< ID-buffer pick program (lazy)
     CylIdxElemAry32 *m_pDrawElem;
     FloatDataTexture *m_pCoordTex;   ///< non-owning
+    /// Kept from setCoordTex(); the texture goes on gfx::kCoordTexSlot,
+    /// where the program's description points the sampler.
     int m_nCoordTexUnit;
 
     qfloat32 m_dsps[4][2];  ///< Billboard corner displacements (+-1, +-1)

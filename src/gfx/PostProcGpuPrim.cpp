@@ -10,6 +10,7 @@
 #include "DisplayContext.hpp"
 #include "RenderTarget.hpp"
 #include "DataTexture.hpp"
+#include "ShaderDesc.hpp"
 #include "UniformBlock.hpp"
 
 #include <qlib/LTypes.hpp>
@@ -18,6 +19,122 @@
 #include <cstring>
 
 using namespace gfx;
+
+// --- The programs of the passes ---
+//
+// Each with the textures it reads and the slot a pass puts them on. The slot
+// is the texture unit for the OpenGL backends (RT_TU_*).
+
+namespace {
+const gfx::SamplerSlot kDepthVisSlots[] = {
+    {"u_depthTex", gfx::RT_TU_DEPTH, gfx::SamplerSlot::DEPTH},
+};
+const gfx::ShaderDesc kDepthVisDesc = {
+    "depthvis", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/depthvis_frag.glsl",
+    kDepthVisSlots, 1};
+const gfx::SamplerSlot kCompSlots[] = {
+    {"u_colorTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+    {"u_aoTex", gfx::RT_TU_NORMAL, gfx::SamplerSlot::FILTERABLE},
+    {"u_depthTex", gfx::RT_TU_DEPTH, gfx::SamplerSlot::DEPTH},
+    {"u_sceneNormalTex", gfx::RT_TU_NOISE, gfx::SamplerSlot::FILTERABLE},
+    {"u_bounceTex", gfx::RT_TU_SMAA_AREA, gfx::SamplerSlot::FILTERABLE},
+    {"u_sceneMaterialTex", gfx::RT_TU_SMAA_SEARCH, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kCompDesc = {
+    "ao_composite", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/ao_composite_frag.glsl",
+    kCompSlots, 6};
+const gfx::SamplerSlot kProbeBakeSlots[] = {
+    {"u_depthAtlas", gfx::RT_TU_DEPTH, gfx::SamplerSlot::DEPTH},
+};
+const gfx::ShaderDesc kProbeBakeDesc = {
+    "probe_bake", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/probe_bake_frag.glsl",
+    kProbeBakeSlots, 1};
+const gfx::SamplerSlot kProbeFillSlots[] = {
+    {"u_src", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kProbeFillDesc = {
+    "probe_fill", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/probe_fill_frag.glsl",
+    kProbeFillSlots, 1};
+const gfx::SamplerSlot kGtaoSlots[] = {
+    {"u_depthTex", gfx::RT_TU_DEPTH, gfx::SamplerSlot::DEPTH},
+    {"u_normalTex", gfx::RT_TU_NORMAL, gfx::SamplerSlot::FILTERABLE},
+    {"u_probeAtlas", gfx::RT_TU_SMAA_SEARCH, gfx::SamplerSlot::FILTERABLE},
+    {"u_sceneColorTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kGtaoDesc = {
+    "gtao", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/gtao_frag.glsl",
+    kGtaoSlots, 4};
+const gfx::SamplerSlot kDenoiseSlots[] = {
+    {"u_aoTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kDenoiseDesc = {
+    "ao_denoise", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/ao_denoise_frag.glsl",
+    kDenoiseSlots, 1};
+const gfx::SamplerSlot kFxaaSlots[] = {
+    {"u_colorTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kFxaaDesc = {
+    "fxaa", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/fxaa_frag.glsl",
+    kFxaaSlots, 1};
+const gfx::SamplerSlot kSmaaEdgeSlots[] = {
+    {"u_colorTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kSmaaEdgeDesc = {
+    "smaa_edges", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/smaa_edges_frag.glsl",
+    kSmaaEdgeSlots, 1};
+const gfx::SamplerSlot kSmaaWeightSlots[] = {
+    {"u_edgesTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+    {"u_areaTex", gfx::RT_TU_SMAA_AREA, gfx::SamplerSlot::FILTERABLE},
+    {"u_searchTex", gfx::RT_TU_SMAA_SEARCH, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kSmaaWeightDesc = {
+    "smaa_weights", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/smaa_weights_frag.glsl",
+    kSmaaWeightSlots, 3};
+const gfx::SamplerSlot kSmaaBlendSlots[] = {
+    {"u_colorTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+    {"u_weightsTex", gfx::RT_TU_NORMAL, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kSmaaBlendDesc = {
+    "smaa_blend", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/smaa_blend_frag.glsl",
+    kSmaaBlendSlots, 2};
+const gfx::SamplerSlot kJitterComposeSlots[] = {
+    {"u_colorTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kJitterComposeDesc = {
+    "jitter_compose", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/jitter_compose_frag.glsl",
+    kJitterComposeSlots, 1};
+const gfx::SamplerSlot kVeilAccumSlots[] = {
+    {"u_veilTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kVeilAccumDesc = {
+    "veil_accum", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/veil_accum_frag.glsl",
+    kVeilAccumSlots, 1};
+const gfx::SamplerSlot kVeilCompositeSlots[] = {
+    {"u_accTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+    {"u_logTex", gfx::RT_TU_NORMAL, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kVeilCompositeDesc = {
+    "veil_composite", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/veil_composite_frag.glsl",
+    kVeilCompositeSlots, 2};
+const gfx::SamplerSlot kHoverMaskSlots[] = {
+    {"u_pickTex", gfx::RT_TU_NOISE, gfx::SamplerSlot::UINT},
+};
+const gfx::ShaderDesc kHoverMaskDesc = {
+    "hover_mask", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/hover_mask_frag.glsl",
+    kHoverMaskSlots, 1};
+const gfx::SamplerSlot kHoverBlurSlots[] = {
+    {"u_maskTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kHoverBlurDesc = {
+    "hover_blur", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/hover_blur_frag.glsl",
+    kHoverBlurSlots, 1};
+const gfx::SamplerSlot kHoverSlots[] = {
+    {"u_maskTex", gfx::RT_TU_COLOR, gfx::SamplerSlot::FILTERABLE},
+};
+const gfx::ShaderDesc kHoverDesc = {
+    "hover_hl", "%%CONFDIR%%/data/shaders/postproc_vert.glsl", "%%CONFDIR%%/data/shaders/hover_hl_frag.glsl",
+    kHoverSlots, 1};
+}  // namespace
 
 // --- The parameter block of each pass ---
 //
@@ -238,9 +355,7 @@ bool PostProcGpuPrim::init(DisplayContext *pDC)
 {
     if (m_pPO != nullptr) return true;
 
-    m_pPO = pDC->loadShaderObject("depthvis",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/depthvis_frag.glsl");
+    m_pPO = pDC->loadShaderObject(kDepthVisDesc);
     if (m_pPO == nullptr) {
         LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load depthvis shader.");
         return false;
@@ -283,10 +398,9 @@ void PostProcGpuPrim::drawDepthVis(DisplayContext *pDC, RenderTarget *prt,
     MB_ASSERT(m_pDrawElem != nullptr);
     if (prt == nullptr) return;
 
+    m_pPO->enable();
     prt->bindDepthTex(RT_TU_DEPTH);
 
-    m_pPO->enable();
-    m_pPO->setUniform("u_depthTex", RT_TU_DEPTH);
     m_pParams->depthVis.setF("u_near", vnear);
     m_pParams->depthVis.setF("u_far", vfar);
 
@@ -306,10 +420,7 @@ void PostProcGpuPrim::drawComposite(DisplayContext *pDC, RenderTarget *sceneRT,
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pCompPO == nullptr) {
-        m_pCompPO =
-            pDC->loadShaderObject("ao_composite",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/ao_composite_frag.glsl");
+        m_pCompPO = pDC->loadShaderObject(kCompDesc);
         if (m_pCompPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load ao_composite shader.");
             return;
@@ -317,6 +428,7 @@ void PostProcGpuPrim::drawComposite(DisplayContext *pDC, RenderTarget *sceneRT,
         m_pCompPO->initDrawParamsUBO(m_pParams->comp.size());
     }
 
+    m_pCompPO->enable();
     sceneRT->bindColorTex(0, RT_TU_COLOR);
     // Bitmask AO (aoMethod 1) darkens the ambient light only: the scene
     // normal target's .w carries the ambient fraction of each pixel.
@@ -338,12 +450,8 @@ void PostProcGpuPrim::drawComposite(DisplayContext *pDC, RenderTarget *sceneRT,
     const bool hasBounce = ambientOnly && bounceRT != nullptr && bounceRT->hasNormal();
     if (hasBounce) bounceRT->bindColorTex(1, RT_TU_SMAA_AREA);
 
-    m_pCompPO->enable();
-    m_pCompPO->setUniform("u_colorTex", RT_TU_COLOR);
-    m_pCompPO->setUniform("u_aoTex", RT_TU_NORMAL);
     // hasAO lets the shader fall back to a plain copy when no AO is supplied.
     m_pParams->comp.setI("u_hasAO", (aoRT != nullptr) ? 1 : 0);
-    m_pCompPO->setUniform("u_depthTex", RT_TU_DEPTH);
     m_pParams->comp.setF("u_depthUnpack", consts.depthLinearizeMul,
                            consts.depthLinearizeAdd);
     m_pParams->comp.setF("u_aoTexelSize", consts.aoTexelSize[0],
@@ -360,10 +468,7 @@ void PostProcGpuPrim::drawComposite(DisplayContext *pDC, RenderTarget *sceneRT,
     m_pParams->comp.setI("u_upsample", upsample ? 1 : 0);
     m_pParams->comp.setI("u_debugView", consts.debugView);
     m_pParams->comp.setI("u_ambientOnly", ambientOnly ? 1 : 0);
-    m_pCompPO->setUniform("u_sceneNormalTex", RT_TU_NOISE);
     m_pParams->comp.setI("u_hasSceneNormal", hasSceneNormal ? 1 : 0);
-    m_pCompPO->setUniform("u_bounceTex", RT_TU_SMAA_AREA);
-    m_pCompPO->setUniform("u_sceneMaterialTex", RT_TU_SMAA_SEARCH);
     m_pParams->comp.setI("u_hasMaterial", hasMaterial ? 1 : 0);
     m_pParams->comp.setI("u_specOcclusion", consts.specOcclusion ? 1 : 0);
     m_pParams->comp.setF("u_lightAmbient", consts.lightAmbient);
@@ -390,18 +495,15 @@ void PostProcGpuPrim::drawProbeBake(DisplayContext *pDC, RenderTarget *depthAtla
 {
     if (depthAtlasRT == nullptr || !ensureDrawElem(pDC)) return;
     if (m_pProbeBakePO == nullptr) {
-        m_pProbeBakePO =
-            pDC->loadShaderObject("probe_bake", "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/probe_bake_frag.glsl");
+        m_pProbeBakePO = pDC->loadShaderObject(kProbeBakeDesc);
         if (m_pProbeBakePO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load probe_bake shader.");
             return;
         }
         m_pProbeBakePO->initDrawParamsUBO(m_pParams->probeBake.size());
     }
-    depthAtlasRT->bindDepthTex(RT_TU_DEPTH);
     m_pProbeBakePO->enable();
-    m_pProbeBakePO->setUniform("u_depthAtlas", RT_TU_DEPTH);
+    depthAtlasRT->bindDepthTex(RT_TU_DEPTH);
     m_pParams->probeBake.setF("u_center", bp.center[0], bp.center[1], bp.center[2]);
     m_pParams->probeBake.setF("u_radius", bp.radius);
     m_pParams->probeBake.setF("u_camDist", bp.camDist);
@@ -424,18 +526,15 @@ void PostProcGpuPrim::drawProbeFill(DisplayContext *pDC, RenderTarget *srcRT,
 {
     if (srcRT == nullptr || !ensureDrawElem(pDC)) return;
     if (m_pProbeFillPO == nullptr) {
-        m_pProbeFillPO =
-            pDC->loadShaderObject("probe_fill", "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/probe_fill_frag.glsl");
+        m_pProbeFillPO = pDC->loadShaderObject(kProbeFillDesc);
         if (m_pProbeFillPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load probe_fill shader.");
             return;
         }
         m_pProbeFillPO->initDrawParamsUBO(m_pParams->probeFill.size());
     }
-    srcRT->bindColorTex(0, RT_TU_COLOR);
     m_pProbeFillPO->enable();
-    m_pProbeFillPO->setUniform("u_src", RT_TU_COLOR);
+    srcRT->bindColorTex(0, RT_TU_COLOR);
     m_pParams->probeFill.setI("u_dim", bp.dim[0], bp.dim[1], bp.dim[2]);
     m_pProbeFillPO->updateDrawParamsUBO(m_pParams->probeFill.data(), m_pParams->probeFill.size());
     pDC->drawElem(*m_pDrawElem);
@@ -451,10 +550,7 @@ void PostProcGpuPrim::drawGtao(DisplayContext *pDC, RenderTarget *sceneRT,
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pGtaoPO == nullptr) {
-        m_pGtaoPO =
-            pDC->loadShaderObject("gtao",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/gtao_frag.glsl");
+        m_pGtaoPO = pDC->loadShaderObject(kGtaoDesc);
         if (m_pGtaoPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load gtao shader.");
             return;
@@ -462,6 +558,7 @@ void PostProcGpuPrim::drawGtao(DisplayContext *pDC, RenderTarget *sceneRT,
         m_pGtaoPO->initDrawParamsUBO(m_pParams->gtao.size());
     }
 
+    m_pGtaoPO->enable();
     sceneRT->bindDepthTex(RT_TU_DEPTH);
 
     // Use the MRT geometry normal when the scene target carries one; otherwise
@@ -469,9 +566,6 @@ void PostProcGpuPrim::drawGtao(DisplayContext *pDC, RenderTarget *sceneRT,
     const bool hasNormal = sceneRT->hasNormal();
     if (hasNormal) sceneRT->bindColorTex(1, RT_TU_NORMAL);
 
-    m_pGtaoPO->enable();
-    m_pGtaoPO->setUniform("u_depthTex", RT_TU_DEPTH);
-    m_pGtaoPO->setUniform("u_normalTex", RT_TU_NORMAL);
     m_pParams->gtao.setI("u_hasNormal", hasNormal ? 1 : 0);
     m_pParams->gtao.setF("u_depthUnpack", consts.depthLinearizeMul,
                            consts.depthLinearizeAdd);
@@ -493,7 +587,6 @@ void PostProcGpuPrim::drawGtao(DisplayContext *pDC, RenderTarget *sceneRT,
     const bool hasProbe = probe != nullptr && probe->atlas != nullptr;
     m_pParams->gtao.setI("u_hasProbe", hasProbe ? 1 : 0);
     // Its own unit, clear of the scene colour / depth / normal units.
-    m_pGtaoPO->setUniform("u_probeAtlas", RT_TU_SMAA_SEARCH);
     if (hasProbe) {
         probe->atlas->bindColorTex(0, RT_TU_SMAA_SEARCH);
         m_pParams->gtao.setI("u_probeDim", probe->dim[0], probe->dim[1], probe->dim[2]);
@@ -514,7 +607,6 @@ void PostProcGpuPrim::drawGtao(DisplayContext *pDC, RenderTarget *sceneRT,
     // radiance of the occluders; the fog is taken out of it per sample.
     const bool bounce = consts.aoMethod == 1 && consts.bounceStrength > 0.0f;
     m_pParams->gtao.setI("u_bounce", bounce ? 1 : 0);
-    m_pGtaoPO->setUniform("u_sceneColorTex", RT_TU_COLOR);
     if (bounce) {
         sceneRT->bindColorTex(0, RT_TU_COLOR);
         m_pParams->gtao.setF("u_fogEnd", consts.fogEnd);
@@ -539,10 +631,7 @@ void PostProcGpuPrim::drawDenoise(DisplayContext *pDC, RenderTarget *aoRT,
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pDenoisePO == nullptr) {
-        m_pDenoisePO =
-            pDC->loadShaderObject("ao_denoise",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/ao_denoise_frag.glsl");
+        m_pDenoisePO = pDC->loadShaderObject(kDenoiseDesc);
         if (m_pDenoisePO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load ao_denoise shader.");
             return;
@@ -550,10 +639,9 @@ void PostProcGpuPrim::drawDenoise(DisplayContext *pDC, RenderTarget *aoRT,
         m_pDenoisePO->initDrawParamsUBO(m_pParams->denoise.size());
     }
 
+    m_pDenoisePO->enable();
     aoRT->bindColorTex(0, RT_TU_COLOR);
 
-    m_pDenoisePO->enable();
-    m_pDenoisePO->setUniform("u_aoTex", RT_TU_COLOR);
     m_pParams->denoise.setF("u_viewportPixelSize", consts.viewportPixelSize[0],
                               consts.viewportPixelSize[1]);
 
@@ -572,10 +660,7 @@ void PostProcGpuPrim::drawFxaa(DisplayContext *pDC, RenderTarget *srcColorRT,
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pFxaaPO == nullptr) {
-        m_pFxaaPO =
-            pDC->loadShaderObject("fxaa",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/fxaa_frag.glsl");
+        m_pFxaaPO = pDC->loadShaderObject(kFxaaDesc);
         if (m_pFxaaPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load fxaa shader.");
             return;
@@ -583,10 +668,9 @@ void PostProcGpuPrim::drawFxaa(DisplayContext *pDC, RenderTarget *srcColorRT,
         m_pFxaaPO->initDrawParamsUBO(m_pParams->fxaa.size());
     }
 
+    m_pFxaaPO->enable();
     srcColorRT->bindColorTex(0, RT_TU_COLOR);
 
-    m_pFxaaPO->enable();
-    m_pFxaaPO->setUniform("u_colorTex", RT_TU_COLOR);
     m_pParams->fxaa.setF("u_rcpFrame", consts.viewportPixelSize[0],
                            consts.viewportPixelSize[1]);
 
@@ -626,10 +710,7 @@ void PostProcGpuPrim::drawSmaaEdges(DisplayContext *pDC, RenderTarget *srcColorR
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pSmaaEdgePO == nullptr) {
-        m_pSmaaEdgePO =
-            pDC->loadShaderObject("smaa_edges",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/smaa_edges_frag.glsl");
+        m_pSmaaEdgePO = pDC->loadShaderObject(kSmaaEdgeDesc);
         if (m_pSmaaEdgePO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load smaa_edges shader.");
             return;
@@ -637,10 +718,9 @@ void PostProcGpuPrim::drawSmaaEdges(DisplayContext *pDC, RenderTarget *srcColorR
         m_pSmaaEdgePO->initDrawParamsUBO(m_pParams->smaaEdge.size());
     }
 
+    m_pSmaaEdgePO->enable();
     srcColorRT->bindColorTex(0, RT_TU_COLOR);
 
-    m_pSmaaEdgePO->enable();
-    m_pSmaaEdgePO->setUniform("u_colorTex", RT_TU_COLOR);
     m_pParams->smaaEdge.setF("u_rcpFrame", consts.viewportPixelSize[0],
                                consts.viewportPixelSize[1]);
     m_pParams->smaaEdge.setF("u_threshold", consts.smaaThreshold);
@@ -660,10 +740,7 @@ void PostProcGpuPrim::drawSmaaWeights(DisplayContext *pDC, RenderTarget *edgesRT
     if (!ensureSmaaTextures(pDC)) return;
 
     if (m_pSmaaWeightPO == nullptr) {
-        m_pSmaaWeightPO =
-            pDC->loadShaderObject("smaa_weights",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/smaa_weights_frag.glsl");
+        m_pSmaaWeightPO = pDC->loadShaderObject(kSmaaWeightDesc);
         if (m_pSmaaWeightPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load smaa_weights shader.");
             return;
@@ -671,14 +748,11 @@ void PostProcGpuPrim::drawSmaaWeights(DisplayContext *pDC, RenderTarget *edgesRT
         m_pSmaaWeightPO->initDrawParamsUBO(m_pParams->smaaWeight.size());
     }
 
+    m_pSmaaWeightPO->enable();
     edgesRT->bindColorTex(0, RT_TU_COLOR);
     m_pSmaaAreaTex->bind(RT_TU_SMAA_AREA);
     m_pSmaaSearchTex->bind(RT_TU_SMAA_SEARCH);
 
-    m_pSmaaWeightPO->enable();
-    m_pSmaaWeightPO->setUniform("u_edgesTex", RT_TU_COLOR);
-    m_pSmaaWeightPO->setUniform("u_areaTex", RT_TU_SMAA_AREA);
-    m_pSmaaWeightPO->setUniform("u_searchTex", RT_TU_SMAA_SEARCH);
     m_pParams->smaaWeight.setF("u_rcpFrame", consts.viewportPixelSize[0],
                                  consts.viewportPixelSize[1]);
 
@@ -696,10 +770,7 @@ void PostProcGpuPrim::drawSmaaBlend(DisplayContext *pDC, RenderTarget *srcColorR
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pSmaaBlendPO == nullptr) {
-        m_pSmaaBlendPO =
-            pDC->loadShaderObject("smaa_blend",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/smaa_blend_frag.glsl");
+        m_pSmaaBlendPO = pDC->loadShaderObject(kSmaaBlendDesc);
         if (m_pSmaaBlendPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load smaa_blend shader.");
             return;
@@ -707,12 +778,10 @@ void PostProcGpuPrim::drawSmaaBlend(DisplayContext *pDC, RenderTarget *srcColorR
         m_pSmaaBlendPO->initDrawParamsUBO(m_pParams->smaaBlend.size());
     }
 
+    m_pSmaaBlendPO->enable();
     srcColorRT->bindColorTex(0, RT_TU_COLOR);
     weightsRT->bindColorTex(0, RT_TU_NORMAL);  // weights on unit 2
 
-    m_pSmaaBlendPO->enable();
-    m_pSmaaBlendPO->setUniform("u_colorTex", RT_TU_COLOR);
-    m_pSmaaBlendPO->setUniform("u_weightsTex", RT_TU_NORMAL);
     m_pParams->smaaBlend.setF("u_rcpFrame", consts.viewportPixelSize[0],
                                 consts.viewportPixelSize[1]);
 
@@ -731,10 +800,7 @@ void PostProcGpuPrim::drawJitterCompose(DisplayContext *pDC, RenderTarget *srcRT
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pJitterComposePO == nullptr) {
-        m_pJitterComposePO =
-            pDC->loadShaderObject("jitter_compose",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/jitter_compose_frag.glsl");
+        m_pJitterComposePO = pDC->loadShaderObject(kJitterComposeDesc);
         if (m_pJitterComposePO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load jitter_compose shader.");
             return;
@@ -742,10 +808,9 @@ void PostProcGpuPrim::drawJitterCompose(DisplayContext *pDC, RenderTarget *srcRT
         m_pJitterComposePO->initDrawParamsUBO(m_pParams->jitterCompose.size());
     }
 
+    m_pJitterComposePO->enable();
     srcRT->bindColorTex(0, RT_TU_COLOR);
 
-    m_pJitterComposePO->enable();
-    m_pJitterComposePO->setUniform("u_colorTex", RT_TU_COLOR);
     m_pParams->jitterCompose.setF("u_weight", weight);
     m_pParams->jitterCompose.setI("u_unpremul", unpremul ? 1 : 0);
 
@@ -762,18 +827,15 @@ void PostProcGpuPrim::drawVeilAccum(DisplayContext *pDC, RenderTarget *veilRT, f
     if (veilRT == nullptr) return;
     if (!ensureDrawElem(pDC)) return;
     if (m_pVeilAccumPO == nullptr) {
-        m_pVeilAccumPO =
-            pDC->loadShaderObject("veil_accum", "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/veil_accum_frag.glsl");
+        m_pVeilAccumPO = pDC->loadShaderObject(kVeilAccumDesc);
         if (m_pVeilAccumPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load veil_accum shader.");
             return;
         }
         m_pVeilAccumPO->initDrawParamsUBO(m_pParams->veilAccum.size());
     }
-    veilRT->bindColorTex(0, RT_TU_COLOR);
     m_pVeilAccumPO->enable();
-    m_pVeilAccumPO->setUniform("u_veilTex", RT_TU_COLOR);
+    veilRT->bindColorTex(0, RT_TU_COLOR);
     m_pParams->veilAccum.setF("u_alpha", alpha);
     m_pParams->veilAccum.setI("u_mode", mode);
     m_pVeilAccumPO->updateDrawParamsUBO(m_pParams->veilAccum.data(), m_pParams->veilAccum.size());
@@ -788,19 +850,15 @@ void PostProcGpuPrim::drawVeilComposite(DisplayContext *pDC, RenderTarget *accRT
     if (accRT == nullptr || logRT == nullptr) return;
     if (!ensureDrawElem(pDC)) return;
     if (m_pVeilCompositePO == nullptr) {
-        m_pVeilCompositePO = pDC->loadShaderObject(
-            "veil_composite", "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-            "%%CONFDIR%%/data/shaders/veil_composite_frag.glsl");
+        m_pVeilCompositePO = pDC->loadShaderObject(kVeilCompositeDesc);
         if (m_pVeilCompositePO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load veil_composite shader.");
             return;
         }
     }
+    m_pVeilCompositePO->enable();
     accRT->bindColorTex(0, RT_TU_COLOR);
     logRT->bindColorTex(0, RT_TU_NORMAL);
-    m_pVeilCompositePO->enable();
-    m_pVeilCompositePO->setUniform("u_accTex", RT_TU_COLOR);
-    m_pVeilCompositePO->setUniform("u_logTex", RT_TU_NORMAL);
     pDC->drawElem(*m_pDrawElem);
     m_pVeilCompositePO->disable();
     accRT->unbindTextures();
@@ -814,10 +872,7 @@ void PostProcGpuPrim::drawHoverMask(DisplayContext *pDC, RenderTarget *pickRT,
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pHoverMaskPO == nullptr) {
-        m_pHoverMaskPO =
-            pDC->loadShaderObject("hover_mask",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/hover_mask_frag.glsl");
+        m_pHoverMaskPO = pDC->loadShaderObject(kHoverMaskDesc);
         if (m_pHoverMaskPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load hover_mask shader.");
             return;
@@ -828,10 +883,9 @@ void PostProcGpuPrim::drawHoverMask(DisplayContext *pDC, RenderTarget *pickRT,
     // The integer pick texture is bound on its own unit (usampler2D); the IDs
     // are passed as ivec3 (the shader converts) since ShaderObject has no
     // unsigned setters.
+    m_pHoverMaskPO->enable();
     pickRT->bindColorTex(0, RT_TU_NOISE);
 
-    m_pHoverMaskPO->enable();
-    m_pHoverMaskPO->setUniform("u_pickTex", RT_TU_NOISE);
     m_pParams->hoverMask.setI("u_hlId", id[0], id[1], id[2]);
     m_pParams->hoverMask.setI("u_size", pickRT->getWidth(), pickRT->getHeight());
     m_pParams->hoverMask.setF("u_sigma", sigma);
@@ -851,10 +905,7 @@ void PostProcGpuPrim::drawHoverMaskBlur(DisplayContext *pDC, RenderTarget *maskR
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pHoverBlurPO == nullptr) {
-        m_pHoverBlurPO =
-            pDC->loadShaderObject("hover_blur",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/hover_blur_frag.glsl");
+        m_pHoverBlurPO = pDC->loadShaderObject(kHoverBlurDesc);
         if (m_pHoverBlurPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load hover_blur shader.");
             return;
@@ -862,10 +913,9 @@ void PostProcGpuPrim::drawHoverMaskBlur(DisplayContext *pDC, RenderTarget *maskR
         m_pHoverBlurPO->initDrawParamsUBO(m_pParams->hoverBlur.size());
     }
 
+    m_pHoverBlurPO->enable();
     maskRT->bindColorTex(0, RT_TU_COLOR);
 
-    m_pHoverBlurPO->enable();
-    m_pHoverBlurPO->setUniform("u_maskTex", RT_TU_COLOR);
     m_pParams->hoverBlur.setI("u_size", maskRT->getWidth(), maskRT->getHeight());
     m_pParams->hoverBlur.setF("u_sigma", sigma);
     m_pParams->hoverBlur.setI("u_radius", radius);
@@ -886,10 +936,7 @@ void PostProcGpuPrim::drawHoverHighlight(DisplayContext *pDC, RenderTarget *mask
     if (!ensureDrawElem(pDC)) return;
 
     if (m_pHoverPO == nullptr) {
-        m_pHoverPO =
-            pDC->loadShaderObject("hover_hl",
-                                  "%%CONFDIR%%/data/shaders/postproc_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/hover_hl_frag.glsl");
+        m_pHoverPO = pDC->loadShaderObject(kHoverDesc);
         if (m_pHoverPO == nullptr) {
             LOG_DPRINTLN("PostProcGpuPrim> ERROR: cannot load hover_hl shader.");
             return;
@@ -897,10 +944,9 @@ void PostProcGpuPrim::drawHoverHighlight(DisplayContext *pDC, RenderTarget *mask
         m_pHoverPO->initDrawParamsUBO(m_pParams->hover.size());
     }
 
+    m_pHoverPO->enable();
     maskRT->bindColorTex(0, RT_TU_COLOR);
 
-    m_pHoverPO->enable();
-    m_pHoverPO->setUniform("u_maskTex", RT_TU_COLOR);
     m_pParams->hover.setF("u_fillColor", fillRGBA[0], fillRGBA[1], fillRGBA[2],
                             fillRGBA[3]);
     m_pParams->hover.setF("u_edgeInner", edgeInnerRGBA[0], edgeInnerRGBA[1],
