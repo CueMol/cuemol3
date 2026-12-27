@@ -83,3 +83,65 @@ macOS arm64 で分かったこと:
    試作の file は `@ts-nocheck` にしてある。
 10. 用意していない program (線、edge、球) は `createShader` が false を返し、R1 で入れた経路のとおり
     `GpuPrim` が何も描かずに済んだ (落ちない)。
+
+## 3. GLSL を WGSL に自動で変換できるか
+
+**できる見込みが高い。** 48 個の shader のうち 42 個が、source を手で書き直さずに WGSL になった。
+残る 6 個は原因が 1 種類で、source の小さな直しで済む。変換した `gpu_trig` は実際に描けて、絵も合った。
+
+道具は `glslang` 16.7.0、`spirv-tools` 1.4.370、`naga-cli` 31.0.1 (Homebrew)。
+script は `tritium/react-gui/e2e/spike/glslToWgsl.py`。対象は build が前処理した shader
+(`share/data/shaders`。`#include` と variant は展開済み)。
+
+### 経路ごとの結果
+
+| 経路 | 通った数 |
+|---|---|
+| naga の GLSL の読み込みに直接渡す | 1 / 48 (精度の修飾子、`gl_VertexID` などが未対応) |
+| glslang -> SPIR-V -> naga | 18 / 48 |
+| 上に `spirv-opt --split-combined-image-sampler --resolve-binding-conflicts` を挟む | 26 / 48 |
+| さらに、block に入っていない uniform を 1 つの block にまとめる (script で) | **42 / 48** (10,153 行のうち 7,748 行) |
+
+42 個には GTAO (707 行)、球の impostor (`gl_FragDepth`)、SMAA の 3 pass、pick 用 (整数の出力)、
+`mapmesh2` (`gl_VertexID`)、座標の texture を `texelFetch` で読む頂点 shader が入っている。
+
+### 変換の前に script で入れた直し
+
+1. `#version 450` を付ける (source は version の行を持たない)。
+2. uniform block に `layout(set = 0, binding = N)` を付ける。**番号は block の名前で決める**
+   (`MatricesBlock` = 0、`FogBlock` = 1、`DrawParamsBlock` = 2)。出現順で振ると、頂点と fragment で番号がずれる。
+3. sampler に `layout(set = 1, binding = N)` を付ける。
+4. `gl_DepthRange.near` / `.far` / `.diff` を 0 / 1 / 1 に置き換える。
+5. `gl_VertexID` -> `gl_VertexIndex`、`gl_InstanceID` -> `gl_InstanceIndex`。
+6. (頂点) `main` の最後に `gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;` を足す。
+7. naga は `--keep-coordinate-space` で呼ぶ。既定では入力を Vulkan の座標とみなして **Y を反転する**
+   (最初はこれで絵が上下逆になった)。
+
+### 通らなかった 6 個
+
+すべて cylinder の program (`cylinder_vertex` / `cylinder_frag` と、その pick・idx 版)。頂点から fragment へ
+**行列を渡している**。WGSL は stage の間で行列を渡せないので、source を「vec3 を 3 本」に直す必要がある
+(GLSL としても有効な書き方なので、desktop GL と WebGL2 にも同じ source が使える)。
+
+### 変換した shader で描いた結果
+
+`gpu_trig` (`trig_vert.glsl` 202 行 + `trig_frag.glsl` 418 行) を変換し、試作の peer で手書きの WGSL と
+差し替えた (`CUEMOL_GFX=webgpu-gen`)。変換後は 178 + 483 行。
+
+- WebGL2 との差は 0.57% (channel の差 8 超)、1.07% (差 2 超)。手書き版と同じ水準で、
+  toon や metal を省いていない分、こちらが元の shader に忠実。
+- fragment は MRT の 3 つの出力を持ったまま、target が 1 つの canvas に描けた (余った出力は無視される)。
+
+### 本実装に向けて分かったこと
+
+- **§0 の D は「GLSL 1 本から build 時に変換する」で進められる。** 手書きの二重管理は要らない。
+- **R3 (uniform を block に) は変換の前提でもある。** block の外の uniform は Vulkan 向けの GLSL では
+  許されず、16 個がそれで止まる。R3 を済ませれば、その 16 個は追加の作業なしで通る (script でまとめて確かめた)。
+- sampler は変換の途中で「texture と sampler の 2 つ」に分かれ、binding の番号が 1 つずつずれる
+  (`u_accTex` -> `u_accTex_image` = 0、`u_accTex_sampler` = 1)。R3 の「slot の表」は、この 2 つ組を前提に番号を振る。
+- stage の間の変数 (varying) の location は、今回は頂点と fragment で宣言の順が同じだったので偶然合った。
+  本実装では頂点と fragment を **1 つの program として link してから** 変換するか、location を明示する。
+- 変換後の WGSL は読みやすくはない (機械的な名前になる) が、読むのは元の GLSL でよい。
+- 変換の道具は build の依存に増える (`glslang`、`spirv-tools`、`naga`)。CI の 3 OS で揃うかは未確認。
+  変換結果を repository に置く (build では変換しない) 手もある。
+- 未確認: 変換した impostor・GTAO・SMAA が**正しく描くか** (変換が通ることと validation までを確かめた)。

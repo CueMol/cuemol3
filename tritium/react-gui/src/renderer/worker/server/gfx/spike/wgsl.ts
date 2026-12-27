@@ -9,6 +9,8 @@
  * the MRT normal and material outputs.
  */
 
+import { TRIG_FRAG_GENERATED, TRIG_VERT_GENERATED } from './wgslGenerated'
+
 const BLOCKS = /* wgsl */ `
 struct Matrices {
   modelView: mat4x4f,
@@ -104,7 +106,14 @@ struct VOut {
 }
 `
 
-/** The programs the spike can draw, by the name C++ gives them. */
-export const PROGRAMS: Record<string, { code: string; drawParamsSize: number }> = {
-  gpu_trig: { code: TRIG, drawParamsSize: 16 },
+export interface SpikeProgram { vs: string; fs: string; vsEntry: string; fsEntry: string; drawParamsSize: number }
+
+/** The programs the spike can draw, by the name C++ gives them: WGSL written by hand. */
+export const PROGRAMS: Record<string, SpikeProgram> = {
+  gpu_trig: { vs: TRIG, fs: TRIG, vsEntry: 'vs', fsEntry: 'fs', drawParamsSize: 16 },
+}
+
+/** The same, with WGSL converted from the project's GLSL (wgslGenerated.ts). */
+export const PROGRAMS_GENERATED: Record<string, SpikeProgram> = {
+  gpu_trig: { vs: TRIG_VERT_GENERATED, fs: TRIG_FRAG_GENERATED, vsEntry: 'main', fsEntry: 'main', drawParamsSize: 16 },
 }

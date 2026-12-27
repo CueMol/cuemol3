@@ -18,7 +18,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { GfxPeer } from '@renderer/worker/server/gfx/GfxPeer';
-import { PROGRAMS } from './wgsl';
+import { PROGRAMS, PROGRAMS_GENERATED } from './wgsl';
 
 interface Attr { loc: number; nelems: number; itype: string; offset: number; divisor: number; stride: number; integer: boolean }
 interface BufEntry { vbuf: GPUBuffer; ibuf: GPUBuffer | null; attrs: Attr[]; layoutKey: string; layouts: GPUVertexBufferLayout[] }
@@ -45,7 +45,9 @@ export class WebGpuSpikePeer implements GfxPeer {
     private readonly canvas: OffscreenCanvas;
     private readonly format: GPUTextureFormat;
 
-    private readonly modules = new Map<string, GPUShaderModule>();
+    private readonly modules = new Map<string, { vs: GPUShaderModule; fs: GPUShaderModule; vsEntry: string; fsEntry: string }>();
+    /** Use the WGSL converted from GLSL instead of the hand-written one. */
+    private readonly generated = (globalThis as any).name === 'cuemol-webgpu-gen';
     private readonly buffers = new Map<string, BufEntry>();
     private readonly pipelines = new Map<string, GPURenderPipeline>();
     private readonly bindLayouts = new Map<string, GPUBindGroupLayout>();
@@ -86,7 +88,7 @@ export class WebGpuSpikePeer implements GfxPeer {
         device.addEventListener('uncapturederror', (ev) => {
             console.error('[wgpu spike] ' + (ev as GPUUncapturedErrorEvent).error.message);
         });
-        console.log('[wgpu spike] peer ready, canvas format ' + this.format);
+        console.log('[wgpu spike] peer ready, canvas format ' + this.format + (this.generated ? ', generated WGSL' : ''));
         // The launch marker the E2E scripts wait for.
         console.log('shader program created OK: name=(webgpu spike)');
     }
@@ -165,7 +167,7 @@ export class WebGpuSpikePeer implements GfxPeer {
     // --- shaders and uniforms ---
 
     createShader(name: string, _data: { [key: string]: string }): boolean {
-        const prog = PROGRAMS[name];
+        const prog = (this.generated ? PROGRAMS_GENERATED : PROGRAMS)[name];
         if (!prog) {
             if (!this.unknown.has(name)) {
                 this.unknown.add(name);
@@ -174,7 +176,9 @@ export class WebGpuSpikePeer implements GfxPeer {
             return false;
         }
         if (!this.modules.has(name)) {
-            this.modules.set(name, this.device.createShaderModule({ code: prog.code, label: name }));
+            const vs = this.device.createShaderModule({ code: prog.vs, label: name + ':vs' });
+            const fs = prog.fs === prog.vs ? vs : this.device.createShaderModule({ code: prog.fs, label: name + ':fs' });
+            this.modules.set(name, { vs, fs, vsEntry: prog.vsEntry, fsEntry: prog.fsEntry });
             const layout = this.device.createBindGroupLayout({
                 entries: [272, 80, prog.drawParamsSize].map((size, binding) => ({
                     binding,
@@ -246,8 +250,8 @@ export class WebGpuSpikePeer implements GfxPeer {
             pl = this.device.createRenderPipeline({
                 label: key,
                 layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bindLayouts.get(this.shader)!] }),
-                vertex: { module, entryPoint: 'vs', buffers: buf.layouts },
-                fragment: { module, entryPoint: 'fs', targets: [{ format: this.format, blend: this.blend ? (this.blendAdd ? add : over) : undefined }] },
+                vertex: { module: module.vs, entryPoint: module.vsEntry, buffers: buf.layouts },
+                fragment: { module: module.fs, entryPoint: module.fsEntry, targets: [{ format: this.format, blend: this.blend ? (this.blendAdd ? add : over) : undefined }] },
                 primitive: {
                     topology,
                     stripIndexFormat: topology === 'triangle-strip' && buf.ibuf ? 'uint32' : undefined,

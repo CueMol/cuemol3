@@ -177,17 +177,18 @@ export function createWindow(): void {
   // renderer's dev-only window.__cuemolE2E bridge through the page query.
   const e2e = process.env['CUEMOL_E2E'] === '1'
   // SPIKE: CUEMOL_GFX=webgpu draws the 3D view with the WebGPU spike peer.
-  const wgpu = process.env['CUEMOL_GFX'] === 'webgpu'
+  const gfxEnv = process.env['CUEMOL_GFX'] ?? ''
+  const wgpu = gfxEnv.startsWith('webgpu')
   if (process.env['ELECTRON_RENDERER_URL']) {
     const url = new URL(process.env['ELECTRON_RENDERER_URL'])
     if (e2e) url.searchParams.set('e2e', '1')
-    if (wgpu) url.searchParams.set('gfx', 'webgpu')
+    if (wgpu) url.searchParams.set('gfx', gfxEnv)
     void win.loadURL(url.toString())
     if (!e2e) win.webContents.openDevTools({ mode: 'undocked' })
   } else {
     const query: Record<string, string> = {}
     if (e2e) query['e2e'] = '1'
-    if (wgpu) query['gfx'] = 'webgpu'
+    if (wgpu) query['gfx'] = gfxEnv
     void win.loadFile(join(__dirname, '../renderer/index.html'), { query })
   }
 }
