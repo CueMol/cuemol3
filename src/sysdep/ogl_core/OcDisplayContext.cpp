@@ -36,74 +36,48 @@ using gfx::DisplayContext;
 
 OcDisplayContext::OcDisplayContext() : super_t()
 {
+    // OcView::setup() turns face culling on for the context.
+    initRenderState(gfx::RenderState().withCull(true));
 }
 
 OcDisplayContext::~OcDisplayContext() {}
 
 //////////
 
-void OcDisplayContext::enableDepthTest(bool f)
-{
-    if (f)
-        ::glDepthMask(GL_TRUE);
-    else
-        ::glDepthMask(GL_FALSE);
-}
-
-void OcDisplayContext::setDepthTestEnabled(bool f)
-{
-    if (f)
-        glEnable(GL_DEPTH_TEST);
-    else
-        glDisable(GL_DEPTH_TEST);
-}
-
-void OcDisplayContext::setFrontFace(bool bCCW)
-{
-    glFrontFace(bCCW ? GL_CCW : GL_CW);
-}
-
-void OcDisplayContext::setCullFace(bool f /*=true*/)
-{
-    if (f)
-        glEnable(GL_CULL_FACE);
-    else
-        glDisable(GL_CULL_FACE);
-}
-
-void OcDisplayContext::setInvertColorBlend(bool bInv)
-{
-    if (bInv) {
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ZERO);
-    } else {
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    }
-}
-
-void OcDisplayContext::setBlendEnabled(bool b)
+namespace {
+void glSet(GLenum cap, bool b)
 {
     if (b)
-        glEnable(GL_BLEND);
+        glEnable(cap);
     else
-        glDisable(GL_BLEND);
+        glDisable(cap);
 }
+}  // namespace
 
-void OcDisplayContext::setBlendModeAdd(bool add)
+/// The whole state is applied each time: the calls are cheap here, and the
+/// result does not depend on what was applied before. The stencil stages
+/// (slab caps) are not implemented in this backend (hasClipCapPass()).
+void OcDisplayContext::applyRenderState(const gfx::RenderState &st)
 {
-    if (add)
-        glBlendFunc(GL_ONE, GL_ONE);
-    else
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-}
-
-void OcDisplayContext::setBlendModeVeil(bool veil)
-{
-    if (veil)
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
-                            GL_ONE_MINUS_SRC_ALPHA);
-    else
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glSet(GL_BLEND, st.blend);
+    switch (st.blendMode) {
+        case gfx::RenderState::BLEND_ADD:
+            glBlendFunc(GL_ONE, GL_ONE);
+            break;
+        case gfx::RenderState::BLEND_VEIL:
+            glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            break;
+        case gfx::RenderState::BLEND_INVERT:
+            glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ZERO);
+            break;
+        default:
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            break;
+    }
+    glSet(GL_DEPTH_TEST, st.depthTest);
+    glDepthMask(st.depthWrite ? GL_TRUE : GL_FALSE);
+    glSet(GL_CULL_FACE, st.cull);
+    glFrontFace(st.frontCCW ? GL_CCW : GL_CW);
 }
 
 void OcDisplayContext::clearBuffer(const gfx::ColorPtr &pcol)
