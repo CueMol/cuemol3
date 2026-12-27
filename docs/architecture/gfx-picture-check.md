@@ -31,6 +31,10 @@ view の canvas を PNG に保存する。`--baseline` を付けると、前の�
 - アプリは使い捨ての profile で起動し (`CUEMOL_FRESH_PREFS`)、接続先も実行ごとの file にするので
   (`CUEMOL_LOCAL_API_INFO`)、起動中の CueMol に影響しない。大きさは `--force-device-scale-factor=1` で
   display に依らない。
+- **検査のアプリは粗く見える。** 既定では 1 CSS pixel = 1 device pixel で描くので、Retina の display では 2 倍に
+  引き伸ばしたように見える (絵の大きさを display に依らず同じにするため。普段のアプリは display の倍率で描く)。
+  `--native-scale` を付けると display の倍率で描く。HiDPI の経路 (倍率を掛けた canvas の大きさ、線の太さ、label) を
+  確かめたいときに使う。その絵は display に依るので、基準も同じ display で撮ったものと比べる。
 - `--serve` は起動したまま待つ。scene の定義を足すとき、console の行を手で試すのに使う。
 
 scene は**機能ごとではなく描画の経路ごと**に 1 つ置く (`gfxCases.mjs`)。足すときも同じ基準で、
