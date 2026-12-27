@@ -63,12 +63,12 @@ double Vector4D::torsion(const Vector4D &veci,
   double costh1 = (Vij.x()*Vjk.x()+Vij.y()*Vjk.y()+Vij.z()*Vjk.z())*Rij*Rjk;
   double costh2 = (Vjk.x()*Vkl.x()+Vjk.y()*Vkl.y()+Vjk.z()*Vkl.z())*Rjk*Rkl;
 
-  if (qlib::isNear8(costh1,0.0)) {
+  if (qlib::isNear8(fabs(costh1),1.0)) {
     MB_THROW(qlib::RuntimeException, "torsion: arg1-arg2-arg3 is too near to linear");
     return 0.0;
   }
 
-  if (qlib::isNear8(costh2,0.0)) {
+  if (qlib::isNear8(fabs(costh2),1.0)) {
     MB_THROW(qlib::RuntimeException, "torsion: arg2-arg3-arg4 is too near to linear");
     return 0.0;
   }

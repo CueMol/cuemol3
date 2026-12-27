@@ -116,9 +116,11 @@ void ScalarObject::calcBaseHistogram()
     for (int j=0; j<nj; ++j)
       for (int i=0; i<ni; ++i) {
         const double a = (atFloat(i,j,k)-m_dBaseMin)/m_dBinSz;
-        if (a < 0.0 || a >= double(nbins))
+        if (a < 0.0 || a > double(nbins))
           continue;
-        m_bashist[(int) ::floor(a)]++;
+        // a sample equal to the maximum falls on the upper edge of the last bin
+        const int ibin = (int) ::floor(a);
+        m_bashist[ibin < nbins ? ibin : nbins-1]++;
       }
 }
 
