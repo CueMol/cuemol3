@@ -187,6 +187,7 @@ add_executable(test_molstr
   modules/molstr/test_named_color.cpp
   modules/molstr/test_topology_dictionary.cpp
   modules/molstr/test_sel_around_eval.cpp
+  modules/molstr/test_sel_grammar.cpp
 )
 target_include_directories(test_molstr PRIVATE
   ${CMAKE_SOURCE_DIR}/src

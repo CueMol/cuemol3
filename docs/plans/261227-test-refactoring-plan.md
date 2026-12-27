@@ -129,7 +129,7 @@ process の引数の分割 (`LProcMgr::queueTask` 経由、POSIX のみ) と log
 event の slot の filter と伝播の停止、`Scene::convSrcPaths`、MOL2 の atom と bond の表の読み込み、
 mmCIF の multi-model・cell と空間群・原子の無い file の拒否、unit cell 付きの DCD、
 名前つきの色の値、XPLOR map の読み込み、
-scene 全体の qsc round trip と camera の表示フラグ)。
+scene 全体の qsc round trip と camera の表示フラグ、選択式の文法と書き戻しの文字列の表)。
 
 テスト環境は、topology の辞書・既定の style・対称操作の表を app と同じく読むようになった
 (`src/tests/CMakeLists.txt` が、data file の場所を source tree に向けた sysconfig を build
@@ -157,7 +157,6 @@ topology の辞書の適用 (`MolCoord::applyTopology`) は、標準残基が距
 
 | いまの置き場所 | 契約 | C++ 側の形 |
 |---|---|---|
-| Python `tests/molstr_tests/test_sel_*.py` | 選択式の文法 (token の規則、省略形、優先順位、`dumpNodes()` の正規化、拒否) | 表形式 1 つ、40〜60 行。名前リストの文法は `alt` / `name` / `chain` / `elem` / `resn` で 1 回だけ |
 | Python `tests/qsys_tests/test_color_proof.py` | CMYK 色校正の device code と gamut | qsys に 1 件 |
 | Python `tests/molvis_tests/test_atomintr_chain.py` | 数字名の chain を含む aid の解決 | molvis に 1 件 |
 | Python `tests/importers_tests/test_mmcifmol_reader.py` | 実ファイルでの原子数と bond 数 | importers に 1 件 |
