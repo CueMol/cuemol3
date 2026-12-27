@@ -3,6 +3,7 @@ import { services } from '@renderer/worker/server/services/coloring/coloring.ser
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { RendColoringId } from '@shared/types/sceneCtxMenu'
 import { okOf } from '@renderer/worker/testing'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 /**
  * `colormode` enum values per renderer type, as the C++ wrappers report them.
@@ -944,6 +945,30 @@ describe('Paint entry CRUD', () => {
         })).toMatchObject({ ok: false })
         expect(rendWrappers.get(100)!.spies.append).not.toHaveBeenCalled()
     })
+
+    // The ops count rows from 1 and say "at the end" as null; a move is
+    // relative. A refused edit records nothing.
+    it('records each edit as its paint op, rows numbered from 1', () => {
+        const target = { nodeId: 100, nodeType: 'renderer' }
+        const row = { sceneId: 1, rendId: 100 }
+        const edits: Array<[(ctx: WorkerContext) => unknown, unknown[][]]> = [
+            [(ctx) => services.addPaintEntry(ctx, { ...row, idx: 3, selStr: 'X', colorValue: '#ABCDEF' }),
+                [[7, 'add_paint_at', { ...target, selection: 'X', color: '#ABCDEF', at: null }, ['nodeId']]]],
+            [(ctx) => services.addPaintEntry(ctx, { ...row, idx: 1, selStr: 'X', colorValue: '#ABCDEF' }),
+                [[7, 'add_paint_at', { ...target, selection: 'X', color: '#ABCDEF', at: 2 }, ['nodeId']]]],
+            [(ctx) => services.removePaintEntry(ctx, { ...row, idx: 1 }),
+                [[7, 'remove_paint', { ...target, number: 2 }, ['nodeId']]]],
+            [(ctx) => services.updatePaintEntry(ctx, { ...row, idx: 2, selStr: 'Z', colorValue: 'red' }),
+                [[7, 'set_paint', { ...target, number: 3, selection: 'Z', color: 'red' }, ['nodeId']]]],
+            [(ctx) => services.movePaintEntry(ctx, { ...row, fromIdx: 2, toIdx: 0 }),
+                [[7, 'move_paint', { ...target, number: 3, by: -2, to: null, end: null }, ['nodeId']]]],
+            [(ctx) => services.movePaintEntry(ctx, { ...row, fromIdx: 9, toIdx: 0 }), []],
+        ]
+        for (const [edit, expected] of edits) {
+            edit(paintFixture().ctx)
+            expect(recordedOps()).toEqual(expected)
+        }
+    })
 })
 
 describe('setRendererDefaultColor', () => {
@@ -1517,5 +1542,89 @@ describe('setRendererColoring — leaving a special colormode', () => {
             services.setRendererColoring(ctx, baseArgs(id))
         }
         expect(setColormode).not.toHaveBeenCalled()
+    })
+})
+
+// -------------------------------------------------------------
+// What the action log is given
+// -------------------------------------------------------------
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
+/** The (sceneId, op, args, refParams) of every record made since the last clear. */
+function recordedOps(): unknown[][] {
+    const calls = vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))
+    vi.mocked(recordOp).mockClear()
+    return calls
+}
+
+describe('recorded ops', () => {
+    beforeEach(() => vi.clearAllMocks())
+
+    const rendTarget = { nodeId: 100, nodeType: 'renderer' }
+
+    // The record is the op that applies the same choice again, which is not
+    // always the menu id: a Paint variant is paint-type-paint with its
+    // palette, a gray CPK is CPK plus its carbon colour, and a style goes by
+    // name. A style the op could not resolve is applied but not recorded.
+    it.each([
+        ['paint-type-bfac', [
+            [7, 'set_renderer_coloring', { ...rendTarget, mode: 'paint-type-bfac', styleName: null }, ['nodeId']],
+        ]],
+        ['paint-type-paint-cuemol1', [
+            [7, 'set_renderer_coloring', { ...rendTarget, mode: 'paint-type-paint', styleName: null, paintColor: 'cuemol1' }, ['nodeId']],
+        ]],
+        ['paint-type-cpk-darkgray', [
+            [7, 'set_renderer_coloring', { ...rendTarget, mode: 'paint-type-cpk', styleName: null }, ['nodeId']],
+            [7, 'set_coloring_prop', { ...rendTarget, prop: 'col_C', value: '#404040' }, ['nodeId']],
+        ]],
+        ['style-DefaultCPKColoring', [
+            [7, 'set_renderer_coloring', { ...rendTarget, mode: 'style', styleName: 'DefaultCPKColoring' }, ['nodeId']],
+        ]],
+        ['style-NoSuchStyle', []],
+    ] as const)('setRendererColoring(%s) records the op that applies the same choice', (coloringId, expected) => {
+        const { ctx } = makeFixture()
+        expect(services.setRendererColoring(ctx, baseArgs(coloringId))).toEqual({ ok: true })
+        expect(recordedOps()).toEqual(expected)
+    })
+
+    it('records the other coloring writes with their target, and values as text', () => {
+        // The potential mode is its own op, with no map or range.
+        const elepot = makeElepotFixture({ colormode: 'molecule' })
+        services.setRendererColoring(elepot.ctx, { sceneId: 1, rendId: 100, coloringId: 'paint-type-elepot' })
+        expect(recordedOps()).toEqual([
+            [7, 'set_elepot_coloring', { rendId: 100, map: null, low: null, high: null }, ['rendId']],
+        ])
+
+        const rich = makeRichFixture({
+            objects: [{
+                id: 10, name: 'mol1', coloringClass: 'CPKColoring',
+                rends: [{ id: 100, name: 'r1', typeName: 'cartoon', coloringClass: 'CPKColoring' }],
+            }],
+        })
+        services.setRendererDefaultColor(rich.ctx, { sceneId: 1, rendId: 100, colorValue: '#FF00FF' })
+        services.setColoringProp(rich.ctx, { sceneId: 1, rendId: 10, targetKind: 'object', propName: 'sat', propValue: 0.5 })
+        expect(recordedOps()).toEqual([
+            [7, 'set_default_color', { ...rendTarget, color: '#FF00FF' }, ['nodeId']],
+            [7, 'set_coloring_prop', { nodeId: 10, nodeType: 'object', prop: 'sat', value: '0.5' }, ['nodeId']],
+        ])
+
+        // The reference molecule is a property of the renderer.
+        const iso = makeFixture({ typeName: 'isosurf', initialTarget: '' })
+        services.setRendererColoringTarget(iso.ctx, { sceneId: 1, rendId: 100, targetKind: 'renderer', targetName: 'mol2' })
+        expect(recordedOps()).toEqual([
+            [7, 'set_node_prop', { nodeType: 'renderer', nodeId: 100, prop: 'target', value: 'mol2' }, ['nodeId']],
+        ])
+    })
+
+    it('setRendererElepotProp records set_node_prop on the renderer, the value as text', () => {
+        const f = makeElepotFixture()
+        services.setRendererElepotProp(f.ctx, { sceneId: 1, rendId: 100, propName: 'highpar', propValue: 2.5 })
+        expect(recordedOps()).toEqual([
+            [7, 'set_node_prop', { nodeType: 'renderer', nodeId: 100, prop: 'highpar', value: '2.5' }, ['nodeId']],
+        ])
     })
 })

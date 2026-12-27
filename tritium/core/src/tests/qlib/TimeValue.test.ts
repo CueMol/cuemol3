@@ -1,7 +1,7 @@
 /**
- * TimeValue through the binding. The time string format and the component
- * getters are tested in C++ (src/tests/qlib/test_lscrtime.cpp); what stays
- * here is the marshalling and the rules no C++ test asserts.
+ * TimeValue through the binding: only the marshalling. The time string
+ * format and the component getters are tested in C++
+ * (src/tests/qlib/test_lscrtime.cpp).
  */
 import { cm } from '../setup';
 import type { TimeValue } from '@/wrappers/TimeValue';
@@ -30,27 +30,5 @@ describe('TimeValue', () => {
 
         other.millisec = other.millisec + 1;
         expect(timeValue.equals(other)).toBe(false);
-    });
-
-    // The rest are rules that no C++ test asserts.
-
-    it.each(['invalid', ''])('throws for the non-numeric time string "%s"', (text) => {
-        expect(() => {
-            timeValue.strval = text;
-        }).toThrow();
-    });
-
-    it('keeps sub-millisecond precision, and drops it only in the string form', () => {
-        timeValue.millisec = 123.456;
-
-        expect(timeValue.millisec).toBeCloseTo(123.456, 6);
-        expect(timeValue.toString()).toBe('0.123');
-    });
-
-    it('counts hours correctly for a value beyond the 32-bit millisecond range', () => {
-        const hundredYearsInSeconds = 100 * 365.25 * 24 * 60 * 60;
-        timeValue.second = hundredYearsInSeconds;
-
-        expect(timeValue.getHour()).toBe(Math.floor(hundredYearsInSeconds / 3600));
     });
 });

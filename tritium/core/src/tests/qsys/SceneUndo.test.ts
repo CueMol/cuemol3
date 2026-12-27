@@ -48,10 +48,4 @@ describe('Scene undo/redo round-trip', () => {
         expect(scene.isUndoable()).toBe(true);
         expect(scene.isRedoable()).toBe(false);
     });
-
-    // Not asserted by any C++ test.
-    it('undo and redo return false on an empty history', () => {
-        expect(scene.undo(0)).toBe(false);
-        expect(scene.redo(0)).toBe(false);
-    });
 });

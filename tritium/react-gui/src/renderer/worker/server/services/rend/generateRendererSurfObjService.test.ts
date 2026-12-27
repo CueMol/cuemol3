@@ -2,6 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { okOf } from '@renderer/worker/testing'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 interface FixtureOpts {
     /** type_name of the source renderer. Defaults to 'isosurf'. */
@@ -120,6 +126,10 @@ describe('generateRendererSurfObj — happy path (solid colormode)', () => {
         expect(setNewRendDefaultColor).toHaveBeenCalledWith(srcDefaultColor)
         expect(startUndoTxn).toHaveBeenCalledWith('Generate surfobj')
         expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+        // The action log gets the op that does the same, with the source renderer as a node ref.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [1, 'create_surface_from_map', { rendId: 100 }, ['rendId']],
+        ])
     })
 
     it('skips digit suffix on first try, then appends 1, 2, ... if name exists', () => {

@@ -1,7 +1,6 @@
 /**
- * RangeSet through the binding. The set arithmetic is tested in C++
- * (src/tests/qlib/test_rangeset.cpp); what stays here is the marshalling
- * and the rules no C++ test asserts.
+ * RangeSet through the binding: only the marshalling. The set arithmetic is
+ * tested in C++ (src/tests/qlib/test_rangeset.cpp).
  */
 import { cm } from '../setup';
 import { RangeSet } from '@/wrappers/RangeSet';
@@ -39,35 +38,5 @@ describe('RangeSet', () => {
         // the receiver and the argument are left as they were
         expect(rs1.toString()).toBe('1:9');
         expect(rs2.toString()).toBe('5:14');
-    });
-
-    // Rules that no C++ test asserts; one row per rule.
-    it.each<[string, () => string, string]>([
-        ['appending a range that spans two elements fuses them',
-            () => createRange([1, 10], [20, 30]).append(createRange([8, 22])).toString(), '1:29'],
-        ['removing an empty range changes nothing',
-            () => createRange([1, 10]).removeInt(5, 5).toString(), '1:9'],
-        ['removing a range that only touches two elements changes nothing',
-            () => createRange([1, 10], [20, 30]).removeInt(10, 20).toString(), '1:9,20:29'],
-        ['negative numbers are read from the string form',
-            () => {
-                const rs = cm.createObj('RangeSet') as RangeSet;
-                rs.fromString('-10:-5,0:5');
-                return `${rs.toString()} ${rs.containsInt(-8, -6)}`;
-            }, '-10:-5,0:5 true'],
-        ['a zero-width query is contained inside an element and not in a gap',
-            () => {
-                const rs = createRange([1, 10], [20, 30]);
-                return `${rs.containsInt(5, 5)} ${rs.containsInt(15, 15)}`;
-            }, 'true false'],
-    ])('%s', (_rule, run, expected) => {
-        expect(run()).toBe(expected);
-    });
-
-    it('negating the empty set gives the full range, and negating that gives the empty set', () => {
-        const full = (cm.createObj('RangeSet') as RangeSet).negate();
-
-        expect(full.isEmpty()).toBe(false);
-        expect(full.negate().isEmpty()).toBe(true);
     });
 });

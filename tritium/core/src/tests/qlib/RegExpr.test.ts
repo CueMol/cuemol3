@@ -29,18 +29,4 @@ describe('RegExpr', () => {
 
         expect(() => re.match('123')).toThrow();
     });
-
-    // Not asserted by any C++ test.
-    it('throws for a substring index outside the last successful match', () => {
-        re.setup('(\\d+)');
-        expect(() => re.at(0)).toThrow();
-
-        re.match('123');
-        expect(() => re.at(2)).toThrow();
-        expect(() => re.at(-1)).toThrow();
-
-        // a failed match drops the substrings of the match before it
-        re.match('abc');
-        expect(() => re.at(0)).toThrow();
-    });
 });

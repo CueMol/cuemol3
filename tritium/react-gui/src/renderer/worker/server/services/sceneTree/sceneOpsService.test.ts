@@ -146,6 +146,18 @@ describe('sceneOps service', () => {
                 ['focus_node', { nodeId: 10, nodeType: 'object' }, ['nodeId']],
             ])
         })
+
+        // One op for the whole selection, without the uids that name nothing;
+        // a single node left takes the focusOnNode path but is not recorded twice.
+        it('focusOnNodes records one focus_nodes with the nodes that exist, and nothing when none does', () => {
+            const { ctx } = makeCtx({ getObject: vi.fn((id: number) => (id === 10 ? { fitView: vi.fn() } : null)) })
+            vi.mocked(recordOp).mockClear()
+            expect(services.focusOnNodes(ctx, { sceneId: 1, viewId: 2, nodeIds: [10, 999] }).ok).toBe(true)
+            expect(services.focusOnNodes(ctx, { sceneId: 1, viewId: 2, nodeIds: [999] }).ok).toBe(false)
+            expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+                ['focus_nodes', { nodeIds: [10] }, ['nodeIds']],
+            ])
+        })
     })
 
     describe('deleteNode', () => {

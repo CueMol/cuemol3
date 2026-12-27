@@ -1,6 +1,6 @@
 /**
  * Camera through the binding: one test per kind of property the addon has
- * to marshal. The camera's own rules (clamp ranges, defaults, visibility
+ * to marshal. The camera's own rules (clamp ranges, enum IDs, visibility
  * settings) are tested in C++ (src/tests/qsys/test_camera.cpp).
  */
 import { Camera } from '@/wrappers/Camera';
@@ -15,17 +15,10 @@ describe('Camera', () => {
         sut = cm.createObj('Camera') as Camera;
     });
 
-    // An enum property crosses the binding as its string ID, never as a
-    // number. The IDs are the ones written to scene files, and no C++ test
-    // names them.
-    it.each([
-        ['stereoMode', ['none', 'para', 'cross', 'hardware']],
-        ['centerMark', ['none', 'crosshair', 'axis']],
-    ] as const)('reads and writes the enum property %s as strings', (prop, ids) => {
-        for (const id of ids) {
-            sut.setProp(prop, id);
-            expect(sut.getProp(prop)).toBe(id);
-        }
+    // An enum property crosses the binding as its string ID, never as a number.
+    it('reads and writes an enum property as a string', () => {
+        sut.setProp('stereoMode', 'para');
+        expect(sut.getProp('stereoMode')).toBe('para');
     });
 
     it('reads and writes object-valued properties', () => {

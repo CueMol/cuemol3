@@ -2,6 +2,14 @@ import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { okOf } from '@renderer/worker/testing'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+
+// Replaced whole: the real module imports the op catalogue, which imports
+// these services back, so a partial mock would hand them the original.
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
+    recordOp: vi.fn(),
+    recordDeleteNode: vi.fn(),
+}))
 
 interface FixtureOpts {
     /** uid -> initial visible state for objects. */
@@ -166,6 +174,31 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
         expect(f.rendRecs[200].setVisible).toHaveBeenCalledWith(false)
         expect(f.rendRecs[201].setVisible).toHaveBeenCalledWith(false)
         expect(f.rendRecs[202].setVisible).not.toHaveBeenCalled()
+    })
+
+    // The log replays one set_visible per node it could address: a node that
+    // already had the state is recorded, a group is one record (its members
+    // follow it), and a node that is gone or has no visibility is not.
+    it('records set_visible per selected node, with the state it was set to', () => {
+        const f = makeFixture({
+            objs: { 10: { visible: false } },
+            rends: { 200: { visible: true, name: 'grp1' }, 201: { visible: true, group: 'grp1' } },
+        })
+        vi.mocked(recordOp).mockClear()
+        services.bulkSetNodeVisible(f.ctx, {
+            sceneId: 7,
+            visible: false,
+            items: [
+                { nodeId: 7, nodeType: 'scene' },
+                { nodeId: 10, nodeType: 'object' },
+                { nodeId: 999, nodeType: 'renderer' },
+                { nodeId: 200, nodeType: 'rendGroup' },
+            ],
+        })
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+            ['set_visible', { nodeId: 10, nodeType: 'object', visible: false }, ['nodeId']],
+            ['set_visible', { nodeId: 200, nodeType: 'rendGroup', visible: false }, ['nodeId']],
+        ])
     })
 
     it('rejects when all items are non-operable types', () => {

@@ -2,6 +2,12 @@ import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { okOf } from '@renderer/worker/testing'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 interface FixtureOpts {
     /** Scene-wide renderer names already present (drives uniq-name + reject). */
@@ -49,6 +55,7 @@ function makeFixture(opts: FixtureOpts = {}) {
 describe('createRendererGroup.service', () => {
     it('auto-generates "group1" when name is omitted and scene has no groups', () => {
         const f = makeFixture()
+        vi.mocked(recordOp).mockClear()
         const res = services.createRendererGroup(f.ctx, { sceneId: 1, objId: 2 })
 
         expect(res).toEqual({ ok: true, newRendId: 333, newName: 'group1' })
@@ -57,6 +64,10 @@ describe('createRendererGroup.service', () => {
         expect(f.startUndoTxn).toHaveBeenCalledWith('Create renderer group: group1')
         expect(f.commitUndoTxn).toHaveBeenCalledTimes(1)
         expect(f.rollbackUndoTxn).not.toHaveBeenCalled()
+        // The action log gets create_group with the name that was generated.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+            ['create_group', { objId: 2, name: 'group1' }, ['objId']],
+        ])
     })
 
     it('auto-generates the next free groupN when group1/group2 are taken', () => {

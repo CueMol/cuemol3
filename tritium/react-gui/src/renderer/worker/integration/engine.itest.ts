@@ -106,17 +106,6 @@ describe('services', () => {
     expect(state.rainbowParams?.mode).toBe('mol')
   })
 
-  // Two readers claim .cif.gz, so the content decides, and it has to be
-  // read through the decompressor to decide anything. Compressed here: the
-  // repository's own .gz sample is in Git LFS, which CI does not fetch.
-  it('a gzip-compressed file is opened by the reader its content names', async () => {
-    const s = await e.newScene()
-    const gz = join(e.tmp, 'crambin.cif.gz')
-    writeFileSync(gz, gzipSync(readFileSync(join(TEST_DATA, '1crn.cif'))))
-    await e.console('native', s, `load ${gz}`)
-    expect(await atoms(s, 'crambin.cif')).toBe(327)
-  })
-
   it('a saved scene reads back with the same nodes and properties', async () => {
     const s = await crambin()
     await e.console('native', s, 'set_node_prop 1CRN/lines, width, 2.5')
@@ -249,7 +238,9 @@ describe('files through a dialect', () => {
   // Each dialect reads and writes files with its own command, and a scene
   // file is opened by the window, not the worker. One path per dialect:
   // a molecule in (plain and gzip-compressed), part of it out, the scene
-  // out, and the scene back in a new tab.
+  // out, and the scene back in a new tab. Two readers claim .cif.gz, so its
+  // content decides, read through the decompressor. Compressed here: the
+  // repository's own .gz sample is in Git LFS, which CI does not fetch.
   const cases = [
     { dialect: 'pymol', load: 'load', savePart: (f: string) => `save ${f}, resi 1-10` },
     { dialect: 'chimerax', load: 'open', savePart: (f: string) => `select #1:1-10\nsave ${f} models #1 selectedOnly true` },
@@ -272,7 +263,8 @@ describe('files through a dialect', () => {
 
       await e.submit(c.dialect, `${c.load} ${part}`)
       const partName = flatten(await tree(first)).filter((n) => n.type === 'object').map((n) => n.name)[2]
-      expect(await atoms(first, partName)).toBe(await atoms(first, names[0], 'resi 1:10'))
+      expect(await atoms(first, partName)).toBe(70)
+      expect(await atoms(first, names[0])).toBe(327)
 
       await e.submit(c.dialect, `${c.load} ${qsc}`)
       const reopened = e.activeScene()!
@@ -310,15 +302,5 @@ describe('console dialects', () => {
     const s = await e.newScene()
     await e.console(dialect, s, lines.join('\n'))
     expect(await shownAtoms(s)).toEqual({ ribbon: 70 })
-  })
-
-  it.each([
-    ['pymol', (f: string) => [`load ${CRAMBIN}`, `save ${f}, resi 1-10`, `load ${f}, part`]],
-    ['chimerax', (f: string) => [`open ${CRAMBIN}`, 'select :1-10', `save ${f} selectedOnly true`, `open ${f} name part`]],
-  ])('a %s save writes only the atoms selected', async (dialect, script) => {
-    const s = await e.newScene()
-    await e.console(dialect, s, script(join(e.tmp, `${dialect}.pdb`)).join('\n'))
-    expect(await atoms(s, 'part')).toBe(70)
-    expect(await atoms(s, '1CRN')).toBe(327)
   })
 })

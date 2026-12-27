@@ -528,6 +528,45 @@ describe('sceneClipboard.pasteNode', () => {
     })
 })
 
+describe('sceneClipboard animation element branch', () => {
+    // An element paste is recorded with the element it went in front of, as
+    // the anim ops name it (null for an append), and no node target; a
+    // payload that is not an element records nothing.
+    it('records paste_node with the element it goes before, and nothing when the paste is refused', () => {
+        const tv = (ms: number) => ({ millisec: ms })
+        const existing = {
+            uid: 1, name: 'Cam0', timeRefName: '', start: tv(0), end: tv(1000), absStart: tv(0), absEnd: tv(1000),
+            getClassName: () => 'CamMotion',
+        }
+        const pasted = () => ({ uid: 77, name: 'Spin0', timeRefName: 'elsewhere', start: tv(0), end: tv(500) })
+        const f = buildCtx()
+        const mgr = {
+            size: 1,
+            getAt: (i: number) => (i === 0 ? existing : null),
+            getByName: (n: string) => (n === 'Cam0' ? existing : null),
+            insertBefore: vi.fn(),
+            append: vi.fn(),
+        }
+        Object.assign(f.mockScene, { getAnimMgr: () => mgr })
+        Object.assign(f.ctx.svc, { createObj: () => tv(0) })
+        const bytes = new Uint8Array([1, 2, 3])
+        const xml = new TextDecoder().decode(bytes)
+        vi.mocked(recordOp).mockClear()
+
+        f.fromXML.mockReturnValueOnce(pasted())
+        expect(services.pasteNode(f.ctx, { sceneId: 1, kind: 'anim', bytes, insertIndex: 0 }).ok).toBe(true)
+        f.fromXML.mockReturnValueOnce(pasted())
+        expect(services.pasteNode(f.ctx, { sceneId: 1, kind: 'anim', bytes }).ok).toBe(true)
+        f.fromXML.mockReturnValueOnce({ name: 'not an element' })
+        expect(services.pasteNode(f.ctx, { sceneId: 1, kind: 'anim', bytes }).ok).toBe(false)
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [7, 'paste_node', { kind: 'anim', form: 'single', xml, target: null, targetType: null, before: 'Cam0' }],
+            [7, 'paste_node', { kind: 'anim', form: 'single', xml, target: null, targetType: null, before: null }],
+        ])
+    })
+})
+
 describe('sceneClipboard camera branch', () => {
     function buildCameraCtx(opts: { existingNames?: string[] } = {}) {
         const setCamera = vi.fn()

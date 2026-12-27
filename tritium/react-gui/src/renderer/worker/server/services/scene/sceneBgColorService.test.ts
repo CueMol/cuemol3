@@ -4,10 +4,11 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     recordOp: vi.fn(),
+    recordPropWrite: vi.fn(),
 }))
 
 import { services } from '@renderer/worker/server/services/scene/scene.service'
-import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { recordOp, recordPropWrite } from '@renderer/worker/server/actions/serviceOps'
 
 interface MakeCtxOpts {
     r?: number
@@ -85,11 +86,17 @@ describe('sceneBgColor service', () => {
     describe('toggleSceneColorProofing', () => {
         it('turn-on: sets use_colproof=true and assigns default ICC profile when empty', () => {
             const { ctx, mockScene } = makeCtx({ use_colproof: false, icc_filename: '' })
+            vi.mocked(recordPropWrite).mockClear()
             const res = services.toggleSceneColorProofing(ctx, { sceneId: 10 })
             expect(mockScene.use_colproof).toBe(true)
             expect(mockScene.icc_filename).toBe('GenericCMYK.icm')
             expect(mockScene.startUndoTxn).toHaveBeenCalledWith('Toggle color proofing')
             expect(res).toEqual({ ok: true, enabled: true })
+            // Recorded as the scene property values it set, not as a toggle.
+            expect(vi.mocked(recordPropWrite).mock.calls.map((c) => c.slice(1))).toEqual([
+                [1, { nodeType: 'scene', nodeId: 1, propName: 'use_colproof', op: 'set', value: true }],
+                [1, { nodeType: 'scene', nodeId: 1, propName: 'icc_filename', op: 'set', value: 'GenericCMYK.icm' }],
+            ])
         })
 
         it('turn-on: preserves a previously configured ICC profile', () => {

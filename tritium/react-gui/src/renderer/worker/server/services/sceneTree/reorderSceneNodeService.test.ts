@@ -2,6 +2,14 @@ import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
 import { moveNodeTo } from '@renderer/worker/server/services/sceneTree/reorderSceneNode'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { recordOp, recordPropWrite } from '@renderer/worker/server/actions/serviceOps'
+
+// Replaced whole: the real module imports the op catalogue, which imports
+// these services back, so a partial mock would hand them the original.
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
+    recordOp: vi.fn(),
+    recordPropWrite: vi.fn(),
+}))
 
 /**
  * Construct a parent-object whose renderer list (rend1, rend2, rend3, ...)
@@ -271,6 +279,36 @@ describe('reorderSceneNode.service — object reorder', () => {
             ori: 1,
         })
         expect(res.ok).toBe(false)
+    })
+})
+
+describe('reorderSceneNode.service -- recorded ops', () => {
+    // A move is recorded by the places the node went, not by the sibling it
+    // was dropped near; a change of group is a property write of its own.
+    it('records move_node by the places moved, a group change as a write of `group`, and nothing for a drop in place', () => {
+        vi.mocked(recordOp).mockClear()
+        vi.mocked(recordPropWrite).mockClear()
+
+        const o = makeFixture({ objOrders: [0, 1, 2] })
+        services.reorderSceneNode(o.ctx, { kind: 'object', sceneId: 7, sourceId: 10, targetId: 12, ori: 1 })
+        // Just before the next object: already there.
+        const still = makeFixture({ objOrders: [0, 1, 2] })
+        services.reorderSceneNode(still.ctx, { kind: 'object', sceneId: 7, sourceId: 10, targetId: 11, ori: -1 })
+
+        const rend = { kind: 'renderer', sceneId: 7, destObjId: 10 } as const
+        const r = makeFixture({ rendOrders: [0, 1, 2, 3] })
+        services.reorderSceneNode(r.ctx, { ...rend, sourceId: 103, destGroupName: 'grpA', targetId: 101, ori: -1 })
+        // Into a group with no slot to take: the group only.
+        services.reorderSceneNode(r.ctx, { ...rend, sourceId: 100, destGroupName: 'grpA', targetId: 100, ori: 0 })
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [7, 'move_node', { nodeId: 10, nodeType: 'object', by: 2, to: null, end: null }, ['nodeId']],
+            [7, 'move_node', { nodeId: 103, nodeType: 'renderer', by: -2, to: null, end: null }, ['nodeId']],
+        ])
+        expect(vi.mocked(recordPropWrite).mock.calls.map((c) => c.slice(1))).toEqual([
+            [7, { nodeType: 'renderer', nodeId: 103, propName: 'group', op: 'set', value: 'grpA' }],
+            [7, { nodeType: 'renderer', nodeId: 100, propName: 'group', op: 'set', value: 'grpA' }],
+        ])
     })
 })
 
