@@ -26,128 +26,30 @@ void ElecDisplayContext::init(ElecView *pView)
     setTargetView(pView);
 }
 
-/// The depth write mask (as OcDisplayContext::enableDepthTest): labels are
-/// drawn without writing the depth, so a soft shadow or a background box does
-/// not hide the labels drawn after it nor fake a surface for the AO pass.
-void ElecDisplayContext::enableDepthTest(bool b)
+/// The whole state goes to the peer as one number (RenderState::pack()); the
+/// peer applies what differs from the state the GL context is in.
+void ElecDisplayContext::applyRenderState(const gfx::RenderState &st)
 {
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setDepthMask);
+    auto method = m_pView->peerFn(PeerFn::setRenderState);
     try {
-        method.Call(peer, {Napi::Boolean::New(env, b)});
+        method.Call(peer, {Napi::Number::New(env, st.pack())});
     } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::enableDepthTest> Error: %s", e.Message().c_str()));
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::applyRenderState> Error: %s", e.Message().c_str()));
     }
 }
 
-void ElecDisplayContext::setDepthTestEnabled(bool b)
+void ElecDisplayContext::clearStencil()
 {
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
-    auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setDepthTestEnabled);
+    auto method = m_pView->peerFn(PeerFn::clearStencil);
     try {
-        method.Call(peer, {Napi::Boolean::New(env, b)});
+        method.Call(peer, {});
     } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::setDepthTestEnabled> Error: %s",
-                    e.Message().c_str()));
-    }
-}
-
-void ElecDisplayContext::setBlendEnabled(bool b)
-{
-    if (!m_pView || !m_pView->isBound()) return;
-    auto peer = m_pView->getPeerObj();
-    auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setBlendEnabled);
-    try {
-        method.Call(peer, {Napi::Boolean::New(env, b)});
-    } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::setBlendEnabled> Error: %s",
-                    e.Message().c_str()));
-    }
-}
-
-void ElecDisplayContext::setBlendModeAdd(bool b)
-{
-    if (!m_pView || !m_pView->isBound()) return;
-    auto peer = m_pView->getPeerObj();
-    auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setBlendModeAdd);
-    try {
-        method.Call(peer, {Napi::Boolean::New(env, b)});
-    } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::setBlendModeAdd> Error: %s",
-                    e.Message().c_str()));
-    }
-}
-
-void ElecDisplayContext::setBlendModeVeil(bool b)
-{
-    if (!m_pView || !m_pView->isBound()) return;
-    auto peer = m_pView->getPeerObj();
-    auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setBlendModeVeil);
-    try {
-        method.Call(peer, {Napi::Boolean::New(env, b)});
-    } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::setBlendModeVeil> Error: %s",
-                    e.Message().c_str()));
-    }
-}
-
-void ElecDisplayContext::setClipCapPass(int mode)
-{
-    if (!m_pView || !m_pView->isBound()) return;
-    auto peer = m_pView->getPeerObj();
-    auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setClipCapPass);
-    try {
-        method.Call(peer, {Napi::Number::New(env, mode)});
-    } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::setClipCapPass> Error: %s",
-                    e.Message().c_str()));
-    }
-}
-
-void ElecDisplayContext::setCullFace(bool f)
-{
-    if (!m_pView || !m_pView->isBound()) return;
-    auto peer = m_pView->getPeerObj();
-    auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setCullFace);
-    try {
-        method.Call(peer, {Napi::Boolean::New(env, f)});
-    } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::setCullFace> Error: %s", e.Message().c_str()));
-    }
-}
-
-void ElecDisplayContext::setInvertColorBlend(bool bInv)
-{
-    if (!m_pView || !m_pView->isBound()) return;
-    auto peer = m_pView->getPeerObj();
-    auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setInvertColorBlend);
-    try {
-        method.Call(peer, {Napi::Boolean::New(env, bInv)});
-    } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::setInvertColorBlend> Error: %s", e.Message().c_str()));
-    }
-}
-
-void ElecDisplayContext::setFrontFace(bool bCCW)
-{
-    if (!m_pView || !m_pView->isBound()) return;
-    auto peer = m_pView->getPeerObj();
-    auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setFrontFace);
-    try {
-        method.Call(peer, {Napi::Boolean::New(env, bCCW)});
-    } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::setFrontFace> Error: %s", e.Message().c_str()));
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::clearStencil> Error: %s", e.Message().c_str()));
     }
 }
 

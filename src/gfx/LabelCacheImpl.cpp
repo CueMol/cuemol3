@@ -85,7 +85,7 @@ void LabelCacheImpl::draw(DisplayContext *pdc)
   // the over-blend would lower the alpha of an opaque background under a
   // half-transparent shadow (the canvas is composited premultiplied, and a
   // transparent-background export would get a^2).
-  pdc->setBlendModeVeil(true);
+  pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_VEIL));
 
   PixBufCache::iterator iter = m_data.begin();
   PixBufCache::iterator eiter = m_data.end();
@@ -125,7 +125,7 @@ void LabelCacheImpl::draw(DisplayContext *pdc)
     }
   }
 
-  pdc->setBlendModeVeil(false);
+  pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
 }
 
 void LabelCacheImpl::dropImages()
