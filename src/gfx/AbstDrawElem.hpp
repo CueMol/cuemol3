@@ -113,17 +113,15 @@ private:
     int m_nDrawMode;
 
 public:
-    // drawing mode IDs
+    // drawing mode IDs: points, and lists and strips of lines and triangles.
+    // These are what every backend draws (WebGPU has no loop, fan, quad or
+    // polygon); DisplayList converts the other shapes when it is compiled.
+    // The numbers are the wire form given to the WebGL peer (BufferStore.ts).
     static constexpr int DRAW_POINTS = 1;
     static constexpr int DRAW_LINE_STRIP = 2;
-    static constexpr int DRAW_LINE_LOOP = 3;
     static constexpr int DRAW_LINES = 4;
     static constexpr int DRAW_TRIANGLE_STRIP = 5;
-    static constexpr int DRAW_TRIANGLE_FAN = 6;
     static constexpr int DRAW_TRIANGLES = 7;
-    static constexpr int DRAW_QUAD_STRIP = 8;
-    static constexpr int DRAW_QUADS = 9;
-    static constexpr int DRAW_POLYGON = 10;
 
     int getDrawMode() const
     {
