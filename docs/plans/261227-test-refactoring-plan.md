@@ -121,13 +121,14 @@ Phase 3 以降の削除の前提になる。領域ごとに 1 PR。件数は「�
 
 番号は初版のまま (欠番は実装済み: PDB の write → read の round trip、1CRN の二次構造の割り当て、
 `around` / `expand` / `byres` が選ぶ原子集合、`MolAnlManager` の chain の改名・残基番号の shift と
-振り直し・bond の作成と削除・手動の二次構造とそれぞれの undo、`getNostdBondsJSON` の形)。PDB の CRYST1 は symm の handler が書くので、
+振り直し・bond の作成と削除・手動の二次構造とそれぞれの undo、`getNostdBondsJSON` の形、
+MOL2 の atom と bond の表の読み込み)。PDB の CRYST1 は symm の handler が書くので、
 #10 の symm の項で扱う。
 
 | # | 対象 | 足すテスト |
 |---|---|---|
 | 5 | 保存形式の round trip | 色文字列 (`toString` → `compile`)。`makeRelativePath` / `makeAbsolutePath` と `Scene::convSrcPaths` の表。`Base64Stream` / `XzStream` / `GzipStream` の codec。camera の表示フラグ。scene 全体の qsc round trip (いまは結合テストにしか無い)。計 8 件前後 |
-| 6 | 読み込みが一度も走らない reader | MOL2。unit cell 付きの DCD。MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmCIF の cell / 空間群、multi-model、原子なしの例外。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
+| 6 | 読み込みが一度も走らない reader | unit cell 付きの DCD。MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmCIF の cell / 空間群、multi-model、原子なしの例外。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
 | 7 | surface の平面カット (`CutByPlane2.cpp`) | 切った側の頂点だけが残ること。1 回のカットが 1 undo step。計 2 件 |
 | 8 | 実 `Scene` 上の undo と event | `addObject` を txn で包んだときの commit / rollback / undo / redo (いまの `test_undomanager.cpp` は mock の `EditInfo` 単体の検査で、実 `Scene` での検査は Jest `SceneUndo.test.ts` にしか無い)。`addObject` / `destroyObject` とその undo が `SCE_OBJ_ADDED` / `SCE_OBJ_REMOVING` を出す。`ScrEventManager` の slot の filter と伝播の停止。計 4 件 |
 | 9 | 複数 chunk のコンテナ (`ChunkFilterImpl2.hpp`、`LObjStream3.cpp`) | 区切りが読み取りブロックの境界をまたぐ 2 chunk。終端が無いときのエラー。計 2 件 |

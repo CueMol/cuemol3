@@ -334,6 +334,7 @@ add_executable(test_importers
   modules/importers/test_pdb_sniff.cpp
   modules/importers/test_sdf_sniff.cpp
   modules/importers/test_mol2_sniff.cpp
+  modules/importers/test_mol2_reader.cpp
   modules/importers/test_brix_sniff.cpp
   modules/importers/test_mtz_sniff.cpp
   modules/importers/test_opendx_sniff.cpp
