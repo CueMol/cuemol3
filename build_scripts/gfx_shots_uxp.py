@@ -8,15 +8,21 @@ given on its command line), which reads a scene, makes a few renderers,
 exports a PNG for each case below and quits. With --baseline the pictures
 are then compared with those of an earlier run.
 
-The pictures come from the image exporter (an off-screen view), at a fixed
-size, so they do not depend on the window or the display. That also means
-what only the on-screen frame does is not covered: FXAA / SMAA, temporal
-jitter, hover and picking.
+Two kinds of picture are taken:
+
+- exported ones (the image exporter, an off-screen view), at a fixed size, so
+  they do not depend on the window or the display. An export is not what the
+  view shows: it is supersampled and skips the on-screen frame's last stages
+  (FXAA / SMAA, the jitter accumulation, the overlays).
+- with --screen, the view itself: the app's window is captured with
+  `screencapture` (macOS; the terminal needs the Screen Recording permission)
+  and cropped to the 3D view. These depend on the window's size and the
+  display, like the tritium pictures.
 
 Like the tritium picture check, a baseline belongs to one machine (GPU and
 driver) and is not stored: record before a change, compare after it.
 
-Usage: gfx_shots_uxp.py --app <cuemol2 binary> --data <tests/test_data> --out <dir> [--baseline <dir>]
+Usage: gfx_shots_uxp.py --app <cuemol2 binary> --data <tests/test_data> --out <dir> [--baseline <dir>] [--screen]
 Exit code: 0 pictures taken (and equal to the baseline, when given),
            1 a picture differs, 2 the run failed.
 """
@@ -35,6 +41,14 @@ CASES = [
     ('gtao', 'GTAO and its denoise', {'aoEnabled': True, 'aoMethod': 'gtao'}),
     ('fastgi', 'Fast GI: probe bake, bitmask AO, material composite', {'aoEnabled': True, 'aoMethod': 'fastgi'}),
     ('veil', 'a half transparent renderer composited as a veil', {'aoEnabled': False, '_veil': True}),
+]
+
+# The same, for the view on screen: these go through the frame's last stages.
+SCREEN_CASES = [
+    ('screen_fxaa', 'the on-screen frame with FXAA', {'aoEnabled': False, 'aa_method': 'fxaa', 'aaJitterLevel': 0}),
+    ('screen_gtao_smaa', 'GTAO and the three SMAA passes', {'aoEnabled': True, 'aoMethod': 'gtao', 'aa_method': 'smaa', 'aaJitterLevel': 0}),
+    ('screen_fastgi_jitter', 'Fast GI under the temporal jitter accumulation', {'aoEnabled': True, 'aoMethod': 'fastgi', 'aa_method': 'fxaa', 'aaJitterLevel': 3}),
+    ('screen_veil', 'a veil on screen', {'aoEnabled': False, 'aa_method': 'fxaa', 'aaJitterLevel': 0, '_veil': True}),
 ]
 
 SCRIPT = r'''
@@ -85,81 +99,149 @@ try {
     ex.detach();
     wlog("shot " + c.name);
   }
-  wlog("done");
+  // The view on screen: set a case up, say so, and wait until the driver has
+  // captured the window (it leaves a file) before going on to the next.
+  var quit = function () {
+    Components.classes["@mozilla.org/toolkit/app-startup;1"].getService(Components.interfaces.nsIAppStartup)
+      .quit(Components.interfaces.nsIAppStartup.eForceQuit);
+  };
+  var screens = %(screens)s;
+  var si = -1;
+  var acked = function (name) {
+    var f = Components.classes["@mozilla.org/file/local;1"].createInstance(Components.interfaces.nsIFile);
+    f.initWithPath(OUT + "/ack_" + name);
+    return f.exists();
+  };
+  var step = function () {
+    try {
+      if (si >= 0 && !acked(screens[si].name)) { window.setTimeout(step, 200); return; }
+      si++;
+      if (si >= screens.length) { wlog("done"); quit(); return; }
+      var c = screens[si];
+      veil.alpha = 1.0;
+      for (var k in c.props) {
+        if (k == "_veil") veil.alpha = 0.5;
+        else if (k == "_bg") scene.bgcolor = cm.makeColor(c.props[k], scene.uid);
+        else scene[k] = c.props[k];
+      }
+      wlog("ready " + c.name);
+      window.setTimeout(step, 200);
+    } catch (e) { wlog("ERROR " + e + " " + (e.stack || "")); quit(); }
+  };
+  step();
 } catch (e) {
   wlog("ERROR " + e + " " + (e.stack || ""));
+  Components.classes["@mozilla.org/toolkit/app-startup;1"].getService(Components.interfaces.nsIAppStartup)
+    .quit(Components.interfaces.nsIAppStartup.eForceQuit);
 }
-Components.classes["@mozilla.org/toolkit/app-startup;1"].getService(Components.interfaces.nsIAppStartup)
-  .quit(Components.interfaces.nsIAppStartup.eForceQuit);
+'''
+
+# Lists the windows of a process: `swift - <pid>` prints "id width height" a window.
+WINDOWS_SWIFT = '''
+import CoreGraphics
+import Foundation
+let target = Int(CommandLine.arguments[1]) ?? 0
+let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as! [[String: Any]]
+for w in list where (w[kCGWindowOwnerPID as String] as? Int ?? -1) == target {
+    let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+    print(w[kCGWindowNumber as String] ?? 0, b["Width"] ?? 0, b["Height"] ?? 0)
+}
 '''
 
 
-def read_png(path):
-    """(width, height, bytes per pixel, rows) of an 8 bit RGB / RGBA PNG."""
+def main_window(pid):
+    """The id of the largest window of the process, or None."""
+    r = subprocess.run(['swift', '-', str(pid)], input=WINDOWS_SWIFT, capture_output=True, text=True)
+    best = None
+    for line in r.stdout.split('\n'):
+        f = line.split()
+        if len(f) == 3 and float(f[1]) * float(f[2]) > 0:
+            if best is None or float(f[1]) * float(f[2]) > best[1]:
+                best = (int(f[0]), float(f[1]) * float(f[2]))
+    return best[0] if best else None
+
+
+def capture(wid, path):
+    subprocess.run(['screencapture', '-x', '-o', '-l', str(wid), path], check=True)
+
+
+def settled_capture(wid, path, tries=30):
+    """Capture until two in a row are the same bytes (the frame keeps refining for a while)."""
+    last = None
+    for _ in range(tries):
+        time.sleep(0.4)
+        capture(wid, path)
+        cur = open(path, 'rb').read()
+        if cur == last:
+            return True
+        last = cur
+    return False
+
+
+def read_bmp(path):
+    """(width, height, bytes per pixel, rows top to bottom) of an uncompressed BMP."""
     d = open(path, 'rb').read()
-    i = 8
-    idat = b''
-    while i < len(d):
-        n, t = struct.unpack('>I4s', d[i:i + 8])
-        c = d[i + 8:i + 8 + n]
-        if t == b'IHDR':
-            w, h, depth, ctype = struct.unpack('>IIBB', c[:10])
-        elif t == b'IDAT':
-            idat += c
-        i += 12 + n
-    if depth != 8 or ctype not in (2, 6):
-        raise ValueError(f'{path}: not an 8 bit RGB(A) PNG')
-    bpp = 3 if ctype == 2 else 4
-    raw = zlib.decompress(idat)
-    stride = w * bpp
-    rows = []
-    prev = bytearray(stride)
-    pos = 0
-    for _ in range(h):
-        f = raw[pos]
-        line = bytearray(raw[pos + 1:pos + 1 + stride])
-        pos += 1 + stride
-        if f == 1:
-            for x in range(bpp, stride):
-                line[x] = (line[x] + line[x - bpp]) & 255
-        elif f == 2:
-            for x in range(stride):
-                line[x] = (line[x] + prev[x]) & 255
-        elif f == 3:
-            for x in range(stride):
-                a = line[x - bpp] if x >= bpp else 0
-                line[x] = (line[x] + ((a + prev[x]) >> 1)) & 255
-        elif f == 4:
-            for x in range(stride):
-                a = line[x - bpp] if x >= bpp else 0
-                b = prev[x]
-                c = prev[x - bpp] if x >= bpp else 0
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        rows.append(line)
-        prev = line
-    return w, h, bpp, rows
+    off, = struct.unpack('<I', d[10:14])
+    w, h, _, bpp = struct.unpack('<iiHH', d[18:30])
+    n = bpp // 8
+    stride = (w * n + 3) & ~3
+    rows = [d[off + y * stride: off + y * stride + w * n] for y in range(abs(h))]
+    if h > 0:
+        rows.reverse()
+    return w, abs(h), n, rows
+
+
+def to_bmp(png):
+    bmp = png[:-4] + '.bmp'
+    subprocess.run(['sips', '-s', 'format', 'bmp', png, '--out', bmp], check=True, capture_output=True)
+    return bmp
+
+
+def view_rect(black_png, white_png):
+    """Where the 3D view is in the window: the pixels its background colour changes."""
+    wa, ha, n, A = read_bmp(to_bmp(black_png))
+    wb, hb, _, B = read_bmp(to_bmp(white_png))
+    if (wa, ha) != (wb, hb):
+        return None
+    ys = [y for y in range(ha) if A[y] != B[y]]
+    if not ys:
+        return None
+    x0, x1 = wa, 0
+    for y in ys[::max(1, len(ys) // 40)]:
+        a, b = A[y], B[y]
+        first = next(i for i in range(len(a)) if a[i] != b[i]) // n
+        last = (len(a) - 1 - next(i for i in range(len(a)) if a[-1 - i] != b[-1 - i])) // n
+        x0, x1 = min(x0, first), max(x1, last)
+    return x0, ys[0], x1 - x0 + 1, ys[-1] - ys[0] + 1
+
+
+def crop(png, rect, out):
+    x, y, w, h = rect
+    subprocess.run(['sips', '-c', str(h), str(w), '--cropOffset', str(y), str(x), png, '--out', out],
+                   check=True, capture_output=True)
+
 
 
 def compare(a, b, tolerance):
-    wa, ha, ba, ra = read_png(a)
-    wb, hb, bb, rb = read_png(b)
-    if (wa, ha, ba) != (wb, hb, bb):
+    """(pixels over the tolerance, largest difference, pixels) of two pictures, or None if their sizes differ."""
+    if open(a, 'rb').read() == open(b, 'rb').read():
+        return 0, 0, 1
+    wa, ha, na, ra = read_bmp(to_bmp(a))
+    wb, hb, nb, rb = read_bmp(to_bmp(b))
+    if (wa, ha, na) != (wb, hb, nb):
         return None
     over = 0
     worst = 0
-    nonblack = 0
     for la, lb in zip(ra, rb):
         if la == lb:
-            nonblack += sum(1 for x in range(0, len(la), ba) if la[x] | la[x + 1] | la[x + 2])
             continue
-        for x in range(0, len(la), ba):
+        for x in range(0, len(la), na):
             d = max(abs(la[x] - lb[x]), abs(la[x + 1] - lb[x + 1]), abs(la[x + 2] - lb[x + 2]))
-            worst = max(worst, d)
-            over += d > tolerance
-            nonblack += 1 if (la[x] | la[x + 1] | la[x + 2]) else 0
-    return over, worst, wa * ha, nonblack
+            if d > worst:
+                worst = d
+            if d > tolerance:
+                over += 1
+    return over, worst, wa * ha
 
 
 def main():
@@ -168,21 +250,27 @@ def main():
     ap.add_argument('--data', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--baseline')
+    ap.add_argument('--screen', action='store_true', help='also capture the view on screen')
     ap.add_argument('--tolerance', type=int, default=2)
     ap.add_argument('--max-ratio', type=float, default=0.0005)
-    ap.add_argument('--timeout', type=int, default=120)
+    ap.add_argument('--timeout', type=int, default=240)
     a = ap.parse_args()
 
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
-    for name in ['script.log'] + [c[0] + '.png' for c in CASES]:
-        if os.path.exists(os.path.join(out, name)):
+    for name in os.listdir(out):
+        if name.endswith(('.png', '.bmp', '.log', '.json')) or name.startswith('ack_'):
             os.remove(os.path.join(out, name))
+    # The two captures that locate the view come first: its background black, then white.
+    keys = [('_key_black', '', {'aoEnabled': False, 'aa_method': 'none', 'aaJitterLevel': 0, '_bg': '#000000'}),
+            ('_key_white', '', {'_bg': '#FFFFFF'})]
+    screens = keys + [(n, w, dict(p, _bg='#000000')) for n, w, p in SCREEN_CASES] if a.screen else []
     script = os.path.join(out, 'shots.js')
     open(script, 'w').write(SCRIPT % {
         'out': json.dumps(out),
         'scene': json.dumps(os.path.join(os.path.abspath(a.data), '1crn_test1.qsc')),
         'cases': json.dumps([{'name': n, 'props': p} for n, _, p in CASES]),
+        'screens': json.dumps([{'name': n, 'props': p} for n, _, p in screens]),
     })
     # The app does not start properly from a path with '..' in it.
     a.app = os.path.realpath(a.app)
@@ -190,32 +278,72 @@ def main():
         print(f'[uxp] {a.app} is missing; build the UXP app first (task build_uxpgui)')
         return 2
     print(f'[uxp] launching {a.app}')
+    slog = os.path.join(out, 'script.log')
+    rect = None
+    unsettled = []
     with open(os.path.join(out, 'app.log'), 'w') as log:
         proc = subprocess.Popen([a.app, script], stdout=log, stderr=subprocess.STDOUT)
         t0 = time.time()
-        while proc.poll() is None and time.time() - t0 < a.timeout:
-            time.sleep(0.5)
+        wid = None
+        seen = set()
+        try:
+            while proc.poll() is None and time.time() - t0 < a.timeout:
+                time.sleep(0.3)
+                lines = open(slog).read().split('\n') if os.path.exists(slog) else []
+                for line in lines:
+                    if not line.startswith('ready ') or line in seen:
+                        continue
+                    seen.add(line)
+                    name = line[6:]
+                    if wid is None:
+                        wid = main_window(proc.pid)
+                        if wid is None:
+                            raise RuntimeError('the app has no window to capture')
+                    raw = os.path.join(out, name + '_window.png')
+                    if not settled_capture(wid, raw):
+                        unsettled.append(name)
+                    if name == '_key_white':
+                        rect = view_rect(os.path.join(out, '_key_black_window.png'), raw)
+                        if rect is None:
+                            raise RuntimeError('the 3D view was not found in the window '
+                                               '(is Screen Recording allowed for this terminal?)')
+                        json.dump({'rect': rect}, open(os.path.join(out, 'view.json'), 'w'))
+                    elif not name.startswith('_key'):
+                        crop(raw, rect, os.path.join(out, name + '.png'))
+                    open(os.path.join(out, 'ack_' + name), 'w').close()
+        except RuntimeError as e:
+            proc.kill()
+            print(f'[uxp] FAILED: {e}')
+            return 2
         if proc.poll() is None:
             proc.kill()
-            print(f'[uxp] FAILED: the app did not quit in {a.timeout} s (see {out}/script.log, {out}/app.log)')
+            print(f'[uxp] FAILED: the app did not quit in {a.timeout} s (see {slog}, {out}/app.log)')
             return 2
-    slog = os.path.join(out, 'script.log')
     text = open(slog).read() if os.path.exists(slog) else ''
     if 'done' not in text.split('\n'):
         print(f'[uxp] FAILED: the script did not finish:\n{text or "(no script.log: the script was not run)"}')
         return 2
+    for name in os.listdir(out):
+        if name.endswith(('.bmp', '_window.png')) or name.startswith('ack_'):
+            os.remove(os.path.join(out, name))
 
     code = 0
-    for name, what, _ in CASES:
+    base = os.path.abspath(a.baseline) if a.baseline else None
+    if base and a.screen:
+        was = os.path.join(base, 'view.json')
+        if os.path.exists(was) and json.load(open(was))['rect'][2:] != list(rect[2:]):
+            print('[uxp] the view has another size than in the baseline: the on-screen pictures cannot be compared')
+    for name, what, _ in CASES + (SCREEN_CASES if a.screen else []):
         png = os.path.join(out, name + '.png')
+        note = ' (did not settle)' if name in unsettled else ''
         if not os.path.exists(png):
             print(f'[uxp] {name}: FAILED, no picture')
             code = 2
             continue
-        if not a.baseline:
-            print(f'[uxp] {name}: ok  ({what})')
+        if not base:
+            print(f'[uxp] {name}: ok{note}  ({what})')
             continue
-        was = os.path.join(os.path.abspath(a.baseline), name + '.png')
+        was = os.path.join(base, name + '.png')
         if not os.path.exists(was):
             print(f'[uxp] {name}: no baseline')
             code = max(code, 1)
@@ -225,11 +353,14 @@ def main():
             print(f'[uxp] {name}: DIFFERS (size)')
             code = max(code, 1)
             continue
-        over, worst, total, _ = r
+        over, worst, total = r
         same = over / total <= a.max_ratio
-        print(f'[uxp] {name}: {"same" if same else "DIFFERS"}  over={over} ({over / total * 100:.4f}%) max={worst}')
+        print(f'[uxp] {name}: {"same" if same else "DIFFERS"}{note}  over={over} ({over / total * 100:.4f}%) max={worst}')
         if not same:
             code = max(code, 1)
+    for name in os.listdir(out):
+        if name.endswith('.bmp'):
+            os.remove(os.path.join(out, name))
     return code
 
 

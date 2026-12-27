@@ -68,30 +68,39 @@ tritium の検査は WebGL2 しか通らない。desktop の OpenGL backend (`sr
 
 ```sh
 cd build_scripts && task build_libcuemol2 && task build_uxpgui
-task gfx_shots_uxp -- --out <dir> [--baseline <dir>]
+task gfx_shots_uxp -- --out <dir> [--baseline <dir>] [--screen]
 ```
 
-- UXP は、起動時に渡した `.js` をアプリの中で実行する。検査は script を作って UXP に渡し、script が
-  scene を読み、renderer (球、ball-and-stick、tube、線) を作り、case ごとに scene の設定を変えて
-  PNG に書き出し、アプリを終了する。script の進み具合は `<dir>/script.log` に出る。
-- 絵は画像の書き出し (off-screen の view) から取る。大きさは 640x480 に固定で、window にも display にも
-  依らない。同じ機械では完全に一致する (2 回の実行で全画素の差が 0)。
-- case: `plain` (scene の pass と合成だけ)、`gtao` (GTAO と denoise)、`fastgi` (probe の bake、bitmask の AO、
-  material つきの合成)、`veil` (半透明の renderer の合成)。
-- **見ていないもの**: 画面の frame だけが行うこと。FXAA / SMAA、jitter の積算、hover、pick。
-  書き出しはこれらを通らない。
-- **書き出した絵は、画面の絵と同じではない。** この検査が示すのは「共有している描画の code が、変更の前後で
-  同じ絵を出す」ことで、「画面が正しい」ことではない。どのくらい違うかは tritium で測った
-  (同じ scene を同じ大きさで、画面の canvas と `export_image` の両方に取り、post-AA と jitter を切って比べた):
-  - 輪郭は違う。書き出しは独自に supersampling していて (`OffScreenView` の `m_nSuperSample`)、縁が滑らかになる。
-    線は全体が縁なので、ほぼ全画素が違う。画素の位置のずれ (1 画素の平行移動) は無い。
-  - 輪郭から離れた画素は、差が最大でも 9 / 255。8 を超える画素は 0.02% 以下。ただし 3 から 9 の小さな差は
-    AO なしで 8%、GTAO で 18%、Fast GI で 23% の画素にある (AO の計算が sample ごとに少しずつ違うため)。
-  - つまり書き出しは、shader や parameter の壊れ方 (色が変わる、陰影が消える、形がずれる) には反応するが、
-    画面の最後の段だけが壊れた場合には反応しない。
-- macOS だけ (UXP の build が要る)。基準の絵は機械ごとで、repository には入れない。CI では回さない。
-- UXP を一から build するのは重いが、build 済みの作業 directory (`uxp_gui/obj-*`) があれば、
-  libcuemol2 を変えたあとの `task build_uxpgui` は 20 秒ほどで済む。
+UXP は、起動時に渡した `.js` をアプリの中で実行する。検査は script を作って UXP に渡し、script が
+scene を読み、renderer (球、ball-and-stick、tube、線) を作り、case ごとに scene の設定を変える。
+script の進み具合は `<dir>/script.log` に出る。絵の取り方は 2 通りある。
+
+**書き出した絵 (既定)。** 画像の書き出し (off-screen の view) で PNG にする。大きさは 640x480 に固定で、
+window にも display にも依らない。case は `plain` (scene の pass と合成だけ)、`gtao` (GTAO と denoise)、
+`fastgi` (probe の bake、bitmask の AO、material つきの合成)、`veil` (半透明の renderer の合成)。
+
+**画面の view (`--screen`)。** アプリの window を macOS の `screencapture` で撮り、3D view の部分を切り出す。
+case は `screen_fxaa`、`screen_gtao_smaa`、`screen_fastgi_jitter`、`screen_veil` で、書き出しが通らない
+画面の最後の段 (FXAA、SMAA の 3 pass、jitter の積算、画面への出力、中心の印) を通る。
+- script は case を用意すると `ready <名前>` と書いて待つ。driver は絵が落ち着くまで (2 回続けて同じに
+  なるまで) window を撮り、切り出して、合図の file を置く。script はそれを見て次の case に進む。
+- view の位置は自動で見つける: 背景を黒にした絵と白にした絵を撮り、変わった画素の範囲を view とする。
+- terminal に「画面収録」の権限が要る (無いと view が見つからず、その旨を出して失敗する)。
+- 絵は window の大きさと display の倍率に依る (この機械では 2394x1198)。基準と view の大きさが違えば比べられない。
+- hover と pick は通らない (UXP の pick は CPU 側で、mouse の操作が要る)。
+
+どちらも、同じ機械では完全に一致する (2 回の実行で全画素の差が 0)。macOS だけで、基準の絵は機械ごと、
+repository には入れない。CI では回さない。UXP を一から build するのは重いが、build 済みの作業 directory
+(`uxp_gui/obj-*`) があれば、libcuemol2 を変えたあとの `task build_uxpgui` は 20 秒ほどで済む。
+
+**書き出した絵は、画面の絵と同じではない。** 書き出しの比較が示すのは「共有している描画の code が、
+変更の前後で同じ絵を出す」ことで、「画面が正しい」ことではない。画面を確かめるには `--screen` を使う。
+どのくらい違うかは tritium で測った (同じ scene を同じ大きさで、画面の canvas と `export_image` の両方に取り、
+post-AA と jitter を切って比べた):
+- 輪郭は違う。書き出しは独自に supersampling していて (`OffScreenView` の `m_nSuperSample`)、縁が滑らかになる。
+  線は全体が縁なので、ほぼ全画素が違う。画素の位置のずれ (1 画素の平行移動) は無い。
+- 輪郭から離れた画素は、差が最大でも 9 / 255。8 を超える画素は 0.02% 以下。ただし 3 から 9 の小さな差は
+  AO なしで 8%、GTAO で 18%、Fast GI で 23% の画素にある。
 
 ### frame の手順の記録 (`src/tests/qsys/test_frame_pipeline_trace.cpp`)
 

@@ -266,9 +266,9 @@ shader の出口で吸収する。**
 
 - 各段: `task build_libcuemol2`、`task run_gtest`、`task build_tritium`、起動の確認、
   画像の比較 (`task gfx_shots_tritium`、全 case)、frame の手順の記録、速度の比較 (`--timing`)、`task test_tritium`。
-- desktop GL (前提 C): `task build_uxpgui` のあと `task gfx_shots_uxp` で、変更の前後の絵を比べる (段ごと)。
-  画面の frame だけが行うこと (post-AA、jitter、hover、pick) はこの検査を通らないので、それらに触る段では
-  UXP を起動して目で見る。
+- desktop GL (前提 C): `task build_uxpgui` のあと `task gfx_shots_uxp -- --screen` で、変更の前後の絵を比べる
+  (段ごと。書き出した絵と、画面の view を撮った絵の両方)。hover と pick はこの検査を通らないので、
+  それらに触る段では UXP を起動して目で見る。
   Windows は CI の build だけ。
 - ユーザーの目視: R5、R7 のあと (pass、pick と書き出しが変わる段)。
 - develop の `Build and release` は段ごとに結果を見る (Windows の UXP の build は手元で確かめられない)。
