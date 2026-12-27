@@ -503,6 +503,18 @@ namespace qsys {
     
     /// Perform renderer hittest
     virtual LString hitTest(int x, int y);
+
+    /// The same in two steps, for a host that may have to wait for the GPU
+    /// between them (a backend that reads back asynchronously): ask here,
+    /// wait until the host says its read-backs have arrived, then take the
+    /// result with hitTestResult(). Returns the request to pass there (> 0),
+    /// or 0 when there is nothing to ask (no hit test in this view).
+    virtual int hitTestRequest(int x, int y);
+
+    /// The result of hitTestRequest(), in the form hitTest() returns; empty
+    /// for a miss and for a request that is not known (taken already, or
+    /// pushed out by later ones).
+    virtual LString hitTestResult(int req);
     
     /// Perform hittest by rectangle (in screen coordinate system)
     /// @param bNearest only returns the hittest result for the nearest renderer

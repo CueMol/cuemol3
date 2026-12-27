@@ -15,11 +15,11 @@
  */
 import type { Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
+import { pickAt } from '@renderer/worker/server/services/helpers/pickAt';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { MsgLog } from '@cuemol/core/src/wrappers/MsgLog';
 import type { DistPickDrawObj } from '@cuemol/core/src/wrappers/DistPickDrawObj';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
-import type { HitTestResult } from '@renderer/types';
 import {
     ATOMINTR_TYPE,
     appendMeasureLabel,
@@ -48,16 +48,6 @@ interface PickBuffer {
 const pickBuffers = new Map<number, PickBuffer>();
 
 // ---- internal helpers ----
-
-function hitTestOnView(view: GUIView, x: number, y: number): HitTestResult | null {
-    const sres = view.hitTest(x, y);
-    if (!sres) return null;
-    try {
-        return JSON.parse(sres) as HitTestResult;
-    } catch {
-        return null;
-    }
-}
 
 function writeMsgLog(ctx: WorkerContext, message: string): void {
     const msgLog = ctx.svc.getService('MsgLog') as MsgLog;
@@ -137,7 +127,7 @@ export interface MeasurePickResult {
     statusMessage?: string;
 }
 
-export function measurePick(ctx: WorkerContext, args: MeasurePickArgs): MeasurePickResult {
+export async function measurePick(ctx: WorkerContext, args: MeasurePickArgs): Promise<MeasurePickResult> {
     // Re-fetch (or start) the buffer; switching sub-mode restarts the sequence.
     let buf = pickBuffers.get(args.viewId);
     if (!buf || buf.mode !== args.mode) {
@@ -148,7 +138,7 @@ export function measurePick(ctx: WorkerContext, args: MeasurePickArgs): MeasureP
     const view = ctx.sceMgr.getView(args.viewId) as GUIView;
     if (!view) return { handled: false, picked: buf.picks.length };
 
-    const raw = hitTestOnView(view, args.x, args.y);
+    const raw = await pickAt(ctx, view, args.x, args.y);
     if (!raw || raw.objtype !== 'MolCoord') {
         return { handled: false, picked: buf.picks.length };
     }

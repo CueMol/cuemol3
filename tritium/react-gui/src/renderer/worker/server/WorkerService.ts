@@ -178,6 +178,14 @@ export class WorkerService {
      * Wrap a TypedArray as a ByteArray that shares memory (zero-copy).
      * Used by streaming services to feed binary chunks into C++ readers.
      */
+    /**
+     * Resolves when the GPU read-backs the engine has asked for can be taken
+     * (see `services/helpers/pickAt.ts`). At once without a view host.
+     */
+    readbacksSettled(): Promise<void> {
+        return this._viewHost ? this._viewHost.readbacksSettled() : Promise.resolve();
+    }
+
     fromTypedArray(src: any): any | null {
         return this._cm.fromTypedArray(src);
     }

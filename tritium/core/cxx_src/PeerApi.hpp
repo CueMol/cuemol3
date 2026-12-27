@@ -32,12 +32,13 @@
     X(endFrame) \
     X(initDrawParamsUBO) \
     X(readPixels) \
-    X(readPixelsUInt) \
+    X(requestReadPixelsUInt) \
     X(setRenderState) \
     X(setMatrix) \
     X(setUniformF) \
     X(setUniformI) \
     X(setViewport) \
+    X(takeReadPixelsUInt) \
     X(unbindTexture) \
     X(updateDrawParamsUBO) \
     X(updateFloatDataTexture) \

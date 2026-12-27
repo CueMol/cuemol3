@@ -1,4 +1,4 @@
-// Runs in Web Worker thread. Wrappers are sync (no await on C++ wrappers).
+// Runs in Web Worker thread. Wrappers are sync; a hit test waits for the GPU (pickAt).
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
@@ -13,19 +13,14 @@ import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { quoteSelName } from '@renderer/worker/server/services/helpers/selName';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { atomSpecOf } from '@renderer/worker/server/services/helpers/atomintr';
+import { pickAt } from '@renderer/worker/server/services/helpers/pickAt';
 
 // ---- internal helpers ----
 
-function runHitTest(ctx: WorkerContext, viewId: number, x: number, y: number): HitTestResult | null {
+async function runHitTest(ctx: WorkerContext, viewId: number, x: number, y: number): Promise<HitTestResult | null> {
     const view = ctx.sceMgr.getView(viewId) as GUIView;
     if (!view) return null;
-    const sres = view.hitTest(x, y);
-    if (!sres) return null;
-    try {
-        return JSON.parse(sres) as HitTestResult;
-    } catch {
-        return null;
-    }
+    return pickAt(ctx, view, x, y);
 }
 
 /** The object's name label renderer, made (with the DefaultLabel style) when it has none. */
@@ -85,8 +80,8 @@ export interface NaviHitTestResult {
     raw?: HitTestResult;
 }
 
-export function naviHitTest(ctx: WorkerContext, args: NaviHitTestArgs): NaviHitTestResult {
-    const raw = runHitTest(ctx, args.viewId, args.x, args.y);
+export async function naviHitTest(ctx: WorkerContext, args: NaviHitTestArgs): Promise<NaviHitTestResult> {
+    const raw = await runHitTest(ctx, args.viewId, args.x, args.y);
     if (!raw) return { hit: false };
     return { hit: true, raw };
 }
@@ -105,8 +100,8 @@ export interface NaviClickAtomResult {
     hitres?: HitTestResult;
 }
 
-export function naviClickAtom(ctx: WorkerContext, args: NaviClickAtomArgs): NaviClickAtomResult {
-    const raw = runHitTest(ctx, args.viewId, args.x, args.y);
+export async function naviClickAtom(ctx: WorkerContext, args: NaviClickAtomArgs): Promise<NaviClickAtomResult> {
+    const raw = await runHitTest(ctx, args.viewId, args.x, args.y);
     if (!raw) return { handled: false };
 
     if (raw.objtype !== 'MolCoord') {
@@ -223,17 +218,35 @@ function buildHoverLabel(ctx: WorkerContext, viewId: number, raw: HitTestResult)
 }
 
 /**
+ * The latest hover request of each view (naviHover and naviHoverClear both
+ * count). A hover waits for the GPU between asking and answering, and the
+ * worker runs other calls meanwhile.
+ */
+const hoverGen = new Map<number, number>();
+
+function nextHoverGen(viewId: number): number {
+    const gen = (hoverGen.get(viewId) ?? 0) + 1;
+    hoverGen.set(viewId, gen);
+    return gen;
+}
+
+/**
  * Hit test under the pointer for the 3D view hover label. Read-only: no
  * MsgLog entry and no undo transaction, unlike naviClickAtom. A native throw
  * (e.g. a lost GL context) is reported as a miss, never as a rejection.
  */
-export function naviHover(ctx: WorkerContext, args: NaviHoverArgs): NaviHoverResult {
+export async function naviHover(ctx: WorkerContext, args: NaviHoverArgs): Promise<NaviHoverResult> {
+    const gen = nextHoverGen(args.viewId);
     let raw: HitTestResult | null;
     try {
-        raw = runHitTest(ctx, args.viewId, args.x, args.y);
+        raw = await runHitTest(ctx, args.viewId, args.x, args.y);
     } catch {
         raw = null;
     }
+    // A later naviHover / naviHoverClear of this view ran while this one
+    // waited: its answer stands, and this one must not bring the old
+    // highlight back.
+    if (hoverGen.get(args.viewId) !== gen) return { hit: false };
     if (args.highlight) applyHoverHighlight(ctx, args.viewId, raw);
     if (!raw) return { hit: false };
     return { hit: true, label: buildHoverLabel(ctx, args.viewId, raw), raw };
@@ -263,6 +276,7 @@ function applyHoverHighlight(ctx: WorkerContext, viewId: number, raw: HitTestRes
 export function naviHoverClear(ctx: WorkerContext, args: NaviHoverClearArgs): Result {
     const view = ctx.sceMgr.getView(args.viewId) as GUIView | null;
     if (!view) return fail('view not found', 'not-found');
+    nextHoverGen(args.viewId);
     try {
         view.clearHoverHit();
         return { ok: true };
@@ -290,8 +304,8 @@ export interface NaviResidSelResult {
     selStr?: string;
 }
 
-export function naviResidSel(ctx: WorkerContext, args: NaviResidSelArgs): NaviResidSelResult {
-    const raw = runHitTest(ctx, args.viewId, args.x, args.y);
+export async function naviResidSel(ctx: WorkerContext, args: NaviResidSelArgs): Promise<NaviResidSelResult> {
+    const raw = await runHitTest(ctx, args.viewId, args.x, args.y);
     if (!raw || raw.objtype !== 'MolCoord') return { handled: false };
 
     const view = ctx.sceMgr.getView(args.viewId) as GUIView;

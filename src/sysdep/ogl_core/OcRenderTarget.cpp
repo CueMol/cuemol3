@@ -281,15 +281,28 @@ void OcRenderTarget::readColor(int idx, int x, int y, int w, int h, int ncomp,
     CHK_GLERROR("OcRenderTarget::readColor");
 }
 
-bool OcRenderTarget::readColorUInt(int idx, int x, int y, int w, int h, quint32 *pbuf)
+int OcRenderTarget::requestReadColorUInt(int idx, int x, int y, int w, int h)
 {
-    if (!isIntegerColor()) return false;
+    if (!isIntegerColor() || w <= 0 || h <= 0) return 0;
+    // A request that is never taken must not pile up.
+    while (m_readbacks.size() >= 8) m_readbacks.erase(m_readbacks.begin());
+    std::vector<quint32> &buf = m_readbacks[++m_nLastTicket];
+    buf.resize(size_t(w) * size_t(h) * 4u);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_nFBO);
     glReadBuffer(GL_COLOR_ATTACHMENT0 + idx);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glReadPixels(x, y, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_INT, pbuf);
+    glReadPixels(x, y, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_INT, buf.data());
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    CHK_GLERROR("OcRenderTarget::readColorUInt");
+    CHK_GLERROR("OcRenderTarget::requestReadColorUInt");
+    return m_nLastTicket;
+}
+
+bool OcRenderTarget::takeReadColorUInt(int ticket, quint32 *pbuf)
+{
+    auto it = m_readbacks.find(ticket);
+    if (it == m_readbacks.end()) return false;
+    std::copy(it->second.begin(), it->second.end(), pbuf);
+    m_readbacks.erase(it);
     return true;
 }
 

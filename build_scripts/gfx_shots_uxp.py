@@ -51,15 +51,15 @@ SCREEN_CASES = [
 
 SCRIPT = r'''
 var OUT = %(out)s;
-function wlog(msg) {
+function wfile(name, text) {
   var f = Components.classes["@mozilla.org/file/local;1"].createInstance(Components.interfaces.nsIFile);
-  f.initWithPath(OUT + "/script.log");
+  f.initWithPath(OUT + "/" + name);
   var st = Components.classes["@mozilla.org/network/file-output-stream;1"].createInstance(Components.interfaces.nsIFileOutputStream);
   st.init(f, 0x02 | 0x08 | 0x10, 420, 0);
-  var line = msg + "\n";
-  st.write(line, line.length);
+  st.write(text, text.length);
   st.close();
 }
+function wlog(msg) { wfile("script.log", msg + "\n"); }
 try {
   var cm = require("cuemol");
   var qsc = require("qsc-io");
@@ -114,7 +114,20 @@ try {
     try {
       if (si >= 0 && !acked(screens[si].name)) { window.setTimeout(step, 200); return; }
       si++;
-      if (si >= screens.length) { wlog("done"); quit(); return; }
+      if (si >= screens.length) {
+        // The hit test (pick) at a grid of points of the view: what is under
+        // each, as the view answers it. One line a point.
+        var w = view.width, h = view.height, lines = [];
+        // (the middle half of the view, where the molecule is)
+        for (var gy = 1; gy <= 9; ++gy) {
+          for (var gx = 1; gx <= 9; ++gx) {
+            var hx = Math.floor(w * (0.25 + 0.05 * gx)), hy = Math.floor(h * (0.25 + 0.05 * gy));
+            lines.push(gx + "," + gy + " " + view.hitTest(hx, hy));
+          }
+        }
+        wfile("hits.txt", lines.join("\n") + "\n");
+        wlog("done"); quit(); return;
+      }
       var c = screens[si];
       veil.alpha = 1.0;
       for (var k in c.props) {
@@ -263,7 +276,7 @@ def main():
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     for name in os.listdir(out):
-        if name.endswith(('.png', '.bmp', '.log', '.json')) or name.startswith('ack_'):
+        if name.endswith(('.png', '.bmp', '.log', '.json', '.txt')) or name.startswith('ack_'):
             os.remove(os.path.join(out, name))
     # The two captures that locate the view come first: its background black, then white.
     keys = [('_key_black', '', {'aoEnabled': False, 'aa_method': 'none', 'aaJitterLevel': 0, '_bg': '#000000'}),
@@ -368,6 +381,26 @@ def main():
         print(f'[uxp] {name}: {"same" if same else "DIFFERS"}{note}  over={over} ({over / total * 100:.4f}%) max={worst}')
         if not same:
             code = max(code, 1)
+    # The hit test at a grid of points of the view (the pick is not in a picture).
+    hits = os.path.join(out, 'hits.txt')
+    got = open(hits).read().split('\n') if os.path.exists(hits) else []
+    nhit = sum(1 for line in got if '{' in line)
+    if nhit == 0:
+        print('[uxp] hit test: FAILED, nothing was hit at any of the points')
+        code = 2
+    elif not base:
+        print(f'[uxp] hit test: ok  ({nhit} of 81 points hit something)')
+    elif not os.path.exists(os.path.join(base, 'hits.txt')):
+        print('[uxp] hit test: no baseline')
+        code = max(code, 1)
+    else:
+        was = open(os.path.join(base, 'hits.txt')).read().split('\n')
+        diff = [g.split(' ')[0] for g, w in zip(got, was) if g != w]
+        if diff or len(got) != len(was):
+            print(f'[uxp] hit test: DIFFERS at points {" ".join(diff)}')
+            code = max(code, 1)
+        else:
+            print(f'[uxp] hit test: same  ({nhit} of 81 points hit something)')
     for name in os.listdir(out):
         if name.endswith('.bmp'):
             os.remove(os.path.join(out, name))

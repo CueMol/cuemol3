@@ -76,7 +76,7 @@ GL の呼び出しは無いが、**GL の考え方**が interface に残って�
 | # | 今の形 | WebGPU での問題 | 場所 |
 |---|---|---|---|
 | M2 | uniform を名前で 1 つずつ設定する。sampler の texture unit も名前で設定する | uniform は buffer、texture は bind group で渡す。名前での設定は無い | `PostProcGpuPrim.cpp` (111 行)、`MapMeshGpuPrim.cpp` (29 行、`"ivdel[0]"` など)、`*IdxGpuPrim` |
-| M5 | GPU から同期で読み戻す | 読み戻しは非同期だけ。しかも **C++ が call stack に乗っている間は worker の event loop が回らない**ので、C++ の関数の中で待つことはできない | pick (`GUIView::hitTestGpu` -> `readColorUInt`)、画像の書き出し (`ImgSceneExporter::write()` が全体を描いたあと 1 行ずつ `readPixels` を呼ぶ。`exportImage.ts:148-162` から同期の N-API で呼ばれる) |
+| M5 | GPU から同期で読み戻す | 読み戻しは非同期だけ。しかも **C++ が call stack に乗っている間は worker の event loop が回らない**ので、C++ の関数の中で待つことはできない | 画像の書き出し (`ImgSceneExporter::write()` が全体を描いたあと 1 行ずつ `readPixels` を呼ぶ。`exportImage.ts:148-162` から同期の N-API で呼ばれる) |
 | M6 | 作成の成否を同期の bool で返す。初期化も同期 | shader と pipeline の error、adapter / device の取得は非同期 | `createShader` / `createFramebuffer` の戻り値、`m_jitterSupported` などの fallback、`bindCanvas` |
 | M7 | shader は GLSL だけ。file の path を `GpuPrim::init()` が直接持つ | WGSL が要る。`gl_FragDepth`・`gl_DepthRange`・`gl_VertexID`・`texelFetch` に移植の注意がある | 72 file / 5,299 行、約 36 program |
 | M8 | 座標の texture が RGB32F | WebGPU に RGB32F の texture は無い | `CoordTexSupport`、`TextureStore.ts` |
@@ -121,7 +121,7 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | pick、画像の書き出し、`ViewHost` | 不変 |
+| R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | 画像の書き出し、`ViewHost` | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
 
 **header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
@@ -130,12 +130,6 @@ C++17 の構文を入れない。新しい型は前方宣言にとどめる。
 
 ### R7: 読み戻しと初期化を「頼む」と「受け取る」に分ける
 
-- **pick。** `View::hitTest` (同期で文字列を返す) の下を、「pick 用の buffer を描いて読み戻しを頼む」と
-  「読み戻した画素から原子を引く」に分ける。service (`naviTool`・`measure`・`bondEdit`) は結果を待つ形にする
-  (service は元から Promise を返せる)。WebGL2 では頼んだ時点で結果が揃う。
-  **古い結果を捨てる基準は view ごとの依頼の世代番号**にする。worker の呼び出しは直列ではないので
-  (`WorkerService.ts`)、`naviHover` が読み戻しを待つ間に `naviHoverClear` や次の `naviHover` が
-  先に走ることがある。camera や scene が変わったかどうかだけで判定すると、古い highlight が戻る。
 - **画像の書き出し。** 今は `write()` が全体を描いたあと、1 行ずつ `readPixels` を呼んで PNG に流している。
   - 読み戻しを**画像全体の 1 回**にする。
   - 待つ境界は C++ の中ではなく **TS (`exportImage.ts`)** に置く: (1) C++ が `OffScreenView` に描く、
@@ -179,20 +173,14 @@ shader の出口で吸収する。**
 - 各段: `task build_libcuemol2`、`task run_gtest`、`task build_tritium`、起動の確認、
   画像の比較 (`task gfx_shots_tritium`、全 case)、frame の手順の記録、速度の比較 (`--timing`)、`task test_tritium`。
 - desktop GL (前提 C): `task build_uxpgui` のあと `task gfx_shots_uxp` で、変更の前後の絵を比べる
-  (段ごと。画面の view を撮った絵 4 枚と、書き出した絵 1 枚)。pick はこの検査を通らないので、
-  pick に触る段 (R7) では UXP を起動して手で確かめる。
+  (段ごと。画面の view を撮った絵 4 枚、書き出した絵 1 枚、hit test の結果)。
   Windows は CI の build だけ。
-- ユーザーの目視: R7 のあと (pick と書き出しが変わる段)。
+- ユーザーの目視: R7 のあと (書き出しと初期化が変わる段)。
 - develop の `Build and release` は段ごとに結果を見る (Windows の UXP の build は手元で確かめられない)。
 
 ## 5. テスト (最小)
 
-| 段 | 足すもの |
-|---|---|
-| R3 | program の記述と GLSL の block の大きさが合うこと 1 件 (std140 のずれは絵が黙って壊れる) |
-| R7 | pick の「頼む -> 受け取る」の間に、同じ view へ後の依頼 (hover の取り消しを含む) が来たら、前の結果を捨てること 1 件 |
-
-絵そのものは単体テストにしない。画像の比較で見る。
+残りの段で足す予定のものは無い (必要が出たら、その段で 1 件ずつ)。絵そのものは単体テストにしない。画像の比較で見る。
 
 ## 6. 危険と、止める条件
 

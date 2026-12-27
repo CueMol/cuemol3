@@ -60,9 +60,12 @@ pick pass (GUIView::renderPickBuffer)
       GpuPrim: draw() が isPickDraw() を見て pick program (*_pick_*.glsl) に切り替える
   texel = uvec4(R = renderer index, G = 要素 name, B = 外側 name, 0)
 
-GUIView::hitTest(x, y)   [View::hasGpuPick() && stereo == CSM_NONE]
+GUIView::hitTestRequest(x, y)   [View::hasGpuPick() && stereo == CSM_NONE]
   1. dirty なら renderPickBuffer()   (dirty = drawScene() 末尾 / sizeChanged / unloading で true)
-  2. カーソル位置 (backing px * scale, bottom-left 原点) の (2r+1)^2 窓を readColorUInt で読み、
+  2. カーソル位置 (backing px * scale, bottom-left 原点) の (2r+1)^2 窓の読み戻しを頼む
+     (RenderTarget::requestReadColorUInt)。依頼の番号を返す
+GUIView::hitTestResult(req)
+  2'. 窓の texel を受け取り (RenderTarget::takeReadColorUInt)、
      gfx::findNearestPickTexel が中心から外側へ (Chebyshev ring、ring 内は距離順) 走査
   3. pickTexelToHitData: (R, G, B) -> rend uid (テーブル), names = [decode(B)?, decode(G)] -> HitData::addHit
   4. 既存の interpHit + JSON 組み立て (formatHitResult)。JSON 形式は不変
@@ -86,9 +89,10 @@ GUIView::hitTest(x, y)   [View::hasGpuPick() && stereo == CSM_NONE]
 
 ### 3.2 render target と読み戻し
 - `gfx::RT_COLOR_RGBA32UI` (`RenderTarget.hpp`): attachment 0 を RGBA32UI (常に NEAREST)、pass の clear は
-  `glClearBufferuiv` で (0,0,0,0)。`readColorUInt(idx, x, y, w, h, quint32*)` を追加。
-- desktop: `OcRenderTarget` (`GL_RGBA_INTEGER` / `GL_UNSIGNED_INT`)。WebGL2: `EcRenderTarget::readColorUInt`
-  -> peer `readPixelsUInt` (`FboStore.readPixelsUInt`: `readPixels(RGBA_INTEGER, UNSIGNED_INT, Uint32Array)`)。
+  `glClearBufferuiv` で (0,0,0,0)。読み戻しは `requestReadColorUInt(idx, x, y, w, h)` (ticket を返す) と
+  `takeReadColorUInt(ticket, quint32*)` の 2 段 (下の「頼むと受け取る」)。
+- desktop: `OcRenderTarget` (`GL_RGBA_INTEGER` / `GL_UNSIGNED_INT`)。WebGL2: `EcRenderTarget`
+  -> peer `requestReadPixelsUInt` / `takeReadPixelsUInt` (`FboStore`: `readPixels(RGBA_INTEGER, UNSIGNED_INT, Uint32Array)`)。
   `FboStore.createFramebuffer` は `RT_COLOR_RGBA32UI` で `texImage2D(RGBA32UI, RGBA_INTEGER, UNSIGNED_INT)`、
   `beginPass` は整数 target なら `clearBufferuiv` (`gl.clear` は整数 draw buffer に INVALID_OPERATION)。
 - 整数頂点属性: `AbstDrawAttrs::setAttrInteger(ind, true)` -> `OcBufferRep` は `glVertexAttribIPointer`、
@@ -99,6 +103,26 @@ GUIView::hitTest(x, y)   [View::hasGpuPick() && stereo == CSM_NONE]
   その先は見えないのに pick できてしまうため。GPU pick と併走する CPU fallback (`hitTestImpl`) も
   `far_factor = PICK_FAR_FACTOR (0.5)` で同じ可視範囲にする。純 CPU 経路 (uxp_gui) と `hitTestRect` /
   `hitTestPolygon` は従来の far のまま。
+
+### 3.2.1 頼むと受け取る (読み戻しを 2 段にした理由)
+
+WebGPU の読み戻しは非同期だけで、しかも C++ が call stack に乗っている間は worker の event loop が回らないので、
+C++ の関数の中では待てない。そこで hit test を「頼む」と「受け取る」に分け、間で待つのは呼ぶ側 (TS) にした。
+
+- `View::hitTestRequest(x, y)`: pick の pass を (古ければ) 描き、cursor の周りの texel の読み戻しを頼んで、
+  依頼の番号を返す。GPU pick を使わない view (UXP、切ってある場合) では、何も頼まずに番号だけ返す。
+- `View::hitTestResult(req)`: texel を受け取り、`hitTest` と同じ JSON を返す。CPU の hit test (GPU pick の無い
+  backend、GPU で miss したときの CPU 専用の renderer) もここで行う。texel がまだ届いていないときは、
+  GPU pick が使えないものとして CPU の hit test で答える。
+- `View::hitTest(x, y)` は 2 つを続けて呼ぶだけ。読み戻しがその場で揃う backend (desktop OpenGL、WebGL2) では
+  今までと同じ結果になる。UXP と、矩形・投げ縄の選択はこれを使う。
+- 依頼は view が番号ごとに持ち (pass が描き直されても引けるよう、その時の renderer の表も一緒に)、
+  受け取られない依頼は 8 個を超えた分から捨てる。
+- tritium の service は `services/helpers/pickAt.ts` を通す: `hitTestRequest` -> `await ctx.svc.readbacksSettled()`
+  -> `hitTestResult`。`readbacksSettled` は `ViewHost` の口で、WebGL2 (`GfxManager`) ではすぐ解決する。
+- **待つ間にほかの service が走りうる。** hover は「view ごとの最新の依頼」でなくなっていたら答えを捨て、
+  highlight も付けない (`naviTool.ts` の `hoverGen`。`naviHover` と `naviHoverClear` の両方が番号を進める)。
+  camera や scene が変わったかどうかで判定すると、取り消したはずの highlight が戻る。
 
 ### 3.3 renderer 側の name 供給 (Phase 1 / Phase 2)
 - `MolAtomRenderer::render` の基底ループ: `rendBond` の前に atom1、`rendAtom` の前にその原子。二色 bond を

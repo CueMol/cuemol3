@@ -60,6 +60,10 @@ export class FboStore {
     private _gl!: GL;
     private _canvas: any = null;
 
+    // Read-backs asked for and not taken yet, by ticket.
+    private _readbacks = new Map<number, Uint32Array>();
+    private _lastTicket = 0;
+
     // True when EXT_color_buffer_float is available; required to render to
     // RGBA16F color/normal attachments (GTAO MRT normal, float jitter
     // accumulator). When false, float framebuffers fail FBO completeness and
@@ -309,18 +313,34 @@ export class FboStore {
 
     /**
      * Read back an RGBA32UI sub-rectangle of the named FBO's color attachment
-     * 0 (bottom-left origin) as w*h*4 uint32 values. Returns an empty array
-     * for an unknown or non-integer target.
+     * 0 (bottom-left origin) as w*h*4 uint32 values, to be taken with
+     * takeReadPixelsUInt. Returns the ticket (> 0), or 0 for an unknown or
+     * non-integer target. WebGL2 reads at once, so the texels are there as
+     * soon as this returns; the two steps are the form a peer that can only
+     * read back asynchronously needs.
      */
-    readPixelsUInt(name: string, x: number, y: number, w: number, h: number): Uint32Array {
+    requestReadPixelsUInt(name: string, x: number, y: number, w: number, h: number): number {
         const gl = this._gl;
         const info = this._fbo_data[name];
-        if (!info || !info.integer) return new Uint32Array(0);
+        if (!info || !info.integer) return 0;
         const buf = new Uint32Array(w * h * 4);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, info.fbo);
         gl.readBuffer(gl.COLOR_ATTACHMENT0);
         gl.readPixels(x, y, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, buf);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        // A request that is never taken must not pile up (a Map keeps the
+        // order of insertion: drop the oldest).
+        while (this._readbacks.size >= 8) {
+            this._readbacks.delete(this._readbacks.keys().next().value as number);
+        }
+        this._readbacks.set(++this._lastTicket, buf);
+        return this._lastTicket;
+    }
+
+    /** The texels of a request, once; null for a ticket that is not known. */
+    takeReadPixelsUInt(ticket: number): Uint32Array | null {
+        const buf = this._readbacks.get(ticket) ?? null;
+        this._readbacks.delete(ticket);
         return buf;
     }
 

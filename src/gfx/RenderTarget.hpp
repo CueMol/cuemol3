@@ -32,7 +32,7 @@ enum RTFlags
     RT_COLOR_RGBA16F = 0x10,
     /// Make color attachment 0 an unsigned-integer RGBA32UI texture (always
     /// NEAREST; a pass clears it to (0,0,0,0) whatever its clear value). Used by
-    /// the GPU ID-buffer pick pass; read back with readColorUInt().
+    /// the GPU ID-buffer pick pass; read back with requestReadColorUInt().
     RT_COLOR_RGBA32UI = 0x20,
     /// MRT material color attachment 2 (RGBA8, NEAREST): the material of each
     /// pixel's lit colour, for the Fast GI composite (fog_inc.glsl
@@ -79,11 +79,22 @@ public:
     virtual void readColor(int idx, int x, int y, int w, int h, int ncomp,
                            void *pbuf) = 0;
 
-    /// Read back a sub-rectangle of an unsigned-integer color attachment
-    /// (RT_COLOR_RGBA32UI) as tightly packed RGBA uint32 texels (4 per pixel,
-    /// bottom-left origin). Returns false if unsupported by the backend.
-    virtual bool readColorUInt(int /*idx*/, int /*x*/, int /*y*/, int /*w*/, int /*h*/,
-                               qlib::quint32 * /*pbuf*/)
+    /// Ask for a sub-rectangle of an unsigned-integer color attachment
+    /// (RT_COLOR_RGBA32UI), as it is at this call. Returns a ticket (> 0) to
+    /// take the texels with, or 0 if the backend cannot read it back.
+    /// Reading back is in two steps because a backend may only be able to
+    /// deliver the texels later (WebGPU), and not while its caller is still
+    /// running: ask, return to the event loop if need be, then take.
+    virtual int requestReadColorUInt(int /*idx*/, int /*x*/, int /*y*/, int /*w*/, int /*h*/)
+    {
+        return 0;
+    }
+
+    /// Take the texels asked for with requestReadColorUInt(): tightly packed
+    /// RGBA uint32 (4 per pixel, bottom-left origin). Returns false when
+    /// they have not arrived yet or the ticket is not known; a ticket can
+    /// be taken once. The OpenGL backends have them at once.
+    virtual bool takeReadColorUInt(int /*ticket*/, qlib::quint32 * /*pbuf*/)
     {
         return false;
     }

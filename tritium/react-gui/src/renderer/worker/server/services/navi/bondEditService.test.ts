@@ -68,7 +68,8 @@ function makeHarness({ bondsJSON = '[]' }: { bondsJSON?: string } = {}) {
 
     let hits: (string | null)[] = [];
     const view = {
-        hitTest: vi.fn(() => hits.shift() ?? null),
+        hitTestRequest: () => 1,
+        hitTestResult: vi.fn(() => hits.shift() ?? null),
         getScene: () => scene,
         getDrawObj: vi.fn(() => dobj),
         invalidate: () => s.invalidate(),
@@ -80,6 +81,7 @@ function makeHarness({ bondsJSON = '[]' }: { bondsJSON?: string } = {}) {
             getScene: vi.fn(() => scene),
         },
         svc: {
+            readbacksSettled: async () => undefined,
             getService: vi.fn((name: string) => (name === 'MolAnlManager' ? mgr : { writeln: s.writeln })),
         },
     } as unknown as WorkerContext;
@@ -98,17 +100,17 @@ function pick(ctx: WorkerContext, viewId: number) {
 }
 
 describe('bondEditPick - add bond', () => {
-    it('remembers the first pick and creates a bond on the second (one undo txn)', () => {
+    it('remembers the first pick and creates a bond on the second (one undo txn)', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 1), makeHit(10, 2)]);
 
-        const r1 = pick(h.ctx, vid);
+        const r1 = await pick(h.ctx, vid);
         expect(r1).toMatchObject({ handled: true, picked: 1 });
         expect(r1.done).toBeFalsy();
         expect(h.s.dappend).toHaveBeenCalledWith(10, 1);
         expect(h.s.makeBond).not.toHaveBeenCalled();
 
-        const r2 = pick(h.ctx, vid);
+        const r2 = await pick(h.ctx, vid);
         expect(r2).toMatchObject({ handled: true, done: true, picked: 0 });
 
         // makeBond(mol, aid1, aid2) inside the txn; renderer reads the first mol.
@@ -126,11 +128,11 @@ describe('bondEditPick - add bond', () => {
         expect(h.s.enabled).toHaveBeenLastCalledWith(false);
     });
 
-    it('rejects a second pick in a different molecule, keeping the first pick', () => {
+    it('rejects a second pick in a different molecule, keeping the first pick', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 1), makeHit(11, 2)]);
-        pick(h.ctx, vid);
-        const r = pick(h.ctx, vid);
+        await pick(h.ctx, vid);
+        const r = await pick(h.ctx, vid);
         expect(r).toMatchObject({ handled: true, picked: 1 });
         expect(r.done).toBeFalsy();
         expect(r.statusMessage).toMatch(/same molecule/i);
@@ -138,24 +140,24 @@ describe('bondEditPick - add bond', () => {
         expect(h.s.startUndo).not.toHaveBeenCalled();
     });
 
-    it('rejects bonding an atom to itself, keeping the first pick', () => {
+    it('rejects bonding an atom to itself, keeping the first pick', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 5), makeHit(10, 5)]);
-        pick(h.ctx, vid);
-        const r = pick(h.ctx, vid);
+        await pick(h.ctx, vid);
+        const r = await pick(h.ctx, vid);
         expect(r).toMatchObject({ handled: true, picked: 1 });
         expect(r.statusMessage).toMatch(/itself/i);
         expect(h.s.makeBond).not.toHaveBeenCalled();
     });
 
-    it('rolls back and reports failure when makeBond throws', () => {
+    it('rolls back and reports failure when makeBond throws', async () => {
         const h = makeHarness();
         h.s.makeBond.mockImplementation(() => {
             throw new Error('removeBond: failed');
         });
         h.setHits([makeHit(10, 1), makeHit(10, 2)]);
-        pick(h.ctx, vid);
-        const r = pick(h.ctx, vid);
+        await pick(h.ctx, vid);
+        const r = await pick(h.ctx, vid);
         expect(r).toMatchObject({ handled: true, done: true, picked: 0 });
         expect(r.statusMessage).toMatch(/failed/i);
         // Mislabeled C++ message must not leak through.
@@ -164,21 +166,21 @@ describe('bondEditPick - add bond', () => {
         expect(h.s.commitUndo).not.toHaveBeenCalled();
     });
 
-    it('ignores a click that does not hit a molecule (first pick kept)', () => {
+    it('ignores a click that does not hit a molecule (first pick kept)', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 1), null]);
-        pick(h.ctx, vid);
-        const r = pick(h.ctx, vid);
+        await pick(h.ctx, vid);
+        const r = await pick(h.ctx, vid);
         expect(r).toMatchObject({ handled: false, picked: 1 });
         expect(h.s.makeBond).not.toHaveBeenCalled();
     });
 });
 
 describe('bondEditReset', () => {
-    it('clears an in-progress first pick and reports it', () => {
+    it('clears an in-progress first pick and reports it', async () => {
         const h = makeHarness();
         h.setHits([makeHit(10, 1)]);
-        pick(h.ctx, vid);
+        await pick(h.ctx, vid);
 
         const r = services.bondEditReset(h.ctx, { viewId: vid });
         expect(r).toEqual({ ok: true, cleared: true });
@@ -190,7 +192,7 @@ describe('bondEditReset', () => {
 });
 
 describe('bondEditRemoveBond', () => {
-    it('removes every pair inside a single undo transaction', () => {
+    it('removes every pair inside a single undo transaction', async () => {
         const h = makeHarness();
         const r = services.bondEditRemoveBond(h.ctx, {
             sceneId: 1,
@@ -205,7 +207,7 @@ describe('bondEditRemoveBond', () => {
         expect(h.s.removeBond).toHaveBeenNthCalledWith(2, h.mol, 3, 4);
     });
 
-    it('is a no-op (no txn) for an empty pair list', () => {
+    it('is a no-op (no txn) for an empty pair list', async () => {
         const h = makeHarness();
         const r = services.bondEditRemoveBond(h.ctx, { sceneId: 1, molId: 10, pairs: [] });
         expect(r).toEqual({ ok: true, removed: 0 });
@@ -214,7 +216,7 @@ describe('bondEditRemoveBond', () => {
 });
 
 describe('bond edit action-log records', () => {
-    it('records add_bond / remove_bond per pair with the atoms by name, and nothing when one cannot be named', () => {
+    it('records add_bond / remove_bond per pair with the atoms by name, and nothing when one cannot be named', async () => {
         const h = makeHarness();
         // Atom n is A.n.CA; atom 9 has no name that leads back to it.
         const atomOf = (id: number) => ({ id, chainName: 'A', residIndex: id, name: 'CA' });
@@ -227,8 +229,8 @@ describe('bond edit action-log records', () => {
         vi.mocked(recordOp).mockClear();
 
         h.setHits([makeHit(10, 1), makeHit(10, 2)]);
-        pick(h.ctx, vid);
-        pick(h.ctx, vid);
+        await pick(h.ctx, vid);
+        await pick(h.ctx, vid);
         services.bondEditRemoveBond(h.ctx, { sceneId: 1, molId: 10, pairs: [[1, 2], [3, 4]] });
 
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
@@ -246,7 +248,7 @@ describe('bond edit action-log records', () => {
 });
 
 describe('bondEditListBonds', () => {
-    it('parses getNostdBondsJSON into atom pairs', () => {
+    it('parses getNostdBondsJSON into atom pairs', async () => {
         const bondsJSON = JSON.stringify([
             [
                 { aid: 1, chain: 'A', resid: '5', resn: 'GLY', aname: 'CA' },
@@ -260,7 +262,7 @@ describe('bondEditListBonds', () => {
         expect(r.bonds[0][1]).toMatchObject({ aid: 2, aname: 'N' });
     });
 
-    it('returns an empty list on malformed JSON', () => {
+    it('returns an empty list on malformed JSON', async () => {
         const h = makeHarness({ bondsJSON: 'not json' });
         expect(services.bondEditListBonds(h.ctx, { sceneId: 1, molId: 10 }).bonds).toEqual([]);
     });

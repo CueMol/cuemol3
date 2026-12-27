@@ -53,6 +53,10 @@ export class CanvasViewHost implements ViewHost {
     renderText(textRender: unknown): void {
         renderText(this.cm, textRender);
     }
+
+    readbacksSettled(): Promise<void> {
+        return this.gfx.readbacksSettled();
+    }
 }
 
 export const createCanvasViewHost: CreateViewHost = ({ internal, cm, afterIdle }) =>

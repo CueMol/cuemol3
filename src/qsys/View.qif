@@ -141,6 +141,9 @@ runtime_class View
   // boolean removeListener(integer nid);
 
   string hitTest(integer x, integer y);
+  // hitTest in two steps: ask, wait for the host's read-backs, take the result
+  integer hitTestRequest(integer x, integer y);
+  string hitTestResult(integer req);
   string hitTestRect(integer x, integer y, integer w, integer h, boolean bNr);
 
   // Project a 3D world position to screen coordinates (logical canvas pixels);

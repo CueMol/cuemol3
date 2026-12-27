@@ -53,8 +53,8 @@ public:
     void readColor(int idx, int x, int y, int w, int h, int ncomp,
                    void *pbuf) override;
 
-    bool readColorUInt(int idx, int x, int y, int w, int h,
-                       quint32 *pbuf) override;
+    int requestReadColorUInt(int idx, int x, int y, int w, int h) override;
+    bool takeReadColorUInt(int ticket, quint32 *pbuf) override;
 
     bool hasMaterial() const override
     {

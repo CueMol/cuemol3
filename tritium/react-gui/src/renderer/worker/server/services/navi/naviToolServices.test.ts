@@ -29,7 +29,8 @@ function makeHitResult(overrides: Record<string, any> = {}) {
 
 function makeCtx(hitStr: string | null = null): WorkerContext {
     const mockView = {
-        hitTest: vi.fn(() => hitStr),
+        hitTestRequest: () => 1,
+        hitTestResult: vi.fn(() => hitStr),
         getScene: vi.fn(() => mockScene),
     };
     const mockAtom = {
@@ -76,6 +77,7 @@ function makeCtx(hitStr: string | null = null): WorkerContext {
             getScene: vi.fn(() => mockScene),
         },
         svc: {
+            readbacksSettled: async () => undefined,
             getService: vi.fn(() => mockMsgLog),
             createObj: vi.fn((cls: string) => {
                 if (cls === 'ResidRangeSet') return mockRrs;
@@ -89,19 +91,19 @@ function makeCtx(hitStr: string | null = null): WorkerContext {
 }
 
 describe('naviHitTest', () => {
-    it('returns { hit: false } when hitTest returns null', () => {
+    it('returns { hit: false } when hitTest returns null', async () => {
         const ctx = makeCtx(null);
-        expect(naviHitTest(ctx, { viewId: 1, x: 0, y: 0 })).toEqual({ hit: false });
+        expect(await naviHitTest(ctx, { viewId: 1, x: 0, y: 0 })).toEqual({ hit: false });
     });
 
-    it('returns { hit: false } when hitTest returns empty string', () => {
+    it('returns { hit: false } when hitTest returns empty string', async () => {
         const ctx = makeCtx('');
-        expect(naviHitTest(ctx, { viewId: 1, x: 0, y: 0 })).toEqual({ hit: false });
+        expect(await naviHitTest(ctx, { viewId: 1, x: 0, y: 0 })).toEqual({ hit: false });
     });
 
-    it('returns { hit: true, raw } when hitTest returns valid JSON', () => {
+    it('returns { hit: true, raw } when hitTest returns valid JSON', async () => {
         const ctx = makeCtx(makeHitResult());
-        const result = naviHitTest(ctx, { viewId: 1, x: 10, y: 20 });
+        const result = await naviHitTest(ctx, { viewId: 1, x: 10, y: 20 });
         expect(result.hit).toBe(true);
         expect(result.raw).toBeDefined();
         expect(result.raw!.obj_name).toBe('mol1');
@@ -110,25 +112,25 @@ describe('naviHitTest', () => {
 });
 
 describe('naviClickAtom', () => {
-    it('returns { handled: false } when no hit', () => {
+    it('returns { handled: false } when no hit', async () => {
         const ctx = makeCtx(null);
-        const r = naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
+        const r = await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
         expect(r.handled).toBe(false);
     });
 
-    it('handles LWObject (non-MolCoord) with statusMessage', () => {
+    it('handles LWObject (non-MolCoord) with statusMessage', async () => {
         const hit = makeHitResult({ objtype: 'LWObject' });
         const ctx = makeCtx(hit);
-        const r = naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
+        const r = await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
         expect(r.handled).toBe(true);
         expect(r.statusMessage).toContain('LWObject');
         const msgLog = ctx.svc.getService('MsgLog') as any;
         expect(msgLog.writeln).toHaveBeenCalledWith(expect.stringContaining('LWObject'));
     });
 
-    it('handles MolCoord with statusMessage including occ/bfac/pos', () => {
+    it('handles MolCoord with statusMessage including occ/bfac/pos', async () => {
         const ctx = makeCtx(makeHitResult());
-        const r = naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
+        const r = await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
         expect(r.handled).toBe(true);
         expect(r.statusMessage).toContain('Molecule [mol1]');
         expect(r.statusMessage).toContain('O: 1.00');
@@ -136,23 +138,23 @@ describe('naviClickAtom', () => {
         expect(r.statusMessage).toContain('Pos:');
     });
 
-    it('includes symop in statusMessage for symm renderer', () => {
+    it('includes symop in statusMessage for symm renderer', async () => {
         const hit = makeHitResult({ rendtype: '*symm', symm_name: '2_555' });
         const ctx = makeCtx(hit);
-        const r = naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
+        const r = await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
         expect(r.statusMessage).toContain('symop: 2_555');
     });
 
-    it('calls MsgLog.writeln with the status message', () => {
+    it('calls MsgLog.writeln with the status message', async () => {
         const ctx = makeCtx(makeHitResult());
-        naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
+        await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
         const msgLog = ctx.svc.getService('MsgLog') as any;
         expect(msgLog.writeln).toHaveBeenCalledWith(expect.any(String));
     });
 
-    it('calls withUndoTxn for atom label toggle', () => {
+    it('calls withUndoTxn for atom label toggle', async () => {
         const ctx = makeCtx(makeHitResult());
-        naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
+        await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
         const view = (ctx.sceMgr as any).getView(1);
         const scene = view.getScene();
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Add atom label');
@@ -160,21 +162,21 @@ describe('naviClickAtom', () => {
 });
 
 describe('naviResidSel', () => {
-    it('returns { handled: false } when no hit', () => {
+    it('returns { handled: false } when no hit', async () => {
         const ctx = makeCtx(null);
-        const r = naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
+        const r = await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
         expect(r.handled).toBe(false);
     });
 
-    it('returns { handled: false } for non-MolCoord hit', () => {
+    it('returns { handled: false } for non-MolCoord hit', async () => {
         const ctx = makeCtx(makeHitResult({ objtype: 'LWObject' }));
-        const r = naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
+        const r = await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
         expect(r.handled).toBe(false);
     });
 
-    it('returns { handled: true, objId, atomId, selStr } on toggle for MolCoord', () => {
+    it('returns { handled: true, objId, atomId, selStr } on toggle for MolCoord', async () => {
         const ctx = makeCtx(makeHitResult());
-        const r = naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
+        const r = await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
         expect(r.handled).toBe(true);
         expect(r.objId).toBe(1);
         expect(r.atomId).toBe(42);
@@ -182,26 +184,26 @@ describe('naviResidSel', () => {
         expect(r.selStr).toBe("'A'.10.*");
     });
 
-    it('calls withUndoTxn with correct label', () => {
+    it('calls withUndoTxn with correct label', async () => {
         const ctx = makeCtx(makeHitResult());
-        naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
+        await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
         const view = (ctx.sceMgr as any).getView(1);
         const scene = view.getScene();
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Toggle select atom(s)');
     });
 
-    it('calls withUndoTxn even when already selected (toggle path)', () => {
+    it('calls withUndoTxn even when already selected (toggle path)', async () => {
         const ctx = makeCtx(makeHitResult());
-        const r = naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
+        const r = await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
         expect(r.handled).toBe(true);
         const view = (ctx.sceMgr as any).getView(1);
         const scene = view.getScene();
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Toggle select atom(s)');
     });
 
-    it('skip extend when prevObjId does not match', () => {
+    it('skip extend when prevObjId does not match', async () => {
         const ctx = makeCtx(makeHitResult({ obj_id: 1 }));
-        const r = naviResidSel(ctx, {
+        const r = await naviResidSel(ctx, {
             viewId: 1, x: 0, y: 0,
             mode: 'extend',
             prevObjId: 999,
@@ -214,14 +216,14 @@ describe('naviResidSel', () => {
 });
 
 describe('naviTool action-log records', () => {
-    it('records the label state a click leaves and the whole selection a residue click leaves', () => {
+    it('records the label state a click leaves and the whole selection a residue click leaves', async () => {
         const ctx = makeCtx(makeHitResult());
         vi.mocked(recordOp).mockClear();
 
-        naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
-        naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
+        await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
+        await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
         // An extend that gives up (the previous pick is on another object) records nothing.
-        naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'extend', prevObjId: 999, prevAtomId: 10 });
+        await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'extend', prevObjId: 999, prevAtomId: 10 });
 
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             // The atom by name and the state it ends in (addLabel succeeded: on), not a toggle.
@@ -233,7 +235,7 @@ describe('naviTool action-log records', () => {
 });
 
 describe('naviCtxtMenu action-log records', () => {
-    it('records set_mol_selection with the expression applied, and an empty one for unselect', () => {
+    it('records set_mol_selection with the expression applied, and an empty one for unselect', async () => {
         const ctx = makeCtx(makeHitResult());
         vi.mocked(recordOp).mockClear();
 
@@ -248,7 +250,7 @@ describe('naviCtxtMenu action-log records', () => {
 });
 
 describe('naviCtxSelect', () => {
-    it('applies the residue expression and returns it as selStr', () => {
+    it('applies the residue expression and returns it as selStr', async () => {
         const ctx = makeCtx(makeHitResult());
         const r = naviCtxSelect(ctx, { viewId: 1, objId: 1, atomId: 42, mode: 'residue' });
         expect(r).toEqual({ ok: true, selStr: "'A'.10.*" });

@@ -229,15 +229,36 @@ try {
   )
   await waitFor(async () => shaderReady, 30000, 'shader program created OK')
   await waitFor(async () => existsSync(INFO_FILE), 30000, 'the local API server (command line access)')
-  await app.evaluate(({ BrowserWindow }, s) => {
+  const placed = await app.evaluate(({ BrowserWindow, screen }, s) => {
     const win = BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('render.html'))
     if (win.isMaximized()) win.unmaximize()
     win.setContentSize(s.w, s.h)
+    // Keep the window clear of the real pointer. Ignoring its events (below)
+    // is not enough: when the page's layout changes (the hover label
+    // appears), Chromium sends itself a mouse move at the place of the real
+    // pointer, and the hover under test moves there.
+    const cur = screen.getCursorScreenPoint()
+    const area = screen.getDisplayNearestPoint(cur).workArea
+    const b = win.getBounds()
+    const inside = (r) => cur.x >= r.x - 8 && cur.x < r.x + r.width + 8 && cur.y >= r.y - 8 && cur.y < r.y + r.height + 8
+    if (inside(b)) {
+      const spots = [
+        { x: area.x, y: area.y }, { x: area.x + area.width - b.width, y: area.y },
+        { x: area.x, y: area.y + area.height - b.height },
+        { x: area.x + area.width - b.width, y: area.y + area.height - b.height },
+      ]
+      const free = spots.find((p) => !inside({ ...b, ...p }))
+      if (free) win.setPosition(free.x, free.y)
+    }
     // The window is on the user's screen: the real pointer passing over it
     // would hover, click and scroll the view under test. The moves this
     // script makes do not come through the OS and still arrive.
     if (!s.serve) win.setIgnoreMouseEvents(true)
+    const at = win.getBounds()
+    return { cur, at, clear: !inside(at) }
   }, { w: winW, h: winH, serve: opt.serve })
+  log(`window at ${placed.at.x},${placed.at.y}; real pointer at ${placed.cur.x},${placed.cur.y}`)
+  if (!placed.clear) log('note: the real pointer is over the window and no corner of the screen is free of it; the hover case may fail')
   await page.evaluate(() => window.__cuemolE2E.setTheme('dark'))
   log('app ready')
 

@@ -1455,6 +1455,16 @@ LString View::hitTest(int x, int y)
   return LString();
 }
 
+int View::hitTestRequest(int x, int y)
+{
+  return 0;
+}
+
+LString View::hitTestResult(int req)
+{
+  return LString();
+}
+
 LString View::hitTestRect(int x, int y, int w, int h, bool bNearest)
 {
   return LString();

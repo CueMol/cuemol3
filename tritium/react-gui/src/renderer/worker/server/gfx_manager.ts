@@ -428,11 +428,22 @@ export class GfxManager implements GfxPeer {
         return this.fbos.readPixels(name, x, y, w, h);
     }
 
-    // read back an RGBA32UI sub-rectangle of the named FBO's color
-    /// attachment 0 (bottom-left origin) as w*h*4 uint32 values (GPU ID-buffer
-    /// pick readback).
-    readPixelsUInt(name: string, x: number, y: number, w: number, h: number): Uint32Array {
-        return this.fbos.readPixelsUInt(name, x, y, w, h);
+    // read back an RGBA32UI sub-rectangle of the named FBO's color attachment
+    // 0 (the GPU ID-buffer pick), in two steps: ask, then take by ticket.
+    requestReadPixelsUInt(name: string, x: number, y: number, w: number, h: number): number {
+        return this.fbos.requestReadPixelsUInt(name, x, y, w, h);
+    }
+
+    takeReadPixelsUInt(ticket: number): Uint32Array | null {
+        return this.fbos.takeReadPixelsUInt(ticket);
+    }
+
+    /**
+     * Resolves when every read-back asked for so far can be taken. WebGL2
+     * reads at once, so there is nothing to wait for.
+     */
+    readbacksSettled(): Promise<void> {
+        return Promise.resolve();
     }
 
     // delete the named FBO and its attachments.

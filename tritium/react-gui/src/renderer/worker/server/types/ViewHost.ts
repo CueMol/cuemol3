@@ -27,6 +27,12 @@ export interface ViewHost {
     resize(width: number, height: number, dpr: number): void;
     /** Rasterise a native TextRender request (called back synchronously). */
     renderText(textRender: unknown): void;
+    /**
+     * Resolves when what the engine asked the GPU to read back so far can be
+     * taken (`View.hitTestResult` after `View.hitTestRequest`). At once for
+     * a host that reads back synchronously.
+     */
+    readbacksSettled(): Promise<void>;
 }
 
 /** What a host gets from the engine when the C++ library is up. */
@@ -47,4 +53,5 @@ export const NULL_VIEW_HOST: ViewHost = {
     removeView: () => undefined,
     resize: () => undefined,
     renderText: () => undefined,
+    readbacksSettled: () => Promise.resolve(),
 };

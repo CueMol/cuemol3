@@ -24,7 +24,7 @@ struct PickTexel
 };
 
 /// Nearest-first search of a readback window (w*h texels, 4 uints each,
-/// row-major, bottom-left origin, as returned by RenderTarget::readColorUInt).
+/// row-major, bottom-left origin, as returned by RenderTarget::takeReadColorUInt).
 /// Starting at (cx, cy), the rings d = 0..radius (Chebyshev distance) are
 /// scanned; within a ring the texels are ordered by squared Euclidean distance
 /// (then dy, dx) so the closest hit wins. Texels outside the window are

@@ -193,10 +193,29 @@ void EcRenderTarget::readColor(int idx, int x, int y, int w, int h, int ncomp,
     }
 }
 
-bool EcRenderTarget::readColorUInt(int idx, int x, int y, int w, int h, quint32 *pbuf)
+int EcRenderTarget::requestReadColorUInt(int idx, int x, int y, int w, int h)
 {
-    if ((m_nFlags & gfx::RT_COLOR_RGBA32UI) == 0 || idx != 0) return false;
+    if ((m_nFlags & gfx::RT_COLOR_RGBA32UI) == 0 || idx != 0) return 0;
 
+    auto pView = getView();
+    if (pView == nullptr) return 0;
+    auto peer = pView->getPeerObj();
+    auto env = peer.Env();
+    try {
+        Napi::Value rval =
+            pView->peerFn(PeerFn::requestReadPixelsUInt)
+                .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
+                             Napi::Number::New(env, x), Napi::Number::New(env, y),
+                             Napi::Number::New(env, w), Napi::Number::New(env, h)});
+        return rval.IsNumber() ? rval.As<Napi::Number>().Int32Value() : 0;
+    } catch (const Napi::Error &e) {
+        ElecView::reportPeerError(LString::format("requestReadPixelsUInt failed: %s", e.Message().c_str()));
+        return 0;
+    }
+}
+
+bool EcRenderTarget::takeReadColorUInt(int ticket, quint32 *pbuf)
+{
     auto pView = getView();
     if (pView == nullptr) return false;
     auto peer = pView->getPeerObj();
@@ -204,21 +223,17 @@ bool EcRenderTarget::readColorUInt(int idx, int x, int y, int w, int h, quint32 
 
     Napi::Value rval;
     try {
-        rval = pView->peerFn(PeerFn::readPixelsUInt)
-                   .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
-                                Napi::Number::New(env, x), Napi::Number::New(env, y),
-                                Napi::Number::New(env, w), Napi::Number::New(env, h)});
+        rval = pView->peerFn(PeerFn::takeReadPixelsUInt)
+                   .Call(peer, {Napi::Number::New(env, ticket)});
     } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("readPixelsUInt failed: %s", e.Message().c_str()));
+        ElecView::reportPeerError(LString::format("takeReadPixelsUInt failed: %s", e.Message().c_str()));
         return false;
     }
 
+    // null: not there yet (a peer that reads back asynchronously)
     if (!rval.IsTypedArray()) return false;
     Napi::Uint32Array arr = rval.As<Napi::Uint32Array>();
-    const size_t npix = static_cast<size_t>(w) * static_cast<size_t>(h);
-    if (arr.ByteLength() < npix * 16) return false;
-
-    memcpy(pbuf, arr.Data(), npix * 16);
+    memcpy(pbuf, arr.Data(), arr.ByteLength());
     return true;
 }
 
