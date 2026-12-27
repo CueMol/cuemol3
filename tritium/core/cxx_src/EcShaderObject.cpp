@@ -290,6 +290,7 @@ void EcShaderObject::setupViewport(gfx::DisplayContext *pdc)
 
 void EcShaderObject::updateMatricesUBO(const void *data, size_t size)
 {
+    if (!m_pView->blockChanged(ElecGfxPeer::BLOCK_MATRICES, getName(), data, size)) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto buf = createBuffer(env, data, size);
@@ -303,6 +304,7 @@ void EcShaderObject::updateMatricesUBO(const void *data, size_t size)
 
 void EcShaderObject::updateFogUBO(const void *data, size_t size)
 {
+    if (!m_pView->blockChanged(ElecGfxPeer::BLOCK_FOG, getName(), data, size)) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto buf = createBuffer(env, data, size);
@@ -316,6 +318,8 @@ void EcShaderObject::updateFogUBO(const void *data, size_t size)
 
 void EcShaderObject::initDrawParamsUBO(size_t size)
 {
+    // The peer may make a new buffer (another size): send the next value.
+    m_pView->forgetBlock(getName());
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto method = m_pView->peerFn(PeerFn::initDrawParamsUBO);
@@ -329,6 +333,7 @@ void EcShaderObject::initDrawParamsUBO(size_t size)
 
 void EcShaderObject::updateDrawParamsUBO(const void *data, size_t size)
 {
+    if (!m_pView->blockChanged(ElecGfxPeer::BLOCK_DRAW_PARAMS, getName(), data, size)) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto buf = createBuffer(env, data, size);

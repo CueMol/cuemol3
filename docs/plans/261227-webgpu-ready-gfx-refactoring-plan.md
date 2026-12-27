@@ -7,7 +7,8 @@
 bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md)、shader の parameter の渡し方と変換できる source の
 約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。描画の状態 (`gfx::RenderState`) の仕様は [gfx-draw-state.md](../architecture/gfx-draw-state.md) にある。
 frame と pass の仕様は [gfx-render-pass.md](../architecture/gfx-render-pass.md) にある。
-この plan が持つのは R6 以降。
+uniform の block の更新の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) の「uniform buffer」にある。
+この plan が持つのは R7 以降。
 **R3 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。
 
@@ -75,7 +76,6 @@ GL の呼び出しは無いが、**GL の考え方**が interface に残って�
 | # | 今の形 | WebGPU での問題 | 場所 |
 |---|---|---|---|
 | M2 | uniform を名前で 1 つずつ設定する。sampler の texture unit も名前で設定する | uniform は buffer、texture は bind group で渡す。名前での設定は無い | `PostProcGpuPrim.cpp` (111 行)、`MapMeshGpuPrim.cpp` (29 行、`"ivdel[0]"` など)、`*IdxGpuPrim` |
-| M3 | 共有の uniform buffer (行列、fog と light、描画の parameter) を、描画のたびに上書きする。**3 つとも 1 つの pass の途中で変わる**: light と material は renderer ごと (`Scene.cpp:694-696, 945-947`)、射影行列は蓋の数え上げ (`ClipCapPrim.cpp:67-77, 242`)・`CenterMarkDrawObj.cpp:84-90`・UI の重ね描き (`GUIView.cpp:493-497`) で差し替わる | 1 つの pass の中では、buffer への書き込みが描画の間に挟まらない。値ごとの領域 (ring と offset) が要る | `ShaderObject::setupMat` / `setupFog`、`ShaderStore.ts:228-263` |
 | M5 | GPU から同期で読み戻す | 読み戻しは非同期だけ。しかも **C++ が call stack に乗っている間は worker の event loop が回らない**ので、C++ の関数の中で待つことはできない | pick (`GUIView::hitTestGpu` -> `readColorUInt`)、画像の書き出し (`ImgSceneExporter::write()` が全体を描いたあと 1 行ずつ `readPixels` を呼ぶ。`exportImage.ts:148-162` から同期の N-API で呼ばれる) |
 | M6 | 作成の成否を同期の bool で返す。初期化も同期 | shader と pipeline の error、adapter / device の取得は非同期 | `createShader` / `createFramebuffer` の戻り値、`m_jitterSupported` などの fallback、`bindCanvas` |
 | M7 | shader は GLSL だけ。file の path を `GpuPrim::init()` が直接持つ | WGSL が要る。`gl_FragDepth`・`gl_DepthRange`・`gl_VertexID`・`texelFetch` に移植の注意がある | 72 file / 5,299 行、約 36 program |
@@ -103,14 +103,10 @@ bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.m
    WebGPU backend (この plan のあと) は、addon に新しい subclass を作り、JS 側には WebGPU の形の peer
    (pipeline を作る、pass を始める、描く) を用意する。GL の形の `GfxPeer` は WebGL2 だけが使う。
    試作は `ElecDisplayContext` をそのまま使い JS 側だけを差し替えた「読み替えの層」で、動くことを確かめる
-   ための近道だった。読み替えの費用は描画 1 回につき約 6 マイクロ秒で、内訳は下の 3 つ。どれも API が
-   GL の形だから生じるもので、対応する段で API を変えれば無くなる。
-
-   | 読み替えで毎回やっていること | 原因 | 無くす段 |
-   |---|---|---|
-   | 状態 (blend、depth、cull) を key にして pipeline を探す | 状態が別々の呼び出しで届く | R4 |
-   | program が読む texture の bind group を作り直す | texture が unit に結ばれている | R3 |
-   | uniform の領域を描画ごとに 3 つ取る | 同じ値でも毎回送り直している | R6 |
+   ための近道だった。読み替えの費用は描画 1 回につき約 6 マイクロ秒で、
+   原因は API が GL の形だったこと (状態が別々の呼び出しで届く、texture が unit に結ばれている、同じ uniform を
+   毎回送り直す)。この 3 つは API の側を直してある ([gfx-draw-state.md](../architecture/gfx-draw-state.md)、
+   [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md)、[gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md))。
 5. **GPU への口を別の class (`GpuDevice`) に分けることはしない。** 分けなくても他の context には波及せず
    (§1.2)、全部の `GpuPrim` と desktop GL の実装に手が入る費用に見合わない。
 6. **形を受け取る口は変えない。** file 出力と CPU の hit test と renderer の `render()` には触らない。
@@ -125,27 +121,12 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R6 | uniform の block を「値が変わったときだけ、新しい領域として」送る | `ShaderObject`、`ShaderStore.ts` | 不変 |
 | R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | pick、画像の書き出し、`ViewHost` | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
 
 **header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
-
-### R6: uniform の block を「値が変わったときだけ、新しい領域として」送る
-
-- `MatricesBlock`・`FogBlock`・`DrawParamsBlock` の 3 つとも、GLSL の block の構造は**変えない**。
-  「pass の間変わらないもの」と「描画ごとのもの」には分けない (light と material は renderer ごと、
-  射影行列は蓋・中心の印・UI で、どれも pass の途中で変わる。§1.3 M3)。
-- GPU への口の約束を変える: block の更新は「今ある buffer を上書きする」ではなく、
-  **「次の描画から使う値を渡す」**。描画は、その時点の 3 つの block の値を使う。
-- 実装は backend に任せる。WebGPU は、値が直前と変わったときだけ ring の buffer に新しい領域
-  (256 byte の境界) を切り、描画に offset を付ける。WebGL2 と desktop GL は今と同じ上書きでよい。
-- C++ 側で直すのは 2 つ。「上書きしてから描く」の順序に頼っている箇所 (描いたあとに block を戻す、など) を
-  無くすこと。**同じ値を送り直さないこと**: 今は描画のたびに 3 つとも送っていて、試作では約 50 回の描画で
-  146 個の領域になった。`ShaderObject` が直前に送った中身と比べ、変わった block だけを送る
-  (WebGL2 でも `bufferSubData` の回数が減る)。
 
 ### R7: 読み戻しと初期化を「頼む」と「受け取る」に分ける
 

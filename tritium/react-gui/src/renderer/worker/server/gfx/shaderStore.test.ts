@@ -33,6 +33,38 @@ describe('ShaderStore.initDrawParamsUBO', () => {
 })
 
 /**
+ * The addon sends a program's draw parameters only when they changed, so a
+ * draw may come without an update: the buffer must already be the bound one.
+ */
+describe('ShaderStore.enableShader', () => {
+    it("binds the program's own draw parameter buffer", () => {
+        let made = 0
+        const gl = {
+            UNIFORM_BUFFER: 0x8a11,
+            DYNAMIC_DRAW: 0x88e8,
+            createBuffer: vi.fn(() => ({ id: ++made })),
+            bindBuffer: vi.fn(),
+            bindBufferBase: vi.fn(),
+            bufferData: vi.fn(),
+            bufferSubData: vi.fn(),
+            useProgram: vi.fn(),
+        }
+        const store = new ShaderStore()
+        store.setContext(gl as unknown as WebGL2RenderingContext)
+        ;(store as unknown as { _prog_data: Record<string, object> })._prog_data = { a: {}, b: {} }
+        store.initDrawParamsUBO('a', 16)
+        store.initDrawParamsUBO('b', 16)
+        gl.bindBufferBase.mockClear()
+
+        store.enableShader('a')
+        expect(gl.bindBufferBase).toHaveBeenLastCalledWith(gl.UNIFORM_BUFFER, 2, { id: 1 })
+        // An update writes the buffer and leaves the binding alone.
+        store.updateDrawParamsUBO('b', new ArrayBuffer(16))
+        expect(gl.bindBufferBase).toHaveBeenCalledTimes(1)
+    })
+})
+
+/**
  * The addon deletes a program when the last scene that used it is closed.
  * The next scene asks for the same name.
  */

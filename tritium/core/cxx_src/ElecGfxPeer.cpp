@@ -2,6 +2,8 @@
 
 #include "ElecGfxPeer.hpp"
 
+#include <cstring>
+
 #include <vector>
 
 namespace node_jsbr {
@@ -78,6 +80,33 @@ void ElecGfxPeer::reportError(const qlib::LString &what)
     }
 }
 
+bool ElecGfxPeer::differs(std::vector<char> &held, const void *data, size_t size)
+{
+    if (held.size() == size && (size == 0 || std::memcmp(held.data(), data, size) == 0))
+        return false;
+    const char *p = static_cast<const char *>(data);
+    held.assign(p, p + size);
+    return true;
+}
+
+bool ElecGfxPeer::blockChanged(BlockSlot slot, const qlib::LString &prog, const void *data,
+                               size_t size)
+{
+    switch (slot) {
+        case BLOCK_MATRICES:
+            return differs(m_matrices, data, size);
+        case BLOCK_FOG:
+            return differs(m_fog, data, size);
+        default:
+            return differs(m_drawParams[prog.c_str()], data, size);
+    }
+}
+
+void ElecGfxPeer::forgetBlock(const qlib::LString &prog)
+{
+    m_drawParams.erase(prog.c_str());
+}
+
 void ElecGfxPeer::retainShader(const qlib::LString &name)
 {
     ++m_shaderRefs[std::string(name.c_str())];
@@ -89,6 +118,7 @@ void ElecGfxPeer::releaseShader(const qlib::LString &name)
     if (it == m_shaderRefs.end()) return;
     if (--it->second > 0) return;
     m_shaderRefs.erase(it);
+    forgetBlock(name);
     if (!m_bAlive) return;
 
     auto peer = getPeerObj();

@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <qlib/LString.hpp>
 
@@ -63,7 +64,27 @@ public:
     /// takes the JS program with it.
     void releaseShader(const qlib::LString &name);
 
+    /// The uniform blocks the peer holds: the two every program shares, and
+    /// one per program (by the program's name).
+    enum BlockSlot { BLOCK_MATRICES, BLOCK_FOG, BLOCK_DRAW_PARAMS };
+
+    /// A block is about to be given the value `data`. Returns false when
+    /// the peer already holds exactly that value, so that it need not be
+    /// sent again: a draw uses the values the blocks have when it is made,
+    /// and most draws change one block or none.
+    bool blockChanged(BlockSlot slot, const qlib::LString &prog, const void *data, size_t size);
+
+    /// The peer's buffer of a program's block is new or gone: whatever is
+    /// sent next for it is sent.
+    void forgetBlock(const qlib::LString &prog);
+
 private:
+    static bool differs(std::vector<char> &held, const void *data, size_t size);
+
+    std::vector<char> m_matrices;
+    std::vector<char> m_fog;
+    std::map<std::string, std::vector<char>> m_drawParams;
+
     Napi::ObjectReference m_obj;
     Napi::FunctionReference m_fns[static_cast<int>(PeerFn::COUNT)];
     std::map<std::string, int> m_shaderRefs;

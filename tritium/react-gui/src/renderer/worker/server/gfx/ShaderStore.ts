@@ -191,6 +191,10 @@ export class ShaderStore {
             throw `shader ${shader_name} not found`;
         }
         gl.useProgram(prog);
+        // The program's own block. Bound here and not when it is updated: the
+        // addon does not send a value the buffer already holds.
+        const ubo = this._draw_params_ubo[shader_name];
+        if (ubo) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, ubo);
     }
 
     disableShader(): void {
@@ -275,7 +279,6 @@ export class ShaderStore {
         if (!ubo) return;
         gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
         gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
-        gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, ubo);
         gl.bindBuffer(gl.UNIFORM_BUFFER, null);
     }
 

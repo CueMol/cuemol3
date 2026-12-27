@@ -131,6 +131,11 @@ public:
     // ─── Low-level UBO management ─────────────────────────────────────────────
     // Implemented by the platform-specific subclass (e.g. OglProgramObject).
     // Default implementations are no-ops so non-OpenGL backends compile unchanged.
+    //
+    // An update gives the value the draws that follow use; a draw uses the
+    // values the three blocks have when it is made. A backend need not send
+    // a value its buffer already holds, and one that records its draws
+    // (WebGPU) keeps each value in a region of its own.
 
     /** Upload data to the MatricesBlock UBO (binding=0). */
     virtual void updateMatricesUBO(const void * /*data*/, size_t /*size*/) {}

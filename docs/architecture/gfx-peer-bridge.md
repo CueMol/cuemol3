@@ -76,6 +76,21 @@ tritium の 3D 表示は、libcuemol2 の描画 (`gfx::DisplayContext` と `GpuP
 - 共有の 2 つ (行列 = binding 0、fog と light = binding 1) と、program ごとの描画の parameter (binding 2)。
 - program ごとの buffer は **program に 1 つ**。`GpuPrim` は初期化のたびに `initDrawParamsUBO` を呼ぶが、
   同じ大きさなら既にあるものを使う (以前は呼ばれるたびに新しい buffer を作り、古いものを消していなかった)。
+- **block の更新の約束は「次の描画から使う値を渡す」**。描画は、その時点の 3 つの block の値を使う
+  (`ShaderObject::updateMatricesUBO` / `updateFogUBO` / `updateDrawParamsUBO`)。GLSL の block の構造は 3 つとも
+  そのままで、「pass の間変わらないもの」と「描画ごとのもの」には分けていない (light と material は renderer ごと、
+  射影行列は断面の蓋 `gfx::ClipCapPrim`・view の中心の印 `CenterMarkDrawObj`・UI の重ね描きで、どれも pass の途中で変わる)。
+- **同じ値は送らない。** `GpuPrim` は描画のたびに 3 つとも更新を呼ぶが、`ElecGfxPeer::blockChanged` が peer ごとに
+  「最後に送った中身」を覚えていて、同じなら bridge を越えない。共有の 2 つは peer に 1 つずつ、program ごとの
+  ものは program の名前ごと。program の buffer が作り直されうるとき (`initDrawParamsUBO`) と、program が
+  消えたときは忘れる。小さい renderer が約 50 個の scene で、1 frame の CPU の費用が約 0.47 ms から約 0.30 ms に
+  下がった (`gfx_shots_tritium --timing`)。
+- 送らない描画があるので、program の buffer を binding 2 に結ぶのは更新のときではなく **`enableShader` のとき**
+  (`ShaderStore.enableShader`)。更新のときに結ぶ形のままだと、送らなかった描画が直前の program の buffer を読む。
+- desktop OpenGL (`OglProgramObject`) は今までどおり毎回上書きする (buffer が program ごとにあり、更新が
+  binding も兼ねている)。
+- WebGPU backend は、値が変わったときだけ buffer の新しい領域を切って描画に offset を付ける。同じ値を
+  送らないので、領域の数は値の変化の数で済む (試作では、送り直しのため約 50 回の描画で 146 個になっていた)。
 
 ## 分かっていて残しているもの
 
