@@ -126,13 +126,14 @@ Phase 3 以降の削除の前提になる。領域ごとに 1 PR。件数は「�
 行列の非自明な積・逆行列・`diag3`・`setRotate`、gradient の色の補間、vector の文字列の形、
 process の引数の分割 (`LProcMgr::queueTask` 経由、POSIX のみ) と log file、
 実 `Scene` 上の object の追加の undo / redo / rollback、object の追加と削除の event、
-event の slot の filter と伝播の停止、`Scene::convSrcPaths`、MOL2 の atom と bond の表の読み込み)。PDB の CRYST1 は symm の handler が書くので、
+event の slot の filter と伝播の停止、`Scene::convSrcPaths`、MOL2 の atom と bond の表の読み込み、
+mmCIF の multi-model・cell・原子の無い file の拒否)。PDB の CRYST1 は symm の handler が書くので、
 #10 の symm の項で扱う。
 
 | # | 対象 | 足すテスト |
 |---|---|---|
 | 5 | 保存形式の round trip | camera の表示フラグ (保存 → 読込で保たれ、知らない対象は落とす)。scene 全体の qsc round trip (いまは結合テストにしか無い)。計 3 件前後 |
-| 6 | 読み込みが一度も走らない reader | unit cell 付きの DCD。MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmCIF の cell / 空間群、multi-model、原子なしの例外。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
+| 6 | 読み込みが一度も走らない reader | unit cell 付きの DCD。MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmCIF の空間群 (§9 の環境の問題が片づいてから)。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
 | 7 | surface の平面カット (`CutByPlane2.cpp`) | 切った側の頂点だけが残ること。1 回のカットが 1 undo step。計 2 件 |
 | 9 | 複数 chunk のコンテナ (`ChunkFilterImpl2.hpp`、`LObjStream3.cpp`) | 区切りが読み取りブロックの境界をまたぐ 2 chunk。終端が無いときのエラー。計 2 件 |
 | 10 | その他 | `DisplayList` の strip / fan / line strip と記録時の行列。`Matrix3D::diag` の既知の対称行列。trajectory のフレーム平均。`AtomIntrRenderer` の qsc round trip と `getValue`。contact map の同一分子の経路。symm の `genByExtent` と CRYST1 の round trip (`test_symm` は作らず、symm を link 済みの `test_xtal` に置く)。各 1〜2 件 |
@@ -344,7 +345,9 @@ gfx の refactoring ([261227-webgpu-ready-gfx-refactoring-plan.md](261227-webgpu
   色の名前も解決されない。原因は 1 つで、`data/sysconfig.xml` が install 後の配置
   (`%%CONFDIR%%/data/prot_top.xml`、`style_dir` も同じ) を指しているのに、テストは source tree の
   `data/sysconfig.xml` を読むので `data/data/...` を探して見つからない (起動時の log に
-  `cannot read ".../data/data/prot_props.xml"` が出る)。テストが install 済みの配置か、
+  `cannot read ".../data/data/prot_props.xml"` が出る)。対称操作の表 (`symop.dat`) も同じ理由で
+  読めず、空間群を設定する処理はテストの中で例外になる (mmCIF の `_symmetry` の読み込みを
+  C++ で検査できないのはこのため)。テストが install 済みの配置か、
   source tree 用の sysconfig を読むようにすれば、辞書・style・色の名前がアプリと同じになる。
   fixture の手作業の link が不要になり、名前つきの色の値を C++ で検査できるようになるが、
   既存のテストの前提 (distance による bond など) が変わるので、影響を見てから決める。

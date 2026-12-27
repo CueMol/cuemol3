@@ -7,6 +7,8 @@
 #include "molstr/ElemSym.hpp"
 #include <qlib/StringStream.hpp>
 #include <qsys/ObjReader.hpp>
+#include <qlib/LExceptions.hpp>
+#include "symm/CrystalInfo.hpp"
 
 using importers::MmcifMolReader;
 using molstr::MolCoord;
@@ -398,4 +400,85 @@ TEST(MmcifMolReaderTest, SemicolonTextBlockIsConsumed)
     ASSERT_FALSE(mol.isnull());
     EXPECT_EQ(mol->getAtomSize(), 1);
     ASSERT_FALSE(mol->getAtom("A", ResidIndex(1), "N").isnull());
+}
+
+// ---- Beyond atom_site: models, the cell, and a file without atoms ----
+
+// Two models of the same atom, and a cell. (No _symmetry item: resolving
+// a space group needs the symmetry operator table, which this test
+// environment cannot find.)
+static const char *const CIF_TWO_MODELS_WITH_CELL =
+    "data_test\n"
+    "_cell.length_a      40.5\n"
+    "_cell.length_b      50.25\n"
+    "_cell.length_c      60.0\n"
+    "_cell.angle_alpha   90.0\n"
+    "_cell.angle_beta    101.5\n"
+    "_cell.angle_gamma   90.0\n"
+    "loop_\n"
+    "_atom_site.group_PDB\n"
+    "_atom_site.id\n"
+    "_atom_site.type_symbol\n"
+    "_atom_site.label_atom_id\n"
+    "_atom_site.label_comp_id\n"
+    "_atom_site.label_asym_id\n"
+    "_atom_site.label_seq_id\n"
+    "_atom_site.auth_seq_id\n"
+    "_atom_site.Cartn_x\n"
+    "_atom_site.Cartn_y\n"
+    "_atom_site.Cartn_z\n"
+    "_atom_site.pdbx_PDB_model_num\n"
+    "ATOM 1 C CA ALA A 1 1 0.0 0.0 0.0 1\n"
+    "ATOM 2 C CA ALA A 1 1 9.0 0.0 0.0 2\n";
+
+// Without multi-model loading only the first model is read; with it, a
+// later model becomes a chain with the model number in front.
+TEST(MmcifMolReaderTest, LaterModelsAreDroppedOrBecomePrefixedChains)
+{
+    MolCoordPtr pFirstOnly = loadCif(CIF_TWO_MODELS_WITH_CELL);
+    ASSERT_FALSE(pFirstOnly.isnull());
+    EXPECT_EQ(pFirstOnly->getAtomSize(), 1);
+    EXPECT_NEAR(pFirstOnly->getAtom("A", ResidIndex(1), "CA")->getPos().x(), 0.0, 1e-4);
+
+    MmcifMolReader reader;
+    reader.m_bLoadMultiModel = true;
+    reader.m_bAutoTopoGen = false;
+    StrInStream ins(CIF_TWO_MODELS_WITH_CELL);
+    MolCoordPtr pAll(reader.load(ins));
+    ASSERT_FALSE(pAll.isnull());
+    EXPECT_EQ(pAll->getAtomSize(), 2);
+    MolAtomPtr pSecond = pAll->getAtom("02_A", ResidIndex(1), "CA");
+    ASSERT_FALSE(pSecond.isnull());
+    EXPECT_NEAR(pSecond->getPos().x(), 9.0, 1e-4);
+}
+
+// _cell becomes the crystal information of the molecule.
+TEST(MmcifMolReaderTest, CellBecomesCrystalInfo)
+{
+    MolCoordPtr pMol = loadCif(CIF_TWO_MODELS_WITH_CELL);
+    ASSERT_FALSE(pMol.isnull());
+
+    symm::CrystalInfoPtr pCI = pMol->getExtData("CrystalInfo");
+    ASSERT_FALSE(pCI.isnull());
+    EXPECT_NEAR(pCI->a(), 40.5, 1e-9);
+    EXPECT_NEAR(pCI->b(), 50.25, 1e-9);
+    EXPECT_NEAR(pCI->c(), 60.0, 1e-9);
+    EXPECT_NEAR(pCI->alpha(), 90.0, 1e-9);
+    EXPECT_NEAR(pCI->beta(), 101.5, 1e-9);
+    EXPECT_NEAR(pCI->gamma(), 90.0, 1e-9);
+}
+
+// A file with no atom_site rows is not a coordinate file: reading it
+// raises instead of returning an empty molecule.
+TEST(MmcifMolReaderTest, FileWithoutAtomsIsRefused)
+{
+    const char *const text =
+        "data_test\n"
+        "_cell.length_a      40.5\n"
+        "_cell.length_b      50.25\n"
+        "_cell.length_c      60.0\n"
+        "_cell.angle_alpha   90.0\n"
+        "_cell.angle_beta    90.0\n"
+        "_cell.angle_gamma   90.0\n";
+    EXPECT_THROW(loadCif(text), qlib::LException);
 }
