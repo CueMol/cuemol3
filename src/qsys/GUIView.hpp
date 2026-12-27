@@ -109,6 +109,8 @@ public:
     /// still alive, before the display context is torn down.
     void unloading() override;
 
+    void deviceRestored() override;
+
     ////////////////////////////////////////////////
     // Hit test operations
 

@@ -60,6 +60,7 @@ scene は**機能ごとではなく描画の経路ごと**に 1 つ置く (`gfxC
 | `slab_caps` | slab が球・tube・表面を切った切り口の蓋 (stencil) |
 | `labels_selection` | 文字の label と選択の表示 |
 | `hover` | pick 用の buffer の読み戻しと、それで描く hover の表示 |
+| `device_loss` | GPU の device を失わせて復帰させ、失う前と同じ絵に戻ること (基準との比較ではなく、同じ実行の中で比べる) |
 | `shader_reuse` | ある program を使う最後の scene を閉じたあと、別の scene が同じ program を頼む (消して compile し直す) |
 | `export` | off-screen の view と、PNG file への読み戻し (file も絵として比べる) |
 

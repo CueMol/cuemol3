@@ -57,6 +57,10 @@ export class CanvasViewHost implements ViewHost {
     readbacksSettled(): Promise<void> {
         return this.gfx.readbacksSettled();
     }
+
+    simulateDeviceLoss(): Promise<boolean> {
+        return this.gfx.simulateDeviceLoss();
+    }
 }
 
 export const createCanvasViewHost: CreateViewHost = ({ internal, cm, afterIdle }) =>

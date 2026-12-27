@@ -96,6 +96,34 @@ export class GfxManager implements GfxPeer {
         // off) is left without any geometry AA -- pick a post-AA method
         // instead of relying on MSAA.
         this._context = canvas.getContext('webgl2', { antialias: false });
+        this._initContext();
+
+        // A lost context comes back (the GPU process restarted, the driver was
+        // reset): without preventDefault the browser never restores it.
+        canvas.addEventListener('webglcontextlost', (e: Event) => {
+            e.preventDefault();
+            this._onContextLost();
+        });
+        canvas.addEventListener('webglcontextrestored', () => this._onContextRestored());
+
+        const view = this._sceMgr.invokeMethod('getView', view_id);
+
+        if (dpr !== null) {
+            console.log('bindCanvas dpr=', dpr);
+            view.invokeMethod('setSclFac', dpr, dpr);
+        }
+
+        this.cuemol.bindPeer(view, this);
+        this.bound_views.push(view_id);
+
+    }
+
+    /**
+     * The state a new context needs before anything is drawn. Run for the
+     * first context and again for each restored one.
+     */
+    private _initContext(): void {
+        const canvas = this._canvas;
         const gl = this._context;
         // Required for rendering to RGBA16F color/normal attachments (GTAO MRT
         // normal buffer, float jitter accumulator). Acquire once; without it the
@@ -114,17 +142,66 @@ export class GfxManager implements GfxPeer {
         this._renderState.reset(gl);
 
         this.createUBO();
+    }
 
-        const view = this._sceMgr.invokeMethod('getView', view_id);
+    /** The view that was being drawn when the context was lost. */
+    private _lostActiveView: number | null = null;
 
-        if (dpr !== null) {
-            console.log('bindCanvas dpr=', dpr);
-            view.invokeMethod('setSclFac', dpr, dpr);
+    private _onContextLost(): void {
+        console.warn('WebGL context lost');
+        // Nothing can be drawn until it is back: a draw would only make
+        // objects that do not exist.
+        const active = this.viewLoop.activeViewIds();
+        this._lostActiveView = active.length > 0 ? active[0] : null;
+        for (const vid of active) this.stopViewLoop(vid);
+    }
+
+    private _onContextRestored(): void {
+        console.warn('WebGL context restored');
+        // Every GL object went with the old context.
+        this.shaders.forgetAll();
+        this.buffers.forgetAll();
+        this.textures.forgetAll();
+        this.fbos.forgetAll();
+        this._initContext();
+        // The addon makes its resources again as it uses them, and each view
+        // forgets what it kept from earlier frames.
+        for (const vid of this.bound_views) {
+            try {
+                this._sceMgr.invokeMethod('getView', vid).invokeMethod('deviceRestored');
+            } catch (e) {
+                console.warn(`deviceRestored: view ${vid}:`, e);
+            }
         }
+        const vid = this._lostActiveView;
+        this._lostActiveView = null;
+        if (vid !== null && this.bound_views.includes(vid)) this.activateView(vid);
+    }
 
-        this.cuemol.bindPeer(view, this);
-        this.bound_views.push(view_id);
-
+    /**
+     * Lose the WebGL context and have it restored, as a GPU reset does
+     * (WEBGL_lose_context). For checking that the view comes back; resolves
+     * when it has been restored.
+     */
+    simulateDeviceLoss(): Promise<boolean> {
+        const ext = this._context?.getExtension('WEBGL_lose_context');
+        if (!ext) return Promise.resolve(false);
+        return new Promise((resolve) => {
+            const canvas = this._canvas;
+            const onLost = (): void => {
+                canvas.removeEventListener('webglcontextlost', onLost);
+                // Restoring is only allowed once the loss has been delivered.
+                setTimeout(() => ext.restoreContext(), 0);
+            };
+            const onRestored = (): void => {
+                canvas.removeEventListener('webglcontextrestored', onRestored);
+                // After this class's own handler (added first) has run.
+                setTimeout(() => resolve(true), 0);
+            };
+            canvas.addEventListener('webglcontextlost', onLost);
+            canvas.addEventListener('webglcontextrestored', onRestored);
+            ext.loseContext();
+        });
     }
 
     get canvas(): any {

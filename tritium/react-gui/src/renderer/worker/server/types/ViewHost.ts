@@ -35,6 +35,11 @@ export interface ViewHost {
      * a host that reads back synchronously.
      */
     readbacksSettled(): Promise<void>;
+    /**
+     * A diagnostic: lose the GPU device and have it restored. Resolves to
+     * false when this host cannot (nothing was lost).
+     */
+    simulateDeviceLoss(): Promise<boolean>;
 }
 
 /** What a host gets from the engine when the C++ library is up. */
@@ -56,4 +61,5 @@ export const NULL_VIEW_HOST: ViewHost = {
     resize: () => undefined,
     renderText: () => undefined,
     readbacksSettled: () => Promise.resolve(),
+    simulateDeviceLoss: () => Promise.resolve(false),
 };

@@ -43,8 +43,8 @@ public:
     /// Allocate the FBO via the peer. Returns false if creation failed.
     bool init(gfx::DisplayContext *pdc, int w, int h, int flags);
 
-    /// The name the peer knows the target by.
-    const qlib::LString &getPeerName() const { return m_fboName; }
+    /// The name the peer knows the target by (the target is there to use).
+    const qlib::LString &getPeerName();
 
     void resize(int w, int h) override;
     void bindColorTex(int idx, int texUnit) override;
@@ -76,6 +76,12 @@ public:
 private:
     /// Resolve the owning ElecView (and its peer) by view id. May be null.
     ElecGfxPeer *getView() const;
+
+    bool makeOnPeer(ElecGfxPeer *pView);
+    ElecGfxPeer *usable();
+
+    /// The peer's device count the target was made at (ElecGfxPeer::epoch()).
+    int m_nEpoch = -1;
 };
 
 }  // namespace node_jsbr

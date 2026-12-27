@@ -16,7 +16,8 @@ EcBufferRep::~EcBufferRep()
     // thing being destroyed. A missing view is no problem -- the parent
     // context (and all display lists) may already be gone.
     ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
-    if (pEView != nullptr) {
+    // (a buffer of a device the peer has lost is gone already)
+    if (pEView != nullptr && m_nEpoch == pEView->epoch()) {
         deleteBuffer(pEView);
     }
 }
@@ -51,24 +52,6 @@ void EcBufferRep::create(gfx::DisplayContext *pdc, const gfx::AbstDrawAttrs &dat
     m_nViewID = pView->getUID();
     m_pPeer = pView->getPeer();
 
-    qlib::LString json_str;
-    json_str += "[";
-    for (size_t i = 0; i < data.getAttrSize(); ++i) {
-        if (i > 0) json_str += ",";
-        json_str += "{";
-        json_str +=
-            // LString::format("\"name\": \"%s\",", data.getAttrName(i).c_str());
-            LString::format("\"nloc\": \"%d\",", data.getAttrLoc(i));
-        json_str += LString::format("\"nelems\": \"%d\",", data.getAttrElemSize(i));
-        json_str += LString::format("\"itype\": \"%d\",", data.getAttrTypeID(i));
-        json_str += LString::format("\"npos\": \"%d\",", data.getAttrPos(i));
-        json_str += LString::format("\"idiv\": \"%d\",", data.getAttrDivisor(i));
-        json_str += LString::format("\"stride\": \"%d\",", data.getAttrStride(i));
-        json_str += LString::format("\"integer\": \"%d\"", data.isAttrInteger(i) ? 1 : 0);
-        json_str += "}";
-    }
-    json_str += "]";
-    MB_DPRINTLN("buffer info: %s", json_str.c_str());
     const size_t buffer_size = data.getDataSize();
     const size_t nelems = data.getSize();
     m_nElems = nelems;
@@ -113,6 +96,38 @@ void EcBufferRep::create(gfx::DisplayContext *pdc, const gfx::AbstDrawAttrs &dat
     }
 
     m_bufName = qlib::LString::format("buf_%p", this);
+    makeOnPeer(pView->getPeer().get(), data);
+}
+
+/// Make the buffer on the peer, with the data the array buffers hold now.
+/// Again after the peer has lost its device.
+void EcBufferRep::makeOnPeer(ElecGfxPeer *pView, const gfx::AbstDrawAttrs &data)
+{
+    qlib::LString json_str;
+    json_str += "[";
+    for (size_t i = 0; i < data.getAttrSize(); ++i) {
+        if (i > 0) json_str += ",";
+        json_str += "{";
+        json_str +=
+            // LString::format("\"name\": \"%s\",", data.getAttrName(i).c_str());
+            LString::format("\"nloc\": \"%d\",", data.getAttrLoc(i));
+        json_str += LString::format("\"nelems\": \"%d\",", data.getAttrElemSize(i));
+        json_str += LString::format("\"itype\": \"%d\",", data.getAttrTypeID(i));
+        json_str += LString::format("\"npos\": \"%d\",", data.getAttrPos(i));
+        json_str += LString::format("\"idiv\": \"%d\",", data.getAttrDivisor(i));
+        json_str += LString::format("\"stride\": \"%d\",", data.getAttrStride(i));
+        json_str += LString::format("\"integer\": \"%d\"", data.isAttrInteger(i) ? 1 : 0);
+        json_str += "}";
+    }
+    json_str += "]";
+    MB_DPRINTLN("buffer info: %s", json_str.c_str());
+    const size_t buffer_size = data.getDataSize();
+    const size_t nelems = data.getSize();
+    const size_t nindex_bytes = data.getIndDataSize();
+    auto peer = pView->getPeerObj();
+    auto env = peer.Env();
+    m_nEpoch = pView->epoch();
+
     MB_DPRINTLN("create buffer: name=%s, size=%d bytes, nelems=%d", m_bufName.c_str(),
                 (int)buffer_size, (int)nelems);
 
@@ -195,6 +210,9 @@ void EcBufferRep::draw(const gfx::AbstDrawAttrs &ada)
 
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
+
+    // The peer has a new device: the buffer is made again, with all its data.
+    if (m_nEpoch != pView->epoch()) makeOnPeer(pView, ada);
 
     auto method = pView->peerFn(PeerFn::drawBuffer);
     const bool isUpdated = m_bDataUpdated;

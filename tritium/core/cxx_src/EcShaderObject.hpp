@@ -9,6 +9,10 @@
 #include "ElecGfxPeer.hpp"
 #include <qlib/MapTable.hpp>
 
+#include <map>
+#include <string>
+#include <vector>
+
 namespace node_jsbr {
 
 class EcShaderObject : public gfx::ShaderObject
@@ -19,6 +23,14 @@ private:
     ElecGfxPeerPtr m_pView;
     /// The program was made (or found) on the peer and is counted there.
     bool m_bRetained = false;
+
+    /// To make the program again after the peer has lost its device: the
+    /// peer's device count it was made at (ElecGfxPeer::epoch()), its source
+    /// files, the size of its block buffer and its integer uniforms.
+    int m_nEpoch = -1;
+    qlib::MapTable<qlib::LString> m_files;
+    size_t m_nUboSize = 0;
+    std::map<std::string, std::vector<int>> m_intUniforms;
 
     qlib::LString loadFile(const qlib::LString &filename);
 

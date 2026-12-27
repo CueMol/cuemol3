@@ -58,6 +58,17 @@ export class FboStore {
     private _fbo_data: { [key: string]: FboEntry } = {};
 
     private _gl!: GL;
+
+    /**
+     * The context was lost and restored: every GL object went with the old
+     * one. Forget them; the addon makes what it uses again, under the same
+     * names.
+     */
+    forgetAll(): void {
+        this._fbo_data = {};
+        this._readbacks.clear();
+        this._images.clear();
+    }
     private _canvas: any = null;
 
     // Read-backs asked for and not taken yet, by ticket.

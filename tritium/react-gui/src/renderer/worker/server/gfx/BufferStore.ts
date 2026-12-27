@@ -107,6 +107,15 @@ export class BufferStore {
 
     private _gl!: GL;
 
+    /**
+     * The context was lost and restored: every GL object went with the old
+     * one. Forget them; the addon makes what it uses again, under the same
+     * names.
+     */
+    forgetAll(): void {
+        this._draw_data = {};
+    }
+
     /** Inject the WebGL2 context once it has been acquired in bindCanvas. */
     setContext(gl: GL): void {
         this._gl = gl;

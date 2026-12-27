@@ -68,6 +68,10 @@ private:
     ElecGfxPeerPtr m_pPeer;
     qlib::LString m_texName;
     int m_nWidth, m_nHeight, m_nComp;
+    /// The peer's device count the texture was made at (ElecGfxPeer::epoch()).
+    int m_nEpoch = -1;
+
+    bool makeOnPeer(ElecGfxPeer *pView);
 };
 
 }  // namespace node_jsbr

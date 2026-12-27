@@ -102,6 +102,15 @@ bool ElecGfxPeer::blockChanged(BlockSlot slot, const qlib::LString &prog, const 
     }
 }
 
+void ElecGfxPeer::deviceLost()
+{
+    ++m_nEpoch;
+    // The buffers of the blocks are new and hold nothing.
+    m_matrices.clear();
+    m_fog.clear();
+    m_drawParams.clear();
+}
+
 void ElecGfxPeer::forgetBlock(const qlib::LString &prog)
 {
     m_drawParams.erase(prog.c_str());

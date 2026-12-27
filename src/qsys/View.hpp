@@ -552,6 +552,13 @@ namespace qsys {
     /// arrived yet (a backend that reads back asynchronously).
     virtual bool takeReadPixels(int ticket, char *pbuf, int ncomp);
     
+    /// The backend has a new device (a lost WebGL context was restored, a
+    /// WebGPU device was lost and replaced): what this view keeps from
+    /// earlier frames on the GPU is gone. The GPU resources themselves are
+    /// made again by the backend as they are used; here the view forgets
+    /// what it took for still drawn, and asks for a frame.
+    virtual void deviceRestored();
+
     /// Create a new off-screen view compatible with this view
     virtual View *createOffScreenView(int w, int h, int aa_depth);
 

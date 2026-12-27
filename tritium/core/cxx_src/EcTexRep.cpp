@@ -38,15 +38,24 @@ void EcTexRep::create(gfx::DisplayContext *pdc, const gfx::PixelBuffer &pixbuf)
         return;
     }
 
-    MB_DPRINTLN("create texture: name=%s, size=(%d, %d)", m_texName.c_str(), width, height);
+    m_nWidth = width;
+    m_nHeight = height;
+    makeOnPeer(pView->getPeer().get());
+}
+
+void EcTexRep::makeOnPeer(ElecGfxPeer *pView)
+{
+    auto peer = pView->getPeerObj();
+    auto env = peer.Env();
+    m_nEpoch = pView->epoch();
 
     auto method = pView->peerFn(PeerFn::createTexture);
     bool result = false;
     try {
         auto rval = method.Call(
             peer,
-            {Napi::String::New(env, m_texName), Napi::Number::New(env, width),
-             Napi::Number::New(env, height), m_pixBufRef.Value()});
+            {Napi::String::New(env, m_texName), Napi::Number::New(env, m_nWidth),
+             Napi::Number::New(env, m_nHeight), m_pixBufRef.Value()});
         result = rval.As<Napi::Boolean>().Value();
     } catch (const Napi::Error &e) {
         ElecView::reportPeerError(LString::format("createTexture failed: %s", e.Message().c_str()));
@@ -63,7 +72,7 @@ EcTexRep::~EcTexRep()
     MB_DPRINTLN("EcTexRep::~EcTexRep view=%d, tex=%s", (int)m_nViewID, m_texName.c_str());
 
     ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
-    if (pEView != nullptr) {
+    if (pEView != nullptr && m_nEpoch == pEView->epoch()) {
         deleteTexture(pEView);
     }
 }
@@ -92,6 +101,7 @@ void EcTexRep::bind(int texUnit)
 {
     ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
+    if (m_nEpoch != pEView->epoch()) makeOnPeer(pEView);
 
     auto peer = pEView->getPeerObj();
     auto env = peer.Env();

@@ -7,6 +7,7 @@
  * that new labels inherit.
  */
 
+import { simulateDeviceLoss } from './deviceLoss';
 import { getLabelDefaults, setLabelDefaults } from './labelDefaults';
 import { getViewInputParams, setGpuPickEnabled, setViewInputParams } from './viewInputParams';
 import { getViewCenterMark, getViewProjection, setViewCenterMark, setViewProjection } from './viewProjection';
@@ -27,8 +28,10 @@ export const services = {
     nudgeViewXform,
     rotateView,
     translateView,
+    simulateDeviceLoss,
 };
 
+export type * from './deviceLoss';
 export type * from './labelDefaults';
 export type * from './viewInputParams';
 export type * from './viewProjection';

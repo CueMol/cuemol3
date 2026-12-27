@@ -36,6 +36,8 @@ import type {
   ViewXformResult,
 } from '@renderer/worker/server/services/view/viewXform'
 
+import type { SimulateDeviceLossResult } from '@renderer/worker/server/services/view/deviceLoss'
+
 export interface ViewCalls {
   getLabelDefaults:           { args: Record<string, never>; result: LabelDefaultsResult }
   setLabelDefaults:           { args: SetLabelDefaultsArgs; result: Result }
@@ -51,6 +53,7 @@ export interface ViewCalls {
   nudgeViewXform:             { args: NudgeViewXformArgs; result: NudgeViewXformResult }
   rotateView:                 { args: RotateViewArgs; result: RotateViewResult }
   translateView:              { args: TranslateViewArgs; result: TranslateViewResult }
+  simulateDeviceLoss:         { args: Record<string, never>; result: SimulateDeviceLossResult }
 }
 
 export const VIEW_KEYS = [
@@ -68,4 +71,5 @@ export const VIEW_KEYS = [
   'nudgeViewXform',
   'rotateView',
   'translateView',
+  'simulateDeviceLoss',
 ] as const satisfies readonly (keyof ViewCalls)[]

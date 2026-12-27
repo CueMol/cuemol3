@@ -188,6 +188,11 @@ export class WorkerService {
         return this._viewHost ? this._viewHost.readbacksSettled() : Promise.resolve();
     }
 
+    /** A diagnostic (see `services/view/deviceLoss.ts`). */
+    simulateDeviceLoss(): Promise<boolean> {
+        return this._viewHost ? this._viewHost.simulateDeviceLoss() : Promise.resolve(false);
+    }
+
     fromTypedArray(src: any): any | null {
         return this._cm.fromTypedArray(src);
     }

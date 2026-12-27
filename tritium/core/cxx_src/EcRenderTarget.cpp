@@ -49,21 +49,40 @@ bool EcRenderTarget::init(gfx::DisplayContext *pdc, int w, int h, int flags)
     m_nHeight = h;
     m_nFlags = flags;
 
+    return makeOnPeer(pView->getPeer().get());
+}
+
+bool EcRenderTarget::makeOnPeer(ElecGfxPeer *pView)
+{
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
-    auto method = pView->peerFn(PeerFn::createFramebuffer);
-    bool result = false;
+    m_nEpoch = pView->epoch();
     try {
-        auto rval = method.Call(
-            peer, {Napi::String::New(env, m_fboName.c_str()),
-                   Napi::Number::New(env, w), Napi::Number::New(env, h),
-                   Napi::Number::New(env, flags)});
-        result = rval.As<Napi::Boolean>().Value();
+        auto rval = pView->peerFn(PeerFn::createFramebuffer)
+                        .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
+                                     Napi::Number::New(env, m_nWidth),
+                                     Napi::Number::New(env, m_nHeight),
+                                     Napi::Number::New(env, m_nFlags)});
+        return rval.As<Napi::Boolean>().Value();
     } catch (const Napi::Error &e) {
         ElecView::reportPeerError(LString::format("createFramebuffer failed: %s", e.Message().c_str()));
         return false;
     }
-    return result;
+}
+
+/// The peer, with the target on it: made again when the peer has a new
+/// device since it was made (what it held is lost; the frame draws it anew).
+ElecGfxPeer *EcRenderTarget::usable()
+{
+    ElecGfxPeer *pView = getView();
+    if (pView != nullptr && m_nEpoch != pView->epoch()) makeOnPeer(pView);
+    return pView;
+}
+
+const qlib::LString &EcRenderTarget::getPeerName()
+{
+    usable();
+    return m_fboName;
 }
 
 EcRenderTarget::~EcRenderTarget()
@@ -74,6 +93,8 @@ EcRenderTarget::~EcRenderTarget()
                     (int)m_nViewID, m_fboName.c_str());
         return;
     }
+    // (a target of a device the peer has lost is gone already)
+    if (m_nEpoch != pView->epoch()) return;
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
@@ -103,11 +124,12 @@ void EcRenderTarget::resize(int w, int h)
     }
     m_nWidth = w;
     m_nHeight = h;
+    m_nEpoch = pView->epoch();
 }
 
 void EcRenderTarget::bindColorTex(int idx, int texUnit)
 {
-    auto pView = getView();
+    auto pView = usable();
     if (pView == nullptr) return;
     // idx 1 selects the MRT normal attachment, idx 2 the material one (when
     // present), idx 0 the color attachment -- mirrors
@@ -129,7 +151,7 @@ void EcRenderTarget::bindColorTex(int idx, int texUnit)
 
 void EcRenderTarget::bindDepthTex(int texUnit)
 {
-    auto pView = getView();
+    auto pView = usable();
     if (pView == nullptr) return;
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
@@ -158,7 +180,7 @@ void EcRenderTarget::unbindTextures()
 int EcRenderTarget::requestReadColor(int idx, int x, int y, int w, int h)
 {
     if (idx != 0) return 0;
-    auto pView = getView();
+    auto pView = usable();
     if (pView == nullptr) return 0;
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
@@ -201,7 +223,7 @@ int EcRenderTarget::requestReadColorUInt(int idx, int x, int y, int w, int h)
 {
     if ((m_nFlags & gfx::RT_COLOR_RGBA32UI) == 0 || idx != 0) return 0;
 
-    auto pView = getView();
+    auto pView = usable();
     if (pView == nullptr) return 0;
     auto peer = pView->getPeerObj();
     auto env = peer.Env();

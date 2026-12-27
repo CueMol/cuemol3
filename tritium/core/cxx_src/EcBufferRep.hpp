@@ -116,6 +116,10 @@ public:
 
 private:
     void deleteBuffer(ElecGfxPeer *pView);
+    void makeOnPeer(ElecGfxPeer *pView, const gfx::AbstDrawAttrs &ada);
+
+    /// The peer's device count the buffer was made at (ElecGfxPeer::epoch()).
+    int m_nEpoch = -1;
 
 };
 

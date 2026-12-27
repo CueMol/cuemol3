@@ -292,6 +292,12 @@ void FrameRenderPipeline::dispose()
     m_lastStage.kind = StageRecord::NONE;
 }
 
+void FrameRenderPipeline::deviceRestored()
+{
+    m_lastStage.kind = StageRecord::NONE;
+    if (m_pProbe != nullptr) m_pProbe->release();
+}
+
 bool FrameRenderPipeline::isReady() const
 {
     // The AO term targets are optional (absent in AA-only mode); render()

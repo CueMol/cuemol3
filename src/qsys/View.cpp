@@ -1333,6 +1333,10 @@ View *View::createOffScreenView(int w, int h, int aa_depth)
     return NULL;
 }
 
+void View::deviceRestored()
+{
+}
+
 int View::requestReadPixels()
 {
   return 0;

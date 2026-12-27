@@ -311,7 +311,20 @@ try {
           await consoleRun(expand(text), dialect)
         }
         const file = join(outDir, `${c.name}.png`)
-        if (c.hover) {
+        if (c.loseDevice) {
+          // The picture must come back as it was after the GPU device has
+          // been lost and restored: every resource is made again.
+          await page.mouse.move(0, 0)
+          const before = file.replace(/\.png$/, '_before.png')
+          await stableShot(page, before)
+          const lost = await page.evaluate(() => window.__cuemolE2E.simulateDeviceLoss())
+          if (!lost) throw new Error('the device could not be lost (no WEBGL_lose_context?)')
+          entry.settled = await stableShot(page, file)
+          const r = await compare(app, file, before)
+          if (r.sizeDiffers || r.over / r.pixels > maxRatio) {
+            throw new Error(`the picture did not come back after the device loss (over=${r.over} max=${r.max}; see ${before})`)
+          }
+        } else if (c.hover) {
           // Point at a fixed place of the view; what is under it shows in the picture.
           const box = await page.locator(VIEW).first().boundingBox()
           const x = box.x + box.width * c.hover[0]

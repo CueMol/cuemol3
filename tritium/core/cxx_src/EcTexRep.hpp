@@ -24,6 +24,9 @@ public:
     quint32 m_nBufID;
     qlib::LString m_texName;
     Napi::ObjectReference m_pixBufRef;
+    int m_nWidth = 0, m_nHeight = 0;
+    /// The peer's device count the texture was made at (ElecGfxPeer::epoch()).
+    int m_nEpoch = -1;
 
     EcTexRep() : m_nViewID(0), m_nBufID(0) {}
     virtual ~EcTexRep();
@@ -35,6 +38,7 @@ public:
 
 private:
     void deleteTexture(ElecGfxPeer *pView);
+    void makeOnPeer(ElecGfxPeer *pView);
 };
 
 }  // namespace node_jsbr

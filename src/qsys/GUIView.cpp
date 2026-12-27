@@ -75,6 +75,20 @@ void GUIView::unloading()
     super_t::unloading();
 }
 
+void GUIView::deviceRestored()
+{
+    // What earlier frames left in the targets is gone: the pick pass, the
+    // hover mask, the frame a present-only frame replays, the jitter
+    // accumulation and the baked ambient probes.
+    m_bPickDirty = true;
+    m_pickReqs.clear();
+    m_bHoverMaskValid = false;
+    m_bFrameCached = false;
+    m_jitterResetRequested = true;
+    if (m_pPipeline != nullptr) m_pPipeline->deviceRestored();
+    setUpdateFlag();
+}
+
 void GUIView::sizeChanged(int cx, int cy)
 {
     super_t::sizeChanged(cx, cy);

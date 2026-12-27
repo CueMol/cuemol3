@@ -100,6 +100,10 @@ public:
     /// subclass is gone.
     void dispose();
 
+    /// The backend has a new device: the targets are empty. Forget the frame
+    /// kept for presentLast() and bake the ambient probes again.
+    void deviceRestored();
+
     /// True once the core targets and post-process primitive exist (setSize ran).
     bool isReady() const;
 

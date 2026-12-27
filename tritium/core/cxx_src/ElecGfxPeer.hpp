@@ -64,6 +64,16 @@ public:
     /// takes the JS program with it.
     void releaseShader(const qlib::LString &name);
 
+    /// The device of the peer, counted: it goes up each time the peer has
+    /// lost its device (a WebGL context loss, a WebGPU device loss) and has
+    /// a new one. Nothing made on the peer before exists any more. A
+    /// resource remembers the count it was made at, and makes itself again
+    /// when it is next used at another count; nobody has to visit them all.
+    int epoch() const { return m_nEpoch; }
+
+    /// The peer has a new device.
+    void deviceLost();
+
     /// The uniform blocks the peer holds: the two every program shares, and
     /// one per program (by the program's name).
     enum BlockSlot { BLOCK_MATRICES, BLOCK_FOG, BLOCK_DRAW_PARAMS };
@@ -89,6 +99,7 @@ private:
     Napi::FunctionReference m_fns[static_cast<int>(PeerFn::COUNT)];
     std::map<std::string, int> m_shaderRefs;
     bool m_bAlive = true;
+    int m_nEpoch = 0;
 };
 
 using ElecGfxPeerPtr = std::shared_ptr<ElecGfxPeer>;

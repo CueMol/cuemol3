@@ -56,6 +56,18 @@ export class TextureStore {
 
     private _gl!: GL;
 
+    /**
+     * The context was lost and restored: every GL object went with the old
+     * one. Forget them; the addon makes what it uses again, under the same
+     * names.
+     */
+    forgetAll(): void {
+        this._tex_data = {};
+        this._tex_size = {};
+        this._tex_ring = {};
+        this._tex_ring_pos = {};
+    }
+
     /** Inject the WebGL2 context once it has been acquired in bindCanvas. */
     setContext(gl: GL): void {
         this._gl = gl;

@@ -20,6 +20,9 @@ EcShaderObject::~EcShaderObject()
 
 bool EcShaderObject::loadShaders(const qlib::MapTable<qlib::LString> &file_names)
 {
+    // Kept, to make the program again on a new device of the peer.
+    m_files = file_names;
+    m_nEpoch = m_pView->epoch();
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto args = Napi::Object::New(env);
@@ -68,6 +71,15 @@ qlib::LString EcShaderObject::loadFile(const qlib::LString &filename)
 
 void EcShaderObject::enable()
 {
+    // The peer has a new device: the program is compiled again and gets its
+    // block buffer back. (Another shader object of the same name may have
+    // done it already; the peer then hands back what it has.)
+    const bool bRemade = m_nEpoch != m_pView->epoch();
+    if (bRemade) {
+        loadShaders(qlib::MapTable<qlib::LString>(m_files));
+        if (m_nUboSize > 0) initDrawParamsUBO(m_nUboSize);
+    }
+
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto method = m_pView->peerFn(PeerFn::enableShader);
@@ -78,6 +90,22 @@ void EcShaderObject::enable()
         ElecView::reportPeerError(LString::format("EcShaderObject::enable %s failed: %s", getName().c_str(),
                     e.Message().c_str()));
         return;
+    }
+
+    // The integer uniforms set by name are state of the program (the slots
+    // of its samplers, set once when it was loaded): set them again.
+    if (bRemade) {
+        const std::map<std::string, std::vector<int>> ints = m_intUniforms;
+        for (const auto &kv : ints) {
+            const std::vector<int> &v = kv.second;
+            const qlib::LString name(kv.first.c_str());
+            switch (v.size()) {
+                case 1: setUniform(name, v[0]); break;
+                case 2: setUniform(name, v[0], v[1]); break;
+                case 3: setUniform(name, v[0], v[1], v[2]); break;
+                default: setUniform(name, v[0], v[1], v[2], v[3]); break;
+            }
+        }
     }
     MB_DPRINTLN("EcShaderObject::enable %s OK", getName().c_str());
 }
@@ -100,6 +128,8 @@ void EcShaderObject::disable()
 
 void EcShaderObject::setUniform(const qlib::LString &name, int v0)
 {
+    m_intUniforms[name.c_str()] = {v0};
+
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto method = m_pView->peerFn(PeerFn::setUniformI);
@@ -116,6 +146,8 @@ void EcShaderObject::setUniform(const qlib::LString &name, int v0)
 
 void EcShaderObject::setUniform(const qlib::LString &name, int v0, int v1)
 {
+    m_intUniforms[name.c_str()] = {v0, v1};
+
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto method = m_pView->peerFn(PeerFn::setUniformI);
@@ -132,6 +164,8 @@ void EcShaderObject::setUniform(const qlib::LString &name, int v0, int v1)
 
 void EcShaderObject::setUniform(const qlib::LString &name, int v0, int v1, int v2)
 {
+    m_intUniforms[name.c_str()] = {v0, v1, v2};
+
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto method = m_pView->peerFn(PeerFn::setUniformI);
@@ -150,6 +184,8 @@ void EcShaderObject::setUniform(const qlib::LString &name, int v0, int v1, int v
 void EcShaderObject::setUniform(const qlib::LString &name, int v0, int v1, int v2,
                                 int v3)
 {
+    m_intUniforms[name.c_str()] = {v0, v1, v2, v3};
+
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto method = m_pView->peerFn(PeerFn::setUniformI);
@@ -320,6 +356,7 @@ void EcShaderObject::initDrawParamsUBO(size_t size)
 {
     // The peer may make a new buffer (another size): send the next value.
     m_pView->forgetBlock(getName());
+    m_nUboSize = size;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     auto method = m_pView->peerFn(PeerFn::initDrawParamsUBO);

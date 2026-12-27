@@ -8,7 +8,9 @@ bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.m
 約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。描画の状態 (`gfx::RenderState`) の仕様は [gfx-draw-state.md](../architecture/gfx-draw-state.md) にある。
 frame と pass の仕様は [gfx-render-pass.md](../architecture/gfx-render-pass.md) にある。
 uniform の block の更新の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) の「uniform buffer」にある。
-この plan が持つのは R7 以降。
+読み戻しの 2 段、初期化と能力、device の喪失の仕様は [gfx-readback.md](../architecture/gfx-readback.md) と
+[gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。
+この plan が持つのは R8 だけ。
 **R3 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。
 
@@ -80,12 +82,7 @@ GL の呼び出しは無いが、**GL の考え方**が interface に残って�
 | M8 | 座標の texture が RGB32F | WebGPU に RGB32F の texture は無い | `CoordTexSupport`、`TextureStore.ts` |
 | M9 | clip 空間の depth の範囲 (-1..1) と framebuffer の上下 (左下が原点) が GL の前提 | depth は 0..1、上下が逆 | 射影行列と読み戻しの行の順のほか、式に直書きしている箇所がある (R8 に一覧) |
 
-### 1.4 bridge に残っている傷
-
-bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。残っているのは
-「context を失ったときの処理が無い」こと (WebGPU では device の喪失として必ず扱う) で、R7 で直す。
-
-### 1.5 守り
+### 1.4 守り
 
 絵と frame の手順と速度を比べる検査がある ([gfx-picture-check.md](../architecture/gfx-picture-check.md))。
 以後の段は、これで前後を比べる。
@@ -119,20 +116,11 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R7 | device (GL の context) の喪失を扱う | `GpuPrim`、peer の resource の表 | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
 
 **header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
-
-### R7: device の喪失
-
-読み戻し (pick、画像の書き出し) を「頼む」と「受け取る」に分けた仕様は [gfx-readback.md](../architecture/gfx-readback.md)、
-初期化を待つ形と能力の聞き方は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) の「初期化と能力」にある。
-
-- device を失ったとき: 全 `GpuPrim` を invalidate して作り直す経路を 1 つ作る。WebGL2 の context の
-  喪失も同じ経路で扱う。
 
 ### R8: 座標の規約と texture の形式
 
@@ -166,7 +154,6 @@ shader の出口で吸収する。**
 - desktop GL (前提 C): `task build_uxpgui` のあと `task gfx_shots_uxp` で、変更の前後の絵を比べる
   (段ごと。画面の view を撮った絵 4 枚、書き出した絵 1 枚、hit test の結果)。
   Windows は CI の build だけ。
-- ユーザーの目視: R7 のあと (初期化が変わる段)。
 - develop の `Build and release` は段ごとに結果を見る (Windows の UXP の build は手元で確かめられない)。
 
 ## 5. テスト (最小)
