@@ -214,3 +214,70 @@ script は `tritium/react-gui/e2e/spike/glslToWgsl.py`。対象は build が前�
   作り直し、debug 用の記録も挟んでいるので、上限の目安と見てよい。**ring そのものは問題にならない。**
 - 減らす余地: 値が変わっていない block を送り直さない (C++ の R6)、bind group を使い回す。
 - frame の間隔は両方とも display の更新 (16.7 ms) に張り付いていて、GPU の側の差は見えなかった。
+
+## 5. pick の読み戻しを非同期にしたときの遅れ
+
+view を回している間 (`--timing-plain` の scene)、6 frame ごとに target の 1 画素を buffer に写して
+`mapAsync` し、返るまでの時間を測った (100 回)。
+
+| | 時間 |
+|---|---|
+| 中央値 | 2.0 ms |
+| 90% | 2.5 - 3.4 ms |
+| 最大 | 78 ms (起動直後の 1 回) |
+
+**次の frame が始まる前に返ってくる。** hover の表示が 1 frame 遅れることも無い水準で、R7 の
+「頼む -> 受け取る」に分ける設計で問題ない。pick 用の整数の target そのものは試作していない
+(読み戻しの経路の時間だけを測った)。
+
+## 6. compute shader で isosurface を作る
+
+`tritium/react-gui/e2e/spike/computeMcProbe.mjs`: アプリの Electron の worker の中で、合成した map
+(N^3 の格子にガウス関数の山を 4 つ) の isosurface を compute shader の marching cubes で作る。表は library の
+もの (`src/gfx/MarchingCubesTables.hpp`) をそのまま使った。同じ計算を JS でも行い、三角形の数を照合した。
+
+| 格子 | cell | 三角形 | GPU (中央値) | GPU (1 回目) | 頂点の読み戻し | 参考: JS で数えるだけ |
+|---|---|---|---|---|---|---|
+| 64^3 | 25 万 | - | 1 ms 未満 | - | 0.3 MB / 0.5 ms | - |
+| 128^3 | 205 万 | 22,728 | 0.9 ms | 2.9 ms | 1.0 MB / 0.9 ms | 55 ms |
+| 192^3 | 697 万 | 51,112 | 2.2 ms | 4.2 ms | 2.3 MB / 0.9 ms | 435 ms |
+| 256^3 | 1,658 万 | 91,048 | 2.5 ms | 6.4 ms | 4.2 MB / 1.0 ms | 370 ms |
+| 320^3 | 3,246 万 | 142,224 | 4.4 ms | 30 ms | 6.5 MB / 1.6 ms | 753 ms |
+
+- **三角形の数は全部の格子で CPU と一致した。**
+- やり方: cell ごとに 1 回の呼び出しで、8 隅を読み、表から三角形の数を引き、**atomic な counter で出力の場所を
+  確保**して頂点を書く (詰め直しの pass は要らない)。出力は頂点 buffer としてそのまま描画に使える形 (`vec4f`)。
+- **CPU への読み戻しは安い** (6.5 MB で 1.6 ms)。file 出力・dust の除去・hit test のために mesh を CPU に
+  持ってくる方式は、費用の面では成り立つ。ただし読み戻しは非同期なので、それらの処理も
+  「頼む -> 受け取る」の形になる。
+- 比較の JS は単一 thread で数えるだけなので、C++ (oneTBB で並列) との比ではない。GPU の時間は
+  「submit してから counter の読み戻しが返るまで」で、cell の数に比べて山が少ない (三角形が少ない) 入力である。
+  密な map、法線、頂点の共有 (welding)、cell より大きい出力の上限の扱いは未確認。
+- `gpu_mapmesh` (頂点 shader で marching squares、空の instance も全部描く) の置き換えとして十分に見込みがある。
+
+## まとめ: 計画への反映
+
+| 項目 | 結論 |
+|---|---|
+| WebGPU は使えるか | macOS arm64 では使える。他の 3 環境は未確認 |
+| C++ の描画の流れに載るか | **載る。** renderer と `GpuPrim` を変えずに、`GfxPeer` の 2 つ目の実装で描けた |
+| §0 D: shader | **GLSL 1 本から build 時に変換する。** 48 個中 42 個が通り、残りは source の小さな直しで済む |
+| §0 E: compute | **使える。** 入口を用意する価値がある。最初の対象は map の isosurface |
+| uniform の ring | 問題にならない (描画 1 回あたり数マイクロ秒) |
+| 非同期の pick | 問題にならない (約 2 ms) |
+
+段ごとの変更:
+
+- **R3**: 「slot の表」は、program が読む texture を描画のたびに全部渡す形にする (unit に状態を残さない、14)。
+  texture と sampler の 2 つ組、stage ごとの group、読み方の種類 (18) を表に持つ。変換のための source の直しも
+  ここに入れる: block の外の uniform を無くす (R3 の本題)、分岐の中の `texture()` を `textureLod()` に (13)、
+  cylinder の行列の varying を vec3 に、varying に location を明示する。
+- **R4**: 変更なし。pipeline の key は「program + 頂点の layout + 形 + blend + depth + cull + target の format」。
+- **R5**: frame の始めと終わりを interface に入れる (1)。pass の途中の clear は pass を切る (4)。
+- **R6**: 変更なし (block は分けない。重複の削減は任意)。
+- **R7**: 変更なし。初期化の待ち合わせは「呼び出しを同じ promise の後ろに並べる」で足りた (8)。
+- **R8**: 射影行列は GL の規約のままにし、頂点 shader の出口で z を直す (5、11)。全画面の pass の UV は反転する (12)。
+  座標の texture は 4 成分で持つ (16)。
+- 新しく要るもの: `@webgpu/types`、変換の道具 (`glslang`・`spirv-tools`・`naga`) を build に入れるか変換結果を
+  repository に置くかの判断、変換結果を Chromium の compiler でも確かめる手順 (13)。
+- 別の不具合: 座標の texture が作れないときの `CPK2Renderer` の fallback が描かない (17)。

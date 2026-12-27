@@ -65,7 +65,7 @@ export class WebGpuSpikePeer implements GfxPeer {
     private readonly unknown = new Set<string>();
     private readonly logged = new Set<string>();
     private frameLog: string[] = [];
-    private probed = 0;
+    private readonly readbacks: [number, number][] = [];
 
     private readonly ring: GPUBuffer;
     private ringOff = 0;
@@ -176,32 +176,36 @@ export class WebGpuSpikePeer implements GfxPeer {
     endFrame(): void {
         if (!this.enc) return;
         this.endPass();
-        // SPIKE debug: once in a while, say how much of each target is not zero.
-        const probe = this.probed < 2 && this.frameLog.some((l) => l.includes('gpu_trig on fbo'));
-        if (probe) {
-            this.probed++;
-            console.log('[wgpu spike] frame log:\n' + this.frameLog.join('\n'));
-        }
+        // SPIKE measurement (what an asynchronous pick would cost): every few
+        // frames copy one texel of a target into a buffer and time how long
+        // the mapping takes, in milliseconds and in frames.
         this.frameLog = [];
-        const probes: { name: string; buf: GPUBuffer; fmt: string }[] = [];
-        if (probe) {
-            for (const t of this.targets.values()) {
-                const bpp = t.formats[0] === 'rgba16float' ? 8 : 4;
-                const bpr = align256(t.w * bpp);
-                const buf = this.device.createBuffer({ size: bpr * t.h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-                this.enc.copyTextureToBuffer({ texture: t.color[0] }, { buffer: buf, bytesPerRow: bpr }, [t.w, t.h]);
-                probes.push({ name: t.name, buf, fmt: t.formats[0] });
-            }
+        let rb: GPUBuffer | null = null;
+        const first = this.targets.values().next().value as Target | undefined;
+        if (first && this.stats.frames % 6 === 0 && this.readbacks.length < 400) {
+            rb = this.device.createBuffer({ size: 256, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const bpp = first.formats[0] === 'rgba16float' ? 8 : 4;
+            this.enc.copyTextureToBuffer({ texture: first.color[0], origin: [first.w >> 1, first.h >> 1] },
+                { buffer: rb, bytesPerRow: 256 }, [1, 1]);
+            void bpp;
         }
         this.device.queue.submit([this.enc.finish()]);
         this.enc = null;
-        for (const pr of probes) {
-            void pr.buf.mapAsync(GPUMapMode.READ).then(() => {
-                const a = new Uint8Array(pr.buf.getMappedRange());
-                let nz = 0;
-                for (let i = 0; i < a.length; i += 16) if (a[i] | a[i + 1] | a[i + 2]) nz++;
-                console.log(`[wgpu spike] target ${pr.name} ${pr.fmt}: ${(nz * 1600 / a.length).toFixed(1)}% of sampled texels not zero`);
-                pr.buf.destroy();
+        if (rb) {
+            const t0 = performance.now();
+            const f0 = this.stats.frames;
+            const buf = rb;
+            void buf.mapAsync(GPUMapMode.READ).then(() => {
+                this.readbacks.push([performance.now() - t0, this.stats.frames - f0]);
+                buf.destroy();
+                if (this.readbacks.length % 50 === 0) {
+                    const ms = this.readbacks.map((r) => r[0]).sort((x, y) => x - y);
+                    const fr = this.readbacks.map((r) => r[1]).sort((x, y) => x - y);
+                    const q = (a: number[], p: number) => a[Math.min(a.length - 1, Math.floor(a.length * p))];
+                    console.log(`[wgpu spike] readback of one texel, ${ms.length} samples: median ${q(ms, 0.5).toFixed(2)} ms, ` +
+                        `90% ${q(ms, 0.9).toFixed(2)} ms, max ${ms[ms.length - 1].toFixed(2)} ms; ` +
+                        `frames later: median ${q(fr, 0.5)}, 90% ${q(fr, 0.9)}, max ${fr[fr.length - 1]}`);
+                }
             });
         }
         void this.device.popErrorScope().then((e) => {
