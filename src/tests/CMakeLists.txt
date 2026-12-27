@@ -50,6 +50,8 @@ add_executable(test_qlib
   qlib/test_lbytearray.cpp
   qlib/test_expat_instream.cpp
   qlib/test_small_logic.cpp
+  qlib/test_codec_streams.cpp
+  qlib/test_path_utils.cpp
 )
 target_include_directories(test_qlib PRIVATE
   ${CMAKE_SOURCE_DIR}/src

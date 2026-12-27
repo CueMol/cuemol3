@@ -109,3 +109,53 @@ TEST(LScrMatrix4D, IndicesAboveFourAreRejected)
     EXPECT_THROW(m.getAt(1, 5), qlib::IndexOutOfBoundsException);
     EXPECT_THROW(m.addAt(0, 1, 1.0), qlib::IndexOutOfBoundsException);
 }
+
+// diag3() returns the eigenvectors of the upper 3x3 block as columns and
+// the eigenvalues in row 4, in ascending order. For [[2,1,0],[1,2,0],[0,0,5]]
+// the eigenvalues are 1, 3 and 5.
+TEST(LScrMatrix4D, Diag3GivesSortedEigenvaluesAndTheirVectors)
+{
+    LScrMatrix4D m;
+    m.setAt(1, 1, 2.0);
+    m.setAt(1, 2, 1.0);
+    m.setAt(2, 1, 1.0);
+    m.setAt(2, 2, 2.0);
+    m.setAt(3, 3, 5.0);
+
+    const LScrMatrix4D r = m.diag3();
+    const double want[] = {1.0, 3.0, 5.0};
+    for (int k = 1; k <= 3; ++k) {
+        const double lambda = r.getAt(4, k);
+        EXPECT_NEAR(lambda, want[k - 1], 1e-9);
+
+        // column k is a unit eigenvector: M v = lambda v
+        double norm2 = 0.0;
+        for (int i = 1; i <= 3; ++i) {
+            double mv = 0.0;
+            for (int j = 1; j <= 3; ++j) mv += m.getAt(i, j) * r.getAt(j, k);
+            EXPECT_NEAR(mv, lambda * r.getAt(i, k), 1e-9) << "row " << i << ", vector " << k;
+            norm2 += r.getAt(i, k) * r.getAt(i, k);
+        }
+        EXPECT_NEAR(norm2, 1.0, 1e-9);
+    }
+}
+
+// setRotate() takes the angle in degrees and turns about an axis through
+// the given centre: a quarter turn about +Z through (1, 0, 0) takes
+// (2, 0, 0) to (1, -1, 0), and leaves the centre where it is.
+TEST(LScrMatrix4D, SetRotateTurnsAboutTheCentreInDegrees)
+{
+    LScrMatrix4D m;
+    m.setRotate(qlib::LScrVector4D(1.0, 0.0, 0.0), qlib::LScrVector4D(0.0, 0.0, 1.0), 90.0);
+
+    qlib::Vector4D p(2.0, 0.0, 0.0);
+    m.xform3D(p);
+    EXPECT_NEAR(p.x(), 1.0, 1e-10);
+    EXPECT_NEAR(p.y(), -1.0, 1e-10);
+    EXPECT_NEAR(p.z(), 0.0, 1e-10);
+
+    qlib::Vector4D c(1.0, 0.0, 0.0);
+    m.xform3D(c);
+    EXPECT_NEAR(c.x(), 1.0, 1e-10);
+    EXPECT_NEAR(c.y(), 0.0, 1e-10);
+}
