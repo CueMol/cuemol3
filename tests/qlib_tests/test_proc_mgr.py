@@ -75,7 +75,7 @@ def test_qlib_procmgr_queue_task3(svc):
     json = svc.doneTaskListJSON()
     print(f"{json=}")
 
-def test_qlib_procmgr_queue_task(svc, tmp_path):
+def test_qlib_procmgr_log_file(svc, tmp_path):
     log_file = tmp_path / "log.txt"
     svc.setLogPath(str(log_file))
     result = svc.queueTask("ls", "-la", "")
