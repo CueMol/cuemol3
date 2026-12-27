@@ -36,6 +36,9 @@ Renderer::Renderer()
 
   m_nUIOrder = m_uid;
 
+  // The property default sets this too, but only for a renderer made by
+  // the factory; Scene::displayRendImpl reads it for any renderer.
+  m_nEdgeLineType = gfx::DisplayContext::ELT_NONE;
   m_dEdgeLineWidth = -1.0;
 
   //MB_DPRINTLN("Renderer (%p/%d) created\n", this, m_uid);
