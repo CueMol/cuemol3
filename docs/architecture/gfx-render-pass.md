@@ -42,7 +42,9 @@ pipeline を通る frame (AO、AA、jitter、veil、hover の強調のどれか�
    画面に出す最後の段は描かずに、記録だけする。
 2. `GUIView::drawPipelineFrame()`:
    1. hover の強調があれば、pick の buffer (古いときだけ) と強調の mask を off-screen で用意する (`prepareHoverMask`)
-   2. scene の depth を画面に copy する (`copyDepthToScreen`)。画面の印や線が scene に隠れるため
+   2. scene の depth を画面に copy する (`copyDepthToScreen`)。scene に隠れる重ね描きの
+      ためのもの。ただし今の重ね描き (中心の印、距離の線、選択の枠) は `setNoDepth(true)` で常に手前に出るので、
+      この depth で隠れるものは無い
    3. **画面の pass は 1 つ**: 記録した最後の段 (`presentLast`)、hover の強調、UI の重ね描き
 3. `swapBuffers()`
 
