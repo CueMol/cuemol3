@@ -108,19 +108,13 @@ public:
     /// pScene supplies AO/AA/background settings. sceneRenderFn sets the model
     /// matrix and calls pScene->display(pdc); the pipeline runs it in the pass
     /// of the scene target. All passes are off-screen, so call it outside a
-    /// pass. A live frame (enablePostAA) is then shown by copyDepthToScreen()
-    /// and, in the screen pass, presentLast(). Returns true when the chain ran
+    /// pass. A live frame (enablePostAA) is then shown by presentLast(), in the
+    /// screen pass. Returns true when the chain ran
     /// (always true once isReady()); the caller handles the plain-scene
     /// fallback when not ready.
     bool render(gfx::DisplayContext *pdc, const ScenePtr &pScene,
                 const FrameRenderParams &params,
                 const std::function<void()> &sceneRenderFn);
-
-    /// Copy the scene depth of the last live frame to the screen, for overlays
-    /// that the scene should hide (none at present: CenterMarkDrawObj,
-    /// DistPickDrawObj (the crosses on picked atoms) and RectSelDrawObj are
-    /// drawn with setNoDepth, in front of everything). Before the screen pass.
-    void copyDepthToScreen(gfx::DisplayContext *pdc);
 
     /// Draw the last live frame (render() with enablePostAA) in the open screen
     /// pass: its final stage only (composite / FXAA / SMAA blend / jitter

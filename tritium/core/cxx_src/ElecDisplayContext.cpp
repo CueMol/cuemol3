@@ -83,7 +83,7 @@ void ElecDisplayContext::applyBeginPass(const gfx::PassDesc &desc)
 
 void ElecDisplayContext::copyDepth(gfx::RenderTarget *pSrc, gfx::RenderTarget *pDst)
 {
-    if (pSrc == nullptr || !m_pView || !m_pView->isBound()) return;
+    if (pSrc == nullptr || pDst == nullptr || !m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
     try {

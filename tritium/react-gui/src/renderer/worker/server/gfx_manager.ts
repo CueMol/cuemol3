@@ -88,13 +88,7 @@ export class GfxManager implements GfxPeer {
         this._canvas = canvas;
         // antialias: false -- the off-screen frame pipeline owns antialiasing
         // (post-process FXAA/SMAA and/or temporal jitter; default aa_method is
-        // fxaa), so the multisampled default framebuffer added no visible
-        // benefit while it blocked the depth copy to it (a single-sample FBO
-        // cannot blit into a multisampled default fb), degrading on-screen
-        // overlay depth occlusion. A single-sample default framebuffer is
-        // necessary for the depth blit but not sufficient: the formats must
-        // also match, which is why FboStore allocates depth attachments as
-        // DEPTH24_STENCIL8 (the default fb's depth is packed on ANGLE/Metal).
+        // fxaa), so a multisampled default framebuffer adds no visible benefit.
         // The context attribute is fixed at creation and cannot follow
         // aa_method, so the legacy direct path (AO / aa_method / jitter all
         // off) is left without any geometry AA -- pick a post-AA method
@@ -106,17 +100,12 @@ export class GfxManager implements GfxPeer {
         // off-screen AO float framebuffers are incomplete.
         const floatColorExt = gl.getExtension('EXT_color_buffer_float');
         console.log('EXT_color_buffer_float =', floatColorExt !== null);
-        // Read the actual attribute back (the browser may override the request);
-        // a multisampled default fb cannot be a blit destination from a
-        // single-sample fbo (see FboStore.copyDepth).
-        const defaultFbMultisampled = gl.getContextAttributes()?.antialias ?? false;
-        console.log('default framebuffer multisampled =', defaultFbMultisampled);
 
         // Wire the GL context (and FBO capability flags) into the collaborators.
         this.shaders.setContext(gl);
         this.buffers.setContext(gl);
         this.textures.setContext(gl);
-        this.fbos.setContext(gl, canvas, floatColorExt !== null, defaultFbMultisampled);
+        this.fbos.setContext(gl, canvas, floatColorExt !== null);
 
         gl.depthFunc(gl.LEQUAL);
         this._renderState.reset(gl);
@@ -428,7 +417,7 @@ export class GfxManager implements GfxPeer {
         this.fbos.bindFBOTexture(name, which, texUnit);
     }
 
-    // copy the depth of FBO src into FBO dst ('' = the canvas).
+    // copy the depth of FBO src into FBO dst.
     copyDepth(src: string, dst: string): void {
         this.fbos.copyDepth(src, dst);
     }

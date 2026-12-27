@@ -49,10 +49,9 @@ interface FboEntry {
  * Resource table for off-screen framebuffer objects.
  *
  * Depends on bindCanvas-time state: the GL context, the canvas (default
- * framebuffer dimensions / depth copy target), whether EXT_color_buffer_float is
- * available (float attachments require it), and whether the default
- * framebuffer is multisampled (its depth copy is skipped then). These are
- * injected via setContext once bindCanvas has acquired them.
+ * framebuffer dimensions) and whether EXT_color_buffer_float is available
+ * (float attachments require it). These are injected via setContext once
+ * bindCanvas has acquired them.
  */
 export class FboStore {
     // Off-screen render targets keyed by C++ FBO name.
@@ -67,23 +66,14 @@ export class FboStore {
     // the AO path degrades.
     private _floatColorAvailable = false;
 
-    // True when the default framebuffer (canvas) is multisampled. A
-    // single-sample off-screen FBO cannot blit into a multisampled
-    // framebuffer, so the depth copy to it is skipped -- this only degrades UI
-    // overlay depth occlusion (matching the desktop OcRenderTarget behavior
-    // when depth formats are incompatible).
-    private _defaultFbMultisampled = false;
-
     /**
      * Inject the WebGL2 context, canvas, and bindCanvas-time capability flags
      * once bindCanvas has acquired them.
      */
-    setContext(gl: GL, canvas: any, floatColorAvailable: boolean,
-               defaultFbMultisampled: boolean): void {
+    setContext(gl: GL, canvas: any, floatColorAvailable: boolean): void {
         this._gl = gl;
         this._canvas = canvas;
         this._floatColorAvailable = floatColorAvailable;
-        this._defaultFbMultisampled = defaultFbMultisampled;
     }
 
     /**
@@ -178,14 +168,9 @@ export class FboStore {
 
         // Depth attachment (sampleable), only when RT_DEPTH_TEX is set.
         //
-        // DEPTH24_STENCIL8, not DEPTH_COMPONENT24: the depth copy requires
-        // the read and draw depth/stencil formats to match, and the default
-        // framebuffer's depth is a packed depth/stencil allocation on ANGLE/
-        // Metal even when the context reports STENCIL_BITS 0. A depth-only
-        // attachment made every depth blit fail with GL_INVALID_OPERATION
-        // (once per frame), leaving UI overlays without scene depth. Sampling
-        // is unaffected: DEPTH_STENCIL_TEXTURE_MODE defaults to
-        // DEPTH_COMPONENT, so the GTAO passes read the same depth in .r.
+        // DEPTH24_STENCIL8: the slab cap passes count in the stencil of the
+        // scene target. Sampling is unaffected: DEPTH_STENCIL_TEXTURE_MODE
+        // defaults to DEPTH_COMPONENT, so the GTAO passes read the depth in .r.
         let depthTex: WebGLTexture | null = null;
         if (wantDepth) {
             depthTex = gl.createTexture()!;
@@ -291,22 +276,17 @@ export class FboStore {
     }
 
     /**
-     * Copy the depth of target src into target dst (same size, same format), or
-     * into the canvas ('') so that the UI overlays are hidden by the scene.
+     * Copy the depth of target src into target dst (same size, same format).
      * Between passes: it leaves the canvas bound.
      */
     copyDepth(src: string, dst: string): void {
         const gl = this._gl;
         const s = this._fbo_data[src];
-        const d = dst === '' ? null : this._fbo_data[dst];
-        if (!s || d === undefined) return;
-        // Blitting a single-sample fbo into a multisampled default framebuffer is
-        // a GL_INVALID_OPERATION. Skip it (degrades only UI overlay occlusion).
-        if (d === null && this._defaultFbMultisampled) return;
-        const to = d ?? { fbo: null, w: this._canvas.width, h: this._canvas.height };
+        const d = this._fbo_data[dst];
+        if (!s || !d) return;
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fbo);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.fbo);
-        gl.blitFramebuffer(0, 0, s.w, s.h, 0, 0, to.w, to.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, d.fbo);
+        gl.blitFramebuffer(0, 0, s.w, s.h, 0, 0, d.w, d.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }

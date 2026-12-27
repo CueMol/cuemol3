@@ -75,7 +75,7 @@ export interface GfxPeer {
      */
     beginPass(name: string, clearColor: boolean, clearDepth: boolean,
               r: number, g: number, b: number, a: number): void;
-    /** Between passes: copy the depth of a target into another ('' = the canvas). */
+    /** Between passes: copy the depth of a target into another. */
     copyDepth(src: string, dst: string): void;
     /** The frame is complete. */
     endFrame(): void;

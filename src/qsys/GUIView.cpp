@@ -508,11 +508,13 @@ void GUIView::drawUiOverlays(DisplayContext *pdc)
 void GUIView::drawPipelineFrame(DisplayContext *pdc)
 {
     // The off-screen work comes first (the pick buffer when it is stale, the
-    // highlight's mask, the depth), so that the screen takes a single pass.
+    // highlight's mask), so that the screen takes a single pass.
     const bool hover = isHoverHighlightActive() && prepareHoverMask(pdc);
-    m_pPipeline->copyDepthToScreen(pdc);
 
-    gfx::RenderPass pass(pdc, gfx::PassDesc());
+    // The screen's depth starts empty: the UI drawing objects are in front of
+    // the scene (their primitives are set to no depth, at the near end of the
+    // range) and only test against each other.
+    gfx::RenderPass pass(pdc, gfx::PassDesc().withClearDepth());
     m_pPipeline->presentLast(pdc);
     if (hover) drawHoverOverlay(pdc);
     drawUiOverlays(pdc);
