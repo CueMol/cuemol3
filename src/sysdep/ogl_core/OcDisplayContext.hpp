@@ -33,18 +33,10 @@ public:
     OcDisplayContext();
     ~OcDisplayContext() override;
 
-    void enableDepthTest(bool) override;
+protected:
+    void applyRenderState(const gfx::RenderState &st) override;
 
-    void setDepthTestEnabled(bool) override;
-
-    void setCullFace(bool f = true) override;
-
-    void setInvertColorBlend(bool bInv) override;
-
-    void setBlendEnabled(bool b) override;
-
-    void setBlendModeAdd(bool add) override;
-    void setBlendModeVeil(bool veil) override;
+public:
 
     //////////
 
@@ -57,8 +49,6 @@ public:
     gfx::ShaderObject *createShaderObject(const LString &name,
                                                   const LString &vert_path,
                                                   const LString &frag_path) override;
-
-    void setFrontFace(bool bCCW = true) override;
 
     gfx::BufTexRep *createBufTexRep() override;
 

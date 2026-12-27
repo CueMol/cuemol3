@@ -86,6 +86,7 @@ add_executable(test_gfx
   gfx/test_color_robustness.cpp
   gfx/test_copy_and_bounds.cpp
   gfx/test_mesh_colors.cpp
+  gfx/test_drawstate.cpp
   gfx/test_uniformblock.cpp
 )
 target_compile_definitions(test_gfx PRIVATE

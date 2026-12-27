@@ -28,29 +28,14 @@ GLenum OcBufferRep::convDrawMode(int nMode)
         case DrawElem::DRAW_LINE_STRIP:
             mode = GL_LINE_STRIP;
             break;
-        case DrawElem::DRAW_LINE_LOOP:
-            mode = GL_LINE_LOOP;
-            break;
         case DrawElem::DRAW_LINES:
             mode = GL_LINES;
             break;
         case DrawElem::DRAW_TRIANGLE_STRIP:
             mode = GL_TRIANGLE_STRIP;
             break;
-        case DrawElem::DRAW_TRIANGLE_FAN:
-            mode = GL_TRIANGLE_FAN;
-            break;
         case DrawElem::DRAW_TRIANGLES:
             mode = GL_TRIANGLES;
-            break;
-        case DrawElem::DRAW_QUAD_STRIP:
-            mode = GL_QUAD_STRIP;
-            break;
-        case DrawElem::DRAW_QUADS:
-            mode = GL_QUADS;
-            break;
-        case DrawElem::DRAW_POLYGON:
-            mode = GL_POLYGON;
             break;
         default: {
             LString msg = "Ogl DrawElem: invalid draw mode";

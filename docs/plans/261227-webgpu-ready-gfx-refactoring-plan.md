@@ -5,7 +5,8 @@
 (Linux の `gpu_mapmesh` の登録だけは対象から外した。§7)。
 段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
 bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md)、shader の parameter の渡し方と変換できる source の
-約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。この plan が持つのは R4 以降。
+約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。描画の状態 (`gfx::RenderState`) の仕様は [gfx-draw-state.md](../architecture/gfx-draw-state.md) にある。
+この plan が持つのは R5 以降。
 **R3 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。
 
@@ -125,7 +126,6 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R4 | 描画の状態を値にする | `GpuPrim`、peer、`glState.ts` | 不変 |
 | R5 | frame と pass を明示する | `FrameRenderPipeline`、`GUIView` の後半、`RenderTarget`、`FboStore.ts` | 不変 |
 | R6 | uniform の block を「値が変わったときだけ、新しい領域として」送る | `ShaderObject`、`ShaderStore.ts` | 不変 |
 | R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | pick、画像の書き出し、`ViewHost` | 不変 |
@@ -134,23 +134,6 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 **header の制約 (すべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
 `DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
 C++17 の構文を入れない。新しい型は前方宣言にとどめる。
-
-### R4: 描画の状態を値にする
-
-- `DrawState` (blend の種類、depth の test と write、cull、front face、stencil の動作) を値として作り、
-  描画の呼び出しと一緒に渡す。`set*` の呼び出しをやめる。
-- blend の種類は今ある 4 つ (通常、加算、veil、色の反転) を列挙にする。蓋の stencil は今の 4 段を列挙にする。
-- **stencil の clear は `DrawState` に入れず、独立した命令にする。** 今の `setClipCapPass(1 | 3)` は
-  状態の設定と同時に stencil を clear している (`glState.ts`)。これを差分の適用にすると、1 回の数え上げの中で
-  複数回描く経路 (`MapSurfRenderer::drawClipCap`) では描くたびに clear されて数が消え、1 度も描かずに戻る経路
-  (`ClipCapPrim.cpp:127-130, 307-316`) では差分が無く clear が飛ぶ。独立した命令にしておけば、R5 で
-  pass の「stencil を clear して始める」にそのまま移せる。
-- WebGL2 側は直前の状態との差分だけを適用する (GL の呼び出しの回数は増やさない)。
-- `DrawState` は `GpuPrim` が作って持ち回れる値にする (描画のたびに組み立て直さない)。WebGPU の backend が
-  「program + 頂点の layout + `DrawState` + target の形式」に対する pipeline を 1 回作って覚え、描画のたびに
-  探し直さずに済むようにするため。
-- 描画の形は list と strip だけにする (`LINE_LOOP`・`TRIANGLE_FAN`・`QUADS`・`POLYGON` を GPU への口の
-  引数から外す。変換は `DisplayList` が既にしている)。
 
 ### R5: frame と pass を明示する
 
@@ -251,7 +234,6 @@ shader の出口で吸収する。**
 | 段 | 足すもの |
 |---|---|
 | R3 | program の記述と GLSL の block の大きさが合うこと 1 件 (std140 のずれは絵が黙って壊れる) |
-| R4 | `DrawState` の差分の適用 1 件 (既存の `gfxManagerDrawState.test.ts` を置き換え) |
 | R7 | pick の「頼む -> 受け取る」の間に、同じ view へ後の依頼 (hover の取り消しを含む) が来たら、前の結果を捨てること 1 件 |
 
 絵そのものは単体テストにしない。画像の比較で見る。
