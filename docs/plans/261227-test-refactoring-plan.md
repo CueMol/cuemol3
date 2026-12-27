@@ -119,12 +119,14 @@ Phase 3 以降の削除の前提になる。領域ごとに 1 PR。件数は「�
 
 ### 4.1 テストが無い契約 (優先度順)
 
+番号は初版のまま (欠番は実装済み: PDB の write → read の round trip、1CRN の二次構造の割り当て、
+`around` / `expand` / `byres` が選ぶ原子集合)。PDB の CRYST1 は symm の handler が書くので、
+#10 の symm の項で扱う。
+
 | # | 対象 | 足すテスト |
 |---|---|---|
-| 1 | PDB の writer / reader (`PDBFileWriter.cpp`、`PDBFileReader.cpp`) | write → read の round trip (原子名の列、挿入コード、altloc、B / occ、ANISOU、CRYST1)。SSBOND / LINK が bond になり書き戻されること。HELIX / SHEET の読み書き。計 3 件 |
-| 2 | 二次構造の割り当て (`Prot2ndry.cpp`) | 1CRN の helix / sheet の残基範囲。`setProt2ndry` / `calcProt2ndry2` の undo / redo。計 2 件 |
+| 2 | 二次構造の割り当ての undo (`MolAnlManager::setProt2ndry` / `calcProt2ndry2`、`Prot2ndryEditInfo`) | undo / redo で前の割り当てに戻ること。#3 と同じ PR (molanl) で足す。1 件 |
 | 3 | `MolAnlManager.cpp` の編集 | `changeChainName` / `shiftResIndex` / `renumResIndex` の undo と衝突時の例外。`makeBond` / `removeBond` が 1 undo step。`getNostdBondsJSON` の形。計 4 件 |
-| 4 | 選択式の評価 | `around` / `expand` / `byres` が選ぶ原子集合 (自分を含むか、別の分子をまたぐ場合)。1 件 |
 | 5 | 保存形式の round trip | 色文字列 (`toString` → `compile`)。`makeRelativePath` / `makeAbsolutePath` と `Scene::convSrcPaths` の表。`Base64Stream` / `XzStream` / `GzipStream` の codec。camera の表示フラグ。scene 全体の qsc round trip (いまは結合テストにしか無い)。計 8 件前後 |
 | 6 | 読み込みが一度も走らない reader | MOL2。unit cell 付きの DCD。MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmCIF の cell / 空間群、multi-model、原子なしの例外。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
 | 7 | surface の平面カット (`CutByPlane2.cpp`) | 切った側の頂点だけが残ること。1 回のカットが 1 undo step。計 2 件 |
@@ -275,6 +277,11 @@ Jest と Python で 1 PR ずつ。前提は §4.2 の全部と、§4.1 の次の
 - `src/qsys/QdfStream.cpp:434-456`: `skipAllRecordsImpl` が列の定義を名前と型だけ読む。
   writer (`startData`) と `readRecordDef` は固定長文字列の列に長さの field を 1 つ余分に持つので、
   固定長文字列を含む block を skip すると stream の位置がずれるはず。
+- `src/modules/molstr/PDBFileReader.cpp:823-869` (`readLink`): 行が 57 桁目に届かない LINK
+  record は bond にならない。`readChar` は行末を越えると最後の文字を返すので、挿入コードに
+  残基番号の末尾の数字が入り、原子が見つからない。行末の空白を落とした file で起きる。
+  `readSSBond` は同じ箇所を `isAvailChar` で守っている。PDB の round trip のテストを書いていて
+  見つけた (実行して確認済み。テストの fixture は 78 桁の行にしてある)。
 - `src/gfx/Hittest.cpp:53-65`: `createNearest` の `mini` と `rend_id` が、`z < 1e10` の要素が
   無いと未初期化のまま使われる。
 - `src/modules/importers/MmcifMolReader.cpp:115-117`: constructor と同じ既定値の代入が
