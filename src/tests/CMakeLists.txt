@@ -373,6 +373,7 @@ add_executable(test_molanl
   modules/molanl/test_ssm_superpose.cpp
   modules/molanl/test_usalign_superpose.cpp
   modules/molanl/test_contactmap.cpp
+  modules/molanl/test_molanl_edit.cpp
 )
 target_include_directories(test_molanl PRIVATE
   ${CMAKE_SOURCE_DIR}/src

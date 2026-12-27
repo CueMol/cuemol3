@@ -120,13 +120,12 @@ Phase 3 以降の削除の前提になる。領域ごとに 1 PR。件数は「�
 ### 4.1 テストが無い契約 (優先度順)
 
 番号は初版のまま (欠番は実装済み: PDB の write → read の round trip、1CRN の二次構造の割り当て、
-`around` / `expand` / `byres` が選ぶ原子集合)。PDB の CRYST1 は symm の handler が書くので、
+`around` / `expand` / `byres` が選ぶ原子集合、`MolAnlManager` の chain の改名・残基番号の shift と
+振り直し・bond の作成と削除・手動の二次構造とそれぞれの undo、`getNostdBondsJSON` の形)。PDB の CRYST1 は symm の handler が書くので、
 #10 の symm の項で扱う。
 
 | # | 対象 | 足すテスト |
 |---|---|---|
-| 2 | 二次構造の割り当ての undo (`MolAnlManager::setProt2ndry` / `calcProt2ndry2`、`Prot2ndryEditInfo`) | undo / redo で前の割り当てに戻ること。#3 と同じ PR (molanl) で足す。1 件 |
-| 3 | `MolAnlManager.cpp` の編集 | `changeChainName` / `shiftResIndex` / `renumResIndex` の undo と衝突時の例外。`makeBond` / `removeBond` が 1 undo step。`getNostdBondsJSON` の形。計 4 件 |
 | 5 | 保存形式の round trip | 色文字列 (`toString` → `compile`)。`makeRelativePath` / `makeAbsolutePath` と `Scene::convSrcPaths` の表。`Base64Stream` / `XzStream` / `GzipStream` の codec。camera の表示フラグ。scene 全体の qsc round trip (いまは結合テストにしか無い)。計 8 件前後 |
 | 6 | 読み込みが一度も走らない reader | MOL2。unit cell 付きの DCD。MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmCIF の cell / 空間群、multi-model、原子なしの例外。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
 | 7 | surface の平面カット (`CutByPlane2.cpp`) | 切った側の頂点だけが残ること。1 回のカットが 1 undo step。計 2 件 |
