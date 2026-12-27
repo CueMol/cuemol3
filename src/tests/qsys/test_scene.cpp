@@ -9,6 +9,8 @@
 #include "qsys/ScrEventManager.hpp"
 #include <qlib/LScrCallBack.hpp>
 #include <qlib/LVarArgs.hpp>
+#include <filesystem>
+#include <vector>
 
 using qlib::LString;
 using qsys::SceneManager;
@@ -29,6 +31,21 @@ class EventCounter : public qlib::LScrCallBack {
 public:
     int count = 0;
     bool invoke(qlib::LVarArgs &) override { ++count; return true; }
+    qlib::LCloneableObject *clone() const override { return nullptr; }
+};
+
+// Records the event type of each script event delivered, and can consume
+// the event (stop it from reaching later slots).
+class EventRecorder : public qlib::LScrCallBack {
+public:
+    std::vector<int> types;
+    bool consume = false;
+    bool invoke(qlib::LVarArgs &args) override
+    {
+        types.push_back(args.at(3).getIntValue());
+        args.retval().setBoolValue(consume);
+        return true;
+    }
     qlib::LCloneableObject *clone() const override { return nullptr; }
 };
 
@@ -592,4 +609,141 @@ TEST_F(SceneTest, ViewCameraDoesNotCarryVisSettings)
     m_pScene->saveViewToCam(pView->getUID(), "cam2");
     EXPECT_EQ(m_pScene->getCameraRef("cam2")->getVisSize(), 0);
     EXPECT_EQ(m_pScene->getCameraRef("cam1")->getVisSize(), 1);
+}
+
+// --- Undo of adding an object, on a real scene ---
+
+// An object added inside a transaction leaves the scene on undo and comes
+// back on redo as the same object; a rolled-back transaction leaves
+// neither the object nor an undo step.
+TEST_F(SceneTest, AddingAnObjectIsUndoneRedoneAndRolledBack)
+{
+    ObjectPtr pObj(new ConcreteObject());
+    m_pScene->startUndoTxn("add");
+    ASSERT_TRUE(m_pScene->addObject(pObj));
+    m_pScene->commitUndoTxn();
+    const qlib::uid_t uid = pObj->getUID();
+    EXPECT_EQ(m_pScene->getObjectCount(), 1);
+    EXPECT_EQ(m_pScene->getUndoSize(), 1);
+
+    ASSERT_TRUE(m_pScene->undo(0));
+    EXPECT_EQ(m_pScene->getObjectCount(), 0);
+    EXPECT_TRUE(m_pScene->getObject(uid).isnull());
+
+    ASSERT_TRUE(m_pScene->redo(0));
+    EXPECT_EQ(m_pScene->getObjectCount(), 1);
+    EXPECT_EQ(m_pScene->getObject(uid).get(), pObj.get());
+
+    m_pScene->startUndoTxn("add and give up");
+    ASSERT_TRUE(m_pScene->addObject(ObjectPtr(new ConcreteObject())));
+    m_pScene->rollbackUndoTxn();
+    EXPECT_EQ(m_pScene->getObjectCount(), 1);
+    EXPECT_EQ(m_pScene->getUndoSize(), 1);
+}
+
+// --- Object events ---
+
+// Adding an object tells the scene's listeners once, and so does taking
+// it out -- whether by undo, redo or destroyObject.
+TEST_F(SceneTest, ObjectAddAndRemoveFireOneEventEach)
+{
+    typedef qsys::ScrEventManager SEM;
+    SEM *pSEM = SEM::getInstance();
+    EventRecorder *pRec = new EventRecorder();
+    pSEM->addListener(qlib::LSCBPtr(pRec));
+    const int slotAdd = pSEM->append("", SEM::SEM_OBJECT, SEM::SEM_ADDED, m_pScene->getUID());
+    const int slotRem = pSEM->append("", SEM::SEM_OBJECT, SEM::SEM_REMOVING, m_pScene->getUID());
+
+    ObjectPtr pObj(new ConcreteObject());
+    m_pScene->startUndoTxn("add");
+    m_pScene->addObject(pObj);
+    m_pScene->commitUndoTxn();
+    EXPECT_EQ(pRec->types, (std::vector<int>{SEM::SEM_ADDED}));
+
+    ASSERT_TRUE(m_pScene->undo(0));
+    ASSERT_TRUE(m_pScene->redo(0));
+    EXPECT_EQ(pRec->types,
+              (std::vector<int>{SEM::SEM_ADDED, SEM::SEM_REMOVING, SEM::SEM_ADDED}));
+
+    ASSERT_TRUE(m_pScene->destroyObject(pObj->getUID()));
+    EXPECT_EQ(pRec->types.back(), SEM::SEM_REMOVING);
+    EXPECT_EQ(pRec->types.size(), 4u);
+
+    pSEM->remove(slotAdd);
+    pSEM->remove(slotRem);
+    pSEM->removeListener(0);
+}
+
+// A slot receives only what its filter matches (here: the source scene),
+// and a callback that returns true stops the event from reaching the
+// slots after it.
+TEST_F(SceneTest, EventSlotsFilterBySourceAndStopWhenConsumed)
+{
+    typedef qsys::ScrEventManager SEM;
+    SEM *pSEM = SEM::getInstance();
+    EventRecorder *pRec = new EventRecorder();
+    pSEM->addListener(qlib::LSCBPtr(pRec));
+
+    ScenePtr pOther = SceneManager::getInstance()->createScene();
+    const int slotOther = pSEM->append("", SEM::SEM_OBJECT, SEM::SEM_ADDED, pOther->getUID());
+    const int slot1 = pSEM->append("", SEM::SEM_OBJECT, SEM::SEM_ADDED, m_pScene->getUID());
+    const int slot2 = pSEM->append("", SEM::SEM_OBJECT, SEM::SEM_ANY, m_pScene->getUID());
+
+    // two slots match this scene's event, none of them the other scene's
+    m_pScene->addObject(ObjectPtr(new ConcreteObject()));
+    EXPECT_EQ(pRec->types.size(), 2u);
+
+    pRec->types.clear();
+    pRec->consume = true;
+    m_pScene->addObject(ObjectPtr(new ConcreteObject()));
+    EXPECT_EQ(pRec->types.size(), 1u);
+
+    pSEM->remove(slotOther);
+    pSEM->remove(slot1);
+    pSEM->remove(slot2);
+    pSEM->removeListener(0);
+    SceneManager::getInstance()->destroyScene(pOther->getUID());
+}
+
+// --- Source paths of linked files ---
+
+// A scene file stores the source of a linked file as a path relative to
+// the scene, with the absolute path as the fallback (alt_src), whichever
+// of the two forms it was given. A scene that has no file yet cannot
+// convert and keeps the one form it has.
+TEST_F(SceneTest, SourcePathsAreStoredRelativeWithAnAbsoluteFallback)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "cm_scene_paths";
+    const LString absFile((root / "data" / "a.pdb").string().c_str());
+    const fs::path relFile = fs::path("..") / "data" / "a.pdb";
+    const LString none;
+
+    auto same = [](const LString &got, const fs::path &want) {
+        return fs::path(got.c_str()) == want;
+    };
+
+    // no scene file yet
+    std::pair<LString, LString> r = m_pScene->convSrcPaths(absFile, none);
+    EXPECT_EQ(r.first, absFile);
+    EXPECT_TRUE(r.second.isEmpty());
+
+    m_pScene->setSource(LString((root / "scenes" / "s.qsc").string().c_str()));
+
+    r = m_pScene->convSrcPaths(absFile, none);
+    EXPECT_TRUE(same(r.first, relFile)) << r.first.c_str();
+    EXPECT_EQ(r.second, absFile);
+
+    r = m_pScene->convSrcPaths(LString(relFile.string().c_str()), none);
+    EXPECT_TRUE(same(r.first, relFile)) << r.first.c_str();
+    EXPECT_TRUE(same(r.second, root / "data" / "a.pdb")) << r.second.c_str();
+
+    // given both forms, in either slot: relative goes to src
+    r = m_pScene->convSrcPaths(absFile, "kept/as/given.pdb");
+    EXPECT_EQ(r.first, LString("kept/as/given.pdb"));
+    EXPECT_EQ(r.second, absFile);
+
+    r = m_pScene->convSrcPaths(none, none);
+    EXPECT_TRUE(r.first.isEmpty());
+    EXPECT_TRUE(r.second.isEmpty());
 }
