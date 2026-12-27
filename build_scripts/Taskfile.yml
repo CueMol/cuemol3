@@ -336,6 +336,21 @@ tasks:
       # CUEMOL_FRESH_PREFS=1) and quits it; needs `task build_tritium` first.
       - node e2e/inspect.mjs {{.CLI_ARGS}}
 
+  gfx_shots_tritium:
+    desc: "Save pictures of the 3D view of the built tritium app for a fixed set of scenes, and compare them with an earlier run. Usage: task gfx_shots_tritium -- --out <dir> [--baseline <dir>]"
+    dir: "{{.ROOT_DIR}}/../tritium/react-gui"
+    env:
+      LIBCUEMOL2_ROOT: "{{.LIBCUEMOL2_INSTDIR}}"
+      BUNDLE_APPS:
+        sh: echo "{{.WORKDIR}}"
+      # Relative --out / --baseline paths resolve against where task was run.
+      INSPECT_CWD: "{{.USER_WORKING_DIR}}"
+    cmds:
+      # Launches its own instance on a throwaway profile and quits it; needs
+      # `task build_tritium` first. Pictures depend on the GPU: compare only
+      # runs made on the same machine.
+      - node e2e/gfxShots.mjs {{.CLI_ARGS}}
+
   package_tritium:
     desc: "Package the tritium app into a distributable (macOS arm64 DMG / Windows x64 NSIS installer)"
     deps:
