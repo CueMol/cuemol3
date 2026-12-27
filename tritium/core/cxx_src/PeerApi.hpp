@@ -31,6 +31,7 @@
     X(disableShader) \
     X(drawBuffer) \
     X(enableShader) \
+    X(endFrame) \
     X(initDrawParamsUBO) \
     X(readPixels) \
     X(readPixelsUInt) \

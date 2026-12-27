@@ -29,3 +29,57 @@ macOS arm64 で分かったこと:
 - 最初の読み戻しは 74 ms かかった (pipeline の compile を含む 1 回目の値。繰り返しの費用は 5 で測る)。
 
 手元に Windows と Linux の機械が無いので、残りの 3 環境は確かめられていない。
+
+## 2. C++ の描画の呼び出しのまま、WebGPU で 1 frame が描けるか
+
+**三角形 (cartoon) は描けた。** impostor と全画面の pass はこれから。
+
+![WebGPU で描いた cartoon](261227-webgpu-spike-trig.png)
+
+やったこと:
+
+- `gfx/spike/WebGpuSpikePeer.ts`: `GfxPeer` の 2 つ目の実装。同じ同期の呼び出しを受けて、canvas への
+  render pass 1 つに変える。C++ の描画の code (renderer、`TrigGpuPrim`、`ShaderObject`) は 1 行も変えていない。
+- `gfx/spike/wgsl.ts`: `gpu_trig` を WGSL に手で移した (clip 面、toon / metal、MRT の出力は省略)。
+  uniform block は C++ が送っている layout (`MatricesBlock` 272 byte、`FogBlock` 80 byte、`DrawParams`) の
+  ままで読めた。
+- 切り替え: 環境変数 `CUEMOL_GFX=webgpu` -> page の query -> worker の名前。worker は最初の呼び出しを
+  受ける前に device を取る。
+
+絵: AO なし・AA なし・jitter なしの cartoon を、WebGL2 と同じ view で描いて比べた。channel の差が 8 を
+超える画素は 0.57% (1,965 画素)。差は輪郭の 1 画素と、中心の十字 (線の program は移していない)。
+前後関係と向きは合っている。
+
+### 分かったこと (interface への要求)
+
+1. **frame の終わりを知らせる呼び出しが要る。** WebGL2 は何もしなくても画面に出るが、WebGPU は記録した
+   命令を submit しなければ出ない。「描画の呼び出しが終わったら microtask で submit する」は使えなかった:
+   この worker では microtask が canvas の texture の期限より後に走り、`Destroyed texture ... used in a submit`
+   になる (Electron の worker は Node と統合されていて、microtask の走る時点が browser の worker と違うと
+   思われる。原因までは追っていない)。`GUIView` は frame の最後に `swapBuffers()` を呼んでいて、
+   `ElecView` の実装が空だったので、そこから peer の `endFrame` を呼ぶようにして解決した。
+   **R5 (pass の明示) の対象に「frame の始めと終わり」を入れる。**
+2. **状態は描画の時点でまとめて要る。** `setBlendEnabled` などは記録するだけにして、描画のたびに
+   「program + 頂点の layout + 形 + blend + depth + cull」を key に pipeline を引いた。この scene で pipeline は
+   数個。R4 (状態を値にする) の `DrawState` は、この key の中身と同じでよい。
+3. **uniform block は「上書き」ではなく「新しい領域」で受けられる。** `updateMatricesUBO` などのたびに
+   ring の buffer に 256 byte 境界の領域を取り、描画はその時点の 3 つの offset を付ける。C++ は今も
+   描画のたびに 3 つとも送り直しているので、何も変えずに正しい絵になった。review の指摘どおり、
+   block を「pass 固定 / 描画ごと」に分ける必要は無い。重複の削減 (値が同じなら送らない) は C++ 側の仕事。
+4. **pass の途中の clear は pass を切る。** `clear()` が来たら pass を終えて、clear つきの pass を始めた。
+   この frame では先頭の 1 回だけなので問題にならなかったが、蓋の stencil の clear は R4・R5 の設計どおり
+   独立した命令にしておく必要がある。
+5. **depth の範囲は shader の 1 行で吸収できた。** C++ の射影行列は GL の規約 (-w..w) のままにして、
+   頂点 shader の出口で `z = (z + w) / 2` とした。行列を backend ごとに変える方法と、どちらにするかは
+   R8 で決める (impostor の `gl_FragDepth` の式を移すときに判断する)。
+6. **上下は、canvas に直接描く分には変えなくてよい。** clip 空間は GL と同じ向き。変わるのは viewport の
+   原点 (GL は左下、WebGPU は左上) で、`setViewport` を受ける側で直した。off-screen の texture を読む
+   pass の上下は未確認 (全画面の pass で確かめる)。
+7. **頂点の layout は「属性 1 つ = slot 1 つ」で両方の並びを受けられた。** interleave (stride 32) も
+   block ごとの並びも、同じ GPU buffer を属性ごとの slot に offset 付きで結べばよい。
+8. **device の取得は非同期でも、初期化の順は保てた。** worker が device を待つ間、届いた呼び出しを
+   同じ promise の後ろに並べるだけで足りた (R7 の `bindCanvas` の待ち合わせの実例)。
+9. **型定義が無い。** project の TypeScript (5.9) は WebGPU の型を知らない。本実装では `@webgpu/types` を入れる。
+   試作の file は `@ts-nocheck` にしてある。
+10. 用意していない program (線、edge、球) は `createShader` が false を返し、R1 で入れた経路のとおり
+    `GpuPrim` が何も描かずに済んだ (落ちない)。

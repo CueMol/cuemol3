@@ -26,6 +26,7 @@ import { FboStore } from '@renderer/worker/server/gfx/FboStore';
 import { ViewLoopController } from '@renderer/worker/server/gfx/ViewLoopController';
 import * as glState from '@renderer/worker/server/gfx/glState';
 import type { GfxPeer } from '@renderer/worker/server/gfx/GfxPeer';
+import { WebGpuSpikePeer } from '@renderer/worker/server/gfx/spike/WebGpuSpikePeer';
 
 
 /**
@@ -57,6 +58,8 @@ export class GfxManager implements GfxPeer {
     private _logicalH: number = 0;
 
     private _context!: WebGL2RenderingContext;
+    /** SPIKE: the WebGPU peer, when the worker was started for it. */
+    private _wgpuPeer: WebGpuSpikePeer | null = null;
 
     /**
      * @param cuemol - the native addon root
@@ -85,6 +88,18 @@ export class GfxManager implements GfxPeer {
             throw Error('already bound to canvas');
         }
         this._canvas = canvas;
+        // SPIKE: with a WebGPU device at hand, the views draw through the
+        // WebGPU spike peer and nothing below (the WebGL2 context) is set up.
+        const wgpuDevice = (globalThis as any).__cuemolWgpuDevice;
+        if (wgpuDevice) {
+            this._wgpuPeer = new WebGpuSpikePeer(wgpuDevice, canvas);
+            (globalThis as any).__cuemolWgpuPeer = this._wgpuPeer;
+            const v = this._sceMgr.invokeMethod('getView', view_id);
+            if (dpr !== null) v.invokeMethod('setSclFac', dpr, dpr);
+            this.cuemol.bindPeer(v, this._wgpuPeer);
+            this.bound_views.push(view_id);
+            return;
+        }
         // antialias: false -- the off-screen frame pipeline owns antialiasing
         // (post-process FXAA/SMAA and/or temporal jitter; default aa_method is
         // fxaa), so the multisampled default framebuffer added no visible
@@ -151,7 +166,7 @@ export class GfxManager implements GfxPeer {
             console.log('addView dpr=', dpr);
             view.invokeMethod('setSclFac', dpr, dpr);
         }
-        this.cuemol.bindPeer(view, this);
+        this.cuemol.bindPeer(view, this._wgpuPeer ?? this);
         this.bound_views.push(view_id);
     }
 
@@ -216,6 +231,9 @@ export class GfxManager implements GfxPeer {
         }
         this.startViewLoop(view_id);
     }
+
+    /** SPIKE: WebGL2 presents by itself. */
+    endFrame(): void {}
 
     //////////
     // UBO

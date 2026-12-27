@@ -37,7 +37,19 @@ gfx::DisplayContext *ElecView::getDisplayContext()
     return m_pCtxt;
 }
 
-void ElecView::swapBuffers() {}
+// SPIKE: tell the peer the frame is complete. WebGL2 presents by itself; a
+// WebGPU peer has to submit what it recorded, and cannot tell where a frame
+// ends from the draw calls alone.
+void ElecView::swapBuffers()
+{
+    if (!m_bBound) return;
+    auto peer = getPeerObj();
+    try {
+        peerFn(PeerFn::endFrame).Call(peer, {});
+    } catch (const Napi::Error &e) {
+        reportPeerError(LString::format("endFrame failed: %s", e.Message().c_str()));
+    }
+}
 
 /**
  * Tear down while the GL context is still reachable.

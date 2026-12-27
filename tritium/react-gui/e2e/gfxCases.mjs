@@ -57,7 +57,11 @@ function writeMap(path) {
 /** A molecule with no renderer of its own, turned off the axis. */
 const MOL = 'load $DATA/1CRN.pdb; delete_node 1CRN/defaultpym_1; turn y, 30; turn x, 20'
 
+/** SPIKE: what the WebGPU spike peer can draw (run with CUEMOL_GFX=webgpu, or without it to compare). */
+const PLAIN = 'set aoEnabled, false; set aa_method, none; set aaJitterLevel, 0'
+
 export const CASES = [
+  { name: 'spike_trig', what: 'SPIKE: lit triangles straight to the canvas', steps: [MOL, PLAIN, 'create_renderer 1CRN, cartoon, r1'] },
   {
     name: 'lines',
     what: 'line primitives over the coordinate texture; no AO, no AA (the frame without the pass chain)',

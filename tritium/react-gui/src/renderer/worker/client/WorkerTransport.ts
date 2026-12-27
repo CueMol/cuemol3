@@ -190,7 +190,12 @@ export class WorkerTransport {
     constructor(opts: WorkerTransportOptions) {
         this._onEventNotify = opts.onEventNotify;
         log.info('launch worker...');
-        this._worker = new Worker(new URL('../server/worker_launcher.ts', import.meta.url));
+        // SPIKE: the page query gfx=webgpu reaches the worker as its name.
+        const wgpu = new URLSearchParams(globalThis.location?.search ?? '').get('gfx') === 'webgpu';
+        // Two literal calls: Vite reads the options statically.
+        this._worker = wgpu
+            ? new Worker(new URL('../server/worker_launcher.ts', import.meta.url), { name: 'cuemol-webgpu' })
+            : new Worker(new URL('../server/worker_launcher.ts', import.meta.url));
         log.info('launch worker OK');
 
         // Native worker termination signal -- e.g. an unhandled throw in a

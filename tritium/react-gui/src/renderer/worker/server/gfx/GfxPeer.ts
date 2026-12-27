@@ -69,6 +69,11 @@ export interface GfxPeer {
     readPixelsUInt(name: string, x: number, y: number, w: number, h: number): Uint32Array;
     deleteFramebuffer(name: string): boolean;
 
+    // --- frame ---
+
+    /** SPIKE: the view has issued every call of a frame. */
+    endFrame(): void;
+
     // --- state ---
 
     setViewport(x: number, y: number, width: number, height: number): void;

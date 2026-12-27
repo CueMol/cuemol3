@@ -57,9 +57,24 @@ const svc = new WorkerService(
 
 registerAllServices(svc, SERVICE_MODULES);
 
+// SPIKE: a worker named cuemol-webgpu gets a WebGPU device before it serves
+// its first call (the device comes asynchronously, binding a canvas does not).
+const gpuReady: Promise<void> = (self as any).name === 'cuemol-webgpu'
+    ? (async () => {
+        const gpu = (navigator as any).gpu;
+        const adapter = await gpu?.requestAdapter({ powerPreference: 'high-performance' });
+        if (!adapter) {
+            console.error('[wgpu spike] no WebGPU adapter: staying on WebGL2');
+            return;
+        }
+        (globalThis as any).__cuemolWgpuDevice = await adapter.requestDevice();
+    })()
+    : Promise.resolve();
+
 self.onmessage = (event: MessageEvent) => {
     const method: string = event.data[0];
     const seqno: number = event.data[1];
     const args: any[] = event.data.slice(2);
-    svc.invoke(method, seqno, args);
+    // Calls keep their order: each waits on the same settled promise.
+    void gpuReady.then(() => svc.invoke(method, seqno, args));
 };
