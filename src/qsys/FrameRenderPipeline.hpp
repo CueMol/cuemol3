@@ -117,9 +117,9 @@ public:
                 const std::function<void()> &sceneRenderFn);
 
     /// Copy the scene depth of the last live frame to the screen, for overlays
-    /// that the scene should hide (none at present: the centre mark, the
-    /// crosses on picked atoms and the selection frames are drawn with
-    /// setNoDepth, in front of everything). Before the screen pass.
+    /// that the scene should hide (none at present: CenterMarkDrawObj,
+    /// DistPickDrawObj (the crosses on picked atoms) and RectSelDrawObj are
+    /// drawn with setNoDepth, in front of everything). Before the screen pass.
     void copyDepthToScreen(gfx::DisplayContext *pdc);
 
     /// Draw the last live frame (render() with enablePostAA) in the open screen

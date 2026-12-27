@@ -36,17 +36,18 @@ tritium では bind と clear が 1 回の呼び出しになり、bridge を越�
 
 ## 1 frame の形
 
-pipeline を通る frame (AO、AA、jitter、veil、hover の強調のどれかがある。既定はこれ):
+pipeline を通る frame (AO、AA、jitter、veil、mouse を乗せた原子の強調表示 (hover highlight) のどれかがある。既定はこれ):
 
 1. `FrameRenderPipeline::render()`: scene、AO、合成、AA の途中、jitter の積算。**すべて off-screen**。
    画面に出す最後の段は描かずに、記録だけする。
 2. `GUIView::drawPipelineFrame()`:
-   1. hover の強調があれば、pick の buffer (古いときだけ) と強調の mask を off-screen で用意する (`prepareHoverMask`)
-   2. scene の depth を画面に copy する (`copyDepthToScreen`)。scene に隠れる重ね描きの
-      ためのもの。ただし今の重ね描き (中心の印、選んだ原子の十字 `DistPickDrawObj`、選択の枠) は
+   1. hover highlight があれば、GPU pick の ID buffer (古いときだけ描き直す) と highlight の mask を off-screen で用意する (`prepareHoverMask`)
+   2. scene の depth を画面に copy する (`copyDepthToScreen`)。scene に隠れる UI の重ね描き
+      (`View` の `DrawObj`) のためのもの。ただし今ある `DrawObj` 3 種類 (view の中心の印 `CenterMarkDrawObj`、
+      選んだ原子に出る十字 `DistPickDrawObj`、矩形と投げ縄の選択の枠 `RectSelDrawObj`) は
       `setNoDepth(true)` で常に手前に出るので、この depth で隠れるものは無い。距離や角度の表示
       (`AtomIntrRenderer`) は重ね描きではなく scene の renderer で、scene の pass の depth で隠れる
-   3. **画面の pass は 1 つ**: 記録した最後の段 (`presentLast`)、hover の強調、UI の重ね描き
+   3. **画面の pass は 1 つ**: 記録した最後の段 (`presentLast`)、hover highlight (`drawHoverOverlay`)、UI の重ね描き (`drawUiOverlays`)
 3. `swapBuffers()`
 
 hover だけが変わった frame (`presentFrame`) は 2 と 3 だけを行う。通常の frame と同じ経路を通る。
@@ -64,9 +65,9 @@ backend (WebGPU) は、描画の列からは frame の終わりが分からな�
 
 pick と画像の書き出しは frame の外で pass を実行し、結果を読み戻す。`endFrame()` は来ない。
 
-## 蓋の stencil の clear は pass を分けない
+## 断面の蓋の stencil の clear では pass を分けない
 
-断面の蓋は、renderer ごとに数える前に stencil を 0 にする (`DisplayContext::clearStencil()`)。これは pass の途中の
+slab で切った断面を塞ぐ蓋 (`gfx::ClipCapPrim`) は、renderer ごとに数える前に stencil を 0 にする (`DisplayContext::clearStencil()`)。これは pass の途中の
 clear で、WebGPU には無い。pass を分けると scene の target (色、法線、material、depth) を renderer ごとに
 保存して読み直すことになるので、分けない。WebGPU backend は、この呼び出しを「stencil に 0 を書く全画面の
 描画」として実装する。
