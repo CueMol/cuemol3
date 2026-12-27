@@ -45,7 +45,9 @@ int AbstractColor::a() const
 void AbstractColor::HSBtoRGB(double hue, double saturation, double brightness,
                    double &r, double &g, double &b)
 {
-  hue = ::fmod(hue, 1.0);
+  // wrap into [0, 1): fmod() keeps the sign, and a negative hue would fall
+  // into the last sextant whatever its value
+  hue -= ::floor(hue);
   saturation = qlib::trunc<double>(saturation, 0.0, 1.0);
   brightness = qlib::trunc<double>(brightness, 0.0, 1.0);
 

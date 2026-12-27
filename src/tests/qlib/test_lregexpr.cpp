@@ -21,6 +21,22 @@ TEST(LRegExpr, MatchSearchesAndExposesTheGroups)
     EXPECT_THROW(re.getSubstr(3), qlib::SubstrNotFoundException);
 }
 
+// Only the last successful match has substrings: there are none before a
+// match, and a failed match drops those of the match before it.
+TEST(LRegExpr, SubstrOutsideTheLastSuccessfulMatchThrows)
+{
+    LRegExpr re;
+    re.setPattern("(\\d+)");
+    EXPECT_THROW(re.getSubstr(0), qlib::SubstrNotFoundException);
+
+    ASSERT_TRUE(re.match("123"));
+    EXPECT_THROW(re.getSubstr(-1), qlib::SubstrNotFoundException);
+    EXPECT_THROW(re.getSubstr(2), qlib::SubstrNotFoundException);
+
+    ASSERT_FALSE(re.match("abc"));
+    EXPECT_THROW(re.getSubstr(0), qlib::SubstrNotFoundException);
+}
+
 TEST(LRegExpr, MatchIgnoreCase)
 {
     LRegExpr re;

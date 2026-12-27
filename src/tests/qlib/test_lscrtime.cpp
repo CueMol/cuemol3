@@ -50,6 +50,26 @@ TEST(LScrTime, FromStringInvalidThrows)
     EXPECT_THROW(t.setStrValue("1:2:3:4"), qlib::TimeFormatException);
     EXPECT_THROW(t.setStrValue("1.2.3"), qlib::TimeFormatException);
     EXPECT_THROW(t.setStrValue("1:x"), qlib::TimeFormatException);
+    EXPECT_THROW(t.setStrValue("invalid"), qlib::TimeFormatException);
+    EXPECT_THROW(t.setStrValue(""), qlib::TimeFormatException);
+}
+
+// The value is kept in nanoseconds; only the text form is cut (not rounded)
+// to whole milliseconds.
+TEST(LScrTime, FractionOfAMillisecondIsKeptButNotWritten)
+{
+    LScrTime t;
+    t.setMilliSecReal(123.956);
+    EXPECT_NEAR(t.getMilliSecReal(), 123.956, 1e-6);
+    EXPECT_STREQ(t.toString().c_str(), "0.123");
+}
+
+// 100 years are 876600 hours, and more milliseconds than 32 bits hold.
+TEST(LScrTime, HourOfAValueBeyondThe32BitMillisecondRange)
+{
+    LScrTime t;
+    t.setSecReal(876600.0 * 3600.0);
+    EXPECT_EQ(t.getHour(), 876600);
 }
 
 // With the flag each component is the remainder within the next larger unit

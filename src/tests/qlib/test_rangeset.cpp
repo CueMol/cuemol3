@@ -49,7 +49,8 @@ TEST(LScrRangeSet, AppendRangeSet)
 }
 
 // Removing from the middle splits a range, from an end trims it, and a
-// removed range that spans several ranges drops the ones inside it.
+// removed range that spans several ranges drops the ones inside it. An empty
+// range, and one that only touches its neighbours, remove nothing.
 TEST(LScrRangeSet, RemoveIntSplitsTrimsAndDrops)
 {
     LScrRangeSet rs = makeRange({{1, 10}});
@@ -62,6 +63,8 @@ TEST(LScrRangeSet, RemoveIntSplitsTrimsAndDrops)
 
     LScrRangeSet three = makeRange({{1, 10}, {20, 30}, {40, 50}});
     EXPECT_TRUE(three.scr_removeInt(5, 45).toString().equals("1:4,45:49"));
+    EXPECT_TRUE(three.scr_removeInt(5, 5).toString().equals("1:9,20:29,40:49"));
+    EXPECT_TRUE(three.scr_removeInt(10, 20).toString().equals("1:9,20:29,40:49"));
 }
 
 TEST(LScrRangeSet, RemoveRangeSet)
@@ -85,16 +88,23 @@ TEST(LScrRangeSet, ContainsInt)
     EXPECT_TRUE(rs.contains(9, 10));
     EXPECT_FALSE(rs.contains(0, 1));
     EXPECT_FALSE(rs.contains(10, 11));
+    // an empty range is held by the range it lies in, and by no gap
+    EXPECT_TRUE(rs.contains(5, 5));
+    EXPECT_FALSE(rs.contains(15, 15));
 }
 
 // The complement runs from the smallest to the largest int, and negating it
-// gives the original back.
+// gives the original back; so it does for the empty set and the full range.
 TEST(LScrRangeSet, Negate)
 {
     LScrRangeSet original = makeRange({{10, 20}, {30, 40}});
     LScrRangeSet neg = original.negate();
     EXPECT_STREQ(neg.toString().c_str(), "-2147483648:9,20:29,40:2147483646");
     EXPECT_STREQ(neg.negate().toString().c_str(), "10:19,30:39");
+
+    const LScrRangeSet full = LScrRangeSet().negate();
+    EXPECT_STREQ(full.toString().c_str(), "-2147483648:2147483646");
+    EXPECT_TRUE(full.negate().isEmpty());
 }
 
 // The text form: inclusive "start:end" elements joined by commas, a single

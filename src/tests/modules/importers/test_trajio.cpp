@@ -2159,3 +2159,28 @@ TEST(TrajectoryTest, XformMatIsIgnored)
     EXPECT_TRUE(pTraj->getXformMatrix().isIdent());
     EXPECT_DOUBLE_EQ(pAtom->getPos().x(), before.x());
 }
+
+// frame_aver_size N shows the mean of the frames within N of the current one,
+// the window cut at the ends of the trajectory and running across blocks.
+TEST(TrajectoryTest, FrameAveragingTakesTheMeanOfTheWindow)
+{
+    TrajectoryPtr pTraj = makeWaterTrajectory();
+    // two blocks of two frames: atom 0 is at x = 0.1, 10.1, 0.1, 10.1
+    appendDCD(pTraj, buildDCD(3, 2));
+    appendDCD(pTraj, buildDCD(3, 2));
+    ASSERT_EQ(pTraj->getFrameSize(), 4);
+    MolAtomPtr pAtom = pTraj->getAtom(pTraj->getAtomIDByArrayInd(0));
+    ASSERT_FALSE(pAtom.isnull());
+
+    pTraj->setFrmAverSize(1);
+    const double expected[4] = {0.1 + 10.0 / 2, 0.1 + 10.0 / 3, 0.1 + 20.0 / 3,
+                                0.1 + 10.0 / 2};
+    for (int f = 0; f < 4; ++f) {
+        pTraj->setFrame(f);
+        EXPECT_NEAR(pAtom->getPos().x(), expected[f], 1e-4) << "frame " << f;
+    }
+
+    // switching it off shows the current frame itself, without a frame change
+    pTraj->setFrmAverSize(0);
+    EXPECT_NEAR(pAtom->getPos().x(), 10.1, 1e-4);
+}

@@ -6,8 +6,27 @@
 #include <memory>
 
 using qlib::LScrMatrix4D;
+using qlib::LScrVector4D;
 using qlib::LString;
 using qlib::Matrix4D;
+
+namespace {
+
+/// Element (i, j) of the matrix counting() makes: 1..16, row by row.
+double count(int i, int j)
+{
+    return (i - 1) * 4 + j;
+}
+
+LScrMatrix4D counting()
+{
+    LScrMatrix4D m;
+    for (int i = 1; i <= 4; ++i)
+        for (int j = 1; j <= 4; ++j) m.setAt(i, j, count(i, j));
+    return m;
+}
+
+}  // namespace
 
 // The identity has its own text form, read in any case.
 TEST(LScrMatrix4D, IdentityIsWrittenAndReadByName)
@@ -117,4 +136,97 @@ TEST(LScrMatrix4D, SetRotateTurnsAboutTheCentreInDegrees)
     m.xform3D(c);
     EXPECT_NEAR(c.x(), 1.0, 1e-10);
     EXPECT_NEAR(c.y(), 0.0, 1e-10);
+}
+
+// Rows and columns are counted from 1. Setting one leaves the others alone.
+TEST(LScrMatrix4D, RowAndColumnAccess)
+{
+    LScrMatrix4D m = counting();
+    EXPECT_TRUE(m.row(2).equals(LScrVector4D(5.0, 6.0, 7.0, 8.0)));
+    EXPECT_TRUE(m.col(3).equals(LScrVector4D(3.0, 7.0, 11.0, 15.0)));
+
+    const LScrVector4D v(-1.0, -2.0, -3.0, -4.0);
+    LScrMatrix4D r = counting();
+    r.setRow(4, v);
+    LScrMatrix4D c = counting();
+    c.setCol(1, v);
+    for (int i = 1; i <= 4; ++i) {
+        for (int j = 1; j <= 4; ++j) {
+            EXPECT_DOUBLE_EQ(r.getAt(i, j), i == 4 ? -j : count(i, j)) << i << "," << j;
+            EXPECT_DOUBLE_EQ(c.getAt(i, j), j == 1 ? -i : count(i, j)) << i << "," << j;
+        }
+    }
+}
+
+// setTranslate() replaces the whole matrix by a pure translation.
+TEST(LScrMatrix4D, SetTranslateReplacesTheMatrix)
+{
+    LScrMatrix4D m = counting();
+    m.setTranslate(LScrVector4D(1.0, 2.0, 3.0));
+    EXPECT_TRUE(m.equals(Matrix4D::makeTransMat(LScrVector4D(1.0, 2.0, 3.0))));
+}
+
+// addAt() accumulates on the element and returns the new value.
+TEST(LScrMatrix4D, AddAtAccumulates)
+{
+    LScrMatrix4D m;
+    EXPECT_DOUBLE_EQ(m.addAt(1, 1, 10.0), 11.0);
+    m.addAt(2, 3, 42.5);
+    EXPECT_DOUBLE_EQ(m.addAt(2, 3, 42.5), 85.0);
+    EXPECT_DOUBLE_EQ(m.getAt(2, 3), 85.0);
+}
+
+TEST(LScrMatrix4D, ZeroIdentAndEqualsLookAtEveryElement)
+{
+    LScrMatrix4D m = counting();
+    m.setZero();
+    EXPECT_TRUE(m.isZero());
+    EXPECT_FALSE(m.isIdent());
+    m.setAt(4, 1, 1.0);
+    EXPECT_FALSE(m.isZero());
+
+    m.setIdent();
+    EXPECT_TRUE(m.isIdent());
+    EXPECT_FALSE(m.isZero());
+    EXPECT_TRUE(m.equals(LScrMatrix4D()));
+    m.setAt(4, 1, 1.0);
+    EXPECT_FALSE(m.isIdent());
+    EXPECT_FALSE(m.equals(LScrMatrix4D()));
+}
+
+TEST(LScrMatrix4D, ScaleDivideAddAndSubWorkElementByElement)
+{
+    const LScrMatrix4D a = counting();
+    LScrMatrix4D b;
+    for (int i = 1; i <= 4; ++i) b.setAt(i, i, 10.0 * i);
+
+    const LScrMatrix4D scaled = a.scale(2.0);
+    const LScrMatrix4D divided = a.divide(2.0);
+    const LScrMatrix4D sum = a.add(b);
+    const LScrMatrix4D diff = a.sub(b);
+    for (int i = 1; i <= 4; ++i) {
+        for (int j = 1; j <= 4; ++j) {
+            const double x = count(i, j);
+            const double y = (i == j) ? 10.0 * i : 0.0;
+            EXPECT_DOUBLE_EQ(scaled.getAt(i, j), x * 2.0) << i << "," << j;
+            EXPECT_DOUBLE_EQ(divided.getAt(i, j), x / 2.0) << i << "," << j;
+            EXPECT_DOUBLE_EQ(sum.getAt(i, j), x + y) << i << "," << j;
+            EXPECT_DOUBLE_EQ(diff.getAt(i, j), x - y) << i << "," << j;
+        }
+    }
+}
+
+// Rows and columns are numbered 1 to 4, as the elements are. (An index out
+// of range used to read and write other elements, or past the matrix.)
+TEST(LScrMatrix4D, RowAndColumnIndexIsChecked)
+{
+    LScrMatrix4D m;
+    const LScrVector4D v(1.0, 2.0, 3.0, 4.0);
+    for (int i : {0, 5, 16}) {
+        SCOPED_TRACE(i);
+        EXPECT_THROW(m.row(i), qlib::IndexOutOfBoundsException);
+        EXPECT_THROW(m.col(i), qlib::IndexOutOfBoundsException);
+        EXPECT_THROW(m.setRow(i, v), qlib::IndexOutOfBoundsException);
+        EXPECT_THROW(m.setCol(i, v), qlib::IndexOutOfBoundsException);
+    }
 }

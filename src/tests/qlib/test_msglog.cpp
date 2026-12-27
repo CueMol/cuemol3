@@ -3,7 +3,10 @@
 #include "qlib/LMsgLog.hpp"
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <utility>
 
 using qlib::LMsgLog;
 using qlib::LString;
@@ -40,7 +43,7 @@ TEST(LMsgLog, AccumulatesWarningsAndErrorsUntilRemoved)
 }
 
 // While a redirection path is set every message, whatever its level, goes to
-// that file; setting the empty path ends the redirection.
+// that file and to no other; setting the empty path ends the redirection.
 TEST(LMsgLog, FileRedirPath)
 {
     LMsgLog *log = getLog();
@@ -52,21 +55,30 @@ TEST(LMsgLog, FileRedirPath)
         std::filesystem::temp_directory_path() / "cuemol_msglog_test.txt";
     std::string tmpstr = tmppath.string();
     std::remove(tmpstr.c_str());
+    const std::string tmpstr2 =
+        (std::filesystem::temp_directory_path() / "cuemol_msglog_test2.txt").string();
+    std::remove(tmpstr2.c_str());
 
     log->setFileRedirPath(tmpstr.c_str());
     EXPECT_TRUE(log->getFileRedirPath().equals(tmpstr.c_str()));
 
     log->writeLog(LMsgLog::DL_NOTIFY, "redir test", true);
+    log->setFileRedirPath(tmpstr2.c_str());
+    log->writeLog(LMsgLog::DL_NOTIFY, "second file", true);
     log->setFileRedirPath("");
     EXPECT_TRUE(log->getFileRedirPath().equals(""));
     log->writeLog(LMsgLog::DL_NOTIFY, "after redirection", true);
 
-    FILE *fp = std::fopen(tmpstr.c_str(), "rb");
-    ASSERT_NE(fp, nullptr);
-    char buf[256] = {};
-    const size_t nread = std::fread(buf, 1, sizeof(buf) - 1, fp);
-    std::fclose(fp);
-    std::remove(tmpstr.c_str());
-
-    EXPECT_EQ(std::string(buf, nread), "redir test\n");
+    const std::pair<std::string, std::string> files[] = {
+        {tmpstr, "redir test\n"},
+        {tmpstr2, "second file\n"},
+    };
+    for (const auto &[path, want] : files) {
+        std::ifstream in(path, std::ios::binary);
+        EXPECT_TRUE(in.good()) << path;
+        const std::string got((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        EXPECT_EQ(got, want);
+        std::remove(path.c_str());
+    }
 }

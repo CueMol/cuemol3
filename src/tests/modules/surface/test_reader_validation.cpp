@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <common.h>
 
+#include <qlib/FileStream.hpp>
 #include "surface/MSMSFileReader.hpp"
 #include "surface/QdfSurfReader.hpp"
 #include "surface/QdfSurfWriter.hpp"
@@ -192,6 +193,22 @@ TEST(MSMSFileReaderValidation, FaceIndexOutOfRangeIsRejected)
         "#faces  #sphere density probe_r\n"
         "      1    3  1.00  1.50\n"
         "     0      2      3\n"), qlib::FileFormatException);
+}
+
+// With no vertex file named, the one beside the face file is read
+// (name.face -> name.vert).
+TEST(MSMSFileReaderValidation, VertexFileDefaultsToTheOneBesideTheFaceFile)
+{
+    const std::string face = std::string(CUEMOL2_TEST_DATA_DIR) + "/tetrahedron.face";
+    surface::MSMSFileReader reader;
+    reader.setPath(LString(face.c_str()));
+    qlib::FileInStream ins;
+    ins.open(LString(face.c_str()));
+    ObjectPtr pObj = reader.load(ins);
+    MolSurfObj *pSurf = dynamic_cast<MolSurfObj *>(pObj.get());
+    ASSERT_NE(pSurf, nullptr);
+    EXPECT_EQ(pSurf->getVertSize(), 4);
+    EXPECT_EQ(pSurf->getFaceSize(), 4);
 }
 
 // ----------------------------------------------------------------------

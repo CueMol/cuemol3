@@ -89,7 +89,8 @@ TEST(LUnicode, UCS16toUTF8BoundariesAreNotOverlong)
 }
 
 // The string form of a vector property, as scene files and scripts carry
-// it: "(x,y,z)" without spaces on output, spaces accepted on input.
+// it: "(x,y,z)" without spaces on output, spaces accepted on input; w is
+// written when it is not zero.
 TEST(LScrVector4DString, WritesWithoutSpacesAndReadsWithThem)
 {
     qlib::LScrVector4D v;
@@ -100,4 +101,8 @@ TEST(LScrVector4DString, WritesWithoutSpacesAndReadsWithThem)
     EXPECT_DOUBLE_EQ(v.y(), 2.0);
     EXPECT_DOUBLE_EQ(v.z(), 3.14);
     EXPECT_STREQ(v.toString().c_str(), "(1,2,3.14)");
+
+    v.setStrValue("(-5.5,-10,-15.25,-20.5)");
+    EXPECT_DOUBLE_EQ(v.w(), -20.5);
+    EXPECT_STREQ(v.toString().c_str(), "(-5.5,-10,-15.25,-20.5)");
 }

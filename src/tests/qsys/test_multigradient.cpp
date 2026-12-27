@@ -129,7 +129,13 @@ TEST(MultiGradientJSONTest, RoundTrip)
     src.insert(0.5, makeColor(0, 1, 0));
     src.insert(1.25, makeColor(0, 0, 1));
 
+    // r, g and b are for the reader (the gradient editor); the setter takes
+    // the colour from "color" alone
     qlib::LString json = src.getNodesJSON();
+    EXPECT_EQ(json, qlib::LString(
+        "[{\"value\":0,\"color\":\"#FF0000\",\"r\":255,\"g\":0,\"b\":0},"
+        "{\"value\":0.5,\"color\":\"#00FF00\",\"r\":0,\"g\":255,\"b\":0},"
+        "{\"value\":1.25,\"color\":\"#0000FF\",\"r\":0,\"g\":0,\"b\":255}]"));
 
     MultiGradient dst;
     dst.setNodesJSON(json);

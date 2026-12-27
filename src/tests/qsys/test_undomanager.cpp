@@ -70,6 +70,9 @@ TEST(UndoManagerTest, CommittedTxnIsUndoneAndRedone)
     UndoManager um;
     std::string log;
     EXPECT_FALSE(um.isOK());
+    // nothing to undo or redo yet
+    EXPECT_FALSE(um.undo(0));
+    EXPECT_FALSE(um.redo(0));
 
     um.startTxn("op1");
     EXPECT_TRUE(um.isInTxn());

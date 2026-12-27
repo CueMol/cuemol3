@@ -50,6 +50,13 @@ TEST(SolidColorTest, CodePacksAlphaRedGreenBlue)
     EXPECT_EQ(c.getCode(), 0xFF112233u);
     c.setA(0x44);
     EXPECT_EQ(c.getCode(), 0x44112233u);
+
+    // only the low 8 bits are taken, nothing spills into the next channel
+    c.setR(0x1AA);
+    c.setG(0x1BB);
+    c.setB(0x1CC);
+    c.setA(0x1DD);
+    EXPECT_EQ(c.getCode(), 0xDDAABBCCu);
 }
 
 // A double channel in [0,1] becomes the nearest byte (0.5 -> 128), and a
@@ -77,6 +84,9 @@ TEST(SolidColorTest, HSBConvertsToRGB)
     SolidColor c;
     c.setHSBA(0.0, 1.0, 1.0, 1.0);
     EXPECT_EQ(c.getCode(), 0xFFFF0000u);
+    // halfway between yellow and green, and alpha is passed through
+    c.setHSBA(90.0 / 360.0, 1.0, 1.0, 0.75);
+    EXPECT_EQ(c.getCode(), 0xBF80FF00u);
 
     EXPECT_EQ(SolidColor::createHSB(120.0 / 360.0, 1.0, 1.0, 1.0)->getCode(), 0xFF00FF00u);
     EXPECT_EQ(SolidColor::createHSB(240.0 / 360.0, 1.0, 1.0, 0.0)->getCode(), 0x000000FFu);

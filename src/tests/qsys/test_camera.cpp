@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <common.h>
 #include <memory>
+#include <utility>
 #include "qlib/LDOM2Tree.hpp"
 #include "qsys/Camera.hpp"
 
@@ -97,6 +98,28 @@ TEST(CameraTest, EqualsComparesTheNameAndTheViewState)
     Camera otherStereo(ref);
     otherStereo.setStereoMode(Camera::CSM_PARA);
     EXPECT_FALSE(ref.equals(otherStereo));
+}
+
+// The enum properties are known by their string IDs to scene files, scripts
+// and the app.
+TEST(CameraTest, EnumPropertyIDs)
+{
+    Camera cam;
+    const std::pair<const char *, int> stereo[] = {{"none", Camera::CSM_NONE},
+                                                   {"para", Camera::CSM_PARA},
+                                                   {"cross", Camera::CSM_CROSS},
+                                                   {"hardware", Camera::CSM_HW_QBUF}};
+    for (const auto &e : stereo) {
+        cam.setPropStr("stereoMode", e.first);
+        EXPECT_EQ(cam.getStereoMode(), e.second) << e.first;
+    }
+    const std::pair<const char *, int> mark[] = {{"none", Camera::CCM_NONE},
+                                                 {"crosshair", Camera::CCM_CROSS},
+                                                 {"axis", Camera::CCM_AXIS}};
+    for (const auto &e : mark) {
+        cam.setPropStr("centerMark", e.first);
+        EXPECT_EQ(cam.getCenterMark(), e.second) << e.first;
+    }
 }
 
 TEST(CameraTest, VisSettingEmpty)

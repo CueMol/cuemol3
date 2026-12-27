@@ -141,7 +141,8 @@ int LByteArray::getAt(int ind) const
     const int nsize = getSize();
     // size_t: ind * nElemSize wrapped around in int and passed the check
     const size_t addr = size_t(ind) * size_t(nElemSize);
-    if (ind < 0 || size_t(nsize) <= addr)
+    // the whole element has to lie inside, not only its first byte
+    if (ind < 0 || size_t(nsize) < addr + size_t(nElemSize))
         MB_THROW(IndexOutOfBoundsException,
                  LString::format("LByteArray getAt() out of index %d", ind));
 
@@ -186,7 +187,8 @@ void LByteArray::setAt(int ind, int value)
     const int nsize = getSize();
     // size_t: ind * nElemSize wrapped around in int and passed the check
     const size_t addr = size_t(ind) * size_t(nElemSize);
-    if (ind < 0 || size_t(nsize) <= addr)
+    // the whole element has to lie inside, not only its first byte
+    if (ind < 0 || size_t(nsize) < addr + size_t(nElemSize))
         MB_THROW(IndexOutOfBoundsException,
                  LString::format("LByteArray setAt() out of index %d", ind));
 
@@ -231,7 +233,8 @@ double LByteArray::getAtF(int ind) const
     const int nsize = getSize();
     // size_t: ind * nElemSize wrapped around in int and passed the check
     const size_t addr = size_t(ind) * size_t(nElemSize);
-    if (ind < 0 || size_t(nsize) <= addr)
+    // the whole element has to lie inside, not only its first byte
+    if (ind < 0 || size_t(nsize) < addr + size_t(nElemSize))
         MB_THROW(IndexOutOfBoundsException,
                  LString::format("LByteArray getAtF() out of index %d", ind));
 
@@ -259,7 +262,8 @@ void LByteArray::setAtF(int ind, double value)
     const int nsize = getSize();
     // size_t: ind * nElemSize wrapped around in int and passed the check
     const size_t addr = size_t(ind) * size_t(nElemSize);
-    if (ind < 0 || size_t(nsize) <= addr)
+    // the whole element has to lie inside, not only its first byte
+    if (ind < 0 || size_t(nsize) < addr + size_t(nElemSize))
         MB_THROW(IndexOutOfBoundsException,
                  LString::format("LByteArray setAtF() out of index %d", ind));
 

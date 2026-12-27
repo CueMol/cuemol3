@@ -41,6 +41,7 @@ add_executable(test_qlib
   qlib/test_vector4d.cpp
   qlib/test_matrix4d.cpp
   qlib/test_lquat.cpp
+  qlib/test_lscrquat.cpp
   qlib/test_lstring.cpp
   qlib/test_tagname.cpp
   qlib/test_rangeset.cpp
@@ -66,6 +67,7 @@ add_executable(test_qlib
   qlib/test_expat_instream.cpp
   qlib/test_small_logic.cpp
   qlib/test_codec_streams.cpp
+  qlib/test_chunk_stream.cpp
   qlib/test_path_utils.cpp
 )
 target_include_directories(test_qlib PRIVATE
@@ -84,8 +86,10 @@ add_executable(test_gfx
   gfx/test_pickbuffer.cpp
   gfx/test_aoconstants.cpp
   gfx/test_color_robustness.cpp
+  gfx/test_color_modifiers.cpp
   gfx/test_copy_and_bounds.cpp
   gfx/test_mesh_colors.cpp
+  gfx/test_displaylist_shapes.cpp
   gfx/test_drawstate.cpp
   gfx/test_uniformblock.cpp
 )
@@ -137,6 +141,7 @@ add_executable(test_qsys
   qsys/test_canvas2dtextrender2.cpp
   qsys/test_label_rgba.cpp
   qsys/test_guiview.cpp
+  qsys/test_ui_json.cpp
   qsys/test_shaderobjmgr.cpp
   qsys/test_animmgr.cpp
   qsys/test_mouseeventhandler.cpp
@@ -186,6 +191,7 @@ add_executable(test_molstr
   modules/molstr/test_topology_dictionary.cpp
   modules/molstr/test_sel_around_eval.cpp
   modules/molstr/test_sel_grammar.cpp
+  modules/molstr/test_mol_app_data.cpp
 )
 target_include_directories(test_molstr PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -211,6 +217,8 @@ add_executable(test_molvis
   modules/molvis/test_cubicspline.cpp
   modules/molvis/test_script_index_checks.cpp
   modules/molvis/test_tubegpumesh.cpp
+  modules/molvis/test_atomintr_defs.cpp
+  modules/molvis/test_rainbow_coloring.cpp
 )
 target_include_directories(test_molvis PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -311,6 +319,8 @@ add_executable(test_xtal
   modules/xtal/test_multigrad_undo.cpp
   modules/xtal/test_qdfmap_roundtrip.cpp
   modules/xtal/test_map_filter.cpp
+  modules/xtal/test_sf_to_map.cpp
+  modules/xtal/test_symm_mates.cpp
   modules/xtal/test_quant_step.cpp
 )
 target_include_directories(test_xtal PRIVATE
@@ -354,6 +364,7 @@ add_executable(test_importers
   modules/importers/test_mmcif_struct_conn.cpp
   modules/importers/test_scene_load_errors.cpp
   modules/importers/test_scene_roundtrip.cpp
+  modules/importers/test_style_json.cpp
   modules/importers/test_real_files.cpp
   modules/importers/test_color_proof.cpp
   modules/importers/test_per_atom_coloring.cpp
@@ -402,6 +413,8 @@ gtest_discover_tests(test_molanl PROPERTIES LABELS "test_molanl")
 add_executable(test_render
   modules/rendering/test_main.cpp
   modules/rendering/test_render_settings.cpp
+  modules/rendering/test_rend_int_data.cpp
+  modules/rendering/test_stl_export.cpp
   modules/rendering/test_umbreon_apply_settings.cpp
 )
 target_include_directories(test_render PRIVATE

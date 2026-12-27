@@ -177,16 +177,23 @@ TEST_F(LProcMgrTest, WaitIDDependency)
 // -----------------------------------------------------------------------
 
 // Killing a running task ends it; it stays known as ended until its result
-// is read.
+// is read, and its slot goes to the next queued task.
 TEST_F(LProcMgrTest, KillRunningTask)
 {
+    pMgr->setSlotSize(1);
     int id = pMgr->queueTask(SLEEP_PATH, sleepArgs(10), "");
 
     int st = waitForState(pMgr, id, LProcMgr::PM_RUNNING);
     ASSERT_EQ(st, LProcMgr::PM_RUNNING);
+    int id2 = pMgr->queueTask(ECHO_PATH, echoArgs("runs_after_kill"), "");
+    ASSERT_EQ(pMgr->getState(id2), LProcMgr::PM_QUEUED);
 
     pMgr->kill(id);
     EXPECT_EQ(pMgr->getState(id), LProcMgr::PM_ENDED);
+
+    pMgr->waitForExit(id2);
+    EXPECT_NE(pMgr->getResultOutput(id2).indexOf("runs_after_kill"), -1);
+    pMgr->setSlotSize(-1);
 }
 
 TEST_F(LProcMgrTest, KillAll)

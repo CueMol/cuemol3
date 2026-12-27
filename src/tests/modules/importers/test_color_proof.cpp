@@ -47,16 +47,15 @@ TEST(ColorProof, CmykProfileGivesDeviceColoursAndGamut)
     const qlib::uid_t ctx = pScene->getUID();
     pScene->setPropBool("use_colproof", true);
     // The profile is looked up in the directory the default style names
-    // relative to the configuration file. Where that lookup does not reach
-    // the build tree's copy, there is nothing to proof with.
+    // relative to the configuration file (%%CONFDIR%%).
+    std::string why;
     try {
         pScene->setIccFileName("GenericCMYK.icm");
     }
     catch (const qlib::LException &e) {
-        const std::string why = e.getMsg().c_str();
-        pSM->destroyScene(ctx);
-        GTEST_SKIP() << "colour profile not available: " << why;
+        why = e.getMsg().c_str();
     }
+    ASSERT_EQ(why, "");
 
     std::unique_ptr<AbstractColor> pWhite(ColCompiler::compileS("#FFF"));
     std::unique_ptr<AbstractColor> pGray(ColCompiler::compileS("#777"));

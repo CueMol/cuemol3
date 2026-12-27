@@ -81,3 +81,35 @@ TEST(GradientColor, InterpolatesEachChannelBetweenItsTwoColours)
     EXPECT_EQ(GradientColor(pCol1, pCol2, 1.0).getCode(), pCol1->getCode());
     EXPECT_EQ(GradientColor(pCol1, pCol2, 0.0).getCode(), pCol2->getCode());
 }
+
+// The mix is truncated, not rounded, and a channel equal on both sides comes
+// back unchanged (3 * 0.3 + 3 * 0.7 is below 3 in floating point).
+TEST(GradientColor, MixTruncatesAndKeepsAnEqualChannel)
+{
+    ColorPtr pCol1(MB_NEW SolidColor(255, 0, 3, 255));
+    ColorPtr pCol2(MB_NEW SolidColor(0, 255, 3, 0));
+
+    // r: 76.5, g: 178.5, a: 76.5
+    EXPECT_EQ(GradientColor(pCol1, pCol2, 0.3).getCode(), gfx::makeRGBACode(76, 178, 3, 76));
+}
+
+// There is one material for the whole gradient, that of the first colour.
+TEST(GradientColor, MaterialIsThatOfTheFirstColour)
+{
+    SolidColor *pMetal = MB_NEW SolidColor(255, 0, 0);
+    pMetal->setMaterial("metal");
+    SolidColor *pGlass = MB_NEW SolidColor(0, 0, 255);
+    pGlass->setMaterial("glass");
+
+    GradientColor col{ColorPtr(pMetal), ColorPtr(pGlass), 0.0};
+    EXPECT_STREQ(col.getMaterial().c_str(), "metal");
+}
+
+// A colour cannot be computed before both components are set.
+TEST(GradientColor, ReadingAnEmptyGradientThrows)
+{
+    GradientColor col;
+    EXPECT_THROW(col.getCode(), qlib::NullPointerException);
+    col.setGradColor1(ColorPtr(MB_NEW SolidColor(255, 0, 0)));
+    EXPECT_THROW(col.getCode(), qlib::NullPointerException);
+}

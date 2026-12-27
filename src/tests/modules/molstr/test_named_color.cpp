@@ -28,6 +28,12 @@ TEST(NamedColor, NamesResolveThroughTheDefaultStyle)
         {"orange", 255, 165, 0, 255},
         {"pink", 255, 192, 203, 255},
         {"red{alpha: 0.5}", 255, 0, 0, 128},
+        // mod_h turns the hue (degrees), mod_s / mod_b are added to the
+        // saturation / brightness; green has the brightness 128/255
+        {"red{mod_h: 120.0}", 0, 255, 0, 255},
+        {"red{mod_s: -0.5}", 255, 128, 128, 255},
+        {"green{mod_b: 0.2}", 0, 179, 0, 255},
+        {"green{mod_b: -0.2}", 0, 77, 0, 255},
     };
     for (const Row &row : rows) {
         std::unique_ptr<AbstractColor> pCol(ColCompiler::compileS(row.str));
