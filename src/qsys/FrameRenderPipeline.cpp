@@ -353,11 +353,6 @@ void FrameRenderPipeline::presentStage(gfx::DisplayContext *pdc, const StageReco
     }
 }
 
-void FrameRenderPipeline::copyDepthToScreen(gfx::DisplayContext *pdc)
-{
-    if (hasCachedStage()) pdc->copyDepth(m_pAOSceneRT, nullptr);
-}
-
 bool FrameRenderPipeline::presentLast(gfx::DisplayContext *pdc)
 {
     if (pdc == nullptr || !hasCachedStage()) return false;
@@ -365,8 +360,7 @@ bool FrameRenderPipeline::presentLast(gfx::DisplayContext *pdc)
     // The first present of a timed frame counts as a part of it.
     const double t0 = m_bTimePresent ? nowMs() : 0.0;
 
-    // The fullscreen pass replaces the pixels of the screen, and leaves its
-    // depth (copyDepthToScreen) alone.
+    // The fullscreen pass replaces the pixels of the screen.
     pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
     presentStage(pdc, m_lastStage);
     // Over-blend / depth test for the overlays drawn afterwards.

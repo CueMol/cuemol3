@@ -313,11 +313,11 @@ pipeline の **最終段だけ** を保持済みの中間 RT から再実行し�
 ```
 通常フレーム (scene / camera 変更、jitter progressive):
   scene -> FrameRenderPipeline::render (最終段 = composite / FXAA / SMAA blend / jitter 表示 を StageRecord に記録)
-  -> [highlight 中: sceneChanged なら pick pass、強調の mask] -> depth copy
+  -> [highlight 中: sceneChanged なら pick pass、強調の mask]
   -> 画面の pass (presentLast で最終段、overlay、UI DrawObj) -> swap
 
 present 専用フレーム (setHoverHit / clearHoverHit だけが起きた):
-  [mask が古ければ作り直す] -> depth copy -> 画面の pass (presentLast、overlay、UI DrawObj) -> swap
+  [mask が古ければ作り直す] -> 画面の pass (presentLast、overlay、UI DrawObj) -> swap
 ```
 
 - `GUIView::setHoverHit(rend_id, atom_id, symm_id)` / `clearHoverHit()` (View.qif) は値が変わったときだけ

@@ -46,7 +46,7 @@ public:
 
     /// For OcDisplayContext's passes: the start of a pass on this target, its
     /// end (back to the window's framebuffer), and the depth copy into another
-    /// target or the window (nullptr).
+    /// target.
     void beginPass(const gfx::PassDesc &desc);
     void endPass();
     void copyDepthTo(OcRenderTarget *pDst);

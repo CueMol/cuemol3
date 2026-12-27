@@ -106,7 +106,7 @@ void OcDisplayContext::applyEndPass(gfx::RenderTarget *pTarget)
 
 void OcDisplayContext::copyDepth(gfx::RenderTarget *pSrc, gfx::RenderTarget *pDst)
 {
-    if (pSrc == nullptr) return;
+    if (pSrc == nullptr || pDst == nullptr) return;
     static_cast<OcRenderTarget *>(pSrc)->copyDepthTo(static_cast<OcRenderTarget *>(pDst));
 }
 

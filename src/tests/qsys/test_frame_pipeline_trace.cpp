@@ -292,9 +292,8 @@ protected:
         });
         EXPECT_TRUE(ok);
         // Then the screen, as GUIView::drawPipelineFrame.
-        m_pipe.copyDepthToScreen(&m_dc);
         {
-            gfx::RenderPass pass(&m_dc, gfx::PassDesc());
+            gfx::RenderPass pass(&m_dc, gfx::PassDesc().withClearDepth());
             EXPECT_TRUE(m_pipe.presentLast(&m_dc));
         }
         // Every draw is in a pass, and the depth is copied between passes: a
@@ -341,8 +340,7 @@ draw
 end rt2
 depth test on
 blend on
-depth rt1 -> screen
-pass screen
+pass screen clear depth
 depth test off
 blend off
 use fxaa
@@ -402,8 +400,7 @@ draw
 end rt6
 depth test on
 blend on
-depth rt1 -> screen
-pass screen
+pass screen clear depth
 depth test off
 blend off
 use smaa_blend
@@ -452,8 +449,7 @@ blend off
 blend mode over
 depth test on
 blend on
-depth rt1 -> screen
-pass screen
+pass screen clear depth
 depth test off
 blend off
 use jitter_compose
@@ -491,8 +487,7 @@ blend off
 blend mode over
 depth test on
 blend on
-depth rt1 -> screen
-pass screen
+pass screen clear depth
 depth test off
 blend off
 use jitter_compose
@@ -557,8 +552,7 @@ end rt2
 blend off
 depth test on
 blend on
-depth rt1 -> screen
-pass screen
+pass screen clear depth
 depth test off
 blend off
 use fxaa

@@ -30,8 +30,7 @@ Scene の既定の AO 方式は、のちに Fast GI (visibility bitmask と焼�
      aa_method=none: composite を直接 default fb へ
      aa_method=fxaa/smaa: composite -> m_pCompRT(LINEAR) -> FXAA/SMAA -> default fb
      (default fb に出す最後の段は `presentLast` が画面の pass で描く。[frame と pass](gfx-render-pass.md))
-5. depth copy (scene depth -> default fb)  UI overlay の depth test 用。画面の pass の前に行う
-6. UI overlay / 2D-UI / swapBuffers        AO/AA の影響を受けない
+5. UI overlay / 2D-UI / swapBuffers        AO/AA の影響を受けない。画面の depth は clear して始め、scene には隠れない
 ```
 
 > **AA と AO は独立**: パイプライン起動条件は `hasFBO() && CSM_NONE &&
@@ -41,7 +40,7 @@ Scene の既定の AO 方式は、のちに Fast GI (visibility bitmask と焼�
 > パイプライン経由時は default FB の MSAA が効かず、edge AA は post-process AA (§4.5) が担う。
 > 全て off のときのみ従来の直描きに戻る (uxp_gui は default FB の MSAA が効く。tritium は
 > WebGL2 context を `antialias: false` で作る -- パイプラインが AA を担う前提で、multisampled
-> default FB が阻んでいた depth blit (UI overlay の遮蔽) を優先 -- ため直描き時は AA なし)。
+> default FB に利点が無い -- ため直描き時は AA なし)。
 
 AO/AA/jitter を全く使わない (全て無効・stereo・FBO 非対応) 場合は従来パス
 (画面の pass 1 つで clear + display) にフォールバックする。デフォルト設定は `aa_method = fxaa` なので、

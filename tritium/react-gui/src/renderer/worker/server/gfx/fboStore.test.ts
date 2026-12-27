@@ -2,17 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { FboStore } from '@renderer/worker/server/gfx/FboStore'
 
 /**
- * Degrade-detection tests for FboStore's depth attachment format and the
- * depth blit.
- *
- * The copy to the canvas requires the read and draw depth/stencil formats to
- * match, and the default framebuffer's depth is a packed depth/stencil
- * allocation on ANGLE/Metal even though the context reports STENCIL_BITS 0.
- * A depth-only (DEPTH_COMPONENT24) attachment therefore made every depth
- * blit fail with GL_INVALID_OPERATION -- once per rendered frame -- and UI
- * overlays lost scene-depth occlusion. These tests pin the packed
- * DEPTH24_STENCIL8 allocation and the blit call shape so a refactor cannot
- * silently reintroduce the per-frame failure.
+ * Degrade-detection tests for FboStore: the depth attachment format (the
+ * packed DEPTH24_STENCIL8, whose stencil the slab cap passes use), the depth
+ * copy between targets, and what a pass clears.
  */
 
 // Real GL constant values, so a wrong constant in the implementation is
@@ -85,7 +77,7 @@ describe('FboStore depth attachment format', () => {
     beforeEach(() => {
         gl = makeGl()
         store = new FboStore()
-        store.setContext(gl as never, { width: 800, height: 600 }, true, false)
+        store.setContext(gl as never, { width: 800, height: 600 }, true)
     })
 
     it('allocates the depth texture as packed DEPTH24_STENCIL8', () => {
@@ -121,41 +113,20 @@ describe('FboStore depth attachment format', () => {
 })
 
 describe('FboStore.copyDepth', () => {
-    let gl: ReturnType<typeof makeGl>
-
-    function makeStore(defaultFbMultisampled: boolean): FboStore {
-        gl = makeGl()
+    it('blits DEPTH_BUFFER_BIT from one fbo into another, and nothing for an unknown name', () => {
+        const gl = makeGl()
         const store = new FboStore()
-        store.setContext(gl as never, { width: 800, height: 600 }, true,
-                         defaultFbMultisampled)
+        store.setContext(gl as never, { width: 800, height: 600 }, true)
         store.createFramebuffer('scene', 320, 240, RT_DEPTH_TEX)
-        return store
-    }
+        store.createFramebuffer('veil', 320, 240, RT_DEPTH_TEX)
 
-    it('blits DEPTH_BUFFER_BIT from the fbo into the default framebuffer', () => {
-        const store = makeStore(false)
-        store.copyDepth('scene', '')
+        store.copyDepth('scene', 'nope')
+        expect(gl.blitFramebuffer).not.toHaveBeenCalled()
 
+        store.copyDepth('scene', 'veil')
         expect(gl.blitFramebuffer).toHaveBeenCalledTimes(1)
         expect(gl.blitFramebuffer).toHaveBeenCalledWith(
-            0, 0, 320, 240, 0, 0, 800, 600, GL.DEPTH_BUFFER_BIT, GL.NEAREST)
-        // read = the fbo, draw = null (default framebuffer)
-        expect(gl.bindFramebuffer.mock.calls).toEqual(expect.arrayContaining([
-            [GL.READ_FRAMEBUFFER, expect.objectContaining({ fb: true })],
-            [GL.DRAW_FRAMEBUFFER, null],
-        ]))
-    })
-
-    it('is skipped when the default framebuffer is multisampled', () => {
-        const store = makeStore(true)
-        store.copyDepth('scene', '')
-        expect(gl.blitFramebuffer).not.toHaveBeenCalled()
-    })
-
-    it('is a no-op for an unknown fbo name', () => {
-        const store = makeStore(false)
-        store.copyDepth('nope', '')
-        expect(gl.blitFramebuffer).not.toHaveBeenCalled()
+            0, 0, 320, 240, 0, 0, 320, 240, GL.DEPTH_BUFFER_BIT, GL.NEAREST)
     })
 })
 
@@ -172,7 +143,7 @@ describe('FboStore.beginPass', () => {
     beforeEach(() => {
         gl = makeGl()
         store = new FboStore()
-        store.setContext(gl as never, { width: 800, height: 600 }, true, false)
+        store.setContext(gl as never, { width: 800, height: 600 }, true)
     })
 
     it('clears the normal attachment to the sentinel, not the clear color', () => {

@@ -46,6 +46,14 @@ struct PassDesc
         return d;
     }
 
+    /// Start with the depth cleared and the colour kept.
+    PassDesc withClearDepth() const
+    {
+        PassDesc d(*this);
+        d.clearDepth = true;
+        return d;
+    }
+
     /// Start with both the colour and the depth cleared.
     PassDesc withClear(float r, float g, float b, float a) const
     {

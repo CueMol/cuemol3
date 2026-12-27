@@ -875,8 +875,7 @@ public:
     void endPass();
 
     /// Copy the depth of one target (created with RT_DEPTH_TEX) into another
-    /// of the same size, or into the screen's (pDst == nullptr). Between
-    /// passes only. Default is a no-op.
+    /// of the same size. Between passes only. Default is a no-op.
     virtual void copyDepth(RenderTarget *pSrc, RenderTarget *pDst) {}
 
     ///////////////////////////////

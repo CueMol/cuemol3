@@ -295,11 +295,10 @@ bool OcRenderTarget::readColorUInt(int idx, int x, int y, int w, int h, quint32 
 
 void OcRenderTarget::copyDepthTo(OcRenderTarget *pDst)
 {
-    // The blit requires compatible depth formats. The targets share
-    // DEPTH_COMPONENT24; a window with another one is logged and only loses the
-    // occlusion of the UI overlays by the scene.
+    // The blit requires the same depth format; the targets share
+    // DEPTH_COMPONENT24.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_nFBO);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, pDst != nullptr ? pDst->m_nFBO : 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, pDst->m_nFBO);
     glBlitFramebuffer(0, 0, m_nWidth, m_nHeight, 0, 0, m_nWidth, m_nHeight,
                       GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
