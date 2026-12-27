@@ -8,123 +8,76 @@ using qlib::PipeStreamImpl;
 using qlib::PipeInStream;
 using qlib::PipeOutStream;
 
-TEST(PipeStreamImpl, WriteThenReadOneByte)
+// The pipe is first in, first out. A block read gives what is there when it
+// is less than asked for, and both read forms give -1 once the writer has
+// closed and the data is gone.
+TEST(PipeStreamImpl, BytesComeOutInTheOrderWrittenThenEOF)
 {
     PipeStreamImpl impl;
     impl.write(42);
+    impl.write("hello", 0, 5);
     impl.o_close();
 
-    int val = impl.read();
-    EXPECT_EQ(val, 42);
-}
-
-TEST(PipeStreamImpl, WriteThenReadBlock)
-{
-    PipeStreamImpl impl;
-    const char src[] = "hello";
-    impl.write(src, 0, 5);
-    impl.o_close();
-
-    char dst[5] = {};
-    int n = impl.read(dst, 0, 5);
-    EXPECT_EQ(n, 5);
-    EXPECT_EQ(std::string(dst, 5), std::string(src, 5));
-}
-
-TEST(PipeStreamImpl, ReadBlockPartial)
-{
-    PipeStreamImpl impl;
-    const char src[] = "abc";
-    impl.write(src, 0, 3);
-    impl.o_close();
+    EXPECT_EQ(impl.read(), 42);
 
     char dst[10] = {};
-    // Request more bytes than available
-    int n = impl.read(dst, 0, 10);
-    // Should return only the available 3 bytes
-    EXPECT_EQ(n, 3);
-    EXPECT_EQ(std::string(dst, 3), std::string(src, 3));
+    EXPECT_EQ(impl.read(dst, 0, 2), 2);
+    EXPECT_EQ(std::string(dst, 2), "he");
+    EXPECT_EQ(impl.read(dst, 0, 10), 3);
+    EXPECT_EQ(std::string(dst, 3), "llo");
+
+    EXPECT_EQ(impl.read(dst, 0, 4), -1);
+    EXPECT_EQ(impl.read(), -1);
 }
 
-TEST(PipeStreamImpl, EOFOnRead)
+// ready() is false only when no byte can come any more: an open pipe is
+// ready even while empty (a read would wait for the writer).
+TEST(PipeStreamImpl, ReadyUntilClosedAndDrained)
 {
     PipeStreamImpl impl;
-    impl.o_close();
-
-    int val = impl.read();
-    EXPECT_EQ(val, -1);
-}
-
-TEST(PipeStreamImpl, EOFOnReadBlock)
-{
-    PipeStreamImpl impl;
-    impl.o_close();
-
-    char buf[4] = {};
-    int n = impl.read(buf, 0, 4);
-    EXPECT_EQ(n, -1);
-}
-
-TEST(PipeStreamImpl, ReadyWithData)
-{
-    PipeStreamImpl impl;
+    EXPECT_TRUE(impl.ready());
     impl.write(99);
     EXPECT_TRUE(impl.ready());
-}
-
-TEST(PipeStreamImpl, ReadyEmptyNotClosed)
-{
-    PipeStreamImpl impl;
-    // No data but channel is still open
-    EXPECT_TRUE(impl.ready());
-}
-
-TEST(PipeStreamImpl, ReadyEmptyAndClosed)
-{
-    PipeStreamImpl impl;
     impl.o_close();
+    EXPECT_TRUE(impl.ready());
+    EXPECT_EQ(impl.read(), 99);
     EXPECT_FALSE(impl.ready());
 }
 
-TEST(PipeStreamImpl, SkipReturnCount)
+// skip() drops bytes from the front and returns how many it dropped.
+TEST(PipeStreamImpl, SkipDropsFromTheFrontAndReturnsTheCount)
 {
     PipeStreamImpl impl;
     impl.write("hello", 0, 5);
     impl.o_close();
 
-    int n = impl.skip(3);
-    EXPECT_EQ(n, 3);
+    EXPECT_EQ(impl.skip(3), 3);
+    EXPECT_EQ(impl.read(), 'l');
+    // fewer bytes left than asked for
+    EXPECT_EQ(impl.skip(10), 1);
+    EXPECT_EQ(impl.read(), -1);
 }
 
-TEST(PipeStreamImpl, SkipPartialReturn)
-{
-    PipeStreamImpl impl;
-    impl.write("hi", 0, 2);
-    impl.o_close();
-
-    // Request to skip more bytes than available
-    int n = impl.skip(10);
-    EXPECT_EQ(n, 2);
-}
-
-TEST(PipeStreamImpl, PipeInOutStream)
+// A PipeOutStream and a PipeInStream set on the same impl are the two ends
+// of one pipe.
+TEST(PipeStream, InStreamReadsWhatOutStreamWrote)
 {
     auto pimpl = qlib::sp<PipeStreamImpl>(new PipeStreamImpl());
 
     PipeOutStream out;
     out.setImpl(pimpl);
-
     PipeInStream in;
     in.setImpl(pimpl);
 
-    // Write via PipeOutStream
-    const char src[] = "world";
-    pimpl->write(src, 0, 5);
-    pimpl->o_close();
+    EXPECT_EQ(out.write("world", 0, 5), 5);
+    out.write('!');
+    out.close();
 
-    // Read via PipeInStream
-    char dst[5] = {};
-    int n = pimpl->read(dst, 0, 5);
-    EXPECT_EQ(n, 5);
-    EXPECT_EQ(std::string(dst, 5), std::string(src, 5));
+    char dst[8] = {};
+    EXPECT_EQ(in.read(dst, 0, 5), 5);
+    EXPECT_EQ(std::string(dst, 5), "world");
+    EXPECT_TRUE(in.ready());
+    EXPECT_EQ(in.read(), '!');
+    EXPECT_FALSE(in.ready());
+    EXPECT_EQ(in.read(), -1);
 }

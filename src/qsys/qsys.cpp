@@ -62,6 +62,10 @@ void loadSysConfig(const LString &path)
 
   LString fdir;
   int spos = path.lastIndexOf(MB_PATH_SEPARATOR);
+#ifdef _WIN32
+  // Windows takes '/' as a separator, too
+  spos = qlib::max<int>(spos, path.lastIndexOf('/'));
+#endif
   if (spos>0)
     fdir = path.substr(0, spos);
   if (fdir.isEmpty())

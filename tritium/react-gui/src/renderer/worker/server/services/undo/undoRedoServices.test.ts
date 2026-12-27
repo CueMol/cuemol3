@@ -31,10 +31,6 @@ describe('getUndoState service', () => {
         return { ctx, scene }
     }
 
-    it('is registered as "getUndoState"', () => {
-        expect('getUndoState' in undoServices).toBe(true)
-    })
-
     it('collects descriptions in index order (0 = most recent)', () => {
         const { ctx, scene } = makeUndoStateCtx({
             undoDescs: ['add obj', 'color', 'rename'],
@@ -53,49 +49,29 @@ describe('getUndoState service', () => {
         expect(scene.getUndoDesc).toHaveBeenNthCalledWith(3, 2)
     })
 
-    it('reports both stacks empty when there is nothing to undo/redo', () => {
-        const { ctx } = makeUndoStateCtx({})
-        expect(getUndoStateFn(ctx, { sceneId: 1 })).toEqual({
+    it('returns the empty state for an empty stack and for a missing scene', () => {
+        const empty = {
             canUndo: false,
             canRedo: false,
             undoDescs: [],
             redoDescs: [],
             undoTexts: [],
             redoTexts: [],
-        })
-    })
-
-    it('returns the empty state when the scene is missing', () => {
-        const { ctx } = makeUndoStateCtx({ sceneNull: true })
-        expect(getUndoStateFn(ctx, { sceneId: 99 })).toEqual({
-            canUndo: false,
-            canRedo: false,
-            undoDescs: [],
-            redoDescs: [],
-            undoTexts: [],
-            redoTexts: [],
-        })
+        }
+        expect(getUndoStateFn(makeUndoStateCtx({}).ctx, { sceneId: 1 })).toEqual(empty)
+        expect(getUndoStateFn(makeUndoStateCtx({ sceneNull: true }).ctx, { sceneId: 99 })).toEqual(empty)
     })
 })
 
 describe('clearUndoData service', () => {
-    it('is registered as "clearUndoData"', () => {
-        expect('clearUndoData' in undoServices).toBe(true)
-    })
-
-    it('calls scene.clearUndoData()', () => {
+    it('clears the scene\'s undo data, and returns { ok: false } when the scene is missing', () => {
         const clear = vi.fn()
         const ctx = {
-            sceMgr: { getScene: vi.fn(() => ({ clearUndoData: clear })) },
-        } as unknown as WorkerContext
-        expect(clearUndoDataFn(ctx, { sceneId: 1 })).toEqual({ ok: true })
-        expect(clear).toHaveBeenCalled()
-    })
-
-    it('returns { ok: false } without touching anything when the scene is missing', () => {
-        const ctx = {
-            sceMgr: { getScene: vi.fn(() => null) },
+            sceMgr: { getScene: vi.fn((id: number) => (id === 1 ? { clearUndoData: clear } : null)) },
         } as unknown as WorkerContext
         expect(clearUndoDataFn(ctx, { sceneId: 99 })).toMatchObject({ ok: false })
+        expect(clear).not.toHaveBeenCalled()
+        expect(clearUndoDataFn(ctx, { sceneId: 1 })).toEqual({ ok: true })
+        expect(clear).toHaveBeenCalledTimes(1)
     })
 })

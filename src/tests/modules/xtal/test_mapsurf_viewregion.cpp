@@ -1,10 +1,11 @@
 // -*-Mode: C++;-*-
 //
-// Tests for the view-driven region refinement of MapSurfRenderer in full
-// region mode: the marched region is the map block clipped to the padded
-// view box (and the molecule boundary box), the stride follows the cell
-// budget of that region, and a view change rebuilds only when the box
-// left the marched region or a finer stride became possible.
+// Tests for the view-driven region refinement of the map renderers in full
+// region mode (MapRenderer, exercised through MapSurfRenderer): the marched
+// region is the map block clipped to the padded view box (and the molecule
+// boundary box), the stride follows the cell budget of that region, and a
+// view change rebuilds only when the box left the marched region or a finer
+// stride became possible.
 //
 
 #include <gtest/gtest.h>
@@ -13,8 +14,6 @@
 #include <qlib/Vector4D.hpp>
 #include <qsys/Scene.hpp>
 #include <qsys/SceneManager.hpp>
-#include <cmath>
-#include <vector>
 #include "molstr/ElemSym.hpp"
 #include "molstr/MolAtom.hpp"
 #include "molstr/MolCoord.hpp"
@@ -22,6 +21,7 @@
 #include "xtal/DensityMap.hpp"
 #include "xtal/MapRenderer.hpp"
 #include "xtal/MapSurfRenderer.hpp"
+#include "xtal_test_util.hpp"
 
 using qlib::LString;
 using qlib::Vector4D;
@@ -39,8 +39,8 @@ protected:
     DensityMap *m_pMap;
     MapSurfRenderer *m_pMSR;
 
-    /// 128 nodes per axis at 1 A spacing: 127^3 = 2.05 M cells, above the
-    /// 1 Mcell budget at stride 1 and below it at stride 2.
+    /// 127^3 = 2.05 M cells: above the 1 Mcell budget at stride 1 and
+    /// below it at stride 2.
     static const int N = 128;
 
     void SetUp() override
@@ -48,19 +48,7 @@ protected:
         m_pScene = qsys::SceneManager::getInstance()->createScene();
 
         m_pMap = MB_NEW DensityMap();
-        std::vector<float> data((size_t)N * N * N);
-        for (int k = 0; k < N; ++k)
-            for (int j = 0; j < N; ++j)
-                for (int i = 0; i < N; ++i) {
-                    const double d = (i - 64.0) * (i - 64.0) +
-                                     (j - 64.0) * (j - 64.0) +
-                                     (k - 64.0) * (k - 64.0);
-                    data[(size_t)(k * N + j) * N + i] =
-                        float(100.0 * std::exp(-d / 200.0) - 40.0);
-                }
-        m_pMap->setMapFloatArray(data.data(), N, N, N, 0, 1, 2);
-        m_pMap->setMapParams(0, 0, 0, N, N, N);
-        m_pMap->setXtalParams(double(N), double(N), double(N), 90.0, 90.0, 90.0);
+        xtaltest::setGaussianBlob(m_pMap, N);
         m_pMap->setDetectedMapType(DensityMap::MAPTYPE_EM);
 
         m_pObj = qsys::ObjectPtr(m_pMap);
@@ -102,44 +90,34 @@ protected:
 
 }  // namespace
 
-// Without a view box the whole block is marched at the budget stride.
-TEST_F(MapViewRegionTest, WholeBlockWithoutViewBox)
+// The region is the block clipped to the padded view box (1.5x the half
+// size), and its stride is the budget stride of the clipped region: without
+// a view box, or with one that misses the block altogether, the whole block
+// is marched at stride 2; a smaller region fits the budget at stride 1.
+TEST_F(MapViewRegionTest, ViewBoxClipsRegionAndSetsStride)
 {
     int lo[3], hi[3], step;
     region(lo, hi, step);
     expectRange(lo, hi, 0, N - 1);
     EXPECT_EQ(step, 2);
-}
 
-// The padded view box (1.5x) clips the region, and the smaller region
-// fits the budget at stride 1.
-TEST_F(MapViewRegionTest, ViewBoxClipsAndRefines)
-{
-    m_pMSR->setViewBox(Vector4D(64, 64, 64), 20.0);
-    int lo[3], hi[3], step;
-    region(lo, hi, step);
-    expectRange(lo, hi, 34, 94);
-    EXPECT_EQ(step, 1);
-}
-
-// A view box at the block edge is clipped to the block.
-TEST_F(MapViewRegionTest, ViewBoxClippedAtBlockEdge)
-{
-    m_pMSR->setViewBox(Vector4D(0, 0, 0), 20.0);
-    int lo[3], hi[3], step;
-    region(lo, hi, step);
-    expectRange(lo, hi, 0, 30);
-    EXPECT_EQ(step, 1);
-}
-
-// A view box that misses the block falls back to the whole block.
-TEST_F(MapViewRegionTest, ViewBoxOutsideFallsBackToBlock)
-{
-    m_pMSR->setViewBox(Vector4D(1000, 1000, 1000), 20.0);
-    int lo[3], hi[3], step;
-    region(lo, hi, step);
-    expectRange(lo, hi, 0, N - 1);
-    EXPECT_EQ(step, 2);
+    struct Row {
+        double center;  // on every axis
+        int lo, hi, step;
+        const char *what;
+    };
+    const Row rows[] = {
+        {64.0, 34, 94, 1, "inside the block"},
+        {0.0, 0, 30, 1, "at the block edge: clipped to the block"},
+        {1000.0, 0, N - 1, 2, "outside the block: falls back to the block"},
+    };
+    for (const Row &r : rows) {
+        SCOPED_TRACE(r.what);
+        m_pMSR->setViewBox(Vector4D(r.center, r.center, r.center), 20.0);
+        region(lo, hi, step);
+        expectRange(lo, hi, r.lo, r.hi);
+        EXPECT_EQ(step, r.step);
+    }
 }
 
 // The explicit lod stride wins over the budget; the view box still clips.
@@ -197,28 +175,42 @@ TEST_F(MapViewRegionTest, BoundaryBoxClipsRegion)
     EXPECT_EQ(step, 1);
 }
 
-// Before the first march every view update requests a build.
-TEST_F(MapViewRegionTest, FirstViewUpdateRequestsBuild)
+// A view update rebuilds only when it has to. Before the first march every
+// update requests a build. Afterwards the (unpadded) view box is tested
+// against the marched region: a pan or a zoom out that stays inside does not
+// rebuild (the padding absorbs it, and the finer surface on screen is kept),
+// leaving the region does, and a view that left the map keeps what is shown.
+TEST_F(MapViewRegionTest, ViewUpdateRebuildsOnlyWhenTheBoxLeavesTheRegion)
 {
     m_pMSR->setViewBox(Vector4D(64, 64, 64), 20.0);
     EXPECT_TRUE(m_pMSR->updateViewRegion());
-}
 
-// A pan that keeps the (unpadded) view box inside the marched region
-// does not rebuild; leaving the region does.
-TEST_F(MapViewRegionTest, PanInsidePaddingDoesNotRebuild)
-{
-    m_pMSR->setViewBox(Vector4D(64, 64, 64), 20.0);
-    march();  // region [34,94], stride 1
-
-    m_pMSR->setViewBox(Vector4D(66, 64, 64), 20.0);   // box [46,86]
-    EXPECT_FALSE(m_pMSR->updateViewRegion());
-
-    m_pMSR->setViewBox(Vector4D(72, 64, 64), 20.0);   // box [52,92]
-    EXPECT_FALSE(m_pMSR->updateViewRegion());
-
-    m_pMSR->setViewBox(Vector4D(90, 64, 64), 20.0);   // box [70,110] > 94
-    EXPECT_TRUE(m_pMSR->updateViewRegion());
+    struct Row {
+        double cx, half;
+        bool rebuild;
+        const char *what;
+    };
+    const Row rows[] = {
+        {66.0, 20.0, false, "pan: box [46,86]"},
+        {72.0, 20.0, false, "pan: box [52,92]"},
+        {90.0, 20.0, true, "pan: box [70,110] passes 94"},
+        {64.0, 25.0, false, "zoom out: box [39,89]"},
+        {64.0, 40.0, true, "zoom out: box [24,104]"},
+        {1000.0, 20.0, false, "view outside the map"},
+    };
+    bool bMarched = false;
+    for (const Row &r : rows) {
+        if (!bMarched) {
+            // a requested build drops the marched region: march it again
+            m_pMSR->setViewBox(Vector4D(64, 64, 64), 20.0);
+            march();  // region [34,94], stride 1
+        }
+        const double cyz = (r.cx == 1000.0) ? 1000.0 : 64.0;
+        m_pMSR->setViewBox(Vector4D(r.cx, cyz, cyz), r.half);
+        const bool bRebuild = m_pMSR->updateViewRegion();
+        EXPECT_EQ(bRebuild, r.rebuild) << r.what;
+        bMarched = !bRebuild;
+    }
 }
 
 // Zooming in shrinks the region so a finer stride fits: rebuild.
@@ -233,29 +225,6 @@ TEST_F(MapViewRegionTest, ZoomInRefines)
     int lo[3], hi[3], step;
     region(lo, hi, step);
     EXPECT_EQ(step, 1);
-}
-
-// Zooming out keeps the finer surface while the view box stays inside
-// the marched region, and rebuilds once it leaves.
-TEST_F(MapViewRegionTest, ZoomOutKeepsFinerSurfaceWhileContained)
-{
-    m_pMSR->setViewBox(Vector4D(64, 64, 64), 20.0);
-    march();  // [34,94], stride 1
-
-    m_pMSR->setViewBox(Vector4D(64, 64, 64), 25.0);   // box [39,89]
-    EXPECT_FALSE(m_pMSR->updateViewRegion());
-
-    m_pMSR->setViewBox(Vector4D(64, 64, 64), 40.0);   // box [24,104]
-    EXPECT_TRUE(m_pMSR->updateViewRegion());
-}
-
-// A view that left the map keeps what is shown.
-TEST_F(MapViewRegionTest, ViewOutsideMapKeepsSurface)
-{
-    m_pMSR->setViewBox(Vector4D(64, 64, 64), 20.0);
-    march();
-    m_pMSR->setViewBox(Vector4D(1000, 1000, 1000), 20.0);
-    EXPECT_FALSE(m_pMSR->updateViewRegion());
 }
 
 // Box region mode (a crystallographic map) never refines from the view.

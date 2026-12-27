@@ -838,7 +838,10 @@ bool PDBFileReader::readLink()
   if (ins1==' ') ins1 = '\0';
 
   LString aname2 = readStr(43, 46).trim();
-  char alt2 = readChar(47);
+  // readChar() gives the last character of a line that ends before the
+  // column asked for; the optional fields after the residue number are
+  // blank in a line cut short
+  char alt2 = isAvailChar(47) ? readChar(47) : ' ';
   if (alt2==' ') alt2 = '\0';
   LString resn2 = readStr(48, 50).trim();
   char ch2 = readChar(52);
@@ -847,7 +850,7 @@ bool PDBFileReader::readLink()
   int resi2;
   if (!sbuf.toInt(&resi2))
     return false;
-  char ins2 = readChar(57);
+  char ins2 = isAvailChar(57) ? readChar(57) : ' ';
   if (ins2==' ') ins2 = '\0';
 
   m_linkdat.push_back(Linkage());

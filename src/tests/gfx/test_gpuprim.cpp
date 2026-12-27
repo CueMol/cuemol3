@@ -130,240 +130,65 @@ TEST(GpuPrimPickPass, EveryPrimitiveDrawsInShadingAndPickMode)
     SUCCEED();
 }
 
-// ---- SphereGpuPrim tests ----
+// ---- GpuPrim lifecycle ----
 
-class SphereGpuPrimTest : public ::testing::Test
+// A primitive holds no buffer until alloc(), reports the allocated count,
+// and invalidate() releases the buffer again (a renderer invalidates its
+// primitives when the display cache is dropped, then allocates afresh).
+// The two non-indexed primitives are also drawn here: the pick-pass test
+// above covers only their coordinate-texture variants.
+TEST(GpuPrimLifecycle, AllocMakesValidAndInvalidateReleases)
 {
-protected:
     MockDisplayContext dc;
-    gfx::SphereGpuPrim obj;
-};
 
-TEST_F(SphereGpuPrimTest, InitSucceeds)
-{
-    EXPECT_TRUE(obj.init(&dc));
+    gfx::SphereGpuPrim sph;
+    ASSERT_TRUE(sph.init(&dc));
+    EXPECT_FALSE(sph.isValid());
+    sph.alloc(&dc, 5);
+    EXPECT_TRUE(sph.isValid());
+    EXPECT_EQ(sph.getSize(), 5);
+    sph.setData(0, Vector4D(1, 2, 3), 0.5f, 0xFF102030u);
+    sph.draw(&dc);
+    sph.invalidate();
+    EXPECT_FALSE(sph.isValid());
+
+    gfx::CylinderGpuPrim cyl;
+    ASSERT_TRUE(cyl.init(&dc));
+    EXPECT_FALSE(cyl.isValid());
+    cyl.alloc(&dc, 4);
+    EXPECT_TRUE(cyl.isValid());
+    EXPECT_EQ(cyl.getSize(), 4);
+    cyl.setData(0, Vector4D(0, 0, 0), Vector4D(1, 0, 0), 0.3f, 0xFF0000FFu);
+    cyl.draw(&dc);
+    cyl.invalidate();
+    EXPECT_FALSE(cyl.isValid());
+
+    gfx::TrigGpuPrim trig;
+    ASSERT_TRUE(trig.init(&dc));
+    EXPECT_FALSE(trig.isValid());
+    trig.alloc(&dc, 3, 1);
+    EXPECT_TRUE(trig.isValid());
+    EXPECT_EQ(trig.getVertexSize(), 3);
+    EXPECT_EQ(trig.getFaceSize(), 1);
+    trig.invalidate();
+    EXPECT_FALSE(trig.isValid());
+
+    gfx::LineGpuPrim line;
+    ASSERT_TRUE(line.init(&dc));
+    EXPECT_FALSE(line.isValid());
+    line.alloc(&dc, 5);
+    EXPECT_TRUE(line.isValid());
+    EXPECT_EQ(line.getSize(), 5);
+    line.invalidate();
+    EXPECT_FALSE(line.isValid());
 }
 
-TEST_F(SphereGpuPrimTest, NotValidBeforeAlloc)
-{
-    obj.init(&dc);
-    EXPECT_FALSE(obj.isValid());
-}
-
-TEST_F(SphereGpuPrimTest, ValidAfterAlloc)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 3);
-    EXPECT_TRUE(obj.isValid());
-}
-
-TEST_F(SphereGpuPrimTest, SizeAfterAlloc)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 5);
-    EXPECT_EQ(obj.getSize(), 5);
-}
-
-TEST_F(SphereGpuPrimTest, SetDataStoresValues)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 2);
-
-    // devcode: AARRGGBB = 0xFF102030
-    quint32 devcode = 0xFF102030u;
-    Vector4D pos(1.0, 2.0, 3.0);
-    obj.setData(0, pos, 0.5f, devcode);
-
-    // Check first vertex of sphere 0 (all 4 vertices share cenx,ceny,cenz,rad)
-    using SphElem = gfx::SphereGpuPrim::SphElem;
-    using SphElemAry32 = gfx::SphereGpuPrim::SphElemAry32;
-
-    // Access internal draw elem via getSize (only public interface test)
-    EXPECT_EQ(obj.getSize(), 2);
-    EXPECT_TRUE(obj.isValid());
-}
-
-TEST_F(SphereGpuPrimTest, InvalidateResetsState)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 3);
-    ASSERT_TRUE(obj.isValid());
-    obj.invalidate();
-    EXPECT_FALSE(obj.isValid());
-}
-
-TEST_F(SphereGpuPrimTest, DrawDoesNotCrash)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 2);
-    // Should not crash (uses mock DC)
-    obj.draw(&dc);
-}
-
-// ---- CylinderGpuPrim tests ----
-
-class CylinderGpuPrimTest : public ::testing::Test
-{
-protected:
-    MockDisplayContext dc;
-    gfx::CylinderGpuPrim obj;
-};
-
-TEST_F(CylinderGpuPrimTest, InitSucceeds)
-{
-    EXPECT_TRUE(obj.init(&dc));
-}
-
-TEST_F(CylinderGpuPrimTest, ValidAfterAlloc)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 4);
-    EXPECT_TRUE(obj.isValid());
-    EXPECT_EQ(obj.getSize(), 4);
-}
-
-TEST_F(CylinderGpuPrimTest, SetDataDoesNotCrash)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 2);
-    obj.setData(0, Vector4D(0, 0, 0), Vector4D(1, 0, 0), 0.3f, 0xFF0000FFu);
-    obj.setData(1, Vector4D(1, 0, 0), Vector4D(2, 0, 0), 0.3f, 0xFF00FF00u);
-    EXPECT_TRUE(obj.isValid());
-}
-
-TEST_F(CylinderGpuPrimTest, InvalidateResetsState)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 2);
-    obj.invalidate();
-    EXPECT_FALSE(obj.isValid());
-}
-
-// ---- TrigGpuPrim tests ----
-
-class TrigGpuPrimTest : public ::testing::Test
-{
-protected:
-    MockDisplayContext dc;
-    gfx::TrigGpuPrim obj;
-};
-
-TEST_F(TrigGpuPrimTest, InitSucceeds)
-{
-    EXPECT_TRUE(obj.init(&dc));
-}
-
-TEST_F(TrigGpuPrimTest, ValidAfterAlloc)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 3, 1);  // 3 verts, 1 face
-    EXPECT_TRUE(obj.isValid());
-    EXPECT_EQ(obj.getVertexSize(), 3);
-    EXPECT_EQ(obj.getFaceSize(), 1);
-}
-
-TEST_F(TrigGpuPrimTest, SetVertexNormalColorFace)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 3, 1);
-
-    obj.setVertex(0, Vector4D(0, 0, 0));
-    obj.setVertex(1, Vector4D(1, 0, 0));
-    obj.setVertex(2, Vector4D(0, 1, 0));
-    obj.setNormal(0, Vector4D(0, 0, 1));
-    obj.setColor(0, 0xFF0000FFu);
-    obj.setFace(0, 0, 1, 2);
-
-    EXPECT_TRUE(obj.isValid());
-}
-
-TEST_F(TrigGpuPrimTest, InvalidateResetsState)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 3, 1);
-    obj.invalidate();
-    EXPECT_FALSE(obj.isValid());
-}
-
-TEST_F(TrigGpuPrimTest, DrawDoesNotCrash)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 3, 1);
-    obj.setVertex(0, Vector4D(0, 0, 0));
-    obj.setVertex(1, Vector4D(1, 0, 0));
-    obj.setVertex(2, Vector4D(0, 1, 0));
-    obj.setFace(0, 0, 1, 2);
-    obj.draw(&dc);
-}
-
-// ---- LineGpuPrim tests ----
-
-class LineGpuPrimTest : public ::testing::Test
-{
-protected:
-    MockDisplayContext dc;
-    gfx::LineGpuPrim obj;
-};
-
-TEST_F(LineGpuPrimTest, InitSucceeds)
-{
-    EXPECT_TRUE(obj.init(&dc));
-}
-
-TEST_F(LineGpuPrimTest, ValidAfterAlloc)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 5);
-    EXPECT_TRUE(obj.isValid());
-    EXPECT_EQ(obj.getSize(), 5);
-}
-
-TEST_F(LineGpuPrimTest, SetLineStoresValues)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 3);
-
-    obj.setLine(0, Vector4D(0, 0, 0), 0xFF0000FFu, Vector4D(1, 0, 0), 0xFF00FF00u);
-    obj.setLine(1, Vector4D(1, 0, 0), 0xFF00FF00u, Vector4D(2, 0, 0), 0xFFFF0000u);
-    obj.setLine(2, Vector4D(2, 0, 0), 0xFFFF0000u, Vector4D(3, 0, 0), 0xFF0000FFu);
-
-    EXPECT_EQ(obj.getSize(), 3);
-    EXPECT_TRUE(obj.isValid());
-}
-
-TEST_F(LineGpuPrimTest, PropertySetters)
-{
-    obj.setLineWidth(2.5f);
-    EXPECT_FLOAT_EQ(obj.getLineWidth(), 2.5f);
-
-    obj.setStipple(true);
-    EXPECT_TRUE(obj.isStipple());
-
-    obj.setNoDepth(true);
-    EXPECT_TRUE(obj.isNoDepth());
-}
-
-TEST_F(LineGpuPrimTest, InvalidateResetsState)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 3);
-    obj.invalidate();
-    EXPECT_FALSE(obj.isValid());
-}
-
-TEST_F(LineGpuPrimTest, DrawDoesNotCrash)
-{
-    obj.init(&dc);
-    obj.alloc(&dc, 2);
-    obj.setLine(0, Vector4D(0, 0, 0), 0xFF0000FFu, Vector4D(1, 0, 0), 0xFF00FF00u);
-    obj.draw(&dc);
-}
-
-// ---- AbstDrawAttrs wire-form tests ----
-// These pin the current contract between GpuPrim::alloc / setData and the
-// underlying AbstDrawAttrs accessors (getData, getDataSize, getIndData,
-// getAttr*). The contract must be preserved across the upcoming buffer-alloc
-// refactor (DisplayContext::allocBuffer + storage-by-reference).
+// ---- AbstDrawAttrs: what a backend reads ----
+//
+// A backend uploads getData() / getIndData() by their byte sizes and binds
+// the attributes from the attribute table. The storage is either owned or a
+// reference to memory the backend handed out (DisplayContext::allocBuffer),
+// released through the finalizer.
 
 namespace {
 
@@ -376,28 +201,6 @@ using TestArray = gfx::DrawAttrArray<TestElem>;
 using TestElems = gfx::DrawAttrElems<quint32, TestElem>;
 
 }  // namespace
-
-TEST(DrawAttrArrayWireForm, AllocSetsDataSize)
-{
-    TestArray arr;
-    arr.alloc(7);
-    EXPECT_EQ(arr.getSize(), 7);
-    EXPECT_NE(arr.getData(), nullptr);
-    EXPECT_EQ(arr.getElemSize(), sizeof(TestElem));
-    EXPECT_EQ(arr.getDataSize(), 7u * sizeof(TestElem));
-}
-
-TEST(DrawAttrArrayWireForm, AtRoundtrip)
-{
-    TestArray arr;
-    arr.alloc(3);
-    arr.at(1).x = 1.25f;
-    arr.at(1).y = 2.5f;
-    arr.at(1).r = 0x12;
-    EXPECT_FLOAT_EQ(arr.at(1).x, 1.25f);
-    EXPECT_FLOAT_EQ(arr.at(1).y, 2.5f);
-    EXPECT_EQ(arr.at(1).r, 0x12);
-}
 
 TEST(DrawAttrArrayWireForm, AttrInfoStored)
 {
@@ -422,80 +225,34 @@ TEST(DrawAttrArrayWireForm, AttrInfoStored)
     EXPECT_EQ(arr.getAttrDivisor(1), 1);
 }
 
-TEST(DrawAttrElemsWireForm, AllocIndSetsSize)
+// The byte sizes are element count times element size, for the vertex data
+// and for the indices.
+TEST(DrawAttrElemsWireForm, AllocSetsTheByteSizes)
 {
     TestElems arr;
     arr.alloc(4);
     arr.allocInd(6);
     EXPECT_EQ(arr.getSize(), 4);
+    EXPECT_NE(arr.getData(), nullptr);
+    EXPECT_EQ(arr.getElemSize(), sizeof(TestElem));
+    EXPECT_EQ(arr.getDataSize(), 4u * sizeof(TestElem));
     EXPECT_EQ(arr.getIndSize(), 6u);
     EXPECT_NE(arr.getIndData(), nullptr);
     EXPECT_EQ(arr.getIndElemSize(), sizeof(quint32));
     EXPECT_EQ(arr.getIndDataSize(), 6u * sizeof(quint32));
 }
 
-TEST(DrawAttrElemsWireForm, AtIndRoundtrip)
-{
-    TestElems arr;
-    arr.alloc(4);
-    arr.allocInd(3);
-    arr.atind(0) = 0;
-    arr.atind(1) = 2;
-    arr.atind(2) = 1;
-    EXPECT_EQ(arr.atind(0), 0u);
-    EXPECT_EQ(arr.atind(1), 2u);
-    EXPECT_EQ(arr.atind(2), 1u);
-}
-
-TEST(DrawAttrElemsWireForm, NumInstancesStored)
-{
-    TestElems arr;
-    arr.alloc(4);
-    arr.setNumInstances(10);
-    EXPECT_EQ(arr.getNumInstances(), 10);
-}
-
-TEST(DrawAttrElemsWireForm, DrawModeStored)
-{
-    TestElems arr;
-    arr.alloc(4);
-    arr.setDrawMode(gfx::AbstDrawElem::DRAW_TRIANGLES);
-    EXPECT_EQ(arr.getDrawMode(), gfx::AbstDrawElem::DRAW_TRIANGLES);
-}
-
-// ---- AbstDrawAttrs storage-by-reference hooks ----
-// Pin the new hooks introduced for DisplayContext::allocBuffer:
-//   - allocOwnedData / allocOwnedIndData (owning C++ heap path)
-//   - setDataRef / setIndDataRef (external-storage path)
-//   - getExtDataHandle / setExtDataHandle (opaque backend handle)
-//   - setDataFinalizer / setIndDataFinalizer (dtor-time cleanup hook)
-
-TEST(AbstDrawAttrsStorage, AllocOwnedDataSetsSize)
-{
-    TestArray arr;
-    arr.allocOwnedData(5);
-    EXPECT_EQ(arr.getSize(), 5);
-    EXPECT_NE(arr.getData(), nullptr);
-}
-
-TEST(AbstDrawAttrsStorage, SetDataRefAttachesExternal)
-{
-    TestElem buf[4];
-    TestArray arr;
-    arr.setDataRef(buf, 4);
-    EXPECT_EQ(arr.getSize(), 4);
-    // m_data is in refer mode -> getData() returns the external pointer
-    EXPECT_EQ(arr.getData(), static_cast<const void *>(buf));
-}
-
-TEST(AbstDrawAttrsStorage, SetDataRefRoundtripWrites)
+// External storage is referred to, not copied: the backend sees the pointer
+// it gave and every write lands in its buffer.
+TEST(AbstDrawAttrsStorage, SetDataRefWritesIntoTheExternalBuffer)
 {
     TestElem buf[3];
     TestArray arr;
     arr.setDataRef(buf, 3);
+    EXPECT_EQ(arr.getSize(), 3);
+    EXPECT_EQ(arr.getData(), static_cast<const void *>(buf));
     arr.at(1).x = 3.5f;
     arr.at(2).r = 0x42;
-    // External buffer should see the writes (refer mode = no copy).
     EXPECT_FLOAT_EQ(buf[1].x, 3.5f);
     EXPECT_EQ(buf[2].r, 0x42);
 }
@@ -512,35 +269,7 @@ TEST(AbstDrawAttrsStorage, SetIndDataRefAttachesExternal)
     EXPECT_EQ(inds[0], 9u);  // write lands in external buffer
 }
 
-TEST(AbstDrawAttrsStorage, ExtDataHandleRoundtrip)
-{
-    TestArray arr;
-    int marker = 42;
-    arr.setExtDataHandle(&marker);
-    EXPECT_EQ(arr.getExtDataHandle(), static_cast<void *>(&marker));
-    arr.setExtDataHandle(nullptr);
-    EXPECT_EQ(arr.getExtDataHandle(), nullptr);
-}
-
-TEST(AbstDrawAttrsStorage, ExtIndDataHandleRoundtrip)
-{
-    TestElems arr;
-    int marker = 42;
-    arr.setExtIndDataHandle(&marker);
-    EXPECT_EQ(arr.getExtIndDataHandle(), static_cast<void *>(&marker));
-}
-
-TEST(AbstDrawAttrsStorage, DataFinalizerCalledOnDtor)
-{
-    int called = 0;
-    {
-        TestArray arr;
-        arr.setDataFinalizer([&called]() { ++called; });
-        EXPECT_EQ(called, 0);
-    }
-    EXPECT_EQ(called, 1);
-}
-
+// The finalizers run once, at destruction (they release external storage).
 TEST(AbstDrawAttrsStorage, IndDataFinalizerCalledOnDtor)
 {
     int called_d = 0, called_i = 0;
@@ -548,17 +277,11 @@ TEST(AbstDrawAttrsStorage, IndDataFinalizerCalledOnDtor)
         TestElems arr;
         arr.setDataFinalizer([&called_d]() { ++called_d; });
         arr.setIndDataFinalizer([&called_i]() { ++called_i; });
+        EXPECT_EQ(called_d, 0);
+        EXPECT_EQ(called_i, 0);
     }
     EXPECT_EQ(called_d, 1);
     EXPECT_EQ(called_i, 1);
-}
-
-TEST(AbstDrawAttrsStorage, FinalizerNotCalledIfNotSet)
-{
-    // Just ensure no crash when no finalizers are attached.
-    TestArray arr;
-    arr.allocOwnedData(2);
-    // dtor runs at scope end without invoking any finalizer.
 }
 
 // ---- DisplayContext::allocBuffer default impl ----
@@ -575,15 +298,6 @@ TEST(DisplayContextAllocBuffer, DefaultAllocatesOwningHeap)
     // Owning path: ext handles remain null.
     EXPECT_EQ(arr.getExtDataHandle(), nullptr);
     EXPECT_EQ(arr.getExtIndDataHandle(), nullptr);
-}
-
-TEST(DisplayContextAllocBuffer, ZeroIndSkipsIndAllocation)
-{
-    MockDisplayContext dc;
-    TestArray arr;
-    dc.allocBuffer(arr, 8, 0);
-    EXPECT_EQ(arr.getSize(), 8);
-    EXPECT_NE(arr.getData(), nullptr);
 }
 
 // ---- DisplayContext::drawElem update flag ----

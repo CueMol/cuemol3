@@ -13,6 +13,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { services } from '@renderer/worker/server/services/navi/navi.service';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
+import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}));
 
 function makeHit(objId: number, atomId: number): string {
     return JSON.stringify({
@@ -204,6 +210,38 @@ describe('bondEditRemoveBond', () => {
         const r = services.bondEditRemoveBond(h.ctx, { sceneId: 1, molId: 10, pairs: [] });
         expect(r).toEqual({ ok: true, removed: 0 });
         expect(h.s.startUndo).not.toHaveBeenCalled();
+    });
+});
+
+describe('bond edit action-log records', () => {
+    it('records add_bond / remove_bond per pair with the atoms by name, and nothing when one cannot be named', () => {
+        const h = makeHarness();
+        // Atom n is A.n.CA; atom 9 has no name that leads back to it.
+        const atomOf = (id: number) => ({ id, chainName: 'A', residIndex: id, name: 'CA' });
+        Object.assign(h.mol, {
+            uid: 10,
+            getAtomByID: (id: number) => atomOf(id),
+            getAtom: (_chain: string, resid: string) => (resid === '9' ? null : atomOf(Number(resid))),
+        });
+        const spec = (n: number) => ({ chain: 'A', resid: String(n), atomName: 'CA' });
+        vi.mocked(recordOp).mockClear();
+
+        h.setHits([makeHit(10, 1), makeHit(10, 2)]);
+        pick(h.ctx, vid);
+        pick(h.ctx, vid);
+        services.bondEditRemoveBond(h.ctx, { sceneId: 1, molId: 10, pairs: [[1, 2], [3, 4]] });
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+            ['add_bond', { objId: 10, atoms: [spec(1), spec(2)] }, ['objId']],
+            ['remove_bond', { objId: 10, atoms: [spec(1), spec(2)] }, ['objId']],
+            ['remove_bond', { objId: 10, atoms: [spec(3), spec(4)] }, ['objId']],
+        ]);
+
+        // One unnameable atom drops the whole record, the nameable pair included.
+        vi.mocked(recordOp).mockClear();
+        const r = services.bondEditRemoveBond(h.ctx, { sceneId: 1, molId: 10, pairs: [[1, 2], [3, 9]] });
+        expect(r).toEqual({ ok: true, removed: 2 });
+        expect(recordOp).not.toHaveBeenCalled();
     });
 });
 

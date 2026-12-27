@@ -150,3 +150,21 @@ TEST(MorphMolCrdArray, XformMatAppliesToEveryFrameOnce)
     f.pMorph->setXformMatrix(qlib::Matrix4D());
     EXPECT_NEAR(pAtom->getPos().x(), 10.0, 1.0e-4);
 }
+
+// The frame list the app's morph dialog reads: the morph's own structure is
+// marked by the source type "<this>", the others carry their source file.
+TEST(MorphMolFrameInfo, ListsFramesAsJSON)
+{
+    Fixture f;
+    MolCoordPtr pMol(MB_NEW MolCoord());
+    pMol->setName("closed");
+    pMol->setSource("C:\\data\\closed.pdb");
+    pMol->setSourceType("pdb");
+    f.pMorph->removeFrame(1);
+    f.pMorph->insertBefore(pMol, -1);
+
+    EXPECT_STREQ(f.pMorph->getFrameInfoJSON().c_str(),
+                 "[{\"name\": \"(this)\",\"src\": \"\",\"srctype\": \"<this>\"},"
+                 "{\"name\": \"closed\",\"src\": \"C:\\\\data\\\\closed.pdb\","
+                 "\"srctype\": \"pdb\"}]");
+}

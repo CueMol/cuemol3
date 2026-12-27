@@ -36,68 +36,37 @@ TEST(MapLod, StepForBudget)
     EXPECT_EQ(lodStepForBudget(2048, 2048, 2048, budget), 8);
     // anisotropic region: only the product matters
     EXPECT_EQ(lodStepForBudget(1024, 256, 256, budget), 2);
-}
-
-TEST(MapLod, StepIsCapped)
-{
+    // the stride is capped at 64 even when the budget is still exceeded
     EXPECT_EQ(lodStepForBudget(100000, 100000, 100000, 1), 64);
 }
 
-// Whole block, stride 1: the span is n-1 cells (last cube ends on the
-// last node); stride 2 on 12 nodes: the last aligned node is 10, so the
-// span is 10 and the incomplete tail cube [10,12] is dropped.
-TEST(MapLod, AlignWholeBlock)
+// The node range [lo, hi] of a block (start st, n nodes) is clamped to the
+// block and widened to the stride grid, which is aligned to the block start
+// and not to absolute index 0. The span is a whole number of cubes: an
+// incomplete tail cube is dropped. A disjoint range or an empty block gives
+// span 0.
+TEST(MapLod, AlignRange)
 {
-    LodRange r = lodAlignRange(0, 11, 0, 12, 1);
-    EXPECT_EQ(r.start, 0);
-    EXPECT_EQ(r.span, 11);
-
-    r = lodAlignRange(0, 11, 0, 12, 2);
-    EXPECT_EQ(r.start, 0);
-    EXPECT_EQ(r.span, 10);
-
-    // 13 nodes: the last aligned node is 12, so the tail cube is kept
-    r = lodAlignRange(0, 12, 0, 13, 2);
-    EXPECT_EQ(r.start, 0);
-    EXPECT_EQ(r.span, 12);
-}
-
-// Alignment is relative to the block start, not to absolute index 0.
-TEST(MapLod, AlignNonZeroStart)
-{
-    // block [3, 15) i.e. nodes 3..14, stride 4: aligned nodes 3,7,11
-    LodRange r = lodAlignRange(3, 14, 3, 12, 4);
-    EXPECT_EQ(r.start, 3);
-    EXPECT_EQ(r.span, 8);
-
-    // sub-range [6, 9] rounds down to 3 and up to 11
-    r = lodAlignRange(6, 9, 3, 12, 4);
-    EXPECT_EQ(r.start, 3);
-    EXPECT_EQ(r.span, 8);
-
-    // sub-range [8, 9] rounds down to 7 and up to 11
-    r = lodAlignRange(8, 9, 3, 12, 4);
-    EXPECT_EQ(r.start, 7);
-    EXPECT_EQ(r.span, 4);
-}
-
-TEST(MapLod, AlignClampsAndEmpty)
-{
-    // range outside the block on the low side is clamped
-    LodRange r = lodAlignRange(-20, 5, 0, 12, 2);
-    EXPECT_EQ(r.start, 0);
-    EXPECT_EQ(r.span, 6);
-
-    // range past the block on the high side stops at the last aligned node
-    r = lodAlignRange(6, 100, 0, 12, 2);
-    EXPECT_EQ(r.start, 6);
-    EXPECT_EQ(r.span, 4);
-
-    // disjoint range is empty
-    r = lodAlignRange(20, 30, 0, 12, 1);
-    EXPECT_EQ(r.span, 0);
-
-    // empty block
-    r = lodAlignRange(0, 5, 0, 0, 1);
-    EXPECT_EQ(r.span, 0);
+    struct Row {
+        int lo, hi, st, n, step;
+        int start, span;  // start < 0: only the (empty) span is specified
+        const char *what;
+    };
+    const Row rows[] = {
+        {0, 11, 0, 12, 1, 0, 11, "whole block: n-1 cells"},
+        {0, 11, 0, 12, 2, 0, 10, "last aligned node is 10: tail cube [10,12] dropped"},
+        {0, 12, 0, 13, 2, 0, 12, "last aligned node is 12: tail cube kept"},
+        {3, 14, 3, 12, 4, 3, 8, "block 3..14: aligned nodes 3,7,11"},
+        {6, 9, 3, 12, 4, 3, 8, "rounds down to 3 and up to 11"},
+        {8, 9, 3, 12, 4, 7, 4, "rounds down to 7 and up to 11"},
+        {-20, 5, 0, 12, 2, 0, 6, "clamped on the low side"},
+        {6, 100, 0, 12, 2, 6, 4, "stops at the last aligned node"},
+        {20, 30, 0, 12, 1, -1, 0, "disjoint range"},
+        {0, 5, 0, 0, 1, -1, 0, "empty block"},
+    };
+    for (const Row &r : rows) {
+        const LodRange got = lodAlignRange(r.lo, r.hi, r.st, r.n, r.step);
+        if (r.start >= 0) EXPECT_EQ(got.start, r.start) << r.what;
+        EXPECT_EQ(got.span, r.span) << r.what;
+    }
 }

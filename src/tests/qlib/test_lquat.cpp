@@ -10,209 +10,139 @@ using qlib::Vector4D;
 using qlib::Matrix4D;
 using qlib::Matrix3D;
 
-TEST(LQuat, DefaultConstructor)
+namespace {
+
+void expectQuatNear(const LQuat &q, const LQuat &want, double tol = 1e-10)
 {
-    LQuat q;
-    EXPECT_DOUBLE_EQ(q.Vx(), 0.0);
-    EXPECT_DOUBLE_EQ(q.Vy(), 0.0);
-    EXPECT_DOUBLE_EQ(q.Vz(), 0.0);
-    EXPECT_DOUBLE_EQ(q.a(), 0.0);
+    EXPECT_NEAR(q.a(), want.a(), tol);
+    EXPECT_NEAR(q.Vx(), want.Vx(), tol);
+    EXPECT_NEAR(q.Vy(), want.Vy(), tol);
+    EXPECT_NEAR(q.Vz(), want.Vz(), tol);
 }
 
-TEST(LQuat, AxisAngleConstructor)
+void expectMatNear(const Matrix4D &m, const Matrix4D &want, double tol = 1e-10)
 {
-    // 90-degree rotation around Z: phi = pi/4 (half angle)
-    Vector4D axis(0.0, 0.0, 1.0);
-    LQuat q(axis, M_PI / 4.0);
-    EXPECT_NEAR(q.Vx(), 0.0, 1e-10);
-    EXPECT_NEAR(q.Vy(), 0.0, 1e-10);
-    EXPECT_NEAR(q.Vz(), std::sin(M_PI / 4.0), 1e-10);
-    EXPECT_NEAR(q.a(), std::cos(M_PI / 4.0), 1e-10);
+    for (int i = 1; i <= 4; ++i)
+        for (int j = 1; j <= 4; ++j)
+            EXPECT_NEAR(m.getAt(i, j), want.getAt(i, j), tol) << "(" << i << "," << j << ")";
 }
 
-TEST(LQuat, ComponentConstructor)
+}  // namespace
+
+// LQuat(axis, phi) takes the HALF angle of the rotation: the vector part is
+// sin(phi) * axis and the scalar part cos(phi). LQuat(a, x, y, z) takes the
+// scalar part first.
+TEST(LQuat, AxisAngleConstructorTakesTheHalfAngle)
 {
-    // LQuat(a, x, y, z)
-    LQuat q(1.0, 0.5, 0.0, 0.0);
-    EXPECT_DOUBLE_EQ(q.a(), 1.0);
-    EXPECT_DOUBLE_EQ(q.Vx(), 0.5);
-    EXPECT_DOUBLE_EQ(q.Vy(), 0.0);
-    EXPECT_DOUBLE_EQ(q.Vz(), 0.0);
+    const Vector4D axis(1.0 / 3.0, 2.0 / 3.0, -2.0 / 3.0);
+    const LQuat q(axis, 0.3);
+    expectQuatNear(q, LQuat(std::cos(0.3), std::sin(0.3) / 3.0, std::sin(0.3) * 2.0 / 3.0,
+                            -std::sin(0.3) * 2.0 / 3.0));
+    EXPECT_NEAR(q.sqlen(), 1.0, 1e-12);
 }
 
-TEST(LQuat, Sqlen)
+TEST(LQuat, LengthAndScaling)
 {
-    // Identity-like quaternion (a=1, x=y=z=0): sqlen = 1
-    LQuat q(1.0, 0.0, 0.0, 0.0);
-    EXPECT_DOUBLE_EQ(q.sqlen(), 1.0);
+    const LQuat q(1.0, 2.0, -3.0, 4.0);
+    EXPECT_DOUBLE_EQ(q.sqlen(), 30.0);
+    expectQuatNear(q.scale(2.0), LQuat(2.0, 4.0, -6.0, 8.0));
+    expectQuatNear(q.divide(2.0), LQuat(0.5, 1.0, -1.5, 2.0));
 
-    // (a=0, x=3, y=4, z=0): sqlen = 25
-    LQuat q2(0.0, 3.0, 4.0, 0.0);
-    EXPECT_DOUBLE_EQ(q2.sqlen(), 25.0);
+    const double len = std::sqrt(30.0);
+    expectQuatNear(q.normalize(), LQuat(1.0 / len, 2.0 / len, -3.0 / len, 4.0 / len));
 }
 
-TEST(LQuat, Normalize)
+// conj() negates the vector part; inv() is the inverse under mul() also for
+// a quaternion that is not of unit length.
+TEST(LQuat, ConjAndInv)
 {
-    LQuat q(0.0, 3.0, 4.0, 0.0);
-    LQuat n = q.normalize();
-    EXPECT_NEAR(n.sqlen(), 1.0, 1e-10);
-    EXPECT_NEAR(n.Vx(), 0.6, 1e-10);
-    EXPECT_NEAR(n.Vy(), 0.8, 1e-10);
+    const LQuat q(1.0, 2.0, -3.0, 4.0);
+    expectQuatNear(q.conj(), LQuat(1.0, -2.0, 3.0, -4.0));
+    expectQuatNear(q.mul(q.inv()), LQuat(1.0, 0.0, 0.0, 0.0));
+    expectQuatNear(q.inv().mul(q), LQuat(1.0, 0.0, 0.0, 0.0));
 }
 
-TEST(LQuat, Scale)
+// rotateX/Y/Z take degrees. The rotation matrix of a quaternion turns
+// clockwise about its axis (the transpose of the usual convention): a
+// quarter turn about X takes +Y to -Z, about Y takes +X to +Z, and about Z
+// takes +X to -Y.
+TEST(LQuat, RotateXYZTurnClockwiseByDegrees)
 {
-    LQuat q(1.0, 0.0, 0.0, 0.0);
-    LQuat s = q.scale(2.0);
-    EXPECT_DOUBLE_EQ(s.a(), 2.0);
-    EXPECT_DOUBLE_EQ(s.Vx(), 0.0);
+    const LQuat ident(1.0, 0.0, 0.0, 0.0);
+    struct Row {
+        LQuat q;
+        Vector4D from, to;
+    };
+    const Row rows[] = {
+        {ident.rotateX(90.0), Vector4D(0.0, 1.0, 0.0), Vector4D(0.0, 0.0, -1.0)},
+        {ident.rotateY(90.0), Vector4D(1.0, 0.0, 0.0), Vector4D(0.0, 0.0, 1.0)},
+        {ident.rotateZ(90.0), Vector4D(1.0, 0.0, 0.0), Vector4D(0.0, -1.0, 0.0)},
+    };
+    int n = 0;
+    for (const Row &row : rows) {
+        Vector4D v = row.from;
+        row.q.toRotMatrix().xform3D(v);
+        EXPECT_TRUE(v.equals(row.to, 1e-10)) << "row " << n;
+        ++n;
+    }
 }
 
-TEST(LQuat, Divide)
+// The matrix of a product is the product of the matrices in the opposite
+// order: p.mul(q) applies p first, then q.
+TEST(LQuat, MulOfTwoDifferentRotations)
 {
-    LQuat q(2.0, 4.0, 0.0, 0.0);
-    LQuat d = q.divide(2.0);
-    EXPECT_DOUBLE_EQ(d.a(), 1.0);
-    EXPECT_DOUBLE_EQ(d.Vx(), 2.0);
+    // a quarter turn about Z, and a turn about a skew axis
+    const LQuat p(Vector4D(0.0, 0.0, 1.0), M_PI / 4.0);
+    const LQuat q(Vector4D(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0), 0.35);
+    expectMatNear(p.mul(q).toRotMatrix(), q.toRotMatrix() * p.toRotMatrix());
+    expectMatNear((p * q).toRotMatrix(), q.toRotMatrix() * p.toRotMatrix());
 }
 
-TEST(LQuat, Conj)
+TEST(LQuat, RotMatrixRoundTrip)
 {
-    LQuat q(1.0, 2.0, 3.0, 4.0);
-    LQuat c = q.conj();
-    EXPECT_DOUBLE_EQ(c.a(), 1.0);
-    EXPECT_DOUBLE_EQ(c.Vx(), -2.0);
-    EXPECT_DOUBLE_EQ(c.Vy(), -3.0);
-    EXPECT_DOUBLE_EQ(c.Vz(), -4.0);
-}
+    const Vector4D axis(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0);
+    const LQuat q(axis, 0.4);
+    const Matrix4D m = q.toRotMatrix();
 
-TEST(LQuat, Inv)
-{
-    // For unit quaternion, inv == conj
-    Vector4D axis(0.0, 0.0, 1.0);
-    LQuat q(axis, M_PI / 4.0);
-    LQuat qi = q.inv();
-    // q * q.inv() should approach identity (a=1, Vxyz=0)
-    LQuat prod = q.mul(qi);
-    EXPECT_NEAR(prod.a(), 1.0, 1e-10);
-    EXPECT_NEAR(prod.Vx(), 0.0, 1e-10);
-    EXPECT_NEAR(prod.Vy(), 0.0, 1e-10);
-    EXPECT_NEAR(prod.Vz(), 0.0, 1e-10);
-}
-
-TEST(LQuat, Mul)
-{
-    // Two 90-degree rotations around Z = 180-degree rotation
-    Vector4D axis(0.0, 0.0, 1.0);
-    LQuat q90(axis, M_PI / 4.0);
-    LQuat q180 = q90.mul(q90);
-    Matrix4D m = q180.toRotMatrix();
-    Vector4D v(1.0, 0.0, 0.0);
+    // a rotation: undone by the matrix of the conjugate, and the axis stays
+    // where it is
+    expectMatNear(m * q.conj().toRotMatrix(), Matrix4D());
+    Vector4D v = axis;
     m.xform3D(v);
-    EXPECT_NEAR(v.x(), -1.0, 1e-10);
-    EXPECT_NEAR(v.y(), 0.0, 1e-10);
-    EXPECT_NEAR(v.z(), 0.0, 1e-10);
+    EXPECT_TRUE(v.equals(axis, 1e-10));
+
+    expectQuatNear(LQuat::makeFromRotMat(m.getMatrix3D()), q);
 }
 
-TEST(LQuat, RotateX)
+// slerp() runs from the first quaternion (t = 0) to the second (t = 1) at a
+// constant angular rate: halfway between no rotation and a quarter turn is
+// an eighth of a turn about the same axis.
+TEST(LQuat, SlerpMidpointIsHalfTheRotation)
 {
-    // Code uses CW rotation convention (transpose of standard).
-    // 90-degree CW around X: (0,1,0) -> (0,0,-1)
-    LQuat q(1.0, 0.0, 0.0, 0.0); // identity (a=1)
-    LQuat qr = q.rotateX(90.0);
-    Matrix4D m = qr.toRotMatrix();
-    Vector4D v(0.0, 1.0, 0.0);
-    m.xform3D(v);
-    EXPECT_NEAR(v.x(), 0.0, 1e-10);
-    EXPECT_NEAR(v.y(), 0.0, 1e-10);
-    EXPECT_NEAR(v.z(), -1.0, 1e-10);
+    const Vector4D axis(0.0, 0.0, 1.0);
+    const LQuat q(axis, 0.0);
+    const LQuat r(axis, M_PI / 4.0);
+
+    expectQuatNear(LQuat::slerp(q, r, 0.0), q);
+    expectQuatNear(LQuat::slerp(q, r, 1.0), r);
+    expectQuatNear(LQuat::slerp(q, r, 0.5), LQuat(axis, M_PI / 8.0));
+    expectQuatNear(LQuat::slerp(r, r, 0.5), r);
 }
 
-TEST(LQuat, RotateY)
+// fromEuler() takes roll, pitch and yaw in degrees; toEuler() gives them
+// back in radians.
+TEST(LQuat, EulerRoundTrip)
 {
-    // 90-degree CW around Y: (1,0,0) -> (0,0,1)
-    LQuat q(1.0, 0.0, 0.0, 0.0);
-    LQuat qr = q.rotateY(90.0);
-    Matrix4D m = qr.toRotMatrix();
-    Vector4D v(1.0, 0.0, 0.0);
-    m.xform3D(v);
-    EXPECT_NEAR(v.x(), 0.0, 1e-10);
-    EXPECT_NEAR(v.y(), 0.0, 1e-10);
-    EXPECT_NEAR(v.z(), 1.0, 1e-10);
-}
+    const LQuat q = LQuat::makeFromEuler(30.0, -20.0, 40.0);
+    EXPECT_NEAR(q.sqlen(), 1.0, 1e-12);
 
-TEST(LQuat, RotateZ)
-{
-    // 90-degree CW around Z: (1,0,0) -> (0,-1,0)
-    LQuat q(1.0, 0.0, 0.0, 0.0);
-    LQuat qr = q.rotateZ(90.0);
-    Matrix4D m = qr.toRotMatrix();
-    Vector4D v(1.0, 0.0, 0.0);
-    m.xform3D(v);
-    EXPECT_NEAR(v.x(), 0.0, 1e-10);
-    EXPECT_NEAR(v.y(), -1.0, 1e-10);
-    EXPECT_NEAR(v.z(), 0.0, 1e-10);
-}
-
-TEST(LQuat, ToRotMatrix)
-{
-    // Identity quaternion (a=1, xyz=0) -> identity rotation matrix
-    LQuat q(1.0, 0.0, 0.0, 0.0);
-    Matrix4D m = q.toRotMatrix();
-    for (int i = 1; i <= 3; ++i)
-        for (int j = 1; j <= 3; ++j)
-            EXPECT_NEAR(m.getAt(i, j), (i == j) ? 1.0 : 0.0, 1e-10);
-}
-
-TEST(LQuat, MakeFromRotMat)
-{
-    // Identity 3x3 matrix -> quaternion with a~=1 (or -1), Vxyz~=0
-    Matrix3D mat;
-    LQuat q = LQuat::makeFromRotMat(mat);
-    // normalize and check: should represent zero rotation
-    EXPECT_NEAR(q.sqlen(), 1.0, 1e-10);
-}
-
-TEST(LQuat, Slerp)
-{
-    // slerp(q, q, t) = q for any t
-    Vector4D axis(0.0, 0.0, 1.0);
-    LQuat q(axis, M_PI / 4.0);
-    LQuat r = LQuat::slerp(q, q, 0.5);
-    EXPECT_NEAR(r.a(), q.a(), 1e-10);
-    EXPECT_NEAR(r.Vx(), q.Vx(), 1e-10);
-    EXPECT_NEAR(r.Vy(), q.Vy(), 1e-10);
-    EXPECT_NEAR(r.Vz(), q.Vz(), 1e-10);
-}
-
-TEST(LQuat, SlerpInterpolates)
-{
-    // slerp at t=0 gives q, t=1 gives r (for non-antipodal quats)
-    Vector4D axis(0.0, 0.0, 1.0);
-    LQuat q(axis, 0.0);      // zero rotation: (0,0,0,1)
-    LQuat r(axis, M_PI / 4.0); // 90-degree rotation
-    LQuat mid = LQuat::slerp(q, r, 1.0);
-    EXPECT_NEAR(mid.a(), r.a(), 1e-10);
-    EXPECT_NEAR(mid.Vz(), r.Vz(), 1e-10);
-}
-
-TEST(LQuat, FromEuler)
-{
-    // Zero euler angles -> identity-like quaternion
-    LQuat q = LQuat::makeFromEuler(0.0, 0.0, 0.0);
-    EXPECT_NEAR(q.a(), 1.0, 1e-10);
-    EXPECT_NEAR(q.Vx(), 0.0, 1e-10);
-    EXPECT_NEAR(q.Vy(), 0.0, 1e-10);
-    EXPECT_NEAR(q.Vz(), 0.0, 1e-10);
-}
-
-TEST(LQuat, ToEuler)
-{
-    // Identity quaternion -> zero euler angles
-    LQuat q(1.0, 0.0, 0.0, 0.0);
     double roll, pitch, yaw;
     q.toEuler(roll, pitch, yaw);
-    EXPECT_NEAR(roll, 0.0, 1e-10);
-    EXPECT_NEAR(pitch, 0.0, 1e-10);
-    EXPECT_NEAR(yaw, 0.0, 1e-10);
+    EXPECT_NEAR(roll, qlib::toRadian(30.0), 1e-10);
+    EXPECT_NEAR(pitch, qlib::toRadian(-20.0), 1e-10);
+    EXPECT_NEAR(yaw, qlib::toRadian(40.0), 1e-10);
+
+    // a single angle is the half-angle quaternion about its axis
+    expectQuatNear(LQuat::makeFromEuler(30.0, 0.0, 0.0), LQuat(Vector4D(1.0, 0.0, 0.0), qlib::toRadian(15.0)));
+    expectQuatNear(LQuat::makeFromEuler(0.0, 0.0, 40.0), LQuat(Vector4D(0.0, 0.0, 1.0), qlib::toRadian(20.0)));
 }

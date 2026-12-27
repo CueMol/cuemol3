@@ -47,78 +47,71 @@ MrcHeaderInfo emVolumeHeader()
 
 }  // namespace
 
-TEST(MapKindDetect, CrystalHeaderIsXtal)
+// Strong evidence decides alone, starting from a header that is otherwise
+// crystallographic: ISPG 0 (image) or >= 401 (volume stack), a non-zero
+// MRC2014 ORIGIN, or a label written by EM software / EMDB (matched without
+// regard to case). A label of crystallographic software is no evidence.
+TEST(MapKindDetect, StrongEvidenceMakesACrystalHeaderEM)
 {
-    EXPECT_EQ(detectMapKind(xtalHeader()), xtal::MAPKIND_XTAL);
+    struct Row {
+        const char *what;
+        void (*change)(MrcHeaderInfo &);
+        int expect;
+    };
+    const Row rows[] = {
+        {"unchanged", [](MrcHeaderInfo &) {}, xtal::MAPKIND_XTAL},
+        {"ispg 0", [](MrcHeaderInfo &h) { h.ispg = 0; }, xtal::MAPKIND_EM},
+        {"ispg 400", [](MrcHeaderInfo &h) { h.ispg = 400; }, xtal::MAPKIND_XTAL},
+        {"ispg 401", [](MrcHeaderInfo &h) { h.ispg = 401; }, xtal::MAPKIND_EM},
+        {"origin",
+         [](MrcHeaderInfo &h) {
+             h.hasOrigin = true;
+             h.origin[0] = 12.5;
+         },
+         xtal::MAPKIND_EM},
+        {"EMDB label",
+         [](MrcHeaderInfo &h) { h.labels.push_back("::::EMDataBank.org::::EMD-1234::::"); },
+         xtal::MAPKIND_EM},
+        {"RELION label", [](MrcHeaderInfo &h) { h.labels.push_back("Created by RELION 4.0"); },
+         xtal::MAPKIND_EM},
+        {"CCP4 label",
+         [](MrcHeaderInfo &h) { h.labels.push_back("Created by CCP4 fft version 7.1"); },
+         xtal::MAPKIND_XTAL},
+    };
+    for (const Row &r : rows) {
+        MrcHeaderInfo h = xtalHeader();
+        r.change(h);
+        EXPECT_EQ(detectMapKind(h), r.expect) << r.what;
+    }
 }
 
-// The default is conservative: a P1 map without MRC2014 evidence stays
-// crystallographic even when its block covers the whole cell.
-TEST(MapKindDetect, P1WholeCellWithoutVersionIsXtal)
+// The moderate rule: an MRC2014 P1 volume is EM only with every part of
+// the volume signature. The default is conservative, so without the
+// MRC2014 version word, with a non-zero start, with a block that is not
+// the whole cell or with a non-orthogonal cell it stays crystallographic.
+TEST(MapKindDetect, Mrc2014P1VolumeNeedsTheWholeSignature)
 {
-    MrcHeaderInfo h = emVolumeHeader();
-    h.nversion = 0;
-    EXPECT_EQ(detectMapKind(h), xtal::MAPKIND_XTAL);
+    struct Row {
+        const char *what;
+        void (*change)(MrcHeaderInfo &);
+        int expect;
+    };
+    const Row rows[] = {
+        {"whole signature", [](MrcHeaderInfo &) {}, xtal::MAPKIND_EM},
+        {"no version", [](MrcHeaderInfo &h) { h.nversion = 0; }, xtal::MAPKIND_XTAL},
+        {"start", [](MrcHeaderInfo &h) { h.ncstart = 4; }, xtal::MAPKIND_XTAL},
+        {"block != cell", [](MrcHeaderInfo &h) { h.nc = 200; }, xtal::MAPKIND_XTAL},
+        {"gamma 120", [](MrcHeaderInfo &h) { h.gamma = 120.0; }, xtal::MAPKIND_XTAL},
+    };
+    for (const Row &r : rows) {
+        MrcHeaderInfo h = emVolumeHeader();
+        r.change(h);
+        EXPECT_EQ(detectMapKind(h), r.expect) << r.what;
+    }
 }
 
-TEST(MapKindDetect, Ispg0IsEM)
-{
-    MrcHeaderInfo h = xtalHeader();
-    h.ispg = 0;
-    EXPECT_EQ(detectMapKind(h), xtal::MAPKIND_EM);
-}
-
-TEST(MapKindDetect, VolumeStackIsEM)
-{
-    MrcHeaderInfo h = xtalHeader();
-    h.ispg = 401;
-    EXPECT_EQ(detectMapKind(h), xtal::MAPKIND_EM);
-}
-
-TEST(MapKindDetect, NonZeroOriginIsEM)
-{
-    MrcHeaderInfo h = xtalHeader();
-    h.hasOrigin = true;
-    h.origin[0] = 12.5;
-    EXPECT_EQ(detectMapKind(h), xtal::MAPKIND_EM);
-}
-
-TEST(MapKindDetect, EMSoftwareLabelIsEM)
-{
-    MrcHeaderInfo h = xtalHeader();
-    h.labels.push_back("::::EMDataBank.org::::EMD-1234::::");
-    EXPECT_EQ(detectMapKind(h), xtal::MAPKIND_EM);
-
-    MrcHeaderInfo h2 = xtalHeader();
-    h2.labels.push_back("Created by RELION 4.0");
-    EXPECT_EQ(detectMapKind(h2), xtal::MAPKIND_EM);
-
-    MrcHeaderInfo h3 = xtalHeader();
-    h3.labels.push_back("Created by CCP4 fft version 7.1");
-    EXPECT_EQ(detectMapKind(h3), xtal::MAPKIND_XTAL);
-}
-
-TEST(MapKindDetect, Mrc2014P1VolumeIsEM)
-{
-    EXPECT_EQ(detectMapKind(emVolumeHeader()), xtal::MAPKIND_EM);
-}
-
-// The moderate rule needs every part of the volume signature.
-TEST(MapKindDetect, Mrc2014P1VolumeNeedsWholeCellAndZeroStart)
-{
-    MrcHeaderInfo h = emVolumeHeader();
-    h.ncstart = 4;
-    EXPECT_EQ(detectMapKind(h), xtal::MAPKIND_XTAL);
-
-    MrcHeaderInfo h2 = emVolumeHeader();
-    h2.nc = 200;
-    EXPECT_EQ(detectMapKind(h2), xtal::MAPKIND_XTAL);
-
-    MrcHeaderInfo h3 = emVolumeHeader();
-    h3.gamma = 120.0;
-    EXPECT_EQ(detectMapKind(h3), xtal::MAPKIND_XTAL);
-}
-
+// An ORIGIN is used only when it is non-zero, finite and within a sane
+// bound (uninitialized header words decode to huge or non-finite floats).
 TEST(MapKindDetect, OriginValidity)
 {
     const float zero[3] = {0.0f, 0.0f, 0.0f};

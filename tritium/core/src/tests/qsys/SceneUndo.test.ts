@@ -9,6 +9,11 @@ function countObjects(scene: Scene): number {
     return entries.length - 1;
 }
 
+/**
+ * The undo API as the app drives it through the addon. The undo mechanics
+ * (txn recording, rollback, edits outside a txn) are tested in C++
+ * (src/tests/qsys/test_scene.cpp, test_undomanager.cpp).
+ */
 describe('Scene undo/redo round-trip', () => {
     let scene: Scene;
 
@@ -42,33 +47,5 @@ describe('Scene undo/redo round-trip', () => {
         expect(countObjects(scene)).toBe(1);
         expect(scene.isUndoable()).toBe(true);
         expect(scene.isRedoable()).toBe(false);
-    });
-
-    it('does not add to undo stack when no txn is active', () => {
-        const mol = cm.createObj('MolCoord') as MolCoord;
-        scene.addObject(mol);  // outside any txn
-        // addEditInfo is ignored when m_pPendInfo == NULL, so nothing is undoable.
-        expect(scene.isUndoable()).toBe(false);
-    });
-
-    it('rolls back a txn that fails mid-way', () => {
-        const mol = cm.createObj('MolCoord') as MolCoord;
-        scene.startUndoTxn('failing txn');
-        scene.addObject(mol);
-        scene.rollbackUndoTxn();
-
-        // rollbackUndoTxn calls pui->undo() which should remove the object.
-        expect(countObjects(scene)).toBe(0);
-        expect(scene.isUndoable()).toBe(false);
-    });
-
-    it('undo returns false when nothing is undoable', () => {
-        expect(scene.isUndoable()).toBe(false);
-        expect(scene.undo(0)).toBe(false);
-    });
-
-    it('redo returns false when nothing is redoable', () => {
-        expect(scene.isRedoable()).toBe(false);
-        expect(scene.redo(0)).toBe(false);
     });
 });

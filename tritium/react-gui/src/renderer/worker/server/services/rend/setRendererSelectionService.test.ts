@@ -5,9 +5,14 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
         selStr ? { __sel: selStr } : null,
     ),
 }))
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { ChangeRendSelKind } from '@shared/types/sceneCtxMenu'
 
@@ -119,6 +124,30 @@ describe('setRendererSelection — canned predicates', () => {
         services.setRendererSelection(ctx, baseArgs('protein'))
         expect(startUndoTxn).toHaveBeenCalledWith('Set renderer sel')
         expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+    })
+})
+
+describe('setRendererSelection -- action log', () => {
+    beforeEach(() => vi.clearAllMocks())
+
+    it('records set_renderer_selection with the expression bound, and nothing for a selection with no text', () => {
+        const withText = makeFixture({
+            molCurrentSel: { __sel: '__mol_current__', toString: () => "c;'A'" },
+        })
+        services.setRendererSelection(withText.ctx, baseArgs('current'))
+        services.setRendererSelection(makeFixture().ctx, baseArgs('ligand'))
+        // 'current' is recorded as the expression it stood for, a kind as its predicate.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [7, 'set_renderer_selection', { rendId: 100, selection: "c;'A'" }, ['rendId']],
+            [7, 'set_renderer_selection', { rendId: 100, selection: '!protein & !nucleic & !water' }, ['rendId']],
+        ])
+
+        // A current selection with no text is still bound, but has no expression to replay.
+        vi.mocked(recordOp).mockClear()
+        const noText = makeFixture({ molCurrentSel: { __sel: 'empty', toString: () => '' } })
+        expect(services.setRendererSelection(noText.ctx, baseArgs('current'))).toEqual({ ok: true, selStr: '' })
+        expect(noText.setRendSel).toHaveBeenCalledTimes(1)
+        expect(recordOp).not.toHaveBeenCalled()
     })
 })
 

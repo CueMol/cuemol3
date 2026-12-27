@@ -243,3 +243,21 @@ TEST(PDBRoundTrip, HelixAndSheetRecordsKeepTheirRangesAndHelixClass)
     expectSecondary(pFirst);
     expectSecondary(readPdb(writePdb(pFirst)));
 }
+
+// A LINK record cut after the second residue number (no trailing blanks,
+// as an editor that strips them leaves it) still makes its bond.
+TEST(PDBRoundTrip, LinkRecordWithoutTrailingColumnsMakesItsBond)
+{
+    const std::string text =
+        std::string("LINK         NE2 HIS A   5                ZN    ZN B 201\n") +
+        atomLine("ATOM", 1, " NE2", ' ', "HIS", 'A', 5, ' ', 20.0, 0.0, 0.0, 1.0, 20.0, " N") +
+        atomLine("HETATM", 2, "ZN  ", ' ', " ZN", 'B', 201, ' ', 60.0, 0.0, 0.0, 1.0, 20.0,
+                 "ZN") +
+        "END\n";
+
+    MolCoordPtr pMol = readPdb(text);
+    ASSERT_FALSE(pMol.isnull());
+    EXPECT_NE(persistentBond(pMol, pMol->getAtom("A", ResidIndex(5), "NE2"),
+                             pMol->getAtom("B", ResidIndex(201), "ZN")),
+              nullptr);
+}

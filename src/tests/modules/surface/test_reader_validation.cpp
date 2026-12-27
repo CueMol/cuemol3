@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <common.h>
 
+#include <qlib/FileStream.hpp>
 #include "surface/MSMSFileReader.hpp"
 #include "surface/QdfSurfReader.hpp"
 #include "surface/QdfSurfWriter.hpp"
@@ -194,6 +195,22 @@ TEST(MSMSFileReaderValidation, FaceIndexOutOfRangeIsRejected)
         "     0      2      3\n"), qlib::FileFormatException);
 }
 
+// With no vertex file named, the one beside the face file is read
+// (name.face -> name.vert).
+TEST(MSMSFileReaderValidation, VertexFileDefaultsToTheOneBesideTheFaceFile)
+{
+    const std::string face = std::string(CUEMOL2_TEST_DATA_DIR) + "/tetrahedron.face";
+    surface::MSMSFileReader reader;
+    reader.setPath(LString(face.c_str()));
+    qlib::FileInStream ins;
+    ins.open(LString(face.c_str()));
+    ObjectPtr pObj = reader.load(ins);
+    MolSurfObj *pSurf = dynamic_cast<MolSurfObj *>(pObj.get());
+    ASSERT_NE(pSurf, nullptr);
+    EXPECT_EQ(pSurf->getVertSize(), 4);
+    EXPECT_EQ(pSurf->getFaceSize(), 4);
+}
+
 // ----------------------------------------------------------------------
 // QDF surface file
 // ----------------------------------------------------------------------
@@ -254,13 +271,58 @@ ObjectPtr readDX(const std::string &body)
 
 }  // namespace
 
+// The values are stored in OpenDX order: z varies fastest, then y, then x.
 TEST(OpenDXPotReaderValidation, ValidTinyMapLoads)
 {
-    ObjectPtr pObj = readDX(dxHeader("1 1 2") + "0.5 1.5\n");
+    ObjectPtr pObj = readDX(dxHeader("1 2 3") + "1 2 3\n4 5 6\n");
     surface::ElePotMap *pMap = dynamic_cast<surface::ElePotMap *>(pObj.get());
     ASSERT_NE(pMap, nullptr);
     EXPECT_EQ(pMap->getColNo(), 1);
-    EXPECT_EQ(pMap->getSecNo(), 2);
+    EXPECT_EQ(pMap->getRowNo(), 2);
+    EXPECT_EQ(pMap->getSecNo(), 3);
+    EXPECT_DOUBLE_EQ(pMap->atFloat(0, 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(pMap->atFloat(0, 0, 1), 2.0);
+    EXPECT_DOUBLE_EQ(pMap->atFloat(0, 1, 0), 4.0);
+    EXPECT_DOUBLE_EQ(pMap->atFloat(0, 1, 2), 6.0);
+}
+
+// Values come three to a record, but the last record holds what is left:
+// a grid of 4 values ends with a record of one. (That value used to be
+// taken from the wrong slot of the record.)
+TEST(OpenDXPotReaderValidation, ShortLastRecordIsReadFromItsStart)
+{
+    ObjectPtr pObj = readDX(dxHeader("1 2 2") + "1 2 3\n4\n");
+    surface::ElePotMap *pMap = dynamic_cast<surface::ElePotMap *>(pObj.get());
+    ASSERT_NE(pMap, nullptr);
+    EXPECT_DOUBLE_EQ(pMap->atFloat(0, 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(pMap->atFloat(0, 0, 1), 2.0);
+    EXPECT_DOUBLE_EQ(pMap->atFloat(0, 1, 0), 3.0);
+    EXPECT_DOUBLE_EQ(pMap->atFloat(0, 1, 1), 4.0);
+}
+
+// A file whose values are separated by TABs (as gridDataFormats writes it,
+// with comment lines, quoted type names and a trailing TAB on every record)
+// reads like a space-separated one.
+TEST(OpenDXPotReaderValidation, TabSeparatedFileLoads)
+{
+    std::ifstream ifs(CUEMOL2_TEST_DATA_DIR "/small_tabsep_opendx.dx", std::ios::binary);
+    ASSERT_TRUE(ifs.good());
+    const std::string body((std::istreambuf_iterator<char>(ifs)),
+                           std::istreambuf_iterator<char>());
+    ASSERT_NE(body.find('\t'), std::string::npos);
+
+    ObjectPtr pObj = readDX(body);
+    surface::ElePotMap *pMap = dynamic_cast<surface::ElePotMap *>(pObj.get());
+    ASSERT_NE(pMap, nullptr);
+    EXPECT_EQ(pMap->getColNo(), 3);
+    EXPECT_EQ(pMap->getRowNo(), 3);
+    EXPECT_EQ(pMap->getSecNo(), 3);
+    EXPECT_NEAR(pMap->getOrigin().x(), 0.420002, 1e-6);
+    EXPECT_NEAR(pMap->getOrigin().z(), 4.505003, 1e-6);
+    EXPECT_DOUBLE_EQ(pMap->getColGridSize(), 1.0);
+    // every value of this file is zero
+    EXPECT_DOUBLE_EQ(pMap->atFloat(2, 2, 2), 0.0);
+    EXPECT_DOUBLE_EQ(pMap->getMaxDensity(), 0.0);
 }
 
 TEST(OpenDXPotReaderValidation, ZeroSizedMapIsRejected)
@@ -282,12 +344,6 @@ TEST(OpenDXPotReaderValidation, OverflowingMapSizeIsRejected)
 
 TEST(PDBCryst1HandlerValidation, UnknownSpaceGroupSkipsTheRecord)
 {
-    // the pre-install sysconfig points the symop table at an install-only
-    // path; use the source-tree copy next to sysconfig.xml
-    std::filesystem::path symop =
-        std::filesystem::path(CUEMOL2_SYSCONFIG_PATH).parent_path() / "symop.dat";
-    symm::SymOpDB::getInstance()->setSymLibFile(LString(symop.string().c_str()));
-
     molstr::MolCoordPtr pMol(new molstr::MolCoord());
     symm::CrystalInfoPtr pci = pMol->getCreateExtData("CrystalInfo");
     ASSERT_FALSE(pci.isnull());

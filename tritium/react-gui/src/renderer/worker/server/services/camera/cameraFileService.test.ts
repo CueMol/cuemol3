@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({ recordOp: vi.fn() }))
+
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { services } from '@renderer/worker/server/services/camera/camera.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { viewAnimStubs, okOf } from '@renderer/worker/testing'
@@ -53,13 +57,12 @@ function buildCtx(opts: {
 }
 
 describe('cameraFile.loadCameraFromFile', () => {
-    it('rejects empty path', () => {
-        const { ctx, loadCamera } = buildCtx()
-        const res = services.loadCameraFromFile(ctx, {
-            sceneId: 1, viewId: 7, path: '',
-        })
-        expect(res.ok).toBe(false)
+    it('an empty path is refused before the file is touched, on load and on Save As', () => {
+        const { ctx, loadCamera, saveCameraTo } = buildCtx()
+        expect(services.loadCameraFromFile(ctx, { sceneId: 1, viewId: 7, path: '' }).ok).toBe(false)
+        expect(services.saveCameraToFile(ctx, { sceneId: 1, name: 'cam0', path: '' }).ok).toBe(false)
         expect(loadCamera).not.toHaveBeenCalled()
+        expect(saveCameraTo).not.toHaveBeenCalled()
     })
 
     it('loads + setCamera + applies to view under undo txn', () => {
@@ -96,15 +99,6 @@ describe('cameraFile.loadCameraFromFile', () => {
 })
 
 describe('cameraFile.saveCameraToFile (Save As)', () => {
-    it('rejects empty path', () => {
-        const { ctx, saveCameraTo } = buildCtx()
-        const res = services.saveCameraToFile(ctx, {
-            sceneId: 1, name: 'cam0', path: '',
-        })
-        expect(res.ok).toBe(false)
-        expect(saveCameraTo).not.toHaveBeenCalled()
-    })
-
     it('runs saveCameraTo under "Change camera\'s source" txn', () => {
         const { ctx, saveCameraTo, startUndoTxn } = buildCtx()
         const res = services.saveCameraToFile(ctx, {
@@ -155,5 +149,25 @@ describe('cameraFile.reloadCameraFromSrc', () => {
         expect(res.ok).toBe(true)
         expect(startUndoTxn).toHaveBeenCalledWith('Reload camera file cam0')
         expect(setCamera).toHaveBeenCalledWith('cam0', expect.anything())
+    })
+})
+
+// The action log replays these by name, so the op each file service stands
+// for is a wire format. Saving to the camera's own source records a null
+// path: a replay writes wherever the camera then points.
+describe('cameraFile: recorded ops', () => {
+    it('records each service as its op', () => {
+        const { ctx } = buildCtx({ camSrc: '/existing.xml' })
+        vi.mocked(recordOp).mockClear()
+        services.loadCameraFromFile(ctx, { sceneId: 1, viewId: 7, path: '/cam.xml' })
+        services.saveCameraToFile(ctx, { sceneId: 1, name: 'cam0', path: '/c.xml' })
+        services.saveCameraToCurrentSrc(ctx, { sceneId: 1, name: 'cam0' })
+        services.reloadCameraFromSrc(ctx, { sceneId: 1, name: 'cam0' })
+        expect(vi.mocked(recordOp).mock.calls.map((c) => [c[2], c[3]])).toEqual([
+            ['load_camera_file', { path: '/cam.xml' }],
+            ['save_camera_file', { name: 'cam0', path: '/c.xml' }],
+            ['save_camera_file', { name: 'cam0', path: null }],
+            ['reload_camera', { name: 'cam0' }],
+        ])
     })
 })

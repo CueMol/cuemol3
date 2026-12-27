@@ -169,17 +169,23 @@ void LObjInStream3::closeChunkStream(qlib::InStream *pin)
   //return;
   //}
 
+  // Skip what the object's reader left, up to the end marker (0). A negative
+  // read is the end of the input without one: the file was cut off inside
+  // this chunk, which the object's reader may not have noticed.
   char sbuf[4096];
-  while (pcis->ready()) {
-    int nr = pcis->read(sbuf, 0, sizeof sbuf);
-    if (nr!=sizeof sbuf)
-      break;
-  }
+  int nr;
+  do {
+    nr = pcis->read(sbuf, 0, sizeof sbuf);
+  } while (nr>0);
 
   // delete pcf;
 
+  const LString id = m_nextChunkID;
   m_nextChunkID = "";
-  return;
+  if (nr<0) {
+    MB_THROW(FileFormatException,
+             LString::format("%s has no end marker (the file is truncated)", id.c_str()));
+  }
 }
 
 void LObjInStream3::addChunkMap(const LString &src, LDataSrcContainer *pCnt)

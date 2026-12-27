@@ -31,19 +31,16 @@ function makeCtx(options: {
 }
 
 describe('proposeNewTabNames service', () => {
-  it('returns "Untitled 1" / "1" when no scenes exist (no sceneId)', () => {
-    const { ctx } = makeCtx()
-    expect(services.proposeNewTabNames(ctx, {})).toEqual({
+  // The counter rule itself (skip taken names) is pinned in
+  // proposeUniqNameService.test.ts; here only what this service adds.
+  it('proposes "Untitled 1" / "1" with no current scene, both without a sceneId and for an unknown one', () => {
+    const expected = {
       currentSceneName: null,
       defaultSceneName: 'Untitled 1',
       defaultViewName: '1',
-    })
-  })
-
-  it('skips taken scene names ("Untitled 1", "Untitled 2") and proposes "Untitled 3"', () => {
-    const { ctx } = makeCtx({ sceneNames: ['Untitled 1', 'Untitled 2'] })
-    const result = services.proposeNewTabNames(ctx, {})
-    expect(result.defaultSceneName).toBe('Untitled 3')
+    }
+    expect(services.proposeNewTabNames(makeCtx().ctx, {})).toEqual(expected)
+    expect(services.proposeNewTabNames(makeCtx({ scenesById: {} }).ctx, { sceneId: 999 })).toEqual(expected)
   })
 
   it('returns null currentSceneName when scene exists but has no name (no Scene_uid fallback)', () => {
@@ -56,33 +53,13 @@ describe('proposeNewTabNames service', () => {
     expect(result.defaultViewName).toBe('1')
   })
 
-  it('returns the scene rawName as currentSceneName when set', () => {
-    const { ctx } = makeCtx({
-      scenesById: { 1: { name: 'Untitled 1' } },
-      viewNamesBySceneId: { 1: ['0'] },
-    })
-    const result = services.proposeNewTabNames(ctx, { sceneId: 1 })
-    expect(result.currentSceneName).toBe('Untitled 1')
-    // "0" already taken (initial view), next number is 1
-    expect(result.defaultViewName).toBe('1')
-  })
-
-  it('proposes the next free numeric view name within the scene', () => {
+  it('returns the scene name and the next free bare-number view name within that scene', () => {
     const { ctx } = makeCtx({
       scenesById: { 1: { name: 'Untitled 1' } },
       viewNamesBySceneId: { 1: ['0', '1', '2'] },
     })
     const result = services.proposeNewTabNames(ctx, { sceneId: 1 })
+    expect(result.currentSceneName).toBe('Untitled 1')
     expect(result.defaultViewName).toBe('3')
-  })
-
-  it('falls back to "1" view name when sceneId not found', () => {
-    const { ctx } = makeCtx({ scenesById: {} })
-    const result = services.proposeNewTabNames(ctx, { sceneId: 999 })
-    expect(result).toEqual({
-      currentSceneName: null,
-      defaultSceneName: 'Untitled 1',
-      defaultViewName: '1',
-    })
   })
 })

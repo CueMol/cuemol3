@@ -70,14 +70,6 @@ export const NOT_RUN: Record<string, Reason> = {
   render_image: 'external',
   calc_elepot: 'external',
   load_mtz: 'fixture',
-  load_psf: 'fixture',
-  load_amber: 'fixture',
-  load_msms: 'fixture',
-  load_trajectory: 'fixture',
-  add_traj_block: 'fixture',
-  list_traj_blocks: 'fixture',
-  remove_traj_block: 'fixture',
-  move_traj_block: 'fixture',
 }
 
 const MOL = (f: Fixture) => ({ objId: f.id('1CRN') })
@@ -95,6 +87,12 @@ const MEASURED = (f: Fixture) => ({ ...MOL(f), selections: 'resi 1 & name CA; re
 async function firstStyle(f: Fixture): Promise<string> {
   const listed = (await f.run('list_renderer_styles', LINES(f))).data as { typeStyles: { name: string }[] }
   return listed.typeStyles[0].name
+}
+const WATER = (f: Fixture) => ({ topology: f.data('water.prmtop'), paths: [f.data('water.dcd'), f.data('water.inpcrd')] })
+/** Open a water as a trajectory of two blocks, for a row that needs one. */
+async function waterTraj(f: Fixture): Promise<{ objId: number }> {
+  await f.run('load_trajectory', { ...WATER(f), name: 'water' })
+  return { objId: f.id('water') }
 }
 const MORPH = 'convert_to_morph 1CRN\nadd_morph_frame 1CRN, $data/1crn_af2_1.pdb'
 
@@ -130,6 +128,9 @@ export const ROWS: Row[] = [
   { op: 'load_pdb', base: 'empty', args: (f) => ({ path: f.data('1CRN.pdb') }) },
   { op: 'load_mmcif', base: 'empty', args: (f) => ({ path: f.data('1crn.cif') }) },
   { op: 'load_ccp4', base: 'empty', args: (f) => ({ path: writeCcp4(f.tmp('synth.ccp4')) }) },
+  { op: 'load_psf', base: 'empty', args: (f) => ({ path: f.data('water.psf'), coordFile: f.data('water.coor') }) },
+  { op: 'load_amber', base: 'empty', args: (f) => ({ path: f.data('water.prmtop'), coordFile: f.data('water.inpcrd') }) },
+  { op: 'load_msms', base: 'empty', args: (f) => ({ path: f.data('tetrahedron.face') }) },
   { op: 'save_scene', base: 'mol', args: (f) => ({ path: f.tmp('saved.qsc'), embedAll: true }) },
   { op: 'save_object', base: 'mol', args: (f) => ({ ...MOL(f), fileName: f.tmp('saved.pdb') }) },
   { op: 'export_scene', base: 'mol', args: (f) => ({ path: f.tmp('exported.pov'), format: 'pov' }) },
@@ -245,6 +246,13 @@ export const ROWS: Row[] = [
   { op: 'list_morph_frames', base: 'mol', pre: MORPH, args: MOL },
   { op: 'remove_morph_frame', base: 'mol', pre: MORPH, args: (f) => ({ ...MOL(f), frame: 2 }) },
   { op: 'set_frame', base: 'mol', pre: MORPH, args: (f) => ({ ...MOL(f), frame: 0 }) },
+
+  // --- MD trajectories ---
+  { op: 'load_trajectory', base: 'empty', args: WATER },
+  { op: 'add_traj_block', base: 'empty', args: async (f) => ({ ...(await waterTraj(f)), paths: [f.data('water.dcd')] }) },
+  { op: 'list_traj_blocks', base: 'empty', args: waterTraj },
+  { op: 'remove_traj_block', base: 'empty', args: async (f) => ({ ...(await waterTraj(f)), index: 0 }) },
+  { op: 'move_traj_block', base: 'empty', args: async (f) => ({ ...(await waterTraj(f)), index: 0, by: 1 }) },
 
   // --- Maps ---
   { op: 'list_map_contours', base: 'map', args: () => ({}) },

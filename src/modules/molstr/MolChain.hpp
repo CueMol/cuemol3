@@ -96,7 +96,10 @@ namespace molstr {
     /// @param nresid Index of the residue to remove.
     bool removeResidue(ResidIndex idx)
     {
-      return removeResidue(getResidue(idx));
+      MolResiduePtr pRes = getResidue(idx);
+      if (pRes.isnull())
+        return false;
+      return removeResidue(pRes);
     }
 
     /// Remove residue by smptr.

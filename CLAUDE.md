@@ -94,7 +94,7 @@ src/
 - Follow `.clang-format`; use C++17
 - Migrate Boost -> `std` **only when `std` has standardized the equivalent** (e.g. `boost::filesystem`->`std::filesystem`, `boost::optional`->`std::optional`). Where `std` has no equivalent (e.g. Boost.Process, Boost.Interprocess), Boost is the right tool -- do not hand-roll or avoid it
 - Headers in `src/qsys/` must use `""` not `<>` for intra-module includes
-- gtest: write tests before refactoring; `SetUp()` must call `qsys::init(...)` with `sysconfig.xml` path (pre-install: `<topdir>/data/sysconfig.xml`)
+- gtest: write tests before refactoring; `SetUp()` must call `qsys::init(CUEMOL2_SYSCONFIG_PATH)`. The macro names a copy of `data/sysconfig.xml` that `src/tests/CMakeLists.txt` generates with the data files pointed at the source tree, so the topology dictionary, the default styles and the symmetry operator table load as in the app (do not load them by hand in a test)
 - テストは**必要最低限**にする (下記「テスト方針」)。1 機能に 10 件以上並べる前に、どの仕様が壊れたら気付けないかで絞る
 
 ---
@@ -111,6 +111,19 @@ src/
 - 書くもの: wire 形式 / channel 名 / payload の契約、tolerant な読み込みの fallback、undo txn の粒度、
   ラウンドトリップ (保存 -> 読込)、境界をまたぐ状態同期のループ防止、過去に実際に壊れた挙動
 - 実装計画に「テスト一覧」を書くときも同じ基準で絞る。網羅性ではなく検知力で選ぶ
+
+**どの層に書くか** (同じ契約を 2 つの層に書かない):
+
+| 層 | 持つもの | 持たないもの |
+|---|---|---|
+| C++ gtest (`src/tests/`) | エンジンの挙動すべて: 数値、文法、ファイル形式、undo の仕組み、JSON の生成側 | GL context が要る描画 |
+| node addon の Jest (`tritium/core/src/tests/`)、Python (`tests/`) | binding がすること: 値の種類ごとの受け渡し、エラーの変換、callback、配列の zero-copy と寿命、その binding だけにあるコード | エンジンの挙動の再検査 |
+| 結合テスト (`worker/integration/*.itest.ts`) | service の引数と戻り値が実エンジンで通ること、txn の粒度、C++ が出す JSON と TS の読み取りの突き合わせ | エンジンの内部ロジックの値 |
+| mock 上の Vitest | TS が持つロジック: JSON の整形、状態遷移、undo txn のまとめ方、`recordOp` に残す操作名と引数 | 単純な forwarding、helper が持つ guard の繰り返し、型マップが保証する内容 |
+
+- エンジンの規則を見つけたら C++ に書く。binding や TS の側から同じ規則を値を変えて確かめ直さない
+- C++ が出す JSON を読む service を足したら、生成側の C++ テストと、結合テストでの突き合わせを 1 件ずつ足す (mock 上のテストは手書きの例しか見ないので、key がずれても通る)
+- テストを書いていて誤った挙動を見つけたら、それを期待値にしない。小さければ再現するテストと一緒に直し、そうでなければ plan に書く
 
 ---
 

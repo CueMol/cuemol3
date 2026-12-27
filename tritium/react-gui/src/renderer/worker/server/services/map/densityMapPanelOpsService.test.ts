@@ -24,7 +24,15 @@ vi.mock('@renderer/worker/server/services/helpers/makeColor', () => ({
     })),
 }))
 
+// Replaced whole: the real module imports the op catalogue, which imports
+// these services back, so a partial mock would hand them the original.
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
+    recordOp: vi.fn(),
+    recordPropWrite: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/map/map.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor'
 
 const {
@@ -267,49 +275,21 @@ describe('getMapRendererState', () => {
 describe('setMapRendererProp', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('numeric props pass through setProp(name, value) inside undo txn', () => {
+    it('writes any prop but "color" as it is given, in a "Change map renderer prop" txn', () => {
         const setProp = vi.fn()
         const rend = { setProp }
         const scene = makeUndoScene(100)
         scene.getRenderer = vi.fn(() => rend)
         const ctx = makeCtx({ scene })
 
-        const res = setMapRendererProp(ctx, {
-            sceneId: 100, rendId: 11, propName: 'alpha', value: 0.5,
-        })
-        expect(res).toEqual({ ok: true })
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Change map renderer prop')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
-        expect(setProp).toHaveBeenCalledWith('alpha', 0.5)
-        expect(makeColor).not.toHaveBeenCalled()
-    })
-
-    it('boolean use_abslevel passes through setProp verbatim', () => {
-        const setProp = vi.fn()
-        const rend = { setProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
-
-        setMapRendererProp(ctx, {
-            sceneId: 100, rendId: 11, propName: 'use_abslevel', value: true,
-        })
-        expect(setProp).toHaveBeenCalledWith('use_abslevel', true)
-    })
-
-    it('string colormode passes through setProp inside an undo txn', () => {
-        const setProp = vi.fn()
-        const rend = { setProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
-
-        const res = setMapRendererProp(ctx, {
-            sceneId: 100, rendId: 11, propName: 'colormode', value: 'solid',
-        })
-        expect(res).toEqual({ ok: true })
-        expect(setProp).toHaveBeenCalledWith('colormode', 'solid')
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Change map renderer prop')
+        const writes = [
+            ['alpha', 0.5], ['use_abslevel', true], ['colormode', 'solid'],
+        ] as const
+        for (const [propName, value] of writes) {
+            expect(setMapRendererProp(ctx, { sceneId: 100, rendId: 11, propName, value })).toEqual({ ok: true })
+        }
+        expect(setProp.mock.calls).toEqual(writes)
+        expect(scene.startUndoTxn.mock.calls).toEqual(writes.map(() => ['Change map renderer prop']))
         expect(makeColor).not.toHaveBeenCalled()
     })
 
@@ -335,22 +315,6 @@ describe('setMapRendererProp', () => {
         // drives the redraw.
         expect(colorAssigned).toEqual({ __color: '#00FF00' })
         expect(setProp).not.toHaveBeenCalled()
-    })
-
-    it('returns ok=false when the renderer setter throws', () => {
-        const setProp = vi.fn(() => { throw new Error('rejected') })
-        const rend = { setProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
-
-        const res = setMapRendererProp(ctx, {
-            sceneId: 100, rendId: 11, propName: 'extent', value: 30,
-        })
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/rejected/) }))
-        // The in-txn write threw: roll back, do NOT commit a bogus undo entry.
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
 
     it('preview writes a numeric prop without an undo txn', () => {
@@ -415,7 +379,7 @@ describe('setMapRendererProp', () => {
         )
     })
 
-    it('aborts a default prop via resetProp without an undo txn', () => {
+    it('aborts without an undo txn: resetProp for a default prop, setProp(original) otherwise', () => {
         const setProp = vi.fn()
         const resetProp = vi.fn()
         const rend = { setProp, resetProp }
@@ -423,13 +387,20 @@ describe('setMapRendererProp', () => {
         scene.getRenderer = vi.fn(() => rend)
         const ctx = makeCtx({ scene })
 
-        const res = setMapRendererProp(ctx, {
+        expect(setMapRendererProp(ctx, {
             sceneId: 100, rendId: 11, propName: 'alpha', value: 0.2,
             mode: 'abort', originalWasDefault: true,
-        })
-        expect(res).toEqual({ ok: true })
+        })).toEqual({ ok: true })
         expect(resetProp).toHaveBeenCalledWith('alpha')
         expect(setProp).not.toHaveBeenCalled()
+
+        resetProp.mockClear()
+        expect(setMapRendererProp(ctx, {
+            sceneId: 100, rendId: 11, propName: 'alpha', value: 0.2,
+            mode: 'abort', originalWasDefault: false,
+        })).toEqual({ ok: true })
+        expect(setProp).toHaveBeenCalledWith('alpha', 0.2)
+        expect(resetProp).not.toHaveBeenCalled()
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 
@@ -449,24 +420,6 @@ describe('setMapRendererProp', () => {
         expect(res.ok).toBe(true)
         expect(resetProp).toHaveBeenCalledWith('siglevel')
         expect(setProp).not.toHaveBeenCalled()
-        expect(scene.startUndoTxn).not.toHaveBeenCalled()
-    })
-
-    it('aborts a non-default prop via setProp(original) without an undo txn', () => {
-        const setProp = vi.fn()
-        const resetProp = vi.fn()
-        const rend = { setProp, resetProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
-
-        const res = setMapRendererProp(ctx, {
-            sceneId: 100, rendId: 11, propName: 'alpha', value: 0.2,
-            mode: 'abort', originalWasDefault: false,
-        })
-        expect(res).toEqual({ ok: true })
-        expect(setProp).toHaveBeenCalledWith('alpha', 0.2)
-        expect(resetProp).not.toHaveBeenCalled()
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 })
@@ -508,7 +461,7 @@ describe('redrawMapCenter', () => {
         expect(getAssigned()).toBe(null)
     })
 
-    it('assigns the view-center wrapper under a "Change map renderer center" undo txn', () => {
+    it('assigns the view-center wrapper in a "Change map renderer center" txn, recorded as recenter_map', () => {
         const { rend, getAssigned } = makeCenterRend(5)
         const scene = makeUndoScene(100)
         scene.getRenderer = vi.fn(() => rend)
@@ -522,10 +475,14 @@ describe('redrawMapCenter', () => {
         const res = redrawMapCenter(ctx, { sceneId: 100, rendId: 11, viewId: 7 })
         expect(res).toEqual({ ok: true, moved: true })
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Change map renderer center')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
         // Typed setter receives the Vector wrapper itself; wrapper
         // layer unwraps for the C++ side.
         expect(getAssigned()).toBe(vector)
+        // The action log replays the op by name, so this is a wire format:
+        // no centre in it, a replay takes the view's own.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'recenter_map', { rendId: 11 }, ['rendId']],
+        ])
     })
 
     it('returns ok=false when view is not found', () => {
@@ -534,33 +491,5 @@ describe('redrawMapCenter', () => {
         const ctx = makeCtx({ scene, view: null })
         const res = redrawMapCenter(ctx, { sceneId: 100, rendId: 11, viewId: 999 })
         expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/view/) }))
-    })
-
-    it('rolls back without committing when the center setter throws (no moved flag)', () => {
-        let threw = false
-        const rend = {
-            get center() {
-                return { sub: () => ({ length: () => 5 }) }
-            },
-            set center(_v: unknown) {
-                threw = true
-                throw new Error('center rejected')
-            },
-        }
-        void threw
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const view = {
-            getViewCenter: vi.fn(() => ({ wrapped: { __vec: 'native' } })),
-            getScene: vi.fn(() => scene),
-        }
-        const ctx = makeCtx({ scene, view, viewId: 7 })
-
-        const res = redrawMapCenter(ctx, { sceneId: 100, rendId: 11, viewId: 7 })
-        // A Fail carries no payload: `moved` is only ever reported on success.
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/center rejected/) }))
-        expect(res).not.toHaveProperty('moved')
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
 })

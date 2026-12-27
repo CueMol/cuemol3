@@ -69,7 +69,7 @@ namespace qsys {
     InDevEvent()
       : m_pSource(NULL), m_nType(INDEV_NONE),
 	m_nModifier(0), m_nGestureAxis(-1), m_fConsumed(false),
-	m_x(0), m_y(0), m_deltax(0), m_deltay(0),
+	m_x(0), m_y(0), m_rootx(0), m_rooty(0), m_deltax(0), m_deltay(0),
 	m_movex(0), m_movey(0),
         m_velox(0.0), m_veloy(0.0)
     {}

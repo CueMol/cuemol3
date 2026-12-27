@@ -37,24 +37,19 @@ describe('parseGenericProps', () => {
         },
     ];
 
-    it('flattens the JSON array, expanding a nested object after its container', () => {
+    it('keeps each row typed: values, default flags, enumdef, and a string-convertible object as its text', () => {
         const entries = parseGenericProps(RAW);
-        // The nested `coloring` object emits its container row followed by its
-        // dot-path children.
-        expect(entries.map((e) => e.key)).toEqual([
-            'alpha', 'visible', 'coil_type', 'center', 'coloring', 'coloring.x',
-        ]);
-        // Top-level rows keep depth 0.
-        expect(entries.filter((e) => e.depth === 0).map((e) => e.key)).toEqual([
-            'alpha', 'visible', 'coil_type', 'center', 'coloring',
-        ]);
-    });
-
-    it('keeps primitive values typed and carries default flags', () => {
-        const [alpha, visible] = parseGenericProps(RAW);
+        const [alpha, visible] = entries;
         expect(alpha).toMatchObject({ type: 'real', value: 1, hasdefault: true, isdefault: false });
         // isdefault is forced false when the property has no default.
         expect(visible).toMatchObject({ type: 'boolean', value: true, hasdefault: false, isdefault: false });
+
+        const coil = entries.find((e) => e.key === 'coil_type')!;
+        expect(coil.enumdef).toEqual(['round', 'elliptical']);
+        expect(coil.isdefault).toBe(true);
+
+        const center = entries.find((e) => e.key === 'center')!;
+        expect(center).toMatchObject({ value: '(1,2,3)', isContainer: false, readonly: true });
     });
 
     it('parses the emitted default value into defaultValue', () => {
@@ -70,21 +65,12 @@ describe('parseGenericProps', () => {
         expect(width.defaultValue).toBeUndefined();
     });
 
-    it('retains enumdef and isdefault for enum properties', () => {
-        const coil = parseGenericProps(RAW).find((e) => e.key === 'coil_type')!;
-        expect(coil.enumdef).toEqual(['round', 'elliptical']);
-        expect(coil.isdefault).toBe(true);
-    });
-
-    it('keeps a string-convertible object property as a plain editable-less value', () => {
-        const center = parseGenericProps(RAW).find((e) => e.key === 'center')!;
-        expect(center.value).toBe('(1,2,3)');
-        expect(center.isContainer).toBe(false);
-        expect(center.readonly).toBe(true);
-    });
-
     it('emits a nested object as a read-only container row followed by its children', () => {
         const entries = parseGenericProps(RAW);
+        // Flat, in dump order, the container right before its children.
+        expect(entries.map((e) => e.key)).toEqual([
+            'alpha', 'visible', 'coil_type', 'center', 'coloring', 'coloring.x',
+        ]);
         const coloring = entries.find((e) => e.key === 'coloring')!;
         expect(coloring.isContainer).toBe(true);
         expect(coloring.value).toBe(CONTAINER_VALUE);
@@ -158,31 +144,16 @@ describe('resolvePropTarget', () => {
         return { ctx, scene, obj, rend, view, getView };
     }
 
-    it('resolves an object node via scene.getObject', () => {
-        const { ctx, scene, obj } = makeCtx();
-        const res = resolvePropTarget(ctx, { sceneId: 1, nodeId: 7, nodeType: 'object' });
+    it('looks each node kind up where it lives: object, renderer / group, the scene itself, a view', () => {
+        const { ctx, scene, obj, rend, view, getView } = makeCtx();
+        expect(resolvePropTarget(ctx, { sceneId: 1, nodeId: 7, nodeType: 'object' }).target).toBe(obj);
         expect(scene.getObject).toHaveBeenCalledWith(7);
-        expect(res.target).toBe(obj);
-    });
-
-    it('resolves renderer and rendGroup via scene.getRenderer', () => {
-        const { ctx, scene, rend } = makeCtx();
         expect(resolvePropTarget(ctx, { sceneId: 1, nodeId: 3, nodeType: 'renderer' }).target).toBe(rend);
         expect(resolvePropTarget(ctx, { sceneId: 1, nodeId: 4, nodeType: 'rendGroup' }).target).toBe(rend);
-        expect(scene.getRenderer).toHaveBeenCalledTimes(2);
-    });
-
-    it('resolves a scene node to the scene itself', () => {
-        const { ctx, scene } = makeCtx();
-        const res = resolvePropTarget(ctx, { sceneId: 1, nodeId: 1, nodeType: 'scene' });
-        expect(res.target).toBe(scene);
-    });
-
-    it('resolves a view node via sceMgr.getView', () => {
-        const { ctx, view, getView } = makeCtx();
-        const res = resolvePropTarget(ctx, { sceneId: 1, nodeId: 8, nodeType: 'view' });
+        expect(scene.getRenderer.mock.calls).toEqual([[3], [4]]);
+        expect(resolvePropTarget(ctx, { sceneId: 1, nodeId: 1, nodeType: 'scene' }).target).toBe(scene);
+        expect(resolvePropTarget(ctx, { sceneId: 1, nodeId: 8, nodeType: 'view' }).target).toBe(view);
         expect(getView).toHaveBeenCalledWith(8);
-        expect(res.target).toBe(view);
     });
 });
 
@@ -242,42 +213,6 @@ describe('genericProps services', () => {
         expect(scene.commitUndoTxn).toHaveBeenCalledTimes(1);
         expect(res.ok).toBe(true);
         // Returns the freshly re-dumped property list.
-        expect(res.entries.map((e) => e.key)).toEqual(['alpha']);
-    });
-
-    it('setGenericProp passes a dot-path propName straight through to setProp', () => {
-        // Nested-object sub-properties are written by their dot-path key; the
-        // service must not rewrite it (C++ setNestedProperty splits the path).
-        const { ctx, target } = makeEnv();
-        services.setGenericProp(ctx, {
-            ...ref, propName: 'section.type', op: 'set', valueType: 'enum', value: 'roundsquare',
-        });
-        expect(target.setProp).toHaveBeenCalledWith('section.type', 'roundsquare');
-    });
-
-    it('setGenericProp (reset) calls resetProp, not setProp', () => {
-        const { ctx, target } = makeEnv();
-        const res = services.setGenericProp(ctx, {
-            ...ref, propName: 'alpha', op: 'reset', valueType: '',
-        });
-        expect(target.resetProp).toHaveBeenCalledWith('alpha');
-        expect(target.setProp).not.toHaveBeenCalled();
-        expect(res.ok).toBe(true);
-    });
-
-    it('resetGenericProps resets every key inside ONE undo transaction', () => {
-        const { ctx, scene, target } = makeEnv();
-        const res = okOf(services.resetGenericProps(ctx, {
-            ...ref, propNames: ['alpha', 'visible', 'width'],
-        }));
-        // One transaction wraps all three resets (single undo step).
-        expect(scene.startUndoTxn).toHaveBeenCalledTimes(1);
-        expect(scene.commitUndoTxn).toHaveBeenCalledTimes(1);
-        expect(target.resetProp).toHaveBeenCalledTimes(3);
-        expect(target.resetProp).toHaveBeenNthCalledWith(1, 'alpha');
-        expect(target.resetProp).toHaveBeenNthCalledWith(2, 'visible');
-        expect(target.resetProp).toHaveBeenNthCalledWith(3, 'width');
-        expect(res.ok).toBe(true);
         expect(res.entries.map((e) => e.key)).toEqual(['alpha']);
     });
 

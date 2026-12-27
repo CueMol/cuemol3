@@ -2,14 +2,20 @@
 #include <common.h>
 #include "qsys/InDevEvent.hpp"
 #include "qsys/MouseEventHandler.hpp"
+#include "MockTimerImpl.hpp"
 
 using qsys::InDevEvent;
 using qsys::MouseEventHandler;
 
 namespace {
 
+// An event at (x, y), one millisecond after the previous one. The handler
+// reads the event clock for the double click interval and the release
+// velocity; the tests of this binary share one mock clock (MockTimerImpl.hpp),
+// so the time is advanced here and never depends on the tests run before.
 InDevEvent at(int x, int y)
 {
+    qsystest::getSharedMockTimer()->m_now += qlib::time_value(1000 * 1000);
     InDevEvent ev;
     ev.setX(x);
     ev.setY(y);

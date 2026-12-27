@@ -27,10 +27,16 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
 vi.mock('@renderer/worker/server/services/helpers/parseGenericProps', () => ({
   parseGenericProps: () => [],
 }))
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
+  recordOp: vi.fn(),
+  recordPropWrite: vi.fn(),
+  recordRenameNode: vi.fn(),
+}))
 
 import { services } from '@renderer/worker/server/services/props/props.service'
 import { resolvePropTarget } from '@renderer/worker/server/services/props/target'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { recordOp, recordPropWrite, recordRenameNode } from '@renderer/worker/server/actions/serviceOps'
 import { okOf } from '@renderer/worker/testing'
 
 const setProp = vi.fn()
@@ -57,11 +63,13 @@ beforeEach(() => {
 })
 
 describe('setGenericProp', () => {
-  it('sets a scalar value directly without compiling a selection', () => {
+  it('writes a scalar value as it is, once, in one "Change property" txn', () => {
     const res = call({ propName: 'alpha', valueType: 'real', value: 0.5 })
     expect(res.ok).toBe(true)
-    expect(setProp).toHaveBeenCalledWith('alpha', 0.5)
+    expect(setProp.mock.calls).toEqual([['alpha', 0.5]])
     expect(makeSel).not.toHaveBeenCalled()
+    expect(withUndoTxnSpy).toHaveBeenCalledTimes(1)
+    expect(withUndoTxnSpy.mock.calls[0][1]).toBe('Change property: alpha')
   })
 
   it('compiles an object<MolSelection> value and sets the SelCommand', () => {
@@ -133,12 +141,12 @@ describe('setGenericProp', () => {
     expect(setName).toHaveBeenCalledWith('NewScene')
     expect(setProp).not.toHaveBeenCalled()
     expect(withUndoTxnSpy).toHaveBeenCalledTimes(1)
-  })
 
-  it('still writes a renderer name via setProp (scene-name routing is scene-only)', () => {
-    const res = call({ nodeType: 'renderer', propName: 'name', valueType: 'string', value: 'rib2' })
-    expect(res.ok).toBe(true)
+    // The routing is scene-only: a renderer's name is an ordinary property.
+    ;(resolvePropTarget as Mock).mockReturnValue({ scene, target })
+    expect(call({ nodeType: 'renderer', propName: 'name', valueType: 'string', value: 'rib2' }).ok).toBe(true)
     expect(setProp).toHaveBeenCalledWith('name', 'rib2')
+    expect(setName).toHaveBeenCalledTimes(1)
   })
 
   // --- rendGroup name writes (membership is a name reference) ---
@@ -216,6 +224,8 @@ describe('setGenericProp', () => {
       originalValue: 0.2,
     })
     expect(res.ok).toBe(true)
+    // Not a default before the drag: restored by value, not by resetProp.
+    expect(resetProp).not.toHaveBeenCalled()
     expect(setProp).toHaveBeenNthCalledWith(1, 'alpha', 0.2)
     expect(setProp).toHaveBeenNthCalledWith(2, 'alpha', 0.7)
     expect(withUndoTxnSpy).toHaveBeenCalledTimes(1)
@@ -258,14 +268,6 @@ describe('setGenericProp', () => {
     ])
   })
 
-  it('default commit (no mode/originalValue) wraps a single write in one txn', () => {
-    const res = call({ propName: 'alpha', valueType: 'real', value: 0.7 })
-    expect(res.ok).toBe(true)
-    expect(withUndoTxnSpy).toHaveBeenCalledTimes(1)
-    expect(setProp).toHaveBeenCalledTimes(1)
-    expect(setProp).toHaveBeenCalledWith('alpha', 0.7)
-  })
-
   it('writes a view property outside any txn (C++ keeps no undo for it; an empty commit drops Redo)', () => {
     const res = call({ nodeType: 'view', propName: 'perspective', valueType: 'boolean', value: true })
     expect(res.ok).toBe(true)
@@ -298,37 +300,19 @@ describe('setGenericProp', () => {
     )
   })
 
-  it('realtime commit of a non-default prop restores via setProp (no resetProp)', () => {
-    const res = call({
-      propName: 'alpha',
-      valueType: 'real',
-      value: 0.7,
-      mode: 'commit',
-      originalValue: 0.2,
-      originalWasDefault: false,
-    })
-    expect(res.ok).toBe(true)
-    expect(resetProp).not.toHaveBeenCalled()
-    expect(setProp).toHaveBeenNthCalledWith(1, 'alpha', 0.2)
-    expect(setProp).toHaveBeenNthCalledWith(2, 'alpha', 0.7)
-  })
-
-  it('aborts a default prop via resetProp, txn-free, with no entries', () => {
-    const res = okOf(call({
+  it('aborts txn-free with no entries: resetProp for a default prop, setProp(original) otherwise', () => {
+    const wasDefault = okOf(call({
       propName: 'alpha',
       valueType: 'real',
       value: 0.2,
       mode: 'abort',
       originalWasDefault: true,
     }))
-    expect(res.ok).toBe(true)
-    expect(res.entries).toEqual([])
+    expect(wasDefault.entries).toEqual([])
     expect(resetProp).toHaveBeenCalledWith('alpha')
     expect(setProp).not.toHaveBeenCalled()
-    expect(withUndoTxnSpy).not.toHaveBeenCalled()
-  })
 
-  it('aborts a non-default prop via setProp(original), txn-free', () => {
+    resetProp.mockClear()
     const res = call({
       propName: 'alpha',
       valueType: 'real',
@@ -340,6 +324,34 @@ describe('setGenericProp', () => {
     expect(setProp).toHaveBeenCalledWith('alpha', 0.2)
     expect(resetProp).not.toHaveBeenCalled()
     expect(withUndoTxnSpy).not.toHaveBeenCalled()
+  })
+
+  // The action log replays what is recorded here, so which op stands for a
+  // write is a wire format: a group's cascaded visibility and its rename are
+  // their own ops (they carry the members along), the rest a property write.
+  it('records a cascaded group visibility as set_visible, a group rename as a rename, the rest as a property write', () => {
+    const grp = {
+      uid: 50, name: 'g1', setProp, resetProp,
+      getPropsJSON: () => '[]',
+      getClientObj: () => ({ rend_uids: '50' }),
+    }
+    const grpScene = { uid: 42, getRendByName: () => null, getRenderer: () => grp }
+    ;(resolvePropTarget as Mock).mockReturnValue({ scene: grpScene, target: grp })
+
+    call({ nodeId: 50, nodeType: 'rendGroup', propName: 'visible', valueType: 'boolean', value: false, cascadeGroupVisibility: true })
+    expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+      [42, 'set_visible', { nodeId: 50, nodeType: 'rendGroup', visible: false }, ['nodeId']],
+    ])
+    expect(recordPropWrite).not.toHaveBeenCalled()
+
+    call({ nodeId: 50, nodeType: 'rendGroup', propName: 'name', value: 'g2' })
+    expect(vi.mocked(recordRenameNode).mock.calls.map((c) => c.slice(1))).toEqual([[42, 'rendGroup', 50, 'g2']])
+    expect(recordPropWrite).not.toHaveBeenCalled()
+
+    // The raw property editor does not ask for the cascade.
+    call({ nodeId: 50, nodeType: 'rendGroup', propName: 'visible', valueType: 'boolean', value: true })
+    expect(recordPropWrite).toHaveBeenCalledTimes(1)
+    expect(recordOp).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -430,17 +442,11 @@ describe('getGenericProps - selection-context molecule', () => {
 })
 
 describe('non-resettable name / sel', () => {
-  it('refuses to reset a rendGroup name: no resetProp, no transaction', () => {
-    const res = call({ nodeType: 'rendGroup', propName: 'name', op: 'reset', valueType: '' })
-    expect(res.ok).toBe(false)
+  it('refuses to reset a name or a selection: no resetProp, no transaction', () => {
+    expect(call({ nodeType: 'rendGroup', propName: 'name', op: 'reset', valueType: '' }).ok).toBe(false)
+    expect(call({ nodeType: 'object', propName: 'sel', op: 'reset', valueType: '' }).ok).toBe(false)
     expect(resetProp).not.toHaveBeenCalled()
     expect(withUndoTxnSpy).not.toHaveBeenCalled()
-  })
-
-  it('refuses to reset an object selection', () => {
-    const res = call({ nodeType: 'object', propName: 'sel', op: 'reset', valueType: '' })
-    expect(res.ok).toBe(false)
-    expect(resetProp).not.toHaveBeenCalled()
   })
 
   it('refuses an abort that would reset the name to its "default"', () => {

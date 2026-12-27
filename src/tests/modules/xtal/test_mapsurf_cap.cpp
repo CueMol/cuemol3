@@ -71,16 +71,11 @@ protected:
 
 }  // namespace
 
-TEST_F(MapSurfCapTest, DefaultIsAuto)
-{
-    EXPECT_EQ(m_pMSR->getCapMode(), xtal::MapSurfRenderer::CAP_AUTO);
-}
-
 TEST_F(MapSurfCapTest, CapOffDropsTheBorderFaces)
 {
     // The gen-surf path caps by default (CAP_AUTO), so turning the cap off
     // must leave fewer vertices: the border faces are gone.
-    m_pMSR->setCapMode(xtal::MapSurfRenderer::CAP_AUTO);
+    ASSERT_EQ(m_pMSR->getCapMode(), xtal::MapSurfRenderer::CAP_AUTO);
     const int nauto = genSurfVertSize();
     ASSERT_GT(nauto, 0);
 

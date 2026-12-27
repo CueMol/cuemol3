@@ -40,7 +40,7 @@ namespace qlib {
     }
 
     LScrQuat(double a, double x, double y, double z)
-         : LQuat(x, y, z, a)
+         : LQuat(a, x, y, z)
     {
     }
 

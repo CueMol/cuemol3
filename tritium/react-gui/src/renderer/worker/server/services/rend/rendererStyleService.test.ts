@@ -2,6 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { okOf } from '@renderer/worker/testing'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 interface FixtureOpts {
     /** Initial renderer.style value. */
@@ -157,6 +163,10 @@ describe('applyRendererStyle', () => {
         expect(applyStyles).toHaveBeenCalledWith('DefaultHSCPaint,UserCartoon')
         expect(startUndoTxn).toHaveBeenCalledWith('Change style')
         expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+        // The action log gets the style that was picked, not the list it resolved to.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [7, 'apply_renderer_style', { rendId: 100, style: 'UserCartoon' }, ['rendId']],
+        ])
     })
 
     it('edge style pattern leaves type styles intact and stacks the edge', () => {
@@ -289,6 +299,10 @@ describe("applyRendererStyleList", () => {
             styleNames: ["A", "  ", "", "B"],
         })
         expect(applyStyles).toHaveBeenCalledWith("A,B")
+        // The action log gets the same cleaned, comma-joined list.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [7, "set_renderer_styles", { rendId: 100, styles: "A,B" }, ["rendId"]],
+        ])
     })
 
     it("empty list applies an empty style string (clears all)", () => {

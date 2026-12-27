@@ -1,0 +1,9 @@
+PSF
+
+       1 !NTITLE
+ REMARKS water
+
+       3 !NATOM
+       1 W    1    TIP3 OH2  HT     0.000000       15.9994           0
+       2 W    1    TIP3 H1   HT     0.000000        1.0080           0
+       3 W    1    TIP3 H2   HT     0.000000        1.0080           0

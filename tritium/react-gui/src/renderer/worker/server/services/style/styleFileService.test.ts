@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/style/style.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 function buildCtx(opts: {
     sceneOk?: boolean
@@ -120,5 +126,34 @@ describe('styleFile.saveStyleSetToCurrentSrc', () => {
             sceneId: 1, scopeId: 1, styleSetId: 23,
         })
         expect(res).toMatchObject({ ok: false })
+    })
+})
+
+describe('styleFile recorded ops', () => {
+    // A style set is recorded by name, and only the scene's own: set 23 is
+    // the scene's "mine", set 24 a global one.
+    it('records load_style_file / save_style_file (path null for a save in place), nothing for a set that is not the scene\'s', () => {
+        const { ctx } = buildCtx({ src: '/x/existing.xml' })
+        Object.assign(ctx.sceMgr.getScene(1) as object, { uid: 1 })
+        Object.assign(ctx, {
+            styleMgr: {
+                getStyleSetsJSON: () => JSON.stringify([
+                    { name: 'mine', uid: 23, scene_id: 1 },
+                    { name: 'sys', uid: 24, scene_id: 0 },
+                ]),
+            },
+        })
+        vi.mocked(recordOp).mockClear()
+
+        services.loadStyleSetFromFile(ctx, { sceneId: 1, path: '/path/to/style.xml' })
+        services.saveStyleSetToFile(ctx, { sceneId: 1, scopeId: 1, styleSetId: 23, path: '/foo.xml' })
+        services.saveStyleSetToCurrentSrc(ctx, { sceneId: 1, scopeId: 1, styleSetId: 23 })
+        services.saveStyleSetToFile(ctx, { sceneId: 1, scopeId: 0, styleSetId: 24, path: '/bar.xml' })
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [1, 'load_style_file', { path: '/path/to/style.xml' }],
+            [1, 'save_style_file', { styleSet: 'mine', path: '/foo.xml' }],
+            [1, 'save_style_file', { styleSet: 'mine', path: null }],
+        ])
     })
 })

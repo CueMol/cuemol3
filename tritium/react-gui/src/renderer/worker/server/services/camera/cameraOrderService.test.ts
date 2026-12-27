@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({ recordOp: vi.fn() }))
+
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { services } from '@renderer/worker/server/services/camera/camera.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
@@ -90,12 +94,13 @@ describe('cameraOrder.reorderCameras', () => {
         expect(orderWrites).toEqual([{ name: 'b', order: 0 }])
     })
 
-    it('writes one slot per moved camera in a single undo txn', () => {
+    it('writes one slot per moved camera in a single undo txn, recorded as one move_camera', () => {
         const { ctx, orderWrites, startUndoTxn, commitUndoTxn } = buildCtx([
             { name: 'a', uiOrder: 0 },
             { name: 'b', uiOrder: 1 },
             { name: 'c', uiOrder: 2 },
         ])
+        vi.mocked(recordOp).mockClear()
         const res = services.reorderCameras(ctx, { sceneId: 1, names: ['b', 'a', 'c'] })
         expect(res.ok).toBe(true)
         if (!res.ok) return
@@ -107,6 +112,11 @@ describe('cameraOrder.reorderCameras', () => {
         expect(orderWrites).toEqual([
             { name: 'b', order: 0 },
             { name: 'a', order: 1 },
+        ])
+        // The action log replays the op by name, so this is a wire format:
+        // a single drag is one relative move, however many slots it rewrote.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => [c[2], c[3]])).toEqual([
+            ['move_camera', { name: 'a', by: 1, to: null, end: null }],
         ])
     })
 

@@ -5,54 +5,36 @@
 using qlib::LRegExpr;
 using qlib::LString;
 
-TEST(LRegExpr, SetGetPattern)
-{
-    LRegExpr re;
-    re.setPattern("(\\d+)");
-    EXPECT_TRUE(re.getPattern().equals("(\\d+)"));
-    EXPECT_TRUE(re.toString().equals("(\\d+)"));
-}
-
-TEST(LRegExpr, EmptyPattern)
-{
-    LRegExpr re;
-    EXPECT_TRUE(re.toString().equals(""));
-}
-
-TEST(LRegExpr, BasicMatch)
-{
-    LRegExpr re;
-    re.setPattern("(\\d+)");
-    EXPECT_TRUE(re.match("123 45"));
-}
-
-TEST(LRegExpr, NoMatch)
-{
-    LRegExpr re;
-    re.setPattern("(\\d+)");
-    EXPECT_FALSE(re.match("abc def"));
-}
-
-TEST(LRegExpr, CaptureGroups)
-{
-    LRegExpr re;
-    re.setPattern("(\\d+)");
-    EXPECT_TRUE(re.match("123 45"));
-    // index 0 = full match, index 1 = first group
-    EXPECT_EQ(re.getSubstrCount(), 2);
-    EXPECT_TRUE(re.getSubstr(0).equals("123"));
-    EXPECT_TRUE(re.getSubstr(1).equals("123"));
-}
-
-TEST(LRegExpr, MultipleCaptureGroups)
+// match() searches the subject for the pattern (it is not anchored). After a
+// match substring 0 is the whole match and 1.. are the groups.
+TEST(LRegExpr, MatchSearchesAndExposesTheGroups)
 {
     LRegExpr re;
     re.setPattern("(\\d+)\\s+(\\w+)");
-    EXPECT_TRUE(re.match("123 abc"));
+    EXPECT_FALSE(re.match("abc def"));
+
+    ASSERT_TRUE(re.match("x: 123 abc!"));
     EXPECT_EQ(re.getSubstrCount(), 3);
     EXPECT_TRUE(re.getSubstr(0).equals("123 abc"));
     EXPECT_TRUE(re.getSubstr(1).equals("123"));
     EXPECT_TRUE(re.getSubstr(2).equals("abc"));
+    EXPECT_THROW(re.getSubstr(3), qlib::SubstrNotFoundException);
+}
+
+// Only the last successful match has substrings: there are none before a
+// match, and a failed match drops those of the match before it.
+TEST(LRegExpr, SubstrOutsideTheLastSuccessfulMatchThrows)
+{
+    LRegExpr re;
+    re.setPattern("(\\d+)");
+    EXPECT_THROW(re.getSubstr(0), qlib::SubstrNotFoundException);
+
+    ASSERT_TRUE(re.match("123"));
+    EXPECT_THROW(re.getSubstr(-1), qlib::SubstrNotFoundException);
+    EXPECT_THROW(re.getSubstr(2), qlib::SubstrNotFoundException);
+
+    ASSERT_FALSE(re.match("abc"));
+    EXPECT_THROW(re.getSubstr(0), qlib::SubstrNotFoundException);
 }
 
 TEST(LRegExpr, MatchIgnoreCase)
@@ -61,6 +43,8 @@ TEST(LRegExpr, MatchIgnoreCase)
     re.setPattern("hello");
     EXPECT_FALSE(re.match("HELLO world"));
     EXPECT_TRUE(re.matchIgnoreCase("HELLO world"));
+    // the case mode is per call, not sticky
+    EXPECT_FALSE(re.match("HELLO world"));
 }
 
 TEST(LRegExpr, InvalidPattern)
@@ -71,6 +55,8 @@ TEST(LRegExpr, InvalidPattern)
     EXPECT_THROW(re.match("hello"), qlib::InvalidREPatternException);
 }
 
+// A new pattern replaces the compiled one; the string form of the object is
+// its pattern.
 TEST(LRegExpr, PatternUpdate)
 {
     LRegExpr re;
@@ -79,17 +65,9 @@ TEST(LRegExpr, PatternUpdate)
 
     re.setPattern("[a-z]+");
     EXPECT_TRUE(re.getPattern().equals("[a-z]+"));
+    EXPECT_TRUE(re.toString().equals("[a-z]+"));
     EXPECT_TRUE(re.match("abc"));
     EXPECT_FALSE(re.match("123"));
-}
-
-TEST(LRegExpr, ComplexPattern)
-{
-    // Simple email-like pattern
-    LRegExpr re;
-    re.setPattern("\\w+@\\w+\\.\\w+");
-    EXPECT_TRUE(re.match("user@example.com"));
-    EXPECT_FALSE(re.match("not-an-email"));
 }
 
 TEST(LRegExpr, NamedCapture)
@@ -100,6 +78,7 @@ TEST(LRegExpr, NamedCapture)
     EXPECT_TRUE(re.getNamedSubstr("year").equals("2024"));
     EXPECT_TRUE(re.getNamedSubstr("month").equals("03"));
     EXPECT_TRUE(re.getNamedSubstr("day").equals("15"));
+    EXPECT_THROW(re.getNamedSubstr("hour"), qlib::SubstrNotFoundException);
 }
 
 // pcre reports a group that did not take part in the match with offset -1;

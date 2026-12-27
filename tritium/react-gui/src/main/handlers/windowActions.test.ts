@@ -89,16 +89,16 @@ describe('MENU_INVOKE_ROLE', () => {
         expect(app.quit).toHaveBeenCalledTimes(1);
     });
 
-    it.each(['reload', 'forceReload', 'resetZoom', 'zoomIn', 'zoomOut',
-             'togglefullscreen', 'about', 'close'])(
-        'ignores %s, which no menu item carries',
-        (role) => {
-            expect(() => invokeRole({ sender: {} }, role)).not.toThrow();
-            expect(app.quit).not.toHaveBeenCalled();
-            expect(mainWindow.close).not.toHaveBeenCalled();
-            expect(mainWindow.webContents.toggleDevTools).not.toHaveBeenCalled();
-        },
-    );
+    it('ignores the roles no menu item carries', () => {
+        // The eight the switch used to answer; one rule, so one test.
+        for (const role of ['reload', 'forceReload', 'resetZoom', 'zoomIn', 'zoomOut',
+                            'togglefullscreen', 'about', 'close']) {
+            expect(() => invokeRole({ sender: {} }, role), role).not.toThrow();
+        }
+        expect(app.quit).not.toHaveBeenCalled();
+        expect(mainWindow.close).not.toHaveBeenCalled();
+        expect(mainWindow.webContents.toggleDevTools).not.toHaveBeenCalled();
+    });
 
     it('does nothing for a destroyed window', () => {
         const dead = { ...makeWindow(), isDestroyed: () => true };

@@ -130,6 +130,7 @@ public:
 
     void setRow(int i, const LScrVector4D &v)
     {
+        indexCheck(i, 1);
         aij(i, 1) = v.x();
         aij(i, 2) = v.y();
         aij(i, 3) = v.z();
@@ -139,11 +140,13 @@ public:
 
     LScrVector4D row(int i) const
     {
+        indexCheck(i, 1);
         return LScrVector4D(aij(i, 1), aij(i, 2), aij(i, 3), aij(i, 4));
     }
 
     void setCol(int i, const LScrVector4D &v)
     {
+        indexCheck(1, i);
         aij(1, i) = v.x();
         aij(2, i) = v.y();
         aij(3, i) = v.z();
@@ -152,6 +155,7 @@ public:
 
     LScrVector4D col(int i) const
     {
+        indexCheck(1, i);
         return LScrVector4D(aij(1, i), aij(2, i), aij(3, i), aij(4, i));
     }
 };

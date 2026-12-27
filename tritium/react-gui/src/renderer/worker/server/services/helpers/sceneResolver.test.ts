@@ -21,68 +21,33 @@ function makeCtx(opts: {
 }
 
 describe('sceneResolver', () => {
-    describe('getSceneOrNull', () => {
-        it('returns the scene when sceneId resolves', () => {
-            const scene = { uid: 7 }
-            const ctx = makeCtx({ scenes: { 7: scene } })
-            expect(getSceneOrNull(ctx, 7)).toBe(scene)
-        })
-
-        it('returns null when sceneId is not registered', () => {
-            const ctx = makeCtx({ scenes: { 7: { uid: 7 } } })
-            expect(getSceneOrNull(ctx, 99)).toBeNull()
-        })
+    it('getSceneOrNull / getViewOrNull return the handle, or null for an unknown id', () => {
+        const scene = { uid: 7 }
+        const view = { id: 1 }
+        const ctx = makeCtx({ scenes: { 7: scene }, views: { 1: view } })
+        expect(getSceneOrNull(ctx, 7)).toBe(scene)
+        expect(getSceneOrNull(ctx, 99)).toBeNull()
+        expect(getViewOrNull(ctx, 1)).toBe(view)
+        expect(getViewOrNull(ctx, 2)).toBeNull()
     })
 
-    describe('getViewOrNull', () => {
-        it('returns the view when viewId resolves', () => {
-            const view = { id: 1 }
-            const ctx = makeCtx({ views: { 1: view } })
-            expect(getViewOrNull(ctx, 1)).toBe(view)
-        })
-
-        it('returns null when viewId is missing', () => {
-            const ctx = makeCtx({})
-            expect(getViewOrNull(ctx, 1)).toBeNull()
-        })
+    it('getViewSceneOrNull needs both the view and its scene', () => {
+        const scene = { uid: 7 }
+        const view = { getScene: () => scene }
+        const sceneless = { getScene: () => null }
+        const ctx = makeCtx({ views: { 1: view, 2: sceneless } })
+        expect(getViewSceneOrNull(ctx, 1)).toEqual({ view, scene })
+        expect(getViewSceneOrNull(ctx, 2)).toBeNull()
+        expect(getViewSceneOrNull(ctx, 3)).toBeNull()
     })
 
-    describe('getViewSceneOrNull', () => {
-        it('returns { view, scene } when both resolve', () => {
-            const scene = { uid: 7 }
-            const view = { getScene: () => scene }
-            const ctx = makeCtx({ views: { 1: view } })
-            expect(getViewSceneOrNull(ctx, 1)).toEqual({ view, scene })
-        })
-
-        it('returns null when view is missing', () => {
-            const ctx = makeCtx({})
-            expect(getViewSceneOrNull(ctx, 1)).toBeNull()
-        })
-
-        it('returns null when view has no scene', () => {
-            const view = { getScene: () => null }
-            const ctx = makeCtx({ views: { 1: view } })
-            expect(getViewSceneOrNull(ctx, 1)).toBeNull()
-        })
-    })
-
-    describe('getViewSceneObjOrNull', () => {
-        it('returns { view, scene, obj } when all three resolve', () => {
-            const obj = { name: 'mol1' }
-            const scene = { getObject: vi.fn(() => obj) }
-            const view = { getScene: () => scene }
-            const ctx = makeCtx({ views: { 1: view } })
-            const result = getViewSceneObjOrNull(ctx, 1, 42)
-            expect(result).toEqual({ view, scene, obj })
-            expect(scene.getObject).toHaveBeenCalledWith(42)
-        })
-
-        it('returns null when object is missing on the resolved scene', () => {
-            const scene = { getObject: vi.fn(() => null) }
-            const view = { getScene: () => scene }
-            const ctx = makeCtx({ views: { 1: view } })
-            expect(getViewSceneObjOrNull(ctx, 1, 42)).toBeNull()
-        })
+    it('getViewSceneObjOrNull adds the object looked up on the view\'s scene, or is null without it', () => {
+        const obj = { name: 'mol1' }
+        const scene = { getObject: vi.fn((id: number) => (id === 42 ? obj : null)) }
+        const view = { getScene: () => scene }
+        const ctx = makeCtx({ views: { 1: view } })
+        expect(getViewSceneObjOrNull(ctx, 1, 42)).toEqual({ view, scene, obj })
+        expect(getViewSceneObjOrNull(ctx, 1, 43)).toBeNull()
+        expect(getViewSceneObjOrNull(ctx, 9, 42)).toBeNull()
     })
 })

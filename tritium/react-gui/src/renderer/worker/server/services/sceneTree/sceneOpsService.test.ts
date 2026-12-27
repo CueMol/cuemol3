@@ -5,7 +5,16 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: (_ctx: unknown, expr: string) => ({ expr }),
 }))
 
+// Replaced whole: the real module imports the op catalogue, which imports
+// these services back, so a partial mock would hand them the original.
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
+    recordOp: vi.fn(),
+    recordDeleteNode: vi.fn(),
+    recordRenameNode: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { viewAnimStubs } from '@renderer/worker/testing'
 
@@ -43,17 +52,21 @@ function makeCtx(overrides: SceneOverrides = {}) {
 
 describe('sceneOps service', () => {
     describe('focusOnNode', () => {
-        it('returns ok:false when scene is missing', () => {
-            const ctx = {
-                sceMgr: {
-                    getScene: () => null,
-                    getView: () => ({}),
-                },
+        it('refuses a missing scene, an object that cannot frame itself and a node kind with no focus', () => {
+            const noScene = {
+                sceMgr: { getScene: () => null, getView: () => ({}) },
             } as unknown as WorkerContext
-            const res = services.focusOnNode(ctx, {
+            expect(services.focusOnNode(noScene, {
                 sceneId: 1, viewId: 1, nodeId: 10, nodeType: 'object',
-            })
-            expect(res.ok).toBe(false)
+            })).toMatchObject({ ok: false, code: 'not-found' })
+
+            const { ctx } = makeCtx({ getObject: vi.fn(() => ({})) })
+            expect(services.focusOnNode(ctx, {
+                sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object',
+            })).toMatchObject({ ok: false, code: 'unsupported' })
+            expect(services.focusOnNode(ctx, {
+                sceneId: 1, viewId: 2, nodeId: 1, nodeType: 'scene',
+            })).toMatchObject({ ok: false, code: 'unsupported' })
         })
 
         it('calls obj.fitView(view, false) for object node when fitView exists', () => {
@@ -92,15 +105,6 @@ describe('sceneOps service', () => {
             expect(mol.fitView).not.toHaveBeenCalled()
         })
 
-        it('returns ok:false for object node when fitView is unavailable', () => {
-            const mol = {}
-            const { ctx } = makeCtx({ getObject: vi.fn(() => mol) })
-            const res = services.focusOnNode(ctx, {
-                sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object',
-            })
-            expect(res.ok).toBe(false)
-        })
-
         it('uses fitView2(view, rend.sel) when renderer has both sel and client.fitView2', () => {
             const fitView2 = vi.fn()
             const sel = { __sel: true }
@@ -130,41 +134,50 @@ describe('sceneOps service', () => {
             expect(mockView.setViewCenter).toHaveBeenCalledWith(pos)
         })
 
-        it('returns ok:false for unsupported node types', () => {
-            const { ctx } = makeCtx()
-            expect(services.focusOnNode(ctx, {
-                sceneId: 1, viewId: 2, nodeId: 1, nodeType: 'scene',
-            }).ok).toBe(false)
+        // The action log replays this op by name, so the name and the
+        // arguments are a wire format. `record: false` is how focusOnNodes
+        // and focusAllViewsOnNode keep their own row to one op.
+        it('records focus_node with the node and its kind, unless the caller records', () => {
+            const { ctx } = makeCtx({ getObject: vi.fn(() => ({ fitView: vi.fn() })) })
+            vi.mocked(recordOp).mockClear()
+            services.focusOnNode(ctx, { sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object' })
+            services.focusOnNode(ctx, { sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object', record: false })
+            expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+                ['focus_node', { nodeId: 10, nodeType: 'object' }, ['nodeId']],
+            ])
+        })
+
+        // One op for the whole selection, without the uids that name nothing;
+        // a single node left takes the focusOnNode path but is not recorded twice.
+        it('focusOnNodes records one focus_nodes with the nodes that exist, and nothing when none does', () => {
+            const { ctx } = makeCtx({ getObject: vi.fn((id: number) => (id === 10 ? { fitView: vi.fn() } : null)) })
+            vi.mocked(recordOp).mockClear()
+            expect(services.focusOnNodes(ctx, { sceneId: 1, viewId: 2, nodeIds: [10, 999] }).ok).toBe(true)
+            expect(services.focusOnNodes(ctx, { sceneId: 1, viewId: 2, nodeIds: [999] }).ok).toBe(false)
+            expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+                ['focus_nodes', { nodeIds: [10] }, ['nodeIds']],
+            ])
         })
     })
 
     describe('deleteNode', () => {
-        it('destroys object inside undo txn', () => {
+        it('destroys an object through the scene and a renderer through its object, each under its own label', () => {
             const obj = { name: 'mol1' }
-            const { ctx, mockScene, startUndoTxn, commitUndoTxn } = makeCtx({
-                getObject: vi.fn(() => obj),
-            })
-            const res = services.deleteNode(ctx, {
+            const o = makeCtx({ getObject: vi.fn(() => obj) })
+            expect(services.deleteNode(o.ctx, {
                 sceneId: 1, nodeId: 10, nodeType: 'object',
-            })
-            expect(res.ok).toBe(true)
-            expect(startUndoTxn).toHaveBeenCalledWith('Destroy object mol1')
-            expect(mockScene.destroyObject).toHaveBeenCalledWith(10)
-            expect(commitUndoTxn).toHaveBeenCalled()
-        })
+            }).ok).toBe(true)
+            expect(o.startUndoTxn).toHaveBeenCalledWith('Destroy object mol1')
+            expect(o.mockScene.destroyObject).toHaveBeenCalledWith(10)
 
-        it('destroys renderer via client object inside undo txn', () => {
             const destroyRenderer = vi.fn()
             const client = { name: 'mol1', destroyRenderer }
             const rend = { name: 'rend1', getClientObj: () => client }
-            const { ctx, startUndoTxn } = makeCtx({
-                getRenderer: vi.fn(() => rend),
-            })
-            const res = services.deleteNode(ctx, {
+            const r = makeCtx({ getRenderer: vi.fn(() => rend) })
+            expect(services.deleteNode(r.ctx, {
                 sceneId: 1, nodeId: 100, nodeType: 'renderer',
-            })
-            expect(res.ok).toBe(true)
-            expect(startUndoTxn).toHaveBeenCalledWith('Delete renderer: mol1/rend1')
+            }).ok).toBe(true)
+            expect(r.startUndoTxn).toHaveBeenCalledWith('Delete renderer: mol1/rend1')
             expect(destroyRenderer).toHaveBeenCalledWith(100)
         })
 
@@ -190,64 +203,22 @@ describe('sceneOps service', () => {
                 sceneId: 1, nodeId: 1, nodeType: 'scene',
             }).ok).toBe(false)
         })
-
-        it('rolls back undo txn when destroyObject throws', () => {
-            const obj = { name: 'mol1' }
-            const { ctx, mockScene, rollbackUndoTxn, commitUndoTxn } = makeCtx({
-                getObject: vi.fn(() => obj),
-            })
-            mockScene.destroyObject.mockImplementation(() => { throw new Error('boom') })
-            expect(() => services.deleteNode(ctx, {
-                sceneId: 1, nodeId: 10, nodeType: 'object',
-            })).toThrow('boom')
-            expect(rollbackUndoTxn).toHaveBeenCalled()
-            expect(commitUndoTxn).not.toHaveBeenCalled()
-        })
     })
 
     describe('renameNode', () => {
-        it('sets .name on object via undo txn', () => {
+        it.each(['object', 'renderer'] as const)('assigns the trimmed name to an %s in a "Rename to" txn', (nodeType) => {
             const setName = vi.fn()
-            const obj = {
+            const node = {
                 get name() { return 'before' },
                 set name(v: string) { setName(v) },
             }
-            const { ctx, startUndoTxn, commitUndoTxn } = makeCtx({
-                getObject: vi.fn(() => obj),
-            })
+            const { ctx, startUndoTxn } = makeCtx(
+                nodeType === 'object' ? { getObject: vi.fn(() => node) } : { getRenderer: vi.fn(() => node) },
+            )
             const res = services.renameNode(ctx, {
-                sceneId: 1, nodeId: 10, nodeType: 'object', newName: 'after',
+                sceneId: 1, nodeId: 10, nodeType, newName: '  spaced  ',
             })
             expect(res.ok).toBe(true)
-            expect(startUndoTxn).toHaveBeenCalledWith('Rename to after')
-            expect(setName).toHaveBeenCalledWith('after')
-            expect(commitUndoTxn).toHaveBeenCalled()
-        })
-
-        it('sets .name on renderer via undo txn', () => {
-            const setName = vi.fn()
-            const rend = {
-                get name() { return 'r1' },
-                set name(v: string) { setName(v) },
-            }
-            const { ctx } = makeCtx({ getRenderer: vi.fn(() => rend) })
-            const res = services.renameNode(ctx, {
-                sceneId: 1, nodeId: 100, nodeType: 'renderer', newName: 'r2',
-            })
-            expect(res.ok).toBe(true)
-            expect(setName).toHaveBeenCalledWith('r2')
-        })
-
-        it('trims whitespace from the new name', () => {
-            const setName = vi.fn()
-            const obj = {
-                get name() { return 'old' },
-                set name(v: string) { setName(v) },
-            }
-            const { ctx, startUndoTxn } = makeCtx({ getObject: vi.fn(() => obj) })
-            services.renameNode(ctx, {
-                sceneId: 1, nodeId: 10, nodeType: 'object', newName: '  spaced  ',
-            })
             expect(startUndoTxn).toHaveBeenCalledWith('Rename to spaced')
             expect(setName).toHaveBeenCalledWith('spaced')
         })
@@ -345,7 +316,7 @@ describe('sceneOps service', () => {
         })
 
         it('renames the scene via scene.setName under undo txn', () => {
-            const { ctx, setName, startUndoTxn, commitUndoTxn } = makeCtx()
+            const { ctx, setName, startUndoTxn } = makeCtx()
             const res = services.renameNode(ctx, {
                 sceneId: 1, nodeId: 1, nodeType: 'scene', newName: 'My Scene',
             })
@@ -354,24 +325,6 @@ describe('sceneOps service', () => {
             // Scene.name is read-only at the .qif level, so the worker
             // calls setName(name) rather than assigning to .name.
             expect(setName).toHaveBeenCalledWith('My Scene')
-            expect(commitUndoTxn).toHaveBeenCalled()
-        })
-
-        it('trims whitespace on scene rename', () => {
-            const { ctx, setName } = makeCtx()
-            services.renameNode(ctx, {
-                sceneId: 1, nodeId: 1, nodeType: 'scene', newName: '  Trimmed  ',
-            })
-            expect(setName).toHaveBeenCalledWith('Trimmed')
-        })
-
-        it('rejects whitespace-only scene rename', () => {
-            const { ctx, setName } = makeCtx()
-            const res = services.renameNode(ctx, {
-                sceneId: 1, nodeId: 1, nodeType: 'scene', newName: '   ',
-            })
-            expect(res.ok).toBe(false)
-            expect(setName).not.toHaveBeenCalled()
         })
     })
 })

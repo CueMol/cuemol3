@@ -16,7 +16,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { okOf, errorOf } from '@renderer/worker/testing'
 
 const { cutSurfByPlane } = services
@@ -158,11 +164,14 @@ describe('cutSurfByPlane', () => {
         expect(sect.name).toBe('sect1_mysurf')
     })
 
-    it('coerces density < 0.1 to 5.0', () => {
+    it('coerces density < 0.1 to 5.0, and records cut_surface with the coerced value', () => {
         const tgt = makeSurf(11)
         const { ctx } = makeCtx({ tgt })
         cutSurfByPlane(ctx, { ...BASE, density: 0 })
         expect(tgt.cutByPlane2).toHaveBeenCalledWith(5, NORM_FLIPPED, PLANE_CENTER, true, true)
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'cut_surface', { surfId: BASE.objId, mode: BASE.mode, density: 5 }, ['surfId']],
+        ])
     })
 
     it('rolls back the txn when cutByPlane2 throws', () => {

@@ -64,124 +64,71 @@ function makeFakeMenu(): MenuLike & { items: Map<string, FakeMenuItem> } {
 }
 
 describe('mergeMenuState', () => {
-    it('keeps unset slices from the previous cache', () => {
+    it('replaces a sent slice atomically and keeps every unset slice from the cache', () => {
         const cache: MenuState = {
             viewProjection: { enabled: true, perspective: true },
             viewCenterMark: { enabled: true, centerMark: 'axis' },
-        }
-        const merged = mergeMenuState(cache, {
-            sceneBgColor: { enabled: true, bgColor: 'white' },
-        })
-        expect(merged.viewProjection).toEqual({ enabled: true, perspective: true })
-        expect(merged.viewCenterMark).toEqual({ enabled: true, centerMark: 'axis' })
-        expect(merged.sceneBgColor).toEqual({ enabled: true, bgColor: 'white' })
-    })
-
-    it('replaces an existing slice atomically', () => {
-        const cache: MenuState = {
-            viewProjection: { enabled: true, perspective: true },
+            undo: { enabled: true },
+            redo: { enabled: false },
+            guiGate: { tab: 'other' },
         }
         const merged = mergeMenuState(cache, {
             viewProjection: { enabled: true, perspective: false },
+            sceneBgColor: { enabled: true, bgColor: 'white' },
         })
-        expect(merged.viewProjection).toEqual({ enabled: true, perspective: false })
+        expect(merged).toEqual({
+            ...cache,
+            viewProjection: { enabled: true, perspective: false },
+            sceneBgColor: { enabled: true, bgColor: 'white' },
+        })
     })
 
     it('treats null current as empty', () => {
         const merged = mergeMenuState(null, {
             viewProjection: { enabled: true, perspective: true },
         })
-        expect(merged.viewProjection).toEqual({ enabled: true, perspective: true })
-        expect(merged.viewCenterMark).toBeUndefined()
-        expect(merged.sceneBgColor).toBeUndefined()
-        expect(merged.undo).toBeUndefined()
-        expect(merged.redo).toBeUndefined()
-    })
-
-    it('carries undo/redo slices across an unrelated update', () => {
-        const cache: MenuState = {
-            undo: { enabled: true },
-            redo: { enabled: false },
-        }
-        const merged = mergeMenuState(cache, {
-            viewProjection: { enabled: true, perspective: true },
-        })
-        expect(merged.undo).toEqual({ enabled: true })
-        expect(merged.redo).toEqual({ enabled: false })
-    })
-
-    it('carries the guiGate slice across an unrelated update', () => {
-        const cache: MenuState = { guiGate: { tab: 'other' } }
-        const merged = mergeMenuState(cache, {
-            viewProjection: { enabled: true, perspective: true },
-        })
-        expect(merged.guiGate).toEqual({ tab: 'other' })
+        expect(merged).toEqual({ viewProjection: { enabled: true, perspective: true } })
     })
 })
 
-describe('applyMenuStateTo — sets enabled/checked correctly', () => {
-    it('viewProjection: perspective=true checks Perspective, leaves Orthographic enabled but unchecked', () => {
+describe('applyMenuStateTo', () => {
+    it('checks only the item matching each slice value and enables its group', () => {
         const menu = makeFakeMenu()
         applyMenuStateTo(menu, {
             viewProjection: { enabled: true, perspective: true },
-        })
-        expect(menu.items.get('view-perspective')!.enabled).toBe(true)
-        expect(menu.items.get('view-perspective')!.checked).toBe(true)
-        expect(menu.items.get('view-orthographic')!.enabled).toBe(true)
-        expect(menu.items.get('view-orthographic')!.checked).toBe(false)
-    })
-
-    it('viewProjection: enabled=false leaves both Perspective and Orthographic disabled and unchecked', () => {
-        const menu = makeFakeMenu()
-        applyMenuStateTo(menu, {
-            viewProjection: { enabled: false, perspective: null },
-        })
-        expect(menu.items.get('view-perspective')!.enabled).toBe(false)
-        expect(menu.items.get('view-perspective')!.checked).toBe(false)
-        expect(menu.items.get('view-orthographic')!.enabled).toBe(false)
-        expect(menu.items.get('view-orthographic')!.checked).toBe(false)
-    })
-
-    it('viewCenterMark: axis checks Axis only', () => {
-        const menu = makeFakeMenu()
-        applyMenuStateTo(menu, {
             viewCenterMark: { enabled: true, centerMark: 'axis' },
-        })
-        expect(menu.items.get('center-mark-axis')!.checked).toBe(true)
-        expect(menu.items.get('center-mark-cross')!.checked).toBe(false)
-        expect(menu.items.get('center-mark-none')!.checked).toBe(false)
-        for (const id of ['center-mark-axis', 'center-mark-cross', 'center-mark-none']) {
-            expect(menu.items.get(id)!.enabled).toBe(true)
-        }
-    })
-
-    it('sceneBgColor: white checks bg-white only', () => {
-        const menu = makeFakeMenu()
-        applyMenuStateTo(menu, {
             sceneBgColor: { enabled: true, bgColor: 'white' },
-        })
-        expect(menu.items.get('bg-white')!.checked).toBe(true)
-        expect(menu.items.get('bg-black')!.checked).toBe(false)
-        expect(menu.items.get('bg-white')!.enabled).toBe(true)
-        expect(menu.items.get('bg-black')!.enabled).toBe(true)
-    })
-
-    it('toolPalette: writes visible to the View > Tool palette check', () => {
-        const menu = makeFakeMenu()
-        applyMenuStateTo(menu, { toolPalette: { visible: false } })
-        expect(menu.items.get('view-tool-palette')!.checked).toBe(false)
-        applyMenuStateTo(menu, { toolPalette: { visible: true } })
-        expect(menu.items.get('view-tool-palette')!.checked).toBe(true)
-    })
-
-    it('undo/redo: writes the enabled flag to the undo/redo items', () => {
-        const menu = makeFakeMenu()
-        applyMenuStateTo(menu, {
+            toolPalette: { visible: true },
             undo: { enabled: true },
             redo: { enabled: false },
         })
+        const flags = (id: string) => {
+            const item = menu.items.get(id)!
+            return [item.enabled, item.checked]
+        }
+        expect(flags('view-perspective')).toEqual([true, true])
+        expect(flags('view-orthographic')).toEqual([true, false])
+        expect(flags('center-mark-axis')).toEqual([true, true])
+        expect(flags('center-mark-cross')).toEqual([true, false])
+        expect(flags('center-mark-none')).toEqual([true, false])
+        expect(flags('bg-white')).toEqual([true, true])
+        expect(flags('bg-black')).toEqual([true, false])
+        expect(menu.items.get('view-tool-palette')!.checked).toBe(true)
         expect(menu.items.get('undo')!.enabled).toBe(true)
         expect(menu.items.get('redo')!.enabled).toBe(false)
+
+        applyMenuStateTo(menu, { toolPalette: { visible: false } })
+        expect(menu.items.get('view-tool-palette')!.checked).toBe(false)
+    })
+
+    it('a disabled slice disables and unchecks its whole group', () => {
+        const menu = makeFakeMenu()
+        applyMenuStateTo(menu, { viewProjection: { enabled: true, perspective: true } })
+        applyMenuStateTo(menu, { viewProjection: { enabled: false, perspective: null } })
+        for (const id of ['view-perspective', 'view-orthographic']) {
+            expect(menu.items.get(id)!.enabled, id).toBe(false)
+            expect(menu.items.get(id)!.checked, id).toBe(false)
+        }
     })
 
     it('guiGate: re-decides every gated item on each apply, Open Recent rows by file type', () => {

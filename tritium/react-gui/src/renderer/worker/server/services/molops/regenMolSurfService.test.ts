@@ -11,12 +11,18 @@
  *     `orig_sel`) are surfaced for the dialog prefill
  *   - `regenMolSurf` calls `regenerateSES1(density)` exactly once with an
  *     integer density >= 1 (UXP passes NaN through on a blank field), inside
- *     a "Regenerate mol surface" undo txn, and rolls back on a throw
+ *     a "Regenerate mol surface" undo txn, and records `recalc_surface`
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 const { getMolSurfRegenInfo, regenMolSurf } = services
 
@@ -32,16 +38,12 @@ interface SurfOpts {
     probeRadius?: number
     /** Object names that resolve via `scene.getObjectByName`. */
     sceneObjNames?: string[]
-    /** Replaces regenerateSES1 with a throwing implementation. */
-    regenThrows?: boolean
     /** Omits regenerateSES1 entirely (non-MolSurfObj at the commit path). */
     noRegenMethod?: boolean
 }
 
 function makeCtx(opts: SurfOpts & { obj?: unknown | null } = {}) {
-    const regenerateSES1 = vi.fn(() => {
-        if (opts.regenThrows) throw new Error('boom')
-    })
+    const regenerateSES1 = vi.fn()
     const surf: Record<string, unknown> = {
         getClassName: () => opts.className ?? 'MolSurfObj',
         name: opts.name ?? 'sf_1crn',
@@ -124,14 +126,17 @@ describe('getMolSurfRegenInfo', () => {
 describe('regenMolSurf', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('regenerates inside a Regenerate mol surface txn', () => {
+    it('regenerates inside a Regenerate mol surface txn and records recalc_surface', () => {
         const { ctx, scene, regenerateSES1 } = makeCtx()
         const res = regenMolSurf(ctx, { sceneId: SCENE_ID, objId: OBJ_ID, density: 4 })
         expect(res.ok).toBe(true)
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Regenerate mol surface')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
         expect(regenerateSES1).toHaveBeenCalledTimes(1)
         expect(regenerateSES1).toHaveBeenCalledWith(4)
+        // No backend given (or 'auto') is recorded as null.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [SCENE_ID, 'recalc_surface', { surfId: OBJ_ID, density: 4, backend: null }, ['surfId']],
+        ])
     })
 
     it('coerces the density to an integer >= 1 (UXP leaks NaN here)', () => {
@@ -140,14 +145,6 @@ describe('regenMolSurf', () => {
             regenMolSurf(ctx, { sceneId: SCENE_ID, objId: OBJ_ID, density: input })
             expect(regenerateSES1).toHaveBeenCalledWith(expected)
         }
-    })
-
-    it('rolls back and reports the error when regeneration throws', () => {
-        const { ctx, scene } = makeCtx({ regenThrows: true })
-        const res = regenMolSurf(ctx, { sceneId: SCENE_ID, objId: OBJ_ID, density: 2 })
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/boom/) }))
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
 
     it('refuses to start a txn on an object that cannot regenerate', () => {

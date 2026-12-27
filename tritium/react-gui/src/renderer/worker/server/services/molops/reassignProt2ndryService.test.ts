@@ -18,7 +18,13 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { errorOf } from '@renderer/worker/testing'
 
@@ -99,6 +105,21 @@ describe('reassignProt2ndry', () => {
         expect(makeSel).toHaveBeenCalledWith(ctx, 'chain A', 100)
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Assign protein secondary str')
         expect(setProt2ndry).toHaveBeenCalledWith(mol, { __sel: true }, 2)
+    })
+
+    it('records set_secondary_structure: a recalc with its options, an assignment with the type by name', () => {
+        const mgr = { calcProt2ndry2: vi.fn(), setProt2ndry: vi.fn() }
+        const { ctx } = makeCtx({ molAnlMgr: mgr })
+
+        reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'recalc', ignBulge: true, helixGapAngle: 120 })
+        reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'assign', selStr: 'chain A', secType: 2 })
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'set_secondary_structure',
+                { objId: 7, selection: null, type: null, ignoreBulge: true, helixGapAngle: 120 }, ['objId']],
+            [100, 'set_secondary_structure',
+                { objId: 7, selection: 'chain A', type: 'helix', ignoreBulge: null, helixGapAngle: null }, ['objId']],
+        ])
     })
 
     it('assign: ok=false when the selection fails to compile', () => {

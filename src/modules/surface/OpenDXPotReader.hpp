@@ -84,6 +84,8 @@ private:
 #define RECORD_LEN 3
 
   int m_navail;
+  /// number of values the current record holds (the last one may be short)
+  int m_nrec;
   double m_frec[RECORD_LEN];
 };
 

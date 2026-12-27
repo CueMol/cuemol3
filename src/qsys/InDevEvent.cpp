@@ -37,6 +37,8 @@ void InDevEvent::copyFrom(const InDevEvent &arg)
   m_fConsumed = arg.m_fConsumed;
   m_x = arg.m_x;
   m_y = arg.m_y;
+  m_rootx = arg.m_rootx;
+  m_rooty = arg.m_rooty;
   m_deltax = arg.m_deltax;
   m_deltay = arg.m_deltay;
   m_movex = arg.m_movex;

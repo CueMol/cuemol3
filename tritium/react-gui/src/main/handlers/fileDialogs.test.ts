@@ -1,15 +1,15 @@
 /**
- * Degrade-detection tests for main/handlers/fileDialogs.ts.
+ * @file main/handlers/fileDialogs.test.ts
+ * @description Pins what the native file-dialog handlers own.
  *
- * The six save/open-family handlers are near-clones that differ only by the
- * dialog title, filters, and (open family) the `openFile` property. They were
- * collapsed onto shared `saveDialog` / `openDialog` helpers; this test pins
- * the observable contract that each handler still passes the correct title +
- * filters + properties down to the Electron dialog, so a future edit to the
- * helpers or a copy-paste slip surfaces as a failing assertion.
- *
- * It also pins the result normalization: save returns `filePath: ''` when the
- * native result has no path, and open treats an empty selection as canceled.
+ * The save / open handlers share `saveDialog` / `openDialog` helpers and
+ * differ only by a constant title and filter pair, so the helpers are pinned
+ * once each: the window and options that reach the Electron dialog, and the
+ * result normalization (save returns `filePath: ''` when the native result
+ * has no path, open treats an empty selection as canceled). One table holds
+ * the title and filter of each handler, so a copy-paste slip between them
+ * (the style dialog offering the camera filter) fails. The object save
+ * handler recovers the chosen writer from the path, which is pinned below.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
@@ -68,67 +68,47 @@ beforeEach(async () => {
   mod = (await import(fileDialogsEntry)) as unknown as FileDialogsModule
 })
 
-interface SaveCase {
-  name: string
-  run: (m: FileDialogsModule) => Promise<unknown>
-  title: string
-  filters: FileFilter[]
-}
-
-const saveCases: SaveCase[] = [
-  {
-    name: 'handleSaveSceneDialog',
-    run: (m) => m.handleSaveSceneDialog(win, 'scene.qsc'),
-    title: 'Save Scene As',
-    filters: [
-      { name: 'CueMol Scene', extensions: ['qsc'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
-  },
-  {
-    name: 'handleStyleSaveDialog',
-    run: (m) => m.handleStyleSaveDialog(win, 'style.xml'),
-    title: 'Save Style As',
-    filters: [
-      { name: 'Style file', extensions: ['xml'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
-  },
-  {
-    name: 'handleCameraSaveDialog',
-    run: (m) => m.handleCameraSaveDialog(win, 'cam.xml'),
-    title: 'Save Camera As',
-    filters: [
-      { name: 'Camera file', extensions: ['xml'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
-  },
-  {
-    name: 'handleSceneExportDialog',
-    run: (m) =>
-      m.handleSceneExportDialog(win, {
-        defaultName: 'img.png',
-        filters: [{ name: 'PNG image', extensions: ['png'] }],
-      }),
-    title: 'Export Scene As',
-    filters: [
-      { name: 'PNG image', extensions: ['png'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
-  },
-]
+describe('fileDialogs titles and filters', () => {
+  it('each handler shows its own title and file type', async () => {
+    showSaveDialog.mockResolvedValue({ canceled: true, filePath: '' })
+    showOpenDialog.mockResolvedValue({ canceled: true, filePaths: [] })
+    const cases: Array<[() => Promise<unknown>, typeof showSaveDialog, string, FileFilter]> = [
+      [() => mod.handleSaveSceneDialog(win, 'scene.qsc'), showSaveDialog, 'Save Scene As', { name: 'CueMol Scene', extensions: ['qsc'] }],
+      [() => mod.handleStyleSaveDialog(win, 'style.xml'), showSaveDialog, 'Save Style As', { name: 'Style file', extensions: ['xml'] }],
+      [() => mod.handleCameraSaveDialog(win, 'cam.xml'), showSaveDialog, 'Save Camera As', { name: 'Camera file', extensions: ['xml'] }],
+      [() => mod.handleStyleOpenDialog(win), showOpenDialog, 'Open Style File', { name: 'Style file', extensions: ['xml'] }],
+      [() => mod.handleCameraOpenDialog(win), showOpenDialog, 'Open Camera File', { name: 'Camera file', extensions: ['xml'] }],
+    ]
+    for (const [run, spy, title, filter] of cases) {
+      spy.mockClear()
+      await run()
+      const opts = spy.mock.calls[0][1]
+      expect(opts.title).toBe(title)
+      expect(opts.filters).toEqual([filter, { name: 'All Files', extensions: ['*'] }])
+    }
+  })
+})
 
 describe('fileDialogs save-family handlers', () => {
-  it.each(saveCases)('$name passes the correct title + filters', async ({ run, title, filters }) => {
+  it('shows the save dialog on the given window with the default name and an All Files row appended', async () => {
+    // handleSceneExportDialog is the one whose filters come from the caller;
+    // the others pass a constant title and filter pair through the same helper.
     showSaveDialog.mockResolvedValue({ canceled: false, filePath: '/tmp/out' })
-    await run(mod)
+    const res = await mod.handleSceneExportDialog(win, {
+      defaultName: 'img.png',
+      filters: [{ name: 'PNG image', extensions: ['png'] }],
+    })
+    expect(res).toEqual({ canceled: false, filePath: '/tmp/out' })
     expect(showSaveDialog).toHaveBeenCalledTimes(1)
     const [passedWin, opts] = showSaveDialog.mock.calls[0]
     expect(passedWin).toBe(win)
-    expect(opts.title).toBe(title)
-    expect(opts.filters).toEqual(filters)
-    // Save dialogs forward the chosen name as defaultPath and set no
-    // open-only `properties`.
+    expect(opts.title).toBe('Export Scene As')
+    expect(opts.defaultPath).toBe('img.png')
+    expect(opts.filters).toEqual([
+      { name: 'PNG image', extensions: ['png'] },
+      { name: 'All Files', extensions: ['*'] },
+    ])
+    // A save dialog sets no open-only `properties`.
     expect(opts.properties).toBeUndefined()
   })
 
@@ -139,50 +119,15 @@ describe('fileDialogs save-family handlers', () => {
   })
 })
 
-interface OpenCase {
-  name: string
-  run: (m: FileDialogsModule) => Promise<unknown>
-  title: string
-  filters: FileFilter[]
-}
-
-const openCases: OpenCase[] = [
-  {
-    name: 'handleStyleOpenDialog',
-    run: (m) => m.handleStyleOpenDialog(win),
-    title: 'Open Style File',
-    filters: [
-      { name: 'Style file', extensions: ['xml'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
-  },
-  {
-    name: 'handleCameraOpenDialog',
-    run: (m) => m.handleCameraOpenDialog(win),
-    title: 'Open Camera File',
-    filters: [
-      { name: 'Camera file', extensions: ['xml'] },
-      { name: 'All Files', extensions: ['*'] },
-    ],
-  },
-]
-
 describe('fileDialogs open-family handlers', () => {
-  it.each(openCases)('$name passes title + filters + openFile property', async ({ run, title, filters }) => {
-    showOpenDialog.mockResolvedValue({ canceled: false, filePaths: ['/tmp/in'] })
-    await run(mod)
-    expect(showOpenDialog).toHaveBeenCalledTimes(1)
-    const [passedWin, opts] = showOpenDialog.mock.calls[0]
-    expect(passedWin).toBe(win)
-    expect(opts.title).toBe(title)
-    expect(opts.filters).toEqual(filters)
-    expect(opts.properties).toEqual(['openFile'])
-  })
-
-  it('returns the first selected path on success', async () => {
+  it('asks for one file on the given window and returns the first selected path', async () => {
     showOpenDialog.mockResolvedValue({ canceled: false, filePaths: ['/tmp/a', '/tmp/b'] })
     const res = await mod.handleStyleOpenDialog(win)
     expect(res).toEqual({ canceled: false, filePath: '/tmp/a' })
+    expect(showOpenDialog).toHaveBeenCalledTimes(1)
+    const [passedWin, opts] = showOpenDialog.mock.calls[0]
+    expect(passedWin).toBe(win)
+    expect(opts.properties).toEqual(['openFile'])
   })
 
   it('treats an empty selection as canceled', async () => {

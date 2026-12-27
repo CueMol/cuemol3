@@ -28,6 +28,8 @@
 #include "molstr/ElemSym.hpp"
 #include "molstr/ResidIndex.hpp"
 
+#include <algorithm>
+#include <map>
 #include <random>
 #include <utility>
 #include <vector>
@@ -125,10 +127,12 @@ public:
     void end() override {}
 };
 
-/// Scene + molecule + x-field, with a renderer of the type under test.
-class DsurfColorFixture : public ::testing::TestWithParam<const char *>
+/// Scene + molecule + x-field, with a dsurface renderer.
+class DsurfColorFixture : public ::testing::Test
 {
 protected:
+    static constexpr const char *kType = "dsurface";
+
     qsys::ScenePtr m_pScene;
     molstr::MolCoordPtr m_pMol;
     qsys::RendererPtr m_pRend;
@@ -140,7 +144,7 @@ protected:
         m_pMol = makeMol();
         m_pMol->setName("mol");
         m_pScene->addObject(m_pMol);
-        m_pRend = m_pMol->createRenderer(GetParam());
+        m_pRend = m_pMol->createRenderer(kType);
         ASSERT_FALSE(m_pRend.isnull());
         // A coarse surface keeps the run short; the test only looks at signs.
         m_pRend->setPropInt("detail", 2);
@@ -175,7 +179,7 @@ protected:
 
 // The potential ramp: a vertex below the low stop takes lowcol, above the high
 // stop highcol, sampled at the vertex position (ramp_above off).
-TEST_P(DsurfColorFixture, PotentialModeColorsBySignOfTheField)
+TEST_F(DsurfColorFixture, PotentialModeColorsBySignOfTheField)
 {
     ColorPtr lowcol = gfx::SolidColor::createRGB(1.0, 0.0, 0.0);
     ColorPtr highcol = gfx::SolidColor::createRGB(0.0, 0.0, 1.0);
@@ -209,41 +213,69 @@ TEST_P(DsurfColorFixture, PotentialModeColorsBySignOfTheField)
     EXPECT_GT(nhigh, 0);
 }
 
-// Without a resolvable map every vertex keeps the default colour.
-TEST_P(DsurfColorFixture, PotentialModeWithoutAMapFallsBackToDefaultColor)
+// Without a resolvable map every vertex keeps the default colour, in both
+// scalar modes (each reads its own target name).
+TEST_F(DsurfColorFixture, ScalarModeWithoutAMapFallsBackToDefaultColor)
 {
+    const char *modes[2][2] = {{"potential", "elepot"}, {"multigrad", "color_mapname"}};
     ColorPtr defcol = gfx::SolidColor::createRGB(0.2, 0.4, 0.6);
-    m_pRend->setPropStr("colormode", "potential");
-    m_pRend->setPropStr("elepot", "");
     visit([&](auto &r) { r.setDefaultColor(defcol); });
+    for (const auto &m : modes) {
+        m_pRend->setPropStr("colormode", m[0]);
+        m_pRend->setPropStr(m[1], "");
 
-    CaptureDC dc;
-    renderInto(dc);
-    ASSERT_GT(dc.m_verts.size(), 0u);
-    for (const auto &v : dc.m_verts)
-        EXPECT_EQ(v.second.get(), defcol.get());
+        CaptureDC dc;
+        renderInto(dc);
+        ASSERT_GT(dc.m_verts.size(), 0u) << m[0];
+        for (const auto &v : dc.m_verts)
+            ASSERT_EQ(v.second.get(), defcol.get()) << m[0];
+    }
 }
 
-// The potential target survives write -> read -> reapplyStyle.
-TEST_P(DsurfColorFixture, ElepotRoundTrip)
+// The colouring targets survive write -> read -> reapplyStyle (a scene load
+// resets every property still flagged default): the two scalar modes keep
+// their target names in separate storage, the gradient stops are nested
+// data, and `target` is a plain persisted string that needs no object
+// behind it.
+TEST_F(DsurfColorFixture, ColoringTargetsRoundTrip)
 {
     qsys::RendererFactory *pRF = qsys::RendererFactory::getInstance();
-    qsys::RendererPtr pSrc = pRF->create(GetParam());
+    qsys::RendererPtr pSrc = pRF->create(kType);
     ASSERT_FALSE(pSrc.isnull());
-    pSrc->setPropStr("colormode", "potential");
-    pSrc->setPropStr("elepot", "my_pot.dx");
+    pSrc->setPropStr("colormode", "multigrad");
+    pSrc->setPropStr("color_mapname", "my_map.cif");
+    pSrc->setPropStr("target", "some_mol");
     pSrc->setPropReal("lowpar", -3.0);
+    visitDsurf(pSrc, [](auto &r) {
+        r.getMultiGrad()->insert(-1.0, gfx::SolidColor::createRGB(1.0, 0.0, 0.0));
+        r.getMultiGrad()->insert(1.0, gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
+    });
 
-    qsys::RendererPtr pOut = surftest::roundTrip(pRF, GetParam(), pSrc);
+    qsys::RendererPtr pOut = surftest::roundTrip(pRF, kType, pSrc);
+    visitDsurf(pOut, [](auto &r) {
+        EXPECT_EQ(r.getColorMode(), (int)r.DS_MULTIGRAD);
+        EXPECT_TRUE(r.getColorMapName().equals("my_map.cif")) << r.getColorMapName().c_str();
+        EXPECT_TRUE(r.getTgtElePotName().isEmpty()) << r.getTgtElePotName().c_str();
+        EXPECT_TRUE(r.getTgtObjName().equals("some_mol")) << r.getTgtObjName().c_str();
+        EXPECT_DOUBLE_EQ(r.getLowPar(), -3.0);
+        ASSERT_FALSE(r.getMultiGrad().isnull());
+        EXPECT_EQ(r.getMultiGrad()->getSize(), 2);
+    });
+
+    // the potential target, with the multigrad one now unset in the file
+    pSrc->setPropStr("colormode", "potential");
+    pSrc->setPropStr("color_mapname", "");
+    pSrc->setPropStr("elepot", "my_pot.dx");
+    pOut = surftest::roundTrip(pRF, kType, pSrc);
     visitDsurf(pOut, [](auto &r) {
         EXPECT_EQ(r.getColorMode(), (int)r.DS_SCAPOT);
         EXPECT_TRUE(r.getTgtElePotName().equals("my_pot.dx")) << r.getTgtElePotName().c_str();
-        EXPECT_DOUBLE_EQ(r.getLowPar(), -3.0);
+        EXPECT_TRUE(r.getColorMapName().isEmpty()) << r.getColorMapName().c_str();
     });
 }
 
 // A legacy qsc (UXP-era attributes, incl. the never-read `target`) loads.
-TEST_P(DsurfColorFixture, LegacyPotentialQscLoads)
+TEST_F(DsurfColorFixture, LegacyPotentialQscLoads)
 {
     const LString xml = LString::format(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
@@ -251,9 +283,9 @@ TEST_P(DsurfColorFixture, LegacyPotentialQscLoads)
         "group=\"\" name=\"surf1\" sel=\"*\" target=\"mol\" highpar=\"5\">\n"
         "<coloring type=\"CPKColoring\"/>\n"
         "</renderer>\n",
-        GetParam());
+        kType);
     qsys::RendererFactory *pRF = qsys::RendererFactory::getInstance();
-    qsys::RendererPtr pOut = surftest::loadFromXML(pRF, GetParam(), xml.c_str());
+    qsys::RendererPtr pOut = surftest::loadFromXML(pRF, kType, xml.c_str());
     visitDsurf(pOut, [](auto &r) {
         EXPECT_EQ(r.getColorMode(), (int)r.DS_SCAPOT);
         EXPECT_TRUE(r.getTgtElePotName().equals("my_pot.dx")) << r.getTgtElePotName().c_str();
@@ -262,7 +294,7 @@ TEST_P(DsurfColorFixture, LegacyPotentialQscLoads)
 }
 
 // Multi-gradient: stops at -1 (red) and 1 (blue) on the x field.
-TEST_P(DsurfColorFixture, MultigradModeColorsBySignOfTheField)
+TEST_F(DsurfColorFixture, MultigradModeColorsBySignOfTheField)
 {
     m_pRend->setPropStr("colormode", "multigrad");
     m_pRend->setPropStr("color_mapname", "pot");
@@ -292,25 +324,10 @@ TEST_P(DsurfColorFixture, MultigradModeColorsBySignOfTheField)
     EXPECT_GT(nhigh, 0);
 }
 
-// An empty color_mapname resolves nothing: every vertex keeps defaultcolor.
-TEST_P(DsurfColorFixture, MultigradModeWithoutAMapFallsBackToDefaultColor)
-{
-    ColorPtr defcol = gfx::SolidColor::createRGB(0.2, 0.4, 0.6);
-    m_pRend->setPropStr("colormode", "multigrad");
-    m_pRend->setPropStr("color_mapname", "");
-    visit([&](auto &r) { r.setDefaultColor(defcol); });
-
-    CaptureDC dc;
-    renderInto(dc);
-    ASSERT_GT(dc.m_verts.size(), 0u);
-    for (const auto &v : dc.m_verts)
-        EXPECT_EQ(v.second.get(), defcol.get());
-}
-
 // ramp_above moves the sample point ramp_value along the normal: the colours
 // change with a non-zero offset and are unchanged with a zero one. (Where
 // the offset points is pinned on ScalarColorSupport::samplePos.)
-TEST_P(DsurfColorFixture, RampAboveSamplesAlongTheNormal)
+TEST_F(DsurfColorFixture, RampAboveSamplesAlongTheNormal)
 {
     m_pRend->setPropStr("colormode", "potential");
     m_pRend->setPropStr("elepot", "pot");
@@ -348,70 +365,6 @@ TEST_P(DsurfColorFixture, RampAboveSamplesAlongTheNormal)
     EXPECT_EQ(countDiff(off, zero), 0);
 }
 
-// The multigrad target survives write -> read -> reapplyStyle and stays
-// independent from the (unset) elepot storage.
-TEST_P(DsurfColorFixture, ColorMapNameRoundTrip)
-{
-    qsys::RendererFactory *pRF = qsys::RendererFactory::getInstance();
-    qsys::RendererPtr pSrc = pRF->create(GetParam());
-    ASSERT_FALSE(pSrc.isnull());
-    pSrc->setPropStr("colormode", "multigrad");
-    pSrc->setPropStr("color_mapname", "my_map.cif");
-
-    qsys::RendererPtr pOut = surftest::roundTrip(pRF, GetParam(), pSrc);
-    visitDsurf(pOut, [](auto &r) {
-        EXPECT_EQ(r.getColorMode(), (int)r.DS_MULTIGRAD);
-        EXPECT_TRUE(r.getColorMapName().equals("my_map.cif")) << r.getColorMapName().c_str();
-        EXPECT_TRUE(r.getTgtElePotName().isEmpty()) << r.getTgtElePotName().c_str();
-    });
-}
-
-// A multigrad qsc in the molsurf shape (color_mapname + nested multi_grad)
-// loads with its target and stops intact.
-TEST_P(DsurfColorFixture, LegacyMultiGradQscLoads)
-{
-    const LString xml = LString::format(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-        "<renderer type=\"%s\" color_mapname=\"my_map.cif\" "
-        "colormode=\"multigrad\" group=\"\" name=\"surf1\" sel=\"*\" "
-        "target=\"my_mol.pdb\">\n"
-        "<coloring type=\"CPKColoring\"/>\n"
-        "<multi_grad>\n"
-        "<gradnode par=\"-1.000000\" col=\"#0000FF\"/>\n"
-        "<gradnode par=\"0.000000\" col=\"#FF0000\"/>\n"
-        "<gradnode par=\"0.500000\" col=\"hsb(63.058824,1,1)\"/>\n"
-        "</multi_grad>\n"
-        "</renderer>\n",
-        GetParam());
-    qsys::RendererFactory *pRF = qsys::RendererFactory::getInstance();
-    qsys::RendererPtr pOut = surftest::loadFromXML(pRF, GetParam(), xml.c_str());
-    visitDsurf(pOut, [](auto &r) {
-        EXPECT_EQ(r.getColorMode(), (int)r.DS_MULTIGRAD);
-        EXPECT_TRUE(r.getColorMapName().equals("my_map.cif")) << r.getColorMapName().c_str();
-        ASSERT_FALSE(r.getMultiGrad().isnull());
-        EXPECT_EQ(r.getMultiGrad()->getSize(), 3);
-    });
-}
-
-// `target` is a plain persisted string: it survives the round trip without
-// a scene and never needs an object behind it.
-TEST_P(DsurfColorFixture, TargetIsAPersistedString)
-{
-    qsys::RendererFactory *pRF = qsys::RendererFactory::getInstance();
-    qsys::RendererPtr pSrc = pRF->create(GetParam());
-    ASSERT_FALSE(pSrc.isnull());
-    pSrc->setPropStr("target", "some_mol");
-    visitDsurf(pSrc, [](auto &r) { EXPECT_TRUE(r.getTgtObjName().equals("some_mol")); });
-
-    qsys::RendererPtr pOut = surftest::roundTrip(pRF, GetParam(), pSrc);
-    visitDsurf(pOut, [](auto &r) {
-        EXPECT_TRUE(r.getTgtObjName().equals("some_mol")) << r.getTgtObjName().c_str();
-    });
-}
-
-INSTANTIATE_TEST_SUITE_P(DirectSurfTypes, DsurfColorFixture,
-                         ::testing::Values("dsurface"));
-
 // --- the GPU colour pass and the display-list pass agree ---
 
 namespace {
@@ -422,6 +375,7 @@ public:
     using DirectSurfRenderer::computeShownColors;
     using DirectSurfRenderer::ensureMeshCache;
     using DirectSurfRenderer::getTrigGpuPrim;
+    using DirectSurfRenderer::m_faces;
     using DirectSurfRenderer::m_verts;
 };
 
@@ -496,7 +450,7 @@ TEST_F(DsurfPathsFixture, GpuAndDisplayListColorsAgree)
     expectPathsAgree("potential without a map");
 }
 
-// --- cache invalidation of the potential-ramp setters ---
+// --- cache invalidation of the scalar colouring setters ---
 
 namespace {
 
@@ -525,36 +479,21 @@ void runRampSetters(R &r)
     r.setRampValue(2.0);
 }
 
-template <class R>
-void expectRampSettersInvalidateOnlyInPotentialMode()
+}  // namespace
+
+// dsurface redraws a scalar colouring change only in a scalar mode: the ramp
+// setters in potential mode; the same setters (ramp_above / ramp_value apply
+// there), the map name and the gradient stops (a nested property change) in
+// multigrad mode; nothing in molecule mode.
+TEST(DsurfRampSetters, ScalarSettersInvalidateOnlyInTheModeThatDrawsThem)
 {
+    typedef DirectSurfRenderer R;
     Counting<R> r;
     r.setColorMode(R::DS_SCAPOT);
     r.m_nInvalidates = 0;
     runRampSetters(r);
     EXPECT_EQ(r.m_nInvalidates, 8) << "each ramp setter redraws in potential mode";
 
-    r.setColorMode(R::DS_MOLFANC);
-    r.m_nInvalidates = 0;
-    runRampSetters(r);
-    EXPECT_EQ(r.m_nInvalidates, 0) << "the ramp is not drawn in molecule mode";
-}
-
-}  // namespace
-
-TEST(DsurfRampSetters, DsurfaceInvalidatesOnlyInPotentialMode)
-{
-    expectRampSettersInvalidateOnlyInPotentialMode<DirectSurfRenderer>();
-}
-
-// --- multigrad mode: the same setters redraw, plus the map name and the stops ---
-
-namespace {
-
-template <class R>
-void expectMultigradSettersInvalidate()
-{
-    Counting<R> r;
     r.setColorMode(R::DS_MULTIGRAD);
     r.m_nInvalidates = 0;
     runRampSetters(r);
@@ -564,7 +503,6 @@ void expectMultigradSettersInvalidate()
     r.setColorMapName("map1");
     EXPECT_EQ(r.m_nInvalidates, 1);
 
-    // editing the gradient stops is a nested property change
     r.m_nInvalidates = 0;
     r.getMultiGrad()->setNodesJSON(
         "[{\"value\":0.0,\"color\":\"#FF0000\"},{\"value\":1.0,\"color\":\"#0000FF\"}]");
@@ -572,16 +510,10 @@ void expectMultigradSettersInvalidate()
 
     r.setColorMode(R::DS_MOLFANC);
     r.m_nInvalidates = 0;
+    runRampSetters(r);
     r.setColorMapName("map2");
     r.getMultiGrad()->setNodesJSON("[{\"value\":0.5,\"color\":\"#00FF00\"}]");
     EXPECT_EQ(r.m_nInvalidates, 0) << "nothing to recolour in molecule mode";
-}
-
-}  // namespace
-
-TEST(DsurfRampSetters, DsurfaceMultigradSettersInvalidate)
-{
-    expectMultigradSettersInvalidate<DirectSurfRenderer>();
 }
 
 // --- the surfalgor algorithms and the dsurf2 type-name alias ---
@@ -627,8 +559,10 @@ protected:
 
 // Every algorithm produces a mesh whose vertices name a real atom of the
 // client molecule: that is the contract the molecule-mode colouring and the
-// showsel filtering read (MSVert::info). An algorithm unavailable in this
-// build falls back to another one without rewriting the property.
+// showsel filtering read (MSVert::info). The mesh is closed (every edge
+// belongs to exactly two faces): the slab cap counts the surface by parity
+// and needs that. An algorithm unavailable in this build falls back to
+// another one without rewriting the property.
 TEST_P(DsurfAlgorFixture, BuildsAMeshWhoseVerticesNameRealAtoms)
 {
     m_pRend->setPropStr("surfalgor", GetParam());
@@ -643,6 +577,21 @@ TEST_P(DsurfAlgorFixture, BuildsAMeshWhoseVerticesNameRealAtoms)
         ASSERT_FALSE(m_pMol->getAtom((int) info).isnull())
             << GetParam() << ", vertex " << i << " info=" << info;
     }
+
+    std::map<std::pair<quint32, quint32>, int> edges;
+    for (int i = 0; i < (int) m_pProbe->m_faces.size(); ++i) {
+        const surface::MSFace &f = m_pProbe->m_faces[i];
+        const quint32 v[3] = {f.id1, f.id2, f.id3};
+        for (int k = 0; k < 3; ++k) {
+            const quint32 p = v[k], q = v[(k + 1) % 3];
+            ++edges[std::make_pair(std::min(p, q), std::max(p, q))];
+        }
+    }
+    ASSERT_GT(edges.size(), 0u) << GetParam();
+    size_t nOpen = 0;
+    for (const auto &e : edges)
+        if (e.second != 2) ++nOpen;
+    EXPECT_EQ(nOpen, 0u) << GetParam() << ": edges not shared by exactly two faces";
 
     // A fallback builds with another algorithm but never rewrites the choice.
     EXPECT_EQ(m_pProbe->getSurfAlgor(), nAlgor) << GetParam();
