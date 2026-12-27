@@ -29,6 +29,9 @@ view の canvas を PNG に保存する。`--baseline` を付けると、前の�
 - 絵が落ち着くまで待つ: AA の jitter と AO は scene が止まってからも数 frame 描き足すので、
   2 回続けて同じ絵になるまで撮り直す。落ち着かなかった case は `did not settle` と出し、
   最後の 2 枚を残す (`<name>.png` と `<name>_unsettled.png`)。
+- 色空間は sRGB に固定する (`--force-color-profile=srgb`)。固定しないと、画面を撮った絵は display の色空間
+  (最近の Mac では P3) に変換されていて、濃い色がどれも view の描いた値からずれる
+  (同じ scene の書き出しと比べて 20% の画素が違って見えた。固定すると輪郭を除いて一致する)。
 - アプリは使い捨ての profile で起動し (`CUEMOL_FRESH_PREFS`)、接続先も実行ごとの file にするので
   (`CUEMOL_LOCAL_API_INFO`)、起動中の CueMol に影響しない。大きさは `--force-device-scale-factor=1` で
   display に依らない。
@@ -77,6 +80,15 @@ task gfx_shots_uxp -- --out <dir> [--baseline <dir>]
   material つきの合成)、`veil` (半透明の renderer の合成)。
 - **見ていないもの**: 画面の frame だけが行うこと。FXAA / SMAA、jitter の積算、hover、pick。
   書き出しはこれらを通らない。
+- **書き出した絵は、画面の絵と同じではない。** この検査が示すのは「共有している描画の code が、変更の前後で
+  同じ絵を出す」ことで、「画面が正しい」ことではない。どのくらい違うかは tritium で測った
+  (同じ scene を同じ大きさで、画面の canvas と `export_image` の両方に取り、post-AA と jitter を切って比べた):
+  - 輪郭は違う。書き出しは独自に supersampling していて (`OffScreenView` の `m_nSuperSample`)、縁が滑らかになる。
+    線は全体が縁なので、ほぼ全画素が違う。画素の位置のずれ (1 画素の平行移動) は無い。
+  - 輪郭から離れた画素は、差が最大でも 9 / 255。8 を超える画素は 0.02% 以下。ただし 3 から 9 の小さな差は
+    AO なしで 8%、GTAO で 18%、Fast GI で 23% の画素にある (AO の計算が sample ごとに少しずつ違うため)。
+  - つまり書き出しは、shader や parameter の壊れ方 (色が変わる、陰影が消える、形がずれる) には反応するが、
+    画面の最後の段だけが壊れた場合には反応しない。
 - macOS だけ (UXP の build が要る)。基準の絵は機械ごとで、repository には入れない。CI では回さない。
 - UXP を一から build するのは重いが、build 済みの作業 directory (`uxp_gui/obj-*`) があれば、
   libcuemol2 を変えたあとの `task build_uxpgui` は 20 秒ほどで済む。

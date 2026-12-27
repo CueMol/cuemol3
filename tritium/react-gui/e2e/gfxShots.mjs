@@ -201,7 +201,10 @@ try {
   app = await _electron.launch({
     executablePath: require('electron'),
     // One device pixel per CSS pixel, so a picture has the same size on any display.
-    args: ['.', ...(opt['native-scale'] ? [] : ['--force-device-scale-factor=1']), '--tritium-cli'],
+    // sRGB, whatever the display's colour profile: a screenshot is otherwise
+    // converted to the display's colour space (P3 on a recent Mac), which
+    // shifts every saturated colour away from what the view drew.
+    args: ['.', ...(opt['native-scale'] ? [] : ['--force-device-scale-factor=1']), '--force-color-profile=srgb', '--tritium-cli'],
     cwd: APP_DIR,
     env: { ...process.env, CUEMOL_E2E: '1', CUEMOL_FRESH_PREFS: '1', CUEMOL_LOCAL_API_INFO: INFO_FILE },
     timeout: Number(opt.timeout) * 1000,
