@@ -54,14 +54,8 @@ const char *const PDB_TEXT =
 
 TEST(ModifiedResidue, IsLinkedAminoAcid)
 {
-    // The suite's sysconfig does not load the topology files (see
-    // test_nucl_sidech_mainch.cpp): read the files under test explicitly.
-    const std::filesystem::path dataDir =
-        std::filesystem::path(CUEMOL2_SYSCONFIG_PATH).parent_path();
-    auto *pTM = molstr::TopparManager::getInstance();
-    ASSERT_TRUE(pTM->readPrmTop((dataDir / "prot_top.xml").string().c_str(), "xml"));
-    ASSERT_TRUE(pTM->readPrmTop((dataDir / "prot_props.xml").string().c_str(), "xml"));
-
+    // The files under test (prot_top.xml, prot_props.xml) are loaded by the
+    // test environment, through the system configuration.
     for (const char *nm : {"SEP", "TPO", "PTR"})
         EXPECT_TRUE(molstr::TopparManager::isAminoAcid(nm)) << nm;
 

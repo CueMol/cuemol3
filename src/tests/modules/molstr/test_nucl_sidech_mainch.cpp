@@ -69,16 +69,8 @@ std::set<std::string> names(const MolCoordPtr &pMol, const char *expr)
 
 TEST(NuclSideMainChain, ThymineMethylAndPhosphateOxygens)
 {
-    // The suite's sysconfig resolves its data files to data/data/... (the
-    // config lives in data/ itself), so the nucleic topology is not loaded by
-    // the environment: read the files under test explicitly, topology first.
-    const std::filesystem::path dataDir =
-        std::filesystem::path(CUEMOL2_SYSCONFIG_PATH).parent_path();
-    auto *pTM = molstr::TopparManager::getInstance();
-    ASSERT_TRUE(pTM->readPrmTop((dataDir / "nucl_top.xml").string().c_str(), "xml"));
-    ASSERT_TRUE(pTM->readPrmTop((dataDir / "nucl_props.xml").string().c_str(), "xml"));
-    ASSERT_TRUE(pTM->readPrmTop((dataDir / "mono_top.xml").string().c_str(), "xml"));
-
+    // The files under test (nucl_top.xml, nucl_props.xml, mono_top.xml) are
+    // loaded by the test environment, through the system configuration.
     qsys::ScenePtr pScene = qsys::SceneManager::getInstance()->createScene();
     const std::string pdb = dtResidue();
     molstr::PDBFileReader reader;

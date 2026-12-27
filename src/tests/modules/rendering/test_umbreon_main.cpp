@@ -15,22 +15,8 @@ public:
         qsys::init(CUEMOL2_SYSCONFIG_PATH);
         // RenderSettings (the exporter's render settings) is a render class
         render::init();
-
-        // qsys::init's loadStyle() resolves default_style.xml as
-        // %%CONFDIR%%/data/default_style.xml; with the in-source sysconfig
-        // (CONFDIR = .../data) that doubles to data/data/ and silently fails,
-        // so StyleMgr holds no materials. Load default_style.xml directly (it
-        // sits next to the sysconfig) so material lookups work in tests.
-        qlib::LString syscfg(CUEMOL2_SYSCONFIG_PATH);
-        const int sp = syscfg.lastIndexOf(MB_PATH_SEPARATOR);
-        const qlib::LString dir =
-            (sp > 0) ? syscfg.substr(0, sp) : qlib::LString(".");
-        try {
-            qsys::StyleFile sfile;
-            sfile.loadFile(dir + "/default_style.xml", qlib::invalid_uid);
-        }
-        catch (...) {
-        }
+        // The materials of default_style.xml are loaded by qsys::init,
+        // through the system configuration the tests read.
     }
     void TearDown() override {
         render::fini();

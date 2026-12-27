@@ -94,7 +94,7 @@ src/
 - Follow `.clang-format`; use C++17
 - Migrate Boost -> `std` **only when `std` has standardized the equivalent** (e.g. `boost::filesystem`->`std::filesystem`, `boost::optional`->`std::optional`). Where `std` has no equivalent (e.g. Boost.Process, Boost.Interprocess), Boost is the right tool -- do not hand-roll or avoid it
 - Headers in `src/qsys/` must use `""` not `<>` for intra-module includes
-- gtest: write tests before refactoring; `SetUp()` must call `qsys::init(...)` with `sysconfig.xml` path (pre-install: `<topdir>/data/sysconfig.xml`)
+- gtest: write tests before refactoring; `SetUp()` must call `qsys::init(CUEMOL2_SYSCONFIG_PATH)`. The macro names a copy of `data/sysconfig.xml` that `src/tests/CMakeLists.txt` generates with the data files pointed at the source tree, so the topology dictionary, the default styles and the symmetry operator table load as in the app (do not load them by hand in a test)
 - テストは**必要最低限**にする (下記「テスト方針」)。1 機能に 10 件以上並べる前に、どの仕様が壊れたら気付けないかで絞る
 
 ---

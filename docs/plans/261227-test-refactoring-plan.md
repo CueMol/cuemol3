@@ -127,13 +127,19 @@ Phase 3 以降の削除の前提になる。領域ごとに 1 PR。件数は「�
 process の引数の分割 (`LProcMgr::queueTask` 経由、POSIX のみ) と log file、
 実 `Scene` 上の object の追加の undo / redo / rollback、object の追加と削除の event、
 event の slot の filter と伝播の停止、`Scene::convSrcPaths`、MOL2 の atom と bond の表の読み込み、
-mmCIF の multi-model・cell・原子の無い file の拒否、unit cell 付きの DCD)。PDB の CRYST1 は symm の handler が書くので、
+mmCIF の multi-model・cell と空間群・原子の無い file の拒否、unit cell 付きの DCD、
+名前つきの色の値)。
+
+テスト環境は、topology の辞書・既定の style・対称操作の表を app と同じく読むようになった
+(`src/tests/CMakeLists.txt` が、data file の場所を source tree に向けた sysconfig を build
+directory に作り、各 suite がそれを読む。`test_qsys` だけは設定なしで走る)。辞書が要る契約
+(下の「topology の辞書」の項) を、手で読み込まずに書ける。PDB の CRYST1 は symm の handler が書くので、
 #10 の symm の項で扱う。
 
 | # | 対象 | 足すテスト |
 |---|---|---|
 | 5 | 保存形式の round trip | camera の表示フラグ (保存 → 読込で保たれ、知らない対象は落とす)。scene 全体の qsc round trip (いまは結合テストにしか無い)。計 3 件前後 |
-| 6 | 読み込みが一度も走らない reader | MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmCIF の空間群 (§9 の環境の問題が片づいてから)。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
+| 6 | 読み込みが一度も走らない reader | MTZ と構造因子 CIF から map (`MapFFT.cpp`。FFTW の有無による guard は着手時に確認)。XPLOR map。mmcifmap (LFS でない小さな fixture)。計 10 件前後 |
 | 7 | surface の平面カット (`CutByPlane2.cpp`) | 切った側の頂点だけが残ること。1 回のカットが 1 undo step。計 2 件 |
 | 9 | 複数 chunk のコンテナ (`ChunkFilterImpl2.hpp`、`LObjStream3.cpp`) | 区切りが読み取りブロックの境界をまたぐ 2 chunk。終端が無いときのエラー。計 2 件 |
 | 10 | その他 | `DisplayList` の strip / fan / line strip と記録時の行列。`Matrix3D::diag` の既知の対称行列。trajectory のフレーム平均。`AtomIntrRenderer` の qsc round trip と `getValue`。contact map の同一分子の経路。symm の `genByExtent` と CRYST1 の round trip (`test_symm` は作らず、symm を link 済みの `test_xtal` に置く)。各 1〜2 件 |
@@ -143,13 +149,14 @@ native plugin に出す計画 ([260908-tritium-plugin-system-plan.md](260908-tri
 と重なる。`RendIntData` (umbreon / STL と共用) の 3 件だけを先に足し、POV 固有の分は
 その計画の進み方を見て決める。
 
-topology の辞書 (`prot_top.xml`) をテスト環境で読むかどうかは判断が要る (§9)。
+topology の辞書を使う topology の適用 (`MolCoord::applyTopology`、`TopoBuilder.cpp`、
+`ResiPatch.cpp`) はまだテストが無い: 標準残基が辞書の bond を持つこと、距離の離れた残基が
+link されないこと、disulfide と末端の patch。2〜3 件。
 
 ### 4.2 上の層から C++ に移すもの
 
 | いまの置き場所 | 契約 | C++ 側の形 |
 |---|---|---|
-| Jest `gfx/compile-color.test.ts` | 名前つきの色 (`red`、`orange` など) の値と、modifier を掛けた結果の値 | C++ のテスト環境は style file を読まず、名前はすべて fallback の色になる (§9)。環境が style を読むようになるまで Jest に残す。色の文法 (受理 / 拒否) と `#RGB` / `rgb()` / `hsb()` の値、書き出した文字列の round trip は C++ に入った |
 | Python `tests/molstr_tests/test_sel_*.py` | 選択式の文法 (token の規則、省略形、優先順位、`dumpNodes()` の正規化、拒否) | 表形式 1 つ、40〜60 行。名前リストの文法は `alt` / `name` / `chain` / `elem` / `resn` で 1 回だけ |
 | Python `tests/qsys_tests/test_color_proof.py` | CMYK 色校正の device code と gamut | qsys に 1 件 |
 | Python `tests/molvis_tests/test_atomintr_chain.py` | 数字名の chain を含む aid の解決 | molvis に 1 件 |
@@ -341,16 +348,6 @@ gfx の refactoring ([261227-webgpu-ready-gfx-refactoring-plan.md](261227-webgpu
     比較になる代表ケースは残す。削れるのは golden が他のケースと同じもの (`FullRegion`、
     `FullRegionStep2`) 程度。
   - `src/tests/gfx/test_gpuprim.cpp:380-586` (buffer 確保の refactor 用) は §8 のとおり R7 の後。
-- **テスト環境で topology の辞書と style を読むか**: いまは 3 件を除く全テストが辞書なしで走り、
-  色の名前も解決されない。原因は 1 つで、`data/sysconfig.xml` が install 後の配置
-  (`%%CONFDIR%%/data/prot_top.xml`、`style_dir` も同じ) を指しているのに、テストは source tree の
-  `data/sysconfig.xml` を読むので `data/data/...` を探して見つからない (起動時の log に
-  `cannot read ".../data/data/prot_props.xml"` が出る)。対称操作の表 (`symop.dat`) も同じ理由で
-  読めず、空間群を設定する処理はテストの中で例外になる (mmCIF の `_symmetry` の読み込みを
-  C++ で検査できないのはこのため)。テストが install 済みの配置か、
-  source tree 用の sysconfig を読むようにすれば、辞書・style・色の名前がアプリと同じになる。
-  fixture の手作業の link が不要になり、名前つきの色の値を C++ で検査できるようになるが、
-  既存のテストの前提 (distance による bond など) が変わるので、影響を見てから決める。
 - **`test_umbreon` をローカルの既定ビルドで走らせるか**: `ENABLE_UMBREON` が既定 OFF のため
   45 件がローカルで走らない (CI では ON)。
 - **Python の LFS の fixture**: CI は `lfs: false` で、該当の 2 件は skip される。§5.2 で

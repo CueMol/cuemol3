@@ -27,8 +27,9 @@ TEST(ColCompiler, FailedCompileDoesNotLeakModifiersIntoNextColor)
 
 // The colour syntax: which strings compile, and to which colour. One row
 // per rule of the grammar. Channels are 0-255; -1 skips the value: a
-// colour name (this test environment loads no style file, so every name
-// resolves to the fallback colour) and the per-molecule reference.
+// colour name (this suite runs without a system configuration, so no style
+// defines one; the values of named colours are checked in
+// modules/molstr/test_named_color.cpp) and the per-molecule reference.
 TEST(ColCompiler, SyntaxTable)
 {
     struct Row

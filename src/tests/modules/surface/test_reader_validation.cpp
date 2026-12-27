@@ -282,12 +282,6 @@ TEST(OpenDXPotReaderValidation, OverflowingMapSizeIsRejected)
 
 TEST(PDBCryst1HandlerValidation, UnknownSpaceGroupSkipsTheRecord)
 {
-    // the pre-install sysconfig points the symop table at an install-only
-    // path; use the source-tree copy next to sysconfig.xml
-    std::filesystem::path symop =
-        std::filesystem::path(CUEMOL2_SYSCONFIG_PATH).parent_path() / "symop.dat";
-    symm::SymOpDB::getInstance()->setSymLibFile(LString(symop.string().c_str()));
-
     molstr::MolCoordPtr pMol(new molstr::MolCoord());
     symm::CrystalInfoPtr pci = pMol->getCreateExtData("CrystalInfo");
     ASSERT_FALSE(pci.isnull());

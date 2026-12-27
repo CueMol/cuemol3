@@ -66,11 +66,8 @@ TEST(CPK2RendererTest, InvalidateBeforeInitDoesNotCrash)
 TEST(CPK2RendererTest, ProbeGridSkipsLineAndUnlitRenderers)
 {
     qsys::ScenePtr pScene = qsys::SceneManager::getInstance()->createScene();
-    // The materials are defined in default_style.xml, next to the sysconfig.
-    LString conf(CUEMOL2_SYSCONFIG_PATH);
-    qsys::StyleFile sfile;
-    sfile.loadFile(conf.substr(0, conf.lastIndexOf('/')) + "/default_style.xml",
-                   pScene->getUID());
+    // The materials are those of default_style.xml, which the test
+    // environment loads through the system configuration.
 
     molstr::MolCoordPtr pMol(MB_NEW molstr::MolCoord());
     for (int i = 0; i < 2; ++i) {

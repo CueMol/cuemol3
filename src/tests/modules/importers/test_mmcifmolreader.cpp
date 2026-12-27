@@ -404,9 +404,7 @@ TEST(MmcifMolReaderTest, SemicolonTextBlockIsConsumed)
 
 // ---- Beyond atom_site: models, the cell, and a file without atoms ----
 
-// Two models of the same atom, and a cell. (No _symmetry item: resolving
-// a space group needs the symmetry operator table, which this test
-// environment cannot find.)
+// Two models of the same atom, a cell and a space group.
 static const char *const CIF_TWO_MODELS_WITH_CELL =
     "data_test\n"
     "_cell.length_a      40.5\n"
@@ -415,6 +413,7 @@ static const char *const CIF_TWO_MODELS_WITH_CELL =
     "_cell.angle_alpha   90.0\n"
     "_cell.angle_beta    101.5\n"
     "_cell.angle_gamma   90.0\n"
+    "_symmetry.space_group_name_H-M 'P 1 21 1'\n"
     "loop_\n"
     "_atom_site.group_PDB\n"
     "_atom_site.id\n"
@@ -452,8 +451,8 @@ TEST(MmcifMolReaderTest, LaterModelsAreDroppedOrBecomePrefixedChains)
     EXPECT_NEAR(pSecond->getPos().x(), 9.0, 1e-4);
 }
 
-// _cell becomes the crystal information of the molecule.
-TEST(MmcifMolReaderTest, CellBecomesCrystalInfo)
+// _cell and _symmetry become the crystal information of the molecule.
+TEST(MmcifMolReaderTest, CellAndSpaceGroupBecomeCrystalInfo)
 {
     MolCoordPtr pMol = loadCif(CIF_TWO_MODELS_WITH_CELL);
     ASSERT_FALSE(pMol.isnull());
@@ -466,6 +465,7 @@ TEST(MmcifMolReaderTest, CellBecomesCrystalInfo)
     EXPECT_NEAR(pCI->alpha(), 90.0, 1e-9);
     EXPECT_NEAR(pCI->beta(), 101.5, 1e-9);
     EXPECT_NEAR(pCI->gamma(), 90.0, 1e-9);
+    EXPECT_EQ(pCI->getSG(), 4);  // P 1 21 1
 }
 
 // A file with no atom_site rows is not a coordinate file: reading it
