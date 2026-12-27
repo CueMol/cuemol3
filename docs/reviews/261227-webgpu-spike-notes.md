@@ -3,6 +3,12 @@
 [計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md) の S。merge しない branch `spike/webgpu-s` で行う。
 確かめたことを項目ごとに書き足していく。
 
+> **この試作の構成は最終形ではない。** 試作は `ElecDisplayContext` (WebGL2 用) をそのまま使い、JS 側の peer だけを
+> WebGPU に差し替えた。つまり「GL の形の呼び出しを JS で WebGPU に読み替える層」で、描画のたびに pipeline を
+> 探し、bind group を作り直している (描画 1 回につき約 6 マイクロ秒)。動くことと、API に何が要るかを
+> 短期間で確かめるための近道である。本実装は、libcuemol2 の API を WebGPU の考え方に合う形に変えたうえで
+> (計画の R3 から R8)、`DisplayContext` の新しい subclass と WebGPU の形の peer として作る。
+
 ## 1. Electron 42 の worker の `OffscreenCanvas` に WebGPU で描けるか
 
 `tritium/react-gui/e2e/spike/webgpuProbe.mjs`: build 済みのアプリを起動し、その window から blob の worker を

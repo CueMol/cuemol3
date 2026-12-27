@@ -6,6 +6,7 @@
 段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
 bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md) にある。この plan が持つのは R2 以降。
 **R2 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
+backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。
 
 tritium の 3D 表示を WebGL2 から WebGPU に移し、compute shader などを使えるようにする。その実装の
 **前に**行う refactoring の計画である。対象は libcuemol2 の描画の抽象 (`src/gfx`、`src/qsys`)、
@@ -57,8 +58,12 @@ virtual method は 116 個 (うち pure 16)。中身は 2 種類である。
 
 - **形を受け取る口** (即時モード、`drawMesh`、sphere / cylinder、display list、hit name)。
   file 出力 (POV-Ray、LuxRender、umbreon、STL、MQO)、CPU の hit test、`DisplayList` が実装する。
-- **GPU の device** (shader、buffer、texture、render target、blend / depth / cull、`drawElem`、`allocBuffer`)。
-  約 25 個で、実装するのは `ElecDisplayContext` と `OcDisplayContext` だけ。
+- **GPU への口** (shader、buffer、texture、render target、blend / depth / cull、`drawElem`、`allocBuffer`)。
+  約 25 個で、実装するのは `ElecDisplayContext` と `OcDisplayContext` だけ。`GpuPrim` はこの口を呼んで描く。
+
+**backend の違いは、今も `DisplayContext` の subclass で表している** (`OcDisplayContext` = OpenGL core profile、
+`ElecDisplayContext` = Electron の WebGL2)。GPU への口には `DisplayContext` の側に既定の実装 (何もしない、
+`nullptr` を返す) があるので、file 出力や hit test の context は、この口を足しても変えても影響を受けない。
 
 ### 1.3 WebGPU と合わないところ
 
@@ -99,14 +104,28 @@ bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.m
 
 1. **守りを使う。** 画像の比較、frame の手順の記録、速度の 3 つで、段ごとに前後を比べる。
 2. **1 段ごとに WebGL2 と desktop GL の絵を変えない。** 各段は単独で merge でき、そこで止めても害が無い。
-3. **interface は「値で渡す」形にする。** 状態を先に切り替える呼び出しをやめ、描画 1 回に必要なもの
-   (pipeline の状態、uniform、texture) を描画と一緒に渡す。GL の backend は差分だけを適用すればよく、
-   WebGPU の backend は pipeline の key にできる。
-4. **形を受け取る口は変えない。** file 出力と CPU の hit test と renderer の `render()` には触らない。
-5. **interface の形は試作で確かめた** ([記録](../reviews/261227-webgpu-spike-notes.md))。`GfxPeer` の 2 つ目の実装 (WebGPU) で、
+3. **libcuemol2 の GPU への口を、WebGPU の考え方に合う形に変える。** 状態を先に切り替える呼び出しをやめ、
+   描画 1 回に必要なもの (pipeline の状態、uniform、texture) を描画と一緒に渡す。GL の backend は差分だけを
+   適用すればよく、WebGPU の backend はそのまま pipeline と bind group にできる。
+4. **backend は `DisplayContext` の subclass として作る。GL の形の呼び出しを WebGPU に読み替える層は作らない。**
+   WebGPU backend (この plan のあと) は、addon に新しい subclass を作り、JS 側には WebGPU の形の peer
+   (pipeline を作る、pass を始める、描く) を用意する。GL の形の `GfxPeer` は WebGL2 だけが使う。
+   試作は `ElecDisplayContext` をそのまま使い JS 側だけを差し替えた「読み替えの層」で、動くことを確かめる
+   ための近道だった。読み替えの費用は描画 1 回につき約 6 マイクロ秒で、内訳は下の 3 つ。どれも API が
+   GL の形だから生じるもので、対応する段で API を変えれば無くなる。
+
+   | 読み替えで毎回やっていること | 原因 | 無くす段 |
+   |---|---|---|
+   | 状態 (blend、depth、cull) を key にして pipeline を探す | 状態が別々の呼び出しで届く | R4 |
+   | program が読む texture の bind group を作り直す | texture が unit に結ばれている | R3 |
+   | uniform の領域を描画ごとに 3 つ取る | 同じ値でも毎回送り直している | R6 |
+5. **GPU への口を別の class (`GpuDevice`) に分けることはしない。** 分けなくても他の context には波及せず
+   (§1.2)、全部の `GpuPrim` と desktop GL の実装に手が入る費用に見合わない。
+6. **形を受け取る口は変えない。** file 出力と CPU の hit test と renderer の `render()` には触らない。
+7. **API の向かう先は試作で確かめた** ([記録](../reviews/261227-webgpu-spike-notes.md))。`GfxPeer` の 2 つ目の実装 (WebGPU) で、
    renderer と `GpuPrim` を変えずに cartoon・球の impostor・線・全画面の pass が描けた。以下の段は、そこで
    分かった要求に合わせてある。
-6. bridge の呼び出しを command buffer にはしない (§7)。
+8. bridge の呼び出しを command buffer にはしない (§7)。
 
 ## 3. 段階
 
@@ -114,32 +133,30 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
 
 | 段 | 内容 | 主に触る場所 | 絵 |
 |---|---|---|---|
-| R2 | `DisplayContext` から GPU の device を分ける | `src/gfx`、`Ec*`、`Oc*` | 不変 |
+| R2 | addon の中で resource の持ち主を canvas 単位にまとめる | `Ec*`、`Elec*`、`ShaderStore.ts` | 不変 |
 | R3 | uniform を block に、texture を slot に。program を記述で持つ。変換できる source にする | `GpuPrim`、GLSL、`ShaderStore.ts` | 不変 |
 | R4 | 描画の状態を値にする | `GpuPrim`、peer、`glState.ts` | 不変 |
 | R5 | frame と pass を明示する | `FrameRenderPipeline`、`GUIView` の後半、`RenderTarget`、`FboStore.ts` | 不変 |
-| R6 | uniform の block を「値が変わったら新しい領域」にする | `ShaderObject`、`ShaderStore.ts` | 不変 |
+| R6 | uniform の block を「値が変わったときだけ、新しい領域として」送る | `ShaderObject`、`ShaderStore.ts` | 不変 |
 | R7 | 読み戻しと初期化を「頼む」と「受け取る」に分ける | pick、画像の書き出し、`ViewHost` | 不変 |
 | R8 | 座標の規約と texture の形式を backend から聞く | 射影行列、shader、`CoordTexSupport` | 不変 |
 
-### R2: GPU の device を分ける
+### R2: addon の中で resource の持ち主を canvas 単位にまとめる
 
-- `gfx::GpuDevice` (仮称) を新設し、`DisplayContext` の GPU 側の約 25 個 (shader、buffer、texture、
-  render target、状態、`drawElem`、`allocBuffer`、`getMaxBufferBytes`) を移す。
-  `DisplayContext::getGpuDevice()` が返す (file 出力と hit test は null)。
-- `GpuPrim` と `FrameRenderPipeline` は `GpuDevice` を使う。renderer と file 出力の code は変えない。
-- `ElecDisplayContext` と `OcDisplayContext` は、今の実装をそのまま `GpuDevice` の実装に移す
-  (中身は動かすだけ)。
-- **tritium の `GpuDevice` は peer (canvas) に 1 つ**で、全 view・全 scene が共有する (GPU の実体である
-  `GfxManager` が canvas に 1 つなので、それに合わせる)。resource は view ではなく device に属し、
-  `Ec*` の destructor は view を探さずに device に返す。desktop GL は今までどおり context ごと。
-- shader は device の側で参照を数え、最後の `ShaderObject` (scene ごと) が消えたときに program を消す。
-  `EcShaderObject` の生の `ElecView*` はこれで要らなくなる。
-- resource の handle を型にする (`BufferHandle` など。中身は整数)。peer との間の文字列の id をやめる。
-- **header の制約**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` / `DisplayContext.hpp` を
-  C++17 なしで include する。`GpuDevice` などの新しい型は、これらの header では前方宣言にとどめ、
-  その include の連鎖に C++17 の構文を入れない (R2 以降のすべての段で守る)。
-- 以後の段は `GpuDevice` だけを変えるので、file 出力やテスト用の context には波及しない。
+addon (tritium 専用) の中だけの変更で、libcuemol2 と desktop GL には触らない。
+
+- tritium では GPU の実体 (`GfxManager`) が canvas に 1 つで、全 view・全 scene が共有している。addon の側にも
+  それに対応する持ち主を 1 つ置き (peer ごと)、buffer・texture・render target・shader はそこに属させる。
+  `Ec*` の destructor は、view を探さずにそこへ返す。
+- **shader を消せるようにする。** C++ の `ShaderObjMgr` は shader object を scene ごとに持ち、JS 側は名前だけで
+  共有しているので (§1.4)、持ち主の側で program ごとに参照を数え、最後の shader object が消えたときに
+  JS 側の program を消す。`EcShaderObject` が持つ生の `ElecView*` はこれで要らなくなる。
+- resource の id を文字列 (`buf_%p`) から整数に変えることは、**しない** (無くても困らず、peer の全 method の
+  引数が変わる)。
+
+**header の制約 (R3 以降のすべての段で守る)**: Windows の UXP は `GUIView.hpp` / `OcDisplayContext.hpp` /
+`DisplayContext.hpp` を C++17 なしで include する。これらの header と、そこから include される header に
+C++17 の構文を入れない。新しい型は前方宣言にとどめる。
 
 ### R3: uniform を block に、texture を slot に
 
@@ -178,8 +195,11 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
   (`ClipCapPrim.cpp:127-130, 307-316`) では差分が無く clear が飛ぶ。独立した命令にしておけば、R5 で
   pass の「stencil を clear して始める」にそのまま移せる。
 - WebGL2 側は直前の状態との差分だけを適用する (GL の呼び出しの回数は増やさない)。
-- 描画の形は list と strip だけにする (`LINE_LOOP`・`TRIANGLE_FAN`・`QUADS`・`POLYGON` を `GpuDevice` の
-  interface から外す。変換は `DisplayList` が既にしている)。
+- `DrawState` は `GpuPrim` が作って持ち回れる値にする (描画のたびに組み立て直さない)。WebGPU の backend が
+  「program + 頂点の layout + `DrawState` + target の形式」に対する pipeline を 1 回作って覚え、描画のたびに
+  探し直さずに済むようにするため。
+- 描画の形は list と strip だけにする (`LINE_LOOP`・`TRIANGLE_FAN`・`QUADS`・`POLYGON` を GPU への口の
+  引数から外す。変換は `DisplayList` が既にしている)。
 
 ### R5: frame と pass を明示する
 
@@ -189,7 +209,7 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
   `swapBuffers()` を、`ElecView` から peer の `endFrame` につなぐ (WebGL2 では何もしない)。
 
 - `beginPass({ 色の target、depth の target、それぞれ clear するか残すか、clear の値 })` と `endPass()` を
-  `GpuDevice` に入れ、`RenderTarget::bind` / `unbind` と途中の `clear` を置き換える。
+  `DisplayContext` の GPU への口に入れ、`RenderTarget::bind` / `unbind` と途中の `clear` を置き換える。
 - `FrameRenderPipeline`、pick、hover、画像の書き出し、group alpha の合成を、pass の列として書き直す。
 - **`GUIView` の後半も対象**である (`drawScene` / `presentFrame`、`GUIView.cpp:513-533, 785-793`):
   画面への出力、hover の重ね描き (途中で off-screen の pass に割り込んでから画面に戻る)、UI の重ね描き。
@@ -204,17 +224,19 @@ PR は 1 段 = 1 本。積まずに、merge してから次に進む。
   画像の比較と速度で決める。
 - **この段がいちばん危ない。** frame の手順の記録の差分を全部読み、画像の比較を全 scene で通す。
 
-### R6: uniform の block を「値が変わったら新しい領域」にする
+### R6: uniform の block を「値が変わったときだけ、新しい領域として」送る
 
 - `MatricesBlock`・`FogBlock`・`DrawParamsBlock` の 3 つとも、GLSL の block の構造は**変えない**。
   「pass の間変わらないもの」と「描画ごとのもの」には分けない (light と material は renderer ごと、
   射影行列は蓋・中心の印・UI で、どれも pass の途中で変わる。§1.3 M3)。
-- `GpuDevice` の約束を変える: block の更新は「今ある buffer を上書きする」ではなく、
+- GPU への口の約束を変える: block の更新は「今ある buffer を上書きする」ではなく、
   **「次の描画から使う値を渡す」**。描画は、その時点の 3 つの block の値を使う。
 - 実装は backend に任せる。WebGPU は、値が直前と変わったときだけ ring の buffer に新しい領域
   (256 byte の境界) を切り、描画に offset を付ける。WebGL2 と desktop GL は今と同じ上書きでよい。
-- C++ 側で直すのは、「上書きしてから描く」の順序に頼っている箇所 (描いたあとに block を戻す、など) を
-  無くすことと、同じ値の再送を省くこと。
+- C++ 側で直すのは 2 つ。「上書きしてから描く」の順序に頼っている箇所 (描いたあとに block を戻す、など) を
+  無くすこと。**同じ値を送り直さないこと**: 今は描画のたびに 3 つとも送っていて、試作では約 50 回の描画で
+  146 個の領域になった。`ShaderObject` が直前に送った中身と比べ、変わった block だけを送る
+  (WebGL2 でも `bufferSubData` の回数が減る)。
 
 ### R7: 読み戻しと初期化を「頼む」と「受け取る」に分ける
 
@@ -306,11 +328,15 @@ shader の出口で吸収する。**
 | この plan で compute の処理を移植する | interface が固まる前に書くと書き直しになる |
 | WebGPU backend を先に作り、合わないところをその場で直す | WebGL2 と desktop GL を同時に動かし続けられない。絵の差の原因が backend か interface か分からなくなる |
 | Linux で `gpu_mapmesh` を登録する (review 前の案にあった) | `CMakeLists.txt` だけでなく `xtal.moddef` と `xtal.cpp` の `USE_OPENGL` も動かす必要があり、Linux の wrapper の構成が変わる。WebGPU への備えとは関係が無く、`gpu_mapmesh` 自体が compute で置き換える候補 (§8) |
+| GPU への口を `DisplayContext` から別の class (`GpuDevice`) に分ける | §2 の 5。backend の違いは subclass で表せていて、分けても他の context への波及は元から無い |
+| GL の形の peer のまま、JS 側で WebGPU に読み替える (試作の構成) | 描画のたびに pipeline を探し、bind group を作り直す層になる。API を変えれば要らない費用を払い続ける |
 | three.js などの engine に載せ替える | impostor、座標の texture、蓋、pick などが独自で、engine の抽象と合わない |
 
 ## 8. この plan のあと (別の plan)
 
-1. WebGPU backend の実装 (`GpuDevice` の 3 つ目の実装と、TS 側の peer)。設定で切り替え、既定は WebGL2 のまま。
+1. WebGPU backend の実装: addon に `DisplayContext` の新しい subclass を作り、TS 側に WebGPU の形の peer を
+   用意する (GL の形の `GfxPeer` は使わない。§2 の 4)。試作の peer は読み替えの層なので、そのままは使わない
+   (変換した WGSL、pass の扱い、ring、座標の texture の受け方は参考になる)。設定で切り替え、既定は WebGL2 のまま。
 2. compute の利用。候補と順 (調査時点の見立て):
    - map の isosurface (marching cubes) と Gaussian filter。level や B-factor の drag のたびに 0.4 から 0.6 秒
      かかっている。`gpu_mapmesh` (頂点 shader で marching squares) は compute の詰め直しで置き換えられる。
