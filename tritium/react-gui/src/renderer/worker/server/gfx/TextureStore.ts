@@ -141,9 +141,9 @@ export class TextureStore {
     }
 
     /**
-     * Create a mutable float data texture (RGB32F, NEAREST, clamp-to-edge).
-     * Used for per-atom coordinate lookup from vertex shaders. ncomp is
-     * currently limited to 3. Returns false if `name` is already taken or the
+     * Create a mutable float data texture (RGBA32F, NEAREST, clamp-to-edge).
+     * Used for per-atom coordinate lookup from vertex shaders. ncomp is 4
+     * (x, y, z and one unused): WebGPU has no three-component float texture. Returns false if `name` is already taken or the
      * component count is unsupported.
      */
     createFloatDataTexture(name: string, width: number, height: number,
@@ -152,7 +152,7 @@ export class TextureStore {
             console.log(`texture name ${name} already exists`);
             return false;
         }
-        if (ncomp !== 3) {
+        if (ncomp !== 4) {
             console.log(`createFloatDataTexture: unsupported ncomp ${ncomp}`);
             return false;
         }
@@ -163,8 +163,8 @@ export class TextureStore {
             const tex = gl.createTexture()!;
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, tex);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB32F, width, height, 0,
-                          gl.RGB, gl.FLOAT, null);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0,
+                          gl.RGBA, gl.FLOAT, null);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -185,7 +185,7 @@ export class TextureStore {
     }
 
     /**
-     * Replace the whole contents of a float data texture (RGB32F).
+     * Replace the whole contents of a float data texture (RGBA32F).
      *
      * Writes to the next face of the ring and makes it current, so the draw
      * that follows binds what was just written while the GPU finishes reading
@@ -203,7 +203,7 @@ export class TextureStore {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sz.width, sz.height,
-                         gl.RGB, gl.FLOAT, new Float32Array(array_buf));
+                         gl.RGBA, gl.FLOAT, new Float32Array(array_buf));
         gl.bindTexture(gl.TEXTURE_2D, null);
         return true;
     }

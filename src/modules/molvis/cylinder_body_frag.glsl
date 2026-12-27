@@ -62,6 +62,12 @@ layout(location = 1) out vec4 o_Normal;
 layout(location = 2) out vec4 o_Material;
 #endif
 
+// The window depth range. It is never changed from its default (0..1), so it
+// is written here and not read from gl_DepthRange, which a backend other than
+// OpenGL does not have.
+const float DEPTH_RANGE_NEAR = 0.0;
+const float DEPTH_RANGE_FAR = 1.0;
+
 void main()
 {
     if (u_capMode > 0.0) {
@@ -79,12 +85,12 @@ void main()
             // on the clip plane (which does not cut its own cap), behind
             // the depth of the plane at this pixel
             gl_FragDepth = min(gl_FragCoord.z + capDepth(pw, PCAP_CYL_DEPTH0, PCAP_CYL_DEPTH1),
-                               gl_DepthRange.far);
+                               DEPTH_RANGE_FAR);
         }
         else {
             // the slab cap is cut by the clip planes of the renderer
             if (isClipped(clipDists(v_ecpos.xyz))) discard;
-            gl_FragDepth = mix(gl_DepthRange.near, gl_DepthRange.far,
+            gl_FragDepth = mix(DEPTH_RANGE_NEAR, DEPTH_RANGE_FAR,
                                capDepth(pw, CAP_CYL_DEPTH0, CAP_CYL_DEPTH1));
         }
 #ifdef PICK_MODE
@@ -105,8 +111,8 @@ void main()
 
     float adj_cen = sqrt(max(0.0, 1.0 - v_impos.x * v_impos.x));
     float disp_cir = adj_cen * v_ndec;
-    float far = gl_DepthRange.far;
-    float near = gl_DepthRange.near;
+    float far = DEPTH_RANGE_FAR;
+    float near = DEPTH_RANGE_NEAR;
 
     float imy = v_impos.y;
     imy -= disp_cir * v_flag;

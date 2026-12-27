@@ -25,8 +25,10 @@ tube 系 (tube / ribbon / cartoon / nucl) はこの仕組みを使わず、VBO �
 
 ## テクスチャ (`gfx::FloatDataTexture`)
 
-- `sampler2D` + `texelFetch`。幅は 1024 テクセル固定で、高さは `ceil(原子数 / 1024)`。1 テクセル = 1 原子の xyz、
-  フォーマットは RGB32F、NEAREST / CLAMP_TO_EDGE。原子 index `i` は `(i % 1024, i / 1024)` に折り返す
+- `sampler2D` + `texelFetch`。幅は 1024 テクセル固定で、高さは `ceil(原子数 / 1024)`。1 テクセル = 1 原子の xyz と未使用の 1 成分、
+  フォーマットは RGBA32F (`CoordTexSupport::COORD_COMPS` = 4)、NEAREST / CLAMP_TO_EDGE。3 成分にしないのは、
+  WebGPU に 3 成分の float の texture が無く、上げるたびに詰め直すことになるため (WebGL2 と desktop OpenGL も
+  同じ形にそろえた)。原子 index `i` は `(i % 1024, i / 1024)` に折り返す
   (`src/sysdep/ogl_core/lib_atoms.glsl` の `getAtomPos3` / `getAtomPos`)。幅は `CoordTexSupport::TEX2D_WIDTH` と
   シェーダの `TEX2D_WIDTH` で一致させる。
 - texture buffer object (TBO) は使わない。WebGL2 (GLES 3.0 相当) に TBO が無いので、native と WebGL2 を同じ一本道に

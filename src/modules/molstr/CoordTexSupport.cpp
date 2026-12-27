@@ -104,7 +104,7 @@ bool CoordTexSupport::ctAlloc(gfx::DisplayContext *pdc, const MolCoordPtr &pMol)
     m_nTexH = (natoms + TEX2D_WIDTH - 1) / TEX2D_WIDTH;
 
     m_pCoordTex = pdc->createFloatDataTexture();
-    if (m_pCoordTex == NULL || !m_pCoordTex->create(m_nTexW, m_nTexH, 3)) {
+    if (m_pCoordTex == NULL || !m_pCoordTex->create(m_nTexW, m_nTexH, COORD_COMPS)) {
         // No float textures on this backend: the renderer falls back to its
         // own path, and must not be asked again.
         if (m_pCoordTex != NULL) {
@@ -120,7 +120,7 @@ bool CoordTexSupport::ctAlloc(gfx::DisplayContext *pdc, const MolCoordPtr &pMol)
     // A backend that exposes its upload buffer is written directly; only one
     // without needs a staging array of our own.
     if (m_pCoordTex->getStagingData() == NULL) {
-        m_coordbuf.assign(static_cast<size_t>(m_nTexW) * m_nTexH * 3, 0.0f);
+        m_coordbuf.assign(static_cast<size_t>(m_nTexW) * m_nTexH * COORD_COMPS, 0.0f);
     }
 
     ctResolveCrdIndices(pMol);
@@ -165,13 +165,13 @@ bool CoordTexSupport::ctGather(const MolCoordPtr &pMol)
                 Vector4D pos(p[0], p[1], p[2]);
                 pos.w() = 1.0;
                 xform.xform4D(pos);
-                pdst[i * 3 + 0] = static_cast<qfloat32>(pos.x());
-                pdst[i * 3 + 1] = static_cast<qfloat32>(pos.y());
-                pdst[i * 3 + 2] = static_cast<qfloat32>(pos.z());
+                pdst[i * COORD_COMPS + 0] = static_cast<qfloat32>(pos.x());
+                pdst[i * COORD_COMPS + 1] = static_cast<qfloat32>(pos.y());
+                pdst[i * COORD_COMPS + 2] = static_cast<qfloat32>(pos.z());
             } else {
-                pdst[i * 3 + 0] = p[0];
-                pdst[i * 3 + 1] = p[1];
-                pdst[i * 3 + 2] = p[2];
+                pdst[i * COORD_COMPS + 0] = p[0];
+                pdst[i * COORD_COMPS + 1] = p[1];
+                pdst[i * COORD_COMPS + 2] = p[2];
             }
         }
     } else {
@@ -181,9 +181,9 @@ bool CoordTexSupport::ctGather(const MolCoordPtr &pMol)
             // build it again.
             if (pAtom.isnull()) return false;
             const Vector4D pos = pAtom->getPos();
-            pdst[i * 3 + 0] = static_cast<qfloat32>(pos.x());
-            pdst[i * 3 + 1] = static_cast<qfloat32>(pos.y());
-            pdst[i * 3 + 2] = static_cast<qfloat32>(pos.z());
+            pdst[i * COORD_COMPS + 0] = static_cast<qfloat32>(pos.x());
+            pdst[i * COORD_COMPS + 1] = static_cast<qfloat32>(pos.y());
+            pdst[i * COORD_COMPS + 2] = static_cast<qfloat32>(pos.z());
         }
     }
 

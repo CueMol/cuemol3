@@ -445,8 +445,8 @@ export class GfxManager implements GfxPeer {
     }
 
     /**
-     * API: create a mutable float data texture (RGB32F, NEAREST, clamp-to-edge)
-     * for per-atom coordinate lookup from vertex shaders. ncomp is limited to 3.
+     * API: create a mutable float data texture (RGBA32F, NEAREST, clamp-to-edge)
+     * for per-atom coordinate lookup from vertex shaders. ncomp is 4.
      * Returns false if `name` is taken or the component count is unsupported.
      */
     createFloatDataTexture(name: string, width: number, height: number,

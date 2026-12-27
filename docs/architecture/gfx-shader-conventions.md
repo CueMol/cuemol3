@@ -68,8 +68,26 @@ WebGPU の backend は、同じ source から変換した WGSL を使う予定�
 | 頂点 stage から fragment stage へ行列を渡さない (vector に分けて渡す) | WGSL は stage の間で行列を渡せない。cylinder の 2x2 行列は `vec4` に 2 列を詰めて渡している |
 | 全画面の pass は `texture()` ではなく `textureLod(..., 0.0)` で読む (`textureOffset` は `textureLodOffset`) | WGSL は、分岐の中での「暗黙の微分を使う読み方」を許さない。naga の検査は通っても Chromium の compiler が断る。全画面の pass が読む target には mipmap が無いので、結果は同じ |
 
-`gl_DepthRange`、`gl_VertexID` / `gl_InstanceID`、block と sampler の binding の番号は、変換の側で機械的に
-置き換えるので、source では気にしなくてよい。
+`gl_VertexID` / `gl_InstanceID`、block と sampler の binding の番号は、変換の側で機械的に
+置き換えるので、source では気にしなくてよい。`gl_DepthRange` は source で使わない (下の「座標の規約」)。
+
+### 座標の規約
+
+C++ の射影行列と GLSL の source は、**OpenGL の規約**で書く: clip 空間の depth は -w..w、window の depth は 0..1、
+target と読み戻しは左下が原点。規約の違う backend (WebGPU は clip の depth が 0..1 で、target の 1 行目が上) は、
+WGSL への変換と peer の側で合わせる。libcuemol2 に「backend に規約を聞いて分岐する」code は置かない。
+変換で入れるものの一覧は [計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md) にある。
+
+source の側で守ることは 2 つ。
+
+- **`gl_DepthRange` を使わない。** window の depth の範囲は既定の 0..1 から変えていないので、impostor の shader
+  (`sphere_body_frag.glsl`、`cylinder_body_frag.glsl`) は定数 `DEPTH_RANGE_NEAR` / `DEPTH_RANGE_FAR` で書いている。
+  OpenGL 以外には `gl_DepthRange` が無い。
+- **depth から何かを計算するときは、window の depth (0..1) から計算する。** clip 空間の z を直接使う式は、
+  規約の違う backend でずれる。window の depth は、変換が頂点 shader の出口で `z` を直せば、どの backend でも同じ値になる。
+
+座標の texture は 1 texel が float 4 つ (RGBA32F、x・y・z と未使用の 1 つ)。WebGPU に 3 成分の float の texture が
+無いためで、3 つの backend で同じ形にしてある ([coord-texture-direct-update.md](coord-texture-direct-update.md))。
 
 ### 変換できることの検査
 

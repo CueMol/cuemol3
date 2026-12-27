@@ -37,7 +37,7 @@ public:
     explicit OcFloatDataTexture(gfx::DisplayContext *pdc);
     ~OcFloatDataTexture() override;
 
-    /// Allocate the GL texture (RGB32F, ncomp must be 3). Returns false on
+    /// Allocate the GL texture (RGBA32F, ncomp must be 4). Returns false on
     /// failure.
     bool create(int w, int h, int ncomp) override;
 

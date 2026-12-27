@@ -210,5 +210,5 @@ TEST(CoordTexSupport, StagingBufferIsWrittenInPlace)
 
     EXPECT_EQ(pTex->m_nUpdates, 0);
     EXPECT_EQ(pTex->m_nStagedUploads, 2);
-    EXPECT_FLOAT_EQ(pTex->m_buf[ct.ctIndexOf(aid) * 3], 42.0f);
+    EXPECT_FLOAT_EQ(pTex->m_buf[ct.ctIndexOf(aid) * molstr::CoordTexSupport::COORD_COMPS], 42.0f);
 }
