@@ -4,25 +4,23 @@
 The desktop OpenGL backend (src/sysdep) shares the drawing code and the
 shaders with the tritium app, but nothing draws with it in the automated
 checks. This starts the built UXP app with a script (the app runs a .js file
-given on its command line), which reads a scene, makes a few renderers,
-exports a PNG for each case below and quits. With --baseline the pictures
-are then compared with those of an earlier run.
+given on its command line), which reads a scene, makes a few renderers and
+sets up one case after another. With --baseline the pictures are then
+compared with those of an earlier run.
 
-Two kinds of picture are taken:
+- The view on screen: for each case the app's window is captured with
+  `screencapture` and cropped to the 3D view. This is what the user sees, and
+  it goes through the frame's last stages (FXAA / SMAA, the jitter
+  accumulation, the overlays). macOS; the terminal needs the Screen Recording
+  permission. The pictures depend on the window's size and the display.
+- One exported picture: the image export is a feature with a path of its own
+  (an off-screen view, its own supersampling), so one case holds it. An
+  export is not what the view shows.
 
-- exported ones (the image exporter, an off-screen view), at a fixed size, so
-  they do not depend on the window or the display. An export is not what the
-  view shows: it is supersampled and skips the on-screen frame's last stages
-  (FXAA / SMAA, the jitter accumulation, the overlays).
-- with --screen, the view itself: the app's window is captured with
-  `screencapture` (macOS; the terminal needs the Screen Recording permission)
-  and cropped to the 3D view. These depend on the window's size and the
-  display, like the tritium pictures.
+Like the tritium picture check, a baseline belongs to one machine (GPU,
+driver, display) and is not stored: record before a change, compare after it.
 
-Like the tritium picture check, a baseline belongs to one machine (GPU and
-driver) and is not stored: record before a change, compare after it.
-
-Usage: gfx_shots_uxp.py --app <cuemol2 binary> --data <tests/test_data> --out <dir> [--baseline <dir>] [--screen]
+Usage: gfx_shots_uxp.py --app <cuemol2 binary> --data <tests/test_data> --out <dir> [--baseline <dir>]
 Exit code: 0 pictures taken (and equal to the baseline, when given),
            1 a picture differs, 2 the run failed.
 """
@@ -35,15 +33,15 @@ import sys
 import time
 import zlib
 
-# name -> what the case is for, and the scene properties it sets on top of the base scene
+# name, what the case is for, and the scene properties it sets on top of the base scene
+
+# Exported with the image exporter.
 CASES = [
-    ('plain', 'the scene pass and the composite alone', {'aoEnabled': False}),
-    ('gtao', 'GTAO and its denoise', {'aoEnabled': True, 'aoMethod': 'gtao'}),
-    ('fastgi', 'Fast GI: probe bake, bitmask AO, material composite', {'aoEnabled': True, 'aoMethod': 'fastgi'}),
-    ('veil', 'a half transparent renderer composited as a veil', {'aoEnabled': False, '_veil': True}),
+    ('export', 'the image export (off-screen view, its own supersampling), with Fast GI',
+     {'aoEnabled': True, 'aoMethod': 'fastgi'}),
 ]
 
-# The same, for the view on screen: these go through the frame's last stages.
+# The view on screen: these go through the frame's last stages.
 SCREEN_CASES = [
     ('screen_fxaa', 'the on-screen frame with FXAA', {'aoEnabled': False, 'aa_method': 'fxaa', 'aaJitterLevel': 0}),
     ('screen_gtao_smaa', 'GTAO and the three SMAA passes', {'aoEnabled': True, 'aoMethod': 'gtao', 'aa_method': 'smaa', 'aaJitterLevel': 0}),
@@ -162,7 +160,14 @@ def main_window(pid):
 
 
 def capture(wid, path):
-    subprocess.run(['screencapture', '-x', '-o', '-l', str(wid), path], check=True)
+    # screencapture now and then fails to take a window (exit 1) and works
+    # the next time.
+    for attempt in range(8):
+        r = subprocess.run(['screencapture', '-x', '-o', '-l', str(wid), path], capture_output=True)
+        if r.returncode == 0:
+            return
+        time.sleep(0.3)
+    raise RuntimeError('screencapture could not take the window: ' + r.stderr.decode(errors='replace').strip())
 
 
 def settled_capture(wid, path, tries=30):
@@ -250,7 +255,6 @@ def main():
     ap.add_argument('--data', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--baseline')
-    ap.add_argument('--screen', action='store_true', help='also capture the view on screen')
     ap.add_argument('--tolerance', type=int, default=2)
     ap.add_argument('--max-ratio', type=float, default=0.0005)
     ap.add_argument('--timeout', type=int, default=240)
@@ -264,7 +268,7 @@ def main():
     # The two captures that locate the view come first: its background black, then white.
     keys = [('_key_black', '', {'aoEnabled': False, 'aa_method': 'none', 'aaJitterLevel': 0, '_bg': '#000000'}),
             ('_key_white', '', {'_bg': '#FFFFFF'})]
-    screens = keys + [(n, w, dict(p, _bg='#000000')) for n, w, p in SCREEN_CASES] if a.screen else []
+    screens = keys + [(n, w, dict(p, _bg='#000000')) for n, w, p in SCREEN_CASES]
     script = os.path.join(out, 'shots.js')
     open(script, 'w').write(SCRIPT % {
         'out': json.dumps(out),
@@ -311,10 +315,16 @@ def main():
                     elif not name.startswith('_key'):
                         crop(raw, rect, os.path.join(out, name + '.png'))
                     open(os.path.join(out, 'ack_' + name), 'w').close()
-        except RuntimeError as e:
+        except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+            # Whatever went wrong, do not leave the app running: the next
+            # start would hand its arguments to that instance and exit.
             proc.kill()
-            print(f'[uxp] FAILED: {e}')
+            detail = getattr(e, 'stderr', None)
+            print(f'[uxp] FAILED: {e}' + (f'\n{detail.decode(errors="replace").strip()}' if detail else ''))
             return 2
+        except BaseException:
+            proc.kill()
+            raise
         if proc.poll() is None:
             proc.kill()
             print(f'[uxp] FAILED: the app did not quit in {a.timeout} s (see {slog}, {out}/app.log)')
@@ -329,11 +339,11 @@ def main():
 
     code = 0
     base = os.path.abspath(a.baseline) if a.baseline else None
-    if base and a.screen:
+    if base:
         was = os.path.join(base, 'view.json')
         if os.path.exists(was) and json.load(open(was))['rect'][2:] != list(rect[2:]):
             print('[uxp] the view has another size than in the baseline: the on-screen pictures cannot be compared')
-    for name, what, _ in CASES + (SCREEN_CASES if a.screen else []):
+    for name, what, _ in SCREEN_CASES + CASES:
         png = os.path.join(out, name + '.png')
         note = ' (did not settle)' if name in unsettled else ''
         if not os.path.exists(png):
