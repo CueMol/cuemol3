@@ -29,9 +29,6 @@ namespace {
 MolCoordPtr readMol2(const std::string &text)
 {
     MOL2MolReader reader;
-    // One chain for the file. The reader's own default (a chain per
-    // compound) cannot be used: it fails on the first compound.
-    reader.m_bLoadAsChain = false;
     qlib::StrInStream ins(text.data(), static_cast<int>(text.size()));
     return MolCoordPtr(reader.load(ins));
 }
@@ -156,4 +153,30 @@ TEST(MOL2MolReader, ProteinResidueFieldIsSplitIntoNameAndIndex)
     }
     EXPECT_EQ(nAla12, 2);
     EXPECT_EQ(nGly13, 2);
+}
+
+// By default each compound of a file becomes a chain of its own: the first
+// keeps the plain chain name, the later ones get a number prefix. (The
+// first compound used to be passed on as model 0, which is refused, so
+// no MOL2 file could be read with the default settings.)
+TEST(MOL2MolReader, EachCompoundBecomesItsOwnChain)
+{
+    const std::string one =
+        "@<TRIPOS>MOLECULE\n"
+        "LIG\n"
+        "    2     1     1\n"
+        "SMALL\n"
+        "NO_CHARGES\n"
+        "@<TRIPOS>ATOM\n"
+        "      1 C1          0.0000    0.0000    0.0000 C.3       1 LIG         0.0000\n"
+        "      2 O1          1.4000    0.0000    0.0000 O.3       1 LIG         0.0000\n"
+        "@<TRIPOS>BOND\n"
+        "     1     1     2    1\n";
+
+    MolCoordPtr pMol = readMol2(one + one);
+    ASSERT_FALSE(pMol.isnull());
+    EXPECT_EQ(pMol->getAtomSize(), 4);
+    EXPECT_EQ(pMol->getChainSize(), 2);
+    EXPECT_FALSE(pMol->getChain("A").isnull());
+    EXPECT_FALSE(pMol->getChain("02_A").isnull());
 }

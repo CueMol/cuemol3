@@ -393,6 +393,21 @@ TEST(SDFMolReaderTest, ReadMultiCompoundBondCount)
     EXPECT_EQ(mol->getBondSize(), 4);
 }
 
+// With load_as_chain each compound becomes a chain of its own instead of
+// a residue: the first keeps the plain chain name. (The first compound
+// used to be passed on as model 0, which is refused.)
+TEST(SDFMolReaderTest, LoadAsChainPutsEachCompoundInItsOwnChain)
+{
+    SDFMolReader reader;
+    reader.m_bLoadAsChain = true;
+    auto mol = loadSDF(reader, kMultiSDF);
+    ASSERT_FALSE(mol.isnull());
+    EXPECT_EQ(mol->getAtomSize(), 6);
+    EXPECT_EQ(mol->getChainSize(), 2);
+    EXPECT_FALSE(mol->getChain("A").isnull());
+    EXPECT_FALSE(mol->getChain("02_A").isnull());
+}
+
 TEST(SDFMolReaderTest, ReadMultiCompoundDifferentResidueIndices)
 {
     SDFMolReader reader;
