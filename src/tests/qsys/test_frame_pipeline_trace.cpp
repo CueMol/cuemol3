@@ -1,0 +1,510 @@
+// -*-Mode: C++;-*-
+//
+// The order of what FrameRenderPipeline::render() asks of the display
+// context for one frame: which target is bound and cleared, which program
+// is used, when the scene and each fullscreen pass are drawn, and where the
+// depth is copied. Recorded with a display context that draws nothing.
+//
+// The traces are pinned as text. A change to how a frame is expressed (the
+// state calls, the pass boundaries) changes them on purpose: read the
+// difference and update the text. A change that was meant to keep the
+// frame as it is must leave them alone.
+//
+
+#include <gtest/gtest.h>
+#include <common.h>
+
+#include "gfx/DataTexture.hpp"
+#include "gfx/DisplayContext.hpp"
+#include "gfx/RenderTarget.hpp"
+#include "gfx/ShaderObject.hpp"
+#include "qsys/FrameRenderPipeline.hpp"
+#include "qsys/Object.hpp"
+#include "qsys/Renderer.hpp"
+#include "qsys/Scene.hpp"
+#include "qsys/SceneManager.hpp"
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+using qlib::LString;
+using qlib::Vector4D;
+
+namespace {
+
+typedef std::vector<std::string> Trace;
+
+std::string onOff(bool b) { return b ? "on" : "off"; }
+
+class RecShader : public gfx::ShaderObject
+{
+public:
+    Trace *m_pTrace;
+    std::string m_name;
+
+    RecShader(Trace *pTrace, const std::string &name) : m_pTrace(pTrace), m_name(name) {}
+
+    bool loadShaders(const qlib::MapTable<LString> &) override { return true; }
+    void enable() override { m_pTrace->push_back("use " + m_name); }
+    void disable() override {}
+    void setUniform(const LString &, int) override {}
+    void setUniform(const LString &, int, int) override {}
+    void setUniform(const LString &, int, int, int) override {}
+    void setUniform(const LString &, int, int, int, int) override {}
+    void setUniformF(const LString &, float) override {}
+    void setUniformF(const LString &, float, float) override {}
+    void setUniformF(const LString &, float, float, float) override {}
+    void setUniformF(const LString &, float, float, float, float) override {}
+    void setMatrix(const LString &, const qlib::Matrix4D &) override {}
+    void setMatrix(const LString &, const qlib::Matrix3D &) override {}
+    int getAttribLocation(const char *) override { return 0; }
+    void setupFog(gfx::DisplayContext *) override {}
+    void setupMat(gfx::DisplayContext *) override {}
+};
+
+class RecTarget : public gfx::RenderTarget
+{
+public:
+    Trace *m_pTrace;
+    std::string m_name;
+    int m_w, m_h, m_flags;
+
+    RecTarget(Trace *pTrace, int id, int w, int h, int flags)
+        : m_pTrace(pTrace), m_name("rt" + std::to_string(id)), m_w(w), m_h(h), m_flags(flags)
+    {
+    }
+
+    void bind() override { m_pTrace->push_back("bind " + m_name); }
+    void unbind() override { m_pTrace->push_back("unbind " + m_name); }
+    void clear(float, float, float, float) override { m_pTrace->push_back("clear " + m_name); }
+    void resize(int w, int h) override
+    {
+        m_w = w;
+        m_h = h;
+    }
+    void bindColorTex(int idx, int texUnit) override
+    {
+        m_pTrace->push_back("tex " + std::to_string(texUnit) + " = " + m_name + ".color" +
+                            std::to_string(idx));
+    }
+    void bindDepthTex(int texUnit) override
+    {
+        m_pTrace->push_back("tex " + std::to_string(texUnit) + " = " + m_name + ".depth");
+    }
+    void unbindTextures() override {}
+    void readColor(int, int, int, int, int, int, void *) override {}
+    void blitDepthToDefault() override { m_pTrace->push_back("depth " + m_name + " -> screen"); }
+    void blitDepthTo(gfx::RenderTarget *pDst) override
+    {
+        m_pTrace->push_back("depth " + m_name + " -> " + static_cast<RecTarget *>(pDst)->m_name);
+    }
+    bool hasNormal() const override { return (m_flags & gfx::RT_NORMAL_RGBA16F) != 0; }
+    int getWidth() const override { return m_w; }
+    int getHeight() const override { return m_h; }
+};
+
+/// A lookup table of a pass (the SMAA area and search textures).
+class RecDataTexture : public gfx::DataTexture
+{
+public:
+    Trace *m_pTrace;
+    int m_w, m_h;
+
+    RecDataTexture(Trace *pTrace, int w, int h) : m_pTrace(pTrace), m_w(w), m_h(h) {}
+
+    void bind(int texUnit) override
+    {
+        m_pTrace->push_back("tex " + std::to_string(texUnit) + " = table " + std::to_string(m_w) +
+                            "x" + std::to_string(m_h));
+    }
+    void unbind() override {}
+    int getWidth() const override { return m_w; }
+    int getHeight() const override { return m_h; }
+};
+
+/// A display context that draws nothing and writes down what it was asked.
+class RecDC : public gfx::DisplayContext
+{
+public:
+    Trace m_trace;
+    std::map<std::string, std::unique_ptr<RecShader>> m_shaders;
+    int m_nTargets = 0;
+
+    bool setCurrent() override { return true; }
+    bool isCurrent() const override { return true; }
+    bool isFile() const override { return false; }
+    void vertex(const Vector4D &) override {}
+    void normal(const Vector4D &) override {}
+    void setPolygonMode(int) override {}
+    void startPoints() override {}
+    void startPolygon() override {}
+    void startLines() override {}
+    void startLineStrip() override {}
+    void startTriangles() override {}
+    void startTriangleStrip() override {}
+    void startTriangleFan() override {}
+    void startQuadStrip() override {}
+    void startQuads() override {}
+    void end() override {}
+
+    gfx::ShaderObject *loadShaderObject(const LString &name, const LString &,
+                                        const LString &) override
+    {
+        const std::string key(name.c_str());
+        auto it = m_shaders.find(key);
+        if (it == m_shaders.end())
+            it = m_shaders.emplace(key, std::make_unique<RecShader>(&m_trace, key)).first;
+        return it->second.get();
+    }
+
+    gfx::RenderTarget *createRenderTarget(int w, int h, int flags) override
+    {
+        // Not traced: which targets exist is setSize()'s business, and their
+        // numbers (in order of creation) say enough in the frame.
+        return new RecTarget(&m_trace, ++m_nTargets, w, h, flags);
+    }
+
+    gfx::DataTexture *createDataTextureFromFile(const LString &, int w, int h, int,
+                                                bool) override
+    {
+        return new RecDataTexture(&m_trace, w, h);
+    }
+
+    void drawElem(const gfx::AbstDrawElem &) override { m_trace.push_back("draw"); }
+
+    void setDepthTestEnabled(bool b) override { m_trace.push_back("depth test " + onOff(b)); }
+    void setBlendEnabled(bool b) override { m_trace.push_back("blend " + onOff(b)); }
+    void setBlendModeAdd(bool b) override { m_trace.push_back("blend add " + onOff(b)); }
+    void setBlendModeVeil(bool b) override { m_trace.push_back("blend veil " + onOff(b)); }
+    void setInvertColorBlend(bool b) override { m_trace.push_back("blend invert " + onOff(b)); }
+    void bindDefaultFramebuffer() override { m_trace.push_back("bind screen"); }
+
+    /// The trace so far, one entry a line, and start a new one.
+    std::string take()
+    {
+        // Starts with a newline, so a pinned trace can start on its own line.
+        std::string s = "\n";
+        for (const auto &e : m_trace) s += e + "\n";
+        m_trace.clear();
+        return s;
+    }
+};
+
+class TraceObject : public qsys::Object
+{
+public:
+    qlib::LCloneableObject *clone() const override { return nullptr; }
+};
+
+/// A renderer that writes its name where it is drawn.
+class TraceRenderer : public qsys::Renderer
+{
+public:
+    Trace *m_pTrace;
+    std::string m_name;
+
+    TraceRenderer(Trace *pTrace, const std::string &name) : m_pTrace(pTrace), m_name(name) {}
+
+    const char *getTypeName() const override { return "tracetest"; }
+    bool isCompatibleObj(qsys::ObjectPtr) const override { return true; }
+    Vector4D getCenter() const override { return Vector4D(); }
+    void display(gfx::DisplayContext *) override { m_pTrace->push_back("  renderer " + m_name); }
+    void unloading() override {}
+    qlib::LCloneableObject *clone() const override { return nullptr; }
+};
+
+}  // namespace
+
+class FramePipelineTrace : public ::testing::Test
+{
+protected:
+    qsys::ScenePtr m_pScene;
+    qsys::ObjectPtr m_pObj;
+    RecDC m_dc;
+    qsys::FrameRenderPipeline m_pipe;
+
+    void SetUp() override
+    {
+        m_pScene = qsys::SceneManager::getInstance()->createScene();
+        m_pObj = qsys::ObjectPtr(MB_NEW TraceObject());
+        m_pScene->addObject(m_pObj);
+        m_pScene->setAAJitterLevel(0);
+    }
+
+    void TearDown() override
+    {
+        m_pipe.dispose();
+        const qlib::uid_t uid = m_pScene->getUID();
+        m_pObj = qsys::ObjectPtr();
+        m_pScene = qsys::ScenePtr();
+        qsys::SceneManager::getInstance()->destroyScene(uid);
+    }
+
+    void attach(const std::string &name, double alpha)
+    {
+        auto *p = MB_NEW TraceRenderer(&m_dc.m_trace, name);
+        qsys::RendererPtr pRend(p);
+        m_pObj->attachRenderer(pRend);
+        pRend->setDefaultAlpha(alpha);
+    }
+
+    /// One live frame, as GUIView::drawScene asks for it.
+    std::string frame(bool ao, int jitterIndex = -1, int jitterCount = 1)
+    {
+        m_pipe.setSize(&m_dc, 64, 48, false, ao);
+        m_dc.take();
+        qsys::FrameRenderParams params;
+        params.enableAO = ao;
+        params.enablePostAA = true;
+        params.blitDepthToDefault = true;
+        params.jitterActive = jitterIndex >= 0;
+        params.jitterIndex = jitterIndex < 0 ? 0 : jitterIndex;
+        params.jitterCount = jitterCount;
+        const bool ok = m_pipe.render(&m_dc, m_pScene, params, [this]() {
+            m_dc.m_trace.push_back("scene");
+            m_pScene->display(&m_dc);
+        });
+        EXPECT_TRUE(ok);
+        return m_dc.take();
+    }
+};
+
+// AA only: the scene goes to its target, is copied through the composite and
+// FXAA'd onto the screen; the depth follows for the overlays.
+TEST_F(FramePipelineTrace, AaOnlyFrame)
+{
+    attach("a", 1.0);
+    m_pScene->setAOEnabled(false);
+    m_pScene->setAAMethod(qsys::Scene::AA_FXAA);
+    EXPECT_EQ(frame(false), R"(
+bind rt1
+clear rt1
+scene
+  renderer a
+unbind rt1
+depth test off
+blend off
+bind rt2
+tex 0 = rt1.color0
+use ao_composite
+draw
+unbind rt2
+tex 0 = rt2.color0
+use fxaa
+draw
+blend on
+depth test on
+depth rt1 -> screen
+)");
+}
+
+// GTAO and SMAA: the AO term and its denoise passes sit between the scene
+// and the composite, and SMAA takes three passes to the screen.
+TEST_F(FramePipelineTrace, GtaoSmaaFrame)
+{
+    attach("a", 1.0);
+    m_pScene->setAOEnabled(true);
+    m_pScene->setAOMethod(qsys::Scene::AOM_GTAO);
+    m_pScene->setAAMethod(qsys::Scene::AA_SMAA);
+    EXPECT_EQ(frame(true), R"(
+bind rt1
+clear rt1
+scene
+  renderer a
+unbind rt1
+bind rt2
+clear rt2
+tex 1 = rt1.depth
+tex 2 = rt1.color1
+use gtao
+draw
+unbind rt2
+bind rt3
+tex 0 = rt2.color0
+use ao_denoise
+draw
+unbind rt3
+depth test off
+blend off
+bind rt4
+tex 0 = rt1.color0
+tex 2 = rt3.color0
+tex 1 = rt1.depth
+tex 3 = rt1.color1
+use ao_composite
+draw
+unbind rt4
+bind rt5
+clear rt5
+tex 0 = rt4.color0
+use smaa_edges
+draw
+unbind rt5
+bind rt6
+clear rt6
+tex 0 = rt5.color0
+tex 4 = table 160x560
+tex 5 = table 66x33
+use smaa_weights
+draw
+unbind rt6
+tex 0 = rt4.color0
+tex 2 = rt6.color0
+use smaa_blend
+draw
+blend on
+depth test on
+depth rt1 -> screen
+)");
+}
+
+// Temporal jitter: each sample is accumulated and the running average shown;
+// the first sample starts the accumulation, a later one adds to it.
+TEST_F(FramePipelineTrace, JitterSamples)
+{
+    attach("a", 1.0);
+    m_pScene->setAOEnabled(false);
+    m_pScene->setAAMethod(qsys::Scene::AA_FXAA);
+    m_pScene->setAAJitterLevel(1);
+    EXPECT_EQ(frame(false, 0, 2), R"(
+bind rt1
+clear rt1
+scene
+  renderer a
+unbind rt1
+depth test off
+blend off
+bind rt2
+tex 0 = rt1.color0
+use ao_composite
+draw
+unbind rt2
+bind rt5
+tex 0 = rt2.color0
+use fxaa
+draw
+unbind rt5
+bind rt6
+clear rt6
+blend on
+blend add on
+tex 0 = rt5.color0
+use jitter_compose
+draw
+blend add off
+blend off
+unbind rt6
+tex 0 = rt6.color0
+use jitter_compose
+draw
+blend on
+depth test on
+depth rt1 -> screen
+)");
+    EXPECT_EQ(frame(false, 1, 2), R"(
+bind rt1
+clear rt1
+scene
+  renderer a
+unbind rt1
+depth test off
+blend off
+bind rt2
+tex 0 = rt1.color0
+use ao_composite
+draw
+unbind rt2
+bind rt5
+tex 0 = rt2.color0
+use fxaa
+draw
+unbind rt5
+bind rt6
+blend on
+blend add on
+tex 0 = rt5.color0
+use jitter_compose
+draw
+blend add off
+blend off
+unbind rt6
+tex 0 = rt6.color0
+use jitter_compose
+draw
+blend on
+depth test on
+depth rt1 -> screen
+)");
+}
+
+// A half transparent renderer is a veil: the opaque ones are the
+// background, each veil is drawn on its own from the background's depth and
+// blended over it.
+TEST_F(FramePipelineTrace, VeilFrame)
+{
+    attach("opaque", 1.0);
+    attach("veil", 0.5);
+    m_pScene->setAOEnabled(false);
+    m_pScene->setAAMethod(qsys::Scene::AA_FXAA);
+    EXPECT_EQ(frame(false), R"(
+bind rt1
+clear rt1
+scene
+  renderer opaque
+unbind rt1
+depth test off
+blend off
+bind rt2
+tex 0 = rt1.color0
+use ao_composite
+draw
+unbind rt2
+bind rt7
+clear rt7
+unbind rt7
+depth rt1 -> rt7
+bind rt7
+depth test on
+blend on
+scene
+  renderer veil
+unbind rt7
+depth test off
+blend on
+blend add on
+bind rt8
+clear rt8
+tex 0 = rt7.color0
+use veil_accum
+draw
+unbind rt8
+bind rt9
+clear rt9
+tex 0 = rt7.color0
+use veil_accum
+draw
+unbind rt9
+blend add off
+bind rt2
+depth test off
+blend on
+blend veil on
+tex 0 = rt8.color0
+tex 2 = rt9.color0
+use veil_composite
+draw
+blend veil off
+scene
+unbind rt2
+depth test off
+blend off
+tex 0 = rt2.color0
+use fxaa
+draw
+blend on
+depth test on
+depth rt1 -> screen
+)");
+}
