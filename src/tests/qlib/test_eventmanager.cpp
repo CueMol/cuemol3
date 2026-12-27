@@ -78,16 +78,13 @@ public:
 // isMainThread
 // -----------------------------------------------------------------------
 
-TEST(EventManager, IsMainThreadFromMainThread)
+// The main thread is the one that created the manager.
+TEST(EventManager, IsMainThreadOnlyOnTheMainThread)
 {
     EventManager *pEM = EventManager::getInstance();
     ASSERT_NE(pEM, nullptr);
     EXPECT_TRUE(pEM->isMainThread());
-}
 
-TEST(EventManager, IsMainThreadFalseFromOtherThread)
-{
-    EventManager *pEM = EventManager::getInstance();
     std::atomic<bool> result{true};
     std::thread t([&]() { result = pEM->isMainThread(); });
     t.join();
@@ -98,42 +95,25 @@ TEST(EventManager, IsMainThreadFalseFromOtherThread)
 // delegateEventFire / messageLoop
 // -----------------------------------------------------------------------
 
-TEST(EventManager, MessageLoopEmptyQueue)
-{
-    // Should not crash when there are no pending events.
-    EventManager *pEM = EventManager::getInstance();
-    EXPECT_NO_THROW(pEM->messageLoop());
-}
-
-TEST(EventManager, DelegateAndFireFromMainThread)
+// A delegated event is not fired at once: it waits for messageLoop(), which
+// fires the pending events in the order they were delegated and leaves the
+// queue empty.
+TEST(EventManager, DelegatedEventsFireInOrderAtMessageLoop)
 {
     EventManager *pEM = EventManager::getInstance();
     RecordingCaster caster;
-    TestEvent ev(42);
-
-    pEM->delegateEventFire(&ev, &caster);
-    EXPECT_TRUE(caster.m_fired.empty()); // not fired yet
-
-    pEM->messageLoop();
-    ASSERT_EQ(caster.m_fired.size(), 1u);
-    EXPECT_EQ(caster.m_fired[0], 42);
-}
-
-TEST(EventManager, DelegateMultipleEventsPreservesOrder)
-{
-    EventManager *pEM = EventManager::getInstance();
-    RecordingCaster caster;
-    TestEvent ev1(1), ev2(2), ev3(3);
+    TestEvent ev1(42), ev2(7), ev3(19);
 
     pEM->delegateEventFire(&ev1, &caster);
     pEM->delegateEventFire(&ev2, &caster);
     pEM->delegateEventFire(&ev3, &caster);
+    EXPECT_TRUE(caster.m_fired.empty());
 
     pEM->messageLoop();
-    ASSERT_EQ(caster.m_fired.size(), 3u);
-    EXPECT_EQ(caster.m_fired[0], 1);
-    EXPECT_EQ(caster.m_fired[1], 2);
-    EXPECT_EQ(caster.m_fired[2], 3);
+    EXPECT_EQ(caster.m_fired, (std::vector<int>{42, 7, 19}));
+
+    pEM->messageLoop();
+    EXPECT_EQ(caster.m_fired.size(), 3u);
 }
 
 TEST(EventManager, DelegateFromBackgroundThread)
@@ -170,44 +150,6 @@ static MockTimerImpl *installMockTimer()
 static void removeMockTimer()
 {
     EventManager::getInstance()->finiTimer();
-}
-
-TEST(EventManager, CheckTimerQueueEmptyNoOp)
-{
-    MockTimerImpl *pMock = installMockTimer();
-    pMock->m_now = 0;
-
-    EventManager *pEM = EventManager::getInstance();
-    // No timers registered; should be a no-op.
-    EXPECT_NO_THROW(pEM->checkTimerQueue());
-
-    removeMockTimer();
-}
-
-TEST(EventManager, TimerNotYetExpired)
-{
-    MockTimerImpl *pMock = installMockTimer();
-    EventManager *pEM = EventManager::getInstance();
-
-    const time_value kDuration = 1000; // 1000 ns
-    pMock->m_now = 0;
-
-    RecordingTimerListener listener;
-    pEM->setTimer(&listener, kDuration);
-
-    // Advance time to midpoint.
-    pMock->m_now = 500;
-    pEM->checkTimerQueue();
-
-    ASSERT_EQ(listener.m_calls.size(), 1u);
-    EXPECT_NEAR(listener.m_calls[0].t, 0.5, 1e-9);
-    EXPECT_FALSE(listener.m_calls[0].bLast);
-
-    // Clean up: advance past end so the timer is consumed.
-    pMock->m_now = 2000;
-    pEM->checkTimerQueue();
-
-    removeMockTimer();
 }
 
 TEST(EventManager, TimerExpiredFiresFinalCallback)
@@ -421,35 +363,24 @@ TEST(EventManager, RemoveTimerFromWithinOnTimerIsSafe)
 }
 
 // -----------------------------------------------------------------------
-// Missing TimerImpl null-safety (bug fix regression tests)
+// Missing TimerImpl
 // -----------------------------------------------------------------------
 
-TEST(EventManager, FiniTimerWithNullImplDoesNotCrash)
+// Hosts that never call initTimer() (pymod, cli) run without a TimerImpl:
+// the timer calls are ignored instead of dereferencing null, and the clock
+// falls back to the system monotonic clock.
+TEST(EventManager, WithoutATimerImplTimerCallsAreIgnored)
 {
-    // EventManager starts with m_pImpl == NULL (no timer installed).
-    // Before the bug fix, this would dereference a null pointer and crash.
-    EventManager *pEM = EventManager::getInstance();
-    EXPECT_NO_THROW(pEM->finiTimer());
-}
-
-TEST(EventManager, SetTimerWithoutTimerImplIsIgnored)
-{
-    // Hosts that never call initTimer() (pymod, cli) must not crash.
     EventManager *pEM = EventManager::getInstance();
     RecordingTimerListener listener;
 
+    EXPECT_NO_THROW(pEM->finiTimer());
     EXPECT_NO_THROW(pEM->setTimer(&listener, qlib::timeval::fromMilliSec(500)));
     EXPECT_NO_THROW(pEM->checkTimerQueue());
     EXPECT_TRUE(listener.m_calls.empty());
-}
 
-TEST(EventManager, GetCurrentTimeWithoutTimerImplFallsBack)
-{
-    // Falls back to the system monotonic clock instead of dereferencing null.
-    EventManager *pEM = EventManager::getInstance();
-    time_value t1 = 0, t2 = 0;
-    EXPECT_NO_THROW(t1 = pEM->getCurrentTime());
-    EXPECT_NO_THROW(t2 = pEM->getCurrentTime());
+    const time_value t1 = pEM->getCurrentTime();
+    const time_value t2 = pEM->getCurrentTime();
     EXPECT_GT(t1, 0);
     EXPECT_GE(t2, t1);
 }

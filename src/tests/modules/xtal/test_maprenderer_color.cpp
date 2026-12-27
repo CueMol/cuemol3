@@ -9,8 +9,6 @@
 #include <gfx/MolColorRef.hpp>
 #include <gfx/SolidColor.hpp>
 #include <qsys/RendererEvent.hpp>
-#include <qsys/style/StyleFile.hpp>
-#include <qsys/style/StyleMgr.hpp>
 #include <qsys/Scene.hpp>
 #include <qsys/SceneManager.hpp>
 #include <vector>
@@ -39,30 +37,21 @@ public:
 }  // namespace
 
 // In the display-list rendering path the color is baked into the cached display
-// list, so changing the color property must invalidate the cache. Otherwise the
-// stale list is reused and the surface color never updates (rendered gray).
-// setColor must behave like its sibling setters (setColorMode etc.).
-TEST(MapRendererColorTest, SetColorInvalidatesDisplayCache)
+// list, so changing the color or the color mode must invalidate the cache.
+// Otherwise the stale list is reused and the surface color never updates
+// (rendered gray).
+TEST(MapRendererColorTest, ColorSettersInvalidateDisplayCache)
 {
     CountingMapSurfRenderer r;
     r.m_nInvalidates = 0;
 
     gfx::ColorPtr col = gfx::SolidColor::createRGB(1.0, 0.0, 0.0);
     r.setColor(col);
-
     EXPECT_EQ(r.getColor().get(), col.get());
     EXPECT_GT(r.m_nInvalidates, 0);
-}
 
-// Sanity check on a known-correct sibling setter, confirming the test observes
-// the right signal.
-TEST(MapRendererColorTest, SetColorModeInvalidatesDisplayCache)
-{
-    CountingMapSurfRenderer r;
     r.m_nInvalidates = 0;
-
     r.setColorMode(MapRenderer::MAPREND_MULTIGRAD);
-
     EXPECT_GT(r.m_nInvalidates, 0);
 }
 
@@ -109,22 +98,18 @@ protected:
 }  // namespace
 
 // A filled isosurface in the MapRenderer blue is hard to read, so isosurf
-// overrides the inherited default with a neutral light gray. Pins the
-// override itself: changing the MapRenderer blue must not move this value.
-TEST_F(MapDefaultColorTest, IsosurfDefaultsToLightGray)
+// overrides the inherited default with a neutral light gray, while the
+// contour mesh keeps the crystallographic blue (2Fo-Fc convention). Pins
+// the override itself: changing the MapRenderer blue must not move the gray.
+TEST_F(MapDefaultColorTest, IsosurfIsLightGrayAndContourKeepsTheInheritedBlue)
 {
     gfx::ColorPtr col = defaultColorOf("isosurf");
     ASSERT_FALSE(col.isnull());
     EXPECT_EQ(col->r(), 217);
     EXPECT_EQ(col->g(), 217);
     EXPECT_EQ(col->b(), 217);
-}
 
-// The contour mesh keeps the crystallographic blue (2Fo-Fc convention); only
-// isosurf was recolored.
-TEST_F(MapDefaultColorTest, ContourKeepsTheInheritedBlue)
-{
-    gfx::ColorPtr col = defaultColorOf("contour");
+    col = defaultColorOf("contour");
     ASSERT_FALSE(col.isnull());
     EXPECT_EQ(col->r(), 0);
     EXPECT_EQ(col->g(), 0);
@@ -172,17 +157,6 @@ protected:
         rpDst->reapplyStyle();
         return pDst;
     }
-
-    static void ensureDefaultStyles()
-    {
-        qsys::StyleMgr *pSM = qsys::StyleMgr::getInstance();
-        if (pSM->getStyleNode("DefaultHSCPaint", qlib::invalid_uid) == nullptr) {
-            // qsys::init() resolves the style dir as %%CONFDIR%%/data/, which
-            // does not exist in the source tree, so load the file explicitly
-            qsys::StyleFile sfile;
-            sfile.loadFile(CUEMOL2_DEFAULT_STYLE_PATH, qlib::invalid_uid);
-        }
-    }
 };
 
 }  // namespace
@@ -210,7 +184,6 @@ TEST_F(MapColorAliasTest, AliasWriteSurvivesSaveAndLoad)
 // the user set.
 TEST_F(MapColorAliasTest, StyleDefaultColorIsAppliedAndIsResetTarget)
 {
-    ensureDefaultStyles();
     qsys::RendererPtr pSrc, pDst;
     MapRenderer *pMR = newIsosurf(pSrc);
     ASSERT_NE(pMR, nullptr);

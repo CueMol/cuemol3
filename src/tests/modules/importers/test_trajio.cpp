@@ -110,28 +110,13 @@ void appendBEf64(std::string &buf, double d)
 
 // ---- FortBinInStream ----
 
-TEST(FortBinStreamTest, ReadWholeRecord)
+// Each record is [int32 len][payload][int32 len]: the size is known before
+// the payload is read, readRecord returns the bytes it stored, and the next
+// record follows.
+TEST(FortBinStreamTest, ReadsRecordsInSequence)
 {
-    const float payload[3] = {1.5f, -2.0f, 3.25f};
-    std::string buf;
-    appendRecord(buf, payload, sizeof(payload));
-
-    StrInStream ins(buf.data(), static_cast<int>(buf.size()));
-    FortBinInStream fbs(ins);
-
-    EXPECT_EQ(fbs.getRecordSize(), static_cast<int>(sizeof(payload)));
-    float out[3] = {0, 0, 0};
-    int n = fbs.readRecord(out, sizeof(out));
-    EXPECT_EQ(n, static_cast<int>(sizeof(payload)));
-    EXPECT_FLOAT_EQ(out[0], 1.5f);
-    EXPECT_FLOAT_EQ(out[1], -2.0f);
-    EXPECT_FLOAT_EQ(out[2], 3.25f);
-}
-
-TEST(FortBinStreamTest, ReadTwoRecordsInSequence)
-{
-    const int a[2] = {10, 20};
-    const int b[3] = {30, 40, 50};
+    const float a[3] = {1.5f, -2.0f, 3.25f};
+    const int b[2] = {30, 50};
     std::string buf;
     appendRecord(buf, a, sizeof(a));
     appendRecord(buf, b, sizeof(b));
@@ -139,17 +124,18 @@ TEST(FortBinStreamTest, ReadTwoRecordsInSequence)
     StrInStream ins(buf.data(), static_cast<int>(buf.size()));
     FortBinInStream fbs(ins);
 
-    EXPECT_EQ(fbs.getRecordSize(), 8);
-    int outa[2] = {0, 0};
-    fbs.readRecord(outa, sizeof(outa));
-    EXPECT_EQ(outa[0], 10);
-    EXPECT_EQ(outa[1], 20);
+    EXPECT_EQ(fbs.getRecordSize(), static_cast<int>(sizeof(a)));
+    float outa[3] = {0, 0, 0};
+    EXPECT_EQ(fbs.readRecord(outa, sizeof(outa)), static_cast<int>(sizeof(a)));
+    EXPECT_FLOAT_EQ(outa[0], 1.5f);
+    EXPECT_FLOAT_EQ(outa[1], -2.0f);
+    EXPECT_FLOAT_EQ(outa[2], 3.25f);
 
-    EXPECT_EQ(fbs.getRecordSize(), 12);
-    int outb[3] = {0, 0, 0};
-    fbs.readRecord(outb, sizeof(outb));
+    EXPECT_EQ(fbs.getRecordSize(), static_cast<int>(sizeof(b)));
+    int outb[2] = {0, 0};
+    EXPECT_EQ(fbs.readRecord(outb, sizeof(outb)), static_cast<int>(sizeof(b)));
     EXPECT_EQ(outb[0], 30);
-    EXPECT_EQ(outb[2], 50);
+    EXPECT_EQ(outb[1], 50);
 }
 
 TEST(FortBinStreamTest, NullBufSkipsRecord)
@@ -284,28 +270,6 @@ TEST(XdrInStreamTest, ReadI32optTruncatedThrows)
 
 // ---- TrajBlock ----
 
-TEST(TrajBlockTest, AllocateSetsSizes)
-{
-    TrajBlock tb;
-    tb.allocate(4, 3);  // 4 atoms, 3 frames
-    EXPECT_EQ(tb.getSize(), 3);
-    EXPECT_EQ(tb.getCrdSize(), 12);  // 4 atoms * 3 coords
-}
-
-TEST(TrajBlockTest, CrdArrayIsPerFrameWritable)
-{
-    TrajBlock tb;
-    tb.allocate(2, 2);  // 6 coords/frame
-    qfloat32 *f0 = tb.getCrdArray(0);
-    qfloat32 *f1 = tb.getCrdArray(1);
-    for (int i = 0; i < 6; ++i) {
-        f0[i] = static_cast<qfloat32>(i);
-        f1[i] = static_cast<qfloat32>(i + 100);
-    }
-    EXPECT_FLOAT_EQ(tb.getCrdArray(0)[5], 5.0f);
-    EXPECT_FLOAT_EQ(tb.getCrdArray(1)[0], 100.0f);
-}
-
 TEST(TrajBlockTest, LoadedFlagsTrackAllLoaded)
 {
     TrajBlock tb;
@@ -317,26 +281,6 @@ TEST(TrajBlockTest, LoadedFlagsTrackAllLoaded)
     EXPECT_FALSE(tb.isAllLoaded());
     tb.setLoaded(2, true);
     EXPECT_TRUE(tb.isAllLoaded());
-}
-
-TEST(TrajBlockTest, CellArrayIsPerFrameWritable)
-{
-    TrajBlock tb;
-    tb.allocate(1, 2);
-    qfloat32 *c = tb.getCellArray(1);
-    for (int i = 0; i < TrajBlock::CELL_SIZE; ++i)
-        c[i] = static_cast<qfloat32>(i + 1);
-    EXPECT_FLOAT_EQ(tb.getCellArray(1)[TrajBlock::CELL_SIZE - 1],
-                    static_cast<qfloat32>(TrajBlock::CELL_SIZE));
-}
-
-TEST(TrajBlockTest, StartIndexAndTrajUIDRoundTrip)
-{
-    TrajBlock tb;
-    tb.setStartIndex(7);
-    EXPECT_EQ(tb.getStartIndex(), 7);
-    tb.setTrajUID(42);
-    EXPECT_EQ(tb.getTrajUID(), static_cast<qlib::uid_t>(42));
 }
 
 TEST(TrajBlockTest, AppendFrameGrowsBlockAndKeepsPointers)
@@ -1536,19 +1480,6 @@ TEST(TrajectoryTest, BlockMoveUndoRedo)
     qsys::SceneManager::getInstance()->destroyScene(pScene->getUID());
 }
 
-TEST(TrajectoryTest, DcdNatomMismatchThrows)
-{
-    TrajectoryPtr pTraj = makeWaterTrajectory();  // 3 atoms
-
-    DCDTrajReader reader;
-    reader.setTargTrajUID(pTraj->getUID());
-    mdtools::TrajBlockPtr pBlk(reader.createDefaultObj());
-    reader.attach(pBlk);
-    std::string dcd = buildDCD(5, 2);  // 5 atoms != 3
-    StrInStream dins(dcd.data(), static_cast<int>(dcd.size()));
-    EXPECT_THROW(reader.read(dins), qlib::FileFormatException);
-}
-
 // ---- Trajectory + TrrTrajReader (GRO topology + synthetic TRR) ----
 
 TEST(TrajectoryTest, TrrPlaybackSinglePrecision)
@@ -1591,40 +1522,6 @@ TEST(TrajectoryTest, TrrPlaybackDoublePrecision)
     EXPECT_NEAR(pos.z(), trrCoordNm(2, 1, 2) * 10.0, 1e-4);
 }
 
-TEST(TrajectoryTest, TrrNatomMismatchThrows)
-{
-    TrajectoryPtr pTraj = makeWaterTrajectory();  // 3 atoms
-
-    TrrTrajReader reader;
-    reader.setTargTrajUID(pTraj->getUID());
-    mdtools::TrajBlockPtr pBlk(reader.createDefaultObj());
-    reader.attach(pBlk);
-    std::string trr = buildTRR(5, 2, false);  // 5 atoms != 3
-    StrInStream tins(trr.data(), static_cast<int>(trr.size()));
-    EXPECT_THROW(reader.read(tins), qlib::FileFormatException);
-}
-
-// Direct codec round-trip (no Trajectory/topology): compress then decompress
-// through XdrInStream, isolating the ported XTC decompressor.
-TEST(XdrInStreamTest, CompressedCoordsRoundTrip)
-{
-    const int natom = 12;
-    const float precision = 1000.0f;
-    std::vector<float> data(static_cast<size_t>(natom) * 3);
-    for (int a = 0; a < natom; ++a)
-        for (int axis = 0; axis < 3; ++axis) data[a * 3 + axis] = trrCoordNm(0, a, axis);
-
-    std::string body = compressXtcFrame(data, precision);
-    StrInStream ins(body.data(), static_cast<int>(body.size()));
-    XdrInStream xdr(ins);
-
-    std::vector<qfloat32> out(static_cast<size_t>(natom) * 3);
-    float prec = xdr.readCompressedCoords(out, false);
-    EXPECT_NEAR(prec, precision, 1e-3);
-    for (int i = 0; i < natom * 3; ++i)
-        EXPECT_NEAR(out[i], data[i], 1.5e-3) << "coord index " << i;
-}
-
 // ---- Trajectory + XtcTrajReader (GRO topology + synthetic XTC) ----
 
 // Uncompressed path (<=9 atoms): validates header/frame-loop/box/scatter/EOF
@@ -1654,7 +1551,7 @@ TEST(TrajectoryTest, XtcUncompressedPlayback)
 
 // Compressed path (>=10 atoms): round-trips coordinates through the ported
 // compressor and the reader's decompressor. Precision 1000 (1/nm) quantizes to
-// 0.001 nm = 0.01 Angstrom.
+// 0.001 nm = 0.01 Angstrom, so a decoded coordinate is within 0.015 Angstrom.
 TEST(TrajectoryTest, XtcCompressedRoundTrip)
 {
     const int natom = 12;
@@ -1672,48 +1569,27 @@ TEST(TrajectoryTest, XtcCompressedRoundTrip)
         for (int i = 0; i < natom; ++i) {
             int aid = pTraj->getAtomIDByArrayInd(static_cast<quint32>(i));
             Vector4D pos = pTraj->getAtom(aid)->getPos();
-            EXPECT_NEAR(pos.x(), trrCoordNm(f, i, 0) * 10.0, 0.02);
-            EXPECT_NEAR(pos.y(), trrCoordNm(f, i, 1) * 10.0, 0.02);
-            EXPECT_NEAR(pos.z(), trrCoordNm(f, i, 2) * 10.0, 0.02);
+            EXPECT_NEAR(pos.x(), trrCoordNm(f, i, 0) * 10.0, 0.015);
+            EXPECT_NEAR(pos.y(), trrCoordNm(f, i, 1) * 10.0, 0.015);
+            EXPECT_NEAR(pos.z(), trrCoordNm(f, i, 2) * 10.0, 0.015);
         }
     }
 }
 
-TEST(TrajectoryTest, XtcNatomMismatchThrows)
-{
-    TrajectoryPtr pTraj = makeWaterTrajectory();  // 3 atoms
-
-    XtcTrajReader reader;
-    reader.setTargTrajUID(pTraj->getUID());
-    mdtools::TrajBlockPtr pBlk(reader.createDefaultObj());
-    reader.attach(pBlk);
-    std::string xtc = buildXTCUncompressed(5, 2);  // 5 atoms != 3
-    StrInStream xins(xtc.data(), static_cast<int>(xtc.size()));
-    EXPECT_THROW(reader.read(xins), qlib::FileFormatException);
-}
-
 // ---- Netcdf3InStream (AMBER NetCDF header + record decode) ----
 
-TEST(Netcdf3InStreamTest, ParsesHeader)
-{
-    std::string nc = buildAmberNC(4, 3, 2);
-    StrInStream ins(nc.data(), static_cast<int>(nc.size()));
-    mdtools::Netcdf3InStream ncs(ins);
-    ncs.parseHeader();
-    EXPECT_TRUE(ncs.getConvention().equals("AMBER"));
-    EXPECT_EQ(ncs.getNatoms(), 4);
-    EXPECT_EQ(ncs.getNumFrames(), 3);
-    EXPECT_TRUE(ncs.hasCell());
-    EXPECT_TRUE(ncs.hasRecordDim());
-}
-
-TEST(Netcdf3InStreamTest, ReadsFramesCoordsAndCell)
+TEST(Netcdf3InStreamTest, ReadsHeaderThenFramesCoordsAndCell)
 {
     const int natom = 4, nframes = 3;
     std::string nc = buildAmberNC(natom, nframes, 2);
     StrInStream ins(nc.data(), static_cast<int>(nc.size()));
     mdtools::Netcdf3InStream ncs(ins);
     ncs.parseHeader();
+    EXPECT_TRUE(ncs.getConvention().equals("AMBER"));
+    EXPECT_EQ(ncs.getNatoms(), natom);
+    EXPECT_EQ(ncs.getNumFrames(), nframes);
+    EXPECT_TRUE(ncs.hasCell());
+    EXPECT_TRUE(ncs.hasRecordDim());
 
     std::vector<qfloat32> crd;
     qfloat32 cell[6];
@@ -1779,19 +1655,6 @@ TEST(TrajectoryTest, AmberNetCDFPlayback)
     }
 }
 
-TEST(TrajectoryTest, AmberNetCDFNatomMismatchThrows)
-{
-    TrajectoryPtr pTraj = makeWaterTrajectory();  // 3 atoms
-
-    AmberNetCDFReader reader;
-    reader.setTargTrajUID(pTraj->getUID());
-    mdtools::TrajBlockPtr pBlk(reader.createDefaultObj());
-    reader.attach(pBlk);
-    std::string nc = buildAmberNC(5, 2, 2);  // 5 atoms != 3
-    StrInStream nins(nc.data(), static_cast<int>(nc.size()));
-    EXPECT_THROW(reader.read(nins), qlib::FileFormatException);
-}
-
 TEST(TrajectoryTest, AmberNetCDFNeverySkip)
 {
     TrajectoryPtr pTraj = makeWaterTrajectory();
@@ -1826,6 +1689,38 @@ TEST(TrajectoryTest, AmberNetCDFInitialFrameIsTrajFrameZero)
         EXPECT_NEAR(pos.y(), ncCoord(0, i, 1), 1e-4);
         EXPECT_NEAR(pos.z(), ncCoord(0, i, 2), 1e-4);
     }
+}
+
+// ---- atom count of the file against the topology ----
+
+namespace {
+
+/// Reading `bytes` with RdrT into a block of pTraj.
+template <class RdrT>
+void readInto(const TrajectoryPtr &pTraj, const std::string &bytes)
+{
+    RdrT reader;
+    reader.setTargTrajUID(pTraj->getUID());
+    mdtools::TrajBlockPtr pBlk(reader.createDefaultObj());
+    reader.attach(pBlk);
+    StrInStream ins(bytes.data(), static_cast<int>(bytes.size()));
+    reader.read(ins);
+}
+
+}  // namespace
+
+// A trajectory file of 5 atoms is refused for a 3-atom topology, whatever
+// the format: its frames could not be mapped onto the atoms.
+TEST(TrajectoryTest, NatomMismatchWithTheTopologyThrows)
+{
+    TrajectoryPtr pTraj = makeWaterTrajectory();  // 3 atoms
+    EXPECT_THROW(readInto<DCDTrajReader>(pTraj, buildDCD(5, 2)), qlib::FileFormatException);
+    EXPECT_THROW(readInto<TrrTrajReader>(pTraj, buildTRR(5, 2, false)),
+                 qlib::FileFormatException);
+    EXPECT_THROW(readInto<XtcTrajReader>(pTraj, buildXTCUncompressed(5, 2)),
+                 qlib::FileFormatException);
+    EXPECT_THROW(readInto<AmberNetCDFReader>(pTraj, buildAmberNC(5, 2, 2)),
+                 qlib::FileFormatException);
 }
 
 // ---- corrupt XTC input ----

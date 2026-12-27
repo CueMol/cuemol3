@@ -140,3 +140,15 @@ TEST(MolChainTest, RemoveResidueRejectsAResidueOfAnotherChain)
     EXPECT_EQ(appendOrder(chain), "1");
     EXPECT_EQ(indexOrder(chain), "1");
 }
+
+// Removing an index the chain does not hold changes nothing and says so.
+TEST(MolChainTest, RemoveResidueOfAnUnknownIndexReturnsFalse)
+{
+    MolChain chain;
+    MolResiduePtr pRes(MB_NEW MolResidue());
+    pRes->setIndex(ResidIndex(1));
+    ASSERT_TRUE(chain.appendResidue(pRes));
+
+    EXPECT_FALSE(chain.removeResidue(ResidIndex(99)));
+    EXPECT_EQ(chain.getSize(), 1);
+}

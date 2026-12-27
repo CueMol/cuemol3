@@ -27,93 +27,56 @@ std::string drainByByte(qlib::InStream &ins)
 
 }  // namespace
 
-// Cap larger than the source: full payload comes through and the stream
-// reaches EOF naturally without the limiter interfering.
-TEST(LimitedInStream, CapLargerThanSource)
+// isLimitHit() is what a content sniffer uses to tell "the reader stopped
+// because the cap cut it off" apart from "the reader stopped because the
+// source ended"; limit() and consumed() are the budget and what is spent.
+
+// The source ends inside the budget: the whole payload comes through, by
+// byte and by block, and running dry is not a limit hit.
+TEST(LimitedInStream, SourceEndingInsideTheBudgetIsNotAHit)
 {
-    StrInStream src("abcdef");
-    LimitedInStream lim(src, 100);
-    EXPECT_EQ(drainByByte(lim), "abcdef");
-    EXPECT_FALSE(lim.ready());
-    EXPECT_EQ(lim.read(), -1);
+    {
+        StrInStream src("abcdef");
+        LimitedInStream lim(src, 100);
+        EXPECT_EQ(lim.limit(), 100);
+        EXPECT_EQ(lim.consumed(), 0);
+        EXPECT_EQ(lim.read(), 'a');
+        EXPECT_EQ(lim.read(), 'b');
+        EXPECT_EQ(lim.consumed(), 2);
+        EXPECT_EQ(drainByByte(lim), "cdef");
+        EXPECT_FALSE(lim.ready());
+        EXPECT_EQ(lim.read(), -1);
+        EXPECT_FALSE(lim.isLimitHit());
+        EXPECT_EQ(lim.consumed(), 6);
+    }
+    {
+        // the block request is passed through whole and the source returns less
+        StrInStream src("abcdef");
+        LimitedInStream lim(src, 100);
+        char buf[16] = {0};
+        EXPECT_EQ(lim.read(buf, 0, 16), 6);
+        EXPECT_EQ(std::string(buf, 6), "abcdef");
+        EXPECT_LE(lim.read(buf, 0, 16), 0);
+        EXPECT_FALSE(lim.ready());
+        EXPECT_FALSE(lim.isLimitHit());
+        EXPECT_EQ(lim.consumed(), 6);
+    }
 }
 
-// Cap equal to the source length: the full payload is delivered and the
-// next read returns -1 (EOF). ready() turns false at the cap.
-TEST(LimitedInStream, CapEqualsSource)
-{
-    StrInStream src("abcdef");
-    LimitedInStream lim(src, 6);
-    EXPECT_EQ(drainByByte(lim), "abcdef");
-    EXPECT_FALSE(lim.ready());
-    EXPECT_EQ(lim.read(), -1);
-}
-
-// Cap smaller than the source: only the first N bytes are delivered;
-// any further read returns -1 even though the underlying source still
-// has bytes available.
-TEST(LimitedInStream, CapSmallerThanSource)
+// Cap smaller than the source: only the first N bytes are delivered and any
+// further read returns -1 although the source still has bytes. The budget
+// running out is a hit, and stays one.
+TEST(LimitedInStream, ByteReadsStopAtTheCapAndReportAHit)
 {
     StrInStream src("abcdefghij");
     LimitedInStream lim(src, 4);
+    EXPECT_FALSE(lim.isLimitHit());
     EXPECT_EQ(drainByByte(lim), "abcd");
     EXPECT_FALSE(lim.ready());
+    EXPECT_TRUE(lim.isLimitHit());
     EXPECT_EQ(lim.read(), -1);
-}
-
-// Block-mode read: a single read(buf, off, len) that requests more than
-// the cap returns only what's left under the cap. A subsequent read
-// returns 0/-1 (no more data).
-TEST(LimitedInStream, BlockReadStopsAtCap)
-{
-    StrInStream src("0123456789ABCDEF");
-    LimitedInStream lim(src, 5);
-
-    char buf[16] = {0};
-    int n = lim.read(buf, 0, 16);
-    EXPECT_EQ(n, 5);
-    EXPECT_EQ(std::string(buf, 5), "01234");
-
-    char buf2[8] = {0};
-    int n2 = lim.read(buf2, 0, 8);
-    EXPECT_LE(n2, 0);  // EOF: implementations may return 0 or -1.
-    EXPECT_FALSE(lim.ready());
-}
-
-// Cap of zero is a degenerate but well-defined case: no bytes are
-// delivered, ready() is false immediately.
-TEST(LimitedInStream, CapZero)
-{
-    StrInStream src("hello");
-    LimitedInStream lim(src, 0);
-    EXPECT_FALSE(lim.ready());
-    EXPECT_EQ(lim.read(), -1);
-}
-
-// -----------------------------------------------------------------------
-// Budget accounting: limit() / consumed() / isLimitHit(). Content sniff
-// relies on isLimitHit() to tell "reader stopped because the cap cut it
-// off" apart from "reader stopped because the source ended".
-// -----------------------------------------------------------------------
-
-TEST(LimitedInStream, NotHitBeforeAnyRead)
-{
-    StrInStream src("abcdef");
-    LimitedInStream lim(src, 4);
-    EXPECT_EQ(lim.limit(), 4);
-    EXPECT_EQ(lim.consumed(), 0);
-    EXPECT_FALSE(lim.isLimitHit());
-}
-
-TEST(LimitedInStream, ConsumedTracksBytesAndStaysUnhitInsideBudget)
-{
-    StrInStream src("abcdef");
-    LimitedInStream lim(src, 10);
-    EXPECT_EQ(lim.read(), 'a');
-    EXPECT_EQ(lim.read(), 'b');
-    EXPECT_EQ(lim.read(), 'c');
-    EXPECT_EQ(lim.consumed(), 3);
-    EXPECT_FALSE(lim.isLimitHit());
+    EXPECT_TRUE(lim.isLimitHit());
+    EXPECT_EQ(lim.consumed(), 4);
 }
 
 // Draining exactly the budget counts as a hit even though the source
@@ -124,55 +87,40 @@ TEST(LimitedInStream, CapEqualsSourceCountsAsHit)
     StrInStream src("abcdef");
     LimitedInStream lim(src, 6);
     EXPECT_EQ(drainByByte(lim), "abcdef");
+    EXPECT_FALSE(lim.ready());
+    EXPECT_EQ(lim.read(), -1);
     EXPECT_EQ(lim.consumed(), 6);
     EXPECT_TRUE(lim.isLimitHit());
 }
 
-// A block read whose request exceeds the remaining budget is shortened;
-// that shortening is what marks the limit as hit.
-TEST(LimitedInStream, BlockReadClampedSetsHit)
+// A block read whose request exceeds the remaining budget is shortened to
+// what is left under the cap; that shortening is what marks the limit as
+// hit. A later read gives no more data.
+TEST(LimitedInStream, BlockReadIsClampedToTheCapAndSetsHit)
 {
     StrInStream src("0123456789ABCDEF");
     LimitedInStream lim(src, 5);
+
     char buf[16] = {0};
     EXPECT_FALSE(lim.isLimitHit());
     EXPECT_EQ(lim.read(buf, 0, 16), 5);
+    EXPECT_EQ(std::string(buf, 5), "01234");
     EXPECT_TRUE(lim.isLimitHit());
     EXPECT_EQ(lim.consumed(), 5);
-}
 
-// The source running dry inside the budget is not a limit hit: the
-// request was passed through unshortened and the source returned less.
-TEST(LimitedInStream, ShortSourceReadDoesNotSetHit)
-{
-    StrInStream src("abcdef");
-    LimitedInStream lim(src, 100);
-    char buf[16] = {0};
-    EXPECT_EQ(lim.read(buf, 0, 16), 6);
-    EXPECT_LE(lim.read(buf, 0, 16), 0);  // source EOF
+    char buf2[8] = {0};
+    EXPECT_LE(lim.read(buf2, 0, 8), 0);  // EOF: implementations may return 0 or -1.
     EXPECT_FALSE(lim.ready());
-    EXPECT_FALSE(lim.isLimitHit());
-    EXPECT_EQ(lim.consumed(), 6);
 }
 
-// Byte-wise reads: the budget running out (not the source) is a hit,
-// and a further read after exhaustion keeps it a hit.
-TEST(LimitedInStream, ByteReadPastBudgetIsHit)
-{
-    StrInStream src("abcdefghij");
-    LimitedInStream lim(src, 4);
-    EXPECT_EQ(drainByByte(lim), "abcd");
-    EXPECT_TRUE(lim.isLimitHit());
-    EXPECT_EQ(lim.read(), -1);
-    EXPECT_TRUE(lim.isLimitHit());
-    EXPECT_EQ(lim.consumed(), 4);
-}
-
+// A cap of zero delivers nothing and is a hit from the start.
 TEST(LimitedInStream, CapZeroIsHitImmediately)
 {
     StrInStream src("hello");
     LimitedInStream lim(src, 0);
+    EXPECT_FALSE(lim.ready());
     EXPECT_TRUE(lim.isLimitHit());
+    EXPECT_EQ(lim.read(), -1);
     EXPECT_EQ(lim.consumed(), 0);
 }
 

@@ -3,97 +3,56 @@
 #include "qlib/LScrMatrix4D.hpp"
 #include "qlib/LExceptions.hpp"
 
+#include <memory>
+
 using qlib::LScrMatrix4D;
 using qlib::LString;
 using qlib::Matrix4D;
 
-// Build a string representation of 16 comma-separated values wrapped in parentheses
-static LString makeMatrixString(const double vals[16])
-{
-    LString s("(");
-    for (int i = 0; i < 16; ++i) {
-        s += LString::format("%.7f", vals[i]);
-        if (i < 15) s += ",";
-    }
-    s += ")";
-    return s;
-}
-
-TEST(LScrMatrix4D, ToStringIdentity)
+// The identity has its own text form, read in any case.
+TEST(LScrMatrix4D, IdentityIsWrittenAndReadByName)
 {
     LScrMatrix4D m;
-    EXPECT_TRUE(m.toString().equalsIgnoreCase("(identity)"));
-}
+    EXPECT_TRUE(m.toString().equals("(identity)"));
 
-TEST(LScrMatrix4D, FromStringIdentity)
-{
-    LScrMatrix4D *pM = LScrMatrix4D::fromStringS("(identity)");
+    std::unique_ptr<LScrMatrix4D> pM(LScrMatrix4D::fromStringS("(IDENTITY)"));
     ASSERT_NE(pM, nullptr);
     EXPECT_TRUE(pM->isIdent());
-    delete pM;
 }
 
-TEST(LScrMatrix4D, FromStringIdentityCaseInsensitive)
+// Any other matrix is its 16 elements in column-major order (the second
+// number is row 2 of column 1), each written with seven decimals.
+TEST(LScrMatrix4D, TextFormIsSixteenElementsInColumnMajorOrder)
 {
-    LScrMatrix4D *pM = LScrMatrix4D::fromStringS("(IDENTITY)");
+    std::unique_ptr<LScrMatrix4D> pM(
+        LScrMatrix4D::fromStringS("(0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,7.5,8)"));
     ASSERT_NE(pM, nullptr);
-    EXPECT_TRUE(pM->isIdent());
-    delete pM;
+    for (int col = 1; col <= 4; ++col)
+        for (int row = 1; row <= 4; ++row)
+            EXPECT_DOUBLE_EQ(pM->getAt(row, col), 0.5 * ((col - 1) * 4 + row))
+                << "row " << row << ", column " << col;
+
+    const LString s = pM->toString();
+    EXPECT_STREQ(s.c_str(),
+                 "(0.5000000,1.0000000,1.5000000,2.0000000,2.5000000,3.0000000,3.5000000,4.0000000,"
+                 "4.5000000,5.0000000,5.5000000,6.0000000,6.5000000,7.0000000,7.5000000,8.0000000)");
+
+    std::unique_ptr<LScrMatrix4D> pBack(LScrMatrix4D::fromStringS(s));
+    ASSERT_NE(pBack, nullptr);
+    EXPECT_TRUE(pBack->equals(*pM));
 }
 
-TEST(LScrMatrix4D, ToStringFromStringRoundTrip)
+TEST(LScrMatrix4D, FromStringRejectsMalformedText)
 {
-    // Build a non-identity matrix
-    LScrMatrix4D orig;
-    orig.setAt(1, 1, 2.0);
-    orig.setAt(1, 2, 3.0);
-    orig.setAt(2, 3, 5.0);
-    orig.setAt(3, 4, 7.0);
-
-    LString s = orig.toString();
-    // Must start/end with parentheses and not be "(identity)"
-    EXPECT_EQ(s.c_str()[0], '(');
-
-    LScrMatrix4D *pM = LScrMatrix4D::fromStringS(s);
-    ASSERT_NE(pM, nullptr);
-    EXPECT_TRUE(pM->equals(orig));
-    delete pM;
-}
-
-TEST(LScrMatrix4D, FromStringAllValues)
-{
-    // Write 16 known values and parse them back
-    double vals[16];
-    for (int i = 0; i < 16; ++i) vals[i] = static_cast<double>(i + 1) * 0.5;
-
-    LString s = makeMatrixString(vals);
-    LScrMatrix4D *pM = LScrMatrix4D::fromStringS(s);
-    ASSERT_NE(pM, nullptr);
-    for (int i = 1; i <= 16; ++i) {
-        EXPECT_NEAR(pM->ai(i), vals[i - 1], 1e-6);
-    }
-    delete pM;
-}
-
-TEST(LScrMatrix4D, FromStringTooFewElements)
-{
-    // Only 15 elements — should throw
-    LString s("(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15)");
-    EXPECT_THROW(LScrMatrix4D::fromStringS(s), qlib::RuntimeException);
-}
-
-TEST(LScrMatrix4D, FromStringNonNumericElement)
-{
-    // One element is not a number — should throw
-    LString s("(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,abc)");
-    EXPECT_THROW(LScrMatrix4D::fromStringS(s), qlib::RuntimeException);
-}
-
-TEST(LScrMatrix4D, FromStringMissingParentheses)
-{
-    // No parentheses — should throw
-    LString s("1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16");
-    EXPECT_THROW(LScrMatrix4D::fromStringS(s), qlib::RuntimeException);
+    // 15 elements
+    EXPECT_THROW(LScrMatrix4D::fromStringS("(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15)"),
+                 qlib::RuntimeException);
+    // an element that is not a number
+    EXPECT_THROW(LScrMatrix4D::fromStringS("(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,abc)"),
+                 qlib::RuntimeException);
+    // no parentheses
+    EXPECT_THROW(LScrMatrix4D::fromStringS("1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16"),
+                 qlib::RuntimeException);
 }
 
 // setAt/getAt/addAt are script-visible with 1-based row/column indices;

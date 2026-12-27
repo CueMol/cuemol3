@@ -73,11 +73,15 @@ DensityMap *readQdf(const std::string &image, qsys::ObjectPtr &rpObj)
 
 }  // namespace
 
+// The default writer keeps the single-chunk MAP1 layout.
 TEST(QdfMapRoundTrip, SamplesStatsAndPlacement)
 {
     qsys::ObjectPtr pSrcObj, pDstObj;
     DensityMap *pSrc = makeMap(pSrcObj);
-    DensityMap *pDst = readQdf(writeQdf(pSrcObj), pDstObj);
+    const std::string image = writeQdf(pSrcObj);
+    EXPECT_NE(image.find("MAP1"), std::string::npos);
+    EXPECT_EQ(image.find("MAP2"), std::string::npos);
+    DensityMap *pDst = readQdf(image, pDstObj);
     ASSERT_NE(pDst, nullptr);
 
     ASSERT_EQ(pDst->getColNo(), pSrc->getColNo());
@@ -130,16 +134,6 @@ TEST(QdfMapRoundTrip, MapKindAndOrigin)
     ASSERT_NE(pDst2, nullptr);
     EXPECT_EQ(pDst2->getDetectedMapType(), DensityMap::MAPTYPE_XTAL);
     EXPECT_TRUE(pDst2->getOrigin().isZero3D());
-}
-
-// The default writer keeps the single-chunk MAP1 layout.
-TEST(QdfMapRoundTrip, DefaultLayoutIsMap1)
-{
-    qsys::ObjectPtr pSrcObj;
-    makeMap(pSrcObj);
-    const std::string image = writeQdf(pSrcObj);
-    EXPECT_NE(image.find("MAP1"), std::string::npos);
-    EXPECT_EQ(image.find("MAP2"), std::string::npos);
 }
 
 // A map with more voxels than one chunk holds is written as MAP2 with the

@@ -74,96 +74,52 @@ protected:
 };
 
 // -----------------------------------------------------------------------
-// Basic accessors
-// -----------------------------------------------------------------------
-
-TEST_F(LProcMgrTest, InitiallyEmpty)
-{
-    EXPECT_TRUE(pMgr->isEmpty());
-    EXPECT_EQ(pMgr->getQueueLen(), 0);
-}
-
-TEST_F(LProcMgrTest, SlotSizePositive)
-{
-    EXPECT_GT(pMgr->getSlotSize(), 0);
-}
-
-TEST_F(LProcMgrTest, SetSlotSize)
-{
-    pMgr->setSlotSize(2);
-    EXPECT_EQ(pMgr->getSlotSize(), 2);
-
-    // Restore to a reasonable default.
-    pMgr->setSlotSize(-1); // -1 → use CPU count
-    EXPECT_GT(pMgr->getSlotSize(), 0);
-}
-
-// -----------------------------------------------------------------------
 // queueTask / getState / waitForExit / getResultOutput
 // -----------------------------------------------------------------------
 
-TEST_F(LProcMgrTest, EchoTask)
+// A task ends with its output kept under its id; reading the output consumes
+// the task, after which the manager is empty and the id is unknown.
+TEST_F(LProcMgrTest, TaskRunsAndItsOutputIsReadOnce)
 {
+    EXPECT_TRUE(pMgr->isEmpty());
+    EXPECT_EQ(pMgr->getState(99999), LProcMgr::PM_UNKNOWN);
+
     int id = pMgr->queueTask(ECHO_PATH, echoArgs("hello_cuemol"), "");
     EXPECT_GE(id, 0);
-
-    // State should be queued or running (may already be done on a fast machine).
-    int st = pMgr->getState(id);
-    EXPECT_NE(st, LProcMgr::PM_UNKNOWN);
+    EXPECT_NE(pMgr->getState(id), LProcMgr::PM_UNKNOWN);
+    EXPECT_FALSE(pMgr->isEmpty());
 
     pMgr->waitForExit(id);
-
-    st = pMgr->getState(id);
-    EXPECT_EQ(st, LProcMgr::PM_ENDED);
+    EXPECT_EQ(pMgr->getState(id), LProcMgr::PM_ENDED);
 
     LString out = pMgr->getResultOutput(id);
     EXPECT_NE(out.indexOf("hello_cuemol"), -1)
         << "Output was: " << out.c_str();
-}
 
-TEST_F(LProcMgrTest, EmptyAfterResultRetrieved)
-{
-    int id = pMgr->queueTask(ECHO_PATH, echoArgs("test"), "");
-    pMgr->waitForExit(id);
-    pMgr->getResultOutput(id);
-
-    // After consuming the result the manager should be empty again.
     EXPECT_TRUE(pMgr->isEmpty());
+    EXPECT_EQ(pMgr->getState(id), LProcMgr::PM_UNKNOWN);
 }
 
-TEST_F(LProcMgrTest, GetStateQueued)
+// No more tasks run at once than there are slots: the next one stays queued,
+// and killing a queued task forgets it.
+TEST_F(LProcMgrTest, TaskBeyondTheSlotSizeIsQueuedAndCanBeKilled)
 {
-    // Saturate the slot with a long-running task so the next task will queue.
     pMgr->setSlotSize(1);
+    EXPECT_EQ(pMgr->getSlotSize(), 1);
 
-    int id1 = pMgr->queueTask(SLEEP_PATH, sleepArgs(3), "");
-    int id2 = pMgr->queueTask(ECHO_PATH, echoArgs("queued"), "");
+    int id1 = pMgr->queueTask(SLEEP_PATH, sleepArgs(5), "");
+    int id2 = pMgr->queueTask(ECHO_PATH, echoArgs("should_not_run"), "");
+    EXPECT_EQ(pMgr->getQueueLen(), 1);
+    EXPECT_EQ(pMgr->getState(id2), LProcMgr::PM_QUEUED);
 
-    // id2 should be queued (waiting for a free slot).
-    int st2 = pMgr->getState(id2);
-    EXPECT_EQ(st2, LProcMgr::PM_QUEUED);
-
-    // Clean up.
-    pMgr->kill(id1);
     pMgr->kill(id2);
+    EXPECT_EQ(pMgr->getState(id2), LProcMgr::PM_UNKNOWN);
+    EXPECT_EQ(pMgr->getQueueLen(), 0);
+
+    pMgr->kill(id1);
+    // a size of -1 means one slot per CPU
     pMgr->setSlotSize(-1);
-}
-
-TEST_F(LProcMgrTest, GetStateRunning)
-{
-    int id = pMgr->queueTask(SLEEP_PATH, sleepArgs(3), "");
-
-    // Give the process a moment to start.
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    int st = pMgr->getState(id);
-    EXPECT_EQ(st, LProcMgr::PM_RUNNING);
-
-    pMgr->kill(id);
-}
-
-TEST_F(LProcMgrTest, GetStateUnknownForBadId)
-{
-    EXPECT_EQ(pMgr->getState(99999), LProcMgr::PM_UNKNOWN);
+    EXPECT_GT(pMgr->getSlotSize(), 0);
 }
 
 // -----------------------------------------------------------------------
@@ -193,24 +149,22 @@ TEST_F(LProcMgrTest, MultipleConcurrentTasks)
 // Dependency (wait IDs)
 // -----------------------------------------------------------------------
 
+// A task that names another in its wait list does not start while that one
+// is queued or running, even with free slots.
 TEST_F(LProcMgrTest, WaitIDDependency)
 {
     pMgr->setSlotSize(4);
 
-    // Queue a short "producer" task and a "consumer" task that waits for it.
-    int id1 = pMgr->queueTask(ECHO_PATH, echoArgs("producer"), "");
+    int id1 = pMgr->queueTask(SLEEP_PATH, sleepArgs(1), "");
     int id2 = pMgr->queueTask(ECHO_PATH, echoArgs("consumer"),
                               LString::format("%d", id1));
+    EXPECT_EQ(pMgr->getState(id2), LProcMgr::PM_QUEUED);
 
-    // id2 must not start before id1 finishes.
-    pMgr->waitForExit(id1);
+    // waiting for the dependent task alone is enough to see both end
     pMgr->waitForExit(id2);
-
     EXPECT_EQ(pMgr->getState(id1), LProcMgr::PM_ENDED);
     EXPECT_EQ(pMgr->getState(id2), LProcMgr::PM_ENDED);
 
-    // After getResultOutput the endq entry for id2 should be gone, and
-    // after id1's result is also consumed, the manager should be empty.
     pMgr->getResultOutput(id1);
     pMgr->getResultOutput(id2);
     EXPECT_TRUE(pMgr->isEmpty());
@@ -222,38 +176,17 @@ TEST_F(LProcMgrTest, WaitIDDependency)
 // kill / killAll
 // -----------------------------------------------------------------------
 
+// Killing a running task ends it; it stays known as ended until its result
+// is read.
 TEST_F(LProcMgrTest, KillRunningTask)
 {
     int id = pMgr->queueTask(SLEEP_PATH, sleepArgs(10), "");
 
-    // Wait for it to start.
     int st = waitForState(pMgr, id, LProcMgr::PM_RUNNING);
     ASSERT_EQ(st, LProcMgr::PM_RUNNING);
 
     pMgr->kill(id);
-
-    // After kill the process should be in ENDED or UNKNOWN state.
-    st = pMgr->getState(id);
-    EXPECT_TRUE(st == LProcMgr::PM_ENDED || st == LProcMgr::PM_UNKNOWN)
-        << "Unexpected state after kill: " << st;
-}
-
-TEST_F(LProcMgrTest, KillQueuedTask)
-{
-    pMgr->setSlotSize(1);
-
-    // Fill the slot.
-    int id1 = pMgr->queueTask(SLEEP_PATH, sleepArgs(5), "");
-    // This one will be queued.
-    int id2 = pMgr->queueTask(ECHO_PATH, echoArgs("should_not_run"), "");
-
-    EXPECT_EQ(pMgr->getState(id2), LProcMgr::PM_QUEUED);
-
-    pMgr->kill(id2);
-    EXPECT_EQ(pMgr->getState(id2), LProcMgr::PM_UNKNOWN);
-
-    pMgr->kill(id1);
-    pMgr->setSlotSize(-1);
+    EXPECT_EQ(pMgr->getState(id), LProcMgr::PM_ENDED);
 }
 
 TEST_F(LProcMgrTest, KillAll)
@@ -298,28 +231,27 @@ TEST_F(LProcMgrTest, GetResultOutputTriggersDependentTask)
 // doneTaskListJSON
 // -----------------------------------------------------------------------
 
-TEST_F(LProcMgrTest, DoneTaskListJSONEmpty)
+// The list of ended tasks whose result has not been read yet, as a JSON
+// array of ids in the order the tasks ended.
+TEST_F(LProcMgrTest, DoneTaskListJSONListsEndedTasksUntilTheirResultIsRead)
 {
-    LString json = pMgr->doneTaskListJSON();
-    EXPECT_EQ(std::string(json.c_str()), "[]");
-}
+    EXPECT_STREQ(pMgr->doneTaskListJSON().c_str(), "[]");
 
-TEST_F(LProcMgrTest, DoneTaskListJSONAfterCompletion)
-{
-    int id = pMgr->queueTask(ECHO_PATH, echoArgs("json_test"), "");
-    // Wait for it to complete.
-    int st = waitForState(pMgr, id, LProcMgr::PM_ENDED);
-    ASSERT_EQ(st, LProcMgr::PM_ENDED);
+    pMgr->setSlotSize(1);
+    int id1 = pMgr->queueTask(ECHO_PATH, echoArgs("json_test1"), "");
+    int id2 = pMgr->queueTask(ECHO_PATH, echoArgs("json_test2"), "");
+    pMgr->waitForExit(id2);
+    ASSERT_EQ(waitForState(pMgr, id2, LProcMgr::PM_ENDED), LProcMgr::PM_ENDED);
 
-    // checkQueue() → getEmptySlot() → finishTask() moves the finished slot
-    // entry to m_endq, which doneTaskListJSON() lists.
+    // checkQueue() moves the finished tasks from their slots to the ended list
     pMgr->checkQueue();
+    EXPECT_STREQ(pMgr->doneTaskListJSON().c_str(), LString::format("[%d,%d]", id1, id2).c_str());
 
-    LString json = pMgr->doneTaskListJSON();
-    EXPECT_NE(json.indexOf(LString::format("%d", id)), -1)
-        << "JSON was: " << json.c_str();
+    pMgr->getResultOutput(id1);
+    EXPECT_STREQ(pMgr->doneTaskListJSON().c_str(), LString::format("[%d]", id2).c_str());
 
-    pMgr->getResultOutput(id);
+    pMgr->getResultOutput(id2);
+    pMgr->setSlotSize(-1);
 }
 
 // -----------------------------------------------------------------------

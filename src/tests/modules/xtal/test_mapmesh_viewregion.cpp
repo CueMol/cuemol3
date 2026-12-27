@@ -1,11 +1,12 @@
 // -*-Mode: C++;-*-
 //
-// Tests for the view-driven region refinement shared by the map renderers
-// (MapRenderer) as used by the contour renderer (MapMeshRenderer) in full
-// region mode: the generated range is the block clipped to the padded view
-// box at the budget stride, a view change rebuilds only when the box left
-// the region or a finer stride became possible, and every map renderer
-// exposes the lod / lod_budget / zoom_refine properties.
+// Tests for the contour renderer (MapMeshRenderer) on top of the region
+// logic of MapRenderer (tested in test_mapsurf_viewregion.cpp): how the
+// region of the full region mode becomes the contour's start / sample
+// count fields and crossing buffers, that a generated contour records its
+// region for the view updates, the box range of a crystallographic map, and
+// that every map renderer exposes the lod / lod_budget / zoom_refine
+// properties.
 //
 
 #include <gtest/gtest.h>
@@ -14,12 +15,11 @@
 #include <qlib/Vector4D.hpp>
 #include <qsys/Scene.hpp>
 #include <qsys/SceneManager.hpp>
-#include <cmath>
 #include <string>
-#include <vector>
 #include "xtal/DensityMap.hpp"
 #include "xtal/MapMeshRenderer.hpp"
 #include "xtal/MapRenderer.hpp"
+#include "xtal_test_util.hpp"
 
 using qlib::LString;
 using qlib::Vector4D;
@@ -37,8 +37,8 @@ protected:
     DensityMap *m_pMap;
     MapMeshRenderer *m_pMMR;
 
-    /// 128 nodes per axis at 1 A spacing: 127^3 = 2.05 M cells, above the
-    /// 1 Mcell budget at stride 1 and below it at stride 2.
+    /// 127^3 = 2.05 M cells: above the 1 Mcell budget at stride 1 and
+    /// below it at stride 2 (the contour's own default budget is 2 Mcell).
     static constexpr int N = 128;
 
     void SetUp() override
@@ -46,19 +46,7 @@ protected:
         m_pScene = qsys::SceneManager::getInstance()->createScene();
 
         m_pMap = MB_NEW DensityMap();
-        std::vector<float> data((size_t)N * N * N);
-        for (int k = 0; k < N; ++k)
-            for (int j = 0; j < N; ++j)
-                for (int i = 0; i < N; ++i) {
-                    const double d = (i - 64.0) * (i - 64.0) +
-                                     (j - 64.0) * (j - 64.0) +
-                                     (k - 64.0) * (k - 64.0);
-                    data[(size_t)(k * N + j) * N + i] =
-                        float(100.0 * std::exp(-d / 200.0) - 40.0);
-                }
-        m_pMap->setMapFloatArray(data.data(), N, N, N, 0, 1, 2);
-        m_pMap->setMapParams(0, 0, 0, N, N, N);
-        m_pMap->setXtalParams(double(N), double(N), double(N), 90.0, 90.0, 90.0);
+        xtaltest::setGaussianBlob(m_pMap, N);
         m_pMap->setDetectedMapType(DensityMap::MAPTYPE_EM);
 
         m_pObj = qsys::ObjectPtr(m_pMap);
@@ -86,43 +74,51 @@ protected:
 
 }  // namespace
 
-// Without a view box the whole block is generated at the budget stride.
-TEST_F(MapMeshViewRegionTest, WholeBlockWithoutViewBox)
+// The region and its stride become the start index and the sample count
+// per axis. Whole block at stride 2: the aligned span of 126 gives 64
+// samples. A view box around (64,64,64) clips to nodes 34..94 at stride 1.
+TEST_F(MapMeshViewRegionTest, RegionBecomesStartAndSampleCounts)
 {
     generate();
     EXPECT_EQ(m_pMMR->getStep(), 2);
     EXPECT_EQ(m_pMMR->getStCol(), 0);
     EXPECT_EQ(m_pMMR->getActCol(), 64);
-}
+    EXPECT_EQ(m_pMMR->getActRow(), 64);
+    EXPECT_EQ(m_pMMR->getActSec(), 64);
+    // the crossing buffers hold the samples (default buffers are 100^3)
+    EXPECT_GE(m_pMMR->getColCrsSize(), 64);
 
-// The padded view box (1.5x) clips the range, and the smaller region fits
-// the budget at stride 1.
-TEST_F(MapMeshViewRegionTest, ViewBoxClipsAndRefines)
-{
     m_pMMR->setViewBox(Vector4D(64, 64, 64), 20.0);
     generate();
     EXPECT_EQ(m_pMMR->getStep(), 1);
     EXPECT_EQ(m_pMMR->getStCol(), 34);
     EXPECT_EQ(m_pMMR->getStRow(), 34);
     EXPECT_EQ(m_pMMR->getStSec(), 34);
-    EXPECT_EQ(m_pMMR->getActCol(), 61);   // nodes 34..94
+    EXPECT_EQ(m_pMMR->getActCol(), 61);
     EXPECT_EQ(m_pMMR->getActRow(), 61);
     EXPECT_EQ(m_pMMR->getActSec(), 61);
 }
 
-// A view box at the block edge is clipped to the block.
-TEST_F(MapMeshViewRegionTest, ViewBoxClippedAtBlockEdge)
+// An explicit lod stride is honored, and the crossing buffers grow past
+// their default of 100 to hold the samples.
+TEST_F(MapMeshViewRegionTest, ExplicitStrideAndBufferGrowth)
 {
-    m_pMMR->setViewBox(Vector4D(0, 0, 0), 20.0);
+    m_pMMR->setLod(1);
     generate();
     EXPECT_EQ(m_pMMR->getStep(), 1);
-    EXPECT_EQ(m_pMMR->getStCol(), 0);
-    EXPECT_EQ(m_pMMR->getActCol(), 31);   // nodes 0..30
+    EXPECT_EQ(m_pMMR->getActCol(), N);
+    EXPECT_GE(m_pMMR->getColCrsSize(), N);
+
+    m_pMMR->setLod(4);
+    generate();
+    EXPECT_EQ(m_pMMR->getStep(), 4);
+    EXPECT_EQ(m_pMMR->getActCol(), 32);  // aligned span 124 / 4 + 1
 }
 
-// A pan that keeps the (unpadded) view box inside the generated region
-// does not rebuild; leaving the region does.
-TEST_F(MapMeshViewRegionTest, PanInsidePaddingDoesNotRebuild)
+// Generating the contour records the generated region, so a later view
+// update is tested against it: a pan that keeps the (unpadded) view box
+// inside does not rebuild; leaving the region does.
+TEST_F(MapMeshViewRegionTest, GeneratedRegionDecidesTheNextViewUpdate)
 {
     m_pMMR->setViewBox(Vector4D(64, 64, 64), 20.0);
     generate();  // region [34,94], stride 1
@@ -134,47 +130,8 @@ TEST_F(MapMeshViewRegionTest, PanInsidePaddingDoesNotRebuild)
     EXPECT_TRUE(m_pMMR->updateViewRegion());
 }
 
-// Zooming in shrinks the region so a finer stride fits: rebuild with the
-// finer stride.
-TEST_F(MapMeshViewRegionTest, ZoomInRefines)
-{
-    m_pMMR->setViewBox(Vector4D(64, 64, 64), 100.0);
-    generate();  // whole block, stride 2
-    EXPECT_EQ(m_pMMR->getStep(), 2);
-
-    m_pMMR->setViewBox(Vector4D(64, 64, 64), 20.0);
-    EXPECT_TRUE(m_pMMR->updateViewRegion());
-    generate();
-    EXPECT_EQ(m_pMMR->getStep(), 1);
-    EXPECT_EQ(m_pMMR->getActCol(), 61);
-}
-
-// Zooming out keeps the finer contour while the view box stays inside the
-// generated region, and rebuilds once it leaves.
-TEST_F(MapMeshViewRegionTest, ZoomOutKeepsFinerContourWhileContained)
-{
-    m_pMMR->setViewBox(Vector4D(64, 64, 64), 20.0);
-    generate();  // [34,94], stride 1
-
-    m_pMMR->setViewBox(Vector4D(64, 64, 64), 25.0);   // box [39,89]
-    EXPECT_FALSE(m_pMMR->updateViewRegion());
-
-    m_pMMR->setViewBox(Vector4D(64, 64, 64), 40.0);   // box [24,104]
-    EXPECT_TRUE(m_pMMR->updateViewRegion());
-}
-
-// zoom_refine off: the view box is ignored and no view update rebuilds.
-TEST_F(MapMeshViewRegionTest, DisabledRefineIgnoresViewBox)
-{
-    m_pMMR->setZoomRefine(false);
-    m_pMMR->setViewBox(Vector4D(64, 64, 64), 20.0);
-    generate();
-    EXPECT_EQ(m_pMMR->getStep(), 2);
-    EXPECT_EQ(m_pMMR->getActCol(), 64);
-    EXPECT_FALSE(m_pMMR->updateViewRegion());
-}
-
-// Box region mode (a crystallographic map) never refines from the view.
+// Box region mode (a crystallographic map) never refines from the view and
+// keeps the box range (center +- extent) at stride 1.
 TEST_F(MapMeshViewRegionTest, BoxModeIgnoresViewUpdates)
 {
     m_pMap->setMapType(DensityMap::MAPTYPE_XTAL);
@@ -187,6 +144,7 @@ TEST_F(MapMeshViewRegionTest, BoxModeIgnoresViewUpdates)
     generate();
     EXPECT_EQ(m_pMMR->getStep(), 1);
     EXPECT_EQ(m_pMMR->getActCol(), 20);
+    EXPECT_EQ(m_pMMR->getStCol(), 54);
 }
 
 // The level-of-detail properties live on MapRenderer, so every map

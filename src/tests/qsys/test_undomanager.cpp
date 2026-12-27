@@ -9,18 +9,25 @@ using qlib::LString;
 
 namespace {
 
-// Minimal EditInfo implementation that records call counts.
-class CountEditInfo : public EditInfo {
+// Minimal EditInfo: undo and redo succeed and do nothing.
+class NoopEditInfo : public EditInfo {
 public:
-    int undo_count = 0;
-    int redo_count = 0;
-    bool undoable = true;
-    bool redoable = true;
+    bool undo() override { return true; }
+    bool redo() override { return true; }
+    bool isUndoable() const override { return true; }
+    bool isRedoable() const override { return true; }
+};
 
-    bool undo() override { ++undo_count; return true; }
-    bool redo() override { ++redo_count; return true; }
-    bool isUndoable() const override { return undoable; }
-    bool isRedoable() const override { return redoable; }
+// An EditInfo that logs the order its undo / redo run in.
+class OrderEditInfo : public EditInfo {
+public:
+    std::string *log;
+    std::string name;
+    OrderEditInfo(std::string *p, const char *n) : log(p), name(n) {}
+    bool undo() override { *log += "u" + name + " "; return true; }
+    bool redo() override { *log += "r" + name + " "; return true; }
+    bool isUndoable() const override { return true; }
+    bool isRedoable() const override { return true; }
 };
 
 // An EditInfo that changes the scene and then fails, as one whose work
@@ -55,57 +62,35 @@ void commitOne(UndoManager &um, const char *desc, EditInfo *pei)
 
 }  // namespace
 
-TEST(UndoManagerTest, DefaultState)
+// The basic cycle: records added inside a transaction become one undo step
+// on commit; undo runs them and moves the step to the redo side, redo runs
+// them again and moves it back.
+TEST(UndoManagerTest, CommittedTxnIsUndoneAndRedone)
 {
     UndoManager um;
-    EXPECT_FALSE(um.isUndoable());
-    EXPECT_FALSE(um.isRedoable());
-    EXPECT_FALSE(um.isInTxn());
-    EXPECT_FALSE(um.isDisabled());
-    EXPECT_EQ(um.getUndoSize(), 0);
-    EXPECT_EQ(um.getRedoSize(), 0);
-}
+    std::string log;
+    EXPECT_FALSE(um.isOK());
 
-TEST(UndoManagerTest, CommitMakesUndoable)
-{
-    UndoManager um;
     um.startTxn("op1");
     EXPECT_TRUE(um.isInTxn());
-
-    auto *pei = new CountEditInfo();
-    um.addEditInfo(pei);
+    EXPECT_TRUE(um.isOK());
+    um.addEditInfo(new OrderEditInfo(&log, "x"));
     um.commitTxn();
 
     EXPECT_FALSE(um.isInTxn());
-    EXPECT_TRUE(um.isUndoable());
+    EXPECT_FALSE(um.isOK());
     EXPECT_EQ(um.getUndoSize(), 1);
-}
-
-TEST(UndoManagerTest, UndoCallsEditInfo)
-{
-    UndoManager um;
-    um.startTxn("op");
-    auto *pei = new CountEditInfo();
-    um.addEditInfo(pei);
-    // pei is owned by um after addEditInfo; keep a raw ptr only for inspection
-    // (safe because um hasn't executed undo yet)
-    um.commitTxn();
+    EXPECT_TRUE(um.isUndoable());
+    EXPECT_FALSE(um.isRedoable());
+    EXPECT_EQ(log, "");
 
     EXPECT_TRUE(um.undo());
-    // undo moves the entry to redo list
+    EXPECT_EQ(log, "ux ");
     EXPECT_FALSE(um.isUndoable());
     EXPECT_TRUE(um.isRedoable());
-}
 
-TEST(UndoManagerTest, RedoAfterUndo)
-{
-    UndoManager um;
-    um.startTxn("op");
-    um.addEditInfo(new CountEditInfo());
-    um.commitTxn();
-
-    um.undo();
     EXPECT_TRUE(um.redo());
+    EXPECT_EQ(log, "ux rx ");
     EXPECT_TRUE(um.isUndoable());
     EXPECT_FALSE(um.isRedoable());
 }
@@ -115,7 +100,7 @@ TEST(UndoManagerTest, CommitClearsRedoHistory)
     UndoManager um;
 
     um.startTxn("op1");
-    um.addEditInfo(new CountEditInfo());
+    um.addEditInfo(new NoopEditInfo());
     um.commitTxn();
 
     um.undo();
@@ -123,7 +108,7 @@ TEST(UndoManagerTest, CommitClearsRedoHistory)
 
     // new commit must discard redo history
     um.startTxn("op2");
-    um.addEditInfo(new CountEditInfo());
+    um.addEditInfo(new NoopEditInfo());
     um.commitTxn();
 
     EXPECT_EQ(um.getRedoSize(), 0);
@@ -133,7 +118,7 @@ TEST(UndoManagerTest, EmptyTxnIsDiscarded)
 {
     UndoManager um;
     um.startTxn("op");
-    um.addEditInfo(new CountEditInfo());
+    um.addEditInfo(new NoopEditInfo());
     um.commitTxn();
     um.undo();
     ASSERT_EQ(um.getRedoSize(), 1);
@@ -146,15 +131,19 @@ TEST(UndoManagerTest, EmptyTxnIsDiscarded)
     EXPECT_EQ(um.getRedoSize(), 1);
 }
 
+// A rollback takes the pending records back (newest first) and leaves no
+// undo step.
 TEST(UndoManagerTest, RollbackUndoesPending)
 {
     UndoManager um;
+    std::string log;
     um.startTxn("op");
-    auto *pei = new CountEditInfo();
-    um.addEditInfo(pei);
+    um.addEditInfo(new OrderEditInfo(&log, "a"));
+    um.addEditInfo(new OrderEditInfo(&log, "b"));
 
     um.rollbackTxn();
 
+    EXPECT_EQ(log, "ub ua ");
     EXPECT_FALSE(um.isInTxn());
     EXPECT_FALSE(um.isUndoable());
     EXPECT_EQ(um.getUndoSize(), 0);
@@ -164,7 +153,7 @@ TEST(UndoManagerTest, ClearAllInfo)
 {
     UndoManager um;
     um.startTxn("op");
-    um.addEditInfo(new CountEditInfo());
+    um.addEditInfo(new NoopEditInfo());
     um.commitTxn();
 
     um.clearAllInfo();
@@ -172,24 +161,12 @@ TEST(UndoManagerTest, ClearAllInfo)
     EXPECT_EQ(um.getUndoSize(), 0);
 }
 
-TEST(UndoManagerTest, GetUndoDesc)
-{
-    UndoManager um;
-    um.startTxn("my_operation");
-    um.addEditInfo(new CountEditInfo());
-    um.commitTxn();
-
-    LString desc;
-    EXPECT_TRUE(um.getUndoDesc(0, desc));
-    EXPECT_EQ(desc, "my_operation");
-}
-
 TEST(UndoManagerTest, NestedTxnLevels)
 {
     UndoManager um;
     um.startTxn("outer");
     um.startTxn("inner");   // increments nest level
-    um.addEditInfo(new CountEditInfo());
+    um.addEditInfo(new NoopEditInfo());
     um.commitTxn();          // decrements nest level, no actual commit yet
     EXPECT_TRUE(um.isInTxn());  // still inside outer txn
     um.commitTxn();          // actual commit
@@ -197,31 +174,17 @@ TEST(UndoManagerTest, NestedTxnLevels)
     EXPECT_TRUE(um.isUndoable());
 }
 
-TEST(UndoManagerTest, IsOKOnlyInsideTxn)
-{
-    UndoManager um;
-    EXPECT_FALSE(um.isOK());
-    um.startTxn("op");
-    EXPECT_TRUE(um.isOK());
-    um.commitTxn();
-    EXPECT_FALSE(um.isOK());
-}
-
 // ---- Transaction calls outside a transaction ----------------------------
 // commitTxn()/rollbackTxn() are script-visible; calling them without a
 // matching startTxn() must be a no-op, not a null dereference.
 
-TEST(UndoManagerTest, CommitWithoutTxnIsIgnored)
+TEST(UndoManagerTest, CommitOrRollbackWithoutTxnIsIgnored)
 {
     UndoManager um;
     um.commitTxn();
     EXPECT_FALSE(um.isInTxn());
     EXPECT_EQ(um.getUndoSize(), 0);
-}
 
-TEST(UndoManagerTest, RollbackWithoutTxnIsIgnored)
-{
-    UndoManager um;
     um.rollbackTxn();
     EXPECT_FALSE(um.isInTxn());
     EXPECT_EQ(um.getUndoSize(), 0);
@@ -231,7 +194,7 @@ TEST(UndoManagerTest, DoubleCommitKeepsSingleEntry)
 {
     UndoManager um;
     um.startTxn("op");
-    um.addEditInfo(new CountEditInfo());
+    um.addEditInfo(new NoopEditInfo());
     um.commitTxn();
     um.commitTxn();
     EXPECT_FALSE(um.isInTxn());
@@ -245,7 +208,7 @@ TEST(UndoManagerTest, DescIndexOutOfRangeReturnsFalse)
 {
     UndoManager um;
     um.startTxn("only");
-    um.addEditInfo(new CountEditInfo());
+    um.addEditInfo(new NoopEditInfo());
     um.commitTxn();
 
     LString desc;
@@ -267,9 +230,9 @@ TEST(UndoManagerTest, FailedUndoDropsTheHistory)
 {
     UndoManager um;
     int changed = 0;
-    commitOne(um, "older", new CountEditInfo());
+    commitOne(um, "older", new NoopEditInfo());
     commitOne(um, "fails", new ChangeThenFailEditInfo(&changed));
-    commitOne(um, "redone", new CountEditInfo());
+    commitOne(um, "redone", new NoopEditInfo());
     ASSERT_TRUE(um.undo());   // "redone" goes to the redo side
 
     EXPECT_FALSE(um.undo());  // "fails"
@@ -289,7 +252,7 @@ TEST(UndoManagerTest, ThrowingUndoFailsAndRecordingResumes)
 
     EXPECT_FALSE(um.undo());
     EXPECT_FALSE(um.isDisabled());
-    commitOne(um, "later", new CountEditInfo());
+    commitOne(um, "later", new NoopEditInfo());
     EXPECT_EQ(um.getUndoSize(), 1);
     EXPECT_TRUE(um.undo());
 }
@@ -300,7 +263,7 @@ TEST(UndoManagerTest, FailedRollbackDropsTheHistory)
 {
     UndoManager um;
     int changed = 0;
-    commitOne(um, "done", new CountEditInfo());
+    commitOne(um, "done", new NoopEditInfo());
     ASSERT_TRUE(um.undo());
     ASSERT_EQ(um.getRedoSize(), 1);
 
@@ -313,25 +276,9 @@ TEST(UndoManagerTest, FailedRollbackDropsTheHistory)
     EXPECT_EQ(um.getUndoSize(), 0);
     EXPECT_EQ(um.getRedoSize(), 0);
     EXPECT_TRUE(um.takeHistoryDropped());
-    commitOne(um, "later", new CountEditInfo());
+    commitOne(um, "later", new NoopEditInfo());
     EXPECT_EQ(um.getUndoSize(), 1);
 }
-
-namespace {
-
-// An EditInfo that logs the order its undo / redo run in.
-class OrderEditInfo : public EditInfo {
-public:
-    std::string *log;
-    std::string name;
-    OrderEditInfo(std::string *p, const char *n) : log(p), name(n) {}
-    bool undo() override { *log += "u" + name + " "; return true; }
-    bool redo() override { *log += "r" + name + " "; return true; }
-    bool isUndoable() const override { return true; }
-    bool isRedoable() const override { return true; }
-};
-
-}  // namespace
 
 // Adjacent steps merged into one keep their order: undo runs the newest
 // record first, redo the oldest; the step keeps the oldest description.

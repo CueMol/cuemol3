@@ -21,68 +21,37 @@ public:
     }
 };
 
-TEST(LThread, KickAndWait)
-{
-    FlagThread t;
-    EXPECT_FALSE(t.started);
-    t.kick();
-    t.waitTermination();
-    EXPECT_TRUE(t.started);
-    EXPECT_TRUE(t.finished);
-}
-
-TEST(LThread, IsRunningWhileRunning)
+// isRunning() is true from kick() until run() returns. Waiting on a thread
+// that was never kicked returns at once.
+TEST(LThread, IsRunningFromKickUntilRunReturns)
 {
     FlagThread t;
     t.sleep_duration = std::chrono::milliseconds(300);
-    t.kick();
+    EXPECT_FALSE(t.isRunning());
+    t.waitTermination();
+    EXPECT_FALSE(t.started);
 
-    // The thread should be running shortly after kick.
+    t.kick();
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     EXPECT_TRUE(t.isRunning());
 
     t.waitTermination();
-    EXPECT_FALSE(t.isRunning());
-}
-
-TEST(LThread, IsRunningBeforeKick)
-{
-    FlagThread t;
-    EXPECT_FALSE(t.isRunning());
-}
-
-TEST(LThread, TimedWaitSuccess)
-{
-    FlagThread t;
-    t.sleep_duration = std::chrono::milliseconds(100);
-    t.kick();
-
-    // Wait up to 5 seconds; thread finishes in ~100 ms, so this should succeed.
-    bool ok = t.waitTermination(5);
-    EXPECT_TRUE(ok);
     EXPECT_TRUE(t.finished);
+    EXPECT_FALSE(t.isRunning());
 }
 
-TEST(LThread, TimedWaitTimeout)
+// The timed wait (in seconds) tells whether the thread ended in time.
+TEST(LThread, TimedWaitReportsWhetherTheThreadEnded)
 {
     FlagThread t;
-    t.sleep_duration = std::chrono::milliseconds(3000);
+    t.sleep_duration = std::chrono::milliseconds(1500);
     t.kick();
 
-    // Wait only 1 second; thread needs 3 seconds, so this should time out.
-    bool ok = t.waitTermination(1);
-    EXPECT_FALSE(ok);
+    EXPECT_FALSE(t.waitTermination(1));
+    EXPECT_FALSE(t.finished);
 
-    // Thread is still running; clean up.
-    t.waitTermination();
-}
-
-TEST(LThread, WaitTerminationNoThread)
-{
-    // waitTermination on a never-kicked thread must not crash.
-    FlagThread t;
-    t.waitTermination();
-    EXPECT_FALSE(t.isRunning());
+    EXPECT_TRUE(t.waitTermination(5));
+    EXPECT_TRUE(t.finished);
 }
 
 TEST(LThread, IsRunningConsistentAfterFirstFalseReturn)

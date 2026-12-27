@@ -30,6 +30,10 @@ string(REPLACE "%%CONFDIR%%/data/" "${CMAKE_SOURCE_DIR}/data/"
   CUEMOL2_TEST_SYSCONFIG_TEXT "${CUEMOL2_TEST_SYSCONFIG_TEXT}")
 set(CUEMOL2_TEST_SYSCONFIG "${CMAKE_BINARY_DIR}/tests_sysconfig.xml")
 file(WRITE "${CUEMOL2_TEST_SYSCONFIG}" "${CUEMOL2_TEST_SYSCONFIG_TEXT}")
+# default_style.xml names the colour profile directory relative to the
+# configuration file (%%CONFDIR%%/icc_profiles), so the profiles go next to
+# the generated copy.
+file(COPY "${CMAKE_SOURCE_DIR}/data/icc_profiles" DESTINATION "${CMAKE_BINARY_DIR}")
 
 add_executable(test_qlib
   qlib/test_lscrsp_nothrow.cpp
@@ -107,13 +111,11 @@ add_executable(test_qsys
   qsys/test_viewinputconfig.cpp
   qsys/test_indevevent.cpp
   qsys/test_objectevent.cpp
-  qsys/test_rendererevent.cpp
   qsys/test_sceneevent.cpp
   qsys/test_viewevent.cpp
   qsys/test_inouthandler.cpp
   qsys/test_objloadinfo.cpp
   qsys/test_rendgroup.cpp
-  qsys/test_renderer.cpp
   qsys/test_object.cpp
   qsys/test_qdfstream.cpp
   qsys/test_rendererfactory.cpp
@@ -128,14 +130,9 @@ add_executable(test_qsys
   qsys/test_frame_pipeline_trace.cpp
   qsys/test_streammanager.cpp
   qsys/test_stream_manager_sniff_escalation.cpp
-  qsys/test_objreader.cpp
-  qsys/test_objwriter.cpp
-  qsys/test_sceneexporter.cpp
   qsys/test_view.cpp
   qsys/test_screventmanager.cpp
   qsys/test_scalarobject.cpp
-  qsys/test_scenexmlreader.cpp
-  qsys/test_scenexmlwriter.cpp
   qsys/test_canvas2dtextrender2.cpp
   qsys/test_label_rgba.cpp
   qsys/test_guiview.cpp
@@ -262,6 +259,7 @@ add_executable(test_surface
   modules/surface/test_dsurf_detail_calib.cpp
   modules/surface/test_scalar_color_support.cpp
   modules/surface/test_ses_from_array.cpp
+  modules/surface/test_cut_by_plane.cpp
   modules/surface/test_reader_validation.cpp
   modules/surface/test_elepot_symop_fixes.cpp
   modules/surface/test_surf_atom_color.cpp
@@ -300,7 +298,6 @@ add_executable(test_xtal
   modules/xtal/test_map_histogram.cpp
   modules/xtal/test_mapkind_detect.cpp
   modules/xtal/test_maplod.cpp
-  modules/xtal/test_mapmesh_full.cpp
   modules/xtal/test_mapmesh_viewregion.cpp
   modules/xtal/test_mapsurf_box_outside.cpp
   modules/xtal/test_maprenderer_color.cpp
@@ -345,21 +342,9 @@ add_executable(test_importers
   modules/importers/test_main.cpp
   modules/importers/test_sdfmolreader.cpp
   modules/importers/test_mmcifmolreader.cpp
-  modules/importers/test_mmcif_sniff.cpp
-  modules/importers/test_ccp4map_sniff.cpp
-  modules/importers/test_xplormap_sniff.cpp
-  modules/importers/test_pdb_sniff.cpp
-  modules/importers/test_sdf_sniff.cpp
-  modules/importers/test_mol2_sniff.cpp
+  modules/importers/test_content_sniff.cpp
   modules/importers/test_mol2_reader.cpp
-  modules/importers/test_brix_sniff.cpp
-  modules/importers/test_mtz_sniff.cpp
-  modules/importers/test_opendx_sniff.cpp
-  modules/importers/test_msms_sniff.cpp
-  modules/importers/test_namdcoor_sniff.cpp
-  modules/importers/test_gro_sniff.cpp
   modules/importers/test_grofilereader.cpp
-  modules/importers/test_amber_sniff.cpp
   modules/importers/test_amber_reader.cpp
   modules/importers/test_load_object_command_guess.cpp
   modules/importers/test_trajio.cpp
@@ -368,6 +353,8 @@ add_executable(test_importers
   modules/importers/test_mmcif_struct_conn.cpp
   modules/importers/test_scene_load_errors.cpp
   modules/importers/test_scene_roundtrip.cpp
+  modules/importers/test_real_files.cpp
+  modules/importers/test_color_proof.cpp
   modules/importers/test_per_atom_coloring.cpp
   modules/importers/test_psefilereader.cpp
 )

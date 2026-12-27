@@ -72,13 +72,9 @@ TEST_F(ShaderObjMgrTest, RegisterAndGetShaderObject)
 
     gfx::ShaderObject *pFound = pMgr->getShaderObject("testShader", m_sceneID);
     EXPECT_EQ(pFound, pMock);
-}
 
-TEST_F(ShaderObjMgrTest, GetNonexistentKeyReturnsNull)
-{
-    ShaderObjMgr *pMgr = ShaderObjMgr::getInstance();
-    gfx::ShaderObject *pFound = pMgr->getShaderObject("noSuchShader", m_sceneID);
-    EXPECT_EQ(pFound, nullptr);
+    // a name that was never registered is not found
+    EXPECT_EQ(pMgr->getShaderObject("noSuchShader", m_sceneID), nullptr);
 }
 
 TEST_F(ShaderObjMgrTest, RegisterWithInvalidSceneReturnsFalse)

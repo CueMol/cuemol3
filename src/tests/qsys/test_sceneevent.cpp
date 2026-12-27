@@ -7,144 +7,57 @@ using qlib::LString;
 using qsys::SceneEvent;
 using qsys::ScrEventManager;
 
-TEST(SceneEventTest, DefaultValues)
+// Scripts subscribe to scene events by category name, source type and event
+// type (ScrEventManager::addListener); this mapping is their ABI.
+TEST(SceneEventTest, EveryEventTypeMapsToItsScriptCategory)
 {
-    SceneEvent ev;
-    EXPECT_EQ(ev.getType(), 0);
-    EXPECT_EQ(ev.getTarget(), qlib::invalid_uid);
-    EXPECT_TRUE(ev.getDescr().isEmpty());
+    const struct {
+        int type;
+        const char *category;
+        int srcType;
+        int evtType;
+    } table[] = {
+        {SceneEvent::SCE_SCENE_REMOVING, "sceneRemoving", ScrEventManager::SEM_SCENE, ScrEventManager::SEM_REMOVING},
+        {SceneEvent::SCE_SCENE_PROPCHG, "scenePropChanged", ScrEventManager::SEM_SCENE, ScrEventManager::SEM_PROPCHG},
+        {SceneEvent::SCE_SCENE_UNDOINFO, "sceneUndoInfo", ScrEventManager::SEM_SCENE, ScrEventManager::SEM_CHANGED},
+        {SceneEvent::SCE_SCENE_ONLOADED, "sceneLoaded", ScrEventManager::SEM_SCENE, ScrEventManager::SEM_CHANGED},
+        {SceneEvent::SCE_SCENE_CLEARALL, "sceneAllCleared", ScrEventManager::SEM_SCENE, ScrEventManager::SEM_CHANGED},
+        {SceneEvent::SCE_SCENE_APPDATA_CHG, "sceneAppDataChanged", ScrEventManager::SEM_SCENE, ScrEventManager::SEM_CHANGED},
+        {SceneEvent::SCE_OBJ_ADDED, "objectAdded", ScrEventManager::SEM_OBJECT, ScrEventManager::SEM_ADDED},
+        {SceneEvent::SCE_OBJ_REMOVING, "objectRemoving", ScrEventManager::SEM_OBJECT, ScrEventManager::SEM_REMOVING},
+        {SceneEvent::SCE_REND_ADDED, "rendererAdded", ScrEventManager::SEM_RENDERER, ScrEventManager::SEM_ADDED},
+        {SceneEvent::SCE_REND_REMOVING, "rendererRemoving", ScrEventManager::SEM_RENDERER, ScrEventManager::SEM_REMOVING},
+        {SceneEvent::SCE_VIEW_ADDED, "viewAdded", ScrEventManager::SEM_VIEW, ScrEventManager::SEM_ADDED},
+        {SceneEvent::SCE_VIEW_REMOVING, "viewRemoving", ScrEventManager::SEM_VIEW, ScrEventManager::SEM_REMOVING},
+        {SceneEvent::SCE_STYLE_ADDED, "styleAdded", ScrEventManager::SEM_STYLE, ScrEventManager::SEM_ADDED},
+        {SceneEvent::SCE_STYLE_REMOVING, "styleRemoving", ScrEventManager::SEM_STYLE, ScrEventManager::SEM_REMOVING},
+    };
+
+    for (const auto &row : table) {
+        SceneEvent ev;
+        ev.setType(row.type);
+        LString cat;
+        int src = 0, evt = 0;
+        EXPECT_TRUE(ev.getCategory(cat, src, evt)) << row.category;
+        EXPECT_EQ(cat, row.category);
+        EXPECT_EQ(src, row.srcType) << row.category;
+        EXPECT_EQ(evt, row.evtType) << row.category;
+    }
+
+    // A type outside the table is not delivered to scripts.
+    SceneEvent unknown;
+    LString cat;
+    int src = 0, evt = 0;
+    EXPECT_FALSE(unknown.getCategory(cat, src, evt));
 }
 
-TEST(SceneEventTest, SetGetTypeAndTarget)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_OBJ_ADDED);
-    ev.setTarget(100);
-    ev.setDescr("desc");
-    EXPECT_EQ(ev.getType(), SceneEvent::SCE_OBJ_ADDED);
-    EXPECT_EQ(ev.getTarget(), 100);
-    EXPECT_EQ(ev.getDescr(), "desc");
-}
-
-TEST(SceneEventTest, CopyConstructor)
-{
-    SceneEvent orig;
-    orig.setType(SceneEvent::SCE_REND_ADDED);
-    orig.setTarget(77);
-    orig.setDescr("rendAdded");
-
-    SceneEvent copy(orig);
-    EXPECT_EQ(copy.getType(), SceneEvent::SCE_REND_ADDED);
-    EXPECT_EQ(copy.getTarget(), 77);
-    EXPECT_EQ(copy.getDescr(), "rendAdded");
-}
-
-TEST(SceneEventTest, GetCategorySceneRemoving)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_SCENE_REMOVING);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_REMOVING);
-    EXPECT_EQ(src, ScrEventManager::SEM_SCENE);
-    EXPECT_EQ(cat, "sceneRemoving");
-}
-
-TEST(SceneEventTest, GetCategorySceneOnLoaded)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_SCENE_ONLOADED);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_CHANGED);
-    EXPECT_EQ(src, ScrEventManager::SEM_SCENE);
-    EXPECT_EQ(cat, "sceneLoaded");
-}
-
-TEST(SceneEventTest, GetCategoryObjAdded)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_OBJ_ADDED);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_ADDED);
-    EXPECT_EQ(src, ScrEventManager::SEM_OBJECT);
-    EXPECT_EQ(cat, "objectAdded");
-}
-
-TEST(SceneEventTest, GetCategoryObjRemoving)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_OBJ_REMOVING);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_REMOVING);
-    EXPECT_EQ(src, ScrEventManager::SEM_OBJECT);
-    EXPECT_EQ(cat, "objectRemoving");
-}
-
-TEST(SceneEventTest, GetCategoryRendAdded)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_REND_ADDED);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_ADDED);
-    EXPECT_EQ(src, ScrEventManager::SEM_RENDERER);
-    EXPECT_EQ(cat, "rendererAdded");
-}
-
-TEST(SceneEventTest, GetCategoryViewAdded)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_VIEW_ADDED);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_ADDED);
-    EXPECT_EQ(src, ScrEventManager::SEM_VIEW);
-    EXPECT_EQ(cat, "viewAdded");
-}
-
-TEST(SceneEventTest, GetCategoryStyleAdded)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_STYLE_ADDED);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_ADDED);
-    EXPECT_EQ(src, ScrEventManager::SEM_STYLE);
-    EXPECT_EQ(cat, "styleAdded");
-}
-
-TEST(SceneEventTest, GetCategoryStyleRemoving)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_STYLE_REMOVING);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_REMOVING);
-    EXPECT_EQ(src, ScrEventManager::SEM_STYLE);
-    EXPECT_EQ(cat, "styleRemoving");
-}
-
-TEST(SceneEventTest, GetJSONContainsTargetUid)
+// The JSON is the payload a script listener receives; quotes in the
+// description are escaped so that the text stays parseable.
+TEST(SceneEventTest, JSONCarriesTargetAndEscapedDescription)
 {
     SceneEvent ev;
     ev.setType(SceneEvent::SCE_OBJ_ADDED);
     ev.setTarget(5);
-    ev.setDescr("added");
-    LString json = ev.getJSON();
-    EXPECT_NE(json.indexOf("target_uid"), -1);
-    EXPECT_NE(json.indexOf("descr"), -1);
-}
-
-TEST(SceneEventTest, GetCategorySceneAppDataChanged)
-{
-    SceneEvent ev;
-    ev.setType(SceneEvent::SCE_SCENE_APPDATA_CHG);
-    LString cat; int src = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, src, evt));
-    EXPECT_EQ(cat, "sceneAppDataChanged");
-    EXPECT_EQ(src, ScrEventManager::SEM_SCENE);
-    EXPECT_EQ(evt, ScrEventManager::SEM_CHANGED);
+    ev.setDescr("the \"new\" one");
+    EXPECT_EQ(ev.getJSON(), "{\"target_uid\": 5,\"descr\": \"the \\\"new\\\" one\" }");
 }

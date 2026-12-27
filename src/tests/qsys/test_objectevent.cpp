@@ -1,92 +1,83 @@
 #include <gtest/gtest.h>
 #include <common.h>
 #include "qsys/ObjectEvent.hpp"
+#include "qsys/RendererEvent.hpp"
 #include "qsys/ScrEventManager.hpp"
+#include <qlib/LPropEvent.hpp>
 
 using qlib::LString;
 using qsys::ObjectEvent;
+using qsys::RendererEvent;
 using qsys::ScrEventManager;
 
-TEST(ObjectEventTest, DefaultValues)
+namespace {
+
+// Object and renderer events route to scripts the same way: the category is
+// the event's own description, the source type tells the two apart.
+template <class Event>
+void expectCategory(int type, int srcType, int evtType)
 {
-    ObjectEvent ev;
-    EXPECT_EQ(ev.getType(), 0);
-    EXPECT_EQ(ev.getTarget(), qlib::invalid_uid);
-    EXPECT_TRUE(ev.getDescr().isEmpty());
-    EXPECT_EQ(ev.getPropEvent(), nullptr);
+    Event ev;
+    ev.setType(type);
+    ev.setDescr("someDescr");
+    LString category;
+    int nSrcType = 0, nEvtType = 0;
+    EXPECT_TRUE(ev.getCategory(category, nSrcType, nEvtType));
+    EXPECT_EQ(category, "someDescr");
+    EXPECT_EQ(nSrcType, srcType);
+    EXPECT_EQ(nEvtType, evtType);
 }
 
-TEST(ObjectEventTest, SetGetType)
+template <class Event>
+void expectUnknownTypeIsNotRouted()
 {
-    ObjectEvent ev;
-    ev.setType(ObjectEvent::OBE_CHANGED);
-    EXPECT_EQ(ev.getType(), ObjectEvent::OBE_CHANGED);
-
-    ev.setType(ObjectEvent::OBE_PROPCHG);
-    EXPECT_EQ(ev.getType(), ObjectEvent::OBE_PROPCHG);
+    Event ev;
+    LString category;
+    int nSrcType = 0, nEvtType = 0;
+    EXPECT_FALSE(ev.getCategory(category, nSrcType, nEvtType));
 }
 
-TEST(ObjectEventTest, SetGetTargetAndDescr)
+// A property change names the property and its parent; any other event
+// carries the target and the description only.
+template <class Event>
+void expectJSON(int changedType, int propChgType)
 {
-    ObjectEvent ev;
-    ev.setTarget(123);
-    ev.setDescr("testDescr");
-    EXPECT_EQ(ev.getTarget(), 123);
-    EXPECT_EQ(ev.getDescr(), "testDescr");
-}
-
-TEST(ObjectEventTest, CopyConstructor)
-{
-    ObjectEvent orig;
-    orig.setType(ObjectEvent::OBE_CHANGED);
-    orig.setTarget(42);
-    orig.setDescr("desc");
-
-    ObjectEvent copy(orig);
-    EXPECT_EQ(copy.getType(), ObjectEvent::OBE_CHANGED);
-    EXPECT_EQ(copy.getTarget(), 42);
-    EXPECT_EQ(copy.getDescr(), "desc");
-}
-
-TEST(ObjectEventTest, GetJSONChanged)
-{
-    ObjectEvent ev;
-    ev.setType(ObjectEvent::OBE_CHANGED);
+    Event ev;
+    ev.setType(changedType);
     ev.setTarget(10);
     ev.setDescr("changed");
-    LString json = ev.getJSON();
-    EXPECT_FALSE(json.isEmpty());
-    EXPECT_NE(json.indexOf("target_uid"), -1);
-    EXPECT_NE(json.indexOf("descr"), -1);
+    EXPECT_EQ(ev.getJSON(), "{\"target_uid\": 10,\"descr\": \"changed\" }");
+
+    qlib::LPropEvent propEv("width");
+    propEv.setParentName("coloring");
+    ev.setType(propChgType);
+    ev.setPropEvent(&propEv);
+    EXPECT_EQ(ev.getJSON(), "{\"propname\": \"width\", \"parentname\": \"coloring\", "
+                            "\"target_uid\": 10,\"descr\": \"changed\" }");
 }
 
-TEST(ObjectEventTest, GetCategoryChanged)
+}  // namespace
+
+TEST(ObjectEventTest, CategoryIsTheDescriptionUnderTheObjectSource)
 {
-    ObjectEvent ev;
-    ev.setType(ObjectEvent::OBE_CHANGED);
-    ev.setDescr("objChanged");
-
-    LString category;
-    int nSrcType = 0, nEvtType = 0;
-    bool ret = ev.getCategory(category, nSrcType, nEvtType);
-
-    EXPECT_TRUE(ret);
-    EXPECT_EQ(nEvtType, ScrEventManager::SEM_CHANGED);
-    EXPECT_EQ(nSrcType, ScrEventManager::SEM_OBJECT);
-    EXPECT_EQ(category, "objChanged");
+    expectCategory<ObjectEvent>(ObjectEvent::OBE_CHANGED, ScrEventManager::SEM_OBJECT,
+                                ScrEventManager::SEM_CHANGED);
+    expectCategory<ObjectEvent>(ObjectEvent::OBE_PROPCHG, ScrEventManager::SEM_OBJECT,
+                                ScrEventManager::SEM_PROPCHG);
+    expectUnknownTypeIsNotRouted<ObjectEvent>();
 }
 
-TEST(ObjectEventTest, GetCategoryPropChg)
+TEST(RendererEventTest, CategoryIsTheDescriptionUnderTheRendererSource)
 {
-    ObjectEvent ev;
-    ev.setType(ObjectEvent::OBE_PROPCHG);
-    ev.setDescr("propDesc");
+    expectCategory<RendererEvent>(RendererEvent::RNE_CHANGED, ScrEventManager::SEM_RENDERER,
+                                  ScrEventManager::SEM_CHANGED);
+    expectCategory<RendererEvent>(RendererEvent::RNE_PROPCHG, ScrEventManager::SEM_RENDERER,
+                                  ScrEventManager::SEM_PROPCHG);
+    expectUnknownTypeIsNotRouted<RendererEvent>();
+}
 
-    LString category;
-    int nSrcType = 0, nEvtType = 0;
-    bool ret = ev.getCategory(category, nSrcType, nEvtType);
-
-    EXPECT_TRUE(ret);
-    EXPECT_EQ(nEvtType, ScrEventManager::SEM_PROPCHG);
-    EXPECT_EQ(nSrcType, ScrEventManager::SEM_OBJECT);
+TEST(ObjectEventTest, JSONNamesThePropertyOnlyForAPropertyChange)
+{
+    expectJSON<ObjectEvent>(ObjectEvent::OBE_CHANGED, ObjectEvent::OBE_PROPCHG);
+    expectJSON<RendererEvent>(RendererEvent::RNE_CHANGED, RendererEvent::RNE_PROPCHG);
 }

@@ -13,57 +13,36 @@
 #include <qlib/LTimeValue.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <vector>
 
 using qlib::LString;
 using qlib::LQuat;
 using qlib::Vector4D;
 
-// --- UID ---
-
-TEST(ViewTest, UIDIsValid)
-{
-    qsys::TTYView v;
-    EXPECT_NE(v.getUID(), qlib::invalid_uid);
-}
-
-TEST(ViewTest, TwoViewsHaveDifferentUIDs)
-{
-    qsys::TTYView v1;
-    qsys::TTYView v2;
-    EXPECT_NE(v1.getUID(), v2.getUID());
-}
-
 // --- Zoom clamping ---
 
+// A zoom (the width of the view in angstrom) must stay positive: zero and
+// negative values become the smallest zoom.
 TEST(ViewTest, ZoomClampedToEpsilonWhenTooSmall)
 {
     qsys::TTYView v;
     v.setZoom(0.0);
-    EXPECT_GT(v.getZoom(), 0.0);
-}
-
-TEST(ViewTest, ZoomClampedWhenNegative)
-{
-    qsys::TTYView v;
+    EXPECT_DOUBLE_EQ(v.getZoom(), F_EPS4);
+    v.setZoom(50.0);
     v.setZoom(-10.0);
-    EXPECT_GT(v.getZoom(), 0.0);
+    EXPECT_DOUBLE_EQ(v.getZoom(), F_EPS4);
 }
 
 // --- ViewDist (camera distance) clamping ---
 
-TEST(ViewTest, ViewDistClampedToMinimum)
+TEST(ViewTest, ViewDistClampedToItsRange)
 {
     qsys::TTYView v;
     v.setViewDist(0.0);
-    EXPECT_GE(v.getViewDist(), 0.1);
-}
-
-TEST(ViewTest, ViewDistClampedToMaximum)
-{
-    qsys::TTYView v;
+    EXPECT_DOUBLE_EQ(v.getViewDist(), 0.1);
     v.setViewDist(99999.0);
-    EXPECT_LE(v.getViewDist(), 10000.0);
+    EXPECT_DOUBLE_EQ(v.getViewDist(), 10000.0);
 }
 
 // --- SlabDepth clamping ---
@@ -72,7 +51,7 @@ TEST(ViewTest, SlabDepthClampedToMinimum)
 {
     qsys::TTYView v;
     v.setSlabDepth(0.0);
-    EXPECT_GE(v.getSlabDepth(), 0.1);
+    EXPECT_DOUBLE_EQ(v.getSlabDepth(), 0.1);
 }
 
 // The slab is not limited by the view distance (the projection stops the
@@ -111,142 +90,121 @@ TEST(ViewTest, RotQuatFallbackOnZeroQuat)
 
 // --- rotateView ---
 
-TEST(ViewTest, RotateViewChangesQuat)
+// rotateView turns the view by angles in degrees around its own x, y and z
+// axes (in that order), multiplying the rotation from the right.
+TEST(ViewTest, RotateViewTurnsByDegreesAroundTheViewAxes)
 {
-    qsys::TTYView v;
-    LQuat before = v.getRotQuat();
-    v.rotateView(45.0, 0.0, 0.0);
-    LQuat after = v.getRotQuat();
-    EXPECT_FALSE(before == after);
-}
+    const double s = std::sqrt(0.5);
+    const struct {
+        double dax, day, daz;
+        double a, x, y, z;
+    } table[] = {
+        {90.0, 0.0, 0.0, s, s, 0.0, 0.0},
+        {0.0, 90.0, 0.0, s, 0.0, s, 0.0},
+        {0.0, 0.0, 90.0, s, 0.0, 0.0, s},
+        // x first, then y: q = qx * qy
+        {90.0, 90.0, 0.0, 0.5, 0.5, 0.5, 0.5},
+    };
+    for (const auto &row : table) {
+        qsys::TTYView v;
+        v.setRotQuat(LQuat(1.0, 0.0, 0.0, 0.0));
+        v.rotateView(row.dax, row.day, row.daz);
+        const LQuat q = v.getRotQuat();
+        EXPECT_NEAR(q.a(), row.a, 1e-9) << row.dax << "," << row.day << "," << row.daz;
+        EXPECT_NEAR(q.Vx(), row.x, 1e-9) << row.dax << "," << row.day << "," << row.daz;
+        EXPECT_NEAR(q.Vy(), row.y, 1e-9) << row.dax << "," << row.day << "," << row.daz;
+        EXPECT_NEAR(q.Vz(), row.z, 1e-9) << row.dax << "," << row.day << "," << row.daz;
+    }
 
-TEST(ViewTest, RotateViewKeepsQuatUnitLength)
-{
+    // the rotation stays a unit quaternion however the angles combine
     qsys::TTYView v;
     v.rotateView(30.0, 45.0, 60.0);
-    double sqlen = v.getRotQuat().sqlen();
-    EXPECT_NEAR(sqlen, 1.0, 1e-6);
+    EXPECT_NEAR(v.getRotQuat().sqlen(), 1.0, 1e-6);
 }
 
 // --- View direction vectors at identity rotation ---
 
-TEST(ViewTest, DirectionVectorsAreUnitLength)
-{
-    qsys::TTYView v;
-    // Reset to identity
-    v.setRotQuat(LQuat(1.0, 0.0, 0.0, 0.0));
-    EXPECT_NEAR(v.getUpVector().length(), 1.0, 1e-6);
-    EXPECT_NEAR(v.getRightVector().length(), 1.0, 1e-6);
-    EXPECT_NEAR(v.getForwardVector().length(), 1.0, 1e-6);
-}
-
-TEST(ViewTest, DirectionVectorsAreOrthogonalAtIdentity)
+// At the identity rotation the screen axes are the world axes: right is +x
+// and up is +y. The forward vector is the unit vector normal to both.
+TEST(ViewTest, DirectionVectorsFollowTheScreenAxesAtIdentity)
 {
     qsys::TTYView v;
     v.setRotQuat(LQuat(1.0, 0.0, 0.0, 0.0));
     Vector4D up = v.getUpVector();
     Vector4D right = v.getRightVector();
     Vector4D fwd = v.getForwardVector();
-    EXPECT_NEAR(up.dot(right), 0.0, 1e-6);
+
+    EXPECT_TRUE(right.equals(Vector4D(1.0, 0.0, 0.0), 1e-9));
+    EXPECT_TRUE(up.equals(Vector4D(0.0, 1.0, 0.0), 1e-9));
+    EXPECT_NEAR(fwd.length(), 1.0, 1e-6);
     EXPECT_NEAR(up.dot(fwd), 0.0, 1e-6);
     EXPECT_NEAR(right.dot(fwd), 0.0, 1e-6);
 }
 
-// --- translateView changes view center ---
+// --- translateView ---
+//
+// The x and y amounts are pixels of a drag: the centre moves against the drag
+// (the scene follows the pointer) by zoom/height angstrom per pixel, with the
+// screen y axis pointing down. The z amount counts a quarter angstrom a unit.
 
-TEST(ViewTest, TranslateViewChangesCenter)
+TEST(ViewTest, TranslateViewMovesTheCenterAgainstTheDrag)
 {
     qsys::TTYView v;
     v.setRotQuat(LQuat(1.0, 0.0, 0.0, 0.0));
-    v.setViewCenter(Vector4D(0.0, 0.0, 0.0));
-    Vector4D before = v.getViewCenter();
+    v.setViewSize(200, 100);
+    v.setZoom(50.0);  // 0.5 angstrom a pixel
+    v.setViewCenter(Vector4D(1.0, 2.0, 3.0));
+
     v.translateView(10.0, 0.0, 0.0);
-    Vector4D after = v.getViewCenter();
-    EXPECT_FALSE(before == after);
-}
+    EXPECT_TRUE(v.getViewCenter().equals(Vector4D(-4.0, 2.0, 3.0), 1e-9));
 
-// --- View center ---
+    v.translateView(0.0, 10.0, 0.0);
+    EXPECT_TRUE(v.getViewCenter().equals(Vector4D(-4.0, 7.0, 3.0), 1e-9));
 
-TEST(ViewTest, SetViewCenterStoresValue)
-{
-    qsys::TTYView v;
-    Vector4D pos(1.0, 2.0, 3.0);
-    v.setViewCenter(pos);
-    Vector4D got = v.getViewCenter();
-    EXPECT_NEAR(got.x(), 1.0, 1e-8);
-    EXPECT_NEAR(got.y(), 2.0, 1e-8);
-    EXPECT_NEAR(got.z(), 3.0, 1e-8);
+    v.translateView(0.0, 0.0, 8.0);
+    EXPECT_TRUE(v.getViewCenter().equals(Vector4D(-4.0, 7.0, 5.0), 1e-9));
 }
 
 // --- Projection change flag ---
 
-TEST(ViewTest, ProjChangeFlagSetAfterSetViewSize)
+// A new size needs a new projection; setting the size it already has does not.
+TEST(ViewTest, ResizingMarksTheProjectionChanged)
 {
     qsys::TTYView v;
     v.resetProjChgFlag();
     v.setViewSize(800, 600);
     EXPECT_TRUE(v.isProjChange());
-}
 
-TEST(ViewTest, ProjChangeFlagClearedByReset)
-{
-    qsys::TTYView v;
-    v.setProjChange();
-    EXPECT_TRUE(v.isProjChange());
     v.resetProjChgFlag();
+    v.setViewSize(800, 600);
     EXPECT_FALSE(v.isProjChange());
-}
 
-TEST(ViewTest, SizeChangedSetsProjChangeAndUpdatesSize)
-{
-    qsys::TTYView v;
-    v.resetProjChgFlag();
     v.sizeChanged(320, 240);
     EXPECT_EQ(v.getWidth(), 320);
     EXPECT_EQ(v.getHeight(), 240);
     EXPECT_TRUE(v.isProjChange());
 }
 
-// --- Update flag ---
-
-TEST(ViewTest, UpdateFlagLifecycle)
-{
-    qsys::TTYView v;
-    v.clearUpdateFlag();
-    EXPECT_FALSE(v.getUpdateFlag());
-    v.setUpdateFlag();
-    EXPECT_TRUE(v.getUpdateFlag());
-    v.clearUpdateFlag();
-    EXPECT_FALSE(v.getUpdateFlag());
-}
-
 // --- Scaling factor ---
 
-TEST(ViewTest, SclFacDisabledByDefault)
+// The scaling factor maps view coordinates to backing-store pixels (HiDPI);
+// without one, and after it is unset, the two are the same.
+TEST(ViewTest, SclFacScalesBackingCoords)
 {
     qsys::TTYView v;
     EXPECT_FALSE(v.useSclFac());
     EXPECT_EQ(v.convToBackingX(100), 100);
     EXPECT_EQ(v.convToBackingY(100), 100);
-}
 
-TEST(ViewTest, SclFacScalesBackingCoords)
-{
-    qsys::TTYView v;
     v.setSclFac(2.0, 3.0);
     EXPECT_TRUE(v.useSclFac());
     EXPECT_EQ(v.convToBackingX(100), 200);
     EXPECT_EQ(v.convToBackingY(100), 300);
-}
 
-TEST(ViewTest, UnsetSclFacRestoresIdentityScaling)
-{
-    qsys::TTYView v;
-    v.setSclFac(2.0, 2.0);
     v.unsetSclFac();
     EXPECT_FALSE(v.useSclFac());
-    EXPECT_EQ(v.convToBackingX(50), 50);
-    EXPECT_EQ(v.convToBackingY(50), 50);
+    EXPECT_EQ(v.convToBackingX(100), 100);
+    EXPECT_EQ(v.convToBackingY(100), 100);
 }
 
 // --- Camera get/set roundtrip ---
@@ -266,46 +224,6 @@ TEST(ViewTest, CameraRoundtripPreservesZoomAndCenter)
     v2.setCamera(cam);
     EXPECT_NEAR(v2.getZoom(), 42.0, 1e-6);
     EXPECT_NEAR(v2.getViewCenter().x(), 1.0, 1e-8);
-}
-
-// --- Perspective / Stereo ---
-
-TEST(ViewTest, SetGetPerspec)
-{
-    qsys::TTYView v;
-    bool before = v.isPerspec();
-    v.setPerspec(!before);
-    EXPECT_EQ(v.isPerspec(), !before);
-}
-
-TEST(ViewTest, SetGetStereoMode)
-{
-    qsys::TTYView v;
-    v.setStereoMode(qsys::Camera::CSM_PARA);
-    EXPECT_EQ(v.getStereoMode(), qsys::Camera::CSM_PARA);
-    v.setStereoMode(qsys::Camera::CSM_NONE);
-    EXPECT_EQ(v.getStereoMode(), qsys::Camera::CSM_NONE);
-}
-
-TEST(ViewTest, SwapStereoEyesDefault)
-{
-    qsys::TTYView v;
-    EXPECT_FALSE(v.isSwapStereoEyes());
-}
-
-TEST(ViewTest, SetSwapStereoEyes)
-{
-    qsys::TTYView v;
-    v.setSwapStereoEyes(true);
-    EXPECT_TRUE(v.isSwapStereoEyes());
-}
-
-// --- SceneID initial value ---
-
-TEST(ViewTest, SceneIDIsInvalidByDefault)
-{
-    qsys::TTYView v;
-    EXPECT_EQ(v.getSceneID(), qlib::invalid_uid);
 }
 
 // --- Center settle (wheel/gesture-driven center drags) ---

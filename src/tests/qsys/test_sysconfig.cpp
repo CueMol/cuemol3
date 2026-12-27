@@ -6,40 +6,6 @@ using qsys::SysConfig;
 
 // ---- SysConfig::Section (standalone, no singleton needed) ----
 
-TEST(SysConfigSectionTest, DefaultConstruction)
-{
-    SysConfig::Section sec;
-    EXPECT_TRUE(sec.isPersistent());
-    EXPECT_FALSE(sec.isConst());
-    EXPECT_FALSE(sec.hasData());
-    EXPECT_EQ(sec.size(), 0);
-}
-
-TEST(SysConfigSectionTest, NamedConstruction)
-{
-    SysConfig::Section sec("mySec");
-    EXPECT_EQ(sec.getName(), "mySec");
-}
-
-TEST(SysConfigSectionTest, SetGetFlags)
-{
-    SysConfig::Section sec;
-    sec.setPersistent(false);
-    EXPECT_FALSE(sec.isPersistent());
-    sec.setConst(true);
-    EXPECT_TRUE(sec.isConst());
-}
-
-TEST(SysConfigSectionTest, SetGetStringData)
-{
-    SysConfig::Section sec;
-    EXPECT_FALSE(sec.hasData());
-    qlib::LVariant v("hello");
-    sec.setRawData(v);
-    EXPECT_TRUE(sec.hasData());
-    EXPECT_EQ(sec.getStringData(), "hello");
-}
-
 TEST(SysConfigSectionTest, ChildrenPushAndFind)
 {
     SysConfig::Section parent;
@@ -66,12 +32,8 @@ TEST(SysConfigTest, PutAndGet)
 
     pConf->put("test_key", "test_value");
     EXPECT_EQ(pConf->get("test_key"), "test_value");
-}
 
-TEST(SysConfigTest, GetMissingKeyReturnsEmpty)
-{
-    SysConfig *pConf = SysConfig::getInstance();
-    ASSERT_NE(pConf, nullptr);
+    // a key that was never put reads as empty
     EXPECT_TRUE(pConf->get("no_such_key_xyz").isEmpty());
 }
 

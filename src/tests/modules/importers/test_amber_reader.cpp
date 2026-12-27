@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include <common.h>
 
+#include "sniff_test_support.hpp"
+
 #include "mdtools/AmberPrmtopReader.hpp"
 #include "mdtools/AmberCrdReader.hpp"
 #include "mdtools/AmberRstTrajReader.hpp"
@@ -152,18 +154,6 @@ const char *const kInpcrdBadNatom =
     "    5\n"
     "   1.0000000   2.0000000   3.0000000   1.5000000   2.0000000   3.0000000\n";
 
-LString writeTempFile(const std::string &suffix, const char *payload)
-{
-    static int s_counter = 0;
-    const std::string dir = ::testing::TempDir();
-    const std::string path =
-        dir + "/amber_test_" + std::to_string(++s_counter) + suffix;
-    std::ofstream out(path, std::ios::binary);
-    out << payload;
-    out.close();
-    return LString(path.c_str());
-}
-
 // Build a 3-atom MolCoord by hand so AmberCrdReader can be tested standalone.
 MolCoordPtr makeThreeAtomMol()
 {
@@ -254,8 +244,9 @@ namespace {
 MolCoordPtr loadAmber(AmberPrmtopReader &reader,
                       const char *prmtop_text, const char *inpcrd_text)
 {
-    LString inpcrd_path = writeTempFile(".inpcrd", inpcrd_text);
-    reader.setPath(LString("coord"), inpcrd_path);
+    // load() reads the sub-stream; the file is removed on return
+    sniff_test::TempFile inpcrd(".inpcrd", inpcrd_text);
+    reader.setPath(LString("coord"), inpcrd.path());
 
     StrInStream ins(prmtop_text, static_cast<int>(std::string(prmtop_text).size()));
     qsys::ObjectPtr pObj = reader.load(ins);
@@ -321,35 +312,14 @@ TEST(AmberPrmtopReaderTest, MassFallbackResolvesElement)
     EXPECT_EQ(pMol->getAtom(2)->getElement(), ElemSym::H);
 }
 
-// ---- Topology-only load: prmtop without "coord" sub-stream succeeds ----
-//
-// The UI lets the user open a prmtop file without picking an inpcrd. In that
-// case the load completes with topology (atoms, residues, bonds) and the
-// atoms keep their default (zero) positions until coordinates are applied.
-
-TEST(AmberPrmtopReaderTest, TopologyOnlyLoadSucceeds)
-{
-    AmberPrmtopReader reader;
-    // Intentionally do NOT call setPath("coord", ...).
-
-    StrInStream ins(kPrmtopWater, static_cast<int>(std::string(kPrmtopWater).size()));
-    qsys::ObjectPtr pObj;
-    ASSERT_NO_THROW(pObj = reader.load(ins));
-
-    MolCoordPtr pMol(pObj);
-    ASSERT_FALSE(pMol.isnull());
-    EXPECT_EQ(pMol->getAtomSize(), 3);
-    EXPECT_EQ(pMol->getAtom(0)->getName(), LString("OW"));
-}
-
 // ---- Old format (pre-Amber-7) is rejected ----
 
 TEST(AmberPrmtopReaderTest, OldFormatRejected)
 {
-    LString inpcrd_path = writeTempFile(".inpcrd", kInpcrdWater);
+    sniff_test::TempFile inpcrd(".inpcrd", kInpcrdWater);
 
     AmberPrmtopReader reader;
-    reader.setPath(LString("coord"), inpcrd_path);
+    reader.setPath(LString("coord"), inpcrd.path());
 
     StrInStream ins(kOldPrmtop, static_cast<int>(std::string(kOldPrmtop).size()));
     EXPECT_THROW(reader.load(ins), qlib::FileFormatException);
@@ -357,24 +327,24 @@ TEST(AmberPrmtopReaderTest, OldFormatRejected)
 
 // ---- bondmode reader option (file-authoritative bonds by default) ----
 
-TEST(AmberPrmtopReaderTest, BondmodeDefaultsToFile)
-{
-    AmberPrmtopReader reader;
-    EXPECT_EQ(reader.getBondMode(), AmberPrmtopReader::BONDMODE_FILE);
-}
-
-// Default "file" mode marks residues "noautogen" (the bond-aware-format
-// convention) so applyTopology() does not distance-autogen bonds -- avoiding
-// spurious / zero-coordinate bonds. Verify the marker is set and the file
-// bonds survive a coordinate-less (topology-only) load.
-TEST(AmberPrmtopReaderTest, FileBondModeSetsNoautogenMarker)
+// The UI lets the user open a prmtop without picking an inpcrd: the load
+// completes with the topology (atoms, residues, bonds) and the atoms stay at
+// the origin until coordinates are applied.
+// The default "file" bond mode marks residues "noautogen" (the
+// bond-aware-format convention) so applyTopology() does not distance-autogen
+// bonds -- avoiding spurious / zero-coordinate bonds. Verify the marker is
+// set and the file bonds survive the coordinate-less load.
+TEST(AmberPrmtopReaderTest, TopologyOnlyLoadKeepsFileBondsAndSetsNoautogenMarker)
 {
     AmberPrmtopReader reader;  // default bondmode == file
-    // Topology-only load (no "coord" sub-stream): atoms stay at the origin.
+    // Intentionally no setPath("coord", ...).
     StrInStream ins(kPrmtopWater, static_cast<int>(std::string(kPrmtopWater).size()));
-    qsys::ObjectPtr pObj = reader.load(ins);
+    qsys::ObjectPtr pObj;
+    ASSERT_NO_THROW(pObj = reader.load(ins));
     MolCoordPtr pMol(pObj);
     ASSERT_FALSE(pMol.isnull());
+    EXPECT_EQ(pMol->getAtomSize(), 3);
+    EXPECT_EQ(pMol->getAtom(0)->getName(), LString("OW"));
 
     molstr::MolResiduePtr pRes = pMol->getResidue("A", molstr::ResidIndex(1));
     ASSERT_FALSE(pRes.isnull());
