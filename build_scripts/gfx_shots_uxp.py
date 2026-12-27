@@ -20,7 +20,7 @@ compared with those of an earlier run.
 Like the tritium picture check, a baseline belongs to one machine (GPU,
 driver, display) and is not stored: record before a change, compare after it.
 
-Usage: gfx_shots_uxp.py --app <cuemol2 binary> --data <tests/test_data> --out <dir> [--baseline <dir>]
+Usage: gfx_shots_uxp.py --app <cuemol2 binary> --data <tests/test_data> --out <dir> [--baseline <dir>] [--no-screen]
 Exit code: 0 pictures taken (and equal to the baseline, when given),
            1 a picture differs, 2 the run failed.
 """
@@ -271,6 +271,9 @@ def main():
     ap.add_argument('--tolerance', type=int, default=2)
     ap.add_argument('--max-ratio', type=float, default=0.0005)
     ap.add_argument('--timeout', type=int, default=240)
+    ap.add_argument('--no-screen', action='store_true',
+                    help='skip the pictures of the view on screen (they cannot be taken while the screen is locked); '
+                         'the exported picture and the hit test are still checked')
     a = ap.parse_args()
 
     out = os.path.abspath(a.out)
@@ -281,7 +284,8 @@ def main():
     # The two captures that locate the view come first: its background black, then white.
     keys = [('_key_black', '', {'aoEnabled': False, 'aa_method': 'none', 'aaJitterLevel': 0, '_bg': '#000000'}),
             ('_key_white', '', {'_bg': '#FFFFFF'})]
-    screens = keys + [(n, w, dict(p, _bg='#000000')) for n, w, p in SCREEN_CASES]
+    screen_cases = [] if a.no_screen else SCREEN_CASES
+    screens = [] if a.no_screen else keys + [(n, w, dict(p, _bg='#000000')) for n, w, p in screen_cases]
     script = os.path.join(out, 'shots.js')
     open(script, 'w').write(SCRIPT % {
         'out': json.dumps(out),
@@ -354,9 +358,9 @@ def main():
     base = os.path.abspath(a.baseline) if a.baseline else None
     if base:
         was = os.path.join(base, 'view.json')
-        if os.path.exists(was) and json.load(open(was))['rect'][2:] != list(rect[2:]):
+        if rect is not None and os.path.exists(was) and json.load(open(was))['rect'][2:] != list(rect[2:]):
             print('[uxp] the view has another size than in the baseline: the on-screen pictures cannot be compared')
-    for name, what, _ in SCREEN_CASES + CASES:
+    for name, what, _ in screen_cases + CASES:
         png = os.path.join(out, name + '.png')
         note = ' (did not settle)' if name in unsettled else ''
         if not os.path.exists(png):

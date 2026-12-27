@@ -105,7 +105,7 @@ case は `screen_fxaa`、`screen_gtao_smaa`、`screen_fastgi_jitter`、`screen_v
 desktop の hit test を変えたときに気付けない。
 
 画面を撮る部分 (`screencapture`) は、**画面が lock されている間は動かない** (「could not create image from window」で
-止まる)。書き出しの絵だけは lock 中でも `export.png` に出るので、基準のものと file として比べられる。
+止まる)。`--no-screen` を付けると画面の絵を飛ばし、書き出しの絵と hit test だけを比べる。
 
 どちらも、同じ機械では完全に一致する (2 回の実行で全画素の差が 0)。macOS だけで、基準の絵は機械ごと、
 repository には入れない。CI では回さない。UXP を一から build するのは重いが、build 済みの作業 directory
