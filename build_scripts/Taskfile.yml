@@ -337,7 +337,7 @@ tasks:
       - node e2e/inspect.mjs {{.CLI_ARGS}}
 
   gfx_shots_uxp:
-    desc: "Export pictures from the built UXP app (the desktop OpenGL backend) for a fixed set of cases, and compare them with an earlier run. Usage: task gfx_shots_uxp -- --out <dir> [--baseline <dir>]"
+    desc: "Capture the 3D view of the built UXP app (the desktop OpenGL backend) for a fixed set of cases, and compare the pictures with an earlier run. Usage: task gfx_shots_uxp -- --out <dir> [--baseline <dir>]"
     platforms: [darwin]
     cmds:
       # Needs `task build_libcuemol2` and `task build_uxpgui` first. Pictures

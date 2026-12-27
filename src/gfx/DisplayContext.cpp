@@ -7,6 +7,7 @@
 #include <common.h>
 
 #include "DisplayContext.hpp"
+#include "ShaderDesc.hpp"
 #include "SolidColor.hpp"
 #include "ShaderObject.hpp"
 #include "PixelBuffer.hpp"
@@ -580,6 +581,21 @@ ShaderObject *DisplayContext::loadShaderObject(const LString &name,
                                                const LString &frag_path)
 {
     return nullptr;
+}
+
+ShaderObject *DisplayContext::loadShaderObject(const ShaderDesc &desc)
+{
+    ShaderObject *po = loadShaderObject(desc.name, desc.vertPath, desc.fragPath);
+    if (po == nullptr) return nullptr;
+    // The OpenGL backends take the slot as the texture unit of the sampler.
+    // Set on every load: it is a few uniforms, and the program may be one
+    // another primitive of the scene loaded.
+    if (desc.nSlots > 0) {
+        po->enable();
+        for (int i = 0; i < desc.nSlots; ++i) po->setUniform(desc.slots[i].name, desc.slots[i].slot);
+        po->disable();
+    }
+    return po;
 }
 
 ShaderObject *DisplayContext::createShaderObject(const LString &name,

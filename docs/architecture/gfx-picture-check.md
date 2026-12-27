@@ -12,7 +12,7 @@
 |---|---|---|
 | 画像の比較 | 実物の GPU で描いた絵が、変更の前後で同じか | `task gfx_shots_tritium -- --out <dir> [--baseline <dir>]` |
 | frame の手順の記録 | 1 frame の「target の切り替え、clear、program、描画、depth の copy」の順 | `task run_gtest FILTER=FramePipelineTrace` |
-| 画像の比較 (desktop OpenGL) | UXP 版が書き出した絵が、変更の前後で同じか | `task gfx_shots_uxp -- --out <dir> [--baseline <dir>]` |
+| 画像の比較 (desktop OpenGL) | UXP 版の画面の view を撮った絵が、変更の前後で同じか | `task gfx_shots_uxp -- --out <dir> [--baseline <dir>]` |
 | 速度 | view を回している間の、1 frame の CPU の費用 (pass ごと) | `task gfx_shots_tritium -- --out <dir> --timing [--baseline <dir>]` |
 
 ### 画像の比較 (`tritium/react-gui/e2e/gfxShots.mjs`、`gfxCases.mjs`)
@@ -29,6 +29,9 @@ view の canvas を PNG に保存する。`--baseline` を付けると、前の�
 - 絵が落ち着くまで待つ: AA の jitter と AO は scene が止まってからも数 frame 描き足すので、
   2 回続けて同じ絵になるまで撮り直す。落ち着かなかった case は `did not settle` と出し、
   最後の 2 枚を残す (`<name>.png` と `<name>_unsettled.png`)。
+- 色空間は sRGB に固定する (`--force-color-profile=srgb`)。固定しないと、画面を撮った絵は display の色空間
+  (最近の Mac では P3) に変換されていて、濃い色がどれも view の描いた値からずれる
+  (同じ scene の書き出しと比べて 20% の画素が違って見えた。固定すると輪郭を除いて一致する)。
 - アプリは使い捨ての profile で起動し (`CUEMOL_FRESH_PREFS`)、接続先も実行ごとの file にするので
   (`CUEMOL_LOCAL_API_INFO`)、起動中の CueMol に影響しない。大きさは `--force-device-scale-factor=1` で
   display に依らない。
@@ -36,6 +39,8 @@ view の canvas を PNG に保存する。`--baseline` を付けると、前の�
   引き伸ばしたように見える (絵の大きさを display に依らず同じにするため。普段のアプリは display の倍率で描く)。
   `--native-scale` を付けると display の倍率で描く。HiDPI の経路 (倍率を掛けた canvas の大きさ、線の太さ、label) を
   確かめたいときに使う。その絵は display に依るので、基準も同じ display で撮ったものと比べる。
+- `hover` の case は、hover が絵の落ち着くまで残っていなければ、hover からやり直す (4 回まで)。scene を作った
+  直後は、周囲光の probe の焼き込みによる再描画などで hover が外れることがある。
 - 検査の window は、実際の mouse を無視する (`setIgnoreMouseEvents`)。window は画面に出ているので、
   作業中の pointer が上を通ると hover や click として届き、検査の hover を上書きしてしまう
   (script 自身の mouse の操作は OS を通らないので届く)。
@@ -68,18 +73,39 @@ cd build_scripts && task build_libcuemol2 && task build_uxpgui
 task gfx_shots_uxp -- --out <dir> [--baseline <dir>]
 ```
 
-- UXP は、起動時に渡した `.js` をアプリの中で実行する。検査は script を作って UXP に渡し、script が
-  scene を読み、renderer (球、ball-and-stick、tube、線) を作り、case ごとに scene の設定を変えて
-  PNG に書き出し、アプリを終了する。script の進み具合は `<dir>/script.log` に出る。
-- 絵は画像の書き出し (off-screen の view) から取る。大きさは 640x480 に固定で、window にも display にも
-  依らない。同じ機械では完全に一致する (2 回の実行で全画素の差が 0)。
-- case: `plain` (scene の pass と合成だけ)、`gtao` (GTAO と denoise)、`fastgi` (probe の bake、bitmask の AO、
-  material つきの合成)、`veil` (半透明の renderer の合成)。
-- **見ていないもの**: 画面の frame だけが行うこと。FXAA / SMAA、jitter の積算、hover、pick。
-  書き出しはこれらを通らない。
-- macOS だけ (UXP の build が要る)。基準の絵は機械ごとで、repository には入れない。CI では回さない。
-- UXP を一から build するのは重いが、build 済みの作業 directory (`uxp_gui/obj-*`) があれば、
-  libcuemol2 を変えたあとの `task build_uxpgui` は 20 秒ほどで済む。
+UXP は、起動時に渡した `.js` をアプリの中で実行する。検査は script を作って UXP に渡し、script が
+scene を読み、renderer (球、ball-and-stick、tube、線) を作り、case ごとに scene の設定を変える。
+script の進み具合は `<dir>/script.log` に出る。
+
+**画面の view を撮る (4 case)。** アプリの window を macOS の `screencapture` で撮り、3D view の部分を切り出す。
+利用者が見ている絵そのもので、画面の最後の段 (FXAA、SMAA の 3 pass、jitter の積算、画面への出力、中心の印) を通る。
+case は `screen_fxaa`、`screen_gtao_smaa`、`screen_fastgi_jitter`、`screen_veil`。
+- script は case を用意すると `ready <名前>` と書いて待つ。driver は絵が落ち着くまで (2 回続けて同じに
+  なるまで) window を撮り、切り出して、合図の file を置く。script はそれを見て次の case に進む。
+- view の位置は自動で見つける: 背景を黒にした絵と白にした絵を撮り、変わった画素の範囲を view とする。
+- terminal に「画面収録」の権限が要る (無いと view が見つからず、その旨を出して失敗する)。
+- 絵は window の大きさと display の倍率に依る (この機械では 2394x1198)。基準と view の大きさが違えば比べられない。
+- `screencapture` はときどき window を取り損ねる (終了 code 1)。取り直す。
+- 検査が失敗しても、UXP は必ず終了させる。残っていると、次に起動した UXP が引数をその instance に渡して
+  すぐ終わり、script が実行されない。
+- hover と pick は通らない (UXP に hover の表示は無く、pick は mouse の操作が要る)。
+
+**書き出した絵 (1 case)。** `export`: 画像の書き出し (off-screen の view、640x480) で PNG にする。
+書き出しは製品の機能で、画面とは別の経路 (独自の supersampling) を持つので、それが壊れていないことを
+1 枚で見る。画面と同じ内容を書き出しでも重ねて持つことはしていない。
+
+どちらも、同じ機械では完全に一致する (2 回の実行で全画素の差が 0)。macOS だけで、基準の絵は機械ごと、
+repository には入れない。CI では回さない。UXP を一から build するのは重いが、build 済みの作業 directory
+(`uxp_gui/obj-*`) があれば、libcuemol2 を変えたあとの `task build_uxpgui` は 20 秒ほどで済む。
+
+**書き出した絵は、画面の絵と同じではない。** 書き出しの比較が示すのは「共有している描画の code が、
+変更の前後で同じ絵を出す」ことで、「画面が正しい」ことではない。だから画面の view を撮る case を主にしている。
+どのくらい違うかは tritium で測った (同じ scene を同じ大きさで、画面の canvas と `export_image` の両方に取り、
+post-AA と jitter を切って比べた):
+- 輪郭は違う。書き出しは独自に supersampling していて (`OffScreenView` の `m_nSuperSample`)、縁が滑らかになる。
+  線は全体が縁なので、ほぼ全画素が違う。画素の位置のずれ (1 画素の平行移動) は無い。
+- 輪郭から離れた画素は、差が最大でも 9 / 255。8 を超える画素は 0.02% 以下。ただし 3 から 9 の小さな差は
+  AO なしで 8%、GTAO で 18%、Fast GI で 23% の画素にある。
 
 ### frame の手順の記録 (`src/tests/qsys/test_frame_pipeline_trace.cpp`)
 

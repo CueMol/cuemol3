@@ -6,6 +6,7 @@
 #include <common.h>
 
 #include "LineValIdxGpuPrim.hpp"
+#include "ShaderDesc.hpp"
 #include "ShaderObject.hpp"
 #include "DisplayContext.hpp"
 #include "FloatDataTexture.hpp"
@@ -15,6 +16,20 @@
 #include <algorithm>
 
 using namespace gfx;
+
+namespace {
+// The atom coordinate texture, read texel by texel in the vertex shader.
+const gfx::SamplerSlot kCoordTexSlots[] = {
+    {"u_coordTex", gfx::kCoordTexSlot, gfx::SamplerSlot::UNFILTERABLE},
+};
+const gfx::ShaderDesc kGpuLinevalidxDesc = {
+    "gpu_linevalidx", "%%CONFDIR%%/data/shaders/linevalidx_vert.glsl", "%%CONFDIR%%/data/shaders/linew_frag.glsl",
+    kCoordTexSlots, 1};
+const gfx::ShaderDesc kGpuLinevalIdxPickDesc = {
+    "gpu_lineval_idx_pick", "%%CONFDIR%%/data/shaders/linevalidx_pick_vert.glsl", "%%CONFDIR%%/data/shaders/linew_pick_frag.glsl",
+    kCoordTexSlots, 1};
+}  // namespace
+
 
 //////////////////////////////////////////////////////////////////////////
 // LineValIdxGpuPrim
@@ -40,9 +55,7 @@ bool LineValIdxGpuPrim::init(DisplayContext *pDC)
 {
     if (m_pPO != nullptr) return true;
 
-    m_pPO = pDC->loadShaderObject("gpu_linevalidx",
-                                  "%%CONFDIR%%/data/shaders/linevalidx_vert.glsl",
-                                  "%%CONFDIR%%/data/shaders/linew_frag.glsl");
+    m_pPO = pDC->loadShaderObject(kGpuLinevalidxDesc);
     if (m_pPO == nullptr) {
         LOG_DPRINTLN("LineValIdxGpuPrim> ERROR: cannot load shader.");
         return false;
@@ -205,8 +218,7 @@ void LineValIdxGpuPrim::draw(DisplayContext *pDC)
     m_pPO->setupMat(pDC);
     m_pPO->updateDrawParamsUBO(&ubo, sizeof(ubo));
 
-    m_pCoordTex->bind(m_nCoordTexUnit);
-    m_pPO->setUniform("u_coordTex", m_nCoordTexUnit);
+    m_pCoordTex->bind(kCoordTexSlot);
 
     pDC->drawElem(*m_pDrawAry);
 
@@ -218,9 +230,7 @@ bool LineValIdxGpuPrim::initPick(DisplayContext *pDC)
 {
     if (m_pPickPO != nullptr) return true;
 
-    m_pPickPO = pDC->loadShaderObject("gpu_lineval_idx_pick",
-                                      "%%CONFDIR%%/data/shaders/linevalidx_pick_vert.glsl",
-                                      "%%CONFDIR%%/data/shaders/linew_pick_frag.glsl");
+    m_pPickPO = pDC->loadShaderObject(kGpuLinevalIdxPickDesc);
     if (m_pPickPO == nullptr) {
         LOG_DPRINTLN("LineValIdxGpuPrim> ERROR: cannot load pick shader.");
         return false;
@@ -249,8 +259,7 @@ void LineValIdxGpuPrim::drawPick(DisplayContext *pDC)
     m_pPickPO->setupMat(pDC);
     m_pPickPO->updateDrawParamsUBO(&ubo, sizeof(ubo));
 
-    m_pCoordTex->bind(m_nCoordTexUnit);
-    m_pPickPO->setUniform("u_coordTex", m_nCoordTexUnit);
+    m_pCoordTex->bind(kCoordTexSlot);
 
     pDC->drawElem(*m_pDrawAry);
 

@@ -28,10 +28,33 @@ WebGPU の backend は、同じ source から変換した WGSL を使う予定�
 - **宣言と shader がずれると、error にならずに絵が壊れる。** そこで `src/tests/gfx/test_uniformblock.cpp` が、
   全画面の pass の宣言を shader の source の `DrawParamsBlock` と member ごとに照合する
   (名前、型、順序)。shader の block を変えたら、C++ の宣言も同じ順で直す。
-- sampler (どの texture を読むか) は、まだ名前で設定している (`setUniform("u_colorTex", unit)`)。
-  これを「program が読む texture を描画と一緒に渡す」形に変えるのは計画の R3 の残り。
 
 以前は、全画面の pass が 83 個の uniform を名前で 1 つずつ設定していた。
+
+## program は記述で持ち、texture は slot に置く
+
+- program は `gfx::ShaderDesc` (`src/gfx/ShaderDesc.hpp`) で 1 回だけ記述する: cache の名前、頂点と fragment の
+  source、**読む texture の一覧** (`SamplerSlot`: GLSL の sampler の名前、slot の番号、読み方の種類)。
+  記述は、その program で描く primitive の `.cpp` に static な data として置く。
+- `DisplayContext::loadShaderObject(desc)` が program を読み込み、**sampler を記述の slot に向ける**。
+  OpenGL の backend では slot は texture unit の番号で、読み込みのたびに sampler の uniform を 1 回設定する。
+  描画のたびに sampler を名前で設定することはしない (以前は pass ごとに毎回 `setUniform("u_colorTex", unit)` を
+  呼んでいて、37 か所あった)。
+- 読み方の種類は 4 つ: 補間して読む色の texture (`FILTERABLE`)、texel 単位で読む 32 bit float の data texture
+  (`UNFILTERABLE`。原子の座標)、depth (`DEPTH`)、符号なし整数 (`UINT`。pick の buffer)。OpenGL では使わないが、
+  binding の形を先に宣言する backend (WebGPU) はこれが無いと layout を作れない。
+- **描画の手順の約束**: (1) program を有効にする (`enable()`)、(2) その program が読む texture を、記述の slot に
+  置く (`rt->bindColorTex(idx, slot)`、`tex->bind(slot)`)、(3) 描く。texture を置くのは必ず `enable()` のあと。
+  - OpenGL では texture unit は global な状態なので、順序が逆でも、前の pass の texture が残っていても動く。
+  - texture を program に結ぶ backend は、`enable()` で slot を空にして、そのあと置かれたものだけを使える。
+    WebGPU の試作では、unit に残っていた「作り直す前の target」が原因で frame 全体が無効になった。
+  - この順序は `src/tests/qsys/test_frame_pipeline_trace.cpp` が全画面の pass について確かめている
+    (texture を置く呼び出しが、その pass の program より前に来たら失敗する)。
+- 原子の座標の texture の slot は `gfx::kCoordTexSlot` (0) で、それを読む program はすべて同じ slot を使う。
+- 頂点の属性の layout は描画する data (`AbstDrawAttrs`) が持ち、uniform block は名前で決まるので、
+  記述には入れていない。
+- `ShaderObject::setUniform` / `setUniformF` / `setMatrix` (名前での設定) は interface に残っている。
+  使っているのは `loadShaderObject(desc)` (sampler を slot に向ける) と `gpu_mapmesh` だけ。
 
 ## WGSL に変換できる source にしておく
 

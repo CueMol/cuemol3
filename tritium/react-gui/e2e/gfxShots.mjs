@@ -201,7 +201,10 @@ try {
   app = await _electron.launch({
     executablePath: require('electron'),
     // One device pixel per CSS pixel, so a picture has the same size on any display.
-    args: ['.', ...(opt['native-scale'] ? [] : ['--force-device-scale-factor=1']), '--tritium-cli'],
+    // sRGB, whatever the display's colour profile: a screenshot is otherwise
+    // converted to the display's colour space (P3 on a recent Mac), which
+    // shifts every saturated colour away from what the view drew.
+    args: ['.', ...(opt['native-scale'] ? [] : ['--force-device-scale-factor=1']), '--force-color-profile=srgb', '--tritium-cli'],
     cwd: APP_DIR,
     env: { ...process.env, CUEMOL_E2E: '1', CUEMOL_FRESH_PREFS: '1', CUEMOL_LOCAL_API_INFO: INFO_FILE },
     timeout: Number(opt.timeout) * 1000,
@@ -286,28 +289,35 @@ try {
           const [dialect, text] = Array.isArray(step) ? step : [undefined, step]
           await consoleRun(expand(text), dialect)
         }
+        const file = join(outDir, `${c.name}.png`)
         if (c.hover) {
           // Point at a fixed place of the view; what is under it shows in the picture.
-          // One move can be dropped while the worker is still busy with the
-          // scene, so approach the place again until the hover label shows.
           const box = await page.locator(VIEW).first().boundingBox()
           const x = box.x + box.width * c.hover[0]
           const y = box.y + box.height * c.hover[1]
           const label = page.locator('.molview-hover-label')
-          for (let i = 0; i < 20 && !(await label.isVisible().catch(() => false)); i++) {
-            await page.mouse.move(x - 12, y - 12)
-            await sleep(150)
-            await page.mouse.move(x, y)
-            await sleep(350)
+          const shown = () => label.isVisible().catch(() => false)
+          // The hover can be lost between the pick and the picture (the view
+          // redraws when its ambient probes are baked a moment after the
+          // scene stops changing), so the whole step is tried again.
+          let kept = false
+          for (let attempt = 0; attempt < 4 && !kept; attempt++) {
+            // One move can be dropped while the worker is still busy with the
+            // scene, so approach the place again until the hover label shows.
+            for (let i = 0; i < 20 && !(await shown()); i++) {
+              await page.mouse.move(x - 12, y - 12)
+              await sleep(150)
+              await page.mouse.move(x, y)
+              await sleep(350)
+            }
+            if (!(await shown())) throw new Error('nothing was picked under the mouse')
+            entry.settled = await stableShot(page, file)
+            kept = await shown()
           }
-          if (!(await label.isVisible().catch(() => false))) throw new Error('nothing was picked under the mouse')
+          if (!kept) throw new Error('the hover was lost before the picture settled, four times')
         } else {
           await page.mouse.move(0, 0)
-        }
-        const file = join(outDir, `${c.name}.png`)
-        entry.settled = await stableShot(page, file)
-        if (c.hover && !(await page.locator('.molview-hover-label').isVisible().catch(() => false))) {
-          throw new Error('the hover was lost before the picture settled')
+          entry.settled = await stableShot(page, file)
         }
         entry.image = file
         for (const f of c.files ?? []) {

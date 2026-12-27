@@ -29,6 +29,8 @@ class View;
 
 namespace gfx {
 
+struct ShaderDesc;
+
 class Mesh;
 class AbstDrawElem;
 class AbstDrawAttrs;
@@ -808,6 +810,13 @@ public:
     /// Load (or retrieve cached) shader object. Default returns nullptr.
     virtual ShaderObject *loadShaderObject(const LString &name, const LString &vert_path,
                                            const LString &frag_path);
+
+    /// Load (or retrieve cached) the program a description names, with its
+    /// samplers pointed at the slots the description gives them. A draw then
+    /// only has to put its textures on those slots: it does not tell the
+    /// program where to read, and nothing is set by sampler name per draw.
+    /// Returns nullptr if the program cannot be loaded.
+    ShaderObject *loadShaderObject(const ShaderDesc &desc);
 
     /// Create a new shader object (backend-specific compilation). Default returns nullptr.
     virtual ShaderObject *createShaderObject(const LString &name, const LString &vert_path,

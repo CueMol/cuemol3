@@ -224,6 +224,7 @@ protected:
     qsys::ObjectPtr m_pObj;
     RecDC m_dc;
     qsys::FrameRenderPipeline m_pipe;
+    bool m_bWarm = false;
 
     void SetUp() override
     {
@@ -250,9 +251,16 @@ protected:
         pRend->setDefaultAlpha(alpha);
     }
 
-    /// One live frame, as GUIView::drawScene asks for it.
+    /// One live frame, as GUIView::drawScene asks for it. The first call
+    /// draws the frame once unrecorded, so that the trace is of a frame with
+    /// its programs already loaded (loading one uses it to point its
+    /// samplers at their slots).
     std::string frame(bool ao, int jitterIndex = -1, int jitterCount = 1)
     {
+        if (!m_bWarm) {
+            m_bWarm = true;
+            frame(ao, jitterIndex, jitterCount);
+        }
         m_pipe.setSize(&m_dc, 64, 48, false, ao);
         m_dc.take();
         qsys::FrameRenderParams params;
@@ -267,6 +275,15 @@ protected:
             m_pScene->display(&m_dc);
         });
         EXPECT_TRUE(ok);
+        // A pass puts its textures on their slots after it has made its
+        // program the current one, and before it draws: a backend that binds
+        // textures to the program (not to global units) relies on that.
+        bool used = false;
+        for (const auto &e : m_dc.m_trace) {
+            if (e.compare(0, 4, "use ") == 0) used = true;
+            if (e.compare(0, 4, "tex ") == 0) EXPECT_TRUE(used) << e << " before its program";
+            if (e == "draw") used = false;
+        }
         return m_dc.take();
     }
 };
@@ -287,12 +304,12 @@ unbind rt1
 depth test off
 blend off
 bind rt2
-tex 0 = rt1.color0
 use ao_composite
+tex 0 = rt1.color0
 draw
 unbind rt2
-tex 0 = rt2.color0
 use fxaa
+tex 0 = rt2.color0
 draw
 blend on
 depth test on
@@ -316,43 +333,43 @@ scene
 unbind rt1
 bind rt2
 clear rt2
+use gtao
 tex 1 = rt1.depth
 tex 2 = rt1.color1
-use gtao
 draw
 unbind rt2
 bind rt3
-tex 0 = rt2.color0
 use ao_denoise
+tex 0 = rt2.color0
 draw
 unbind rt3
 depth test off
 blend off
 bind rt4
+use ao_composite
 tex 0 = rt1.color0
 tex 2 = rt3.color0
 tex 1 = rt1.depth
 tex 3 = rt1.color1
-use ao_composite
 draw
 unbind rt4
 bind rt5
 clear rt5
-tex 0 = rt4.color0
 use smaa_edges
+tex 0 = rt4.color0
 draw
 unbind rt5
 bind rt6
 clear rt6
+use smaa_weights
 tex 0 = rt5.color0
 tex 4 = table 160x560
 tex 5 = table 66x33
-use smaa_weights
 draw
 unbind rt6
+use smaa_blend
 tex 0 = rt4.color0
 tex 2 = rt6.color0
-use smaa_blend
 draw
 blend on
 depth test on
@@ -377,27 +394,27 @@ unbind rt1
 depth test off
 blend off
 bind rt2
-tex 0 = rt1.color0
 use ao_composite
+tex 0 = rt1.color0
 draw
 unbind rt2
 bind rt5
-tex 0 = rt2.color0
 use fxaa
+tex 0 = rt2.color0
 draw
 unbind rt5
 bind rt6
 clear rt6
 blend on
 blend add on
-tex 0 = rt5.color0
 use jitter_compose
+tex 0 = rt5.color0
 draw
 blend add off
 blend off
 unbind rt6
-tex 0 = rt6.color0
 use jitter_compose
+tex 0 = rt6.color0
 draw
 blend on
 depth test on
@@ -412,26 +429,26 @@ unbind rt1
 depth test off
 blend off
 bind rt2
-tex 0 = rt1.color0
 use ao_composite
+tex 0 = rt1.color0
 draw
 unbind rt2
 bind rt5
-tex 0 = rt2.color0
 use fxaa
+tex 0 = rt2.color0
 draw
 unbind rt5
 bind rt6
 blend on
 blend add on
-tex 0 = rt5.color0
 use jitter_compose
+tex 0 = rt5.color0
 draw
 blend add off
 blend off
 unbind rt6
-tex 0 = rt6.color0
 use jitter_compose
+tex 0 = rt6.color0
 draw
 blend on
 depth test on
@@ -457,8 +474,8 @@ unbind rt1
 depth test off
 blend off
 bind rt2
-tex 0 = rt1.color0
 use ao_composite
+tex 0 = rt1.color0
 draw
 unbind rt2
 bind rt7
@@ -476,14 +493,14 @@ blend on
 blend add on
 bind rt8
 clear rt8
-tex 0 = rt7.color0
 use veil_accum
+tex 0 = rt7.color0
 draw
 unbind rt8
 bind rt9
 clear rt9
-tex 0 = rt7.color0
 use veil_accum
+tex 0 = rt7.color0
 draw
 unbind rt9
 blend add off
@@ -491,17 +508,17 @@ bind rt2
 depth test off
 blend on
 blend veil on
+use veil_composite
 tex 0 = rt8.color0
 tex 2 = rt9.color0
-use veil_composite
 draw
 blend veil off
 scene
 unbind rt2
 depth test off
 blend off
-tex 0 = rt2.color0
 use fxaa
+tex 0 = rt2.color0
 draw
 blend on
 depth test on
