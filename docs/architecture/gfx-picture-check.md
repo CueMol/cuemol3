@@ -6,12 +6,13 @@
 
 これができる前は、描画の変更で絵が変わっても目視でしか気付けなかった。
 
-## 3 つの検査
+## 検査
 
 | 検査 | 何を見るか | 走らせ方 |
 |---|---|---|
 | 画像の比較 | 実物の GPU で描いた絵が、変更の前後で同じか | `task gfx_shots_tritium -- --out <dir> [--baseline <dir>]` |
 | frame の手順の記録 | 1 frame の「target の切り替え、clear、program、描画、depth の copy」の順 | `task run_gtest FILTER=FramePipelineTrace` |
+| 画像の比較 (desktop OpenGL) | UXP 版が書き出した絵が、変更の前後で同じか | `task gfx_shots_uxp -- --out <dir> [--baseline <dir>]` |
 | 速度 | view を回している間の、1 frame の CPU の費用 (pass ごと) | `task gfx_shots_tritium -- --out <dir> --timing [--baseline <dir>]` |
 
 ### 画像の比較 (`tritium/react-gui/e2e/gfxShots.mjs`、`gfxCases.mjs`)
@@ -56,6 +57,29 @@ scene は**機能ごとではなく描画の経路ごと**に 1 つ置く (`gfxC
 | `hover` | pick 用の buffer の読み戻しと、それで描く hover の表示 |
 | `shader_reuse` | ある program を使う最後の scene を閉じたあと、別の scene が同じ program を頼む (消して compile し直す) |
 | `export` | off-screen の view と、PNG file への読み戻し (file も絵として比べる) |
+
+### desktop OpenGL の画像の比較 (`build_scripts/gfx_shots_uxp.py`)
+
+tritium の検査は WebGL2 しか通らない。desktop の OpenGL backend (`src/sysdep`) は描画の code と shader を
+共有しているのに、自動の検査ではどこからも描かれていなかった。これは UXP 版のアプリを使って補う。
+
+```sh
+cd build_scripts && task build_libcuemol2 && task build_uxpgui
+task gfx_shots_uxp -- --out <dir> [--baseline <dir>]
+```
+
+- UXP は、起動時に渡した `.js` をアプリの中で実行する。検査は script を作って UXP に渡し、script が
+  scene を読み、renderer (球、ball-and-stick、tube、線) を作り、case ごとに scene の設定を変えて
+  PNG に書き出し、アプリを終了する。script の進み具合は `<dir>/script.log` に出る。
+- 絵は画像の書き出し (off-screen の view) から取る。大きさは 640x480 に固定で、window にも display にも
+  依らない。同じ機械では完全に一致する (2 回の実行で全画素の差が 0)。
+- case: `plain` (scene の pass と合成だけ)、`gtao` (GTAO と denoise)、`fastgi` (probe の bake、bitmask の AO、
+  material つきの合成)、`veil` (半透明の renderer の合成)。
+- **見ていないもの**: 画面の frame だけが行うこと。FXAA / SMAA、jitter の積算、hover、pick。
+  書き出しはこれらを通らない。
+- macOS だけ (UXP の build が要る)。基準の絵は機械ごとで、repository には入れない。CI では回さない。
+- UXP を一から build するのは重いが、build 済みの作業 directory (`uxp_gui/obj-*`) があれば、
+  libcuemol2 を変えたあとの `task build_uxpgui` は 20 秒ほどで済む。
 
 ### frame の手順の記録 (`src/tests/qsys/test_frame_pipeline_trace.cpp`)
 

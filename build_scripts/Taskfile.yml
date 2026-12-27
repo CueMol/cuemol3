@@ -336,6 +336,14 @@ tasks:
       # CUEMOL_FRESH_PREFS=1) and quits it; needs `task build_tritium` first.
       - node e2e/inspect.mjs {{.CLI_ARGS}}
 
+  gfx_shots_uxp:
+    desc: "Export pictures from the built UXP app (the desktop OpenGL backend) for a fixed set of cases, and compare them with an earlier run. Usage: task gfx_shots_uxp -- --out <dir> [--baseline <dir>]"
+    platforms: [darwin]
+    cmds:
+      # Needs `task build_libcuemol2` and `task build_uxpgui` first. Pictures
+      # depend on the GPU: compare only runs made on the same machine.
+      - python3 "{{.ROOT_DIR}}/gfx_shots_uxp.py" --app "{{.ROOT_DIR}}/../uxp_gui/obj-aarch64-apple-darwin/dist/CueMol2.app/Contents/MacOS/cuemol2" --data "{{.ROOT_DIR}}/../tests/test_data" {{.CLI_ARGS}}
+
   check_shader_wgsl:
     desc: "Check that every GLSL shader of the libcuemol2 build still converts to WGSL (needs glslang, spirv-tools, naga-cli; skips without them)"
     cmds:
