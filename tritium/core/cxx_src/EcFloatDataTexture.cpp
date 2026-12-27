@@ -22,6 +22,7 @@ bool EcFloatDataTexture::create(int w, int h, int ncomp)
         return false;
     }
     m_nViewID = pView->getUID();
+    m_pPeer = pView->getPeer();
     m_texName = qlib::LString::format("fdatatex_%p", this);
     m_nWidth = w;
     m_nHeight = h;
@@ -75,14 +76,7 @@ void EcFloatDataTexture::updateFromStaging()
 
 void EcFloatDataTexture::upload()
 {
-    qsys::ViewPtr rvw = qsys::SceneManager::getViewS(m_nViewID);
-    if (rvw.isnull()) {
-        MB_DPRINTLN("EcFloatDataTexture::update> unknown parent view (%d)",
-                    (int)m_nViewID);
-        return;
-    }
-
-    auto pEView = dynamic_cast<ElecView *>(rvw.get());
+    ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
 
     auto peer = pEView->getPeerObj();
@@ -100,14 +94,7 @@ void EcFloatDataTexture::upload()
 
 EcFloatDataTexture::~EcFloatDataTexture()
 {
-    qsys::ViewPtr rvw = qsys::SceneManager::getViewS(m_nViewID);
-    if (rvw.isnull()) {
-        MB_DPRINTLN("EcFloatDataTexture> unknown parent view (%d), texture %s cannot be deleted",
-                    (int)m_nViewID, m_texName.c_str());
-        return;
-    }
-
-    auto pEView = dynamic_cast<ElecView *>(rvw.get());
+    ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
 
     auto peer = pEView->getPeerObj();
@@ -123,13 +110,7 @@ EcFloatDataTexture::~EcFloatDataTexture()
 
 void EcFloatDataTexture::bind(int texUnit)
 {
-    qsys::ViewPtr rvw = qsys::SceneManager::getViewS(m_nViewID);
-    if (rvw.isnull()) {
-        MB_DPRINTLN("EcFloatDataTexture::bind> unknown parent view (%d)", (int)m_nViewID);
-        return;
-    }
-
-    auto pEView = dynamic_cast<ElecView *>(rvw.get());
+    ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
 
     auto peer = pEView->getPeerObj();
@@ -146,13 +127,7 @@ void EcFloatDataTexture::bind(int texUnit)
 
 void EcFloatDataTexture::unbind()
 {
-    qsys::ViewPtr rvw = qsys::SceneManager::getViewS(m_nViewID);
-    if (rvw.isnull()) {
-        MB_DPRINTLN("EcFloatDataTexture::unbind> unknown parent view (%d)", (int)m_nViewID);
-        return;
-    }
-
-    auto pEView = dynamic_cast<ElecView *>(rvw.get());
+    ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
 
     auto peer = pEView->getPeerObj();

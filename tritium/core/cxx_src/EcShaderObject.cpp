@@ -11,7 +11,12 @@
 
 namespace node_jsbr {
 
-EcShaderObject::~EcShaderObject() {}
+EcShaderObject::~EcShaderObject()
+{
+    // The program is shared by name with the shader objects of other
+    // scenes: the peer deletes it when the last of them goes.
+    if (m_bRetained && m_pView) m_pView->releaseShader(getName());
+}
 
 bool EcShaderObject::loadShaders(const qlib::MapTable<qlib::LString> &file_names)
 {
@@ -31,6 +36,10 @@ bool EcShaderObject::loadShaders(const qlib::MapTable<qlib::LString> &file_names
         bool result = rval.As<Napi::Boolean>().Value();
         MB_DPRINTLN("EcShaderObject::loadShaders <%s> result: %s", name.c_str(),
                     result ? "OK" : "Failed");
+        if (result && !m_bRetained) {
+            m_pView->retainShader(name);
+            m_bRetained = true;
+        }
         return result;
     } catch (const Napi::Error &e) {
         ElecView::reportPeerError(LString::format("EcShaderObject::loadShaders <%s> failed: %s", name.c_str(),

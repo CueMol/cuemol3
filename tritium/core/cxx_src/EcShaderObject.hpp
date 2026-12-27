@@ -5,22 +5,25 @@
 #pragma once
 
 #include <gfx/ShaderObject.hpp>
+
+#include "ElecGfxPeer.hpp"
 #include <qlib/MapTable.hpp>
 
 namespace node_jsbr {
-
-class ElecView;
 
 class EcShaderObject : public gfx::ShaderObject
 {
 private:
     using super_t = gfx::ShaderObject;
-    ElecView *m_pView;
+    /// The peer the program lives on (the field keeps its old name).
+    ElecGfxPeerPtr m_pView;
+    /// The program was made (or found) on the peer and is counted there.
+    bool m_bRetained = false;
 
     qlib::LString loadFile(const qlib::LString &filename);
 
 public:
-    EcShaderObject(ElecView *pView) : m_pView(pView) {}
+    explicit EcShaderObject(const ElecGfxPeerPtr &pPeer) : m_pView(pPeer) {}
     virtual ~EcShaderObject();
 
     virtual bool loadShaders(const qlib::MapTable<qlib::LString> &name) override;

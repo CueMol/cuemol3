@@ -6,8 +6,8 @@
 // TypeScript interface GfxPeer has to have exactly these members
 // (gfxManagerContract.test.ts reads this file).
 //
-// A name is looked up on the peer once per view (ElecView::peerFn), not at
-// every call.
+// A name is looked up on the peer once (ElecGfxPeer::peerFn), not at every
+// call.
 //
 
 #define ELEC_PEER_API(X) \
@@ -27,6 +27,7 @@
     X(createTexture) \
     X(deleteBuffer) \
     X(deleteFramebuffer) \
+    X(deleteShader) \
     X(deleteTexture) \
     X(disableShader) \
     X(drawBuffer) \

@@ -16,7 +16,7 @@
 
 ### 画像の比較 (`tritium/react-gui/e2e/gfxShots.mjs`、`gfxCases.mjs`)
 
-build 済みのアプリを Playwright で起動し、scene ごとに console (`tritium_cli`) で表示を作って、
+build 済みのアプリを Playwright で起動し、case ごとに console (`tritium_cli`) で表示を作って、
 view の canvas を PNG に保存する。`--baseline` を付けると、前の実行の絵と画素ごとに比べる。
 
 - **使い方**: 変更の前に `--out before` で撮り、変更して build し直してから
@@ -47,6 +47,7 @@ scene は**機能ごとではなく描画の経路ごと**に 1 つ置く (`gfxC
 | `slab_caps` | slab が球・tube・表面を切った切り口の蓋 (stencil) |
 | `labels_selection` | 文字の label と選択の表示 |
 | `hover` | pick 用の buffer の読み戻しと、それで描く hover の表示 |
+| `shader_reuse` | ある program を使う最後の scene を閉じたあと、別の scene が同じ program を頼む (消して compile し直す) |
 | `export` | off-screen の view と、PNG file への読み戻し (file も絵として比べる) |
 
 ### frame の手順の記録 (`src/tests/qsys/test_frame_pipeline_trace.cpp`)

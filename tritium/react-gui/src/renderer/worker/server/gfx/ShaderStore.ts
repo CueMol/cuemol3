@@ -171,6 +171,15 @@ export class ShaderStore {
             return false;
         }
         gl.deleteProgram(this._prog_data[shader_name]);
+        // Forget it, so the next createShader of this name compiles again
+        // instead of handing back the deleted program.
+        delete this._prog_data[shader_name];
+        const ubo = this._draw_params_ubo[shader_name];
+        if (ubo) {
+            gl.deleteBuffer(ubo);
+            delete this._draw_params_ubo[shader_name];
+            delete this._draw_params_size[shader_name];
+        }
         return true;
     }
 

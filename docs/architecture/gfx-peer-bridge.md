@@ -30,16 +30,38 @@ tritium の 3D 表示は、libcuemol2 の描画 (`gfx::DisplayContext` と `GpuP
   どれかが欠けると、テストか `tsc` が落ちる。
 - **別の backend (WebGPU) を作るときは、`GfxPeer` をもう 1 つ実装する**のが入口になる。
 
+## resource の持ち主は peer
+
+- addon は JS の peer 1 つにつき 1 つの `ElecGfxPeer` (`tritium/core/cxx_src/ElecGfxPeer.hpp`) を持つ。
+  同じ peer に結ばれた view はすべて同じ `ElecGfxPeer` を共有する (`ElecGfxPeer::forObject`)。
+- **buffer・texture・render target・shader は、view ではなく peer に属する。** 各 resource (`Ec*`) は作られたときの
+  peer を持ち続け、消えるときにそこへ返す。以前は「作った view を id で探し、いなければ GL の object を
+  消さずに残す」形で、view が先に閉じた resource は漏れていた。
+- 理由: peer は 1 つの canvas に全 view・全 scene の絵を描いていて、GPU の object はその canvas (GL の context) の
+  ものである。どの view が作ったかは持ち主と関係が無い。
+- JS の環境が片付けられたあと (worker の終了時) は peer を呼べない。その時点で残っている scene の resource は
+  あとから破棄されるので、resource は `ElecGfxPeer::live()` で「まだ呼べるか」を確かめてから返す。
+
+### shader program の寿命
+
+- C++ の `ShaderObjMgr` は shader object を **scene ごと**に持つ (`name@sceneID`)。JS 側は program を
+  **名前だけ**で持ち、全 scene が共有する。
+- そこで `ElecGfxPeer` が program を名前ごとに数える。shader object が作られる (既にある program を
+  使い回す場合も含む) と 1 つ増え、消えると 1 つ減り、**最後の 1 つが消えたときに JS 側の program を消す**。
+  tab を 1 つ閉じても、ほかの tab が使っている program は残る。
+- JS 側の `deleteShader` は、program と一緒に program ごとの uniform buffer も消し、名前を忘れる
+  (次に同じ名前を頼まれたら compile し直す)。
+
 ## 呼び出し
 
-- `ElecView::peerFn(PeerFn)` が method を返す。**名前で探すのは view ごとに最初の 1 回だけ**で、
-  あとは持っている関数を使う (`attach()` で peer が替わったら捨てる)。以前は呼び出しのたびに名前で探していた。
+- `ElecGfxPeer::peerFn(PeerFn)` が method を返す。**名前で探すのは peer ごとに最初の 1 回だけ**で、
+  あとは持っている関数を使う。以前は呼び出しのたびに名前で探していた。
   描画の多い scene で、1 frame の CPU の費用が約 2 割下がった (`gfx_shots_tritium --timing` で 0.82 -> 0.65 ms 前後)。
 - peer に無い method を引いたら、その旨を報告して「何もしない関数」を代わりに持つ (呼ぶ側に分岐を作らない)。
 
 ## 失敗の扱い
 
-- **JS 側が投げた例外は、release build でも application log に出す** (`ElecView::reportPeerError`)。
+- **JS 側が投げた例外は、release build でも application log に出す** (`ElecGfxPeer::reportError`)。
   以前は debug build だけの出力で、release では痕跡が残らなかった。同じ失敗は毎 frame 繰り返すので、
   最初の 20 回と、以後 1000 回ごとに出す。
 - 例外のあとも、呼んだ側は今までどおり続ける (その呼び出しだけが抜けた frame になる)。
@@ -57,8 +79,5 @@ tritium の 3D 表示は、libcuemol2 の描画 (`gfx::DisplayContext` と `GpuP
 
 ## 分かっていて残しているもの
 
-- shader は JS 側で消されない。C++ の `ShaderObjMgr` は scene ごとに shader object を持ち、JS の
-  `ShaderStore` は名前だけで全 scene が共有するので、C++ の destructor から単純に消すと、tab を 1 つ閉じた
-  ときに残りの tab の shader まで消える。`EcShaderObject` が view を生の pointer で持つ点と合わせて、
-  resource の持ち主を canvas 単位にまとめる段 (計画の R2) で直す。
 - GL の context を失ったときの処理は無い (計画の R7)。
+- resource の id は C++ の pointer から作った文字列 (`buf_%p`) のまま。

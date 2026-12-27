@@ -15,13 +15,13 @@ EcBufferRep::~EcBufferRep()
     // taken from a destructor re-enters ~GUIView when the view itself is the
     // thing being destroyed. A missing view is no problem -- the parent
     // context (and all display lists) may already be gone.
-    auto pEView = qlib::ObjectManager::sGetObj<ElecView>(m_nViewID);
+    ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView != nullptr) {
         deleteBuffer(pEView);
     }
 }
 
-void EcBufferRep::deleteBuffer(ElecView *pView)
+void EcBufferRep::deleteBuffer(ElecGfxPeer *pView)
 {
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
@@ -49,6 +49,7 @@ void EcBufferRep::create(gfx::DisplayContext *pdc, const gfx::AbstDrawAttrs &dat
         return;
     }
     m_nViewID = pView->getUID();
+    m_pPeer = pView->getPeer();
 
     qlib::LString json_str;
     json_str += "[";
@@ -186,8 +187,7 @@ void EcBufferRep::setAttrib(const gfx::AbstDrawAttrs &ada) {}
 
 void EcBufferRep::draw(const gfx::AbstDrawAttrs &ada)
 {
-    auto pView =
-        qlib::ObjectManager::sGetObj<ElecView>(m_nViewID);
+    ElecGfxPeer *pView = ElecGfxPeer::live(m_pPeer);
     if (pView == nullptr) {
         MB_THROW(qlib::RuntimeException, "target view is not set or not ElecView");
         return;

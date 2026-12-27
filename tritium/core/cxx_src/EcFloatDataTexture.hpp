@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "ElecGfxPeer.hpp"
 #include <napi.h>
 
 #include <gfx/FloatDataTexture.hpp>
@@ -62,6 +63,9 @@ private:
     void *m_pStaging = nullptr;
 
     qlib::uid_t m_nViewID;
+
+    /// The peer the resource was made on, and is returned to.
+    ElecGfxPeerPtr m_pPeer;
     qlib::LString m_texName;
     int m_nWidth, m_nHeight, m_nComp;
 };

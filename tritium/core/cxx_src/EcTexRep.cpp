@@ -20,6 +20,7 @@ void EcTexRep::create(gfx::DisplayContext *pdc, const gfx::PixelBuffer &pixbuf)
         return;
     }
     m_nViewID = pView->getUID();
+    m_pPeer = pView->getPeer();
     m_texName = qlib::LString::format("tex_%p", this);
 
     const int width = pixbuf.getWidth();
@@ -61,20 +62,13 @@ EcTexRep::~EcTexRep()
 {
     MB_DPRINTLN("EcTexRep::~EcTexRep view=%d, tex=%s", (int)m_nViewID, m_texName.c_str());
 
-    qsys::ViewPtr rvw = qsys::SceneManager::getViewS(m_nViewID);
-    if (rvw.isnull()) {
-        MB_DPRINTLN("EcTexRep> unknown parent view (%d), texture %s cannot be deleted",
-                    (int)m_nViewID, m_texName.c_str());
-        return;
-    }
-
-    auto pEView = dynamic_cast<ElecView *>(rvw.get());
+    ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView != nullptr) {
         deleteTexture(pEView);
     }
 }
 
-void EcTexRep::deleteTexture(ElecView *pView)
+void EcTexRep::deleteTexture(ElecGfxPeer *pView)
 {
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
@@ -96,13 +90,7 @@ void EcTexRep::deleteTexture(ElecView *pView)
 
 void EcTexRep::bind(int texUnit)
 {
-    qsys::ViewPtr rvw = qsys::SceneManager::getViewS(m_nViewID);
-    if (rvw.isnull()) {
-        MB_DPRINTLN("EcTexRep::bind> unknown parent view (%d)", (int)m_nViewID);
-        return;
-    }
-
-    auto pEView = dynamic_cast<ElecView *>(rvw.get());
+    ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
 
     auto peer = pEView->getPeerObj();
@@ -119,13 +107,7 @@ void EcTexRep::bind(int texUnit)
 
 void EcTexRep::unbind()
 {
-    qsys::ViewPtr rvw = qsys::SceneManager::getViewS(m_nViewID);
-    if (rvw.isnull()) {
-        MB_DPRINTLN("EcTexRep::unbind> unknown parent view (%d)", (int)m_nViewID);
-        return;
-    }
-
-    auto pEView = dynamic_cast<ElecView *>(rvw.get());
+    ElecGfxPeer *pEView = ElecGfxPeer::live(m_pPeer);
     if (pEView == nullptr) return;
 
     auto peer = pEView->getPeerObj();

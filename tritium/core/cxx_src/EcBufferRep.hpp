@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "ElecGfxPeer.hpp"
 #include <napi.h>
 
 // #include <sysdep/sysdep.hpp>
@@ -32,6 +33,9 @@ private:
     // static int convGLNorm(int id);
 
     qlib::uid_t m_nViewID;
+
+    /// The peer the resource was made on, and is returned to.
+    ElecGfxPeerPtr m_pPeer;
     // int m_nBufID;
     // int m_nIndBufID;
 
@@ -111,7 +115,7 @@ public:
     void unbind(const gfx::AbstDrawAttrs &ada) override;
 
 private:
-    void deleteBuffer(ElecView *pView);
+    void deleteBuffer(ElecGfxPeer *pView);
 
 };
 

@@ -30,9 +30,9 @@ EcRenderTarget::EcRenderTarget()
  * release. The raw pointer is only ever used synchronously here, while the
  * object -- dying or not -- is still allocated.
  */
-ElecView *EcRenderTarget::getView() const
+ElecGfxPeer *EcRenderTarget::getView() const
 {
-    return qlib::ObjectManager::sGetObj<ElecView>(m_nViewID);
+    return ElecGfxPeer::live(m_pPeer);
 }
 
 bool EcRenderTarget::init(gfx::DisplayContext *pdc, int w, int h, int flags)
@@ -43,6 +43,7 @@ bool EcRenderTarget::init(gfx::DisplayContext *pdc, int w, int h, int flags)
         return false;
     }
     m_nViewID = pView->getUID();
+    m_pPeer = pView->getPeer();
     m_fboName = qlib::LString::format("fbo_%p", this);
     m_nWidth = w;
     m_nHeight = h;
