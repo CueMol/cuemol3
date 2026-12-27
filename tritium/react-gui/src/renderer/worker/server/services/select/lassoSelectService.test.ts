@@ -6,6 +6,9 @@
  * hitTestPolygon, then run the shared selection tail (group by obj_id, assign
  * sel, single undo txn). These tests pin that wiring. The point-in-polygon
  * filtering itself is covered by the C++ gtest + host E2E.
+ *
+ * The rules of the shared tail (grouping, "|" join, `*selection` renderer,
+ * mode=add, unparsable JSON) are pinned once in rectSelectService.test.ts.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -83,30 +86,14 @@ describe('lassoSelect — polygon hit test wiring', () => {
         expect(view.hitTestPolygon).toHaveBeenCalledWith(BYTE_ARRAY, false)
     })
 
-    it('groups hits by obj_id and assigns each mol.sel', () => {
-        const m1 = makeMol({ hasSelRend: true })
+    it('runs the shared selection tail on the polygon hits, passing the mode on', () => {
+        const m1 = makeMol({ hasSelRend: true, currentSel: 'chain A' })
         const hits = JSON.stringify([{ obj_id: 1, sel: 'aid 1,3' }])
         const { ctx } = makeCtx(hits, { 1: m1.mol })
-        const result = lassoSelect(ctx, ARGS)
-        expect(makeSel).toHaveBeenCalledWith(ctx, 'aid 1,3', 7)
-        expect(m1.setSel).toHaveBeenCalledWith({ __sel: 'aid 1,3' })
-        expect(result).toEqual({ ok: true, selectedObjIds: [1], selStrs: ['aid 1,3'] })
-    })
-
-    it('auto-creates the *selection renderer when missing', () => {
-        const without = makeMol({ hasSelRend: false })
-        const hits = JSON.stringify([{ obj_id: 1, sel: 'aid 1' }])
-        const { ctx } = makeCtx(hits, { 1: without.mol })
-        lassoSelect(ctx, ARGS)
-        expect(without.createRenderer).toHaveBeenCalledWith('*selection')
-    })
-
-    it('mode=add ORs the polygon hits with the existing selection', () => {
-        const m1 = makeMol({ hasSelRend: true, currentSel: 'chain A' })
-        const hits = JSON.stringify([{ obj_id: 1, sel: 'aid 1' }])
-        const { ctx } = makeCtx(hits, { 1: m1.mol })
-        lassoSelect(ctx, { ...ARGS, mode: 'add' })
-        expect(makeSel).toHaveBeenCalledWith(ctx, '(chain A) or (aid 1)', 7)
+        const result = lassoSelect(ctx, { ...ARGS, mode: 'add' })
+        expect(makeSel).toHaveBeenCalledWith(ctx, '(chain A) or (aid 1,3)', 7)
+        expect(m1.setSel).toHaveBeenCalledWith({ __sel: '(chain A) or (aid 1,3)' })
+        expect(result).toEqual({ ok: true, selectedObjIds: [1], selStrs: ['(chain A) or (aid 1,3)'] })
     })
 
     it('rejects a degenerate polygon (< 3 points) before any hit test', () => {
@@ -121,14 +108,6 @@ describe('lassoSelect — polygon hit test wiring', () => {
     it('returns ok=false on empty hit results', () => {
         const { mol, setSel } = makeMol()
         const { ctx } = makeCtx('[]', { 1: mol })
-        const result = lassoSelect(ctx, ARGS)
-        expect(setSel).not.toHaveBeenCalled()
-        expect(result).toMatchObject({ ok: false })
-    })
-
-    it('returns ok=false on unparsable hit JSON', () => {
-        const { mol, setSel } = makeMol()
-        const { ctx } = makeCtx('not-json', { 1: mol })
         const result = lassoSelect(ctx, ARGS)
         expect(setSel).not.toHaveBeenCalled()
         expect(result).toMatchObject({ ok: false })

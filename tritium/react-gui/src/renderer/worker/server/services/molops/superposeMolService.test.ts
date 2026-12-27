@@ -28,7 +28,13 @@ vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
     getViewOrNull: vi.fn(),
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { superposeMol } from '@renderer/worker/server/services/molops/superposeMol'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { errorOf } from '@renderer/worker/testing'
@@ -113,6 +119,23 @@ describe('superposeMol — algorithm dispatch', () => {
         expect(res).toEqual({ ok: true })
         expect(superposeLSQ1).toHaveBeenCalledTimes(1)
         expect(superposeSSM1).not.toHaveBeenCalled()
+    })
+})
+
+describe('superposeMol -- action log', () => {
+    beforeEach(() => vi.clearAllMocks())
+
+    it('records superpose, with the pivot only for USalign and recenter only when asked', () => {
+        const { ctx } = makeFixture()
+        superposeMol(ctx, { ...baseArgs, algo: 'USalign', pivot: 'P', autoRecenter: true })
+        // A pivot given with another algorithm is not recorded.
+        superposeMol(ctx, { ...baseArgs, algo: 'LSQ', pivot: 'P', useprop: true })
+
+        const common = { movId: MOV_UID, refId: REF_UID, movSel: 'protein', refSel: 'ca' }
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'superpose', { ...common, algo: 'USalign', pivot: 'P', keepAsProperty: false, recenter: true }, ['movId', 'refId']],
+            [100, 'superpose', { ...common, algo: 'LSQ', keepAsProperty: true }, ['movId', 'refId']],
+        ])
     })
 })
 

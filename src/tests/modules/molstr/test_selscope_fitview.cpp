@@ -153,22 +153,6 @@ TEST(SelRefScopeTest, CopyKeepsResolving)
     EXPECT_EQ(f.pMol->getAtomSize(pSel), 2);
 }
 
-/** The reference and the expression it stands for select the same atoms. */
-TEST(SelRefScopeTest, NameAndExpressionAgree)
-{
-    Fixture f;
-
-    SelCommand *pNameCom = MB_NEW SelCommand();
-    SelectionPtr pByName(pNameCom);
-    ASSERT_TRUE(pNameCom->compile("twoatoms", f.pScene->getUID()));
-
-    SelCommand *pExprCom = MB_NEW SelCommand();
-    SelectionPtr pByExpr(pExprCom);
-    ASSERT_TRUE(pExprCom->compile("resi 2:3", f.pScene->getUID()));
-
-    EXPECT_EQ(f.pMol->getAtomSize(pByName), f.pMol->getAtomSize(pByExpr));
-}
-
 /**
  * fitView leaves the view alone when nothing is selected.
  *

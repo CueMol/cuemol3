@@ -1,8 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { services } from '@renderer/worker/server/services/navi/navi.service';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
+import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 
-const { naviHitTest, naviClickAtom, naviResidSel, naviCtxSelect } = services;
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}));
+
+const { naviHitTest, naviClickAtom, naviResidSel, naviCtxSelect, naviCtxUnselect } = services;
 
 function makeHitResult(overrides: Record<string, any> = {}) {
     return JSON.stringify({
@@ -27,8 +33,10 @@ function makeCtx(hitStr: string | null = null): WorkerContext {
         getScene: vi.fn(() => mockScene),
     };
     const mockAtom = {
+        id: 42,
         chainName: 'A',
         residIndex: '10',
+        name: 'CA',
     };
     const mockResidue = {};
     const mockRrs = {
@@ -45,7 +53,9 @@ function makeCtx(hitStr: string | null = null): WorkerContext {
         applyStyles: vi.fn(),
     };
     const mockMol = {
+        uid: 1,
         getAtomByID: vi.fn(() => mockAtom),
+        getAtom: vi.fn(() => mockAtom),
         getResidue: vi.fn(() => mockResidue),
         getRendererByNameType: vi.fn(() => null),
         getRendererByType: vi.fn(() => null),
@@ -200,6 +210,40 @@ describe('naviResidSel', () => {
         // extend should bail out because prevObjId !== obj_id
         // withUndoTxn is still called but the inner code returns early
         expect(r.handled).toBe(true); // handled returns true even if extend no-ops
+    });
+});
+
+describe('naviTool action-log records', () => {
+    it('records the label state a click leaves and the whole selection a residue click leaves', () => {
+        const ctx = makeCtx(makeHitResult());
+        vi.mocked(recordOp).mockClear();
+
+        naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
+        naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
+        // An extend that gives up (the previous pick is on another object) records nothing.
+        naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'extend', prevObjId: 999, prevAtomId: 10 });
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            // The atom by name and the state it ends in (addLabel succeeded: on), not a toggle.
+            [99, 'set_atom_label', { objId: 1, atoms: [{ chain: 'A', resid: '10', atomName: 'CA' }], on: true }, ['objId']],
+            // The selection after the toggle, as text.
+            [99, 'set_mol_selection', { objId: 1, selection: "'A'.10.*" }, ['objId']],
+        ]);
+    });
+});
+
+describe('naviCtxtMenu action-log records', () => {
+    it('records set_mol_selection with the expression applied, and an empty one for unselect', () => {
+        const ctx = makeCtx(makeHitResult());
+        vi.mocked(recordOp).mockClear();
+
+        naviCtxSelect(ctx, { viewId: 1, objId: 1, atomId: 42, mode: 'residue' });
+        naviCtxUnselect(ctx, { viewId: 1, objId: 1 });
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [99, 'set_mol_selection', { objId: 1, selection: "'A'.10.*" }, ['objId']],
+            [99, 'set_mol_selection', { objId: 1, selection: '' }, ['objId']],
+        ]);
     });
 });
 

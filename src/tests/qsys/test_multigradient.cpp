@@ -16,23 +16,20 @@ gfx::ColorPtr makeColor(double r, double g, double b)
 
 }  // namespace
 
-TEST(MultiGradientTest, DefaultEmpty)
+// Nodes are kept sorted by value; insert() answers the index the node took.
+TEST(MultiGradientTest, InsertKeepsTheNodesSortedAndReturnsTheIndex)
 {
     MultiGradient mg;
-    EXPECT_EQ(mg.getSize(), 0);
-}
+    EXPECT_EQ(mg.insert(0.0, makeColor(1, 0, 0)), 0);
+    EXPECT_EQ(mg.insert(1.0, makeColor(0, 1, 0)), 1);
+    // 0.5 goes between them
+    EXPECT_EQ(mg.insert(0.5, makeColor(0, 0, 1)), 1);
 
-TEST(MultiGradientTest, InsertReturnsIndex)
-{
-    MultiGradient mg;
-    int idx = mg.insert(0.0, makeColor(1, 0, 0));
-    EXPECT_EQ(idx, 0);
-    idx = mg.insert(1.0, makeColor(0, 1, 0));
-    EXPECT_EQ(idx, 1);
-    // nodes are sorted by value, so 0.5 inserts between them
-    idx = mg.insert(0.5, makeColor(0, 0, 1));
-    EXPECT_EQ(idx, 1);
-    EXPECT_EQ(mg.getSize(), 3);
+    ASSERT_EQ(mg.getSize(), 3);
+    EXPECT_DOUBLE_EQ(mg.getValueAt(0), 0.0);
+    EXPECT_DOUBLE_EQ(mg.getValueAt(1), 0.5);
+    EXPECT_DOUBLE_EQ(mg.getValueAt(2), 1.0);
+    EXPECT_EQ(mg.getColorAt(1)->b(), 255);
 }
 
 TEST(MultiGradientTest, InsertDuplicateReturnsMinusOne)
@@ -44,97 +41,75 @@ TEST(MultiGradientTest, InsertDuplicateReturnsMinusOne)
     EXPECT_EQ(mg.getSize(), 1);
 }
 
-TEST(MultiGradientTest, GetValueAt)
-{
-    MultiGradient mg;
-    mg.insert(0.2, makeColor(1, 0, 0));
-    mg.insert(0.8, makeColor(0, 1, 0));
-    EXPECT_DOUBLE_EQ(mg.getValueAt(0), 0.2);
-    EXPECT_DOUBLE_EQ(mg.getValueAt(1), 0.8);
-}
-
-TEST(MultiGradientTest, GetColorAt)
-{
-    MultiGradient mg;
-    auto red = makeColor(1, 0, 0);
-    mg.insert(0.0, red);
-    gfx::ColorPtr got = mg.getColorAt(0);
-    EXPECT_EQ(got->r(), red->r());
-    EXPECT_EQ(got->g(), red->g());
-    EXPECT_EQ(got->b(), red->b());
-}
-
 TEST(MultiGradientTest, RemoveAt)
 {
     MultiGradient mg;
     mg.insert(0.0, makeColor(1, 0, 0));
     mg.insert(1.0, makeColor(0, 1, 0));
+
+    // an index past the nodes removes nothing
+    EXPECT_FALSE(mg.removeAt(5));
+    EXPECT_EQ(mg.getSize(), 2);
+
     EXPECT_TRUE(mg.removeAt(0));
     EXPECT_EQ(mg.getSize(), 1);
     EXPECT_DOUBLE_EQ(mg.getValueAt(0), 1.0);
 }
 
-TEST(MultiGradientTest, RemoveAtOutOfRange)
-{
-    MultiGradient mg;
-    mg.insert(0.0, makeColor(1, 0, 0));
-    EXPECT_FALSE(mg.removeAt(5));
-    EXPECT_EQ(mg.getSize(), 1);
-}
-
-TEST(MultiGradientTest, Clear)
-{
-    MultiGradient mg;
-    mg.insert(0.0, makeColor(1, 0, 0));
-    mg.insert(1.0, makeColor(0, 1, 0));
-    mg.clear();
-    EXPECT_EQ(mg.getSize(), 0);
-}
-
-TEST(MultiGradientTest, GetColorEmptyReturnsBlack)
+// Without two nodes there is nothing to interpolate: an empty gradient is
+// black and a single node colours every value.
+TEST(MultiGradientTest, GetColorOfADegenerateGradient)
 {
     MultiGradient mg;
     gfx::ColorPtr col = mg.getColor(0.5);
     ASSERT_FALSE(col.isnull());
-    // empty gradient → black (0,0,0)
     EXPECT_EQ(col->r(), 0);
     EXPECT_EQ(col->g(), 0);
     EXPECT_EQ(col->b(), 0);
-}
 
-TEST(MultiGradientTest, GetColorSingleNodeAlwaysReturnsIt)
-{
-    MultiGradient mg;
     mg.insert(0.5, makeColor(1, 0, 0));
     // below, at, and above the single node all return that node's color
-    gfx::ColorPtr c1 = mg.getColor(0.0);
-    gfx::ColorPtr c2 = mg.getColor(0.5);
-    gfx::ColorPtr c3 = mg.getColor(1.0);
-    EXPECT_EQ(c1->r(), 255);
-    EXPECT_EQ(c2->r(), 255);
-    EXPECT_EQ(c3->r(), 255);
+    EXPECT_EQ(mg.getColor(0.0)->r(), 255);
+    EXPECT_EQ(mg.getColor(0.5)->r(), 255);
+    EXPECT_EQ(mg.getColor(1.0)->r(), 255);
 }
 
-TEST(MultiGradientTest, GetColorBelowLowerBound)
+// A value outside the nodes takes the colour of the nearest end.
+TEST(MultiGradientTest, GetColorOutsideTheNodesClampsToTheEndColors)
 {
     MultiGradient mg;
     mg.insert(0.3, makeColor(1, 0, 0));
     mg.insert(0.7, makeColor(0, 1, 0));
-    // rho < first node → returns first node color
-    gfx::ColorPtr col = mg.getColor(0.0);
-    EXPECT_EQ(col->r(), 255);
-    EXPECT_EQ(col->g(), 0);
+
+    gfx::ColorPtr below = mg.getColor(0.0);
+    EXPECT_EQ(below->r(), 255);
+    EXPECT_EQ(below->g(), 0);
+
+    gfx::ColorPtr above = mg.getColor(1.0);
+    EXPECT_EQ(above->r(), 0);
+    EXPECT_EQ(above->g(), 255);
 }
 
-TEST(MultiGradientTest, GetColorAboveUpperBound)
+// Between two nodes the colour is the linear mix of the two, weighted by the
+// position in that interval (not in the whole gradient).
+TEST(MultiGradientTest, GetColorBetweenNodesInterpolatesLinearly)
 {
     MultiGradient mg;
-    mg.insert(0.3, makeColor(1, 0, 0));
-    mg.insert(0.7, makeColor(0, 1, 0));
-    // rho >= last node → returns last node color
-    gfx::ColorPtr col = mg.getColor(1.0);
+    mg.insert(0.0, makeColor(1, 0, 0));
+    mg.insert(1.0, makeColor(0, 1, 0));
+    mg.insert(3.0, makeColor(0, 0, 1));
+
+    // a quarter of the way from green (1.0) to blue (3.0)
+    gfx::ColorPtr col = mg.getColor(1.5);
     EXPECT_EQ(col->r(), 0);
-    EXPECT_EQ(col->g(), 255);
+    EXPECT_NEAR(col->g(), 191, 1);
+    EXPECT_NEAR(col->b(), 64, 1);
+
+    // on a node: that node's colour
+    gfx::ColorPtr onNode = mg.getColor(1.0);
+    EXPECT_EQ(onNode->r(), 0);
+    EXPECT_EQ(onNode->g(), 255);
+    EXPECT_EQ(onNode->b(), 0);
 }
 
 TEST(MultiGradientTest, CreateDefaultS)
@@ -147,12 +122,6 @@ TEST(MultiGradientTest, CreateDefaultS)
 
 // ---- getNodesJSON / setNodesJSON ----
 
-TEST(MultiGradientJSONTest, GetNodesJSONEmpty)
-{
-    MultiGradient mg;
-    EXPECT_EQ(mg.getNodesJSON(), qlib::LString("[]"));
-}
-
 TEST(MultiGradientJSONTest, RoundTrip)
 {
     MultiGradient src;
@@ -160,7 +129,13 @@ TEST(MultiGradientJSONTest, RoundTrip)
     src.insert(0.5, makeColor(0, 1, 0));
     src.insert(1.25, makeColor(0, 0, 1));
 
+    // r, g and b are for the reader (the gradient editor); the setter takes
+    // the colour from "color" alone
     qlib::LString json = src.getNodesJSON();
+    EXPECT_EQ(json, qlib::LString(
+        "[{\"value\":0,\"color\":\"#FF0000\",\"r\":255,\"g\":0,\"b\":0},"
+        "{\"value\":0.5,\"color\":\"#00FF00\",\"r\":0,\"g\":255,\"b\":0},"
+        "{\"value\":1.25,\"color\":\"#0000FF\",\"r\":0,\"g\":0,\"b\":255}]"));
 
     MultiGradient dst;
     dst.setNodesJSON(json);
@@ -200,6 +175,8 @@ TEST(MultiGradientJSONTest, SetNodesJSONEmptyArrayClears)
     mg.insert(1.0, makeColor(0, 1, 0));
     mg.setNodesJSON("[]");
     EXPECT_EQ(mg.getSize(), 0);
+    // and an empty gradient writes the empty array back
+    EXPECT_EQ(mg.getNodesJSON(), qlib::LString("[]"));
 }
 
 TEST(MultiGradientJSONTest, SetNodesJSONInvalidJSONThrows)
@@ -211,21 +188,17 @@ TEST(MultiGradientJSONTest, SetNodesJSONInvalidJSONThrows)
     EXPECT_EQ(mg.getSize(), 1);
 }
 
-TEST(MultiGradientJSONTest, SetNodesJSONInvalidColorThrows)
+// A node needs a value and a parseable colour.
+TEST(MultiGradientJSONTest, SetNodesJSONMalformedNodeThrows)
 {
     MultiGradient mg;
     EXPECT_THROW(
         mg.setNodesJSON("[{\"value\":0.0,\"color\":\"#zzz***\"}]"),
         qlib::RuntimeException);
-    EXPECT_EQ(mg.getSize(), 0);
-}
-
-TEST(MultiGradientJSONTest, SetNodesJSONMissingFieldThrows)
-{
-    MultiGradient mg;
     EXPECT_THROW(mg.setNodesJSON("[{\"value\":0.0}]"), qlib::RuntimeException);
     EXPECT_THROW(mg.setNodesJSON("[{\"color\":\"#FF0000\"}]"),
                  qlib::RuntimeException);
+    EXPECT_EQ(mg.getSize(), 0);
 }
 
 TEST(MultiGradientJSONTest, NamedColorRoundTrip)

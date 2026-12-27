@@ -14,9 +14,15 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services as hitServices } from '@renderer/worker/server/services/select/select.service'
 import { services as saveServices } from '@renderer/worker/server/services/select/select.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 const { getSelHitCount } = hitServices
 const { saveSelDef } = saveServices
@@ -101,6 +107,22 @@ describe('saveSelDef', () => {
         expect(scene.commitUndoTxn).toHaveBeenCalledTimes(1)
         expect(setStrData).toHaveBeenCalledWith('sel', 'mysel', 'chain A', 100, 7)
         expect(styleMgr.createStyleSet).not.toHaveBeenCalled()
+    })
+
+    // Recorded with the set it went to, by name, so a replay writes there too.
+    it('records define_selection with the trimmed text and the set, and nothing when the write is refused', () => {
+        const setStrData = vi.fn(() => true)
+        const styleMgr = {
+            getStyleSetsJSON: () => JSON.stringify([{ name: 'mine', scene_id: 100, uid: 7, readonly: false }]),
+            setStrData,
+        }
+        const ctx = makeCtx(makeUndoScene(100), styleMgr)
+        saveSelDef(ctx, { sceneId: 100, name: ' mysel ', expr: ' chain A ' })
+        setStrData.mockReturnValueOnce(false)
+        expect(saveSelDef(ctx, { sceneId: 100, name: 'other', expr: 'chain B' }).ok).toBe(false)
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'define_selection', { name: 'mysel', selection: 'chain A', styleSet: 'mine' }],
+        ])
     })
 
     it('creates the scene set named "default"', () => {

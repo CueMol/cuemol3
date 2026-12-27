@@ -115,3 +115,87 @@ TEST_F(ContactMapTest, NoContactsGivesEmptyString)
     addAtom(pMol2, "O", "O", 50.0);
     EXPECT_STREQ(contacts(pMol1, pMol2).c_str(), "");
 }
+
+// Within one molecule: a pair has one atom in each selection, lies in the
+// distance range and is not covalently bonded.
+TEST_F(ContactMapTest, OneMoleculePairsBetweenTwoSelections)
+{
+    MolCoordPtr pMol = newMol("mol");
+    auto add = [&](int resi, const char *elem, double x, double y) {
+        MolAtomPtr pAtom(MB_NEW MolAtom());
+        pAtom->setChainName("A");
+        pAtom->setResName("XXX");
+        pAtom->setResIndex(ResidIndex(resi));
+        pAtom->setName(elem);
+        pAtom->setElementName(elem);
+        pAtom->setPos(Vector4D(x, y, 0.0));
+        return pMol->appendAtom(pAtom);
+    };
+    // Range [1.5, 4]: 1-2, 1-3, 2-4, 2-5 and 3-5 are 3 A apart, 3-6 is 3.2 A;
+    // 1-6 (1.2 A) is too close; every other pair is farther than 4 A.
+    const int a1 = add(1, "N", 0.0, 0.0);
+    const int a2 = add(2, "C", 0.0, 3.0);
+    const int a3 = add(3, "O", 3.0, 0.0);
+    const int a4 = add(4, "O", 0.0, 6.0);
+    const int a5 = add(5, "C", 3.0, 3.0);
+    add(6, "O", 0.0, -1.2);
+
+    SelectionPtr pSel1(MB_NEW SelCommand(LString("resi 1:2")));
+    SelectionPtr pSel2(MB_NEW SelCommand(LString("resi 3:6")));
+    MolAnlManager *pMgr = MolAnlManager::getInstance();
+    auto between = [&](bool hbond, int nMax) {
+        return std::string(
+            pMgr->calcAtomContact2JSON(pMol, pSel1, pSel2, 1.5, 4.0, hbond, nMax).c_str());
+    };
+    auto pairs = [](std::initializer_list<std::pair<int, int>> list) {
+        std::string s;
+        for (const auto &p : list)
+            s += (s.empty() ? "[" : ",") +
+                 std::string(LString::format("[%d,%d]", p.first, p.second).c_str());
+        return s + "]";
+    };
+
+    EXPECT_EQ(between(false, 100), pairs({{a1, a3}, {a2, a4}, {a2, a5}}));
+    // without a second selection the partner is any atom, selected or not
+    EXPECT_EQ(std::string(
+                  pMgr->calcAtomContactJSON(pMol, pSel1, 1.5, 4.0, false, 100).c_str()),
+              pairs({{a1, a2}, {a1, a3}, {a2, a4}, {a2, a5}}));
+    // hydrogen bond candidates only: no pair with a carbon
+    EXPECT_EQ(between(true, 100), pairs({{a1, a3}}));
+    // nMax is the number of pairs kept, from the start of the list
+    EXPECT_EQ(between(false, 1), pairs({{a1, a3}}));
+
+    ASSERT_NE(pMol->makeBond(a2, a4, true), nullptr);
+    EXPECT_EQ(between(false, 100), pairs({{a1, a3}, {a2, a5}}));
+}
+
+// The two selections may overlap. With every atom in the first selection
+// and one atom in the second, the pairs are that atom's neighbours: here
+// N1-N2, 3 A apart. (The pair used to be lost when the atom of the second
+// selection came first in the molecule.)
+TEST_F(ContactMapTest, OverlappingSelectionsKeepTheirPairs)
+{
+    MolCoordPtr pMol = newMol("mol");
+    auto add = [&](int resi, double x) {
+        MolAtomPtr pAtom(MB_NEW MolAtom());
+        pAtom->setChainName("A");
+        pAtom->setResName("XXX");
+        pAtom->setResIndex(ResidIndex(resi));
+        pAtom->setName("N");
+        pAtom->setElementName("N");
+        pAtom->setPos(Vector4D(x, 0.0, 0.0));
+        return pMol->appendAtom(pAtom);
+    };
+    const int a1 = add(1, 0.0);
+    const int a2 = add(2, 3.0);
+    add(3, 6.0);
+
+    MolAnlManager *pMgr = MolAnlManager::getInstance();
+    SelectionPtr pAll(MB_NEW SelCommand(LString("*")));
+    SelectionPtr pFirst(MB_NEW SelCommand(LString("resi 1")));
+    const LString want = LString::format("[[%d,%d]]", a1, a2);
+    EXPECT_STREQ(pMgr->calcAtomContact2JSON(pMol, pAll, pFirst, 1.0, 4.0, false, 100).c_str(),
+                 want.c_str());
+    EXPECT_STREQ(pMgr->calcAtomContact2JSON(pMol, pFirst, pAll, 1.0, 4.0, false, 100).c_str(),
+                 want.c_str());
+}

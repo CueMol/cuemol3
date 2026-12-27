@@ -20,6 +20,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/coloring/coloring.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { okOf } from '@renderer/worker/testing'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 interface FixtureOpts {
     /** Initial rows, as the (sel, color) string pairs C++ would stringify to. */
@@ -304,5 +310,48 @@ describe('statelessness', () => {
             .toBe(false)
         expect(append).not.toHaveBeenCalled()
         expect(startUndoTxn).not.toHaveBeenCalled()
+    })
+})
+
+describe('recorded ops', () => {
+    /** The (sceneId, op, args, refParams) of every record made since the last clear. */
+    function recordedOps(): unknown[][] {
+        const calls = vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))
+        vi.mocked(recordOp).mockClear()
+        return calls
+    }
+
+    // One op per row, numbered from 1: removals in the descending order they
+    // are made, inserts each at the place the row ends up (null: at the end).
+    it('records a cut as remove_paint per row, a paste as add_paint_at per row, and a clear as clear_paint', () => {
+        const target = { nodeId: 100, nodeType: 'renderer' }
+        const entries = [
+            { selStr: 'X', colorValue: '#111' },
+            { selStr: 'Y', colorValue: '#222' },
+        ]
+
+        services.cutPaintEntries(makeFixture().ctx, { ...TARGET, idxs: [0, 2] })
+        expect(recordedOps()).toEqual([
+            [7, 'remove_paint', { ...target, number: 3 }, ['nodeId']],
+            [7, 'remove_paint', { ...target, number: 1 }, ['nodeId']],
+        ])
+
+        services.pastePaintEntries(makeFixture().ctx, { ...TARGET, idx: 1, entries })
+        expect(recordedOps()).toEqual([
+            [7, 'add_paint_at', { ...target, selection: 'X', color: '#111', at: 2 }, ['nodeId']],
+            [7, 'add_paint_at', { ...target, selection: 'Y', color: '#222', at: 3 }, ['nodeId']],
+        ])
+
+        services.pastePaintEntries(makeFixture().ctx, { ...TARGET, idx: null, entries: entries.slice(0, 1) })
+        expect(recordedOps()).toEqual([
+            [7, 'add_paint_at', { ...target, selection: 'X', color: '#111', at: null }, ['nodeId']],
+        ])
+
+        services.clearPaintEntries(makeFixture().ctx, TARGET)
+        expect(recordedOps()).toEqual([[7, 'clear_paint', target, ['nodeId']]])
+
+        // Nothing in range: nothing is cut, so nothing is recorded.
+        services.cutPaintEntries(makeFixture().ctx, { ...TARGET, idxs: [9] })
+        expect(recordedOps()).toEqual([])
     })
 })

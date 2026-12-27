@@ -51,8 +51,8 @@ void HitData::createNearest(HittestContext *phc)
   MB_DPRINTLN("HitTest> hit nrend=%d", nrend);
 
   float minz = 1.0e10;
-  int i=0, mini;
-  qlib::uid_t rend_id;
+  int i=0, mini=-1;
+  qlib::uid_t rend_id = qlib::invalid_uid;
   BOOST_FOREACH (const HittestContext::DataElem &de, phc->m_data) {
     if (de.z < minz) {
       minz = de.z;
@@ -61,6 +61,9 @@ void HitData::createNearest(HittestContext *phc)
     }
     i++;
   }
+
+  if (mini<0) // no element in front of the far limit
+    return;
 
   const HittestContext::DataElem &de = phc->m_data[mini];
   gfx::HitData::HitEntry *pEnt = getOrCreateEntry(rend_id);

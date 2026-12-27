@@ -66,15 +66,11 @@ void putF32LE(std::string &s, float f)
 // canHandleContent
 // ----------------------------------------------------------------------
 
-TEST(PLYFileReaderSniffTest, MagicLineReturnsYes)
+// The magic first line decides; anything else, or nothing, is unknown.
+TEST(PLYFileReaderSniffTest, MagicLineDecides)
 {
     PLYFileReader reader;
     EXPECT_EQ(sniff(reader, "ply\nformat ascii 1.0\n"), ObjReader::CONTENT_YES);
-}
-
-TEST(PLYFileReaderSniffTest, NonPlyReturnsUnknown)
-{
-    PLYFileReader reader;
     EXPECT_EQ(sniff(reader, "HEADER something else\n"), ObjReader::CONTENT_UNKNOWN);
     EXPECT_EQ(sniff(reader, std::string()), ObjReader::CONTENT_UNKNOWN);
 }

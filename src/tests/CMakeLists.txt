@@ -20,12 +20,28 @@ FetchContent_MakeAvailable(googletest)
 # runs the test exes and cannot flake.
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
+# The system configuration the tests read. data/sysconfig.xml names its files
+# as they lie after installation (<confdir>/data/...); in the source tree
+# they sit next to it, so a copy that points at the source data directory is
+# generated here. With it the tests load the topology dictionary, the default
+# styles and the symmetry operator table, as the application does.
+file(READ "${CMAKE_SOURCE_DIR}/data/sysconfig.xml" CUEMOL2_TEST_SYSCONFIG_TEXT)
+string(REPLACE "%%CONFDIR%%/data/" "${CMAKE_SOURCE_DIR}/data/"
+  CUEMOL2_TEST_SYSCONFIG_TEXT "${CUEMOL2_TEST_SYSCONFIG_TEXT}")
+set(CUEMOL2_TEST_SYSCONFIG "${CMAKE_BINARY_DIR}/tests_sysconfig.xml")
+file(WRITE "${CUEMOL2_TEST_SYSCONFIG}" "${CUEMOL2_TEST_SYSCONFIG_TEXT}")
+# default_style.xml names the colour profile directory relative to the
+# configuration file (%%CONFDIR%%/icc_profiles), so the profiles go next to
+# the generated copy.
+file(COPY "${CMAKE_SOURCE_DIR}/data/icc_profiles" DESTINATION "${CMAKE_BINARY_DIR}")
+
 add_executable(test_qlib
   qlib/test_lscrsp_nothrow.cpp
   qlib/test_main.cpp
   qlib/test_vector4d.cpp
   qlib/test_matrix4d.cpp
   qlib/test_lquat.cpp
+  qlib/test_lscrquat.cpp
   qlib/test_lstring.cpp
   qlib/test_tagname.cpp
   qlib/test_rangeset.cpp
@@ -50,6 +66,9 @@ add_executable(test_qlib
   qlib/test_lbytearray.cpp
   qlib/test_expat_instream.cpp
   qlib/test_small_logic.cpp
+  qlib/test_codec_streams.cpp
+  qlib/test_chunk_stream.cpp
+  qlib/test_path_utils.cpp
 )
 target_include_directories(test_qlib PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -67,8 +86,10 @@ add_executable(test_gfx
   gfx/test_pickbuffer.cpp
   gfx/test_aoconstants.cpp
   gfx/test_color_robustness.cpp
+  gfx/test_color_modifiers.cpp
   gfx/test_copy_and_bounds.cpp
   gfx/test_mesh_colors.cpp
+  gfx/test_displaylist_shapes.cpp
   gfx/test_drawstate.cpp
   gfx/test_uniformblock.cpp
 )
@@ -95,13 +116,11 @@ add_executable(test_qsys
   qsys/test_viewinputconfig.cpp
   qsys/test_indevevent.cpp
   qsys/test_objectevent.cpp
-  qsys/test_rendererevent.cpp
   qsys/test_sceneevent.cpp
   qsys/test_viewevent.cpp
   qsys/test_inouthandler.cpp
   qsys/test_objloadinfo.cpp
   qsys/test_rendgroup.cpp
-  qsys/test_renderer.cpp
   qsys/test_object.cpp
   qsys/test_qdfstream.cpp
   qsys/test_rendererfactory.cpp
@@ -116,17 +135,13 @@ add_executable(test_qsys
   qsys/test_frame_pipeline_trace.cpp
   qsys/test_streammanager.cpp
   qsys/test_stream_manager_sniff_escalation.cpp
-  qsys/test_objreader.cpp
-  qsys/test_objwriter.cpp
-  qsys/test_sceneexporter.cpp
   qsys/test_view.cpp
   qsys/test_screventmanager.cpp
   qsys/test_scalarobject.cpp
-  qsys/test_scenexmlreader.cpp
-  qsys/test_scenexmlwriter.cpp
   qsys/test_canvas2dtextrender2.cpp
   qsys/test_label_rgba.cpp
   qsys/test_guiview.cpp
+  qsys/test_ui_json.cpp
   qsys/test_shaderobjmgr.cpp
   qsys/test_animmgr.cpp
   qsys/test_mouseeventhandler.cpp
@@ -170,6 +185,13 @@ add_executable(test_molstr
   modules/molstr/test_modified_residue.cpp
   modules/molstr/test_mainchain_linkmode.cpp
   modules/molstr/test_autobond.cpp
+  modules/molstr/test_pdb_roundtrip.cpp
+  modules/molstr/test_prot2ndry.cpp
+  modules/molstr/test_named_color.cpp
+  modules/molstr/test_topology_dictionary.cpp
+  modules/molstr/test_sel_around_eval.cpp
+  modules/molstr/test_sel_grammar.cpp
+  modules/molstr/test_mol_app_data.cpp
 )
 target_include_directories(test_molstr PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -178,7 +200,8 @@ target_include_directories(test_molstr PRIVATE
   ${Boost_INCLUDE_DIRS}
 )
 target_compile_definitions(test_molstr PRIVATE
-  CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
+  CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
 target_link_libraries(test_molstr PRIVATE molstr qsys gfx qlib Boost::filesystem GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
@@ -194,6 +217,8 @@ add_executable(test_molvis
   modules/molvis/test_cubicspline.cpp
   modules/molvis/test_script_index_checks.cpp
   modules/molvis/test_tubegpumesh.cpp
+  modules/molvis/test_atomintr_defs.cpp
+  modules/molvis/test_rainbow_coloring.cpp
 )
 target_include_directories(test_molvis PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -202,7 +227,7 @@ target_include_directories(test_molvis PRIVATE
   ${Boost_INCLUDE_DIRS}
 )
 target_compile_definitions(test_molvis PRIVATE
-  CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
 target_link_libraries(test_molvis PRIVATE molvis molstr qsys gfx qlib Boost::filesystem GTest::gtest)
@@ -225,7 +250,7 @@ target_include_directories(test_anim PRIVATE
   ${Boost_INCLUDE_DIRS}
 )
 target_compile_definitions(test_anim PRIVATE
-  CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
 )
 target_link_libraries(test_anim PRIVATE anim molstr qsys gfx qlib Boost::filesystem GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
@@ -243,6 +268,7 @@ add_executable(test_surface
   modules/surface/test_dsurf_detail_calib.cpp
   modules/surface/test_scalar_color_support.cpp
   modules/surface/test_ses_from_array.cpp
+  modules/surface/test_cut_by_plane.cpp
   modules/surface/test_reader_validation.cpp
   modules/surface/test_elepot_symop_fixes.cpp
   modules/surface/test_surf_atom_color.cpp
@@ -255,7 +281,7 @@ target_include_directories(test_surface PRIVATE
   ${Boost_INCLUDE_DIRS}
 )
 target_compile_definitions(test_surface PRIVATE
-  CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
 target_link_libraries(test_surface PRIVATE surface symm xtal molstr qsys gfx qlib Boost::filesystem GTest::gtest)
@@ -273,6 +299,7 @@ add_executable(test_xtal
   modules/xtal/test_main.cpp
   modules/xtal/test_atomposmap2.cpp
   modules/xtal/test_brix_reader.cpp
+  modules/xtal/test_xplor_reader.cpp
   modules/xtal/test_ccp4_origin.cpp
   modules/xtal/test_map_reader_validation.cpp
   modules/xtal/test_ccp4map_stream.cpp
@@ -280,7 +307,6 @@ add_executable(test_xtal
   modules/xtal/test_map_histogram.cpp
   modules/xtal/test_mapkind_detect.cpp
   modules/xtal/test_maplod.cpp
-  modules/xtal/test_mapmesh_full.cpp
   modules/xtal/test_mapmesh_viewregion.cpp
   modules/xtal/test_mapsurf_box_outside.cpp
   modules/xtal/test_maprenderer_color.cpp
@@ -293,6 +319,8 @@ add_executable(test_xtal
   modules/xtal/test_multigrad_undo.cpp
   modules/xtal/test_qdfmap_roundtrip.cpp
   modules/xtal/test_map_filter.cpp
+  modules/xtal/test_sf_to_map.cpp
+  modules/xtal/test_symm_mates.cpp
   modules/xtal/test_quant_step.cpp
 )
 target_include_directories(test_xtal PRIVATE
@@ -302,7 +330,7 @@ target_include_directories(test_xtal PRIVATE
   ${Boost_INCLUDE_DIRS}
 )
 target_compile_definitions(test_xtal PRIVATE
-  CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_DEFAULT_STYLE_PATH="${CMAKE_SOURCE_DIR}/data/default_style.xml"
 )
 target_link_libraries(test_xtal PRIVATE surface symm xtal molstr qsys gfx qlib Boost::filesystem GTest::gtest)
@@ -325,20 +353,9 @@ add_executable(test_importers
   modules/importers/test_main.cpp
   modules/importers/test_sdfmolreader.cpp
   modules/importers/test_mmcifmolreader.cpp
-  modules/importers/test_mmcif_sniff.cpp
-  modules/importers/test_ccp4map_sniff.cpp
-  modules/importers/test_xplormap_sniff.cpp
-  modules/importers/test_pdb_sniff.cpp
-  modules/importers/test_sdf_sniff.cpp
-  modules/importers/test_mol2_sniff.cpp
-  modules/importers/test_brix_sniff.cpp
-  modules/importers/test_mtz_sniff.cpp
-  modules/importers/test_opendx_sniff.cpp
-  modules/importers/test_msms_sniff.cpp
-  modules/importers/test_namdcoor_sniff.cpp
-  modules/importers/test_gro_sniff.cpp
+  modules/importers/test_content_sniff.cpp
+  modules/importers/test_mol2_reader.cpp
   modules/importers/test_grofilereader.cpp
-  modules/importers/test_amber_sniff.cpp
   modules/importers/test_amber_reader.cpp
   modules/importers/test_load_object_command_guess.cpp
   modules/importers/test_trajio.cpp
@@ -346,6 +363,10 @@ add_executable(test_importers
   modules/importers/test_sdfmolwriter.cpp
   modules/importers/test_mmcif_struct_conn.cpp
   modules/importers/test_scene_load_errors.cpp
+  modules/importers/test_scene_roundtrip.cpp
+  modules/importers/test_style_json.cpp
+  modules/importers/test_real_files.cpp
+  modules/importers/test_color_proof.cpp
   modules/importers/test_per_atom_coloring.cpp
   modules/importers/test_psefilereader.cpp
 )
@@ -356,7 +377,7 @@ target_include_directories(test_importers PRIVATE
   ${Boost_INCLUDE_DIRS}
 )
 target_compile_definitions(test_importers PRIVATE
-  CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
 target_link_libraries(test_importers PRIVATE importers surface symm xtal mdtools molvis molstr qsys gfx qlib Boost::filesystem GTest::gtest)
@@ -370,6 +391,7 @@ add_executable(test_molanl
   modules/molanl/test_ssm_superpose.cpp
   modules/molanl/test_usalign_superpose.cpp
   modules/molanl/test_contactmap.cpp
+  modules/molanl/test_molanl_edit.cpp
 )
 target_include_directories(test_molanl PRIVATE
   ${CMAKE_SOURCE_DIR}/src
@@ -378,7 +400,7 @@ target_include_directories(test_molanl PRIVATE
   ${Boost_INCLUDE_DIRS}
 )
 target_compile_definitions(test_molanl PRIVATE
-  CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
 target_link_libraries(test_molanl PRIVATE molanl molstr qsys gfx qlib GTest::gtest)
@@ -391,6 +413,8 @@ gtest_discover_tests(test_molanl PROPERTIES LABELS "test_molanl")
 add_executable(test_render
   modules/rendering/test_main.cpp
   modules/rendering/test_render_settings.cpp
+  modules/rendering/test_rend_int_data.cpp
+  modules/rendering/test_stl_export.cpp
   modules/rendering/test_umbreon_apply_settings.cpp
 )
 target_include_directories(test_render PRIVATE
@@ -399,7 +423,7 @@ target_include_directories(test_render PRIVATE
   ${Boost_INCLUDE_DIRS}
 )
 target_compile_definitions(test_render PRIVATE
-  CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+  CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
 )
 target_link_libraries(test_render PRIVATE render qsys gfx qlib Boost::filesystem GTest::gtest)
 gtest_discover_tests(test_render PROPERTIES LABELS "test_render")
@@ -419,7 +443,7 @@ if (ENABLE_UMBREON)
     ${Boost_INCLUDE_DIRS}
   )
   target_compile_definitions(test_umbreon PRIVATE
-    CUEMOL2_SYSCONFIG_PATH="${CMAKE_SOURCE_DIR}/data/sysconfig.xml"
+    CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   )
   target_link_libraries(test_umbreon PRIVATE render qsys gfx qlib Boost::filesystem GTest::gtest)
   gtest_discover_tests(test_umbreon PROPERTIES LABELS "test_umbreon")

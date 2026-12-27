@@ -122,10 +122,13 @@ export function selectObjectMol(
     const resolved = resolveSelStr(ctx, scene.uid, args.kind, prevSelStr);
     if (!resolved) return fail('the molecule has no selection', 'invalid-args');
 
+    let applied = false;
     withUndoTxn(scene, resolved.label, () => {
-        if (applyMolSelStr(ctx, mol, resolved.selStr, scene.uid)) {
+        applied = applyMolSelStr(ctx, mol, resolved.selStr, scene.uid);
+        if (applied) {
             recordOp(ctx, scene.uid, 'set_mol_selection', { objId: args.objId, selection: resolved.selStr }, ['objId']);
         }
     });
+    if (!applied) return fail(`invalid selection "${resolved.selStr}"`, 'invalid-args');
     return { ok: true, selStr: resolved.selStr };
 }

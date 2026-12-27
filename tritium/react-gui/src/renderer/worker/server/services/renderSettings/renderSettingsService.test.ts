@@ -11,6 +11,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fakeScene, makeWorkerCtx } from '@renderer/worker/testing';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
+import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import {
     getSceneRenderSettings,
     setSceneRenderSettings,
@@ -18,6 +19,10 @@ import {
 
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }));
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }));
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}));
 
 type Value = string | number | boolean;
 
@@ -132,6 +137,13 @@ describe('renderSettings.service', () => {
         expect(stored!.umbreon.resetProp).toHaveBeenCalledWith('aoSamples');
         expect(stored!.umbreon.setProp).toHaveBeenCalledTimes(1);
         expect(scene.undo.committed).toHaveLength(2);
+
+        // The action log gets one set_render_settings per transaction, with
+        // only the keys that changed, as key=value text.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [1, 'set_render_settings', { settings: 'width=800; umbreon.aoSamples=128' }],
+            [1, 'set_render_settings', { settings: 'umbreon.aoSamples=64' }],
+        ]);
 
         expect(getSceneRenderSettings(wctx, { sceneId: 1 })).toMatchObject({
             ok: true,

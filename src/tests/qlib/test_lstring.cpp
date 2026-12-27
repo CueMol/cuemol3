@@ -7,28 +7,16 @@
 using qlib::LString;
 using qlib::LStringList;
 
-TEST(LString, Constructor)
-{
-    LString s1;
-    EXPECT_TRUE(s1.isEmpty());
-
-    LString s2("hello");
-    EXPECT_EQ(s2.length(), 5);
-
-    std::string std_s("world");
-    LString s3(std_s);
-    EXPECT_TRUE(s3.equals("world"));
-}
-
 TEST(LString, LengthIsEmpty)
 {
     LString s;
     EXPECT_TRUE(s.isEmpty());
     EXPECT_EQ(s.length(), 0);
 
-    LString s2("abc");
+    LString s2(std::string("abc"));
     EXPECT_FALSE(s2.isEmpty());
     EXPECT_EQ(s2.length(), 3);
+    EXPECT_TRUE(s2.equals("abc"));
 }
 
 TEST(LString, SubstrMidLeftRight)
@@ -108,15 +96,12 @@ TEST(LString, NumConvert)
 
 TEST(LString, Format)
 {
-    LString s = LString::format("x=%d, y=%.2f", 10, 3.14);
-    EXPECT_TRUE(s.startsWith("x=10"));
+    LString s = LString::format("x=%d, y=%.2f, %s", 10, 3.14159, "z");
+    EXPECT_TRUE(s.equals("x=10, y=3.14, z"));
 
-    LString si = LString::fromInt(123);
-    EXPECT_TRUE(si.equals("123"));
-
-    LString sf = LString::fromReal(3.14, 3);
-    // fromReal produces at most 3 significant digits
-    EXPECT_FALSE(sf.isEmpty());
+    EXPECT_TRUE(LString::fromInt(-123).equals("-123"));
+    // at most three decimals, rounded
+    EXPECT_TRUE(LString::fromReal(3.14159, 3).equals("3.142"));
 }
 
 TEST(LString, SplitJoin)

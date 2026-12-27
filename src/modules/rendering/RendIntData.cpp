@@ -599,8 +599,18 @@ void RendIntData::convSphere(Sph *pSph)
   //LOG_DPRINTLN("vcam=%s", vcam.toString().c_str());
   //LOG_DPRINTLN("v1=%s", v1.toString().c_str());
   
-  Vector4D e3 = (vcam - v1).normalize();
+  // The pole of the tessellation points to the camera. The direction is a
+  // 3D one: v1 carries w=1 after the transform and vcam w=0, and a w left
+  // in would shorten the "unit" vector and squash the sphere.
+  Vector4D e3 = vcam - v1;
+  e3.w() = 0.0;
+  if (qlib::isNear8(e3.sqlen(), 0.0))
+    e3 = Vector4D(0,0,1); // the camera is at the centre: any pole will do
+  else
+    e3 = e3.normalize();
   Vector4D e1 = e3.cross(Vector4D(1,0,0));
+  if (qlib::isNear8(e1.sqlen(), 0.0))
+    e1 = e3.cross(Vector4D(0,1,0)); // the pole lies along x
   e1 = e1.normalize();
   Vector4D e2 = e1.cross(e3);
 

@@ -22,7 +22,13 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { okOf, errorOf } from '@renderer/worker/testing'
 
@@ -115,6 +121,26 @@ describe('makeMolSurf', () => {
         expect(rend.coloring).toEqual({ __coloring: 'CPKColoring' })
         // No selection string -> renderer sel is left untouched.
         expect(rend.sel).toBeUndefined()
+    })
+
+    it('records create_surface with the resolved name and the clamped numbers; blank selection and auto backend as null', () => {
+        const { ctx } = makeCtx({ mol: { name: '1crn' }, existingObjNames: ['sf_1crn'] })
+
+        makeMolSurf(ctx, {
+            sceneId: 100, objId: 1, selStr: ' ', surfName: '  ',
+            density: 0, probeRadius: 0, backend: 'auto',
+        })
+        makeMolSurf(ctx, {
+            sceneId: 100, objId: 1, selStr: 'chain A', surfName: 'mysurf',
+            density: 12, probeRadius: 1.2, backend: 'ball',
+        })
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'create_surface',
+                { objId: 1, selection: null, name: 'sf_1crn(1)', probeRadius: 1.4, density: 1, backend: null }, ['objId']],
+            [100, 'create_surface',
+                { objId: 1, selection: 'chain A', name: 'mysurf', probeRadius: 1.2, density: 12, backend: 'ball' }, ['objId']],
+        ])
     })
 
     it('assigns the renderer selection only when a selection string is given', () => {

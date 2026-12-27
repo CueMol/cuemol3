@@ -21,6 +21,11 @@ vi.mock("@renderer/worker/shared/sceneTreeTypes", () => ({
   parseSceneTreeJSON: () => mockTree,
 }));
 
+// Replaced whole: the real module imports the op catalogue, which imports
+// these services back, so a partial mock would hand them the original.
+vi.mock("@renderer/worker/server/actions/serviceOps", () => ({ recordOp: vi.fn() }));
+
+import { recordOp } from "@renderer/worker/server/actions/serviceOps";
 import { services } from "@renderer/worker/server/services/anim/anim.service";
 
 function tv(ms: number) {
@@ -322,6 +327,58 @@ describe("anim.service generic property tab", () => {
     expect(resetProp).toHaveBeenCalledWith("angle");
     expect(resetProp).toHaveBeenCalledWith("axis");
     expect(commitUndoTxn).toHaveBeenCalled();
+  });
+});
+
+// The action log replays these by name, so the op each inspector write stands
+// for is a wire format: [op, args] as recordOp receives them.
+describe("anim.service inspector writes: recorded ops", () => {
+  function recorded() {
+    return vi.mocked(recordOp).mock.calls.map((c) => [c[2], c[3]]);
+  }
+
+  // An element is named by its name while that is unique, else by its number
+  // from 1; a time pair is recorded in order, a vector as "x y z", and a
+  // rename under the name the element had before the write.
+  it("the Properties tab records set_anim_time / set_anim_prop; a refused write records nothing", () => {
+    const objs = [
+      makeObj({ uid: 5, name: "A", className: "SimpleSpin" }),
+      makeObj({ uid: 6, name: "B", className: "SimpleSpin" }),
+      makeObj({ uid: 7, name: "B", className: "SimpleSpin", props: { angle: 0, axis: { x: 1, y: 0, z: 0 } } }),
+    ];
+    const { ctx } = makeCtx({ objs });
+    vi.mocked(recordOp).mockClear();
+    services.setAnimElementProp(ctx, { sceneId: 1, uid: 5, prop: "timing", value: { startMs: 2000, endMs: 500 } });
+    services.setAnimElementProp(ctx, { sceneId: 1, uid: 7, prop: "axis", value: { x: 0, y: 0, z: 1 } });
+    expect(services.setAnimElementProp(ctx, { sceneId: 1, uid: 5, prop: "timeRefName", value: "ghost" }).ok).toBe(false);
+    services.setAnimElementProp(ctx, { sceneId: 1, uid: 5, prop: "name", value: "C" });
+    expect(recorded()).toEqual([
+      ["set_anim_time", { element: "A", startMs: 500, endMs: 2000 }],
+      ["set_anim_prop", { element: "3", prop: "axis", value: "0 0 1" }],
+      ["set_anim_prop", { element: "A", prop: "name", value: "C" }],
+    ]);
+  });
+
+  // A raw property the structured op knows is recorded as that op, under the
+  // op's own name for it (tgt_alpha -> tgtAlpha); the vector text of `axis`
+  // goes to the generic op, and a reset lists the property names.
+  it("the Generic tab records set_anim_prop, set_anim_generic_prop or reset_anim_prop", () => {
+    const obj = { uid: 5, name: "S", setProp: vi.fn(), resetProp: vi.fn(), getPropsJSON: () => "[]" } as unknown as Record<string, unknown>;
+    const { ctx } = makeCtx({ objs: [obj] });
+    vi.mocked(recordOp).mockClear();
+    const base = { sceneId: 1, uid: 5, valueType: "real" } as const;
+    services.setAnimElementGenericProp(ctx, { ...base, propName: "angle", op: "set", value: 45 });
+    services.setAnimElementGenericProp(ctx, { ...base, propName: "tgt_alpha", op: "set", value: 0.5 });
+    services.setAnimElementGenericProp(ctx, { ...base, propName: "axis", op: "set", value: "(0,0,1)" });
+    services.setAnimElementGenericProp(ctx, { ...base, propName: "angle", op: "reset" });
+    services.resetAnimElementGenericProps(ctx, { sceneId: 1, uid: 5, propNames: ["angle", "axis"] });
+    expect(recorded()).toEqual([
+      ["set_anim_prop", { element: "S", prop: "angle", value: "45" }],
+      ["set_anim_prop", { element: "S", prop: "tgtAlpha", value: "0.5" }],
+      ["set_anim_generic_prop", { element: "S", prop: "axis", value: "(0,0,1)" }],
+      ["reset_anim_prop", { element: "S", props: "angle" }],
+      ["reset_anim_prop", { element: "S", props: "angle,axis" }],
+    ]);
   });
 });
 

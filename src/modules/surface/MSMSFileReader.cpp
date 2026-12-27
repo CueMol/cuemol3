@@ -102,6 +102,16 @@ bool MSMSFileReader::read(qlib::InStream &ins)
   }
   
   if (vertname.isEmpty()) {
+    // no vertex file named: take the one beside the face file
+    const LString face = getPath();
+    if (face.endsWith(".face")) {
+      const LString cand = face.substr(0, face.length()-5) + ".vert";
+      if (qlib::isFileReadable(cand))
+        vertname = cand;
+    }
+  }
+
+  if (vertname.isEmpty()) {
     LString msg = "FATAL Error: Cannot determine the vertex file name.";
     LOG_DPRINTLN("MSMSRead> %s", msg.c_str());
     MB_THROW(qlib::IllegalArgumentException, msg);

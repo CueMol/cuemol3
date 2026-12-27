@@ -23,6 +23,12 @@ import { services } from '@renderer/worker/server/services/coloring/coloring.ser
 import { histogramPercentileRange, multiGradNodesText, parseMultiGradNodes } from '@renderer/worker/server/services/coloring/multiGrad'
 import { shouldRefetchMultiGrad } from '@renderer/features/coloring/useMultiGradState'
 import { okOf } from '@renderer/worker/testing'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 const {
     getMultiGradState,
@@ -505,6 +511,27 @@ describe('setMultiGradNodes target', () => {
         const res = setMultiGradNodes(makeCtx(scene), { sceneId: 100, rendId: 1, nodes: NODES, gradient: 'coloring' })
         expect(res.ok).toBe(false)
         expect(s1.own.setNodesJSON).toHaveBeenCalledTimes(1)
+    })
+
+    // The defaults (a renderer, its own gradient) are recorded as null; a
+    // preview is not an edit and records nothing.
+    it('records a committed write as set_multigrad_nodes with the nodes as text, and a map change as set_node_prop', () => {
+        const scene = makeUndoScene(100)
+        const s1 = surfaceWithBfac()
+        scene.getRenderer = vi.fn(() => s1.rend)
+        scene.getObject = vi.fn(() => ({ coloring: s1.coloring }))
+        const ctx = makeCtx(scene)
+        setMultiGradNodes(ctx, { sceneId: 100, rendId: 1, nodes: NODES })
+        setMultiGradNodes(ctx, { sceneId: 100, rendId: 7, nodes: NODES, targetKind: 'object', gradient: 'coloring' })
+        setMultiGradNodes(ctx, { sceneId: 100, rendId: 1, nodes: NODES, mode: 'preview' })
+        setMultiGradColorMap(ctx, { sceneId: 100, rendId: 1, mapName: 'map2' })
+
+        const nodes = '0 #FF0000; 1 #0000FF'
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'set_multigrad_nodes', { rendId: 1, nodes, nodeType: null, gradient: null }, ['rendId']],
+            [100, 'set_multigrad_nodes', { rendId: 7, nodes, nodeType: 'object', gradient: 'coloring' }, ['rendId']],
+            [100, 'set_node_prop', { nodeType: 'renderer', nodeId: 1, prop: 'color_mapname', value: 'map2' }, ['nodeId']],
+        ])
     })
 
     it('an empty node list (back to the two colours) is recorded as text the op reads back', () => {

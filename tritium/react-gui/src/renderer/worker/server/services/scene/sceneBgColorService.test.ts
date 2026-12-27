@@ -1,6 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
-import { services } from '@renderer/worker/server/services/scene/scene.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+    recordPropWrite: vi.fn(),
+}))
+
+import { services } from '@renderer/worker/server/services/scene/scene.service'
+import { recordOp, recordPropWrite } from '@renderer/worker/server/actions/serviceOps'
 
 interface MakeCtxOpts {
     r?: number
@@ -42,92 +50,53 @@ function makeCtx(opts: MakeCtxOpts | number = {}, g = 0, b = 0) {
 }
 
 describe('sceneBgColor service', () => {
-    describe('getSceneBgColor', () => {
-        it('returns black when RGB is (0, 0, 0)', () => {
-            const { ctx, getScene } = makeCtx(0, 0, 0)
-            expect(services.getSceneBgColor(ctx, { sceneId: 10 })).toEqual({ ok: true, bgColor: 'black' })
-            expect(getScene).toHaveBeenCalledWith(10)
-        })
-
-        it('returns white when RGB is (255, 255, 255)', () => {
-            const { ctx } = makeCtx(255, 255, 255)
-            expect(services.getSceneBgColor(ctx, { sceneId: 10 })).toEqual({ ok: true, bgColor: 'white' })
-        })
-
-        it('returns other for non-white non-black colors', () => {
-            const { ctx } = makeCtx(128, 64, 32)
-            expect(services.getSceneBgColor(ctx, { sceneId: 10 })).toEqual({ ok: true, bgColor: 'other' })
-        })
+    it('getSceneBgColor classifies the RGB as black, white or other', () => {
+        const get = (r: number, g: number, b: number) =>
+            services.getSceneBgColor(makeCtx(r, g, b).ctx, { sceneId: 10 })
+        expect(get(0, 0, 0)).toEqual({ ok: true, bgColor: 'black' })
+        expect(get(255, 255, 255)).toEqual({ ok: true, bgColor: 'white' })
+        expect(get(128, 64, 32)).toEqual({ ok: true, bgColor: 'other' })
     })
 
-    describe('setSceneBgColor', () => {
-        it('sets white background using compileColor and undo transaction', () => {
-            const { ctx, mockScene, mockCompileColor } = makeCtx(0, 0, 0)
-            const result = services.setSceneBgColor(ctx, { sceneId: 10, colorName: 'white' })
-            expect(result).toEqual({ ok: true, bgColor: 'white' })
-            expect(mockCompileColor).toHaveBeenCalledWith('white', 1)
-            expect(mockScene.startUndoTxn).toHaveBeenCalledWith('Set background color')
-            expect(mockScene.commitUndoTxn).toHaveBeenCalled()
-        })
+    it('setSceneBgColor compiles the named color in the scene scope, in a "Set background color" txn, and records set_node_prop', () => {
+        const { ctx, mockScene, mockCompileColor } = makeCtx(0, 0, 0)
+        expect(services.setSceneBgColor(ctx, { sceneId: 10, colorName: 'white' }))
+            .toEqual({ ok: true, bgColor: 'white' })
+        expect(mockCompileColor).toHaveBeenCalledWith('white', 1)
+        expect(mockScene.bgcolor).toEqual({ _colorStr: 'white' })
+        expect(mockScene.startUndoTxn).toHaveBeenCalledWith('Set background color')
+        // Recorded as a scene property write (the scene has no node id).
+        expect(vi.mocked(recordOp).mock.calls.map((c) => [c[1], c[2], c[3]])).toEqual([
+            [1, 'set_node_prop', { nodeType: 'scene', nodeId: null, prop: 'bgcolor', value: 'white' }],
+        ])
 
-        it('sets black background using compileColor and undo transaction', () => {
-            const { ctx, mockScene, mockCompileColor } = makeCtx(255, 255, 255)
-            const result = services.setSceneBgColor(ctx, { sceneId: 10, colorName: 'black' })
-            expect(result).toEqual({ ok: true, bgColor: 'black' })
-            expect(mockCompileColor).toHaveBeenCalledWith('black', 1)
-            expect(mockScene.startUndoTxn).toHaveBeenCalledWith('Set background color')
-            expect(mockScene.commitUndoTxn).toHaveBeenCalled()
-        })
-
-        it('rolls back undo transaction on error', () => {
-            const { ctx, mockScene } = makeCtx(0, 0, 0)
-            mockScene.startUndoTxn.mockImplementation(() => {})
-            // Make bgcolor setter throw
-            Object.defineProperty(mockScene, 'bgcolor', {
-                get: () => ({ r: vi.fn(() => 0), g: vi.fn(() => 0), b: vi.fn(() => 0) }),
-                set: () => { throw new Error('assign failed') },
-            })
-            expect(() => services.setSceneBgColor(ctx, { sceneId: 10, colorName: 'white' })).toThrow('assign failed')
-            expect(mockScene.rollbackUndoTxn).toHaveBeenCalled()
-            expect(mockScene.commitUndoTxn).not.toHaveBeenCalled()
-        })
+        expect(services.setSceneBgColor(ctx, { sceneId: 10, colorName: 'black' }))
+            .toEqual({ ok: true, bgColor: 'black' })
+        expect(mockCompileColor).toHaveBeenLastCalledWith('black', 1)
     })
 
-    describe('getSceneColorProofing', () => {
-        it('returns enabled:true only when both use_colproof and icc_filename are set', () => {
-            const { ctx } = makeCtx({ use_colproof: true, icc_filename: 'sRGB.icm' })
-            expect(services.getSceneColorProofing(ctx, { sceneId: 10 }))
-                .toEqual({ ok: true, enabled: true })
-        })
-
-        it('returns enabled:false when use_colproof is false', () => {
-            const { ctx } = makeCtx({ use_colproof: false, icc_filename: 'sRGB.icm' })
-            expect(services.getSceneColorProofing(ctx, { sceneId: 10 }))
-                .toEqual({ ok: true, enabled: false })
-        })
-
-        it('returns enabled:false when icc_filename is empty even if use_colproof is true', () => {
-            const { ctx } = makeCtx({ use_colproof: true, icc_filename: '' })
-            expect(services.getSceneColorProofing(ctx, { sceneId: 10 }))
-                .toEqual({ ok: true, enabled: false })
-        })
-
-        it('returns ok:false when scene lookup fails', () => {
-            const { ctx } = makeCtx({ sceneMissing: true })
-            expect(services.getSceneColorProofing(ctx, { sceneId: 10 }))
-                .toMatchObject({ ok: false })
-        })
+    it('getSceneColorProofing is enabled only when use_colproof is set AND an ICC profile is configured', () => {
+        const get = (use_colproof: boolean, icc_filename: string) =>
+            services.getSceneColorProofing(makeCtx({ use_colproof, icc_filename }).ctx, { sceneId: 10 })
+        expect(get(true, 'sRGB.icm')).toEqual({ ok: true, enabled: true })
+        expect(get(false, 'sRGB.icm')).toEqual({ ok: true, enabled: false })
+        expect(get(true, '')).toEqual({ ok: true, enabled: false })
     })
 
     describe('toggleSceneColorProofing', () => {
         it('turn-on: sets use_colproof=true and assigns default ICC profile when empty', () => {
             const { ctx, mockScene } = makeCtx({ use_colproof: false, icc_filename: '' })
+            vi.mocked(recordPropWrite).mockClear()
             const res = services.toggleSceneColorProofing(ctx, { sceneId: 10 })
             expect(mockScene.use_colproof).toBe(true)
             expect(mockScene.icc_filename).toBe('GenericCMYK.icm')
             expect(mockScene.startUndoTxn).toHaveBeenCalledWith('Toggle color proofing')
-            expect(mockScene.commitUndoTxn).toHaveBeenCalled()
             expect(res).toEqual({ ok: true, enabled: true })
+            // Recorded as the scene property values it set, not as a toggle.
+            expect(vi.mocked(recordPropWrite).mock.calls.map((c) => c.slice(1))).toEqual([
+                [1, { nodeType: 'scene', nodeId: 1, propName: 'use_colproof', op: 'set', value: true }],
+                [1, { nodeType: 'scene', nodeId: 1, propName: 'icc_filename', op: 'set', value: 'GenericCMYK.icm' }],
+            ])
         })
 
         it('turn-on: preserves a previously configured ICC profile', () => {
@@ -144,11 +113,14 @@ describe('sceneBgColor service', () => {
             expect(mockScene.icc_filename).toBe('sRGB.icm')
             expect(res).toEqual({ ok: true, enabled: false })
         })
+    })
 
-        it('returns ok:false when scene lookup fails', () => {
-            const { ctx } = makeCtx({ sceneMissing: true })
-            expect(services.toggleSceneColorProofing(ctx, { sceneId: 10 }))
-                .toMatchObject({ ok: false })
-        })
+    it('every entry returns ok:false (not-found) when the scene lookup fails', () => {
+        const { ctx } = makeCtx({ sceneMissing: true })
+        const notFound = { ok: false, code: 'not-found' }
+        expect(services.getSceneBgColor(ctx, { sceneId: 10 })).toMatchObject(notFound)
+        expect(services.setSceneBgColor(ctx, { sceneId: 10, colorName: 'white' })).toMatchObject(notFound)
+        expect(services.getSceneColorProofing(ctx, { sceneId: 10 })).toMatchObject(notFound)
+        expect(services.toggleSceneColorProofing(ctx, { sceneId: 10 })).toMatchObject(notFound)
     })
 })

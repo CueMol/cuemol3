@@ -38,8 +38,10 @@ void readExpectingNoForeignException(const char *text)
 TEST(SDFMolReaderShortLines, TruncatedCountsLine)
 {
     // counts line holds only the atom count (3 chars); the version field
-    // at columns 34-39 is missing
-    readExpectingNoForeignException("water\n  prog\n\n  1\n");
+    // at columns 34-39 is missing, which is the unsupported-version error
+    SDFMolReader reader;
+    StrInStream ins("water\n  prog\n\n  1\n");
+    EXPECT_THROW(reader.load(ins), importers::SDFFormatException);
 }
 
 TEST(SDFMolReaderShortLines, TruncatedAtomLine)

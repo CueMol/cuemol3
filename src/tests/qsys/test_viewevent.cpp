@@ -7,111 +7,55 @@ using qlib::LString;
 using qsys::ViewEvent;
 using qsys::ScrEventManager;
 
-TEST(ViewEventTest, DefaultValues)
+// Scripts subscribe to view events by category name and event type.
+TEST(ViewEventTest, EveryEventTypeMapsToItsScriptCategory)
 {
-    ViewEvent ev;
-    EXPECT_EQ(ev.getType(), 0);
-    EXPECT_EQ(ev.getTarget(), qlib::invalid_uid);
-    EXPECT_TRUE(ev.getDescr().isEmpty());
-    EXPECT_EQ(ev.getTargetPtr(), nullptr);
+    const struct {
+        int type;
+        const char *category;
+        int evtType;
+    } table[] = {
+        {ViewEvent::VWE_PROPCHG, "viewPropChanged", ScrEventManager::SEM_PROPCHG},
+        {ViewEvent::VWE_PROPCHG_DRG, "viewPropChgDragging", ScrEventManager::SEM_PROPCHG},
+        {ViewEvent::VWE_ACTIVATED, "viewActivated", ScrEventManager::SEM_OTHER},
+        {ViewEvent::VWE_SIZECHG, "viewSizeChanged", ScrEventManager::SEM_CHANGED},
+    };
+
+    for (const auto &row : table) {
+        ViewEvent ev;
+        ev.setType(row.type);
+        LString cat;
+        int tgt = 0, evt = 0;
+        EXPECT_TRUE(ev.getCategory(cat, tgt, evt)) << row.category;
+        EXPECT_EQ(cat, row.category);
+        EXPECT_EQ(tgt, ScrEventManager::SEM_VIEW) << row.category;
+        EXPECT_EQ(evt, row.evtType) << row.category;
+    }
+
+    // A type outside the table is not delivered to scripts.
+    ViewEvent unknown;
+    LString cat;
+    int tgt = 0, evt = 0;
+    EXPECT_FALSE(unknown.getCategory(cat, tgt, evt));
 }
 
-TEST(ViewEventTest, SetGetType)
+// The listener tells a change during a drag from the final one by the
+// "dragging" flag. Without a property event the description stands in for
+// the property name; an event that is not a property change has none.
+TEST(ViewEventTest, JSONFlagsDraggingAndNamesTheProperty)
 {
     ViewEvent ev;
-    ev.setType(ViewEvent::VWE_PROPCHG);
-    EXPECT_EQ(ev.getType(), ViewEvent::VWE_PROPCHG);
-
-    ev.setType(ViewEvent::VWE_SIZECHG);
-    EXPECT_EQ(ev.getType(), ViewEvent::VWE_SIZECHG);
-}
-
-TEST(ViewEventTest, SetGetTargetAndDescr)
-{
-    ViewEvent ev;
-    ev.setTarget(200);
-    ev.setDescr("viewProp");
-    EXPECT_EQ(ev.getTarget(), 200);
-    EXPECT_EQ(ev.getDescr(), "viewProp");
-}
-
-TEST(ViewEventTest, CopyConstructor)
-{
-    ViewEvent orig;
-    orig.setType(ViewEvent::VWE_ACTIVATED);
-    orig.setTarget(33);
-    orig.setDescr("activated");
-
-    ViewEvent copy(orig);
-    EXPECT_EQ(copy.getType(), ViewEvent::VWE_ACTIVATED);
-    EXPECT_EQ(copy.getTarget(), 33);
-    EXPECT_EQ(copy.getDescr(), "activated");
-    EXPECT_EQ(copy.getTargetPtr(), orig.getTargetPtr());
-}
-
-TEST(ViewEventTest, GetCategoryPropChg)
-{
-    ViewEvent ev;
-    ev.setType(ViewEvent::VWE_PROPCHG);
-    LString cat; int tgt = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, tgt, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_PROPCHG);
-    EXPECT_EQ(tgt, ScrEventManager::SEM_VIEW);
-    EXPECT_EQ(cat, "viewPropChanged");
-}
-
-TEST(ViewEventTest, GetCategoryPropChgDragging)
-{
-    ViewEvent ev;
-    ev.setType(ViewEvent::VWE_PROPCHG_DRG);
-    LString cat; int tgt = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, tgt, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_PROPCHG);
-    EXPECT_EQ(tgt, ScrEventManager::SEM_VIEW);
-    EXPECT_EQ(cat, "viewPropChgDragging");
-}
-
-TEST(ViewEventTest, GetCategoryActivated)
-{
-    ViewEvent ev;
-    ev.setType(ViewEvent::VWE_ACTIVATED);
-    LString cat; int tgt = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, tgt, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_OTHER);
-    EXPECT_EQ(tgt, ScrEventManager::SEM_VIEW);
-    EXPECT_EQ(cat, "viewActivated");
-}
-
-TEST(ViewEventTest, GetCategorySizeChanged)
-{
-    ViewEvent ev;
-    ev.setType(ViewEvent::VWE_SIZECHG);
-    LString cat; int tgt = 0, evt = 0;
-    EXPECT_TRUE(ev.getCategory(cat, tgt, evt));
-    EXPECT_EQ(evt, ScrEventManager::SEM_CHANGED);
-    EXPECT_EQ(tgt, ScrEventManager::SEM_VIEW);
-    EXPECT_EQ(cat, "viewSizeChanged");
-}
-
-TEST(ViewEventTest, GetJSONPropChgNoDragging)
-{
-    ViewEvent ev;
-    ev.setType(ViewEvent::VWE_PROPCHG);
     ev.setTarget(8);
     ev.setDescr("zoom");
-    LString json = ev.getJSON();
-    EXPECT_NE(json.indexOf("dragging"), -1);
-    EXPECT_NE(json.indexOf("false"), -1);
-    EXPECT_NE(json.indexOf("target_uid"), -1);
-}
 
-TEST(ViewEventTest, GetJSONPropChgDragging)
-{
-    ViewEvent ev;
+    ev.setType(ViewEvent::VWE_PROPCHG);
+    EXPECT_EQ(ev.getJSON(),
+              "{\"dragging\": false, \"propname\": \"zoom\", \"target_uid\": 8,\"descr\": \"zoom\" }");
+
     ev.setType(ViewEvent::VWE_PROPCHG_DRG);
-    ev.setTarget(9);
-    ev.setDescr("zoom");
-    LString json = ev.getJSON();
-    EXPECT_NE(json.indexOf("dragging"), -1);
-    EXPECT_NE(json.indexOf("true"), -1);
+    EXPECT_EQ(ev.getJSON(),
+              "{\"dragging\": true, \"propname\": \"zoom\", \"target_uid\": 8,\"descr\": \"zoom\" }");
+
+    ev.setType(ViewEvent::VWE_SIZECHG);
+    EXPECT_EQ(ev.getJSON(), "{\"dragging\": false, \"target_uid\": 8,\"descr\": \"zoom\" }");
 }

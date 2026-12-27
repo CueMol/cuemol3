@@ -36,10 +36,16 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import * as fs from 'fs'
 import * as path from 'path'
 import { services } from '@renderer/worker/server/services/apbs/apbs.service'
 import { errorOf, okOf } from '@renderer/worker/testing'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 const { calcApbsStart, calcApbsCancel } = services
 const POLL_MS = 300
@@ -245,6 +251,27 @@ describe('calcApbsStart', () => {
         calcApbsStart(ctx, baseArgs({ chargeMethod: 'internal', elepotName: '' }))
         vi.advanceTimersByTime(POLL_MS) // internal -> single APBS phase, loads on tick 1
         expect(rw.potObj.name).toBe('pot_1crn')
+    })
+
+    // The action log replays the whole job from this one record, written when
+    // the map is loaded (the edit), not when the job starts: a blank selection
+    // is null, the name is the one the map got, and an input that is not a
+    // positive number is recorded as the default the job ran with.
+    it('records calc_elepot with the resolved job arguments when the map is loaded', () => {
+        const { ctx } = makeCtx()
+        calcApbsStart(ctx, baseArgs({
+            chargeMethod: 'internal', selStr: '  ', elepotName: '', useHydrogen: true, useNpbe: true,
+            gridSpacing: 0.5, temperature: 0, waterDielec: Number.NaN, protDielec: -1,
+        }))
+        expect(recordOp).not.toHaveBeenCalled()
+        vi.advanceTimersByTime(POLL_MS)
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'calc_elepot', {
+                objId: 1, selection: null, name: 'pot_1crn', method: 'internal', forceField: 'charmm',
+                gridSpacing: 0.5, nonLinear: true, useHydrogen: true,
+                temperature: 298.15, waterDielec: 78.54, protDielec: 2.0,
+            }, ['objId']],
+        ])
     })
 
     it('fails fast when the APBS executable is missing (nothing queued)', () => {

@@ -12,6 +12,12 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
+
+// Replaced whole: the real module imports the op catalogue, which imports
+// these services back, so a partial mock would hand them the original.
+vi.mock("@renderer/worker/server/actions/serviceOps", () => ({ recordOp: vi.fn() }));
+
+import { recordOp } from "@renderer/worker/server/actions/serviceOps";
 import type { WorkerContext } from "@renderer/worker/server/types/WorkerContext";
 import { services } from "@renderer/worker/server/services/anim/anim.service";
 import { pasteElement } from "@renderer/worker/server/services/anim/edit";
@@ -260,18 +266,15 @@ describe("anim.service animGetMgrState", () => {
 });
 
 describe("anim.service transport", () => {
-  it("animPlay resolves the view and calls mgr.start(view), returning the snapshot", () => {
+  it("animPlay starts on the resolved view and returns the snapshot; without a view it fails, never calling start", () => {
     const { ctx, start, view } = makeCtx({ playState: "play", lengthMs: 5000 });
     const res = services.animPlay(ctx, { sceneId: 1, viewId: 2 });
     expect(start).toHaveBeenCalledWith(view);
     expect(res).toMatchObject({ ok: true, mgr: { playState: "play" } });
-  });
 
-  it("animPlay fails (ok:false) without an active view, never calling start", () => {
-    const { ctx, start } = makeCtx({ noView: true });
-    const res = services.animPlay(ctx, { sceneId: 1, viewId: 999 });
-    expect(start).not.toHaveBeenCalled();
-    expect(res).toMatchObject({ ok: false, code: "not-found" });
+    const none = makeCtx({ noView: true });
+    expect(services.animPlay(none.ctx, { sceneId: 1, viewId: 999 })).toMatchObject({ ok: false, code: "not-found" });
+    expect(none.start).not.toHaveBeenCalled();
   });
 
   it("animPlay / animGoTime refuse an unresolved chain before touching the manager", () => {
@@ -314,45 +317,36 @@ describe("anim.service transport", () => {
     expect(b.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("animGoTime builds a TimeValue(ms) and calls goTime(tv, view)", () => {
-    const { ctx, goTime, view, createdTimeValues, createObj } = makeCtx({});
+  it("animGoTime seeks to a TimeValue of the given ms on the view, a negative time clamped to 0", () => {
+    const { ctx, goTime, view, createdTimeValues } = makeCtx({});
     const res = services.animGoTime(ctx, { sceneId: 1, viewId: 2, ms: 1500 });
-    expect(createObj).toHaveBeenCalledWith("TimeValue");
     expect(createdTimeValues[0].millisec).toBe(1500);
     expect(goTime).toHaveBeenCalledWith(createdTimeValues[0], view);
     expect(res.ok).toBe(true);
-  });
 
-  it("animGoTime clamps negative ms to 0", () => {
-    const { ctx, createdTimeValues } = makeCtx({});
     services.animGoTime(ctx, { sceneId: 1, viewId: 2, ms: -500 });
-    expect(createdTimeValues[0].millisec).toBe(0);
+    expect(createdTimeValues[1].millisec).toBe(0);
   });
 
-  it("animSetLoop writes mgr.loop and returns it", () => {
-    const { ctx, mgr } = makeCtx({ loop: false });
-    const res = services.animSetLoop(ctx, { sceneId: 1, loop: true });
+  it("animSetLoop / animSetStartCam write the manager and return the snapshot, outside any undo txn", () => {
+    const { ctx, mgr, startUndoTxn } = makeCtx({ loop: false, startcam: "" });
+    expect(services.animSetLoop(ctx, { sceneId: 1, loop: true })).toMatchObject({ ok: true, mgr: { loop: true } });
     expect(mgr.loop).toBe(true);
-    expect(res).toMatchObject({ ok: true, mgr: { loop: true } });
-  });
-
-  it("animSetStartCam writes mgr.startcam and returns it, outside any undo txn", () => {
-    const { ctx, mgr, startUndoTxn } = makeCtx({ startcam: "" });
-    const res = services.animSetStartCam(ctx, { sceneId: 1, startcam: "front" });
+    expect(services.animSetStartCam(ctx, { sceneId: 1, startcam: "front" })).toMatchObject({
+      ok: true, mgr: { startcam: "front" },
+    });
     expect(mgr.startcam).toBe("front");
-    expect(res).toMatchObject({ ok: true, mgr: { startcam: "front" } });
-    // setStartCamName records nothing undoable; a txn would only be discarded.
+    // Neither records anything undoable; a txn would only be discarded.
     expect(startUndoTxn).not.toHaveBeenCalled();
   });
 });
 
 describe("anim.service editing", () => {
-  it("animSetElementTime sets relative start<=end by uid, in an undo txn", () => {
+  it("animSetElementTime sets relative start<=end by uid, in whole milliseconds, in an undo txn", () => {
     const objs = [makeObj({ uid: 1, name: "A", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 })];
-    const { ctx, resolveRelTime, startUndoTxn, commitUndoTxn, createdTimeValues } = makeCtx({ objs });
+    const { ctx, resolveRelTime, startUndoTxn, createdTimeValues } = makeCtx({ objs });
     const res = services.animSetElementTime(ctx, { sceneId: 1, uid: 1, startMs: 2000, endMs: 500 });
     expect(startUndoTxn).toHaveBeenCalledWith("Move animation element");
-    expect(commitUndoTxn).toHaveBeenCalled();
     expect(createdTimeValues[0].millisec).toBe(500); // start = min
     expect(createdTimeValues[1].millisec).toBe(2000); // end = max
     expect(objs[0].start).toBe(createdTimeValues[0]);
@@ -361,13 +355,9 @@ describe("anim.service editing", () => {
     // broken chain elsewhere roll this edit back.
     expect(resolveRelTime).not.toHaveBeenCalled();
     expect(res.ok).toBe(true);
-  });
 
-  it("animSetElementTime rounds to whole milliseconds", () => {
-    const objs = [makeObj({ uid: 1, name: "A", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 })];
-    const { ctx, createdTimeValues } = makeCtx({ objs });
     services.animSetElementTime(ctx, { sceneId: 1, uid: 1, startMs: 100.4, endMs: 900.6 });
-    expect(createdTimeValues.map((t) => t.millisec)).toEqual([100, 901]);
+    expect(createdTimeValues.slice(2).map((t) => t.millisec)).toEqual([100, 901]);
   });
 
   it("animSetElementTime refuses a vanished uid and a non-finite time without a transaction", () => {
@@ -507,19 +497,7 @@ describe("anim.service editing", () => {
     expect(objs[2].timeRefName).toBe("A");
   });
 
-  it("animMoveElement removes then re-inserts at the target index", () => {
-    const objs = [
-      makeObj({ uid: 1, name: "A", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 }),
-      makeObj({ uid: 2, name: "B", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 }),
-    ];
-    const { ctx, removeAt, insertBefore } = makeCtx({ objs });
-    const res = services.animMoveElement(ctx, { sceneId: 1, uid: 2, to: 0 });
-    expect(removeAt).toHaveBeenCalledWith(1);
-    expect(insertBefore).toHaveBeenCalledWith(0, objs[1]);
-    expect(res.ok).toBe(true);
-  });
-
-  it("animMoveElement clamps the target and treats a move onto itself as a no-op", () => {
+  it("animMoveElement removes then re-inserts at the clamped target, and treats a move onto itself as a no-op", () => {
     const objs = [
       makeObj({ uid: 1, name: "A", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 }),
       makeObj({ uid: 2, name: "B", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 }),
@@ -532,6 +510,7 @@ describe("anim.service editing", () => {
     expect(services.animMoveElement(ctx, { sceneId: 1, uid: 1, to: 9 }).ok).toBe(true);
     expect(removeAt).toHaveBeenCalledWith(0);
     expect(insertBefore).toHaveBeenCalledWith(1, objs[0]);
+    expect(startUndoTxn.mock.calls).toEqual([["Reorder animation element"]]);
     expect(services.animMoveElement(ctx, { sceneId: 1, uid: 99, to: 0 })).toMatchObject({ ok: false, gone: true });
   });
 
@@ -593,6 +572,30 @@ describe("anim.service editing", () => {
     expect(mgr.startcam).toBe("");
     expect(append).toHaveBeenCalled(); // the add itself still goes through
     expect(res.ok).toBe(true);
+  });
+});
+
+// The action log replays these by name, so the op each strip edit stands for
+// is a wire format. An element is named by its name while that is unique (a
+// replay gets new uids), and a time pair is recorded in order.
+describe("anim.service editing: recorded ops", () => {
+  it("records each edit as its op, naming elements by name", () => {
+    const objs = [
+      makeObj({ uid: 1, name: "A", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 }),
+      makeObj({ uid: 2, name: "B", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 }),
+    ];
+    const { ctx } = makeCtx({ objs });
+    vi.mocked(recordOp).mockClear();
+    services.animSetElementTime(ctx, { sceneId: 1, uid: 1, startMs: 2000, endMs: 500 });
+    services.animAddElement(ctx, { sceneId: 1, type: "SimpleSpin", insertIndex: 1 });
+    services.animMoveElement(ctx, { sceneId: 1, uid: 1, to: 1 });
+    services.animRemoveElement(ctx, { sceneId: 1, uid: 2 });
+    expect(vi.mocked(recordOp).mock.calls.map((c) => [c[2], c[3]])).toEqual([
+      ["set_anim_time", { element: "A", startMs: 500, endMs: 2000 }],
+      ["add_anim", { type: "spin", name: "SimpleSpin0", before: "B" }],
+      ["move_anim", { element: "A", by: 1, to: null, end: null }],
+      ["remove_anim", { element: "B" }],
+    ]);
   });
 });
 

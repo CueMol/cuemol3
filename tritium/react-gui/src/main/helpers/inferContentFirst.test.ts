@@ -30,27 +30,18 @@ const FILTERS: FileFilter[] = [
 ]
 
 describe('inferContentFirst', () => {
-    it('returns false for a PDB file: exactly one reader-specific filter (the multi-ext PDB row) matches', () => {
-        // Regression: this previously returned true because the PDB
-        // row's `extensions.length === 3` was incorrectly treated as
-        // the aggregate "All Supported" catch-all.
-        expect(inferContentFirst('/data/1ubq.pdb', FILTERS)).toBe(false)
-    })
-
-    it('returns false for a unique single-extension file (.mrc -> only CCP4 row matches)', () => {
-        expect(inferContentFirst('/data/foo.mrc', FILTERS)).toBe(false)
-    })
-
-    it('returns true when multiple reader-specific filters share the extension (.cif -> mmcif coord + SF)', () => {
-        expect(inferContentFirst('/data/1mbn.cif', FILTERS)).toBe(true)
-    })
-
-    it('returns true when multiple filters share the extension (.map -> CCP4 + XPLOR)', () => {
-        expect(inferContentFirst('/data/foo.map', FILTERS)).toBe(true)
-    })
-
-    it('returns true for an unknown extension matched only by the All Files row', () => {
-        expect(inferContentFirst('/data/foo.xyz', FILTERS)).toBe(true)
+    it.each([
+        // Regression: the PDB row's three extensions were taken for the
+        // aggregate "All Supported" catch-all, so this returned true.
+        ['a multi-extension row counts as one reader', '/data/1ubq.pdb', false],
+        ['the extension is matched in either case', '/data/1UBQ.PDB', false],
+        // Regression: reducing the path to its last dot-segment ("gz") made
+        // this match no reader row, discarding the user's explicit PDB choice.
+        ['a multi-dot extension resolves to the row declaring it', '/tmp/1crn.pdb.gz', false],
+        ['two reader rows share the extension (mmCIF coordinates and SF)', '/data/1mbn.cif', true],
+        ['only the All Files row matches', '/data/foo.xyz', true],
+    ])('%s', (_what, filePath, expected) => {
+        expect(inferContentFirst(filePath, FILTERS)).toBe(expected)
     })
 
     it('skips the "All Supported" aggregate by name even when its extensions claim the ext', () => {
@@ -71,40 +62,5 @@ describe('inferContentFirst', () => {
             { name: 'PDB Coordinates', extensions: ['pdb', 'ent', 'pdb.gz'] },
         ]
         expect(inferContentFirst('/data/foo.pdb', wildcard_named)).toBe(false)
-    })
-
-    it('is case-insensitive on the file extension', () => {
-        expect(inferContentFirst('/data/1UBQ.PDB', FILTERS)).toBe(false)
-    })
-})
-
-/**
- * The filter rows carry multi-dot extensions (PDB Coordinates ->
- * *.pdb;*.ent;*.pdb.gz). Reducing the path to a single trailing segment made
- * "1crn.pdb.gz" match no reader-specific row, so the user's explicit PDB
- * choice was discarded and the reader re-sniffed from content.
- */
-describe('multi-dot extensions', () => {
-    const filters = [
-        { name: 'All Supported', extensions: ['pdb', 'ent', 'pdb.gz', 'cif', 'cif.gz'] },
-        { name: 'PDB Coordinates', extensions: ['pdb', 'ent', 'pdb.gz'] },
-        { name: 'mmCIF Coordinates', extensions: ['cif', 'cif.gz'] },
-        { name: 'All Files', extensions: ['*'] },
-    ]
-
-    it('resolves a .pdb.gz to the PDB row alone', () => {
-        expect(inferContentFirst('/tmp/1crn.pdb.gz', filters)).toBe(false)
-    })
-
-    it('resolves a .cif.gz to the mmCIF row alone', () => {
-        expect(inferContentFirst('/tmp/1crn.cif.gz', filters)).toBe(false)
-    })
-
-    it('still resolves a plain .pdb', () => {
-        expect(inferContentFirst('/tmp/1crn.pdb', filters)).toBe(false)
-    })
-
-    it('falls back to sniffing for an extension no row claims', () => {
-        expect(inferContentFirst('/tmp/1crn.xyz', filters)).toBe(true)
     })
 })

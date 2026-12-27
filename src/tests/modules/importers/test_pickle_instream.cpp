@@ -219,23 +219,10 @@ TEST(PickleInStream, SetItemsBuildsDictWithNestedListAndMemoRefs)
     EXPECT_EQ(pDict->getList("names"), pNames);
 }
 
-TEST(PickleInStream, SetItemStoresSingleEntry)
+TEST(PickleInStream, SetItemStoresOneEntryAndAStringIsBoundedByItsLength)
 {
-    PickleBuilder pb;
-    pb.emptyDict();
-    pb.binunicode("k");
-    pb.binint(5);
-    pb.setItem();
-    pb.stop();
-
-    std::unique_ptr<LVariant> pTop = parse(pb);
-    ASSERT_TRUE(pTop->isDict());
-    EXPECT_EQ(pTop->getDictPtr()->getInt("k"), 5);
-}
-
-TEST(PickleInStream, UnicodeStringIsBoundedByItsLength)
-{
-    // The bytes after "ab" are opcodes; they must not leak into the string.
+    // SETITEM (unlike SETITEMS) stores a single key and value. The bytes
+    // after "ab" are opcodes; they must not leak into the string.
     PickleBuilder pb;
     pb.emptyDict();
     pb.binunicode("k");
@@ -244,6 +231,7 @@ TEST(PickleInStream, UnicodeStringIsBoundedByItsLength)
     pb.stop();
 
     std::unique_ptr<LVariant> pTop = parse(pb);
+    ASSERT_TRUE(pTop->isDict());
     EXPECT_STREQ(pTop->getDictPtr()->getString("k").c_str(), "ab");
 }
 

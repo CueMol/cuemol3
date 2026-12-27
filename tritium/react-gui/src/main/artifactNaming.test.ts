@@ -57,30 +57,22 @@ const TARGETS = [
 ] as const
 
 describe('release artifact names identify OS, arch and role', () => {
-  it.each(TARGETS)('$label names its OS and arch literally', (t) => {
+  it.each(TARGETS)('$label names its OS, its one arch and the 4-part version literally', (t) => {
     const name = artifactNameIn(t.section)
     expect(name).toContain(`-${t.os}-`)
     expect(name).toContain(`-${t.arch}`)
-  })
-
-  it.each(TARGETS)('$label does not use ${arch} (the cause of the drift)', (t) => {
     // ${arch} expands to each target's own spelling, which is how one release
     // came to carry four words for two machines.
-    expect(artifactNameIn(t.section)).not.toContain('${arch}')
-  })
+    expect(name).not.toContain('${arch}')
 
-  it.each(TARGETS)('$label declares exactly one arch, so a literal is safe', (t) => {
     // The literal arch above is only correct while a target builds one arch.
     // Adding a second would silently make two builds collide on one filename.
     const arches = archesIn(t.section)
     expect(arches.length).toBeGreaterThan(0)
     expect(new Set(arches)).toEqual(new Set([t.arch]))
-  })
 
-  it.each(TARGETS)('$label carries the 4-part version, not the semver', (t) => {
     // ${version} is the 3-part semver electron-builder requires, so it drops
     // the build number -- two builds of one revision would be indistinguishable.
-    const name = artifactNameIn(t.section)
     expect(name).toContain('${env.CM_FULL_VERSION}')
     expect(name).not.toContain('${version}')
   })

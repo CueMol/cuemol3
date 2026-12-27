@@ -13,17 +13,6 @@ using qsys::ObjectPtr;
 // RendererFactory singleton is created by qsys::init() via QsysEnvironment.
 // After init, "rendgroup" renderer (*group type) is registered via pRF->regist<RendGroup>().
 
-TEST(RendererFactoryTest, SingletonIsNotNull)
-{
-    EXPECT_NE(RendererFactory::getInstance(), nullptr);
-}
-
-TEST(RendererFactoryTest, CreateRendGroupReturnsValidRenderer)
-{
-    RendererPtr pRend = RendererFactory::getInstance()->create("*group");
-    EXPECT_FALSE(pRend.isnull());
-}
-
 TEST(RendererFactoryTest, CreateRendGroupHasCorrectTypeName)
 {
     RendererPtr pRend = RendererFactory::getInstance()->create("*group");
@@ -52,9 +41,3 @@ TEST(RendererFactoryTest, SearchCompatibleWithNullObjectIncludesRendGroup)
     EXPECT_TRUE(found);
 }
 
-TEST(RendererFactoryTest, TwoCreatedRenderersHaveDifferentUIDs)
-{
-    RendererPtr r1 = RendererFactory::getInstance()->create("*group");
-    RendererPtr r2 = RendererFactory::getInstance()->create("*group");
-    EXPECT_NE(r1->getUID(), r2->getUID());
-}

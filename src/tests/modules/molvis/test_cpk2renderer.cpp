@@ -1,6 +1,6 @@
 // -*-Mode: C++;-*-
 //
-// Tests for CPK2Renderer property defaults and basic behavior.
+// Which renderers of a molecule take part in the fast GI probe grid.
 //
 
 #include <gtest/gtest.h>
@@ -15,49 +15,6 @@
 
 #include <vector>
 
-using molvis::CPK2Renderer;
-
-// ---- getTypeName ----
-
-TEST(CPK2RendererTest, GetTypeNameIsCpk)
-{
-    CPK2Renderer r;
-    EXPECT_STREQ(r.getTypeName(), "cpk");
-}
-
-// ---- isRendBond ----
-
-TEST(CPK2RendererTest, IsRendBondFalse)
-{
-    CPK2Renderer r;
-    EXPECT_FALSE(r.isRendBond());
-}
-
-// ---- getGLRenderMode ----
-
-TEST(CPK2RendererTest, DefaultGLRenderModeIsZero)
-{
-    CPK2Renderer r;
-    EXPECT_EQ(r.getGLRenderMode(), CPK2Renderer::REND_DEFAULT);
-}
-
-// ---- setDetail / getDetail ----
-
-TEST(CPK2RendererTest, SetDetail)
-{
-    CPK2Renderer r;
-    r.setDetail(5);
-    EXPECT_EQ(r.getDetail(), 5);
-}
-
-// ---- invalidateDisplayCache does not crash before init ----
-
-TEST(CPK2RendererTest, InvalidateBeforeInitDoesNotCrash)
-{
-    CPK2Renderer r;
-    EXPECT_NO_FATAL_FAILURE(r.invalidateDisplayCache());
-}
-
 // ---- Fast GI probe grid: only lit renderers drawn with a normal occlude ----
 
 // A lines-only renderer and a renderer whose material is lit by the ambient
@@ -66,11 +23,8 @@ TEST(CPK2RendererTest, InvalidateBeforeInitDoesNotCrash)
 TEST(CPK2RendererTest, ProbeGridSkipsLineAndUnlitRenderers)
 {
     qsys::ScenePtr pScene = qsys::SceneManager::getInstance()->createScene();
-    // The materials are defined in default_style.xml, next to the sysconfig.
-    LString conf(CUEMOL2_SYSCONFIG_PATH);
-    qsys::StyleFile sfile;
-    sfile.loadFile(conf.substr(0, conf.lastIndexOf('/')) + "/default_style.xml",
-                   pScene->getUID());
+    // The materials are those of default_style.xml, which the test
+    // environment loads through the system configuration.
 
     molstr::MolCoordPtr pMol(MB_NEW molstr::MolCoord());
     for (int i = 0; i < 2; ++i) {

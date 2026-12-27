@@ -19,7 +19,14 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => {
     }
 })
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/select/select.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { okOf } from '@renderer/worker/testing'
 
@@ -100,6 +107,20 @@ describe('selectObjectMol service', () => {
         expect(run('aroundByres7')).toEqual({ __sel: 'around(aid 1,7,true)' })
     })
 
+    // The log gets the expression the menu item came to, not the item, so a
+    // replay does not depend on the selection of the time.
+    it('records set_mol_selection with the resolved expression, and nothing when there is no selection to rewrite', () => {
+        vi.mocked(recordOp).mockClear()
+        const args = { sceneId: 1, objId: 10 }
+        services.selectObjectMol(makeMolCtx({ prevSelStr: 'aid 1' }).ctx, { ...args, kind: 'around5' })
+        services.selectObjectMol(makeMolCtx({ prevSelStr: 'aid 1' }).ctx, { ...args, kind: 'unselect' })
+        services.selectObjectMol(makeMolCtx({ prevSelStr: '' }).ctx, { ...args, kind: 'around5' })
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [7, 'set_mol_selection', { objId: 10, selection: 'around(aid 1,5,false)' }, ['objId']],
+            [7, 'set_mol_selection', { objId: 10, selection: '' }, ['objId']],
+        ])
+    })
+
     it('invert from empty selection selects all', () => {
         const { ctx, setSel } = makeMolCtx({ prevSelStr: '' })
         services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind: 'invert' })
@@ -136,6 +157,16 @@ describe('selectObjectMol service', () => {
         const { ctx, createRenderer } = makeMolCtx({ hasSelRend: true })
         services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind: 'all' })
         expect(createRenderer).not.toHaveBeenCalled()
+    })
+
+    it('fails and records nothing when the expression is refused', () => {
+        const { ctx, setSel } = makeMolCtx()
+        vi.mocked(recordOp).mockClear()
+        vi.mocked(makeSel).mockReturnValueOnce(null)
+        const res = services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind: 'all' })
+        expect(res.ok).toBe(false)
+        expect(setSel).not.toHaveBeenCalled()
+        expect(recordOp).not.toHaveBeenCalled()
     })
 
     it('returns ok:false when scene missing', () => {

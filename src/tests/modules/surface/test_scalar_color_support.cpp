@@ -79,19 +79,14 @@ TEST(ScalarColorSupport, RampReturnsTheStopsOutsideAndInterpolatesInside)
     EXPECT_GT(c->fg(), 0.0);
     EXPECT_LT(c->fg(), d->fg());
     EXPECT_NEAR(c->fr(), 1.0, 1e-6);
-}
 
-TEST(ScalarColorSupport, RampWithCoincidentStopsDoesNotDivideByZero)
-{
-    Host h;
-    ColorPtr low, mid, high;
-    setUnitRamp(h, low, mid, high);
+    // coincident stops must not divide by zero
     h.setLowPar(0.0);
     h.setMidPar(0.0);
     h.setHighPar(0.0);
-    ColorPtr c = h.rampColor(0.0);
-    ASSERT_FALSE(c.isnull());
-    EXPECT_TRUE(std::isfinite(c->fr()));
+    ColorPtr e = h.rampColor(0.0);
+    ASSERT_FALSE(e.isnull());
+    EXPECT_TRUE(std::isfinite(e->fr()));
 }
 
 TEST(ScalarColorSupport, MultigradModeFollowsTheGradientNodes)
@@ -129,19 +124,6 @@ TEST(ScalarColorSupport, SamplePosMovesAlongTheNormalOnlyWithRampAbove)
     EXPECT_TRUE(h.samplePos(pos, norm).equals(Vector4D(1.0, 2.0, 5.0)));
 }
 
-TEST(ScalarColorSupport, TargetNamesAreKeptPerMode)
-{
-    Host h;
-    h.setTgtElePotName("pot.dx");
-    EXPECT_TRUE(h.getColorMapName().isEmpty());
-    h.setColorMapName("map.cif");
-    EXPECT_TRUE(h.getTgtElePotName().equals("pot.dx"));
-
-    EXPECT_TRUE(h.getScalarTargetName(ScalarColorSupport::SCM_RAMP).equals("pot.dx"));
-    EXPECT_TRUE(h.getScalarTargetName(ScalarColorSupport::SCM_MULTIGRAD).equals("map.cif"));
-    EXPECT_TRUE(h.getScalarTargetName(ScalarColorSupport::SCM_NONE).isEmpty());
-}
-
 TEST(ScalarColorSupport, EverySetterNotifiesTheHostOnce)
 {
     Host h;
@@ -174,7 +156,10 @@ TEST(ScalarColorSupport, EverySetterNotifiesTheHostOnce)
     check("color_mapname");
 }
 
-TEST(ScalarColorSupport, ResolvesTheModeTargetInTheScene)
+// Each scalar mode has its own target name (elepot for the ramp,
+// color_mapname for the multi-gradient), and the mode's name is the one
+// resolved to a scalar object of the scene.
+TEST(ScalarColorSupport, TargetNamesAreKeptPerModeAndResolvedInTheScene)
 {
     qsys::ScenePtr pScene = qsys::SceneManager::getInstance()->createScene();
     {
@@ -186,7 +171,16 @@ TEST(ScalarColorSupport, ResolvesTheModeTargetInTheScene)
     }
 
     Host h;
+    h.setTgtElePotName("pot.dx");
+    EXPECT_TRUE(h.getColorMapName().isEmpty());
+    h.setColorMapName("map.cif");
+    EXPECT_TRUE(h.getTgtElePotName().equals("pot.dx"));
+    EXPECT_TRUE(h.getScalarTargetName(ScalarColorSupport::SCM_RAMP).equals("pot.dx"));
+    EXPECT_TRUE(h.getScalarTargetName(ScalarColorSupport::SCM_MULTIGRAD).equals("map.cif"));
+    EXPECT_TRUE(h.getScalarTargetName(ScalarColorSupport::SCM_NONE).isEmpty());
+
     h.setTgtElePotName("pot");
+    h.setColorMapName("");
     EXPECT_NE(h.resolveScalarObj(pScene, ScalarColorSupport::SCM_RAMP), nullptr);
     EXPECT_EQ(h.resolveScalarObj(pScene, ScalarColorSupport::SCM_MULTIGRAD), nullptr)
         << "color_mapname is unset";

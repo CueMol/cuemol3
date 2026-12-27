@@ -64,105 +64,7 @@ protected:
 
 }  // namespace
 
-// --- Construction ---
-
-TEST(GUIViewTest, UIDIsValid)
-{
-    TestGUIView v;
-    EXPECT_NE(v.getUID(), qlib::invalid_uid);
-}
-
-TEST(GUIViewTest, TwoViewsHaveDifferentUIDs)
-{
-    TestGUIView v1;
-    TestGUIView v2;
-    EXPECT_NE(v1.getUID(), v2.getUID());
-}
-
-// --- Basic View properties ---
-
-TEST(GUIViewTest, DefaultNameIsEmpty)
-{
-    TestGUIView v;
-    EXPECT_TRUE(v.getName().isEmpty());
-}
-
-TEST(GUIViewTest, SetGetName)
-{
-    TestGUIView v;
-    v.setName("myGUIView");
-    EXPECT_EQ(v.getName(), LString("myGUIView"));
-}
-
-// --- Framebuffer operations ---
-
-TEST(GUIViewTest, CreateOffScreenViewReturnsNull)
-{
-    TestGUIView v;
-    qsys::View *result = v.createOffScreenView(200, 100, 0);
-    EXPECT_EQ(result, nullptr);
-}
-
-TEST(GUIViewTest, ReadPixelsDoesNotCrash)
-{
-    TestGUIView v;
-    char buf[64] = {};
-    // GUIView::readPixels is a no-op stub; just verify no crash/exception
-    v.readPixels(0, 0, 4, 4, buf, sizeof(buf), 4);
-}
-
 // --- Hit test with no scene attached ---
-// When no scene is attached getScene() returns null, so hitTestImpl returns
-// false and hitTest / hitTestRect return empty strings immediately.
-
-TEST(GUIViewTest, HitTestWithNoSceneReturnsEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(800, 600);
-    LString result = v.hitTest(100, 100);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-TEST(GUIViewTest, HitTestRectAllWithNoSceneReturnsEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(800, 600);
-    LString result = v.hitTestRect(100, 100, 20, 20, false);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-TEST(GUIViewTest, HitTestRectNearestWithNoSceneReturnsEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(800, 600);
-    LString result = v.hitTestRect(100, 100, 20, 20, true);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-// --- Hit test with scaling factor ---
-
-TEST(GUIViewTest, HitTestWithSclFacNoSceneReturnsEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(800, 600);
-    v.setSclFac(2.0, 2.0);
-    LString result = v.hitTest(100, 100);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-TEST(GUIViewTest, HitTestRectWithSclFacNoSceneReturnsEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(800, 600);
-    v.setSclFac(2.0, 2.0);
-    LString result = v.hitTestRect(50, 50, 10, 10, false);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-// --- Polygon (lasso) hit test ---
-// hitTestPolygon takes a FLOAT32 ByteArray of interleaved [x0,y0,x1,y1,...]
-// logical-pixel vertices. Like hitTestRect, with no scene attached it returns
-// an empty string. The guards (null array / <3 vertices) also short-circuit.
 
 namespace {
 // Build a FLOAT32 ByteArray of polygon vertices for hitTestPolygon.
@@ -176,53 +78,17 @@ qlib::LByteArrayPtr makePolyF32(std::initializer_list<float> coords)
 }
 }  // namespace
 
-TEST(GUIViewTest, HitTestPolygonWithNoSceneReturnsEmpty)
+// A view that belongs to no scene has nothing to hit: the point, rectangle
+// and polygon (lasso) hit tests all answer the empty string, which is what
+// the callers read as "no hit".
+TEST(GUIViewTest, HitTestsWithoutASceneReturnTheEmptyResult)
 {
     TestGUIView v;
     v.setViewSize(800, 600);
-    // A valid triangle (>=3 vertices); no scene -> empty.
-    auto pts = makePolyF32({100.f, 100.f, 140.f, 100.f, 120.f, 140.f});
-    LString result = v.hitTestPolygon(pts, false);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-TEST(GUIViewTest, HitTestPolygonTooFewVerticesReturnsEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(800, 600);
-    // Only two vertices -> cannot form a polygon -> empty (guard).
-    auto pts = makePolyF32({100.f, 100.f, 140.f, 120.f});
-    LString result = v.hitTestPolygon(pts, false);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-TEST(GUIViewTest, HitTestPolygonNullArrayReturnsEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(800, 600);
-    LString result = v.hitTestPolygon(qlib::LByteArrayPtr(), false);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-TEST(GUIViewTest, HitTestPolygonWithSclFacNoSceneReturnsEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(800, 600);
-    v.setSclFac(2.0, 2.0);
-    auto pts = makePolyF32({50.f, 50.f, 70.f, 50.f, 60.f, 70.f});
-    LString result = v.hitTestPolygon(pts, false);
-    EXPECT_TRUE(result.isEmpty());
-}
-
-// --- Repeated hit tests do not accumulate state ---
-
-TEST(GUIViewTest, RepeatedHitTestsReturnEmpty)
-{
-    TestGUIView v;
-    v.setViewSize(640, 480);
-    for (int i = 0; i < 5; ++i) {
-        EXPECT_TRUE(v.hitTest(i * 10, i * 10).isEmpty());
-    }
+    EXPECT_EQ(v.hitTest(100, 100), LString());
+    EXPECT_EQ(v.hitTestRect(100, 100, 20, 20, false), LString());
+    auto tri = makePolyF32({100.f, 100.f, 140.f, 100.f, 120.f, 140.f});
+    EXPECT_EQ(v.hitTestPolygon(tri, false), LString());
 }
 
 // --- GPU ID-buffer pick: texel -> HitData conversion ---

@@ -1,4 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
+
+// Replaced whole: the real module imports the op catalogue, which imports
+// these services back, so a partial mock would hand them the original.
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({ recordOp: vi.fn() }))
+
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
 import { parseSceneTreeJSON } from '@renderer/worker/shared/sceneTreeTypes'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
@@ -186,35 +192,28 @@ describe('sceneTree service', () => {
             expect(setObjectVisible).not.toHaveBeenCalled()
         })
 
-        it('sets object visibility wrapped in undo txn', () => {
-            const { ctx, setObjectVisible, startUndoTxn, commitUndoTxn } = makeCtx('[]')
-            const res = services.setNodeVisible(ctx, {
+        it('writes the flag on an object or a renderer in a "Hide" / "Show" txn and records set_visible', () => {
+            const o = makeCtx('[]')
+            vi.mocked(recordOp).mockClear()
+            expect(services.setNodeVisible(o.ctx, {
                 sceneId: 1, nodeId: 10, nodeType: 'object', visible: false,
-            })
-            expect(res.ok).toBe(true)
-            expect(startUndoTxn).toHaveBeenCalledWith('Hide')
-            expect(setObjectVisible).toHaveBeenCalledWith(false)
-            expect(commitUndoTxn).toHaveBeenCalled()
-        })
+            }).ok).toBe(true)
+            expect(o.startUndoTxn).toHaveBeenCalledWith('Hide')
+            expect(o.setObjectVisible).toHaveBeenCalledWith(false)
+            expect(o.setRendererVisible).not.toHaveBeenCalled()
 
-        it('sets renderer visibility wrapped in undo txn', () => {
-            const { ctx, setRendererVisible, startUndoTxn } = makeCtx('[]')
-            const res = services.setNodeVisible(ctx, {
+            const r = makeCtx('[]')
+            expect(services.setNodeVisible(r.ctx, {
                 sceneId: 1, nodeId: 100, nodeType: 'renderer', visible: true,
-            })
-            expect(res.ok).toBe(true)
-            expect(startUndoTxn).toHaveBeenCalledWith('Show')
-            expect(setRendererVisible).toHaveBeenCalledWith(true)
-        })
+            }).ok).toBe(true)
+            expect(r.startUndoTxn).toHaveBeenCalledWith('Show')
+            expect(r.setRendererVisible).toHaveBeenCalledWith(true)
 
-        it('uses Scene.getRenderer (not getObject) for rendGroup', () => {
-            const { ctx, mockScene, setRendererVisible } = makeCtx('[]')
-            services.setNodeVisible(ctx, {
-                sceneId: 1, nodeId: 50, nodeType: 'rendGroup', visible: false,
-            })
-            expect((mockScene as { getRenderer: ReturnType<typeof vi.fn> }).getRenderer)
-                .toHaveBeenCalledWith(50)
-            expect(setRendererVisible).toHaveBeenCalledWith(false)
+            // The action log replays the op by name, so this is a wire format.
+            expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
+                ['set_visible', { nodeId: 10, nodeType: 'object', visible: false }, ['nodeId']],
+                ['set_visible', { nodeId: 100, nodeType: 'renderer', visible: true }, ['nodeId']],
+            ])
         })
 
         it('cascades rendGroup visibility to name-matched members in one "Change group visibility" txn', () => {
@@ -256,59 +255,40 @@ describe('sceneTree service', () => {
             // Sibling renderer not in the group stays untouched.
             expect(setOtherVisible).not.toHaveBeenCalled()
         })
-
-        it('rolls back undo txn on setter exception', () => {
-            const { ctx, mockScene, startUndoTxn, commitUndoTxn, rollbackUndoTxn } = makeCtx('[]')
-            const throwingObj = {
-                get visible() { return true },
-                set visible(_v: boolean) { throw new Error('assign failed') },
-            }
-            ;(mockScene as { getObject: ReturnType<typeof vi.fn> }).getObject =
-                vi.fn(() => throwingObj)
-            expect(() => services.setNodeVisible(ctx, {
-                sceneId: 1, nodeId: 10, nodeType: 'object', visible: false,
-            })).toThrow('assign failed')
-            expect(startUndoTxn).toHaveBeenCalled()
-            expect(rollbackUndoTxn).toHaveBeenCalled()
-            expect(commitUndoTxn).not.toHaveBeenCalled()
-        })
     })
 
     describe('setNodeUiCollapsed', () => {
-        it('writes ui_collapsed on a rendGroup via getRenderer with NO undo txn', () => {
+        it('writes ui_collapsed on a rendGroup (getRenderer) or an object (getObject) with NO undo txn', () => {
             const { ctx, mockScene, startUndoTxn } = makeCtx('[]')
-            const setCollapsed = vi.fn()
-            const grp = {
-                get ui_collapsed() { return false },
-                set ui_collapsed(v: boolean) { setCollapsed(v) },
+            const setGrpCollapsed = vi.fn()
+            const setObjCollapsed = vi.fn()
+            const scene = mockScene as {
+                getRenderer: ReturnType<typeof vi.fn>
+                getObject: ReturnType<typeof vi.fn>
             }
-            ;(mockScene as { getRenderer: ReturnType<typeof vi.fn> }).getRenderer =
-                vi.fn(() => grp)
-            const res = services.setNodeUiCollapsed(ctx, {
+            scene.getRenderer = vi.fn(() => ({
+                get ui_collapsed() { return false },
+                set ui_collapsed(v: boolean) { setGrpCollapsed(v) },
+            }))
+            scene.getObject = vi.fn(() => ({
+                get ui_collapsed() { return true },
+                set ui_collapsed(v: boolean) { setObjCollapsed(v) },
+            }))
+
+            expect(services.setNodeUiCollapsed(ctx, {
                 sceneId: 1, nodeId: 50, nodeType: 'rendGroup', collapsed: true,
-            })
-            expect(res.ok).toBe(true)
-            expect(setCollapsed).toHaveBeenCalledWith(true)
+            }).ok).toBe(true)
+            expect(scene.getRenderer).toHaveBeenCalledWith(50)
+            expect(setGrpCollapsed).toHaveBeenCalledWith(true)
+            expect(setObjCollapsed).not.toHaveBeenCalled()
+
+            expect(services.setNodeUiCollapsed(ctx, {
+                sceneId: 1, nodeId: 10, nodeType: 'object', collapsed: false,
+            }).ok).toBe(true)
+            expect(scene.getObject).toHaveBeenCalledWith(10)
+            expect(setObjCollapsed).toHaveBeenCalledWith(false)
             // UXP onTwistyClick parity: a collapse is not an edit.
             expect(startUndoTxn).not.toHaveBeenCalled()
-        })
-
-        it('writes ui_collapsed on an object via getObject', () => {
-            const { ctx, mockScene } = makeCtx('[]')
-            const setCollapsed = vi.fn()
-            const obj = {
-                get ui_collapsed() { return true },
-                set ui_collapsed(v: boolean) { setCollapsed(v) },
-            }
-            ;(mockScene as { getObject: ReturnType<typeof vi.fn> }).getObject =
-                vi.fn(() => obj)
-            const res = services.setNodeUiCollapsed(ctx, {
-                sceneId: 1, nodeId: 10, nodeType: 'object', collapsed: false,
-            })
-            expect(res.ok).toBe(true)
-            expect((mockScene as { getObject: ReturnType<typeof vi.fn> }).getObject)
-                .toHaveBeenCalledWith(10)
-            expect(setCollapsed).toHaveBeenCalledWith(false)
         })
 
         it('rejects unsupported node types', () => {

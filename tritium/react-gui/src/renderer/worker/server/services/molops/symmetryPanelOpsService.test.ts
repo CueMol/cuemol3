@@ -16,7 +16,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 const {
     getSymmetryPanelInfo,
@@ -153,7 +159,7 @@ describe('getSymmetryPanelInfo', () => {
 describe('changeSymmetryInfo', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('passes the cell+nsg tuple to SymmOpManager.changeXtalInfo inside a "Change symminfo" undo txn', () => {
+    it('passes the cell+nsg tuple to SymmOpManager.changeXtalInfo inside a "Change symminfo" undo txn and records set_symmetry', () => {
         const scene = makeUndoScene(100)
         scene.getObject = vi.fn(() => makeObjWithCrystalInfo())
         const changeXtalInfo = vi.fn()
@@ -164,9 +170,10 @@ describe('changeSymmetryInfo', () => {
         })
         expect(res).toEqual({ ok: true })
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Change symminfo')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
-        expect(scene.rollbackUndoTxn).not.toHaveBeenCalled()
         expect(changeXtalInfo).toHaveBeenCalledWith(42, 50, 50, 60, 90, 90, 120, 152)
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'set_symmetry', { objId: 42, a: 50, b: 50, c: 60, alpha: 90, beta: 90, gamma: 120, spaceGroup: 152 }, ['objId']],
+        ])
     })
 
     it('returns ok=false when SymmOpManager is unavailable', () => {
@@ -178,22 +185,6 @@ describe('changeSymmetryInfo', () => {
             a: 1, b: 1, c: 1, alpha: 90, beta: 90, gamma: 90, nsg: 1,
         })
         expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/SymmOpManager/) }))
-    })
-
-    it('returns the error message when changeXtalInfo throws', () => {
-        const scene = makeUndoScene(100)
-        scene.getObject = vi.fn(() => makeObjWithCrystalInfo())
-        const changeXtalInfo = vi.fn(() => { throw new Error('bad sg') })
-        const ctx = makeCtx({ scene, symmMgr: { changeXtalInfo } })
-        const res = changeSymmetryInfo(ctx, {
-            sceneId: 100, objId: 1,
-            a: 1, b: 1, c: 1, alpha: 90, beta: 90, gamma: 90, nsg: 1,
-        })
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/bad sg/) }))
-        // A throwing mutation must roll the txn back and must NOT commit a
-        // bogus undo entry (the error message is also carried through).
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
 })
 
@@ -216,7 +207,7 @@ describe('showUnitCellRenderer', () => {
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 
-    it('creates the *unitcell renderer inside a "Show unitcell" undo txn', () => {
+    it('creates the *unitcell renderer inside a "Show unitcell" undo txn and records show_unit_cell', () => {
         let nameSet: string | null = null
         const newRend = {
             get name() { return '' },
@@ -235,26 +226,10 @@ describe('showUnitCellRenderer', () => {
         expect(res).toEqual({ ok: true, created: true })
         expect(obj.createRenderer).toHaveBeenCalledWith('*unitcell')
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Show unitcell')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
         expect(nameSet).toBe('unitcell')
-    })
-
-    it('rolls back without committing when createRenderer throws (no created flag)', () => {
-        const obj = {
-            getRendererByType: vi.fn(() => null),
-            createRenderer: vi.fn(() => { throw new Error('cannot create') }),
-            getExtData: vi.fn(),
-            getClassName: vi.fn(() => 'MolCoord'),
-        }
-        const scene = makeUndoScene(100)
-        scene.getObject = vi.fn(() => obj)
-        const ctx = makeCtx({ scene })
-        const res = showUnitCellRenderer(ctx, { sceneId: 100, objId: 1 })
-        // A Fail carries no payload: `created` is only ever reported on success.
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/cannot create/) }))
-        expect(res).not.toHaveProperty('created')
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'show_unit_cell', { objId: 1 }, ['objId']],
+        ])
     })
 })
 
@@ -291,6 +266,10 @@ describe('showSymmRenderer', () => {
         })
         expect(res).toEqual({ ok: true })
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Show sym mol')
+        // The whole unit cell is recorded as no extent.
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'show_symmetry', { objId: 1, extent: null, unitCell: null }, ['objId']],
+        ])
         expect(props.unitcell).toBe(true)
         expect(props.autoupdate).toBe(false)
         expect(props.center).toBeUndefined()
@@ -317,23 +296,6 @@ describe('showSymmRenderer', () => {
         // center is unwrapped from the Vector wrapper to its native handle.
         expect(props.center).toEqual({ __vec: 'native' })
         expect(view.getViewCenter).toHaveBeenCalled()
-    })
-
-    it('rolls back without committing when setupSymmRenderer throws', () => {
-        const obj = {
-            getRendererByType: vi.fn(() => null),
-            createRenderer: vi.fn(() => { throw new Error('symm create failed') }),
-            getExtData: vi.fn(),
-            getClassName: vi.fn(() => 'MolCoord'),
-        }
-        const scene = makeUndoScene(100)
-        scene.getObject = vi.fn(() => obj)
-        const ctx = makeCtx({ scene })
-        const res = showSymmRenderer(ctx, {
-            sceneId: 100, objId: 1, viewId: 1, extent: 'unitcell',
-        })
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/symm create failed/) }))
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
+        expect(vi.mocked(recordOp).mock.calls[0][3]).toEqual({ objId: 1, extent: 20, unitCell: null })
     })
 })

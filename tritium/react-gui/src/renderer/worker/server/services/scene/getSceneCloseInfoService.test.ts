@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/scene/scene.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { okOf } from '@renderer/worker/testing'
 
 function makeScene(overrides: Partial<{ modified: boolean; viewCount: number; name: string; uid: number }> = {}) {
     return {
@@ -21,46 +20,19 @@ function makeCtx(scene: ReturnType<typeof makeScene> | null, viewExists = true) 
 }
 
 describe('getSceneCloseInfo service', () => {
-    it('returns ok:false when view is not found', () => {
-        const { ctx } = makeCtx(null, false)
-        const result = services.getSceneCloseInfo(ctx, { viewId: 99 })
-        expect(result.ok).toBe(false)
+    it('returns ok:false when the view, or the scene behind it, is not found', () => {
+        expect(services.getSceneCloseInfo(makeCtx(null, false).ctx, { viewId: 99 })).toMatchObject({ ok: false })
+        expect(services.getSceneCloseInfo(makeCtx(null, true).ctx, { viewId: 1 })).toMatchObject({ ok: false })
     })
 
-    it('returns ok:false when scene is not found', () => {
-        const { ctx } = makeCtx(null, true)
-        const result = services.getSceneCloseInfo(ctx, { viewId: 1 })
-        expect(result.ok).toBe(false)
-    })
+    it('reports the modified flag, view count, name and uid of the scene that owns the view', () => {
+        const clean = makeScene({ modified: false, viewCount: 1, name: 'MyScene', uid: 10 })
+        expect(services.getSceneCloseInfo(makeCtx(clean).ctx, { viewId: 5 }))
+            .toEqual({ ok: true, modified: false, viewCount: 1, sceneName: 'MyScene', sceneId: 10 })
 
-    it('returns correct info for unmodified scene with single view', () => {
-        const scene = makeScene({ modified: false, viewCount: 1, name: 'MyScene', uid: 10 })
-        const { ctx } = makeCtx(scene)
-        const result = services.getSceneCloseInfo(ctx, { viewId: 5 })
-        expect(result).toEqual({ ok: true, modified: false, viewCount: 1, sceneName: 'MyScene', sceneId: 10 })
-    })
-
-    it('returns modified:true for a modified scene', () => {
-        const scene = makeScene({ modified: true, viewCount: 1 })
-        const { ctx } = makeCtx(scene)
-        const result = okOf(services.getSceneCloseInfo(ctx, { viewId: 5 }))
-        expect(result.ok).toBe(true)
-        expect(result.modified).toBe(true)
-    })
-
-    it('returns viewCount > 1 when scene has multiple views', () => {
-        const scene = makeScene({ modified: true, viewCount: 3 })
-        const { ctx } = makeCtx(scene)
-        const result = okOf(services.getSceneCloseInfo(ctx, { viewId: 5 }))
-        expect(result.ok).toBe(true)
-        expect(result.viewCount).toBe(3)
-    })
-
-    it('handles empty scene name gracefully', () => {
-        const scene = makeScene({ name: '' })
-        const { ctx } = makeCtx(scene)
-        const result = okOf(services.getSceneCloseInfo(ctx, { viewId: 5 }))
-        expect(result.ok).toBe(true)
-        expect(result.sceneName).toBe('')
+        // A modified, unnamed scene shown in three views.
+        const dirty = makeScene({ modified: true, viewCount: 3, name: '', uid: 11 })
+        expect(services.getSceneCloseInfo(makeCtx(dirty).ctx, { viewId: 5 }))
+            .toEqual({ ok: true, modified: true, viewCount: 3, sceneName: '', sceneId: 11 })
     })
 })

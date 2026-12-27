@@ -437,14 +437,9 @@ void QdfInStream::skipAllRecordsImpl()
   //const int nverts = o.readDataDef("vcat");
   int nrec = m_pBinIn->readInt32();
 
-  //o.readRecordDef();
-  int nrecsz = m_pBinIn->readInt32();
-  m_recdefs.clear();
-  for (i=0; i<nrecsz; ++i) {
-    LString name = m_pBinIn->readStr();
-    int ntype = m_pBinIn->readInt8();
-    m_recdefs.push_back(RecElem(name, ntype));
-  }
+  // the column definitions, including the length that follows a
+  // fixed-length string column
+  readRecordDef();
 
   MB_DPRINTLN("skipAll %d", nrec);
   for (i=0; i<nrec; ++i) {

@@ -10,11 +10,11 @@
 #include <qlib/LExceptions.hpp>
 #include <qlib/StringStream.hpp>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include "xtal/CCP4MapReader.hpp"
 #include "xtal/MTZ2MapReader.hpp"
 #include "xtal/DensityMap.hpp"
+#include "xtal_test_util.hpp"
 
 using qlib::StrInStream;
 using xtal::CCP4MapReader;
@@ -23,46 +23,17 @@ using xtal::MTZ2MapReader;
 
 namespace {
 
-/// Minimal MRC image (mode 2, 1024-byte header) with the given map size and
-/// axis order words, followed by nc*nr*ns floats.
+/// Minimal MRC image with the given map size and axis order words
 std::string makeMrc(int nc, int nr, int ns, int mapc, int mapr, int maps)
 {
-    std::string buf(1024, '\0');
-    auto putI = [&](int word, int v) { std::memcpy(&buf[(word - 1) * 4], &v, 4); };
-    auto putF = [&](int word, float v) { std::memcpy(&buf[(word - 1) * 4], &v, 4); };
-
-    putI(1, nc);
-    putI(2, nr);
-    putI(3, ns);
-    putI(4, 2);  // MODE: float32
-    putI(8, 4);
-    putI(9, 4);
-    putI(10, 4);
-    putF(11, 4.0f);
-    putF(12, 4.0f);
-    putF(13, 4.0f);
-    putF(14, 90.0f);
-    putF(15, 90.0f);
-    putF(16, 90.0f);
-    putI(17, mapc);
-    putI(18, mapr);
-    putI(19, maps);
-    putF(20, -1.0f);
-    putF(21, 1.0f);
-    putF(22, 0.0f);
-    putI(23, 1);  // ISPG
-    putI(24, 0);  // NSYMBT
-    std::memcpy(&buf[208], "MAP ", 4);
-    buf[212] = 0x44;  // MACHST: little endian
-    buf[213] = 0x44;
-    putF(55, 0.5f);  // RMS
-
-    const int ntotal = (nc > 0 && nr > 0 && ns > 0) ? nc * nr * ns : 0;
-    for (int i = 0; i < ntotal; ++i) {
-        const float v = float(i % 5) - 2.0f;
-        buf.append(reinterpret_cast<const char *>(&v), 4);
-    }
-    return buf;
+    xtaltest::MrcSpec sp;
+    sp.nc = nc;
+    sp.nr = nr;
+    sp.ns = ns;
+    sp.axis[0] = mapc;
+    sp.axis[1] = mapr;
+    sp.axis[2] = maps;
+    return xtaltest::makeMrc(sp);
 }
 
 bool readMrc(const std::string &image)
@@ -111,12 +82,6 @@ bool readMtz(const std::string &image)
 }
 
 }  // namespace
-
-TEST(CCP4MapReaderValidation, ValidTinyMapLoads)
-{
-    EXPECT_TRUE(readMrc(makeMrc(4, 4, 4, 1, 2, 3)));
-    EXPECT_TRUE(readMrc(makeMrc(4, 4, 4, 3, 1, 2)));
-}
 
 TEST(CCP4MapReaderValidation, AxisOrderMustBeAPermutation)
 {

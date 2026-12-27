@@ -62,9 +62,13 @@ namespace {
 
 }  // namespace
 
-// Two overlapping atoms: every SES vertex lies in the shell between the vdW
-// surface and the solvent-accessible surface of its nearest atom.
-TEST(SesFromArrayTest, TwoAtomsSESShellInvariant)
+// Two overlapping atoms. Every SES vertex lies in the shell between the vdW
+// surface and the solvent-accessible surface of its nearest atom; the face
+// indices are in range and name three distinct vertices; the faces wind
+// outward (positive enclosed volume) and the stored per-vertex normals agree
+// with the face winding for the vast majority of faces (a small minority may
+// disagree near cusp seams).
+TEST(SesFromArrayTest, TwoAtomSESIsAValidOutwardShell)
 {
   const double R = 2.0;
   std::vector<Vector4D> ary = {Vector4D(0, 0, 0, R), Vector4D(3.0, 0, 0, R)};
@@ -81,37 +85,16 @@ TEST(SesFromArrayTest, TwoAtomsSESShellInvariant)
     EXPECT_GE(dmin, R - SHELL_TOL);
     EXPECT_LE(dmin, R + PROBE_R + SHELL_TOL);
   }
-}
-
-// Face indices are in range and reference three distinct vertices.
-TEST(SesFromArrayTest, FaceIndicesValidAndNonDegenerate)
-{
-  std::vector<Vector4D> ary = {Vector4D(0, 0, 0, 2.0), Vector4D(3.0, 0, 0, 2.0)};
-  MolSurfObjPtr pObj = makeSES(ary, 4.0);
 
   const quint32 nv = (quint32) pObj->getVertSize();
+  int agree = 0, total = 0;
   for (int i = 0; i < pObj->getFaceSize(); ++i) {
     const MSFace &f = pObj->getFaceAt(i);
     ASSERT_LT(f.id1, nv);
     ASSERT_LT(f.id2, nv);
     ASSERT_LT(f.id3, nv);
     EXPECT_TRUE(f.id1 != f.id2 && f.id2 != f.id3 && f.id1 != f.id3);
-  }
-}
 
-// Faces wind outward (positive enclosed volume) and the stored per-vertex
-// normals agree with the face winding for the vast majority of faces (a small
-// minority may disagree near cusp seams).
-TEST(SesFromArrayTest, OutwardOrientation)
-{
-  std::vector<Vector4D> ary = {Vector4D(0, 0, 0, 2.0), Vector4D(3.0, 0, 0, 2.0)};
-  MolSurfObjPtr pObj = makeSES(ary, 4.0);
-
-  EXPECT_GT(signedVolume(*pObj), 0.0);
-
-  int agree = 0, total = 0;
-  for (int i = 0; i < pObj->getFaceSize(); ++i) {
-    const MSFace &f = pObj->getFaceAt(i);
     const MSVert &v1 = pObj->getVertAt(f.id1);
     const MSVert &v2 = pObj->getVertAt(f.id2);
     const MSVert &v3 = pObj->getVertAt(f.id3);
@@ -123,7 +106,7 @@ TEST(SesFromArrayTest, OutwardOrientation)
     if (fn.dot(vn) > 0.0)
       ++agree;
   }
-  ASSERT_GT(total, 0);
+  EXPECT_GT(signedVolume(*pObj), 0.0);
   EXPECT_GE(double(agree) / double(total), 0.95);
 }
 

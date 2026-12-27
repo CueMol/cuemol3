@@ -10,7 +10,6 @@
 #include <qlib/Vector4D.hpp>
 #include <qsys/Scene.hpp>
 #include <qsys/SceneManager.hpp>
-#include <qsys/style/StyleFile.hpp>
 #include <qsys/style/StyleMgr.hpp>
 #include <vector>
 #include "xtal/DensityMap.hpp"
@@ -65,71 +64,52 @@ protected:
 
 }  // namespace
 
-// A map without reader evidence is crystallographic: periodic, and the
-// renderer keeps the historical box region (the crystal user's default).
-TEST_F(MapRegionTest, DefaultIsXtalAndBox)
+// The map kind is the explicit map_type or, in auto, what the reader
+// detected (crystallographic without evidence); a crystallographic map is
+// periodic. The region policy is the explicit region_mode or, in auto, box
+// for a crystallographic map and full for an EM map. Both overrides work in
+// both directions, and the renderer reports the object's resolved kind.
+TEST_F(MapRegionTest, MapKindAndRegionModeResolveThroughTheirOverrides)
 {
     EXPECT_EQ(m_pMap->getMapType(), DensityMap::MAPTYPE_AUTO);
-    EXPECT_EQ(m_pMap->getEffectiveMapType(), DensityMap::MAPTYPE_XTAL);
-    EXPECT_TRUE(m_pMap->isPeriodic());
-    EXPECT_EQ(std::string(m_pMap->getMapTypeResolvedStr().c_str()), "xtal");
-
     EXPECT_EQ(m_pMSR->getRegionMode(), MapRenderer::REGION_AUTO);
-    EXPECT_EQ(m_pMSR->getEffectiveRegionMode(), MapRenderer::REGION_BOX);
-    EXPECT_EQ(std::string(m_pMSR->getRegionModeResolvedStr().c_str()), "box");
-}
 
-// The reader's EM detection flips the auto region policy to full.
-TEST_F(MapRegionTest, DetectedEMResolvesToFull)
-{
-    m_pMap->setDetectedMapType(DensityMap::MAPTYPE_EM);
-
-    EXPECT_EQ(m_pMap->getMapType(), DensityMap::MAPTYPE_AUTO);
-    EXPECT_EQ(m_pMap->getEffectiveMapType(), DensityMap::MAPTYPE_EM);
-    EXPECT_FALSE(m_pMap->isPeriodic());
-    EXPECT_EQ(std::string(m_pMap->getMapTypeResolvedStr().c_str()), "em");
-    EXPECT_EQ(m_pMSR->getEffectiveRegionMode(), MapRenderer::REGION_FULL);
-    EXPECT_EQ(std::string(m_pMSR->getRegionModeResolvedStr().c_str()), "full");
-}
-
-// An explicit map_type overrides the detection in both directions.
-TEST_F(MapRegionTest, MapTypeOverridesDetection)
-{
-    m_pMap->setDetectedMapType(DensityMap::MAPTYPE_EM);
-    m_pMap->setMapType(DensityMap::MAPTYPE_XTAL);
-    EXPECT_TRUE(m_pMap->isPeriodic());
-    EXPECT_EQ(m_pMSR->getEffectiveRegionMode(), MapRenderer::REGION_BOX);
-
-    m_pMap->setDetectedMapType(DensityMap::MAPTYPE_XTAL);
-    m_pMap->setMapType(DensityMap::MAPTYPE_EM);
-    EXPECT_FALSE(m_pMap->isPeriodic());
-    EXPECT_EQ(m_pMSR->getEffectiveRegionMode(), MapRenderer::REGION_FULL);
-}
-
-// The renderer forwards the object's effective map kind so the GUI can show
-// it without reaching for the parent object, and follows both the reader's
-// detection and an explicit override.
-TEST_F(MapRegionTest, RendererForwardsTheResolvedMapKind)
-{
-    EXPECT_EQ(std::string(m_pMSR->getMapTypeResolvedStr().c_str()), "xtal");
-
-    m_pMap->setDetectedMapType(DensityMap::MAPTYPE_EM);
-    EXPECT_EQ(std::string(m_pMSR->getMapTypeResolvedStr().c_str()), "em");
-
-    m_pMap->setMapType(DensityMap::MAPTYPE_XTAL);
-    EXPECT_EQ(std::string(m_pMSR->getMapTypeResolvedStr().c_str()), "xtal");
-}
-
-// An explicit region_mode overrides the map kind on the renderer side, so
-// a crystallographic map can be shown in full and an EM map in a box.
-TEST_F(MapRegionTest, RegionModeOverridesMapKind)
-{
-    m_pMSR->setRegionMode(MapRenderer::REGION_FULL);
-    EXPECT_EQ(m_pMSR->getEffectiveRegionMode(), MapRenderer::REGION_FULL);
-
-    m_pMap->setDetectedMapType(DensityMap::MAPTYPE_EM);
-    m_pMSR->setRegionMode(MapRenderer::REGION_BOX);
-    EXPECT_EQ(m_pMSR->getEffectiveRegionMode(), MapRenderer::REGION_BOX);
+    const int AUTO = DensityMap::MAPTYPE_AUTO, XTAL = DensityMap::MAPTYPE_XTAL,
+              EM = DensityMap::MAPTYPE_EM;
+    const int RAUTO = MapRenderer::REGION_AUTO, BOX = MapRenderer::REGION_BOX,
+              FULL = MapRenderer::REGION_FULL;
+    struct Row {
+        int detected, mapType, regionMode;
+        int expKind, expRegion;
+    };
+    const Row rows[] = {
+        {XTAL, AUTO, RAUTO, XTAL, BOX},  // also the state of a new map
+        {EM, AUTO, RAUTO, EM, FULL},
+        {EM, XTAL, RAUTO, XTAL, BOX},
+        {XTAL, EM, RAUTO, EM, FULL},
+        {XTAL, AUTO, FULL, XTAL, FULL},
+        {EM, AUTO, BOX, EM, BOX},
+    };
+    bool bFirst = true;
+    for (const Row &r : rows) {
+        SCOPED_TRACE(testing::Message() << "detected " << r.detected << " map_type " << r.mapType
+                                        << " region_mode " << r.regionMode);
+        // the first row is checked on the untouched fixture
+        if (!bFirst) {
+            m_pMap->setDetectedMapType(r.detected);
+            m_pMap->setMapType(r.mapType);
+            m_pMSR->setRegionMode(r.regionMode);
+        }
+        bFirst = false;
+        const std::string kind = (r.expKind == XTAL) ? "xtal" : "em";
+        EXPECT_EQ(m_pMap->getEffectiveMapType(), r.expKind);
+        EXPECT_EQ(m_pMap->isPeriodic(), r.expKind == XTAL);
+        EXPECT_EQ(std::string(m_pMap->getMapTypeResolvedStr().c_str()), kind);
+        EXPECT_EQ(std::string(m_pMSR->getMapTypeResolvedStr().c_str()), kind);
+        EXPECT_EQ(m_pMSR->getEffectiveRegionMode(), r.expRegion);
+        EXPECT_EQ(std::string(m_pMSR->getRegionModeResolvedStr().c_str()),
+                  r.expRegion == BOX ? "box" : "full");
+    }
 }
 
 // PBC needs all of: a periodic map, a block spanning the whole cell,
@@ -228,12 +208,6 @@ TEST_F(MapRegionTest, SigLevelResolvesByMapKind)
 TEST_F(MapRegionTest, CryoEMStyleIsResetTarget)
 {
     qsys::StyleMgr *pSM = qsys::StyleMgr::getInstance();
-    if (pSM->getStyleNode("CryoEMIsoSurf", qlib::invalid_uid) == nullptr) {
-        // qsys::init() resolves the style dir as %%CONFDIR%%/data/, which
-        // does not exist in the source tree, so load the file explicitly
-        qsys::StyleFile sfile;
-        sfile.loadFile(CUEMOL2_DEFAULT_STYLE_PATH, qlib::invalid_uid);
-    }
     ASSERT_NE(pSM->getStyleNode("CryoEMIsoSurf", qlib::invalid_uid), nullptr);
 
     m_pRend->applyStyles("CryoEMIsoSurf");

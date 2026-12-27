@@ -8,6 +8,10 @@
  *     before being assigned to each molecule's `sel`
  *   - the `*selection` renderer is auto-created when missing
  *   - empty / unparsable hit results leave selections untouched
+ *
+ * The tail after the hit test (`applySelectionHits`) is shared with
+ * `lassoSelect`; its rules are pinned here once, and
+ * lassoSelectService.test.ts keeps only what the lasso adds.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -19,9 +23,15 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
 vi.mock('@renderer/worker/server/services/withUndoTxn', () => ({
     withUndoTxn: vi.fn((_scene: unknown, _label: string, fn: () => unknown) => fn()),
 }))
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 import { services } from '@renderer/worker/server/services/select/select.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 const { rectSelect } = services
 
@@ -70,13 +80,7 @@ describe('rectSelect — UXP rectSel parity', () => {
         vi.clearAllMocks()
     })
 
-    it('calls hitTestRect with the rectangle bounds and bNearest=false', () => {
-        const { ctx, view } = makeCtx('[]', {})
-        rectSelect(ctx, ARGS)
-        expect(view.hitTestRect).toHaveBeenCalledWith(10, 20, 100, 80, false)
-    })
-
-    it('groups hits by obj_id, joins sel with "|", and assigns each mol.sel', () => {
+    it('hit-tests the rectangle with bNearest=false, groups hits by obj_id, joins sel with "|", and assigns each mol.sel in one txn', () => {
         const m1 = makeMol({ hasSelRend: true })
         const m2 = makeMol({ hasSelRend: true })
         const hits = JSON.stringify([
@@ -84,15 +88,22 @@ describe('rectSelect — UXP rectSel parity', () => {
             { obj_id: 1, sel: 'B' },
             { obj_id: 2, sel: 'C' },
         ])
-        const { ctx } = makeCtx(hits, { 1: m1.mol, 2: m2.mol })
+        const { ctx, view, scene } = makeCtx(hits, { 1: m1.mol, 2: m2.mol })
 
         const result = rectSelect(ctx, ARGS)
 
+        expect(view.hitTestRect).toHaveBeenCalledWith(10, 20, 100, 80, false)
         expect(makeSel).toHaveBeenCalledWith(ctx, 'A|B', 99)
         expect(makeSel).toHaveBeenCalledWith(ctx, 'C', 99)
         expect(m1.setSel).toHaveBeenCalledWith({ __sel: 'A|B' })
         expect(m2.setSel).toHaveBeenCalledWith({ __sel: 'C' })
         expect(result).toEqual({ ok: true, selectedObjIds: [1, 2], selStrs: ['A|B', 'C'] })
+        // Both molecules change in ONE undo step, recorded as one op each.
+        expect(vi.mocked(withUndoTxn).mock.calls.map((c) => [c[0], c[1]])).toEqual([[scene, 'Select atom(s)']])
+        expect(vi.mocked(recordOp).mock.calls.map((c) => [c[1], c[2], c[3], c[4]])).toEqual([
+            [99, 'set_mol_selection', { objId: 1, selection: 'A|B' }, ['objId']],
+            [99, 'set_mol_selection', { objId: 2, selection: 'C' }, ['objId']],
+        ])
     })
 
     it('auto-creates the *selection renderer only when missing', () => {
@@ -110,43 +121,29 @@ describe('rectSelect — UXP rectSel parity', () => {
         expect(without.createRenderer).toHaveBeenCalledWith('*selection')
     })
 
-    it('returns ok=false and touches no selection on empty hit results', () => {
+    it.each(['[]', 'not-json'])('returns ok=false and touches no selection when the hit JSON is %s', (hitJson) => {
         const m1 = makeMol({ hasSelRend: true })
-        const { ctx } = makeCtx('[]', { 1: m1.mol })
+        const { ctx } = makeCtx(hitJson, { 1: m1.mol })
         const result = rectSelect(ctx, ARGS)
         expect(m1.setSel).not.toHaveBeenCalled()
+        expect(withUndoTxn).not.toHaveBeenCalled()
         expect(result).toMatchObject({ ok: false })
     })
 
-    it('returns ok=false on unparsable hit JSON', () => {
-        const m1 = makeMol({ hasSelRend: true })
-        const { ctx } = makeCtx('not-json', { 1: m1.mol })
-        const result = rectSelect(ctx, ARGS)
-        expect(m1.setSel).not.toHaveBeenCalled()
-        expect(result).toMatchObject({ ok: false })
-    })
-
-    it('mode=add ORs the rectangle hits with the existing selection', () => {
-        const m1 = makeMol({ hasSelRend: true, currentSel: 'chain A' })
-        const hits = JSON.stringify([{ obj_id: 1, sel: 'aid 5-7' }])
-        const { ctx } = makeCtx(hits, { 1: m1.mol })
-        rectSelect(ctx, { ...ARGS, mode: 'add' })
-        expect(makeSel).toHaveBeenCalledWith(ctx, '(chain A) or (aid 5-7)', 99)
-    })
-
-    it('mode=add with no existing selection uses the new selection alone', () => {
-        const m1 = makeMol({ hasSelRend: true, currentSel: '' })
-        const hits = JSON.stringify([{ obj_id: 1, sel: 'aid 5-7' }])
-        const { ctx } = makeCtx(hits, { 1: m1.mol })
-        rectSelect(ctx, { ...ARGS, mode: 'add' })
-        expect(makeSel).toHaveBeenCalledWith(ctx, 'aid 5-7', 99)
-    })
-
-    it('default mode replaces (does not read the existing selection)', () => {
-        const m1 = makeMol({ hasSelRend: true, currentSel: 'chain A' })
-        const hits = JSON.stringify([{ obj_id: 1, sel: 'aid 5-7' }])
-        const { ctx } = makeCtx(hits, { 1: m1.mol })
-        rectSelect(ctx, ARGS)
-        expect(makeSel).toHaveBeenCalledWith(ctx, 'aid 5-7', 99)
+    it('mode=add ORs the hits with an existing selection under its own label; the default mode replaces', () => {
+        const selFor = (currentSel: string, mode?: 'add') => {
+            vi.mocked(makeSel).mockClear()
+            const m1 = makeMol({ hasSelRend: true, currentSel })
+            const hits = JSON.stringify([{ obj_id: 1, sel: 'aid 5-7' }])
+            const { ctx } = makeCtx(hits, { 1: m1.mol })
+            rectSelect(ctx, { ...ARGS, mode })
+            return vi.mocked(makeSel).mock.calls.at(-1)?.[1]
+        }
+        expect(selFor('chain A', 'add')).toBe('(chain A) or (aid 5-7)')
+        expect(vi.mocked(withUndoTxn).mock.calls.at(-1)?.[1]).toBe('Add select atom(s)')
+        // Nothing selected yet: the new selection alone, not "() or (...)".
+        expect(selFor('', 'add')).toBe('aid 5-7')
+        // Default mode does not read the existing selection.
+        expect(selFor('chain A')).toBe('aid 5-7')
     })
 })

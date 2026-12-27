@@ -98,6 +98,9 @@ void StlDisplayContext::startSection(const LString &name)
     return ;
   }
   m_pIntData = MB_NEW RendIntData(this);
+  // the camera the tessellation is oriented by, as FileDisplayContext sets it
+  m_pIntData->m_bPerspec = isPerspective();
+  m_pIntData->m_dViewDist = m_dViewDist;
   m_pIntData->start(name);
 }
 

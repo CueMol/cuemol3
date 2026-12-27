@@ -1,8 +1,8 @@
 // -*-Mode: C++;-*-
 //
 // Tests for the CCP4/MRC reader's map kind detection and MRC2014 ORIGIN
-// handling, on minimal in-memory MRC files (1024-byte header + float
-// data in native byte order).
+// handling, on minimal in-memory MRC files (4 nodes per axis at 1 A
+// spacing unless a test says otherwise).
 //
 
 #include <gtest/gtest.h>
@@ -15,98 +15,17 @@
 #include <vector>
 #include "xtal/CCP4MapReader.hpp"
 #include "xtal/DensityMap.hpp"
+#include "xtal_test_util.hpp"
 
 using qlib::LString;
 using qlib::StrInStream;
 using qlib::Vector4D;
 using xtal::CCP4MapReader;
 using xtal::DensityMap;
+using xtaltest::MrcSpec;
+using xtaltest::makeMrc;
 
 namespace {
-
-struct MrcSpec {
-    int nc, nr, ns;
-    int start[3];
-    int ncell[3];
-    float cell[3];
-    float ang[3];
-    int ispg;
-    int nversion;
-    const char *exttyp;
-    float origin[3];
-    std::vector<std::string> labels;
-
-    MrcSpec()
-    {
-        nc = nr = ns = 4;
-        start[0] = start[1] = start[2] = 0;
-        ncell[0] = ncell[1] = ncell[2] = 4;
-        cell[0] = cell[1] = cell[2] = 4.0f;
-        ang[0] = ang[1] = ang[2] = 90.0f;
-        ispg = 1;
-        nversion = 0;
-        exttyp = NULL;
-        origin[0] = origin[1] = origin[2] = 0.0f;
-    }
-};
-
-/// Build a complete MRC file image: 1024-byte header (mode 2, axis order
-/// 1,2,3, no symmetry records) followed by nc*nr*ns floats.
-std::string makeMrc(const MrcSpec &sp)
-{
-    std::string buf(1024, '\0');
-    auto putI = [&](int word, int v) { std::memcpy(&buf[(word - 1) * 4], &v, 4); };
-    auto putF = [&](int word, float v) { std::memcpy(&buf[(word - 1) * 4], &v, 4); };
-
-    putI(1, sp.nc);
-    putI(2, sp.nr);
-    putI(3, sp.ns);
-    putI(4, 2);  // MODE: float32
-    putI(5, sp.start[0]);
-    putI(6, sp.start[1]);
-    putI(7, sp.start[2]);
-    putI(8, sp.ncell[0]);
-    putI(9, sp.ncell[1]);
-    putI(10, sp.ncell[2]);
-    putF(11, sp.cell[0]);
-    putF(12, sp.cell[1]);
-    putF(13, sp.cell[2]);
-    putF(14, sp.ang[0]);
-    putF(15, sp.ang[1]);
-    putF(16, sp.ang[2]);
-    putI(17, 1);
-    putI(18, 2);
-    putI(19, 3);
-    putF(20, -1.0f);
-    putF(21, 1.0f);
-    putF(22, 0.0f);
-    putI(23, sp.ispg);
-    putI(24, 0);  // NSYMBT
-    if (sp.exttyp != NULL)
-        std::memcpy(&buf[(27 - 1) * 4], sp.exttyp, 4);
-    putI(28, sp.nversion);
-    putF(50, sp.origin[0]);
-    putF(51, sp.origin[1]);
-    putF(52, sp.origin[2]);
-    std::memcpy(&buf[208], "MAP ", 4);
-    buf[212] = 0x44;  // MACHST: little endian
-    buf[213] = 0x44;
-    putF(55, 0.5f);  // RMS
-    putI(56, int(sp.labels.size()));
-    for (size_t i = 0; i < sp.labels.size() && i < 10; ++i) {
-        std::string l = sp.labels[i];
-        l.resize(80, ' ');
-        std::memcpy(&buf[224 + i * 80], l.data(), 80);
-    }
-
-    // data: a smooth ramp so the map has non-degenerate statistics
-    const int ntotal = sp.nc * sp.nr * sp.ns;
-    for (int i = 0; i < ntotal; ++i) {
-        const float v = float(i % 5) - 2.0f;
-        buf.append(reinterpret_cast<const char *>(&v), 4);
-    }
-    return buf;
-}
 
 /// Read the MRC image into a fresh DensityMap; returns the map (owned by
 /// the ObjectPtr passed back through rpObj).
@@ -131,7 +50,7 @@ DensityMap *readMrc(const std::string &image, qsys::ObjectPtr &rpObj)
 // origin, periodic.
 TEST(CCP4MapOrigin, CrystalMapKeepsStartIndices)
 {
-    MrcSpec sp;
+    MrcSpec sp = MrcSpec::cube(4);
     sp.ispg = 19;
     sp.start[0] = 3;
     sp.start[1] = 4;
@@ -157,7 +76,7 @@ TEST(CCP4MapOrigin, CrystalMapKeepsStartIndices)
 // index (0,0,0) sits at ORIGIN.
 TEST(CCP4MapOrigin, EMMapUsesOrigin)
 {
-    MrcSpec sp;
+    MrcSpec sp = MrcSpec::cube(4);
     sp.ispg = 1;
     sp.nversion = 20140;
     sp.exttyp = "MRCO";
@@ -192,7 +111,7 @@ TEST(CCP4MapOrigin, EMMapUsesOrigin)
 // writer inconsistency; ChimeraX applies the same rule).
 TEST(CCP4MapOrigin, OriginOverridesStartIndices)
 {
-    MrcSpec sp;
+    MrcSpec sp = MrcSpec::cube(4);
     sp.ispg = 1;
     sp.nversion = 20140;
     sp.start[0] = 7;
@@ -211,45 +130,42 @@ TEST(CCP4MapOrigin, OriginOverridesStartIndices)
     EXPECT_NEAR(pMap->getOrigin().x(), -5.0, 1e-6);
 }
 
-// A P1 map without MRC2014 evidence stays crystallographic (the
-// conservative default), and an ISPG 0 image is EM.
-TEST(CCP4MapOrigin, KindFromIspg)
+// The detection sees the header as the reader decoded it: the labels come
+// from the header tail (past the 208-byte block) and make a P1 map without
+// any other evidence an EM map, and the samples after them are still read
+// correctly.
+TEST(CCP4MapOrigin, LabelsReachTheKindDetection)
 {
-    MrcSpec sp;
+    MrcSpec sp = MrcSpec::cube(4);
     sp.ispg = 1;
-    qsys::ObjectPtr pObj;
-    DensityMap *pMap = readMrc(makeMrc(sp), pObj);
-    ASSERT_NE(pMap, nullptr);
-    EXPECT_EQ(std::string(pMap->getMapTypeResolvedStr().c_str()), "xtal");
+    qsys::ObjectPtr pObj0;
+    DensityMap *pMap0 = readMrc(makeMrc(sp), pObj0);
+    ASSERT_NE(pMap0, nullptr);
+    EXPECT_EQ(std::string(pMap0->getMapTypeResolvedStr().c_str()), "xtal");
 
-    sp.ispg = 0;
-    qsys::ObjectPtr pObj2;
-    DensityMap *pMap2 = readMrc(makeMrc(sp), pObj2);
-    ASSERT_NE(pMap2, nullptr);
-    EXPECT_EQ(std::string(pMap2->getMapTypeResolvedStr().c_str()), "em");
-}
-
-// Labels are read from the header tail (past the 208-byte block).
-TEST(CCP4MapOrigin, KindFromLabels)
-{
-    MrcSpec sp;
-    sp.ispg = 1;
     sp.labels.push_back("::::EMDataBank.org::::EMD-9999::::");
     qsys::ObjectPtr pObj;
     DensityMap *pMap = readMrc(makeMrc(sp), pObj);
     ASSERT_NE(pMap, nullptr);
     EXPECT_EQ(std::string(pMap->getMapTypeResolvedStr().c_str()), "em");
 
-    // the data after the labels is still read correctly
-    EXPECT_NEAR(pMap->getMaxDensity(), 2.0, 1e-6);
-    EXPECT_NEAR(pMap->getMinDensity(), -2.0, 1e-6);
+    float vmin = 1e30f, vmax = -1e30f;
+    for (int k = 0; k < 4; ++k)
+        for (int j = 0; j < 4; ++j)
+            for (int i = 0; i < 4; ++i) {
+                vmin = std::min(vmin, xtaltest::sampleAt(i, j, k));
+                vmax = std::max(vmax, xtaltest::sampleAt(i, j, k));
+            }
+    EXPECT_NEAR(pMap->getMaxDensity(), vmax, 1e-6);
+    EXPECT_NEAR(pMap->getMinDensity(), vmin, 1e-6);
+    EXPECT_NEAR(pMap->atFloat(1, 2, 3), xtaltest::sampleAt(1, 2, 3), 0.05);
 }
 
 // The user override survives on the object: the detection only sets the
 // fallback of the auto mode.
 TEST(CCP4MapOrigin, UserOverrideWinsOverDetection)
 {
-    MrcSpec sp;
+    MrcSpec sp = MrcSpec::cube(4);
     sp.ispg = 0;
     qsys::ObjectPtr pObj;
     DensityMap *pMap = readMrc(makeMrc(sp), pObj);

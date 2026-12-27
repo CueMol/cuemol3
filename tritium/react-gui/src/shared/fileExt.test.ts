@@ -11,43 +11,22 @@ import { describe, it, expect } from 'vitest'
 import { hasExt, matchExtLength, parseExtList } from './fileExt'
 
 describe('parseExtList', () => {
-    it('strips the glob prefix and normalises case and spacing', () => {
-        expect(parseExtList('*.pdb; *.ent; *.PDB.GZ')).toEqual(['pdb', 'ent', 'pdb.gz'])
-    })
-
-    it('accepts a bare or dotted list', () => {
-        expect(parseExtList('pdb;.ent')).toEqual(['pdb', 'ent'])
-    })
-
-    it('drops empty entries', () => {
-        expect(parseExtList('*.pdb;;  ;*.ent')).toEqual(['pdb', 'ent'])
+    it('strips the glob prefix or dot, normalises case and spacing, and drops empty entries', () => {
+        expect(parseExtList('*.pdb; .ent;;  ;*.PDB.GZ;cif')).toEqual(['pdb', 'ent', 'pdb.gz', 'cif'])
     })
 })
 
 describe('hasExt', () => {
-    it('matches a multi-dot extension', () => {
-        expect(hasExt('/tmp/1crn.pdb.gz', 'pdb.gz')).toBe(true)
-    })
-
-    it('matches a plain extension', () => {
-        expect(hasExt('/tmp/1crn.pdb', 'pdb')).toBe(true)
-    })
-
-    it('is case insensitive on both sides', () => {
-        expect(hasExt('/tmp/1CRN.PDB.GZ', '*.pdb.gz')).toBe(true)
-    })
-
-    it('does not match a different extension', () => {
-        expect(hasExt('/tmp/1crn.cif', 'pdb')).toBe(false)
-    })
-
-    it('does not match a bare substring', () => {
+    it.each([
+        ['a multi-dot extension', '/tmp/1crn.pdb.gz', 'pdb.gz', true],
+        ['a plain extension', '/tmp/1crn.pdb', 'pdb', true],
+        ['either case, and a glob pattern', '/tmp/1CRN.PDB.GZ', '*.pdb.gz', true],
+        ['a different extension', '/tmp/1crn.cif', 'pdb', false],
         // "mypdb" must not count as ".pdb".
-        expect(hasExt('/tmp/mypdb', 'pdb')).toBe(false)
-    })
-
-    it('is not fooled by a dot in a parent directory', () => {
-        expect(hasExt('/Users/me/v1.2/output', 'pdb')).toBe(false)
+        ['a bare substring', '/tmp/mypdb', 'pdb', false],
+        ['a dot in a parent directory', '/Users/me/v1.2/output', 'pdb', false],
+    ])('%s', (_what, filePath, ext, expected) => {
+        expect(hasExt(filePath, ext)).toBe(expected)
     })
 })
 

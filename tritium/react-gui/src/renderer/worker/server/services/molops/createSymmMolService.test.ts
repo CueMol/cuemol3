@@ -23,7 +23,13 @@ vi.mock('@renderer/worker/server/services/rend/getNewRendererOptions', () => ({
     getNewRendererOptions: vi.fn(),
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/molops/molops.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { setupRenderer } from '@renderer/worker/server/services/rend/setupRenderer'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { getNewRendererOptions } from '@renderer/worker/server/services/rend/getNewRendererOptions'
@@ -168,6 +174,30 @@ describe('createSymmMol', () => {
         expect(scene.commitUndoTxn).toHaveBeenCalled()
         expect(scene.rollbackUndoTxn).not.toHaveBeenCalled()
         expect(res).toEqual({ ok: true, newObjId: 77, newObjName: '1crn x,1/2-y,-z' })
+    })
+
+    it('records create_symmetry_copy with the matrix as text and the trimmed name', () => {
+        const { ctx } = makeHappyPath()
+
+        createSymmMol(ctx, {
+            viewId: 1, objId: 5, rendId: 10, symmId: 3,
+            objName: '  1crn x,1/2-y,-z  ', rendOpts: RENDER_OPTS,
+        })
+
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'create_symmetry_copy', {
+                objId: 5,
+                // the 16 elements, row by row
+                matrix: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0',
+                name: '1crn x,1/2-y,-z',
+                rendererType: 'simple',
+                // the selection is off, so it is not recorded
+                selection: null,
+                rendererName: 'simple1',
+                preset: null,
+                centerView: true,
+            }, ['objId']],
+        ])
     })
 
     it('rolls back and reports the error when copyAtoms fails', () => {

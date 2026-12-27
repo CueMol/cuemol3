@@ -7,9 +7,11 @@
  *   - setViewXform writes ONLY the fields present in args
  *   - zoom is clamped to >= 0.01, slab / distance to >= 0
  *   - center builds a fresh Vector (via svc.createObj) and assigns view.center
- *   - rotateView forwards (rotX, rotY, rotZ) to view.rotateView (relative)
- *   - translateView forwards (dx, dy, dz) to view.translateViewDrag (dragging)
- *     or view.translateView (commit) and returns the resulting center
+ *   - rotateView applies a relative rotation and records one rotate_view op
+ *     per non-zero axis
+ *   - translateView pans with view.translateViewDrag (dragging, the default)
+ *     or view.translateView (commit), returns the resulting center and
+ *     records pan_view
  *   - nudgeViewXform adds to the value the view holds and returns what it
  *     holds after the write (the view's own limits applied)
  *   - missing view -> { ok: false }
@@ -17,7 +19,14 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/view/view.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { viewAnimStubs, okOf } from '@renderer/worker/testing'
 
 const { getViewXform, setViewXform, nudgeViewXform, rotateView, translateView } = services
@@ -57,6 +66,7 @@ function makeView() {
         set center(v: unknown) {
             setCenter(v)
         },
+        getScene: () => ({ uid: 3 }),
         rotateView: rotateViewSpy,
         translateView: translateViewSpy,
         translateViewDrag: translateViewDragSpy,
@@ -95,10 +105,17 @@ describe('viewXform.getViewXform', () => {
             centerZ: 3,
         })
     })
+})
 
-    it('returns ok:false when the view is missing', () => {
-        const res = getViewXform(makeCtx(null), { viewId: 7 })
-        expect(res.ok).toBe(false)
+describe('viewXform with a missing view', () => {
+    it('every entry returns ok:false (not-found)', () => {
+        const ctx = makeCtx(null)
+        const notFound = { ok: false, code: 'not-found' }
+        expect(getViewXform(ctx, { viewId: 7 })).toMatchObject(notFound)
+        expect(setViewXform(ctx, { viewId: 7, zoom: 10 })).toMatchObject(notFound)
+        expect(nudgeViewXform(ctx, { viewId: 7, zoom: 1 })).toMatchObject(notFound)
+        expect(rotateView(ctx, { viewId: 7, rotX: 1, rotY: 0, rotZ: 0 })).toMatchObject(notFound)
+        expect(translateView(ctx, { viewId: 7, dx: 1, dy: 0, dz: 0, dragging: true })).toMatchObject(notFound)
     })
 })
 
@@ -112,7 +129,7 @@ describe('viewXform.setViewXform', () => {
         expect(setCenter).not.toHaveBeenCalled()
     })
 
-    it('clamps zoom to >= 0.01 and slab/distance to >= 0', () => {
+    it('clamps zoom to >= 0.01 and slab/distance to >= 0, leaving in-range values alone', () => {
         const { view, setZoom, setSlab, setDistance } = makeView()
         const ctx = makeCtx(view)
         setViewXform(ctx, { viewId: 7, zoom: -5 })
@@ -121,12 +138,8 @@ describe('viewXform.setViewXform', () => {
         expect(setZoom).toHaveBeenCalledWith(0.01)
         expect(setSlab).toHaveBeenCalledWith(0)
         expect(setDistance).toHaveBeenCalledWith(0)
-    })
-
-    it('passes in-range zoom through unclamped', () => {
-        const { view, setZoom } = makeView()
-        setViewXform(makeCtx(view), { viewId: 7, zoom: 25 })
-        expect(setZoom).toHaveBeenCalledWith(25)
+        setViewXform(ctx, { viewId: 7, zoom: 25 })
+        expect(setZoom).toHaveBeenLastCalledWith(25)
     })
 
     it('builds a fresh Vector for center and assigns view.center', () => {
@@ -137,10 +150,6 @@ describe('viewXform.setViewXform', () => {
         expect(ctx.svc.createObj).toHaveBeenCalledWith('Vector')
         expect(vec).toEqual({ x: 4, y: 5, z: 6 })
         expect(setCenter).toHaveBeenCalledWith(vec)
-    })
-
-    it('returns ok:false when the view is missing', () => {
-        expect(setViewXform(makeCtx(null), { viewId: 7, zoom: 10 }).ok).toBe(false)
     })
 })
 
@@ -194,48 +203,40 @@ describe('viewXform.nudgeViewXform', () => {
 })
 
 describe('viewXform.rotateView', () => {
-    it('forwards a relative rotation to view.rotateView', () => {
+    it('applies the relative rotation and records one rotate_view per non-zero axis', () => {
+        vi.mocked(recordOp).mockClear()
         const { view, rotateViewSpy } = makeView()
         rotateView(makeCtx(view), { viewId: 7, rotX: 10, rotY: 0, rotZ: -5 })
         expect(rotateViewSpy).toHaveBeenCalledWith(10, 0, -5)
-    })
-
-    it('returns ok:false when the view is missing', () => {
-        expect(rotateView(makeCtx(null), { viewId: 7, rotX: 1, rotY: 0, rotZ: 0 }).ok).toBe(false)
+        expect(vi.mocked(recordOp).mock.calls.map((c) => [c[1], c[2], c[3]])).toEqual([
+            [3, 'rotate_view', { axis: 'x', angle: 10 }],
+            [3, 'rotate_view', { axis: 'z', angle: -5 }],
+        ])
     })
 })
 
 describe('viewXform.translateView', () => {
-    it('uses translateViewDrag mid-drag and returns the resulting center', () => {
+    it('pans with the drag variant unless dragging is false, returns the resulting center and records pan_view', () => {
+        vi.mocked(recordOp).mockClear()
         const { view, translateViewSpy, translateViewDragSpy } = makeView()
-        const res = translateView(makeCtx(view), {
-            viewId: 7,
-            dx: 5,
-            dy: 0,
-            dz: 0,
-            dragging: true,
-        })
+        const ctx = makeCtx(view)
+
+        const res = translateView(ctx, { viewId: 7, dx: 5, dy: 0, dz: 0, dragging: true })
         expect(translateViewDragSpy).toHaveBeenCalledWith(5, 0, 0)
         expect(translateViewSpy).not.toHaveBeenCalled()
         expect(res).toEqual({ ok: true, centerX: 1, centerY: 2, centerZ: 3 })
-    })
+        expect(vi.mocked(recordOp).mock.calls.map((c) => [c[1], c[2], c[3]])).toEqual([
+            [3, 'pan_view', { dx: 5, dy: 0, dz: 0 }],
+        ])
 
-    it('uses the committing translateView when dragging is false', () => {
-        const { view, translateViewSpy, translateViewDragSpy } = makeView()
-        translateView(makeCtx(view), { viewId: 7, dx: 0, dy: -3, dz: 0, dragging: false })
+        // Omitted: the drag variant too.
+        translateView(ctx, { viewId: 7, dx: 0, dy: 0, dz: 2 })
+        expect(translateViewDragSpy).toHaveBeenLastCalledWith(0, 0, 2)
+        expect(translateViewSpy).not.toHaveBeenCalled()
+
+        // The final frame commits a normal property event.
+        translateView(ctx, { viewId: 7, dx: 0, dy: -3, dz: 0, dragging: false })
         expect(translateViewSpy).toHaveBeenCalledWith(0, -3, 0)
-        expect(translateViewDragSpy).not.toHaveBeenCalled()
-    })
-
-    it('defaults to the drag variant when dragging is omitted', () => {
-        const { view, translateViewDragSpy } = makeView()
-        translateView(makeCtx(view), { viewId: 7, dx: 0, dy: 0, dz: 2 })
-        expect(translateViewDragSpy).toHaveBeenCalledWith(0, 0, 2)
-    })
-
-    it('returns ok:false when the view is missing', () => {
-        expect(
-            translateView(makeCtx(null), { viewId: 7, dx: 1, dy: 0, dz: 0, dragging: true }).ok,
-        ).toBe(false)
+        expect(translateViewDragSpy).toHaveBeenCalledTimes(2)
     })
 })

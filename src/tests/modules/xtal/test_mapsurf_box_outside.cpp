@@ -67,17 +67,6 @@ protected:
 
 }  // namespace
 
-TEST_F(MapBoxOutsideTest, BoxInsideMapProducesSurface)
-{
-    m_pMSR->setCenter(Vector4D(8.0, 8.0, 8.0));
-    qsys::ObjectPtr pSurf;
-    ASSERT_NO_THROW(pSurf = m_pMSR->generateSurfObj());
-    ASSERT_FALSE(pSurf.isnull());
-    surface::MolSurfObj *pMS = dynamic_cast<surface::MolSurfObj *>(pSurf.get());
-    ASSERT_NE(pMS, nullptr);
-    EXPECT_GT(pMS->getVertSize(), 0);
-}
-
 TEST_F(MapBoxOutsideTest, BoxOutsideMapGivesEmptySurface)
 {
     // far beyond the 16 A block along every axis
@@ -89,4 +78,12 @@ TEST_F(MapBoxOutsideTest, BoxOutsideMapGivesEmptySurface)
     ASSERT_NE(pMS, nullptr);
     EXPECT_EQ(pMS->getVertSize(), 0);
     EXPECT_EQ(pMS->getFaceSize(), 0);
+
+    // the same renderer with the box back inside the block has a surface,
+    // so the empty result above comes from the box position alone
+    m_pMSR->setCenter(Vector4D(8.0, 8.0, 8.0));
+    ASSERT_NO_THROW(pSurf = m_pMSR->generateSurfObj());
+    pMS = dynamic_cast<surface::MolSurfObj *>(pSurf.get());
+    ASSERT_NE(pMS, nullptr);
+    EXPECT_GT(pMS->getVertSize(), 0);
 }

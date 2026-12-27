@@ -74,6 +74,13 @@ TEST(SceneLoadErrorsTest, TruncatedEmbeddedDataIsReported)
     const ReadResult part = readScene(truncated);
     EXPECT_EQ(part.nErrors, 1u);
 
+    // Cut right after the payload: the molecule is whole and its own reader
+    // sees nothing wrong, so only the missing end marker tells.
+    const size_t end = body.find("\n==========END datachunk:00000");
+    ASSERT_NE(end, std::string::npos);
+    std::ofstream(truncated, std::ios::binary) << body.substr(0, end);
+    EXPECT_EQ(readScene(truncated).nErrors, 1u);
+
     std::remove(intact.c_str());
     std::remove(truncated.c_str());
 }

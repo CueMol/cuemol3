@@ -144,35 +144,30 @@ const char *const kDuplicatedAtom =
 
 }  // namespace
 
-// ---- nm -> Angstrom conversion (the most important correctness pin) ----
+// ---- Basic parse (nm -> Angstrom is the most important correctness pin) ----
 
-TEST(GROFileReaderTest, NmToAngstromConversionOnPositions)
+// Atom and residue names are kept, positions are converted from nm to
+// Angstrom, and every atom goes to chain "A" (GRO has no chains).
+TEST(GROFileReaderTest, AtomLinesGiveNamesChainAAndPositionsInAngstrom)
 {
     GROFileReader reader;
     MolCoordPtr pMol = loadGRO(reader, kWaterNoVel);
     ASSERT_FALSE(pMol.isnull());
     ASSERT_EQ(pMol->getAtomSize(), 3);
 
-    MolAtomPtr pOW = pMol->getAtom(0);
-    ASSERT_FALSE(pOW.isnull());
-    qlib::Vector4D pos = pOW->getPos();
-    // Source 0.100 nm should become 1.0 A.
-    EXPECT_NEAR(pos.x(), 1.0, 1e-4);
-    EXPECT_NEAR(pos.y(), 2.0, 1e-4);
-    EXPECT_NEAR(pos.z(), 3.0, 1e-4);
-}
-
-TEST(GROFileReaderTest, AtomNamesAndResidueNamesPreserved)
-{
-    GROFileReader reader;
-    MolCoordPtr pMol = loadGRO(reader, kWaterNoVel);
-    ASSERT_FALSE(pMol.isnull());
-
-    EXPECT_EQ(pMol->getAtomSize(), 3);
     EXPECT_EQ(pMol->getAtom(0)->getName(), LString("OW"));
     EXPECT_EQ(pMol->getAtom(1)->getName(), LString("HW1"));
     EXPECT_EQ(pMol->getAtom(2)->getName(), LString("HW2"));
     EXPECT_EQ(pMol->getAtom(0)->getResName(), LString("SOL"));
+    for (int i = 0; i < pMol->getAtomSize(); ++i) {
+        EXPECT_EQ(pMol->getAtom(i)->getChainName(), LString("A"));
+    }
+
+    // Source 0.100 nm should become 1.0 A.
+    qlib::Vector4D pos = pMol->getAtom(0)->getPos();
+    EXPECT_NEAR(pos.x(), 1.0, 1e-4);
+    EXPECT_NEAR(pos.y(), 2.0, 1e-4);
+    EXPECT_NEAR(pos.z(), 3.0, 1e-4);
 }
 
 // ---- Velocity present: positions must still be correct ----
@@ -188,19 +183,6 @@ TEST(GROFileReaderTest, VelocityFieldsDoNotCorruptPositions)
     EXPECT_NEAR(pos.x(), 1.0, 1e-4);
     EXPECT_NEAR(pos.y(), 2.0, 1e-4);
     EXPECT_NEAR(pos.z(), 3.0, 1e-4);
-}
-
-// ---- Chain assignment: all atoms get chain "A" ----
-
-TEST(GROFileReaderTest, AllAtomsAssignedToSingleChain)
-{
-    GROFileReader reader;
-    MolCoordPtr pMol = loadGRO(reader, kWaterNoVel);
-    ASSERT_FALSE(pMol.isnull());
-
-    for (int i = 0; i < pMol->getAtomSize(); ++i) {
-        EXPECT_EQ(pMol->getAtom(i)->getChainName(), LString("A"));
-    }
 }
 
 // ---- Box: rectangular orthogonal ----

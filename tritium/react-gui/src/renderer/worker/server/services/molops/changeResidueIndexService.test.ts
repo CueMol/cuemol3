@@ -2,13 +2,16 @@
  * Degrade-detection tests for `changeResidueIndex` (worker service backing the
  * UXP "Change residue index" tool dialog, `tools/chg_resindex`).
  *
- * Pins the wire contract:
- *   - compiles the selection via `makeSel(ctx, selStr, scene.uid)`
+ * Pins what the service itself owns:
  *   - renumber=true  -> MolAnlManager.renumResIndex(mol, sel, bshift, value)
  *   - renumber=false -> MolAnlManager.shiftResIndex(mol, sel, bshift, value)
  *     both inside a "Change residue index" undo txn
- *   - ok=false on selection-compile failure / missing manager / missing mol
- *   - ok=false when the underlying call returns false / throws
+ *   - the edit is recorded as the `renumber_residues` op
+ *   - a `false` from the underlying call is a failure, and is rolled back
+ *
+ * Resolving the scene / molecule / selection / manager, and the failure of
+ * each of those steps, is `resolveMolTool`'s (`molAnlTool.test.ts`); rollback
+ * on a throw is `undoTxnResult`'s (`../withUndoTxn.test.ts`).
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -17,9 +20,13 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
-import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 const { changeResidueIndex } = services
 
@@ -69,9 +76,8 @@ describe('changeResidueIndex', () => {
         })
 
         expect(res).toEqual({ ok: true })
-        expect(makeSel).toHaveBeenCalledWith(ctx, 'chain A', 100)
+        // The label is what the undo menu shows.
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Change residue index')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
         expect(shiftResIndex).toHaveBeenCalledWith(mol, { __sel: true }, true, 5)
         expect(renumResIndex).not.toHaveBeenCalled()
     })
@@ -93,60 +99,22 @@ describe('changeResidueIndex', () => {
         expect(shiftResIndex).not.toHaveBeenCalled()
     })
 
-    it('returns ok=false without touching the manager when the selection fails to compile', () => {
-        ;(makeSel as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(null)
+    it('records renumber_residues with the mode by name, and a blank selection as null', () => {
         const scene = makeUndoScene(100)
         scene.getObject = vi.fn(() => ({ __mol: true }))
-        const shiftResIndex = vi.fn()
-        const ctx = makeCtx({ scene, molAnlMgr: { shiftResIndex, renumResIndex: vi.fn() } })
+        const mgr = { shiftResIndex: vi.fn(() => true), renumResIndex: vi.fn(() => true) }
+        const ctx = makeCtx({ scene, molAnlMgr: mgr })
 
-        const res = changeResidueIndex(ctx, { ...BASE, bshift: true, value: 1, renumber: false })
+        changeResidueIndex(ctx, { ...BASE, bshift: true, value: 5, renumber: false })
+        changeResidueIndex(ctx, { ...BASE, selStr: '  ', bshift: false, value: 100, renumber: true })
 
-        expect(res.ok).toBe(false)
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/selection/) }))
-        expect(shiftResIndex).not.toHaveBeenCalled()
-        expect(scene.startUndoTxn).not.toHaveBeenCalled()
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'renumber_residues', { objId: 42, mode: 'shift', value: 5, selection: 'chain A', renumber: false }, ['objId']],
+            [100, 'renumber_residues', { objId: 42, mode: 'start', value: 100, selection: null, renumber: true }, ['objId']],
+        ])
     })
 
-    it('returns ok=false when MolAnlManager is unavailable', () => {
-        const scene = makeUndoScene(100)
-        scene.getObject = vi.fn(() => ({ __mol: true }))
-        const ctx = makeCtx({ scene, molAnlMgr: null })
-
-        const res = changeResidueIndex(ctx, { ...BASE, bshift: true, value: 1, renumber: false })
-
-        expect(res.ok).toBe(false)
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/MolAnlManager/) }))
-    })
-
-    it('returns ok=false when the molecule is missing', () => {
-        const scene = makeUndoScene(100)
-        scene.getObject = vi.fn(() => null)
-        const ctx = makeCtx({ scene, molAnlMgr: { shiftResIndex: vi.fn(), renumResIndex: vi.fn() } })
-
-        const res = changeResidueIndex(ctx, { ...BASE, objId: 999, bshift: true, value: 1, renumber: false })
-
-        expect(res.ok).toBe(false)
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/molecule/) }))
-    })
-
-    it('returns the error message when the underlying call throws', () => {
-        const scene = makeUndoScene(100)
-        scene.getObject = vi.fn(() => ({ __mol: true }))
-        const shiftResIndex = vi.fn(() => { throw new Error('boom') })
-        const ctx = makeCtx({ scene, molAnlMgr: { shiftResIndex, renumResIndex: vi.fn() } })
-
-        const res = changeResidueIndex(ctx, { ...BASE, bshift: true, value: 1, renumber: false })
-
-        expect(res.ok).toBe(false)
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/boom/) }))
-        // A throwing mutation must roll the txn back and must NOT commit a
-        // bogus undo entry.
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
-    })
-
-    it('rolls back without committing when the underlying call returns false', () => {
+    it('fails and rolls back without committing when the underlying call returns false', () => {
         const scene = makeUndoScene(100)
         scene.getObject = vi.fn(() => ({ __mol: true }))
         const shiftResIndex = vi.fn(() => false)

@@ -18,7 +18,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/morph/morph.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { errorOf } from '@renderer/worker/testing'
 
 const {
@@ -68,6 +74,11 @@ function makeCtx(
     } as unknown as WorkerContext
 }
 
+/** What the service recorded for the action log: [sceneId, op, args, node-ref args]. */
+function recordedOps() {
+    return vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))
+}
+
 beforeEach(() => vi.clearAllMocks())
 
 describe('convertToMorphMol', () => {
@@ -108,6 +119,8 @@ describe('convertToMorphMol', () => {
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Conv Mol to MorphMol')
         expect(scene.commitUndoTxn).toHaveBeenCalled()
         expect(res).toEqual({ ok: true, morphObjId: 55, morphObjName: '1crn' })
+        // The action log names the molecule that was converted, not the new object.
+        expect(recordedOps()).toEqual([[100, 'convert_to_morph', { objId: 5 }, ['objId']]])
     })
 
     it('rolls back when the XML round trip fails', () => {
@@ -211,6 +224,18 @@ describe('addMorphFrameFromFile', () => {
         expect(res).toEqual({ ok: true })
     })
 
+    // The action log replays the insert from this record: the frame it goes
+    // before is counted from 1, and null stands for an append.
+    it('records add_morph_frame with the file and the 1-based frame it goes before', () => {
+        const { ctx } = makeAddCtx()
+        addMorphFrameFromFile(ctx, { sceneId: 100, objId: 55, path: '/tmp/a.pdb', insertIndex: 0 })
+        addMorphFrameFromFile(ctx, { sceneId: 100, objId: 55, path: '/tmp/b.pdb', insertIndex: -1 })
+        expect(recordedOps()).toEqual([
+            [100, 'add_morph_frame', { objId: 55, file: '/tmp/a.pdb', fromObjId: null, before: 1 }, ['objId']],
+            [100, 'add_morph_frame', { objId: 55, file: '/tmp/b.pdb', fromObjId: null, before: null }, ['objId']],
+        ])
+    })
+
     it('sets gzip compression for a .pdb.gz path', () => {
         const { ctx, reader } = makeAddCtx()
         addMorphFrameFromFile(ctx, {
@@ -259,6 +284,11 @@ describe('addMorphFrameFromMol', () => {
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Add mol to MorphMol')
         expect(scene.commitUndoTxn).toHaveBeenCalled()
         expect(res).toEqual({ ok: true })
+        // Recorded with the source molecule as a second node ref; index 2 is
+        // past the two frames, so it is an append (before: null).
+        expect(recordedOps()).toEqual([
+            [100, 'add_morph_frame', { objId: 55, file: null, fromObjId: 7, before: null }, ['objId', 'fromObjId']],
+        ])
     })
 })
 
@@ -280,6 +310,8 @@ describe('removeMorphFrame', () => {
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Delete MorphMol item')
         expect(scene.commitUndoTxn).toHaveBeenCalled()
         expect(res).toEqual({ ok: true })
+        // The op counts frames from 1.
+        expect(recordedOps()).toEqual([[100, 'remove_morph_frame', { objId: 55, frame: 2 }, ['objId']]])
     })
 
     it('refuses the "(this)" frame without opening a txn', () => {

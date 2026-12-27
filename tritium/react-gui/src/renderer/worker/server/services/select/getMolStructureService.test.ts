@@ -53,27 +53,21 @@ describe('getMolChains — chain enumeration', () => {
         vi.clearAllMocks()
     })
 
-    it('returns ok:false when the scene lookup misses', () => {
-        const ctx = makeCtx({})
-        expect(getMolChains(ctx, { sceneId: 999, molId: 11 })).toMatchObject({ ok: false })
-    })
+    it('returns ok:false when the scene or object is missing, the object is not MolCoord-like, or getChainsJSON throws', () => {
+        expect(getMolChains(makeCtx({}), { sceneId: 999, molId: 11 })).toMatchObject({ ok: false })
 
-    it('returns ok:false when the object lookup misses', () => {
         const { scene } = makeScene({
             sceneDataJSON: '',
-            objects: { 11: null },
+            objects: {
+                11: null,
+                12: { someOtherMethod: () => 0 },
+                13: { getChainsJSON: () => { throw new Error('boom') } },
+            },
         })
         const ctx = makeCtx({ 100: scene })
         expect(getMolChains(ctx, { sceneId: 100, molId: 11 })).toMatchObject({ ok: false })
-    })
-
-    it('returns ok:false when the object is not MolCoord-like', () => {
-        const { scene } = makeScene({
-            sceneDataJSON: '',
-            objects: { 12: { someOtherMethod: () => 0 } },
-        })
-        const ctx = makeCtx({ 100: scene })
-        expect(getMolChains(ctx, { sceneId: 100, molId: 12 })).toMatchObject({ ok: false })
+        expect(getMolChains(ctx, { sceneId: 100, molId: 12 })).toMatchObject({ ok: false, code: 'unsupported' })
+        expect(getMolChains(ctx, { sceneId: 100, molId: 13 })).toMatchObject({ ok: false, error: 'boom' })
     })
 
     it('parses a JSON array of chain-name strings (UXP shape)', () => {
@@ -88,18 +82,6 @@ describe('getMolChains — chain enumeration', () => {
             chains: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
         })
         expect(getChainsJSON).toHaveBeenCalledTimes(1)
-    })
-
-    it('returns ok:false when getChainsJSON throws', () => {
-        const getChainsJSON = vi.fn(() => {
-            throw new Error('boom')
-        })
-        const { scene } = makeScene({
-            sceneDataJSON: '',
-            objects: { 11: { getChainsJSON } },
-        })
-        const ctx = makeCtx({ 100: scene })
-        expect(getMolChains(ctx, { sceneId: 100, molId: 11 })).toMatchObject({ ok: false })
     })
 
     it('also accepts { name } object entries for forward compat', () => {
@@ -135,18 +117,16 @@ describe('getMolResidues — chain residue enumeration', () => {
         return makeCtx({ 100: scene })
     }
 
-    it('returns ok:false when the scene lookup misses', () => {
-        const ctx = makeCtx({})
-        expect(
-            getMolResidues(ctx, { sceneId: 999, molId: 11, chainName: 'A' }),
-        ).toMatchObject({ ok: false })
-    })
-
-    it('returns ok:false when getChain returns null', () => {
-        const ctx = fixture({ chain: null })
-        expect(
-            getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' }),
-        ).toMatchObject({ ok: false })
+    it('returns ok:false when the scene or chain is missing, or getChain / getResidsJSON throws', () => {
+        const args = { sceneId: 100, molId: 11, chainName: 'A' }
+        expect(getMolResidues(makeCtx({}), { ...args, sceneId: 999 })).toMatchObject({ ok: false })
+        expect(getMolResidues(fixture({ chain: null }), args)).toMatchObject({ ok: false, code: 'not-found' })
+        expect(getMolResidues(
+            fixture({ getChain: () => { throw new Error('no chain') } }), args,
+        )).toMatchObject({ ok: false, error: 'no chain' })
+        expect(getMolResidues(
+            fixture({ chain: { getResidsJSON: () => { throw new Error('boom') } } }), args,
+        )).toMatchObject({ ok: false, error: 'boom' })
     })
 
     it('parses { name, single, sel, index } entries and preserves string index', () => {
@@ -177,23 +157,6 @@ describe('getMolResidues — chain residue enumeration', () => {
             getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' }),
         ).toEqual({ ok: true, residues: [] })
     })
-
-    it('returns ok:false when getResidsJSON throws', () => {
-        const getResidsJSON = vi.fn(() => { throw new Error('boom') })
-        const ctx = fixture({ chain: { getResidsJSON } })
-        expect(
-            getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' }),
-        ).toMatchObject({ ok: false })
-    })
-
-    it('returns ok:false when getChain itself throws', () => {
-        const ctx = fixture({
-            getChain: () => { throw new Error('no chain') },
-        })
-        expect(
-            getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' }),
-        ).toMatchObject({ ok: false })
-    })
 })
 
 describe('getMolAtoms — residue atom enumeration', () => {
@@ -216,16 +179,12 @@ describe('getMolAtoms — residue atom enumeration', () => {
         return makeCtx({ 100: scene })
     }
 
-    it('returns ok:false when the residue lookup misses', () => {
-        const ctx = fixture({ residue: null })
-        expect(
-            getMolAtoms(ctx, {
-                sceneId: 100,
-                molId: 11,
-                chainName: 'A',
-                residueIndex: '10',
-            }),
-        ).toMatchObject({ ok: false })
+    it('returns ok:false when the residue is missing or getAtomsJSON throws', () => {
+        const args = { sceneId: 100, molId: 11, chainName: 'A', residueIndex: '10' }
+        expect(getMolAtoms(fixture({ residue: null }), args)).toMatchObject({ ok: false, code: 'not-found' })
+        expect(getMolAtoms(
+            fixture({ residue: { getAtomsJSON: () => { throw new Error('boom') } } }), args,
+        )).toMatchObject({ ok: false, error: 'boom' })
     })
 
     it('parses { name, id, elem } entries (UXP shape)', () => {
@@ -266,19 +225,6 @@ describe('getMolAtoms — residue atom enumeration', () => {
                 residueIndex: '10',
             }),
         ).toEqual({ ok: true, atoms: [] })
-    })
-
-    it('returns ok:false when getAtomsJSON throws', () => {
-        const getAtomsJSON = vi.fn(() => { throw new Error('boom') })
-        const ctx = fixture({ residue: { getAtomsJSON } })
-        expect(
-            getMolAtoms(ctx, {
-                sceneId: 100,
-                molId: 11,
-                chainName: 'A',
-                residueIndex: '10',
-            }),
-        ).toMatchObject({ ok: false })
     })
 })
 

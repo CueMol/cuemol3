@@ -101,7 +101,8 @@ bool SDFMolReader::read(qlib::InStream &ins)
     int cmpd_id;
     for (cmpd_id = 0;; cmpd_id++) {
         if (m_bLoadAsChain) {
-            m_sCurrChName = MolCoord::encodeModelInChain(m_chainName, cmpd_id);
+            // model numbers are 1-based (the first one keeps the plain chain name)
+            m_sCurrChName = MolCoord::encodeModelInChain(m_chainName, cmpd_id + 1);
             m_nCurrResid = m_nResInd;
         } else {
             m_sCurrChName = m_chainName;
@@ -227,7 +228,8 @@ void SDFMolReader::readMol(qlib::LineStream &lin, bool bskip)
     LString str, sx, sy, sz, satom, aname;
     double xx, yy, zz;
 
-    std::vector<int> elem_counts(ElemSym::MAX, 0);
+    // one counter per element ID; ElemSym::XX (an unknown symbol) is the last ID
+    std::vector<int> elem_counts(ElemSym::XX + 1, 0);
     AtomIDMap atommap;
 
     for (i = 0; i < natom; ++i) {

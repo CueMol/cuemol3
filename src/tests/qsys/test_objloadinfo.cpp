@@ -6,53 +6,19 @@
 
 using qsys::ObjLoadEditInfo;
 
-TEST(ObjLoadEditInfoTest, DefaultConstruction)
+// An undo record can outlive its scene. Whatever it recorded (creation or
+// destruction of an object or of a renderer), undo and redo then fail
+// instead of dereferencing the scene.
+TEST(ObjLoadEditInfoTest, RecordOfAVanishedSceneFailsToUndoAndRedo)
 {
-    // must not crash
-    ObjLoadEditInfo info;
-}
+    ObjLoadEditInfo objCreate, objDestroy, rendCreate, rendDestroy;
+    objCreate.setupObjCreate(qlib::invalid_uid, qsys::ObjectPtr());
+    objDestroy.setupObjDestroy(qlib::invalid_uid, qsys::ObjectPtr());
+    rendCreate.setupRendCreate(qlib::invalid_uid, qsys::RendererPtr());
+    rendDestroy.setupRendDestroy(qlib::invalid_uid, qsys::RendererPtr());
 
-TEST(ObjLoadEditInfoTest, IsUndoableTrue)
-{
-    ObjLoadEditInfo info;
-    EXPECT_TRUE(info.isUndoable());
-}
-
-TEST(ObjLoadEditInfoTest, IsRedoableTrue)
-{
-    ObjLoadEditInfo info;
-    EXPECT_TRUE(info.isRedoable());
-}
-
-// undo/redo with an invalid scene ID must return false without crashing.
-TEST(ObjLoadEditInfoTest, SetupObjCreate_UndoRedoWithInvalidID)
-{
-    ObjLoadEditInfo info;
-    info.setupObjCreate(qlib::invalid_uid, qsys::ObjectPtr());
-    EXPECT_FALSE(info.undo());
-    EXPECT_FALSE(info.redo());
-}
-
-TEST(ObjLoadEditInfoTest, SetupObjDestroy_UndoRedoWithInvalidID)
-{
-    ObjLoadEditInfo info;
-    info.setupObjDestroy(qlib::invalid_uid, qsys::ObjectPtr());
-    EXPECT_FALSE(info.undo());
-    EXPECT_FALSE(info.redo());
-}
-
-TEST(ObjLoadEditInfoTest, SetupRendCreate_UndoRedoWithInvalidID)
-{
-    ObjLoadEditInfo info;
-    info.setupRendCreate(qlib::invalid_uid, qsys::RendererPtr());
-    EXPECT_FALSE(info.undo());
-    EXPECT_FALSE(info.redo());
-}
-
-TEST(ObjLoadEditInfoTest, SetupRendDestroy_UndoRedoWithInvalidID)
-{
-    ObjLoadEditInfo info;
-    info.setupRendDestroy(qlib::invalid_uid, qsys::RendererPtr());
-    EXPECT_FALSE(info.undo());
-    EXPECT_FALSE(info.redo());
+    for (ObjLoadEditInfo *p : {&objCreate, &objDestroy, &rendCreate, &rendDestroy}) {
+        EXPECT_FALSE(p->undo());
+        EXPECT_FALSE(p->redo());
+    }
 }

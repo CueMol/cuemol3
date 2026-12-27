@@ -118,8 +118,10 @@ public:
       
       for (j=0; j<nvres; ++j) {
         int id2 = vres[j];
-        if (m_data[id2].bChk)
-          continue; // already checked
+        // No "already handled" shortcut here: an atom that had its turn as
+        // the first of a pair may still be the second of this one, when it
+        // is in the second selection and the other atom is not. The set
+        // keeps each pair once.
         MolAtomPtr pAtom2 = m_data[id2].patm;
         MolResiduePtr pRes2 = pAtom2->getParentResidue();
         
@@ -190,7 +192,7 @@ public:
     i=0;
     LString rval;
     BOOST_FOREACH (const IntrSet::value_type &elem, intrset) {
-      if (i>m_nMax) {
+      if (i>=m_nMax) {
         LOG_DPRINTLN("%d Labels are limited by max_labels(%d)", intrset.size(), m_nMax);
         break;
       }
@@ -348,7 +350,7 @@ public:
     i=0;
     LString rval;
     BOOST_FOREACH (const IntrSet::value_type &elem, intrset) {
-      if (i>m_nMax) {
+      if (i>=m_nMax) {
         LOG_DPRINTLN("%d Labels are limited by max_labels(%d)", intrset.size(), m_nMax);
         break;
       }

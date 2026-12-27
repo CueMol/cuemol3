@@ -5,13 +5,14 @@
 // Pins the behavior the MapSurfRenderer atom-map cache relies on:
 // generate() + ensureBuilt() produce a queryable tree whose
 // searchNearestAtom() returns the id of the geometrically nearest atom,
-// and ensureBuilt() is safe on an empty map.
+// and an empty map is safe to build and query.
 //
 
 #include <gtest/gtest.h>
 #include <common.h>
 #include <qlib/LString.hpp>
 #include <qlib/Vector4D.hpp>
+#include <vector>
 #include "molstr/AtomPosMap2.hpp"
 #include "molstr/ElemSym.hpp"
 #include "molstr/MolAtom.hpp"
@@ -93,13 +94,19 @@ TEST(AtomPosMap2Test, RegenerateReplacesTree)
     EXPECT_NEAR(pA2->getPos().x(), 100.0, 1e-10);
 }
 
-TEST(AtomPosMap2Test, EnsureBuiltOnEmptyMolIsSafe)
+// A map of a molecule without atoms has no tree to build: ensureBuilt() is
+// a no-op and the batch lookup reports no atom (-1) for every position.
+TEST(AtomPosMap2Test, EmptyMolFindsNoAtom)
 {
-    // Zero atoms --> empty tree; ensureBuilt must be a safe no-op.
     molstr::MolCoordPtr pMol(MB_NEW molstr::MolCoord());
     molstr::AtomPosMap2 amap;
     amap.setTarget(pMol);
     amap.generate();
     amap.ensureBuilt();
-    SUCCEED();
+
+    std::vector<int> aids(1, 12345);
+    amap.searchNearestAtoms(2, [](std::size_t i) { return Vector4D(double(i), 0, 0); }, aids);
+    ASSERT_EQ(aids.size(), 2u);
+    EXPECT_EQ(aids[0], -1);
+    EXPECT_EQ(aids[1], -1);
 }

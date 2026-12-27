@@ -38,7 +38,14 @@ vi.mock('@renderer/worker/shared/sceneTreeTypes', async (importOriginal) => {
     return { ...actual, parseSceneTreeJSON: () => tree }
 })
 
+// A node's recorded path is its uid here; uid 99 names no node.
+vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
+    recordOp: vi.fn(),
+    recordedNodePath: (_ctx: unknown, _sceneId: number, id: number) => (id === 99 ? null : `node${id}`),
+}))
+
 import { services } from '@renderer/worker/server/services/camera/camera.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { okOf } from '@renderer/worker/testing'
 
 const { getCameraVisFlags, setCameraVisFlags } = services
@@ -80,9 +87,11 @@ describe('cameraVisFlags.getCameraVisFlags', () => {
         ])
     })
 
-    it('returns ok:false when the camera is missing', () => {
-        const res = getCameraVisFlags(makeCtx(null), { sceneId: 1, cameraName: 'nope' })
-        expect(res.ok).toBe(false)
+    it('a missing camera fails the read and the write', () => {
+        expect(getCameraVisFlags(makeCtx(null), { sceneId: 1, cameraName: 'nope' }).ok).toBe(false)
+        expect(
+            setCameraVisFlags(makeCtx(null), { sceneId: 1, cameraName: 'nope', entries: [] }).ok,
+        ).toBe(false)
     })
 })
 
@@ -103,9 +112,25 @@ describe('cameraVisFlags.setCameraVisFlags', () => {
         expect(visAppend).toHaveBeenCalledWith(11, true, true)
     })
 
-    it('returns ok:false when the camera is missing', () => {
-        expect(
-            setCameraVisFlags(makeCtx(null), { sceneId: 1, cameraName: 'nope', entries: [] }).ok,
-        ).toBe(false)
+    // The action log replays the op by name, so the op and the text of its
+    // `entries` are a wire format: included rows only, by path (uids change
+    // on a replay), and nothing at all when a row names no node.
+    it('records set_camera_visibility as "on|off <path>" per included row, or not at all for an unknown node', () => {
+        const row = (tgtId: number, included: boolean, visible: boolean) =>
+            ({ tgtId, tgtName: '', isObj: false, included, visible })
+        const { cam } = makeCam('{}')
+        vi.mocked(recordOp).mockClear()
+        setCameraVisFlags(makeCtx(cam), {
+            sceneId: 1, cameraName: 'cam1',
+            entries: [row(11, true, true), row(21, true, false), row(31, false, true)],
+        })
+        expect(vi.mocked(recordOp).mock.calls.map((c) => [c[2], c[3]])).toEqual([
+            ['set_camera_visibility', { name: 'cam1', entries: 'on node11; off node21' }],
+        ])
+
+        setCameraVisFlags(makeCtx(cam), {
+            sceneId: 1, cameraName: 'cam1', entries: [row(11, true, true), row(99, true, true)],
+        })
+        expect(recordOp).toHaveBeenCalledTimes(1)
     })
 })

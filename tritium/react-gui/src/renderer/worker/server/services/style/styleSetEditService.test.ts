@@ -27,7 +27,13 @@ vi.mock('@renderer/worker/server/services/withUndoTxn', () => ({
     },
 }))
 
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    recordOp: vi.fn(),
+}))
+
 import { services } from '@renderer/worker/server/services/style/style.service'
+import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { okOf } from '@renderer/worker/testing'
 
 const {
@@ -126,6 +132,39 @@ describe('styleSetEdit writers', () => {
         expect(removeStyleSetColor(ctx, { sceneId: 1, styleSetId: 5, name: 'red' }).ok).toBe(true)
         expect(mgr.removeColor).toHaveBeenCalledWith('red', 0, 5)
         expect(txn.labels).toEqual([])
+    })
+
+    // The set goes by name, and only the scene's own set is recorded. A
+    // selection the op would store differently (define_selection trims) is
+    // written but not recorded.
+    it('records each write as its style op, names and colour trimmed; nothing for a global set', () => {
+        const recorded = () => {
+            const calls = vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))
+            vi.mocked(recordOp).mockClear()
+            return calls
+        }
+        vi.mocked(recordOp).mockClear()
+        const { ctx, mgr } = makeCtx(makeSet())
+        setStyleSetColor(ctx, { sceneId: 1, styleSetId: 5, scopeId: 1, name: ' green ', colorStr: ' #00ff00 ' })
+        removeStyleSetColor(ctx, { sceneId: 1, styleSetId: 5, name: 'red' })
+        setStyleSetSelection(ctx, { sceneId: 1, styleSetId: 5, name: ' sel2 ', value: 'A.20' })
+        removeStyleSetSelection(ctx, { sceneId: 1, styleSetId: 5, name: 'sel1' })
+        removeStyleSetStyle(ctx, { sceneId: 1, styleSetId: 5, name: 'st1' })
+        expect(recorded()).toEqual([
+            [1, 'define_color', { name: 'green', color: '#00ff00', styleSet: 'myStyle' }],
+            [1, 'remove_color', { styleSet: 'myStyle', name: 'red' }],
+            [1, 'define_selection', { name: 'sel2', selection: 'A.20', styleSet: 'myStyle' }],
+            [1, 'remove_selection', { styleSet: 'myStyle', name: 'sel1' }],
+            [1, 'remove_style', { styleSet: 'myStyle', name: 'st1' }],
+        ])
+
+        setStyleSetSelection(ctx, { sceneId: 1, styleSetId: 5, name: 'sel3', value: ' A.30' })
+        expect(mgr.setStrData).toHaveBeenLastCalledWith('sel', 'sel3', ' A.30', 1, 5)
+        expect(recorded()).toEqual([])
+
+        const global = makeCtx(makeSet(), 0)
+        expect(removeStyleSetColor(global.ctx, { sceneId: 1, styleSetId: 5, name: 'red' }).ok).toBe(true)
+        expect(recorded()).toEqual([])
     })
 
     it('rejects an empty colour name without touching the set', () => {
