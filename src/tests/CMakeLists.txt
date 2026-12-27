@@ -185,6 +185,7 @@ add_executable(test_molstr
   modules/molstr/test_pdb_roundtrip.cpp
   modules/molstr/test_prot2ndry.cpp
   modules/molstr/test_named_color.cpp
+  modules/molstr/test_topology_dictionary.cpp
   modules/molstr/test_sel_around_eval.cpp
 )
 target_include_directories(test_molstr PRIVATE

@@ -149,9 +149,9 @@ native plugin に出す計画 ([260908-tritium-plugin-system-plan.md](260908-tri
 と重なる。`RendIntData` (umbreon / STL と共用) の 3 件だけを先に足し、POV 固有の分は
 その計画の進み方を見て決める。
 
-topology の辞書を使う topology の適用 (`MolCoord::applyTopology`、`TopoBuilder.cpp`、
-`ResiPatch.cpp`) はまだテストが無い: 標準残基が辞書の bond を持つこと、距離の離れた残基が
-link されないこと、disulfide と末端の patch。2〜3 件。
+topology の辞書の適用 (`MolCoord::applyTopology`) は、標準残基が距離によらず辞書の bond を
+持つことと、残基の link が peptide bond の距離のときだけできることを検査した。disulfide と
+末端の patch (`ResiPatch.cpp`) はまだテストが無い (1 件)。
 
 ### 4.2 上の層から C++ に移すもの
 
