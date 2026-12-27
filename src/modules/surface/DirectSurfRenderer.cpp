@@ -838,7 +838,7 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc, bool bPlane)
   if (pdc->isPickDraw()) {
     // the pick only needs the cap to hide what is inside
     paintSolid(0);
-    pdc->setDrawState(pdc->getDrawState().withCull(isCullFace()));
+    pdc->setRenderState(pdc->getRenderState().withCull(isCullFace()));
     return;
   }
 
@@ -862,7 +862,7 @@ void DirectSurfRenderer::drawClipCap(DisplayContext *pdc, bool bPlane)
   }
 
   // the count pass leaves face culling off
-  pdc->setDrawState(pdc->getDrawState().withCull(isCullFace()));
+  pdc->setRenderState(pdc->getRenderState().withCull(isCullFace()));
 }
 
 void DirectSurfRenderer::exportClipCap(DisplayContext *pdc)

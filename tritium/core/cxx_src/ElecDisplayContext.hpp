@@ -33,7 +33,7 @@ public:
     virtual bool hasClipCapPass() const override { return true; }
 
 protected:
-    virtual void applyDrawState(const gfx::DrawState &st) override;
+    virtual void applyRenderState(const gfx::RenderState &st) override;
 
 public:
     /// Clear the target buffer with the specified color.

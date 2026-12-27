@@ -161,9 +161,9 @@ void OffScreenView::drawScene()
 
                 // Additive accumulate m_pRT * (1/N) into the float buffer.
                 m_pAccumRT->bind();
-                pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(true).withBlendMode(gfx::DrawState::BLEND_ADD));
+                pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(true).withBlendMode(gfx::RenderState::BLEND_ADD));
                 m_pPostProc->drawJitterCompose(pdc, m_pRT, invN);
-                pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_OVER).withBlend(true).withDepthTest(true));
+                pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER).withBlend(true).withDepthTest(true));
                 m_pAccumRT->unbind();
             }
             setJitterOffsetPx(0.0, 0.0);
@@ -178,9 +178,9 @@ void OffScreenView::drawScene()
             // plain replace-copy (no blend, weight 1.0). RGBA is preserved, so
             // a transparent background keeps its averaged alpha.
             m_pRT->bind();
-            pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+            pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
             m_pPostProc->drawJitterCompose(pdc, m_pAccumRT, 1.0f, m_bBgTransparent);
-            pdc->setDrawState(pdc->getDrawState().withBlend(true).withDepthTest(true));
+            pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
             m_pRT->unbind();
             m_pReadRT = m_pRT;
         } else {

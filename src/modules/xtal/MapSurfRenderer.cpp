@@ -233,12 +233,12 @@ void MapSurfRenderer::preRender(DisplayContext *pdc)
   }
   
   if (getEdgeLineType()==gfx::DisplayContext::ELT_NONE) {
-    pdc->setDrawState(pdc->getDrawState().withCull(m_bCullFace));
+    pdc->setRenderState(pdc->getRenderState().withCull(m_bCullFace));
   }
   else {
     // edge/silhouette line is ON
     //   --> always don't draw backface (cull backface=true) for edge rendering
-    pdc->setDrawState(pdc->getDrawState().withCull(true));
+    pdc->setRenderState(pdc->getRenderState().withCull(true));
   }
 }
 
@@ -248,7 +248,7 @@ void MapSurfRenderer::postRender(DisplayContext *pdc)
   pdc->setPolygonMode(gfx::DisplayContext::POLY_FILL);
   pdc->setPointSize(1.0);
   pdc->setLineWidth(1.0);
-  pdc->setDrawState(pdc->getDrawState().withCull(true));
+  pdc->setRenderState(pdc->getRenderState().withCull(true));
   pdc->setLighting(false);
 }
 
@@ -1545,7 +1545,7 @@ void MapSurfRenderer::drawClipCap(DisplayContext *pdc, bool bPlane)
   }
 
   // the count pass leaves face culling off
-  pdc->setDrawState(pdc->getDrawState().withCull(m_bCullFace));
+  pdc->setRenderState(pdc->getRenderState().withCull(m_bCullFace));
 }
 
 void MapSurfRenderer::exportClipCap(DisplayContext *pdc)

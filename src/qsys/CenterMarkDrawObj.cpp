@@ -83,9 +83,9 @@ void CenterMarkDrawObj::display(gfx::DisplayContext *pdc, ViewPtr pView)
     const double slabfar = 250;
     pdc->setProjMat(gfx::DisplayContext::makeOrthoProjMat(vw, fasp, slabnear, slabfar));
 
-    pdc->setDrawState(pdc->getDrawState().withBlend(true).withBlendMode(gfx::DrawState::BLEND_INVERT));
+    pdc->setRenderState(pdc->getRenderState().withBlend(true).withBlendMode(gfx::RenderState::BLEND_INVERT));
     m_linePrim.draw(pdc);
-    pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_OVER));
+    pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
 
     pdc->setProjMat(projMat);
     pdc->popMatrix();
@@ -103,9 +103,9 @@ void CenterMarkDrawObj::display2D(gfx::DisplayContext *pdc, ViewPtr pView)
     pdc->pushMatrix();
     pdc->translate(Vector4D(cx / 2.0, cy / 2.0, 0));
 
-    pdc->setDrawState(pdc->getDrawState().withBlend(true).withBlendMode(gfx::DrawState::BLEND_INVERT));
+    pdc->setRenderState(pdc->getRenderState().withBlend(true).withBlendMode(gfx::RenderState::BLEND_INVERT));
     m_linePrim.draw(pdc);
-    pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_OVER));
+    pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
 
     pdc->popMatrix();
 }

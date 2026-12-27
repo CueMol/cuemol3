@@ -1431,13 +1431,13 @@ void AtomIntrRenderer::displayLabels(DisplayContext *pdc)
     m_pixCache.setEffects(makeLabelEffects());
     pdc->color(m_pLabelColor.isnull() || isPropDefault("labelcolor") ? m_pcolor : m_pLabelColor);
     if (m_bLabelOnTop)
-      pdc->setDrawState(pdc->getDrawState().withDepthTest(false));
+      pdc->setRenderState(pdc->getRenderState().withDepthTest(false));
     // the labels do not write the depth (as NameLabelRenderer::preRender)
-    pdc->setDrawState(pdc->getDrawState().withDepthWrite(false));
+    pdc->setRenderState(pdc->getRenderState().withDepthWrite(false));
     m_pixCache.draw(pdc);
-    pdc->setDrawState(pdc->getDrawState().withDepthWrite(true));
+    pdc->setRenderState(pdc->getRenderState().withDepthWrite(true));
     if (m_bLabelOnTop)
-      pdc->setDrawState(pdc->getDrawState().withDepthTest(true));
+      pdc->setRenderState(pdc->getRenderState().withDepthTest(true));
   }
 }
 

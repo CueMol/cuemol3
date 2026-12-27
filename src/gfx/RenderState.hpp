@@ -6,17 +6,21 @@
 //  without C++17: keep it to C++11.
 //
 
-#ifndef GFX_DRAW_STATE_HPP_INCLUDED
-#define GFX_DRAW_STATE_HPP_INCLUDED
+#ifndef GFX_RENDER_STATE_HPP_INCLUDED
+#define GFX_RENDER_STATE_HPP_INCLUDED
 
 namespace gfx {
 
+/// Named RenderState, not DrawState: winuser.h defines DrawState as a macro
+/// (DrawStateA / DrawStateW), which renames the type in every file that
+/// includes windows.h first and so breaks the link on Windows.
+///
 /// How the draws that follow are blended, depth tested, culled and counted
 /// in the stencil. A context is given the whole value at once
-/// (DisplayContext::setDrawState); a backend that builds a pipeline per state
+/// (DisplayContext::setRenderState); a backend that builds a pipeline per state
 /// (WebGPU) uses it as part of the pipeline's key, and the OpenGL backends
 /// apply what differs from the state they last applied.
-struct DrawState
+struct RenderState
 {
     /// The blend function. It is kept while blending is off, as in OpenGL.
     enum BlendMode {
@@ -55,7 +59,7 @@ struct DrawState
     Stencil stencil;
 
     /// The state a context starts in.
-    DrawState()
+    RenderState()
         : blend(true),
           blendMode(BLEND_OVER),
           depthTest(true),
@@ -66,45 +70,45 @@ struct DrawState
     {
     }
 
-    DrawState withBlend(bool b) const
+    RenderState withBlend(bool b) const
     {
-        DrawState s(*this);
+        RenderState s(*this);
         s.blend = b;
         return s;
     }
-    DrawState withBlendMode(BlendMode m) const
+    RenderState withBlendMode(BlendMode m) const
     {
-        DrawState s(*this);
+        RenderState s(*this);
         s.blendMode = m;
         return s;
     }
-    DrawState withDepthTest(bool b) const
+    RenderState withDepthTest(bool b) const
     {
-        DrawState s(*this);
+        RenderState s(*this);
         s.depthTest = b;
         return s;
     }
-    DrawState withDepthWrite(bool b) const
+    RenderState withDepthWrite(bool b) const
     {
-        DrawState s(*this);
+        RenderState s(*this);
         s.depthWrite = b;
         return s;
     }
-    DrawState withCull(bool b) const
+    RenderState withCull(bool b) const
     {
-        DrawState s(*this);
+        RenderState s(*this);
         s.cull = b;
         return s;
     }
-    DrawState withFrontCCW(bool b) const
+    RenderState withFrontCCW(bool b) const
     {
-        DrawState s(*this);
+        RenderState s(*this);
         s.frontCCW = b;
         return s;
     }
-    DrawState withStencil(Stencil st) const
+    RenderState withStencil(Stencil st) const
     {
-        DrawState s(*this);
+        RenderState s(*this);
         s.stencil = st;
         return s;
     }
@@ -120,11 +124,11 @@ struct DrawState
                (frontCCW ? 1u << 6 : 0u) | (static_cast<unsigned int>(stencil) << 7);
     }
 
-    bool operator==(const DrawState &o) const
+    bool operator==(const RenderState &o) const
     {
         return pack() == o.pack();
     }
-    bool operator!=(const DrawState &o) const
+    bool operator!=(const RenderState &o) const
     {
         return pack() != o.pack();
     }

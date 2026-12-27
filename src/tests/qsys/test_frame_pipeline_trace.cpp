@@ -175,7 +175,7 @@ public:
     void drawElem(const gfx::AbstDrawElem &) override { m_trace.push_back("draw"); }
 
     /// The draw state, as the fields that change from the state before.
-    void applyDrawState(const gfx::DrawState &st) override
+    void applyRenderState(const gfx::RenderState &st) override
     {
         static const char *const modes[] = {"over", "add", "veil", "invert"};
         if (st.depthTest != m_applied.depthTest) m_trace.push_back("depth test " + onOff(st.depthTest));
@@ -186,7 +186,7 @@ public:
         if (st.cull != m_applied.cull) m_trace.push_back("cull " + onOff(st.cull));
         m_applied = st;
     }
-    gfx::DrawState m_applied;
+    gfx::RenderState m_applied;
     void bindDefaultFramebuffer() override { m_trace.push_back("bind screen"); }
 
     /// The trace so far, one entry a line, and start a new one.

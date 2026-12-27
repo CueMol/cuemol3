@@ -26,18 +26,18 @@ void ElecDisplayContext::init(ElecView *pView)
     setTargetView(pView);
 }
 
-/// The whole state goes to the peer as one number (DrawState::pack()); the
+/// The whole state goes to the peer as one number (RenderState::pack()); the
 /// peer applies what differs from the state the GL context is in.
-void ElecDisplayContext::applyDrawState(const gfx::DrawState &st)
+void ElecDisplayContext::applyRenderState(const gfx::RenderState &st)
 {
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = m_pView->peerFn(PeerFn::setDrawState);
+    auto method = m_pView->peerFn(PeerFn::setRenderState);
     try {
         method.Call(peer, {Napi::Number::New(env, st.pack())});
     } catch (const Napi::Error &e) {
-        ElecView::reportPeerError(LString::format("ElecDisplayContext::applyDrawState> Error: %s", e.Message().c_str()));
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::applyRenderState> Error: %s", e.Message().c_str()));
     }
 }
 

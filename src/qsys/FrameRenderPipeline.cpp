@@ -367,9 +367,9 @@ bool FrameRenderPipeline::presentLast(gfx::DisplayContext *pdc)
 
     // Same state as the live path's final stage: the fullscreen pass replaces
     // the pixels of the bound (default) framebuffer.
-    pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+    pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
     presentStage(pdc, m_lastStage);
-    pdc->setDrawState(pdc->getDrawState().withBlend(true).withDepthTest(true));
+    pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
 
     if (m_lastStage.blitDepth) m_pAOSceneRT->blitDepthToDefault();
     return true;
@@ -442,7 +442,7 @@ bool FrameRenderPipeline::compositeVeils(gfx::DisplayContext *pdc, const ScenePt
         m_pVeilRT->unbind();
         m_pAOSceneRT->blitDepthTo(m_pVeilRT);
         m_pVeilRT->bind();
-        pdc->setDrawState(pdc->getDrawState().withDepthTest(true).withBlend(true));
+        pdc->setRenderState(pdc->getRenderState().withDepthTest(true).withBlend(true));
         {
             Scene::DrawFilter df;
             df.kind = Scene::DrawFilter::DF_VEIL;
@@ -453,7 +453,7 @@ bool FrameRenderPipeline::compositeVeils(gfx::DisplayContext *pdc, const ScenePt
         m_pVeilRT->unbind();
 
         // 2. Accumulate it (additive into both float targets).
-        pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(true).withBlendMode(gfx::DrawState::BLEND_ADD));
+        pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(true).withBlendMode(gfx::RenderState::BLEND_ADD));
         const float a = float(veils[v]);
         m_pVeilAccRT->bind();
         if (v == 0) m_pVeilAccRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
@@ -463,14 +463,14 @@ bool FrameRenderPipeline::compositeVeils(gfx::DisplayContext *pdc, const ScenePt
         if (v == 0) m_pVeilLogRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
         m_pAOPostProc->drawVeilAccum(pdc, m_pVeilRT, a, 1);
         m_pVeilLogRT->unbind();
-        pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_OVER));
+        pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
     }
 
     // 3. Over the background in m_pCompRT (read by the blend, not sampled).
     m_pCompRT->bind();
-    pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(true).withBlendMode(gfx::DrawState::BLEND_VEIL));
+    pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(true).withBlendMode(gfx::RenderState::BLEND_VEIL));
     m_pAOPostProc->drawVeilComposite(pdc, m_pVeilAccRT, m_pVeilLogRT);
-    pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_OVER));
+    pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
 
     // 4. The labels drawn on top, over the veils.
     {
@@ -533,7 +533,7 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
         m_pAOSceneRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
     else
         m_pAOSceneRT->clear(float(bg->fr()), float(bg->fg()), float(bg->fb()), 1.0f);
-    if (params.bgTransparent) pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_VEIL));
+    if (params.bgTransparent) pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_VEIL));
     // Translucent renderers composited as veils after the AO composite
     // (compositeVeils); the background pass leaves them out, and the labels
     // drawn on top too (they go over the veils).
@@ -547,7 +547,7 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
         sceneRenderFn();
     }
     pdc->setLightNoClamp(false);
-    if (params.bgTransparent) pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_OVER));
+    if (params.bgTransparent) pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
     // Camera modelview the scene was drawn with (world -> eye), for the probe
     // lookup's view -> world reconstruction.
     const qlib::Matrix4D modelView = pdc->getModelViewMat();
@@ -674,7 +674,7 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
         // The fullscreen passes replace pixels. The post-AA passes write data
         // (SMAA edges have alpha 0, the weights' alpha carries data); with
         // GL_BLEND on their output would be discarded.
-        pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+        pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
         // With veils the composite always lands in m_pCompRT, where the veils
         // and the labels on top are added; display, post-AA and a
         // present-only frame (presentLast) all read that one result.
@@ -685,7 +685,7 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
             m_pCompRT->unbind();
             timer.mark(TP_COMPOSITE);
             veilsDone = compositeVeils(pdc, pScene, veils, sceneRenderFn);
-            pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+            pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
         }
         if (veilsDone && !postAA) {
             st.kind = StageRecord::COPY;
@@ -735,9 +735,9 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
             m_pJitterAccumRT->bind();
             if (params.jitterIndex == 0)
                 m_pJitterAccumRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-            pdc->setDrawState(pdc->getDrawState().withBlend(true).withBlendMode(gfx::DrawState::BLEND_ADD));
+            pdc->setRenderState(pdc->getRenderState().withBlend(true).withBlendMode(gfx::RenderState::BLEND_ADD));
             m_pAOPostProc->drawJitterCompose(pdc, m_pJitterSampleRT, invN);
-            pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_OVER).withBlend(false));
+            pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER).withBlend(false));
             m_pJitterAccumRT->unbind();
 
             // Display the normalized partial average to the default framebuffer;
@@ -748,7 +748,7 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
             timer.mark(TP_POSTAA);
         }
         // Restore over-blend / depth test for the UI overlay drawn afterwards.
-        pdc->setDrawState(pdc->getDrawState().withBlend(true).withDepthTest(true));
+        pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
 
         // Restore the scene depth into the default framebuffer so the UI overlays
         // depth-test against the scene as usual.
@@ -759,14 +759,14 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
         // ---- Exporter path: composite only (color * AO, edge-aware upsampled
         // when half res) -> outRT. No spatial post-AA. Blend off so the
         // fullscreen pass replaces (transparent-bg pixels keep alpha 0). ----
-        pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+        pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
         bool veilsDone = false;
         if (hasVeils) {
             m_pCompRT->bind();
             m_pAOPostProc->drawComposite(pdc, m_pAOSceneRT, pAoDen, aoc, bounceRT(aoc, aoActive));
             m_pCompRT->unbind();
             veilsDone = compositeVeils(pdc, pScene, veils, sceneRenderFn);
-            pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+            pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
         }
         if (outRT != nullptr) outRT->bind();
         if (veilsDone)
@@ -775,7 +775,7 @@ bool FrameRenderPipeline::render(gfx::DisplayContext *pdc, const ScenePtr &pScen
             m_pAOPostProc->drawComposite(pdc, m_pAOSceneRT, pAoDen, aoc, bounceRT(aoc, aoActive));
         if (outRT != nullptr) outRT->unbind();
         timer.mark(TP_COMPOSITE);
-        pdc->setDrawState(pdc->getDrawState().withBlend(true).withDepthTest(true));
+        pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
     }
 
     reportTiming(timer);

@@ -81,11 +81,11 @@ qsys::ObjectPtr DirectSurfRendererBase::getColorMapObj() const
 void DirectSurfRendererBase::preRender(DisplayContext *pdc)
 {
   if (getEdgeLineType()==gfx::DisplayContext::ELT_NONE) {
-    pdc->setDrawState(pdc->getDrawState().withCull(m_bCullFace));
+    pdc->setRenderState(pdc->getRenderState().withCull(m_bCullFace));
   }
   else {
     // edge/silhouette line is ON --> always don't draw backface (cull backface=true)
-    pdc->setDrawState(pdc->getDrawState().withCull(true));
+    pdc->setRenderState(pdc->getRenderState().withCull(true));
   }
 
   if (m_nDrawMode==SFDRAW_POINT) {
@@ -110,7 +110,7 @@ void DirectSurfRendererBase::postRender(DisplayContext *pdc)
   pdc->setPolygonMode(gfx::DisplayContext::POLY_FILL);
   pdc->setPointSize(1.0);
   pdc->setLineWidth(1.0);
-  pdc->setDrawState(pdc->getDrawState().withCull(true));
+  pdc->setRenderState(pdc->getRenderState().withCull(true));
   pdc->setLighting(false);
 }
 

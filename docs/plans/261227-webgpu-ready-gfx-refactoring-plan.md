@@ -5,7 +5,7 @@
 (Linux の `gpu_mapmesh` の登録だけは対象から外した。§7)。
 段ごとの検査 (画像の比較、frame の手順の記録、速度) は [gfx-picture-check.md](../architecture/gfx-picture-check.md)、
 bridge の今の約束は [gfx-peer-bridge.md](../architecture/gfx-peer-bridge.md)、shader の parameter の渡し方と変換できる source の
-約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。描画の状態 (`gfx::DrawState`) の仕様は [gfx-draw-state.md](../architecture/gfx-draw-state.md) にある。
+約束は [gfx-shader-conventions.md](../architecture/gfx-shader-conventions.md) にある。描画の状態 (`gfx::RenderState`) の仕様は [gfx-draw-state.md](../architecture/gfx-draw-state.md) にある。
 この plan が持つのは R5 以降。
 **R3 以降の中身は、WebGPU の試作の結果 ([記録](../reviews/261227-webgpu-spike-notes.md)) で確定した。**
 backend の分け方は「`DisplayContext` の subclass」のままとし、別の class (`GpuDevice`) は作らない (§2)。

@@ -17,7 +17,7 @@
  *   - gfx/TextureStore.ts   -- 2D textures (data textures, SMAA lookups)
  *   - gfx/FboStore.ts       -- off-screen render targets (GTAO/SMAA/export)
  *   - gfx/ViewLoopController -- the per-view rAF loop + idle pump + crash fwd
- *   - gfx/glState.ts        -- the draw state (gfx::DrawState) and its GL calls
+ *   - gfx/glState.ts        -- the draw state (gfx::RenderState) and its GL calls
  */
 import { ShaderStore } from '@renderer/worker/server/gfx/ShaderStore';
 import { BufferStore } from '@renderer/worker/server/gfx/BufferStore';
@@ -57,7 +57,7 @@ export class GfxManager implements GfxPeer {
     private _logicalH: number = 0;
 
     private _context!: WebGL2RenderingContext;
-    private readonly _drawState = new glState.DrawStateTracker();
+    private readonly _renderState = new glState.RenderStateTracker();
 
     /**
      * @param cuemol - the native addon root
@@ -119,7 +119,7 @@ export class GfxManager implements GfxPeer {
         this.fbos.setContext(gl, canvas, floatColorExt !== null, defaultFbMultisampled);
 
         gl.depthFunc(gl.LEQUAL);
-        this._drawState.reset(gl);
+        this._renderState.reset(gl);
 
         this.createUBO();
 
@@ -302,11 +302,11 @@ export class GfxManager implements GfxPeer {
     // Draw state
 
     /**
-     * Make the given draw state (gfx::DrawState::pack()) the current one.
+     * Make the given draw state (gfx::RenderState::pack()) the current one.
      * Only what differs from the state the context is in reaches GL.
      */
-    setDrawState(bits: number): void {
-        this._drawState.set(this._context, bits);
+    setRenderState(bits: number): void {
+        this._renderState.set(this._context, bits);
     }
 
     /** Clear the stencil of the bound target to 0 (before a slab cap count). */

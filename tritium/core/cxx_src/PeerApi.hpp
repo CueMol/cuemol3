@@ -36,7 +36,7 @@
     X(initDrawParamsUBO) \
     X(readPixels) \
     X(readPixelsUInt) \
-    X(setDrawState) \
+    X(setRenderState) \
     X(setMatrix) \
     X(setUniformF) \
     X(setUniformI) \

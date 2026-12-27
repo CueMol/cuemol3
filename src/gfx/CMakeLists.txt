@@ -65,7 +65,7 @@ CylinderIdxGpuPrim.hpp
 TrigGpuPrim.hpp
 ClipCapPrim.hpp
 ClipPlane.hpp
-DrawState.hpp
+RenderState.hpp
 LineGpuPrim.hpp
 LineIdxGpuPrim.hpp
 LineValIdxGpuPrim.hpp

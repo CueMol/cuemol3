@@ -34,7 +34,7 @@ public:
     ~OcDisplayContext() override;
 
 protected:
-    void applyDrawState(const gfx::DrawState &st) override;
+    void applyRenderState(const gfx::RenderState &st) override;
 
 public:
 

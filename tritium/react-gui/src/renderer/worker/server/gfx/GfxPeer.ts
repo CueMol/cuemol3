@@ -77,10 +77,10 @@ export interface GfxPeer {
     setViewport(x: number, y: number, width: number, height: number): void;
     clear(r: number, g: number, b: number): void;
 /**
-     * The draw state of the draws that follow, as gfx::DrawState::pack()
+     * The draw state of the draws that follow, as gfx::RenderState::pack()
      * gives it (decoded in glState.ts).
      */
-    setDrawState(bits: number): void;
+    setRenderState(bits: number): void;
     /** Clear the stencil of the bound target to 0 (before a slab cap count). */
     clearStencil(): void;
 }

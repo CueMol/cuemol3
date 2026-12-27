@@ -66,9 +66,9 @@ void ClipCapPrim::beginCount(DisplayContext *pdc, bool bWinding)
     // Count into a cleared stencil: no colour, no depth, no culling (a
     // count draws both faces).
     pdc->clearStencil();
-    pdc->setDrawState(pdc->getDrawState()
-                          .withStencil(bWinding ? DrawState::STENCIL_COUNT_WINDING
-                                                : DrawState::STENCIL_COUNT)
+    pdc->setRenderState(pdc->getRenderState()
+                          .withStencil(bWinding ? RenderState::STENCIL_COUNT_WINDING
+                                                : RenderState::STENCIL_COUNT)
                           .withDepthWrite(false)
                           .withDepthTest(false)
                           .withCull(false));
@@ -84,9 +84,9 @@ void ClipCapPrim::beginPlaneCount(DisplayContext *pdc, bool bWinding)
     // Count into a cleared stencil: no colour, no depth, no culling (a
     // count draws both faces).
     pdc->clearStencil();
-    pdc->setDrawState(pdc->getDrawState()
-                          .withStencil(bWinding ? DrawState::STENCIL_COUNT_WINDING
-                                                : DrawState::STENCIL_COUNT)
+    pdc->setRenderState(pdc->getRenderState()
+                          .withStencil(bWinding ? RenderState::STENCIL_COUNT_WINDING
+                                                : RenderState::STENCIL_COUNT)
                           .withDepthWrite(false)
                           .withDepthTest(false)
                           .withCull(false));
@@ -97,8 +97,8 @@ void ClipCapPrim::beginPlaneCount(DisplayContext *pdc, bool bWinding)
 void ClipCapPrim::endPaint(DisplayContext *pdc)
 {
     // Back to normal drawing. Culling stays off; the renderer sets it.
-    pdc->setDrawState(
-        pdc->getDrawState().withStencil(DrawState::STENCIL_OFF).withDepthWrite(true).withDepthTest(true));
+    pdc->setRenderState(
+        pdc->getRenderState().withStencil(RenderState::STENCIL_OFF).withDepthWrite(true).withDepthTest(true));
     pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
 }
 
@@ -174,8 +174,8 @@ void ClipCapPrim::paintPlaneSolid(DisplayContext *pdc, quint32 devcode, const Cl
 
     // the plane must not cut its own cap
     pdc->setClipPlaneMode(DisplayContext::CPM_OFF);
-    pdc->setDrawState(
-        pdc->getDrawState().withStencil(DrawState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
+    pdc->setRenderState(
+        pdc->getRenderState().withStencil(RenderState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
     m_quad.setEdgeLineType(DisplayContext::ELT_NONE);
     m_quad.draw(pdc);
     endPaint(pdc);
@@ -250,8 +250,8 @@ void ClipCapPrim::paintPlaneGrid(DisplayContext *pdc, double spacing, const Clip
     }
 
     pdc->setClipPlaneMode(DisplayContext::CPM_OFF);
-    pdc->setDrawState(
-        pdc->getDrawState().withStencil(DrawState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
+    pdc->setRenderState(
+        pdc->getRenderState().withStencil(RenderState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
     m_grid.setEdgeLineType(DisplayContext::ELT_NONE);
     m_grid.draw(pdc);
     endPaint(pdc);
@@ -289,8 +289,8 @@ void ClipCapPrim::paintSolid(DisplayContext *pdc, quint32 devcode, double ndcOff
 
     // the clip planes of the renderer cut the slab cap
     pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
-    pdc->setDrawState(
-        pdc->getDrawState().withStencil(DrawState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
+    pdc->setRenderState(
+        pdc->getRenderState().withStencil(RenderState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
     pdc->pushMatrix();
     pdc->loadMatrix(Matrix4D());
     m_quad.setEdgeLineType(DisplayContext::ELT_NONE);
@@ -416,8 +416,8 @@ void ClipCapPrim::paintGrid(DisplayContext *pdc, double spacing, const qlib::Box
 
     // the clip planes of the renderer cut the slab cap
     pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
-    pdc->setDrawState(
-        pdc->getDrawState().withStencil(DrawState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
+    pdc->setRenderState(
+        pdc->getRenderState().withStencil(RenderState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
     pdc->pushMatrix();
     pdc->loadMatrix(Matrix4D());
     m_grid.setEdgeLineType(DisplayContext::ELT_NONE);

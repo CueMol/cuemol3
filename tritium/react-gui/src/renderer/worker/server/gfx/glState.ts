@@ -1,11 +1,11 @@
 /**
  * @file worker/server/gfx/glState.ts
- * @description The WebGL2 side of gfx::DrawState: the fixed-function state of
+ * @description The WebGL2 side of gfx::RenderState: the fixed-function state of
  * the draws that follow (blend, depth, culling, the stencil stage of a slab
  * cap), given as one packed number.
  *
- * libcuemol2 hands over the whole state at once (DrawState::pack() in
- * src/gfx/DrawState.hpp). `DrawStateTracker` remembers the state the GL
+ * libcuemol2 hands over the whole state at once (RenderState::pack() in
+ * src/gfx/RenderState.hpp). `RenderStateTracker` remembers the state the GL
  * context is in and issues only the calls for what differs, so a pass that
  * sets a state the context already has costs no GL call. Nothing else in the
  * worker changes these GL states.
@@ -16,20 +16,20 @@
 
 type GL = WebGL2RenderingContext;
 
-/** DrawState::BlendMode. The function is kept while blending is off. */
+/** RenderState::BlendMode. The function is kept while blending is off. */
 export const BLEND_OVER = 0;
 export const BLEND_ADD = 1;
 export const BLEND_VEIL = 2;
 export const BLEND_INVERT = 3;
 
-/** DrawState::Stencil: the stages of the slab cap of a section. */
+/** RenderState::Stencil: the stages of the slab cap of a section. */
 export const STENCIL_OFF = 0;
 export const STENCIL_COUNT = 1;
 export const STENCIL_PAINT = 2;
 export const STENCIL_COUNT_WINDING = 3;
 
-/** A decoded gfx::DrawState. */
-export interface DrawState {
+/** A decoded gfx::RenderState. */
+export interface RenderState {
     blend: boolean;
     blendMode: number;
     depthTest: boolean;
@@ -40,10 +40,10 @@ export interface DrawState {
 }
 
 /**
- * Decode DrawState::pack(): bit 0 blend, bits 1-2 blendMode, bit 3 depthTest,
+ * Decode RenderState::pack(): bit 0 blend, bits 1-2 blendMode, bit 3 depthTest,
  * bit 4 depthWrite, bit 5 cull, bit 6 frontCCW, bits 7-8 stencil.
  */
-export function unpackDrawState(bits: number): DrawState {
+export function unpackRenderState(bits: number): RenderState {
     return {
         blend: (bits & 1) !== 0,
         blendMode: (bits >> 1) & 3,
@@ -55,8 +55,8 @@ export function unpackDrawState(bits: number): DrawState {
     };
 }
 
-/** DrawState(): the state a context starts in (blend over, depth on, no cull). */
-export const INITIAL_DRAW_STATE = 1 | (1 << 3) | (1 << 4) | (1 << 6);
+/** RenderState(): the state a context starts in (blend over, depth on, no cull). */
+export const INITIAL_RENDER_STATE = 1 | (1 << 3) | (1 << 4) | (1 << 6);
 
 function setCap(gl: GL, cap: number, on: boolean): void {
     if (on) gl.enable(cap);
@@ -128,12 +128,12 @@ export function clearStencil(gl: GL): void {
 }
 
 /** The draw state a GL context is in, and the calls that change it. */
-export class DrawStateTracker {
-    private _bits = INITIAL_DRAW_STATE;
+export class RenderStateTracker {
+    private _bits = INITIAL_RENDER_STATE;
 
     /** Put the context in the initial state, whatever it was in. */
     reset(gl: GL): void {
-        const s = unpackDrawState(INITIAL_DRAW_STATE);
+        const s = unpackRenderState(INITIAL_RENDER_STATE);
         setCap(gl, gl.BLEND, s.blend);
         applyBlendMode(gl, s.blendMode);
         setCap(gl, gl.DEPTH_TEST, s.depthTest);
@@ -141,14 +141,14 @@ export class DrawStateTracker {
         setCap(gl, gl.CULL_FACE, s.cull);
         gl.frontFace(s.frontCCW ? gl.CCW : gl.CW);
         applyStencil(gl, s.stencil);
-        this._bits = INITIAL_DRAW_STATE;
+        this._bits = INITIAL_RENDER_STATE;
     }
 
     /** Make `bits` the current state: one group of GL calls per field that differs. */
     set(gl: GL, bits: number): void {
         if (bits === this._bits) return;
-        const prev = unpackDrawState(this._bits);
-        const next = unpackDrawState(bits);
+        const prev = unpackRenderState(this._bits);
+        const next = unpackRenderState(bits);
         if (next.blend !== prev.blend) setCap(gl, gl.BLEND, next.blend);
         if (next.blendMode !== prev.blendMode) applyBlendMode(gl, next.blendMode);
         if (next.depthTest !== prev.depthTest) setCap(gl, gl.DEPTH_TEST, next.depthTest);

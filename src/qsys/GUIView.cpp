@@ -418,7 +418,7 @@ void GUIView::drawHoverOverlay(DisplayContext *pdc)
     const float sigma = float(std::max(0.5, HOVER_HL_EDGE_CSS_PX * dpr * PICK_SCALE));
     const int radius = std::max(1, int(std::ceil(2.0 * sigma)));
 
-    pdc->setDrawState(pdc->getDrawState().withDepthTest(false));
+    pdc->setRenderState(pdc->getRenderState().withDepthTest(false));
 
     // Rebuild the soft mask only when its inputs changed: the pick buffer
     // (serial), the hovered element or the blur size. Progressive jitter
@@ -428,7 +428,7 @@ void GUIView::drawHoverOverlay(DisplayContext *pdc)
                            m_hoverMaskId[0] != id[0] || m_hoverMaskId[1] != id[1] ||
                            m_hoverMaskId[2] != id[2] || m_hoverMaskSigma != sigma;
     if (maskStale) {
-        pdc->setDrawState(pdc->getDrawState().withBlend(false));
+        pdc->setRenderState(pdc->getRenderState().withBlend(false));
         m_pHoverMaskRT[0]->bind();
         pPP->drawHoverMask(pdc, m_pPickRT, id, sigma, radius);
         m_pHoverMaskRT[0]->unbind();
@@ -468,9 +468,9 @@ void GUIView::drawHoverOverlay(DisplayContext *pdc)
     const float edgeOuter[4] = {outerGray, outerGray, outerGray, HOVER_HL_EDGE_ALPHA};
 
     // Alpha-blend the overlay over the finished frame, ignoring depth.
-    pdc->setDrawState(pdc->getDrawState().withBlend(true).withBlendMode(gfx::DrawState::BLEND_OVER));
+    pdc->setRenderState(pdc->getRenderState().withBlend(true).withBlendMode(gfx::RenderState::BLEND_OVER));
     pPP->drawHoverHighlight(pdc, m_pHoverMaskRT[1], fill, edgeInner, edgeOuter);
-    pdc->setDrawState(pdc->getDrawState().withDepthTest(true));
+    pdc->setRenderState(pdc->getRenderState().withDepthTest(true));
 }
 
 void GUIView::drawUiOverlays(DisplayContext *pdc)
@@ -1299,7 +1299,7 @@ bool GUIView::renderPickBuffer()
             pdc->setPickScale(1.0);
             pdc->resetNames();
             pdc->resetHitRendTable();
-            pdc->setDrawState(pdc->getDrawState().withBlend(true));
+            pdc->setRenderState(pdc->getRenderState().withBlend(true));
             pdc->bindDefaultFramebuffer();
             pdc->setViewport(savedVp);
             pdc->setProjMat(savedProj);
@@ -1320,7 +1320,7 @@ bool GUIView::renderPickBuffer()
     pdc->setPickMode(DisplayContext::PICK_DRAW);
     pdc->setPickScale(double(pw) / double(bw));
     // Integer draw buffers reject blending (and blending would corrupt IDs).
-    pdc->setDrawState(pdc->getDrawState().withBlend(false).withDepthTest(true).withDepthWrite(true));
+    pdc->setRenderState(pdc->getRenderState().withBlend(false).withDepthTest(true).withDepthWrite(true));
     pdc->setLighting(false);
 
     m_pPickRT->bind();
@@ -1518,12 +1518,12 @@ bool GUIView::renderAOColorFrame(DisplayContext *pdc, const ScenePtr &pScene,
     // (see FrameRenderPipeline::render); the exporter divides at the end.
     if (bgTransparent) {
         outRT->clear(0.0f, 0.0f, 0.0f, 0.0f);
-        pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_VEIL));
+        pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_VEIL));
     } else {
         outRT->clear(float(bg->fr()), float(bg->fg()), float(bg->fb()), 1.0f);
     }
     pScene->display(pdc);
-    if (bgTransparent) pdc->setDrawState(pdc->getDrawState().withBlendMode(gfx::DrawState::BLEND_OVER));
+    if (bgTransparent) pdc->setRenderState(pdc->getRenderState().withBlendMode(gfx::RenderState::BLEND_OVER));
     outRT->unbind();
     return false;
 }

@@ -18,7 +18,7 @@
 #include <qlib/LQuat.hpp>
 #include "AbstractColor.hpp"
 #include "ClipPlane.hpp"
-#include "DrawState.hpp"
+#include "RenderState.hpp"
 
 using qlib::LQuat;
 using qlib::Matrix4D;
@@ -111,8 +111,8 @@ private:
     /// Viewport (x,y,w,h)
     Vector4D m_viewport;
 
-    /// The current draw state (setDrawState())
-    DrawState m_drawState;
+    /// The current draw state (setRenderState())
+    RenderState m_renderState;
 
     /// Model-view matrix stack
     std::deque<qlib::Matrix4D> m_matstack;
@@ -146,15 +146,15 @@ private:
 
 protected:
     /// Make the state the one of the draws that follow. Called with every
-    /// setDrawState(); the backend applies what differs from the state it
+    /// setRenderState(); the backend applies what differs from the state it
     /// last applied. Default is a no-op.
-    virtual void applyDrawState(const DrawState &) {}
+    virtual void applyRenderState(const RenderState &) {}
 
     /// For a backend whose GL context starts in another state than
-    /// DrawState(): say so, without applying anything.
-    void initDrawState(const DrawState &st)
+    /// RenderState(): say so, without applying anything.
+    void initRenderState(const RenderState &st)
     {
-        m_drawState = st;
+        m_renderState = st;
     }
 
     /// Polygon rendering mode (POLY_FILL/POLY_LINE/...)
@@ -489,17 +489,17 @@ public:
     /// The fixed-function state of the draws that follow (blend, depth,
     /// culling, the stencil stage of a slab cap), as one value. Change it by
     /// taking the current value and replacing fields:
-    ///   pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+    ///   pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
     /// The value belongs to this context and stays until it is set again;
     /// nothing else changes the state.
-    void setDrawState(const DrawState &st)
+    void setRenderState(const RenderState &st)
     {
-        m_drawState = st;
-        applyDrawState(st);
+        m_renderState = st;
+        applyRenderState(st);
     }
-    const DrawState &getDrawState() const
+    const RenderState &getRenderState() const
     {
-        return m_drawState;
+        return m_renderState;
     }
 
     /// Clear the stencil of the bound target to 0, whatever the draw state
@@ -508,7 +508,7 @@ public:
     virtual void clearStencil() {}
 
     /// This context draws the stencil stages of a slab cap
-    /// (DrawState::STENCIL_*; it draws into targets with a stencil buffer). Without it the cap passes must not run: the count
+    /// (RenderState::STENCIL_*; it draws into targets with a stencil buffer). Without it the cap passes must not run: the count
     /// pass would draw the surface in colour and the paint pass would cover
     /// the screen.
     virtual bool hasClipCapPass() const { return false; }

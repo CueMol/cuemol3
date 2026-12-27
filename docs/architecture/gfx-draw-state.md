@@ -1,7 +1,11 @@
-# 描画の状態 (`gfx::DrawState`)
+# 描画の状態 (`gfx::RenderState`)
 
 blend、depth、culling、蓋の stencil の段といった「描画の固定機能の状態」を、libcuemol2 は 1 つの値として
-backend に渡す。値の定義は `src/gfx/DrawState.hpp`、渡す口は `DisplayContext::setDrawState()`。
+backend に渡す。値の定義は `src/gfx/RenderState.hpp`、渡す口は `DisplayContext::setRenderState()`。
+
+型の名前が `DrawState` でなく `RenderState` なのは、Windows の `winuser.h` が `DrawState` を macro として
+定義している (`DrawStateA` / `DrawStateW`) ため。`windows.h` を先に読む file だけ型の名前が変わり、
+Windows で link が通らなくなる。
 
 ## なぜ値にしたか
 
@@ -29,7 +33,7 @@ backend に渡す。値の定義は `src/gfx/DrawState.hpp`、渡す口は `Disp
   blend を切ったまま描くが (整数の target は blend できない)、その中で label が mode を変えて戻す。
   1 つの列挙にまとめると、mode を変えたときに blend が入ってしまう。
 - 蓋を数える段では色を書かない。これは `stencil` から決まるので、field にはしていない。
-- 既定の値 (`DrawState()`) は、context の最初の状態: blend あり (通常)、depth の test と書き込みあり、
+- 既定の値 (`RenderState()`) は、context の最初の状態: blend あり (通常)、depth の test と書き込みあり、
   culling なし、表は反時計回り、stencil なし。
 
 ## 使い方
@@ -37,15 +41,15 @@ backend に渡す。値の定義は `src/gfx/DrawState.hpp`、渡す口は `Disp
 今の値を取り、変える field だけ置き換えて、渡す。
 
 ```cpp
-pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+pdc->setRenderState(pdc->getRenderState().withDepthTest(false).withBlend(false));
 // ... draw ...
-pdc->setDrawState(pdc->getDrawState().withBlend(true).withDepthTest(true));
+pdc->setRenderState(pdc->getRenderState().withBlend(true).withDepthTest(true));
 ```
 
-- 値は context が持ち、次に `setDrawState()` するまで続く。描画の呼び出しごとに引数で渡す形にはしていない。
+- 値は context が持ち、次に `setRenderState()` するまで続く。描画の呼び出しごとに引数で渡す形にはしていない。
   renderer の `display()` は、pass が決めた状態 (scene の pass なら blend と depth あり) の中で呼ばれ、
   必要な field だけを変えて戻すので、「今の値」が context に無いと書けないため。
-- backend には、`setDrawState()` のたびに値の全体が `applyDrawState()` で届く。
+- backend には、`setRenderState()` のたびに値の全体が `applyRenderState()` で届く。
 - 状態を変える口はこれだけ。ほかに GL の状態を直接変える code は無い (worker の TypeScript にも無い)。
   増やすと、下の「差分の適用」がずれる。
 
@@ -59,12 +63,12 @@ clear していたが、状態を値にすると次の 2 つが起きるので�
 
 ## backend ごとの適用
 
-- **WebGL2 (tritium)**: 値は 9 bit の数 1 つ (`DrawState::pack()`) で peer に届く (`setDrawState(bits)`)。
-  `gfx/glState.ts` の `DrawStateTracker` が、GL の context がいまどの状態かを覚えていて、**違う field の分だけ**
+- **WebGL2 (tritium)**: 値は 9 bit の数 1 つ (`RenderState::pack()`) で peer に届く (`setRenderState(bits)`)。
+  `gfx/glState.ts` の `RenderStateTracker` が、GL の context がいまどの状態かを覚えていて、**違う field の分だけ**
   GL を呼ぶ。同じ状態を渡しても GL の呼び出しは 0。
-- **desktop OpenGL (UXP)**: 毎回、値の全体を適用する (`OcDisplayContext::applyDrawState`)。呼び出しが軽く、
+- **desktop OpenGL (UXP)**: 毎回、値の全体を適用する (`OcDisplayContext::applyRenderState`)。呼び出しが軽く、
   前の状態に依らない。この backend は最初から culling が入っているので (`OcView::setup`)、最初の値だけ
-  `initDrawState()` で合わせている。蓋の stencil の段は実装していない (`hasClipCapPass()` が false)。
+  `initRenderState()` で合わせている。蓋の stencil の段は実装していない (`hasClipCapPass()` が false)。
 - **WebGPU (将来)**: 値を覚えておき、描画のときに pipeline の key に使う。
 
 bit の並び (bit 0 blend、1-2 blendMode、3 depthTest、4 depthWrite、5 cull、6 frontCCW、7-8 stencil) は
