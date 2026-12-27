@@ -228,7 +228,8 @@ void SDFMolReader::readMol(qlib::LineStream &lin, bool bskip)
     LString str, sx, sy, sz, satom, aname;
     double xx, yy, zz;
 
-    std::vector<int> elem_counts(ElemSym::MAX, 0);
+    // one counter per element ID; ElemSym::XX (an unknown symbol) is the last ID
+    std::vector<int> elem_counts(ElemSym::XX + 1, 0);
     AtomIDMap atommap;
 
     for (i = 0; i < natom; ++i) {

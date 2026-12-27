@@ -18,7 +18,7 @@ using namespace surface;
 
 // default constructor
 OpenDXPotReader::OpenDXPotReader()
-     : m_pMap(NULL), m_dSmooth(-1.0), m_navail(0)  // smooth: .qif default (off)
+     : m_pMap(NULL), m_dSmooth(-1.0), m_navail(0), m_nrec(0)  // smooth: .qif default (off)
 {
 }
 
@@ -204,6 +204,7 @@ void OpenDXPotReader::readDensity(qlib::LineStream &ins, double &rho)
       }
     }
     m_navail = i;
+    m_nrec = i;
   }
 
   if (m_navail<=0) {
@@ -211,7 +212,7 @@ void OpenDXPotReader::readDensity(qlib::LineStream &ins, double &rho)
     return;
   }
 
-  rho = m_frec[RECORD_LEN-m_navail];
+  rho = m_frec[m_nrec-m_navail];
   --m_navail;
 }
 
