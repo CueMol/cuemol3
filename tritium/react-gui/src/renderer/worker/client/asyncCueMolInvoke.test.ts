@@ -53,6 +53,13 @@ describe('AsyncCueMol.invokeWorker -- wire contract', () => {
     expect(sent.args).toEqual([{ foo: 1 }, 42])
   })
 
+  it('invokeService sends [name, seqno, argsObject] with the args object unchanged', () => {
+    void cm.invokeService('naviHitTest', { viewId: 1, x: 10, y: 20 })
+    const sent = lastSent()
+    expect(sent.method).toBe('naviHitTest')
+    expect(sent.args).toEqual([{ viewId: 1, x: 10, y: 20 }])
+  })
+
   it('successful response resolves with the full result tail array', async () => {
     const promise = cm.invokeWorker('svc')
     const sent = lastSent()

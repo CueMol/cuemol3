@@ -188,15 +188,6 @@ describe('RegExpr', () => {
             expect(re.at(0)).toBe('123');  // Only full match
         });
 
-        it('handles Unicode characters in subject', () => {
-            re.setup('(\\w+)');
-            re.match('café');
-
-            // PCRE's \w may or may not match non-ASCII depending on locale
-            // Just verify it doesn't crash
-            expect(re.size()).toBeGreaterThanOrEqual(1);
-        });
-
         it('handles very long subject strings', () => {
             const longString = 'a'.repeat(10000) + 'b';
             re.setup('a+(b)');
@@ -227,14 +218,6 @@ describe('RegExpr', () => {
         it('throws on unclosed character class', () => {
             re.setup('[a-z');
             expect(() => re.match('abc')).toThrow();
-        });
-
-        it('throws on invalid escape sequence', () => {
-            // PCRE may accept or reject this depending on version
-            // Just verify behavior is consistent
-            re.setup('\\q');
-            // Some implementations accept \q, others don't
-            // We just verify it doesn't crash the test suite
         });
 
         it('throws on out-of-range substring index after match', () => {

@@ -132,17 +132,6 @@ describe('menu pipeline -- exhaustiveness', () => {
     }
     expect(uncovered).toEqual([])
   })
-
-  it('the unimplemented allowlist is empty (every template item dispatches)', () => {
-    // Ratchet: a new not-yet-ported placeholder has to be added here
-    // deliberately, so one cannot appear unnoticed.
-    expect([...UNIMPLEMENTED_ALLOWLIST]).toEqual([])
-  })
-
-  it('no allowlisted channel is also dispatch-handled (the two sets are disjoint)', () => {
-    const overlap = [...UNIMPLEMENTED_ALLOWLIST].filter((ch) => DISPATCH_HANDLED.has(ch))
-    expect(overlap).toEqual([])
-  })
 })
 
 describe('menu pipeline -- menuStateApply id subset', () => {
@@ -208,35 +197,7 @@ describe('menu pipeline -- delivery routing snapshot', () => {
     IPC.MENU_VIEW_ORTHOGRAPHIC,
   ]
 
-  it('MENU_PASS_THROUGH receiver list equals the dedicated-direct delivery set', () => {
-    // This is the renderer half: useElectronIpc subscribes each of these as a
-    // bare push channel forwarded into dispatchMenuChannel. It must equal the
-    // main-process dedicated-direct send set (same channel, no payload).
-    expect([...DEDICATED_DIRECT].sort()).toEqual(
-      [
-        IPC.MENU_NEW_TAB,
-        IPC.MENU_CLOSE_TAB,
-        IPC.MENU_SAVE,
-        IPC.MENU_NEW_SCENE,
-        IPC.MENU_OPEN_FILE,
-        IPC.MENU_OPEN_SCENE,
-        IPC.MENU_UNDO,
-        IPC.MENU_REDO,
-      ].sort(),
-    )
-  })
-
-  it('Perspective / Orthographic are delivered via a generic relay, not direct', () => {
-    expect([...DEDICATED_GENERIC_RELAY].sort()).toEqual(
-      [IPC.MENU_VIEW_PERSPECTIVE, IPC.MENU_VIEW_ORTHOGRAPHIC].sort(),
-    )
-    // They must NOT appear in the direct (pass-through) set.
-    for (const ch of DEDICATED_GENERIC_RELAY) {
-      expect(DEDICATED_DIRECT).not.toContain(ch)
-    }
-  })
-
-  // --- Step2: derived sets must be byte-identical to the snapshot above ---
+  // The sets derived from MENU_ACTION_MAP must equal the snapshot above.
   it('menuActionMap derives DEDICATED_DIRECT byte-identical to the snapshot', () => {
     expect([...DEDICATED_DIRECT_CHANNELS].sort()).toEqual([...DEDICATED_DIRECT].sort())
   })

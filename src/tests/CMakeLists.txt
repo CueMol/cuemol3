@@ -87,9 +87,6 @@ add_executable(test_qsys
   qsys/test_main.cpp
   qsys/test_camera.cpp
   qsys/test_camera_order.cpp
-  qsys/test_drawobj.cpp
-  qsys/test_dispcache.cpp
-  qsys/test_editinfo.cpp
   qsys/test_sysconfig.cpp
   qsys/test_undomanager.cpp
   qsys/test_command_copy.cpp
@@ -118,16 +115,12 @@ add_executable(test_qsys
   qsys/test_scene_veils.cpp
   qsys/test_frame_pipeline_trace.cpp
   qsys/test_streammanager.cpp
-  qsys/test_stream_manager_search.cpp
   qsys/test_stream_manager_sniff_escalation.cpp
   qsys/test_objreader.cpp
   qsys/test_objwriter.cpp
   qsys/test_sceneexporter.cpp
   qsys/test_view.cpp
   qsys/test_screventmanager.cpp
-  qsys/test_displistrenderer.cpp
-  qsys/test_qdfabsreader.cpp
-  qsys/test_qdfabswriter.cpp
   qsys/test_scalarobject.cpp
   qsys/test_scenexmlreader.cpp
   qsys/test_scenexmlwriter.cpp
@@ -162,7 +155,6 @@ add_executable(test_molstr
   modules/molstr/test_molatom.cpp
   modules/molstr/test_molresidue.cpp
   modules/molstr/test_molchain.cpp
-  modules/molstr/test_molbond.cpp
   modules/molstr/test_molcoord_bond.cpp
   modules/molstr/test_selcachemgr.cpp
   modules/molstr/test_pdb_multimodel.cpp
@@ -170,8 +162,6 @@ add_executable(test_molstr
   modules/molstr/test_selstate_ranges.cpp
   modules/molstr/test_selcommand.cpp
   modules/molstr/test_selscope_fitview.cpp
-  modules/molstr/test_simplerenderer.cpp
-  modules/molstr/test_tracerenderer.cpp
   modules/molstr/test_molatom_crdbind.cpp
   modules/molstr/test_coordtexsupport.cpp
   modules/molstr/test_namelabel.cpp

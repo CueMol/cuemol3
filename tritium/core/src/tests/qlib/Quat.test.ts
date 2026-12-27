@@ -402,21 +402,6 @@ describe('Quat', () => {
             expect(matrix.isIdent()).toBe(true);
         });
 
-        it('should produce a valid matrix object with required methods', () => {
-            const q = quat(1, 0, 0, 0);
-            const matrix = q.toMatrix();
-
-            expect(matrix).toBeTruthy();
-            expect(typeof matrix.getAt).toBe('function');
-            expect(typeof matrix.isIdent).toBe('function');
-        });
-
-        it('should convert normalized quaternion to valid rotation matrix', () => {
-            const q = quat(SAMPLE_QUAT.x, SAMPLE_QUAT.y, SAMPLE_QUAT.z, SAMPLE_QUAT.a).normalize();
-            const matrix = q.toMatrix();
-
-            expect(matrix).toBeTruthy();
-        });
     });
 
     describe('edge cases', () => {

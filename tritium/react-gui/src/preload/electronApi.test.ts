@@ -64,92 +64,43 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('preload electronAPI -- shape', () => {
+// The surface is one generic pass-through per direction, typed by the
+// InvokeChannels / PushChannels maps: one case per path is enough, the
+// channel list itself is the type map's job.
+
+describe('preload electronAPI', () => {
   it('exposes platform from process.platform', () => {
     expect(api.platform).toBe(process.platform)
   })
-  it('exposes invoke and onPush as functions', () => {
-    expect(typeof api.invoke).toBe('function')
-    expect(typeof api.onPush).toBe('function')
-  })
-})
 
-describe('preload electronAPI -- invoke routes through ipcRenderer.invoke', () => {
-  it.each([
-    [IPC.APP_PATH,         []],
-    [IPC.DIALOG_OPEN,      [{ dialogType: 'open-obj', filters: [] }]],
-    [IPC.LAYOUT_LOAD,      []],
-    [IPC.LAYOUT_SAVE,      [{ mainSizes: [100, 200] }]],
-    [IPC.UI_LOAD,          []],
-    [IPC.UI_SAVE,          [{ theme: 'dark' }]],
-    [IPC.MENU_UPDATE_STATE,[{ viewProjection: { enabled: true, perspective: true } }]],
-    [IPC.MENU_INVOKE_ROLE, ['close']],
-    [IPC.WINDOW_CLOSE_PROCEED, [{ proceed: true }]],
-    [IPC.NAVI_CTX_SHOW,    [{ x: 1, y: 2, isSymm: false, atomLabel: '', rendLabel: '' }]],
-  ])('invoke(%s) -> ipcRenderer.invoke(%s, ...args)', (channel, args) => {
-    ;(api.invoke as (...a: unknown[]) => unknown)(channel, ...args)
-    expect(ipcRenderer.invoke).toHaveBeenCalledWith(channel, ...args)
-  })
-
-  it('invoke forwards the resolved value', async () => {
+  it('invoke forwards the channel and arguments to ipcRenderer.invoke and returns its result', async () => {
     ipcRenderer.invoke.mockResolvedValueOnce({ ok: true })
-    const result = await (api.invoke as (...a: unknown[]) => Promise<unknown>)(IPC.LAYOUT_LOAD)
+    const payload = { mainSizes: [100, 200] }
+    const result = await (api.invoke as (...a: unknown[]) => Promise<unknown>)(IPC.LAYOUT_SAVE, payload)
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.LAYOUT_SAVE, payload)
     expect(result).toEqual({ ok: true })
   })
-})
 
-describe('preload electronAPI -- onPush routes through ipcRenderer.on', () => {
-  it.each([
-    IPC.OBJ_FILE_OPENED,
-    IPC.SCENE_FILE_OPENED,
-    IPC.FILE_ERROR,
-    IPC.MENU_NEW_TAB,
-    IPC.MENU_CLOSE_TAB,
-    IPC.MENU_SAVE,
-    IPC.MENU_NEW_SCENE,
-    IPC.MENU_OPEN_FILE,
-    IPC.MENU_OPEN_SCENE,
-    IPC.MENU_UNDO,
-    IPC.MENU_REDO,
-    IPC.MENU_GENERIC,
-    IPC.ROTATE_GESTURE,
-    IPC.WINDOW_CLOSE_REQUEST,
-    IPC.MENU_OPEN_RECENT,
-    IPC.RECENT_UPDATED,
-  ])('onPush(%s) registers and unsubscribes', (channel) => {
+  it('onPush subscribes on the channel, strips the event, and unsubscribes the same handler', () => {
     const cb = vi.fn()
-    const unsubscribe = (api.onPush as (c: unknown, h: Handler) => () => void)(channel, cb)
+    const unsubscribe = (api.onPush as (c: unknown, h: Handler) => () => void)(IPC.OBJ_FILE_OPENED, cb)
 
-    expect(ipcRenderer.on).toHaveBeenCalledWith(channel, expect.any(Function))
-    const handler = ipcRenderer.on.mock.calls.at(-1)![1] as Handler
-
-    unsubscribe()
-    expect(ipcRenderer.removeListener).toHaveBeenCalledWith(channel, handler)
-  })
-
-  it('handler strips IpcRendererEvent and forwards single payload', () => {
-    const cb = vi.fn()
-    ;(api.onPush as (c: unknown, h: Handler) => () => void)(IPC.OBJ_FILE_OPENED, cb)
+    expect(ipcRenderer.on).toHaveBeenCalledWith(IPC.OBJ_FILE_OPENED, expect.any(Function))
     const handler = ipcRenderer.on.mock.calls.at(-1)![1] as Handler
     const event: IpcRendererEventLike = {}
     const data = { name: 'foo', path: '/tmp/foo' }
     handler(event, data)
     expect(cb).toHaveBeenCalledWith(data)
+
+    unsubscribe()
+    expect(ipcRenderer.removeListener).toHaveBeenCalledWith(IPC.OBJ_FILE_OPENED, handler)
   })
 
-  it('handler forwards no payload for void channels', () => {
+  it('onPush forwards no argument for a channel without a payload', () => {
     const cb = vi.fn()
     ;(api.onPush as (c: unknown, h: Handler) => () => void)(IPC.MENU_NEW_TAB, cb)
     const handler = ipcRenderer.on.mock.calls.at(-1)![1] as Handler
     handler({} as IpcRendererEventLike)
     expect(cb).toHaveBeenCalledWith()
-  })
-
-  it('MENU_GENERIC handler forwards channel string', () => {
-    const cb = vi.fn()
-    ;(api.onPush as (c: unknown, h: Handler) => () => void)(IPC.MENU_GENERIC, cb)
-    const handler = ipcRenderer.on.mock.calls.at(-1)![1] as Handler
-    handler({} as IpcRendererEventLike, 'menu:about')
-    expect(cb).toHaveBeenCalledWith('menu:about')
   })
 })

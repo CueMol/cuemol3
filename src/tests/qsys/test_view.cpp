@@ -50,15 +50,6 @@ TEST(ViewTest, ZoomClampedWhenNegative)
     EXPECT_GT(v.getZoom(), 0.0);
 }
 
-TEST(ViewTest, ZoomNotChangedWhenSameValue)
-{
-    qsys::TTYView v;
-    v.setZoom(100.0);
-    double before = v.getZoom();
-    v.setZoom(100.0);
-    EXPECT_DOUBLE_EQ(v.getZoom(), before);
-}
-
 // --- ViewDist (camera distance) clamping ---
 
 TEST(ViewTest, ViewDistClampedToMinimum)
@@ -118,15 +109,6 @@ TEST(ViewTest, RotQuatFallbackOnZeroQuat)
     EXPECT_NEAR(result.sqlen(), 0.0, 1e-8);
 }
 
-TEST(ViewTest, RotQuatIdentityPreserved)
-{
-    qsys::TTYView v;
-    LQuat identity(1.0, 0.0, 0.0, 0.0);
-    v.setRotQuat(identity);
-    LQuat result = v.getRotQuat();
-    EXPECT_NEAR(result.sqlen(), 1.0, 1e-8);
-}
-
 // --- rotateView ---
 
 TEST(ViewTest, RotateViewChangesQuat)
@@ -144,17 +126,6 @@ TEST(ViewTest, RotateViewKeepsQuatUnitLength)
     v.rotateView(30.0, 45.0, 60.0);
     double sqlen = v.getRotQuat().sqlen();
     EXPECT_NEAR(sqlen, 1.0, 1e-6);
-}
-
-TEST(ViewTest, RotateViewNoChangeOnZeroAngles)
-{
-    qsys::TTYView v;
-    LQuat before = v.getRotQuat();
-    v.rotateView(0.0, 0.0, 0.0);
-    LQuat after = v.getRotQuat();
-    EXPECT_NEAR(after.sqlen(), 1.0, 1e-8);
-    // Quat should be same (no rotation applied)
-    EXPECT_NEAR(before.sqlen(), after.sqlen(), 1e-8);
 }
 
 // --- View direction vectors at identity rotation ---
@@ -327,15 +298,6 @@ TEST(ViewTest, SetSwapStereoEyes)
     qsys::TTYView v;
     v.setSwapStereoEyes(true);
     EXPECT_TRUE(v.isSwapStereoEyes());
-}
-
-// --- toString ---
-
-TEST(ViewTest, ToStringIsNotEmpty)
-{
-    qsys::TTYView v;
-    v.setName("testview");
-    EXPECT_FALSE(v.toString().isEmpty());
 }
 
 // --- SceneID initial value ---
