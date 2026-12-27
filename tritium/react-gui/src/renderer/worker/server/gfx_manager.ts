@@ -7,8 +7,8 @@
  * textures, and issue draw calls against a single shared OffscreenCanvas.
  * It also owns the per-view `requestAnimationFrame` render loop.
  *
- * Methods marked `/// API` are the peer API invoked from C++ via `bindPeer`;
- * they must keep stable names and signatures. GfxManager OWNS a set of
+ * The methods of `GfxPeer` (gfx/GfxPeer.ts) are the peer API invoked from C++
+ * via `bindPeer`; the interface pins their names and signatures. GfxManager OWNS a set of
  * collaborator objects (one per concern) and the peer methods are thin
  * forwarders to them, so the peer-API surface stays on GfxManager's prototype
  * verbatim while the resource-table / render-loop / GL-state logic lives in:
@@ -25,6 +25,7 @@ import { TextureStore } from '@renderer/worker/server/gfx/TextureStore';
 import { FboStore } from '@renderer/worker/server/gfx/FboStore';
 import { ViewLoopController } from '@renderer/worker/server/gfx/ViewLoopController';
 import * as glState from '@renderer/worker/server/gfx/glState';
+import type { GfxPeer } from '@renderer/worker/server/gfx/GfxPeer';
 
 
 /**
@@ -36,7 +37,7 @@ import * as glState from '@renderer/worker/server/gfx/glState';
  * ViewLoopController). Only one view renders at a time (single canvas), so
  * `activateView` stops the other loops.
  */
-export class GfxManager {
+export class GfxManager implements GfxPeer {
     // Resource-table collaborators (OWNED by GfxManager). The peer methods
     // below forward to these; the GL context is injected in bindCanvas.
     private readonly shaders = new ShaderStore();
@@ -242,68 +243,57 @@ export class GfxManager {
      * failure. Also wires the MatricesBlock / FogBlock / DrawParamsBlock
      * uniform blocks to their binding points.
      */
-    /// API
     createShader(name: string, data: { [key: string]: string }): boolean {
         return this.shaders.createShader(name, data);
     }
 
-    /// API
     deleteShader(shader_name: string): boolean {
         return this.shaders.deleteShader(shader_name);
     }
 
-    /// API
     enableShader(shader_name: string): void {
         this.shaders.enableShader(shader_name);
     }
 
-    /// API
     disableShader(): void {
         this.shaders.disableShader();
     }
 
-    /// API
     setUniformI(shader_name: string, name: string, ...values: number[]): void {
         this.shaders.setUniformI(shader_name, name, ...values);
     }
 
-    /// API
     setUniformF(shader_name: string, name: string, ...values: number[]): void {
         this.shaders.setUniformF(shader_name, name, ...values);
     }
 
-    /// API
     setMatrix(shader_name: string, name: string, array: Float32Array): void {
         this.shaders.setMatrix(shader_name, name, array);
     }
 
-    /// API
     setViewport(x: number, y: number, width: number, height: number): void {
         const gl = this._context;
         gl.viewport(x, y, width, height);
     }
 
-    /// API
     updateMatricesUBO(data: ArrayBuffer): void {
         this.shaders.updateMatricesUBO(data);
     }
 
-    /// API
     updateFogUBO(data: ArrayBuffer): void {
         this.shaders.updateFogUBO(data);
     }
 
-    /// API: allocate per-shader DrawParamsBlock UBO (binding point 2)
+    // allocate per-shader DrawParamsBlock UBO (binding point 2)
     initDrawParamsUBO(shader_name: string, size: number): void {
         this.shaders.initDrawParamsUBO(shader_name, size);
     }
 
-    /// API: upload data to per-shader DrawParamsBlock UBO (binding point 2)
+    // upload data to per-shader DrawParamsBlock UBO (binding point 2)
     updateDrawParamsUBO(shader_name: string, data: ArrayBuffer): void {
         this.shaders.updateDrawParamsUBO(shader_name, data);
     }
 
-    /// API
     clear(r: number, g: number, b: number): void {
         const gl = this._context;
         gl.clearColor(r, g, b, 1);
@@ -313,17 +303,17 @@ export class GfxManager {
     //////////
     // Draw state
 
-    /// API: toggle face culling (used by edge/silhouette rendering)
+    // toggle face culling (used by edge/silhouette rendering)
     setCullFace(enabled: boolean): void {
         glState.setCullFace(this._context, enabled);
     }
 
-    /// API: set front-face winding (true=CCW, false=CW)
+    // set front-face winding (true=CCW, false=CW)
     setFrontFace(bCCW: boolean): void {
         glState.setFrontFace(this._context, bCCW);
     }
 
-    /// API: toggle inverted-color blend (ROP) used by the center mark.
+    // toggle inverted-color blend (ROP) used by the center mark.
     /// WebGL2 has no logic-op, so emulate via blendFuncSeparate. RGB inverts
     /// against the destination color (matches OcDisplayContext); alpha passes
     /// the source through so the framebuffer alpha stays opaque -- the canvas
@@ -333,26 +323,26 @@ export class GfxManager {
         glState.setInvertColorBlend(this._context, bInv);
     }
 
-    /// API: toggle the depth test (GL_DEPTH_TEST). The off-screen post-process
+    // toggle the depth test (GL_DEPTH_TEST). The off-screen post-process
     /// passes (AO composite / FXAA) draw a fullscreen triangle that must not be
     /// depth-rejected, so they disable it and re-enable it afterwards.
     setDepthTestEnabled(enabled: boolean): void {
         glState.setDepthTestEnabled(this._context, enabled);
     }
 
-    /// API: toggle writing the depth (gl.depthMask). C++ enableDepthTest():
+    // toggle writing the depth (gl.depthMask). C++ enableDepthTest():
     /// the labels are drawn without writing the depth.
     setDepthMask(enabled: boolean): void {
         this._context.depthMask(enabled);
     }
 
-    /// API: toggle color blending (GL_BLEND). Data-only fullscreen passes whose
+    // toggle color blending (GL_BLEND). Data-only fullscreen passes whose
     /// alpha carries data (SMAA edges/weights) must run with blending off.
     setBlendEnabled(enabled: boolean): void {
         glState.setBlendEnabled(this._context, enabled);
     }
 
-    /// API: select the blend function: additive (ONE, ONE) when add is true,
+    // select the blend function: additive (ONE, ONE) when add is true,
     /// otherwise restore the default over-blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA).
     /// Used by temporal-jitter accumulation; the caller restores the default
     /// before normal UI/overlay drawing.
@@ -360,14 +350,14 @@ export class GfxManager {
         glState.setBlendModeAdd(this._context, add);
     }
 
-    /// API: select the veil composite blend (colour SRC_ALPHA /
+    // select the veil composite blend (colour SRC_ALPHA /
     /// ONE_MINUS_SRC_ALPHA, alpha ONE / ONE_MINUS_SRC_ALPHA) when veil is true,
     /// otherwise restore the default over-blend.
     setBlendModeVeil(veil: boolean): void {
         glState.setBlendModeVeil(this._context, veil);
     }
 
-    /// API: set the GL state of a slab cap pass (DisplayContext::CAP_*: 0 normal,
+    // set the GL state of a slab cap pass (DisplayContext::CAP_*: 0 normal,
     /// 1 count into the stencil, 2 paint where the stencil bit is set).
     setClipCapPass(mode: number): void {
         glState.setClipCapPass(this._context, mode);
@@ -382,7 +372,6 @@ export class GfxManager {
      * `elem_info_str` (per-attribute location / type / size / divisor).
      * Returns false if `name` is already taken.
      */
-    /// API
     createBuffer(name: string, nsize: number, num_elems: number,
                  nsize_index: number, elem_info_str: string,
                  array_buf: any | null = null,
@@ -399,16 +388,14 @@ export class GfxManager {
      * @remarks Re-upload is gated by the C++ side's `isUpdated`
      * is set; otherwise data is re-uploaded every frame.
      */
-    /// API
-    drawBuffer(id: number, nmode: number, nelems: number,
+    drawBuffer(id: string, nmode: number, nelems: number,
         array_buf: any, index_buf: any, isUpdated: boolean, ninst: number,
         upd_offset: number = 0, upd_length: number = 0): void {
         this.buffers.drawBuffer(id, nmode, nelems, array_buf, index_buf, isUpdated, ninst,
             upd_offset, upd_length);
     }
 
-    /// API
-    deleteBuffer(id: number): boolean {
+    deleteBuffer(id: string): boolean {
         return this.buffers.deleteBuffer(id);
     }
 
@@ -420,7 +407,6 @@ export class GfxManager {
      * `array_buf`, with clamp-to-edge wrapping and nearest filtering.
      * Returns false if `name` is already taken.
      */
-    /// API
     createTexture(name: string, width: number, height: number, array_buf: any): boolean {
         return this.textures.createTexture(name, width, height, array_buf);
     }
@@ -431,7 +417,6 @@ export class GfxManager {
      * filtering (NEAREST is mandatory for the SMAA search texture). Always
      * clamp-to-edge. Returns false if `name` is already taken.
      */
-    /// API
     createDataTexture(name: string, width: number, height: number, ncomp: number,
                       linear: boolean, array_buf: any): boolean {
         return this.textures.createDataTexture(name, width, height, ncomp, linear, array_buf);
@@ -442,28 +427,23 @@ export class GfxManager {
      * for per-atom coordinate lookup from vertex shaders. ncomp is limited to 3.
      * Returns false if `name` is taken or the component count is unsupported.
      */
-    /// API
     createFloatDataTexture(name: string, width: number, height: number,
                            ncomp: number): boolean {
         return this.textures.createFloatDataTexture(name, width, height, ncomp);
     }
 
-    /// API
     updateFloatDataTexture(name: string, array_buf: any): boolean {
         return this.textures.updateFloatDataTexture(name, array_buf);
     }
 
-    /// API
     bindTexture(name: string, texUnit: number): void {
         this.textures.bindTexture(name, texUnit);
     }
 
-    /// API
     unbindTexture(): void {
         this.textures.unbindTexture();
     }
 
-    /// API
     deleteTexture(name: string): boolean {
         return this.textures.deleteTexture(name);
     }
@@ -477,7 +457,7 @@ export class GfxManager {
     // sampleable depth attachment. The implementation lives in gfx/FboStore.ts;
     // these peer methods forward to it.
 
-    /// API: create an off-screen FBO. `flags` is a gfx::RTFlags bitmask:
+    // create an off-screen FBO. `flags` is a gfx::RTFlags bitmask:
     ///   RT_COLOR_RGBA16F (0x10) -> RGBA16F color attachment 0 (else RGBA8)
     ///   RT_COLOR_NEAREST (0x04) -> NEAREST color filtering (else LINEAR)
     ///   RT_DEPTH_TEX     (0x02) -> sampleable DEPTH24_STENCIL8 depth texture
@@ -488,54 +468,54 @@ export class GfxManager {
         return this.fbos.createFramebuffer(name, width, height, flags);
     }
 
-    /// API: bind the named FBO as draw target and set the viewport to its size.
+    // bind the named FBO as draw target and set the viewport to its size.
     bindFramebuffer(name: string): void {
         this.fbos.bindFramebuffer(name);
     }
 
-    /// API: restore the default framebuffer (canvas) as draw target.
+    // restore the default framebuffer (canvas) as draw target.
     bindDefaultFramebuffer(): void {
         this.fbos.bindDefaultFramebuffer();
     }
 
-    /// API: clear the currently bound framebuffer's color + depth.
+    // clear the currently bound framebuffer's color + depth.
     clearRenderTarget(r: number, g: number, b: number, a: number): void {
         this.fbos.clearRenderTarget(r, g, b, a);
     }
 
-    /// API: bind an FBO attachment ('color' | 'depth' | 'normal') as a sampler
+    // bind an FBO attachment ('color' | 'depth' | 'normal') as a sampler
     /// texture on the given texture unit.
     bindFBOTexture(name: string, which: string, texUnit: number): void {
         this.fbos.bindFBOTexture(name, which, texUnit);
     }
 
-    /// API: blit the named FBO's depth buffer into the default framebuffer
+    // blit the named FBO's depth buffer into the default framebuffer
     /// (canvas) so on-screen UI overlays z-test against the off-screen scene
     /// depth. Restores the previous draw target binding to the default fb.
     blitDepthToDefault(name: string): void {
         this.fbos.blitDepthToDefault(name);
     }
 
-    /// API: blit FBO src's depth buffer into FBO dst (same size and format);
+    // blit FBO src's depth buffer into FBO dst (same size and format);
     /// the veil passes start from the background's depth this way.
     blitDepthTo(src: string, dst: string): void {
         this.fbos.blitDepthTo(src, dst);
     }
 
-    /// API: read back an RGBA sub-rectangle of the named FBO's color
+    // read back an RGBA sub-rectangle of the named FBO's color
     /// attachment 0 (bottom-left origin). Returns w*h*4 bytes.
     readPixels(name: string, x: number, y: number, w: number, h: number): Uint8Array {
         return this.fbos.readPixels(name, x, y, w, h);
     }
 
-    /// API: read back an RGBA32UI sub-rectangle of the named FBO's color
+    // read back an RGBA32UI sub-rectangle of the named FBO's color
     /// attachment 0 (bottom-left origin) as w*h*4 uint32 values (GPU ID-buffer
     /// pick readback).
     readPixelsUInt(name: string, x: number, y: number, w: number, h: number): Uint32Array {
         return this.fbos.readPixelsUInt(name, x, y, w, h);
     }
 
-    /// API: delete the named FBO and its attachments.
+    // delete the named FBO and its attachments.
     deleteFramebuffer(name: string): boolean {
         return this.fbos.deleteFramebuffer(name);
     }
