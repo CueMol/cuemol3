@@ -26,13 +26,13 @@ void EcBufferRep::deleteBuffer(ElecView *pView)
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
 
-    auto method = peer.Get("deleteBuffer").As<Napi::Function>();
+    auto method = pView->peerFn(PeerFn::deleteBuffer);
     bool result = false;
     try {
         auto rval = method.Call(peer, {Napi::String::New(env, m_bufName)});
         result = rval.As<Napi::Boolean>().Value();
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("deleteBuffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("deleteBuffer failed: %s", e.Message().c_str()));
         return;
     }
 
@@ -89,7 +89,7 @@ void EcBufferRep::create(gfx::DisplayContext *pdc, const gfx::AbstDrawAttrs &dat
             m_arrayBufRef = Napi::Persistent(array_buf);
         }
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("create array buffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("create array buffer failed: %s", e.Message().c_str()));
         return;
     }
 
@@ -119,7 +119,7 @@ void EcBufferRep::create(gfx::DisplayContext *pdc, const gfx::AbstDrawAttrs &dat
     // draw() triggers the GPU upload.
     // m_bDataUpdated = true;
 
-    auto method = peer.Get("createBuffer").As<Napi::Function>();
+    auto method = pView->peerFn(PeerFn::createBuffer);
     bool result = false;
     try {
         auto pbuf = m_arrayBufRef.Value();
@@ -136,7 +136,7 @@ void EcBufferRep::create(gfx::DisplayContext *pdc, const gfx::AbstDrawAttrs &dat
         // createBuffer succeeded, so the data is now on the GPU. Mark it clean.
         m_bDataUpdated = false;
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("createBuffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("createBuffer failed: %s", e.Message().c_str()));
         return;
     }
 
@@ -196,7 +196,7 @@ void EcBufferRep::draw(const gfx::AbstDrawAttrs &ada)
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
 
-    auto method = peer.Get("drawBuffer").As<Napi::Function>();
+    auto method = pView->peerFn(PeerFn::drawBuffer);
     const bool isUpdated = m_bDataUpdated;
     m_bDataUpdated = false;
     const bool bEnableLighting = true;
@@ -218,7 +218,7 @@ void EcBufferRep::draw(const gfx::AbstDrawAttrs &ada)
              Napi::Number::New(env, double(m_nUpdOffset)),
              Napi::Number::New(env, double(m_nUpdLength))});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("drawBuffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("drawBuffer failed: %s", e.Message().c_str()));
         return;
     }
 }

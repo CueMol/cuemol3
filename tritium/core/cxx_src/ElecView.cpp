@@ -59,10 +59,42 @@ void ElecView::unloading()
     GUIView::unloading();
 }
 
+Napi::Function ElecView::peerFn(PeerFn fn)
+{
+    Napi::FunctionReference &ref = m_peerFns[static_cast<int>(fn)];
+    if (ref.IsEmpty()) {
+        const Napi::Object peer = m_peerObjRef.Value();
+        const Napi::Value v = peer.Get(peerFnName(fn));
+        if (v.IsFunction()) {
+            ref = Napi::Persistent(v.As<Napi::Function>());
+        } else {
+            // A broken contract (gfxManagerContract.test.ts guards it). Stand
+            // in a function that does nothing, so the caller needs no branch.
+            reportPeerError(LString::format("the peer has no method %s", peerFnName(fn)));
+            ref = Napi::Persistent(
+                Napi::Function::New(peer.Env(), [](const Napi::CallbackInfo &) {}));
+        }
+    }
+    return ref.Value();
+}
+
+// static
+void ElecView::reportPeerError(const LString &what)
+{
+    // A failing call usually fails again on every frame.
+    static unsigned long nReported = 0;
+    ++nReported;
+    if (nReported <= 20 || nReported % 1000 == 0) {
+        LOG_DPRINTLN("Graphics peer call failed (%lu so far): %s", nReported, what.c_str());
+    }
+}
+
 bool ElecView::attach(Napi::Object peer)
 {
     MB_DPRINTLN("ElecView::attach called");
     m_peerObjRef = Napi::Persistent(peer);
+    // Another peer has its own methods.
+    for (auto &ref : m_peerFns) ref.Reset();
     auto env = peer.Env();
 
     // // Create UBOs

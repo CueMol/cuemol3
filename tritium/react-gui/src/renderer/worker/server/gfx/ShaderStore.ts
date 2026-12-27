@@ -46,6 +46,8 @@ export class ShaderStore {
 
     // Per-shader DrawParamsBlock UBO (binding point 2).
     private _draw_params_ubo: { [key: string]: WebGLBuffer } = {};
+    /** The byte size each of them was made with. */
+    private _draw_params_size: { [key: string]: number } = {};
 
     private _gl!: GL;
 
@@ -123,8 +125,7 @@ export class ShaderStore {
             const status = gl.getShaderParameter(shader, gl.COMPILE_STATUS);
             if (!status) {
                 const info = gl.getShaderInfoLog(shader);
-                console.log("XXX: shader compile failed");
-                console.log(info);
+                console.error(`shader ${name}: ${key} compile failed\n${info}`);
                 return false;
             }
 
@@ -136,8 +137,7 @@ export class ShaderStore {
         const status = gl.getProgramParameter(program, gl.LINK_STATUS);
         if (!status) {
             const info = gl.getProgramInfoLog(program);
-            console.log("XXX: shader link failed");
-            console.log(info);
+            console.error(`shader ${name}: link failed\n${info}`);
             return false;
         }
         console.log("shader program created OK: name=" + name);
@@ -243,6 +243,14 @@ export class ShaderStore {
     /** Allocate a per-shader DrawParamsBlock UBO (binding point 2). */
     initDrawParamsUBO(shader_name: string, size: number): void {
         const gl = this._gl;
+        // Every primitive of a program asks for this when it is set up: keep
+        // the one buffer the program has instead of leaving the old one behind.
+        const had = this._draw_params_ubo[shader_name];
+        if (had) {
+            if (this._draw_params_size[shader_name] === size) return;
+            gl.deleteBuffer(had);
+        }
+        this._draw_params_size[shader_name] = size;
         const ubo = gl.createBuffer()!;
         gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
         gl.bufferData(gl.UNIFORM_BUFFER, size, gl.DYNAMIC_DRAW);

@@ -225,7 +225,7 @@ export class BufferStore {
      * `upd_offset` / `upd_length` narrow the update to those bytes
      * (length 0: the whole vertex buffer).
      */
-    drawBuffer(id: number, nmode: number, nelems: number,
+    drawBuffer(id: string, nmode: number, nelems: number,
         array_buf: any, index_buf: any, isUpdated: boolean, ninst: number,
         upd_offset: number = 0, upd_length: number = 0): void {
         const gl = this._gl;
@@ -300,7 +300,7 @@ export class BufferStore {
         gl.bindVertexArray(null);
     }
 
-    deleteBuffer(id: number): boolean {
+    deleteBuffer(id: string): boolean {
         const gl = this._gl;
 
         if (!(id in this._draw_data)) return false;

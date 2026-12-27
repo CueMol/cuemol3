@@ -34,11 +34,11 @@ void ElecDisplayContext::enableDepthTest(bool b)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setDepthMask").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setDepthMask);
     try {
         method.Call(peer, {Napi::Boolean::New(env, b)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::enableDepthTest> Error: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::enableDepthTest> Error: %s", e.Message().c_str()));
     }
 }
 
@@ -47,12 +47,12 @@ void ElecDisplayContext::setDepthTestEnabled(bool b)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setDepthTestEnabled").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setDepthTestEnabled);
     try {
         method.Call(peer, {Napi::Boolean::New(env, b)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::setDepthTestEnabled> Error: %s",
-                    e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::setDepthTestEnabled> Error: %s",
+                    e.Message().c_str()));
     }
 }
 
@@ -61,12 +61,12 @@ void ElecDisplayContext::setBlendEnabled(bool b)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setBlendEnabled").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setBlendEnabled);
     try {
         method.Call(peer, {Napi::Boolean::New(env, b)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::setBlendEnabled> Error: %s",
-                    e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::setBlendEnabled> Error: %s",
+                    e.Message().c_str()));
     }
 }
 
@@ -75,12 +75,12 @@ void ElecDisplayContext::setBlendModeAdd(bool b)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setBlendModeAdd").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setBlendModeAdd);
     try {
         method.Call(peer, {Napi::Boolean::New(env, b)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::setBlendModeAdd> Error: %s",
-                    e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::setBlendModeAdd> Error: %s",
+                    e.Message().c_str()));
     }
 }
 
@@ -89,12 +89,12 @@ void ElecDisplayContext::setBlendModeVeil(bool b)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setBlendModeVeil").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setBlendModeVeil);
     try {
         method.Call(peer, {Napi::Boolean::New(env, b)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::setBlendModeVeil> Error: %s",
-                    e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::setBlendModeVeil> Error: %s",
+                    e.Message().c_str()));
     }
 }
 
@@ -103,12 +103,12 @@ void ElecDisplayContext::setClipCapPass(int mode)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setClipCapPass").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setClipCapPass);
     try {
         method.Call(peer, {Napi::Number::New(env, mode)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::setClipCapPass> Error: %s",
-                    e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::setClipCapPass> Error: %s",
+                    e.Message().c_str()));
     }
 }
 
@@ -117,11 +117,11 @@ void ElecDisplayContext::setCullFace(bool f)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setCullFace").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setCullFace);
     try {
         method.Call(peer, {Napi::Boolean::New(env, f)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::setCullFace> Error: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::setCullFace> Error: %s", e.Message().c_str()));
     }
 }
 
@@ -130,11 +130,11 @@ void ElecDisplayContext::setInvertColorBlend(bool bInv)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setInvertColorBlend").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setInvertColorBlend);
     try {
         method.Call(peer, {Napi::Boolean::New(env, bInv)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::setInvertColorBlend> Error: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::setInvertColorBlend> Error: %s", e.Message().c_str()));
     }
 }
 
@@ -143,11 +143,11 @@ void ElecDisplayContext::setFrontFace(bool bCCW)
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("setFrontFace").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::setFrontFace);
     try {
         method.Call(peer, {Napi::Boolean::New(env, bCCW)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::setFrontFace> Error: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::setFrontFace> Error: %s", e.Message().c_str()));
     }
 }
 
@@ -160,13 +160,13 @@ void ElecDisplayContext::clearBuffer(const gfx::ColorPtr &col)
 
     auto peer = m_pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("clear").As<Napi::Function>();
+    auto method = m_pView->peerFn(PeerFn::clear);
     try {
         method.Call(peer,
                     {Napi::Number::New(env, col->fr()), Napi::Number::New(env, col->fg()),
                      Napi::Number::New(env, col->fb())});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("ElecDisplayContext::clearBuffer> Error calling clear: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("ElecDisplayContext::clearBuffer> Error calling clear: %s", e.Message().c_str()));
     }
 }
 
@@ -191,9 +191,16 @@ gfx::ShaderObject *ElecDisplayContext::createShaderObject(const LString &name,
         qlib::MapTable<qlib::LString> file_names;
         file_names.set("vertex", vert_path);
         file_names.set("fragment", frag_path);
-        pPO->loadShaders(file_names);
+        // false: the program did not compile or link (the JS side logs why).
+        // The caller gets no shader and draws nothing with it, where it used
+        // to get one that failed at every use.
+        if (!pPO->loadShaders(file_names)) {
+            LOG_DPRINTLN("ElecDisplayContext> ERROR: shader %s was not created.", name.c_str());
+            delete pPO;
+            return nullptr;
+        }
     } catch (...) {
-        LOG_DPRINTLN("OcDisplayContext> FATAL ERROR: loadShader(%s) failed!!", name.c_str());
+        LOG_DPRINTLN("ElecDisplayContext> ERROR: loadShader(%s) failed.", name.c_str());
         delete pPO;
         return nullptr;
     }
@@ -300,9 +307,9 @@ void ElecDisplayContext::bindDefaultFramebuffer()
     if (!m_pView || !m_pView->isBound()) return;
     auto peer = m_pView->getPeerObj();
     try {
-        peer.Get("bindDefaultFramebuffer").As<Napi::Function>().Call(peer, {});
+        m_pView->peerFn(PeerFn::bindDefaultFramebuffer).Call(peer, {});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("bindDefaultFramebuffer> Error: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("bindDefaultFramebuffer> Error: %s", e.Message().c_str()));
     }
 }
 

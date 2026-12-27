@@ -50,7 +50,7 @@ bool EcRenderTarget::init(gfx::DisplayContext *pdc, int w, int h, int flags)
 
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
-    auto method = peer.Get("createFramebuffer").As<Napi::Function>();
+    auto method = pView->peerFn(PeerFn::createFramebuffer);
     bool result = false;
     try {
         auto rval = method.Call(
@@ -59,7 +59,7 @@ bool EcRenderTarget::init(gfx::DisplayContext *pdc, int w, int h, int flags)
                    Napi::Number::New(env, flags)});
         result = rval.As<Napi::Boolean>().Value();
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("createFramebuffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("createFramebuffer failed: %s", e.Message().c_str()));
         return false;
     }
     return result;
@@ -76,11 +76,10 @@ EcRenderTarget::~EcRenderTarget()
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
-        peer.Get("deleteFramebuffer")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::deleteFramebuffer)
             .Call(peer, {Napi::String::New(env, m_fboName.c_str())});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("deleteFramebuffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("deleteFramebuffer failed: %s", e.Message().c_str()));
     }
 }
 
@@ -91,11 +90,10 @@ void EcRenderTarget::bind()
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
-        peer.Get("bindFramebuffer")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::bindFramebuffer)
             .Call(peer, {Napi::String::New(env, m_fboName.c_str())});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("bindFramebuffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("bindFramebuffer failed: %s", e.Message().c_str()));
     }
 }
 
@@ -105,9 +103,9 @@ void EcRenderTarget::unbind()
     if (pView == nullptr) return;
     auto peer = pView->getPeerObj();
     try {
-        peer.Get("bindDefaultFramebuffer").As<Napi::Function>().Call(peer, {});
+        pView->peerFn(PeerFn::bindDefaultFramebuffer).Call(peer, {});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("bindDefaultFramebuffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("bindDefaultFramebuffer failed: %s", e.Message().c_str()));
     }
 }
 
@@ -118,12 +116,11 @@ void EcRenderTarget::clear(float r, float g, float b, float a)
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
-        peer.Get("clearRenderTarget")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::clearRenderTarget)
             .Call(peer, {Napi::Number::New(env, r), Napi::Number::New(env, g),
                          Napi::Number::New(env, b), Napi::Number::New(env, a)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("clearRenderTarget failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("clearRenderTarget failed: %s", e.Message().c_str()));
     }
 }
 
@@ -135,16 +132,14 @@ void EcRenderTarget::resize(int w, int h)
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
-        peer.Get("deleteFramebuffer")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::deleteFramebuffer)
             .Call(peer, {Napi::String::New(env, m_fboName.c_str())});
-        peer.Get("createFramebuffer")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::createFramebuffer)
             .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
                          Napi::Number::New(env, w), Napi::Number::New(env, h),
                          Napi::Number::New(env, m_nFlags)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("resize framebuffer failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("resize framebuffer failed: %s", e.Message().c_str()));
     }
     m_nWidth = w;
     m_nHeight = h;
@@ -163,13 +158,12 @@ void EcRenderTarget::bindColorTex(int idx, int texUnit)
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
-        peer.Get("bindFBOTexture")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::bindFBOTexture)
             .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
                          Napi::String::New(env, which),
                          Napi::Number::New(env, texUnit)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("bindFBOTexture(%s) failed: %s", which, e.Message().c_str());
+        ElecView::reportPeerError(LString::format("bindFBOTexture(%s) failed: %s", which, e.Message().c_str()));
     }
 }
 
@@ -180,11 +174,10 @@ void EcRenderTarget::blitDepthToDefault()
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
-        peer.Get("blitDepthToDefault")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::blitDepthToDefault)
             .Call(peer, {Napi::String::New(env, m_fboName.c_str())});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("blitDepthToDefault failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("blitDepthToDefault failed: %s", e.Message().c_str()));
     }
 }
 
@@ -197,12 +190,11 @@ void EcRenderTarget::blitDepthTo(gfx::RenderTarget *pDst)
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
-        peer.Get("blitDepthTo")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::blitDepthTo)
             .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
                          Napi::String::New(env, pEc->m_fboName.c_str())});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("blitDepthTo failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("blitDepthTo failed: %s", e.Message().c_str()));
     }
 }
 
@@ -213,13 +205,12 @@ void EcRenderTarget::bindDepthTex(int texUnit)
     auto peer = pView->getPeerObj();
     auto env = peer.Env();
     try {
-        peer.Get("bindFBOTexture")
-            .As<Napi::Function>()
+        pView->peerFn(PeerFn::bindFBOTexture)
             .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
                          Napi::String::New(env, "depth"),
                          Napi::Number::New(env, texUnit)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("bindFBOTexture(depth) failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("bindFBOTexture(depth) failed: %s", e.Message().c_str()));
     }
 }
 
@@ -229,9 +220,9 @@ void EcRenderTarget::unbindTextures()
     if (pView == nullptr) return;
     auto peer = pView->getPeerObj();
     try {
-        peer.Get("unbindTexture").As<Napi::Function>().Call(peer, {});
+        pView->peerFn(PeerFn::unbindTexture).Call(peer, {});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("unbindTexture failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("unbindTexture failed: %s", e.Message().c_str()));
     }
 }
 
@@ -245,13 +236,12 @@ void EcRenderTarget::readColor(int idx, int x, int y, int w, int h, int ncomp,
 
     Napi::Value rval;
     try {
-        rval = peer.Get("readPixels")
-                   .As<Napi::Function>()
+        rval = pView->peerFn(PeerFn::readPixels)
                    .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
                                 Napi::Number::New(env, x), Napi::Number::New(env, y),
                                 Napi::Number::New(env, w), Napi::Number::New(env, h)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("readPixels failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("readPixels failed: %s", e.Message().c_str()));
         return;
     }
 
@@ -285,13 +275,12 @@ bool EcRenderTarget::readColorUInt(int idx, int x, int y, int w, int h, quint32 
 
     Napi::Value rval;
     try {
-        rval = peer.Get("readPixelsUInt")
-                   .As<Napi::Function>()
+        rval = pView->peerFn(PeerFn::readPixelsUInt)
                    .Call(peer, {Napi::String::New(env, m_fboName.c_str()),
                                 Napi::Number::New(env, x), Napi::Number::New(env, y),
                                 Napi::Number::New(env, w), Napi::Number::New(env, h)});
     } catch (const Napi::Error &e) {
-        MB_DPRINTLN("readPixelsUInt failed: %s", e.Message().c_str());
+        ElecView::reportPeerError(LString::format("readPixelsUInt failed: %s", e.Message().c_str()));
         return false;
     }
 
