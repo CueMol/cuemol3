@@ -208,9 +208,9 @@ void NameLabelRenderer::preRender(DisplayContext *pdc)
   if (pview!=NULL)
     pview->convXYTrans(m_xdispl, m_ydispl, dv);
 
-  pdc->enableDepthTest(false);
+  pdc->setDrawState(pdc->getDrawState().withDepthWrite(false));
   if (m_bLabelOnTop)
-    pdc->setDepthTestEnabled(false);
+    pdc->setDrawState(pdc->getDrawState().withDepthTest(false));
 
   pdc->pushMatrix();
   pdc->translate(dv);
@@ -223,8 +223,8 @@ void NameLabelRenderer::postRender(DisplayContext *pdc)
 {
   pdc->popMatrix();
   if (m_bLabelOnTop)
-    pdc->setDepthTestEnabled(true);
-  pdc->enableDepthTest(true);
+    pdc->setDrawState(pdc->getDrawState().withDepthTest(true));
+  pdc->setDrawState(pdc->getDrawState().withDepthWrite(true));
 }
 
 bool NameLabelRenderer::makeLabelStr(NameLabel &nlab, LString &rstrlab, Vector4D &rpos)

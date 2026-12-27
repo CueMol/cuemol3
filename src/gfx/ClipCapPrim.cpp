@@ -63,7 +63,15 @@ Vector4D ClipCapPrim::capPlanePoint(const Matrix4D &proj, double x, double y, do
 void ClipCapPrim::beginCount(DisplayContext *pdc, bool bWinding)
 {
     m_proj = pdc->getProjMat();
-    pdc->setClipCapPass(bWinding ? DisplayContext::CAP_COUNT_WINDING : DisplayContext::CAP_COUNT);
+    // Count into a cleared stencil: no colour, no depth, no culling (a
+    // count draws both faces).
+    pdc->clearStencil();
+    pdc->setDrawState(pdc->getDrawState()
+                          .withStencil(bWinding ? DrawState::STENCIL_COUNT_WINDING
+                                                : DrawState::STENCIL_COUNT)
+                          .withDepthWrite(false)
+                          .withDepthTest(false)
+                          .withCull(false));
     pdc->setProjMat(countProjMat(m_proj));
     // The slab cap counts the uncut solid: is the near plane point inside
     // it? The clip planes of the renderer cut the cap when it is painted.
@@ -73,14 +81,24 @@ void ClipCapPrim::beginCount(DisplayContext *pdc, bool bWinding)
 void ClipCapPrim::beginPlaneCount(DisplayContext *pdc, bool bWinding)
 {
     m_proj = pdc->getProjMat();
-    pdc->setClipCapPass(bWinding ? DisplayContext::CAP_COUNT_WINDING : DisplayContext::CAP_COUNT);
+    // Count into a cleared stencil: no colour, no depth, no culling (a
+    // count draws both faces).
+    pdc->clearStencil();
+    pdc->setDrawState(pdc->getDrawState()
+                          .withStencil(bWinding ? DrawState::STENCIL_COUNT_WINDING
+                                                : DrawState::STENCIL_COUNT)
+                          .withDepthWrite(false)
+                          .withDepthTest(false)
+                          .withCull(false));
     pdc->setProjMat(countProjMat(m_proj));
     pdc->setClipPlaneMode(DisplayContext::CPM_COUNT);
 }
 
 void ClipCapPrim::endPaint(DisplayContext *pdc)
 {
-    pdc->setClipCapPass(DisplayContext::CAP_NONE);
+    // Back to normal drawing. Culling stays off; the renderer sets it.
+    pdc->setDrawState(
+        pdc->getDrawState().withStencil(DrawState::STENCIL_OFF).withDepthWrite(true).withDepthTest(true));
     pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
 }
 
@@ -156,7 +174,8 @@ void ClipCapPrim::paintPlaneSolid(DisplayContext *pdc, quint32 devcode, const Cl
 
     // the plane must not cut its own cap
     pdc->setClipPlaneMode(DisplayContext::CPM_OFF);
-    pdc->setClipCapPass(DisplayContext::CAP_PAINT);
+    pdc->setDrawState(
+        pdc->getDrawState().withStencil(DrawState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
     m_quad.setEdgeLineType(DisplayContext::ELT_NONE);
     m_quad.draw(pdc);
     endPaint(pdc);
@@ -231,7 +250,8 @@ void ClipCapPrim::paintPlaneGrid(DisplayContext *pdc, double spacing, const Clip
     }
 
     pdc->setClipPlaneMode(DisplayContext::CPM_OFF);
-    pdc->setClipCapPass(DisplayContext::CAP_PAINT);
+    pdc->setDrawState(
+        pdc->getDrawState().withStencil(DrawState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
     m_grid.setEdgeLineType(DisplayContext::ELT_NONE);
     m_grid.draw(pdc);
     endPaint(pdc);
@@ -269,7 +289,8 @@ void ClipCapPrim::paintSolid(DisplayContext *pdc, quint32 devcode, double ndcOff
 
     // the clip planes of the renderer cut the slab cap
     pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
-    pdc->setClipCapPass(DisplayContext::CAP_PAINT);
+    pdc->setDrawState(
+        pdc->getDrawState().withStencil(DrawState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
     pdc->pushMatrix();
     pdc->loadMatrix(Matrix4D());
     m_quad.setEdgeLineType(DisplayContext::ELT_NONE);
@@ -395,7 +416,8 @@ void ClipCapPrim::paintGrid(DisplayContext *pdc, double spacing, const qlib::Box
 
     // the clip planes of the renderer cut the slab cap
     pdc->setClipPlaneMode(DisplayContext::CPM_CUT);
-    pdc->setClipCapPass(DisplayContext::CAP_PAINT);
+    pdc->setDrawState(
+        pdc->getDrawState().withStencil(DrawState::STENCIL_PAINT).withDepthWrite(true).withDepthTest(true));
     pdc->pushMatrix();
     pdc->loadMatrix(Matrix4D());
     m_grid.setEdgeLineType(DisplayContext::ELT_NONE);

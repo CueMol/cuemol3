@@ -18,6 +18,7 @@
 #include <qlib/LQuat.hpp>
 #include "AbstractColor.hpp"
 #include "ClipPlane.hpp"
+#include "DrawState.hpp"
 
 using qlib::LQuat;
 using qlib::Matrix4D;
@@ -110,6 +111,9 @@ private:
     /// Viewport (x,y,w,h)
     Vector4D m_viewport;
 
+    /// The current draw state (setDrawState())
+    DrawState m_drawState;
+
     /// Model-view matrix stack
     std::deque<qlib::Matrix4D> m_matstack;
 
@@ -141,6 +145,18 @@ private:
     double m_dPickScale;
 
 protected:
+    /// Make the state the one of the draws that follow. Called with every
+    /// setDrawState(); the backend applies what differs from the state it
+    /// last applied. Default is a no-op.
+    virtual void applyDrawState(const DrawState &) {}
+
+    /// For a backend whose GL context starts in another state than
+    /// DrawState(): say so, without applying anything.
+    void initDrawState(const DrawState &st)
+    {
+        m_drawState = st;
+    }
+
     /// Polygon rendering mode (POLY_FILL/POLY_LINE/...)
     int m_nPolygonMode;
 
@@ -470,54 +486,29 @@ public:
         return m_viewport;
     }
 
-    virtual void enableDepthTest(bool) {}
+    /// The fixed-function state of the draws that follow (blend, depth,
+    /// culling, the stencil stage of a slab cap), as one value. Change it by
+    /// taking the current value and replacing fields:
+    ///   pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
+    /// The value belongs to this context and stays until it is set again;
+    /// nothing else changes the state.
+    void setDrawState(const DrawState &st)
+    {
+        m_drawState = st;
+        applyDrawState(st);
+    }
+    const DrawState &getDrawState() const
+    {
+        return m_drawState;
+    }
 
-    /// Enable or disable the depth test itself (GL_DEPTH_TEST). Distinct from
-    /// enableDepthTest(), which toggles only the depth write mask in the
-    /// OpenGL backend. Used by fullscreen post-processing passes (AO composite)
-    /// that must not be depth-rejected. Default is a no-op.
-    virtual void setDepthTestEnabled(bool) {}
+    /// Clear the stencil of the bound target to 0, whatever the draw state
+    /// is. A slab cap clears it before each count (ClipCapPrim). Default is
+    /// a no-op (a context without the cap passes).
+    virtual void clearStencil() {}
 
-    virtual void setCullFace(bool f = true) {}
-    virtual void setInvertColorBlend(bool bInv) {}
-
-    /// Enable or disable color blending (GL_BLEND). Blending is enabled globally
-    /// for the scene color pass, but data-only fullscreen passes that write
-    /// non-premultiplied values (e.g. SMAA edges/weights, whose alpha carries
-    /// data or is 0) must run with blending off or their output is discarded.
-    /// Default is a no-op.
-    virtual void setBlendEnabled(bool) {}
-
-    /// Select the blend function: additive (GL_ONE, GL_ONE) when add is true,
-    /// otherwise the default over-blend (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA).
-    /// Used by temporal-jitter accumulation. Caller must restore the default
-    /// before normal (UI/overlay) drawing. Default is a no-op.
-    virtual void setBlendModeAdd(bool) {}
-    /// Veil composite blend (true): colour SRC_ALPHA / ONE_MINUS_SRC_ALPHA,
-    /// alpha ONE / ONE_MINUS_SRC_ALPHA, so the source alpha (the veil
-    /// coverage 1 - T) weighs the colour and adds to the coverage of the
-    /// background. false restores the default over-blend.
-    virtual void setBlendModeVeil(bool) {}
-
-    /// Passes of the slab cap of a surface (ClipCapPrim)
-    enum {
-      /// normal drawing
-      CAP_NONE = 0,
-      /// clear the stencil, then draw into it only (no colour, no depth,
-      /// no depth test, no culling), inverting one bit per fragment
-      CAP_COUNT = 1,
-      /// normal colour / depth drawing, where the stencil is not 0
-      CAP_PAINT = 2,
-      /// as CAP_COUNT, but counting the winding: a front face adds 1 and a
-      /// back face subtracts 1 (wrapping), so overlapping closed parts with
-      /// outward faces make one solid (their union)
-      CAP_COUNT_WINDING = 3,
-    };
-    /// Set the GL state of a slab cap pass (CAP_*). Leaves face culling off
-    /// after CAP_COUNT.
-    virtual void setClipCapPass(int) {}
-    /// This context implements setClipCapPass() (it draws into targets with
-    /// a stencil buffer). Without it the cap passes must not run: the count
+    /// This context draws the stencil stages of a slab cap
+    /// (DrawState::STENCIL_*; it draws into targets with a stencil buffer). Without it the cap passes must not run: the count
     /// pass would draw the surface in colour and the paint pass would cover
     /// the screen.
     virtual bool hasClipCapPass() const { return false; }
@@ -821,9 +812,6 @@ public:
     /// Create a new shader object (backend-specific compilation). Default returns nullptr.
     virtual ShaderObject *createShaderObject(const LString &name, const LString &vert_path,
                                              const LString &frag_path);
-
-    /// Set front face winding order. Default is a no-op.
-    virtual void setFrontFace(bool bCCW = true) {}
 
     ///////////////////////////////
     // Buffer texture support

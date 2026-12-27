@@ -218,7 +218,7 @@ bool AmbientProbeVolume::update(gfx::DisplayContext *pdc, const ScenePtr &pScene
     const qlib::Vector4D savedVp = pdc->getViewport();
     m_pDepthAtlas->bind();
     m_pDepthAtlas->clear(1.0f, 1.0f, 1.0f, 1.0f);
-    pdc->setDepthTestEnabled(true);
+    pdc->setDrawState(pdc->getDrawState().withDepthTest(true));
     pdc->setProjMat(gfx::DisplayContext::makeOrthoProjMat(float(-R), float(R), float(-R),
                                                           float(R), float(nearZ), float(farZ)));
     for (int k = 0; k < ND; ++k) {
@@ -260,8 +260,7 @@ bool AmbientProbeVolume::update(gfx::DisplayContext *pdc, const ScenePtr &pScene
 
     // 2. All probes against the 64 depth views, then fill the probes inside
     // atoms (ping-pong).
-    pdc->setDepthTestEnabled(false);
-    pdc->setBlendEnabled(false);
+    pdc->setDrawState(pdc->getDrawState().withDepthTest(false).withBlend(false));
     m_pProbeRT[0]->bind();
     pPostProc->drawProbeBake(pdc, m_pDepthAtlas, bp);
     m_pProbeRT[0]->unbind();
@@ -272,8 +271,7 @@ bool AmbientProbeVolume::update(gfx::DisplayContext *pdc, const ScenePtr &pScene
         m_pProbeRT[1 - cur]->unbind();
         cur = 1 - cur;
     }
-    pdc->setBlendEnabled(true);
-    pdc->setDepthTestEnabled(true);
+    pdc->setDrawState(pdc->getDrawState().withBlend(true).withDepthTest(true));
     m_nResultRT = cur;
     ++m_nBakeCount;
 

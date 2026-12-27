@@ -109,12 +109,12 @@ bool MolSurfRenderer::isShowVert(const Vector4D &v) const
 void MolSurfRenderer::preRender(DisplayContext *pdc)
 {
   if (getEdgeLineType()==gfx::DisplayContext::ELT_NONE) {
-    pdc->setCullFace(m_bCullFace);
+    pdc->setDrawState(pdc->getDrawState().withCull(m_bCullFace));
   }
   else {
     // edge/silhouette line is ON
     //   --> always don't draw backface (cull backface=true) for edge rendering
-    pdc->setCullFace(true);
+    pdc->setDrawState(pdc->getDrawState().withCull(true));
   }
 
   if (m_nDrawMode==SFDRAW_POINT) {
@@ -140,7 +140,7 @@ void MolSurfRenderer::postRender(DisplayContext *pdc)
   pdc->setPolygonMode(gfx::DisplayContext::POLY_FILL);
   pdc->setPointSize(1.0);
   pdc->setLineWidth(1.0);
-  pdc->setCullFace(true);
+  pdc->setDrawState(pdc->getDrawState().withCull(true));
   pdc->setLighting(false);
 }
 
@@ -647,7 +647,7 @@ void MolSurfRenderer::drawClipCap(DisplayContext *pdc, bool bPlane)
   }
 
   // the count pass leaves face culling off
-  pdc->setCullFace(m_bCullFace);
+  pdc->setDrawState(pdc->getDrawState().withCull(m_bCullFace));
 }
 
 void MolSurfRenderer::display(DisplayContext *pdc)

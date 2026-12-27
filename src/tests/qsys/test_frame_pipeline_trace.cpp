@@ -174,11 +174,19 @@ public:
 
     void drawElem(const gfx::AbstDrawElem &) override { m_trace.push_back("draw"); }
 
-    void setDepthTestEnabled(bool b) override { m_trace.push_back("depth test " + onOff(b)); }
-    void setBlendEnabled(bool b) override { m_trace.push_back("blend " + onOff(b)); }
-    void setBlendModeAdd(bool b) override { m_trace.push_back("blend add " + onOff(b)); }
-    void setBlendModeVeil(bool b) override { m_trace.push_back("blend veil " + onOff(b)); }
-    void setInvertColorBlend(bool b) override { m_trace.push_back("blend invert " + onOff(b)); }
+    /// The draw state, as the fields that change from the state before.
+    void applyDrawState(const gfx::DrawState &st) override
+    {
+        static const char *const modes[] = {"over", "add", "veil", "invert"};
+        if (st.depthTest != m_applied.depthTest) m_trace.push_back("depth test " + onOff(st.depthTest));
+        if (st.depthWrite != m_applied.depthWrite) m_trace.push_back("depth write " + onOff(st.depthWrite));
+        if (st.blend != m_applied.blend) m_trace.push_back("blend " + onOff(st.blend));
+        if (st.blendMode != m_applied.blendMode)
+            m_trace.push_back(std::string("blend mode ") + modes[st.blendMode]);
+        if (st.cull != m_applied.cull) m_trace.push_back("cull " + onOff(st.cull));
+        m_applied = st;
+    }
+    gfx::DrawState m_applied;
     void bindDefaultFramebuffer() override { m_trace.push_back("bind screen"); }
 
     /// The trace so far, one entry a line, and start a new one.
@@ -311,8 +319,8 @@ unbind rt2
 use fxaa
 tex 0 = rt2.color0
 draw
-blend on
 depth test on
+blend on
 depth rt1 -> screen
 )");
 }
@@ -371,8 +379,8 @@ use smaa_blend
 tex 0 = rt4.color0
 tex 2 = rt6.color0
 draw
-blend on
 depth test on
+blend on
 depth rt1 -> screen
 )");
 }
@@ -406,18 +414,18 @@ unbind rt5
 bind rt6
 clear rt6
 blend on
-blend add on
+blend mode add
 use jitter_compose
 tex 0 = rt5.color0
 draw
-blend add off
 blend off
+blend mode over
 unbind rt6
 use jitter_compose
 tex 0 = rt6.color0
 draw
-blend on
 depth test on
+blend on
 depth rt1 -> screen
 )");
     EXPECT_EQ(frame(false, 1, 2), R"(
@@ -440,18 +448,18 @@ draw
 unbind rt5
 bind rt6
 blend on
-blend add on
+blend mode add
 use jitter_compose
 tex 0 = rt5.color0
 draw
-blend add off
 blend off
+blend mode over
 unbind rt6
 use jitter_compose
 tex 0 = rt6.color0
 draw
-blend on
 depth test on
+blend on
 depth rt1 -> screen
 )");
 }
@@ -489,8 +497,7 @@ scene
   renderer veil
 unbind rt7
 depth test off
-blend on
-blend add on
+blend mode add
 bind rt8
 clear rt8
 use veil_accum
@@ -503,25 +510,22 @@ use veil_accum
 tex 0 = rt7.color0
 draw
 unbind rt9
-blend add off
+blend mode over
 bind rt2
-depth test off
-blend on
-blend veil on
+blend mode veil
 use veil_composite
 tex 0 = rt8.color0
 tex 2 = rt9.color0
 draw
-blend veil off
+blend mode over
 scene
 unbind rt2
-depth test off
 blend off
 use fxaa
 tex 0 = rt2.color0
 draw
-blend on
 depth test on
+blend on
 depth rt1 -> screen
 )");
 }

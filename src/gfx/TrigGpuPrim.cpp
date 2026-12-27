@@ -368,12 +368,10 @@ void TrigGpuPrim::drawEdges(DisplayContext *pDC)
         m_pEdgePO->setupFog(pDC);
         m_pEdgePO->setupMat(pDC);
         m_pEdgePO->updateDrawParamsUBO(&ubo, sizeof(ubo));
-        pDC->setCullFace(true);
-        pDC->setFrontFace(false);  // GL_CW
+        pDC->setDrawState(pDC->getDrawState().withCull(true).withFrontCCW(false));  // GL_CW
         pDC->drawElem(*attrs());
         m_pEdgePO->disable();
-        pDC->setFrontFace(true);   // GL_CCW (restore)
-        pDC->setCullFace(false);
+        pDC->setDrawState(pDC->getDrawState().withFrontCCW(true).withCull(false));
     }
 }
 

@@ -19,6 +19,7 @@
     X(blitDepthToDefault) \
     X(clear) \
     X(clearRenderTarget) \
+    X(clearStencil) \
     X(createBuffer) \
     X(createDataTexture) \
     X(createFloatDataTexture) \
@@ -35,15 +36,7 @@
     X(initDrawParamsUBO) \
     X(readPixels) \
     X(readPixelsUInt) \
-    X(setBlendEnabled) \
-    X(setBlendModeAdd) \
-    X(setBlendModeVeil) \
-    X(setClipCapPass) \
-    X(setCullFace) \
-    X(setDepthMask) \
-    X(setDepthTestEnabled) \
-    X(setFrontFace) \
-    X(setInvertColorBlend) \
+    X(setDrawState) \
     X(setMatrix) \
     X(setUniformF) \
     X(setUniformI) \

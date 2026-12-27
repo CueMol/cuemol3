@@ -29,29 +29,13 @@ public:
 
     void init(ElecView *pView);
 
-    virtual void enableDepthTest(bool) override;
-
-    /// Toggle the depth test (GL_DEPTH_TEST) itself. Used by the fullscreen
-    /// post-process passes (AO composite / FXAA) so they are not depth-rejected.
-    virtual void setDepthTestEnabled(bool b) override;
-
-    /// Toggle color blending (GL_BLEND). The off-screen post-AA passes write
-    /// data-carrying alpha and must run with blending off.
-    virtual void setBlendEnabled(bool b) override;
-
-    /// Select additive (GL_ONE, GL_ONE) vs the default over-blend. Used by the
-    /// temporal-jitter accumulation step.
-    virtual void setBlendModeAdd(bool b) override;
-    virtual void setBlendModeVeil(bool b) override;
-    virtual void setClipCapPass(int mode) override;
+    virtual void clearStencil() override;
     virtual bool hasClipCapPass() const override { return true; }
 
-    virtual void setCullFace(bool f = true) override;
+protected:
+    virtual void applyDrawState(const gfx::DrawState &st) override;
 
-    virtual void setInvertColorBlend(bool bInv) override;
-
-    virtual void setFrontFace(bool bCCW = true) override;
-
+public:
     /// Clear the target buffer with the specified color.
     virtual void clearBuffer(const gfx::ColorPtr &pcol) override;
 

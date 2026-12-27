@@ -76,14 +76,11 @@ export interface GfxPeer {
 
     setViewport(x: number, y: number, width: number, height: number): void;
     clear(r: number, g: number, b: number): void;
-    setDepthMask(enabled: boolean): void;
-    setDepthTestEnabled(enabled: boolean): void;
-    setBlendEnabled(enabled: boolean): void;
-    setBlendModeAdd(add: boolean): void;
-    setBlendModeVeil(veil: boolean): void;
-    setInvertColorBlend(inverted: boolean): void;
-    setCullFace(enabled: boolean): void;
-    setFrontFace(ccw: boolean): void;
-    /** A slab cap pass (DisplayContext::CAP_*). */
-    setClipCapPass(mode: number): void;
+/**
+     * The draw state of the draws that follow, as gfx::DrawState::pack()
+     * gives it (decoded in glState.ts).
+     */
+    setDrawState(bits: number): void;
+    /** Clear the stencil of the bound target to 0 (before a slab cap count). */
+    clearStencil(): void;
 }

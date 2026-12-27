@@ -1,24 +1,33 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { GfxManager } from '@renderer/worker/server/gfx_manager'
+import { INITIAL_DRAW_STATE } from '@renderer/worker/server/gfx/glState'
 
 /**
- * Degrade-detection test for GfxManager draw-state methods.
+ * The WebGL side of gfx::DrawState (src/gfx/DrawState.hpp).
  *
- * These methods back ElecDisplayContext::setCullFace / setFrontFace /
- * setInvertColorBlend / setDepthTestEnabled / setBlendEnabled /
- * setBlendModeAdd.  Edge (silhouette) rendering relies on face culling, the
- * center mark relies on the inverted-color blend, and the post-process passes
- * (AO composite / FXAA / SMAA / temporal-jitter accumulation) toggle the depth
- * test and blend state; if these regress to no-ops the WebGL state never
- * changes and rendering breaks.  This test pins the exact GL calls each method
- * emits.
+ * libcuemol2 hands the whole draw state over as one number
+ * (DrawState::pack(); the C++ side of the layout is pinned by
+ * src/tests/gfx/test_drawstate.cpp). These tests pin how the bits are read,
+ * the GL calls of each field, and that only what differs reaches GL.
  */
+
+// bit 0 blend, bits 1-2 blendMode, bit 3 depthTest, bit 4 depthWrite,
+// bit 5 cull, bit 6 frontCCW, bits 7-8 stencil
+const BLEND = 1
+const MODE = (m: number) => m << 1
+const DEPTH_TEST = 1 << 3
+const DEPTH_WRITE = 1 << 4
+const CULL = 1 << 5
+const CCW = 1 << 6
+const STENCIL = (s: number) => s << 7
 
 // Distinct sentinel values so a wrong constant is caught.
 const GL = {
     CULL_FACE: 0xb44,
     BLEND: 0xbe2,
     DEPTH_TEST: 0xb71,
+    STENCIL_TEST: 0xb90,
+    STENCIL_BUFFER_BIT: 0x400,
     CCW: 0x901,
     CW: 0x900,
     ZERO: 0,
@@ -26,181 +35,114 @@ const GL = {
     SRC_ALPHA: 0x302,
     ONE_MINUS_SRC_ALPHA: 0x303,
     ONE_MINUS_DST_COLOR: 0x307,
+    ALWAYS: 0x207,
+    NOTEQUAL: 0x205,
+    KEEP: 0x1e00,
+    INVERT: 0x150a,
+    FRONT: 0x404,
+    BACK: 0x405,
+    INCR_WRAP: 0x8507,
+    DECR_WRAP: 0x8508,
 }
 
+/** A GL double that logs every call as `name(args)`. */
 function makeGl() {
-    return {
-        ...GL,
-        enable: vi.fn(),
-        disable: vi.fn(),
-        frontFace: vi.fn(),
-        blendFunc: vi.fn(),
-        blendFuncSeparate: vi.fn(),
+    const calls: string[] = []
+    const gl: Record<string, unknown> = { ...GL }
+    for (const name of [
+        'enable', 'disable', 'frontFace', 'blendFunc', 'blendFuncSeparate', 'depthMask', 'colorMask',
+        'stencilMask', 'stencilFunc', 'stencilOp', 'stencilOpSeparate', 'clearStencil', 'clear',
+    ]) {
+        gl[name] = vi.fn((...args: unknown[]) => { calls.push(`${name}(${args.join(',')})`) })
     }
+    return { gl, calls }
 }
 
-function makeGfx(gl: ReturnType<typeof makeGl>): GfxManager {
-    const cuemol = { getService: vi.fn(() => ({})) }
-    const gfx = new GfxManager(cuemol)
+function makeGfx(gl: unknown): GfxManager {
+    const gfx = new GfxManager({ getService: vi.fn(() => ({})) })
     ;(gfx as unknown as { _context: unknown })._context = gl
     return gfx
 }
 
-describe('GfxManager draw-state methods', () => {
-    let gl: ReturnType<typeof makeGl>
-    let gfx: GfxManager
+/** The calls one setDrawState() makes, starting from the initial state. */
+function callsFor(bits: number): string[] {
+    const { gl, calls } = makeGl()
+    makeGfx(gl).setDrawState(bits)
+    return calls
+}
 
-    beforeEach(() => {
-        gl = makeGl()
-        gfx = makeGfx(gl)
+describe('GfxManager.setDrawState', () => {
+    it('starts in DrawState() and issues calls only for the fields that differ', () => {
+        const { gl, calls } = makeGl()
+        const gfx = makeGfx(gl)
+        expect(INITIAL_DRAW_STATE).toBe(BLEND | DEPTH_TEST | DEPTH_WRITE | CCW)
+
+        gfx.setDrawState(INITIAL_DRAW_STATE)
+        expect(calls).toEqual([])
+
+        // a full-screen pass: no depth test, no blending
+        gfx.setDrawState(DEPTH_WRITE | CCW)
+        expect(calls).toEqual([`disable(${GL.BLEND})`, `disable(${GL.DEPTH_TEST})`])
+
+        // the same state again costs nothing
+        calls.length = 0
+        gfx.setDrawState(DEPTH_WRITE | CCW)
+        expect(calls).toEqual([])
     })
 
-    it('setCullFace(true) enables CULL_FACE', () => {
-        gfx.setCullFace(true)
-        expect(gl.enable).toHaveBeenCalledWith(GL.CULL_FACE)
-        expect(gl.disable).not.toHaveBeenCalled()
+    it('maps each field to its GL state', () => {
+        const base = INITIAL_DRAW_STATE
+        expect(callsFor(base & ~DEPTH_WRITE)).toEqual(['depthMask(false)'])
+        expect(callsFor(base | CULL)).toEqual([`enable(${GL.CULL_FACE})`])
+        expect(callsFor(base & ~CCW)).toEqual([`frontFace(${GL.CW})`])
+        expect(callsFor(base | MODE(1))).toEqual([`blendFunc(${GL.ONE},${GL.ONE})`])
+        expect(callsFor(base | MODE(2))).toEqual([
+            `blendFuncSeparate(${GL.SRC_ALPHA},${GL.ONE_MINUS_SRC_ALPHA},${GL.ONE},${GL.ONE_MINUS_SRC_ALPHA})`,
+        ])
+        // the centre mark: the colour inverts the destination, the alpha stays the source's
+        expect(callsFor(base | MODE(3))).toEqual([
+            `blendFuncSeparate(${GL.ONE_MINUS_DST_COLOR},${GL.ZERO},${GL.ONE},${GL.ZERO})`,
+        ])
     })
 
-    it('setCullFace(false) disables CULL_FACE', () => {
-        gfx.setCullFace(false)
-        expect(gl.disable).toHaveBeenCalledWith(GL.CULL_FACE)
-        expect(gl.enable).not.toHaveBeenCalled()
-    })
+    it('draws the stencil stages of a slab cap, and clears the stencil only when asked', () => {
+        const { gl, calls } = makeGl()
+        const gfx = makeGfx(gl)
+        const base = INITIAL_DRAW_STATE
 
-    it('setFrontFace toggles between CCW and CW', () => {
-        gfx.setFrontFace(true)
-        expect(gl.frontFace).toHaveBeenCalledWith(GL.CCW)
-        gfx.setFrontFace(false)
-        expect(gl.frontFace).toHaveBeenCalledWith(GL.CW)
-    })
+        // count: the stencil only, one bit inverted per fragment
+        gfx.setDrawState(base | STENCIL(1))
+        expect(calls).toEqual([
+            `enable(${GL.STENCIL_TEST})`, 'stencilMask(255)', 'colorMask(false,false,false,false)',
+            `stencilFunc(${GL.ALWAYS},0,255)`, `stencilOp(${GL.KEEP},${GL.INVERT},${GL.INVERT})`,
+        ])
+        expect(calls.some((c) => c.startsWith('clear'))).toBe(false)
 
-    // Alpha must pass src.a (= ONE/ZERO) so the framebuffer alpha stays
-    // opaque -- the canvas is created with premultipliedAlpha: true, so an
-    // alpha=0 fragment would be composited as fully transparent and the
-    // inverted RGB lost.  blendFunc(ONE_MINUS_DST_COLOR, ZERO) would zero
-    // the alpha and is the regression this test guards against.
-    it('setInvertColorBlend(true) selects the inverted-color blend func with pass-through alpha', () => {
-        gfx.setInvertColorBlend(true)
-        expect(gl.enable).toHaveBeenCalledWith(GL.BLEND)
-        expect(gl.blendFuncSeparate).toHaveBeenCalledWith(
-            GL.ONE_MINUS_DST_COLOR, GL.ZERO,
-            GL.ONE, GL.ZERO,
-        )
-        expect(gl.blendFunc).not.toHaveBeenCalled()
-    })
+        // paint: colour again, only where the count is not 0
+        calls.length = 0
+        gfx.setDrawState(base | STENCIL(2))
+        expect(calls).toEqual([
+            `enable(${GL.STENCIL_TEST})`, 'colorMask(true,true,true,true)',
+            `stencilFunc(${GL.NOTEQUAL},0,255)`, `stencilOp(${GL.KEEP},${GL.KEEP},${GL.KEEP})`,
+        ])
 
-    it('setInvertColorBlend(false) restores standard alpha blending', () => {
-        gfx.setInvertColorBlend(false)
-        expect(gl.blendFunc).toHaveBeenCalledWith(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA)
-    })
+        // count the winding: front faces add, back faces subtract
+        calls.length = 0
+        gfx.setDrawState(base | STENCIL(3))
+        expect(calls.slice(-2)).toEqual([
+            `stencilOpSeparate(${GL.FRONT},${GL.KEEP},${GL.INCR_WRAP},${GL.INCR_WRAP})`,
+            `stencilOpSeparate(${GL.BACK},${GL.KEEP},${GL.DECR_WRAP},${GL.DECR_WRAP})`,
+        ])
 
-    it('setDepthTestEnabled toggles DEPTH_TEST', () => {
-        gfx.setDepthTestEnabled(true)
-        expect(gl.enable).toHaveBeenCalledWith(GL.DEPTH_TEST)
-        expect(gl.disable).not.toHaveBeenCalled()
+        calls.length = 0
+        gfx.setDrawState(base)
+        expect(calls).toEqual([`disable(${GL.STENCIL_TEST})`, 'colorMask(true,true,true,true)'])
 
-        gl.enable.mockClear()
-        gfx.setDepthTestEnabled(false)
-        expect(gl.disable).toHaveBeenCalledWith(GL.DEPTH_TEST)
-        expect(gl.enable).not.toHaveBeenCalled()
-    })
-
-    it('setBlendEnabled toggles BLEND', () => {
-        gfx.setBlendEnabled(true)
-        expect(gl.enable).toHaveBeenCalledWith(GL.BLEND)
-        expect(gl.disable).not.toHaveBeenCalled()
-
-        gl.enable.mockClear()
-        gfx.setBlendEnabled(false)
-        expect(gl.disable).toHaveBeenCalledWith(GL.BLEND)
-        expect(gl.enable).not.toHaveBeenCalled()
-    })
-
-    // Additive accumulation (temporal jitter) must use blendFunc(ONE, ONE);
-    // restoring uses the standard over-blend. A regression that swaps these
-    // breaks temporal AA accumulation.
-    it('setBlendModeAdd(true) selects additive blending', () => {
-        gfx.setBlendModeAdd(true)
-        expect(gl.blendFunc).toHaveBeenCalledWith(GL.ONE, GL.ONE)
-    })
-
-    it('setBlendModeAdd(false) restores standard alpha blending', () => {
-        gfx.setBlendModeAdd(false)
-        expect(gl.blendFunc).toHaveBeenCalledWith(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA)
-    })
-})
-
-/**
- * The slab cap of a surface (gfx::ClipCapPrim) counts the surface in the
- * stencil buffer. The count pass must start from a cleared stencil (a bit
- * left by an earlier cap would flip the parity), write neither colour nor
- * depth and ignore the depth test; the paint pass must draw only where the
- * bit is set; mode 0 must hand back normal drawing.
- */
-describe('GfxManager.setClipCapPass', () => {
-    const C = {
-        STENCIL_TEST: 0xb90,
-        DEPTH_TEST: 0xb71,
-        CULL_FACE: 0xb44,
-        STENCIL_BUFFER_BIT: 0x400,
-        ALWAYS: 0x207,
-        NOTEQUAL: 0x205,
-        KEEP: 0x1e00,
-        INVERT: 0x150a,
-        FRONT: 0x404,
-        BACK: 0x405,
-        INCR_WRAP: 0x8507,
-        DECR_WRAP: 0x8508,
-    }
-    const makeCapGl = () => ({
-        ...C,
-        enable: vi.fn(),
-        disable: vi.fn(),
-        stencilMask: vi.fn(),
-        clearStencil: vi.fn(),
-        clear: vi.fn(),
-        colorMask: vi.fn(),
-        depthMask: vi.fn(),
-        stencilFunc: vi.fn(),
-        stencilOp: vi.fn(),
-        stencilOpSeparate: vi.fn(),
-    })
-
-    it('count clears and inverts the stencil only; paint tests it; 0 restores', () => {
-        const gl = makeCapGl()
-        const gfx = new GfxManager({ getService: vi.fn(() => ({})) })
-        ;(gfx as unknown as { _context: unknown })._context = gl
-
-        gfx.setClipCapPass(1)
-        expect(gl.enable).toHaveBeenCalledWith(C.STENCIL_TEST)
-        expect(gl.clear).toHaveBeenCalledWith(C.STENCIL_BUFFER_BIT)
-        expect(gl.colorMask).toHaveBeenLastCalledWith(false, false, false, false)
-        expect(gl.depthMask).toHaveBeenLastCalledWith(false)
-        expect(gl.disable).toHaveBeenCalledWith(C.DEPTH_TEST)
-        expect(gl.disable).toHaveBeenCalledWith(C.CULL_FACE)
-        expect(gl.stencilOp).toHaveBeenLastCalledWith(C.KEEP, C.INVERT, C.INVERT)
-
-        gfx.setClipCapPass(2)
-        expect(gl.colorMask).toHaveBeenLastCalledWith(true, true, true, true)
-        expect(gl.depthMask).toHaveBeenLastCalledWith(true)
-        expect(gl.enable).toHaveBeenLastCalledWith(C.DEPTH_TEST)
-        // any count but 0: the full mask, so a winding of 2 is not 0
-        expect(gl.stencilFunc).toHaveBeenLastCalledWith(C.NOTEQUAL, 0, 0xff)
-        expect(gl.stencilOp).toHaveBeenLastCalledWith(C.KEEP, C.KEEP, C.KEEP)
-
-        gfx.setClipCapPass(0)
-        expect(gl.disable).toHaveBeenLastCalledWith(C.STENCIL_TEST)
-    })
-
-    it('the winding count adds front faces and subtracts back faces', () => {
-        const gl = makeCapGl()
-        const gfx = new GfxManager({ getService: vi.fn(() => ({})) })
-        ;(gfx as unknown as { _context: unknown })._context = gl
-
-        gfx.setClipCapPass(3)
-        expect(gl.clear).toHaveBeenCalledWith(C.STENCIL_BUFFER_BIT)
-        expect(gl.colorMask).toHaveBeenLastCalledWith(false, false, false, false)
-        expect(gl.stencilOpSeparate).toHaveBeenCalledWith(C.FRONT, C.KEEP, C.INCR_WRAP, C.INCR_WRAP)
-        expect(gl.stencilOpSeparate).toHaveBeenCalledWith(C.BACK, C.KEEP, C.DECR_WRAP, C.DECR_WRAP)
+        // The clear is a command of its own: it runs every time it is asked
+        // for, whatever the state is.
+        calls.length = 0
+        gfx.clearStencil()
+        gfx.clearStencil()
+        expect(calls.filter((c) => c === `clear(${GL.STENCIL_BUFFER_BIT})`)).toHaveLength(2)
     })
 })

@@ -1,135 +1,161 @@
 /**
  * @file worker/server/gfx/glState.ts
- * @description Stateless WebGL2 global-state toggles used by GfxManager.
+ * @description The WebGL2 side of gfx::DrawState: the fixed-function state of
+ * the draws that follow (blend, depth, culling, the stencil stage of a slab
+ * cap), given as one packed number.
  *
- * These are pure functions over a WebGL2RenderingContext: each one issues a
- * small fixed sequence of GL state calls and holds no state of its own. The
- * peer-invoked GfxManager methods (setCullFace / setFrontFace /
- * setInvertColorBlend / setDepthTestEnabled / setBlendEnabled /
- * setBlendModeAdd) forward to these so the toggle logic lives in one place
- * while the peer-API surface stays on GfxManager's prototype.
+ * libcuemol2 hands over the whole state at once (DrawState::pack() in
+ * src/gfx/DrawState.hpp). `DrawStateTracker` remembers the state the GL
+ * context is in and issues only the calls for what differs, so a pass that
+ * sets a state the context already has costs no GL call. Nothing else in the
+ * worker changes these GL states.
  *
- * The exact GL call sequences are pinned by gfxManagerDrawState.test.ts.
+ * The bit layout and the GL calls per field are pinned by
+ * gfxManagerDrawState.test.ts.
  */
 
 type GL = WebGL2RenderingContext;
 
-/** Toggle face culling (GL_CULL_FACE). Used by edge/silhouette rendering. */
-export function setCullFace(gl: GL, enabled: boolean): void {
-    if (enabled) gl.enable(gl.CULL_FACE);
-    else gl.disable(gl.CULL_FACE);
-}
+/** DrawState::BlendMode. The function is kept while blending is off. */
+export const BLEND_OVER = 0;
+export const BLEND_ADD = 1;
+export const BLEND_VEIL = 2;
+export const BLEND_INVERT = 3;
 
-/** Set front-face winding (true=CCW, false=CW). */
-export function setFrontFace(gl: GL, bCCW: boolean): void {
-    gl.frontFace(bCCW ? gl.CCW : gl.CW);
-}
+/** DrawState::Stencil: the stages of the slab cap of a section. */
+export const STENCIL_OFF = 0;
+export const STENCIL_COUNT = 1;
+export const STENCIL_PAINT = 2;
+export const STENCIL_COUNT_WINDING = 3;
 
-/**
- * Toggle inverted-color blend (ROP) used by the center mark.
- *
- * WebGL2 has no logic-op, so emulate via blendFuncSeparate. RGB inverts
- * against the destination color (matches OcDisplayContext); alpha passes the
- * source through so the framebuffer alpha stays opaque -- the canvas is
- * created with premultipliedAlpha: true, so an alpha=0 fragment would be
- * composited as fully transparent and the inverted RGB lost.
- */
-export function setInvertColorBlend(gl: GL, bInv: boolean): void {
-    if (bInv) {
-        gl.enable(gl.BLEND);
-        gl.blendFuncSeparate(
-            gl.ONE_MINUS_DST_COLOR, gl.ZERO,
-            gl.ONE, gl.ZERO,
-        );
-    } else {
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    }
+/** A decoded gfx::DrawState. */
+export interface DrawState {
+    blend: boolean;
+    blendMode: number;
+    depthTest: boolean;
+    depthWrite: boolean;
+    cull: boolean;
+    frontCCW: boolean;
+    stencil: number;
 }
 
 /**
- * Toggle the depth test (GL_DEPTH_TEST). The off-screen post-process passes
- * (AO composite / FXAA) draw a fullscreen triangle that must not be
- * depth-rejected, so they disable it and re-enable it afterwards.
+ * Decode DrawState::pack(): bit 0 blend, bits 1-2 blendMode, bit 3 depthTest,
+ * bit 4 depthWrite, bit 5 cull, bit 6 frontCCW, bits 7-8 stencil.
  */
-export function setDepthTestEnabled(gl: GL, enabled: boolean): void {
-    if (enabled) gl.enable(gl.DEPTH_TEST);
-    else gl.disable(gl.DEPTH_TEST);
+export function unpackDrawState(bits: number): DrawState {
+    return {
+        blend: (bits & 1) !== 0,
+        blendMode: (bits >> 1) & 3,
+        depthTest: (bits & (1 << 3)) !== 0,
+        depthWrite: (bits & (1 << 4)) !== 0,
+        cull: (bits & (1 << 5)) !== 0,
+        frontCCW: (bits & (1 << 6)) !== 0,
+        stencil: (bits >> 7) & 3,
+    };
+}
+
+/** DrawState(): the state a context starts in (blend over, depth on, no cull). */
+export const INITIAL_DRAW_STATE = 1 | (1 << 3) | (1 << 4) | (1 << 6);
+
+function setCap(gl: GL, cap: number, on: boolean): void {
+    if (on) gl.enable(cap);
+    else gl.disable(cap);
 }
 
 /**
- * Toggle color blending (GL_BLEND). Data-only fullscreen passes whose alpha
- * carries data (SMAA edges/weights) must run with blending off.
+ * The blend function of a mode.
+ * - INVERT (the centre mark): WebGL2 has no logic-op, so the colour inverts
+ *   against the destination and the alpha passes the source through. The
+ *   canvas is composited premultiplied, so an alpha of 0 would lose the
+ *   inverted colour.
+ * - VEIL: the source alpha weighs the colour and adds to the coverage of the
+ *   background.
  */
-export function setBlendEnabled(gl: GL, enabled: boolean): void {
-    if (enabled) gl.enable(gl.BLEND);
-    else gl.disable(gl.BLEND);
-}
-
-/**
- * Select the blend function: additive (ONE, ONE) when add is true, otherwise
- * restore the default over-blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA). Used by
- * temporal-jitter accumulation; the caller restores the default before normal
- * UI/overlay drawing.
- */
-export function setBlendModeAdd(gl: GL, add: boolean): void {
-    if (add) gl.blendFunc(gl.ONE, gl.ONE);
+function applyBlendMode(gl: GL, mode: number): void {
+    if (mode === BLEND_ADD) gl.blendFunc(gl.ONE, gl.ONE);
+    else if (mode === BLEND_VEIL) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    else if (mode === BLEND_INVERT) gl.blendFuncSeparate(gl.ONE_MINUS_DST_COLOR, gl.ZERO, gl.ONE, gl.ZERO);
     else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 }
 
 /**
- * GL state of the slab cap passes of a surface (gfx::ClipCapPrim; the modes
- * are DisplayContext::CAP_*).
- * 1 = count: clear the stencil, write neither colour nor depth, no depth
- *     test / culling, invert the stencil bit under every fragment. The
- *     stencil is cleared here, per renderer, so no bit of an earlier cap
- *     (left where its paint pass failed the depth test) is carried over.
- * 3 = count the winding: as 1, but a front face increments the stencil and
- *     a back face decrements it (wrapping), so overlapping closed parts with
- *     outward faces count as one solid (the tube-like renderers).
- * 2 = paint: normal colour / depth, pass only where the stencil is not 0.
- * 0 = back to normal drawing (face culling stays off; the caller sets it).
+ * The stencil stage of a slab cap (gfx::ClipCapPrim).
+ * - COUNT: write the stencil only (no colour), inverting one bit under every
+ *   fragment.
+ * - COUNT_WINDING: as COUNT, but a front face increments and a back face
+ *   decrements (wrapping), so overlapping closed parts with outward faces
+ *   count as one solid. A mirrored model turns +k into -k, still not 0.
+ * - PAINT: draw only where the count is not 0.
+ * The depth and culling state of a stage are fields of their own, set by
+ * ClipCapPrim together with the stage.
  */
-export function setClipCapPass(gl: GL, mode: number): void {
-    if (mode === 1 || mode === 3) {
-        gl.enable(gl.STENCIL_TEST);
-        gl.stencilMask(0xff);
-        gl.clearStencil(0);
-        gl.clear(gl.STENCIL_BUFFER_BIT);
-        gl.colorMask(false, false, false, false);
-        gl.depthMask(false);
-        gl.disable(gl.DEPTH_TEST);
-        gl.disable(gl.CULL_FACE);
-        gl.stencilFunc(gl.ALWAYS, 0, 0xff);
-        if (mode === 1) {
-            gl.stencilOp(gl.KEEP, gl.INVERT, gl.INVERT);
-        } else {
-            // winding: + front, - back (a mirrored model turns +k into -k,
-            // still not 0)
-            gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.INCR_WRAP, gl.INCR_WRAP);
-            gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.DECR_WRAP, gl.DECR_WRAP);
-        }
-    } else if (mode === 2) {
+function applyStencil(gl: GL, stencil: number): void {
+    if (stencil === STENCIL_OFF) {
+        gl.disable(gl.STENCIL_TEST);
         gl.colorMask(true, true, true, true);
-        gl.depthMask(true);
-        gl.enable(gl.DEPTH_TEST);
-        // any count but 0 (INVERT leaves 0 or 0xff)
+        return;
+    }
+    gl.enable(gl.STENCIL_TEST);
+    if (stencil === STENCIL_PAINT) {
+        gl.colorMask(true, true, true, true);
         gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
         gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        return;
+    }
+    gl.stencilMask(0xff);
+    gl.colorMask(false, false, false, false);
+    gl.stencilFunc(gl.ALWAYS, 0, 0xff);
+    if (stencil === STENCIL_COUNT) {
+        gl.stencilOp(gl.KEEP, gl.INVERT, gl.INVERT);
     } else {
-        gl.colorMask(true, true, true, true);
-        gl.depthMask(true);
-        gl.enable(gl.DEPTH_TEST);
-        gl.disable(gl.STENCIL_TEST);
+        gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.INCR_WRAP, gl.INCR_WRAP);
+        gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.DECR_WRAP, gl.DECR_WRAP);
     }
 }
 
 /**
- * Select the veil composite blend (true): colour SRC_ALPHA /
- * ONE_MINUS_SRC_ALPHA, alpha ONE / ONE_MINUS_SRC_ALPHA, so the source alpha
- * (the veil coverage 1 - T) weighs the colour and adds to the background's
- * coverage. false restores the default over-blend.
+ * Clear the stencil of the bound target to 0. A slab cap clears it before
+ * each count, per renderer, so no bit of an earlier cap (left where its paint
+ * failed the depth test) is carried over. Not part of the draw state: a state
+ * that is set twice must not clear twice, and one that does not change must
+ * still be able to clear.
  */
-export function setBlendModeVeil(gl: GL, veil: boolean): void {
-    if (veil) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+export function clearStencil(gl: GL): void {
+    gl.stencilMask(0xff);
+    gl.clearStencil(0);
+    gl.clear(gl.STENCIL_BUFFER_BIT);
+}
+
+/** The draw state a GL context is in, and the calls that change it. */
+export class DrawStateTracker {
+    private _bits = INITIAL_DRAW_STATE;
+
+    /** Put the context in the initial state, whatever it was in. */
+    reset(gl: GL): void {
+        const s = unpackDrawState(INITIAL_DRAW_STATE);
+        setCap(gl, gl.BLEND, s.blend);
+        applyBlendMode(gl, s.blendMode);
+        setCap(gl, gl.DEPTH_TEST, s.depthTest);
+        gl.depthMask(s.depthWrite);
+        setCap(gl, gl.CULL_FACE, s.cull);
+        gl.frontFace(s.frontCCW ? gl.CCW : gl.CW);
+        applyStencil(gl, s.stencil);
+        this._bits = INITIAL_DRAW_STATE;
+    }
+
+    /** Make `bits` the current state: one group of GL calls per field that differs. */
+    set(gl: GL, bits: number): void {
+        if (bits === this._bits) return;
+        const prev = unpackDrawState(this._bits);
+        const next = unpackDrawState(bits);
+        if (next.blend !== prev.blend) setCap(gl, gl.BLEND, next.blend);
+        if (next.blendMode !== prev.blendMode) applyBlendMode(gl, next.blendMode);
+        if (next.depthTest !== prev.depthTest) setCap(gl, gl.DEPTH_TEST, next.depthTest);
+        if (next.depthWrite !== prev.depthWrite) gl.depthMask(next.depthWrite);
+        if (next.cull !== prev.cull) setCap(gl, gl.CULL_FACE, next.cull);
+        if (next.frontCCW !== prev.frontCCW) gl.frontFace(next.frontCCW ? gl.CCW : gl.CW);
+        if (next.stencil !== prev.stencil) applyStencil(gl, next.stencil);
+        this._bits = bits;
+    }
 }

@@ -17,7 +17,7 @@
  *   - gfx/TextureStore.ts   -- 2D textures (data textures, SMAA lookups)
  *   - gfx/FboStore.ts       -- off-screen render targets (GTAO/SMAA/export)
  *   - gfx/ViewLoopController -- the per-view rAF loop + idle pump + crash fwd
- *   - gfx/glState.ts        -- stateless GL global-state toggles
+ *   - gfx/glState.ts        -- the draw state (gfx::DrawState) and its GL calls
  */
 import { ShaderStore } from '@renderer/worker/server/gfx/ShaderStore';
 import { BufferStore } from '@renderer/worker/server/gfx/BufferStore';
@@ -57,6 +57,7 @@ export class GfxManager implements GfxPeer {
     private _logicalH: number = 0;
 
     private _context!: WebGL2RenderingContext;
+    private readonly _drawState = new glState.DrawStateTracker();
 
     /**
      * @param cuemol - the native addon root
@@ -117,11 +118,8 @@ export class GfxManager implements GfxPeer {
         this.textures.setContext(gl);
         this.fbos.setContext(gl, canvas, floatColorExt !== null, defaultFbMultisampled);
 
-        gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.LEQUAL);
-        gl.disable(gl.CULL_FACE);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.enable(gl.BLEND);
+        this._drawState.reset(gl);
 
         this.createUBO();
 
@@ -303,64 +301,17 @@ export class GfxManager implements GfxPeer {
     //////////
     // Draw state
 
-    // toggle face culling (used by edge/silhouette rendering)
-    setCullFace(enabled: boolean): void {
-        glState.setCullFace(this._context, enabled);
+    /**
+     * Make the given draw state (gfx::DrawState::pack()) the current one.
+     * Only what differs from the state the context is in reaches GL.
+     */
+    setDrawState(bits: number): void {
+        this._drawState.set(this._context, bits);
     }
 
-    // set front-face winding (true=CCW, false=CW)
-    setFrontFace(bCCW: boolean): void {
-        glState.setFrontFace(this._context, bCCW);
-    }
-
-    // toggle inverted-color blend (ROP) used by the center mark.
-    /// WebGL2 has no logic-op, so emulate via blendFuncSeparate. RGB inverts
-    /// against the destination color (matches OcDisplayContext); alpha passes
-    /// the source through so the framebuffer alpha stays opaque -- the canvas
-    /// is created with premultipliedAlpha: true, so an alpha=0 fragment would
-    /// be composited as fully transparent and the inverted RGB lost.
-    setInvertColorBlend(bInv: boolean): void {
-        glState.setInvertColorBlend(this._context, bInv);
-    }
-
-    // toggle the depth test (GL_DEPTH_TEST). The off-screen post-process
-    /// passes (AO composite / FXAA) draw a fullscreen triangle that must not be
-    /// depth-rejected, so they disable it and re-enable it afterwards.
-    setDepthTestEnabled(enabled: boolean): void {
-        glState.setDepthTestEnabled(this._context, enabled);
-    }
-
-    // toggle writing the depth (gl.depthMask). C++ enableDepthTest():
-    /// the labels are drawn without writing the depth.
-    setDepthMask(enabled: boolean): void {
-        this._context.depthMask(enabled);
-    }
-
-    // toggle color blending (GL_BLEND). Data-only fullscreen passes whose
-    /// alpha carries data (SMAA edges/weights) must run with blending off.
-    setBlendEnabled(enabled: boolean): void {
-        glState.setBlendEnabled(this._context, enabled);
-    }
-
-    // select the blend function: additive (ONE, ONE) when add is true,
-    /// otherwise restore the default over-blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA).
-    /// Used by temporal-jitter accumulation; the caller restores the default
-    /// before normal UI/overlay drawing.
-    setBlendModeAdd(add: boolean): void {
-        glState.setBlendModeAdd(this._context, add);
-    }
-
-    // select the veil composite blend (colour SRC_ALPHA /
-    /// ONE_MINUS_SRC_ALPHA, alpha ONE / ONE_MINUS_SRC_ALPHA) when veil is true,
-    /// otherwise restore the default over-blend.
-    setBlendModeVeil(veil: boolean): void {
-        glState.setBlendModeVeil(this._context, veil);
-    }
-
-    // set the GL state of a slab cap pass (DisplayContext::CAP_*: 0 normal,
-    /// 1 count into the stencil, 2 paint where the stencil bit is set).
-    setClipCapPass(mode: number): void {
-        glState.setClipCapPass(this._context, mode);
+    /** Clear the stencil of the bound target to 0 (before a slab cap count). */
+    clearStencil(): void {
+        glState.clearStencil(this._context);
     }
 
     //////////
