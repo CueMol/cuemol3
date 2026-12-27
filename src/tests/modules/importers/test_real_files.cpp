@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 #include <common.h>
+#include <qlib/LExceptions.hpp>
 #include <string>
 #include "molstr/MolCoord.hpp"
 #include "molvis/AtomIntrRenderer.hpp"
@@ -71,7 +72,12 @@ TEST(RealFiles, MeasurementAtomsResolveInAChainNamedByADigit)
         qsys::SceneXMLReader r;
         r.setPath(CUEMOL2_TEST_DATA_DIR "/number_chain_atomintr1.qsc");
         r.attach(pScene);
-        ASSERT_NO_THROW(r.read());
+        try {
+            r.read();
+        }
+        catch (const qlib::LException &e) {
+            FAIL() << "reading the scene file threw: " << e.getMsg().c_str();
+        }
         r.detach();
     }
     qsys::ObjectPtr pObj = pScene->getObjectByName("number_chain_260112.pdb");

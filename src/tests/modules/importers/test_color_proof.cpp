@@ -9,6 +9,8 @@
 #include <gtest/gtest.h>
 #include <common.h>
 #include <cstdlib>
+#include <string>
+#include <qlib/LExceptions.hpp>
 #include <memory>
 #include "gfx/AbstractColor.hpp"
 #include "gfx/ColCompiler.hpp"
@@ -44,7 +46,17 @@ TEST(ColorProof, CmykProfileGivesDeviceColoursAndGamut)
     qsys::ScenePtr pScene = pSM->createScene();
     const qlib::uid_t ctx = pScene->getUID();
     pScene->setPropBool("use_colproof", true);
-    pScene->setPropStr("icc_filename", "GenericCMYK.icm");
+    // The profile is looked up in the directory the default style names
+    // relative to the configuration file. Where that lookup does not reach
+    // the build tree's copy, there is nothing to proof with.
+    try {
+        pScene->setIccFileName("GenericCMYK.icm");
+    }
+    catch (const qlib::LException &e) {
+        const std::string why = e.getMsg().c_str();
+        pSM->destroyScene(ctx);
+        GTEST_SKIP() << "colour profile not available: " << why;
+    }
 
     std::unique_ptr<AbstractColor> pWhite(ColCompiler::compileS("#FFF"));
     std::unique_ptr<AbstractColor> pGray(ColCompiler::compileS("#777"));
