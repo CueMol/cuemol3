@@ -263,6 +263,8 @@ export function InspectorProvider({ children }: { children: React.ReactNode }): 
       setEntries([])
       setMolId(undefined)
       setNodeHeader(EMPTY_HEADER)
+      // A fetch still pending belongs to the target before and will not end it.
+      setLoading(false)
       return
     }
     setLoading(true)
@@ -285,6 +287,7 @@ export function InspectorProvider({ children }: { children: React.ReactNode }): 
       }
     } catch (err) {
       console.warn('getGenericProps failed:', err)
+      if (targetRef.current !== t) return
       setEntries([])
       setMolId(undefined)
     } finally {

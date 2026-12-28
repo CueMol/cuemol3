@@ -101,22 +101,27 @@ describe('InspectorProvider', () => {
     h.unmount()
   })
 
-  it('ignores the props of a node that is no longer the target', async () => {
-    const replies = new Map<number, () => void>()
+  it('ignores the answer for a node that is no longer the target, a failure included', async () => {
+    const calls = new Map<number, { reply: () => void; fail: () => void }>()
     env.cm = {
-      invokeService: vi.fn((_name: string, args: { nodeId: number }) => new Promise((resolve) => {
-        replies.set(args.nodeId, () =>
-          resolve({ ok: true, entries: [], displayName: `node${args.nodeId}`, typeLabel: 'ribbon' }))
+      invokeService: vi.fn((_name: string, args: { nodeId: number }) => new Promise((resolve, reject) => {
+        calls.set(args.nodeId, {
+          reply: () => resolve({ ok: true, entries: [{ key: 'name' }], displayName: `node${args.nodeId}`, typeLabel: 'ribbon' }),
+          fail: () => reject(new Error('gone')),
+        })
       })),
     }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const h = mount()
-    act(() => h.actions.showNode(RIBBON))
-    act(() => h.actions.showNode({ ...RIBBON, nodeId: 6 }))
-    replies.get(6)!()
+    for (const nodeId of [5, 6, 7]) act(() => h.actions.showNode({ ...RIBBON, nodeId }))
+    calls.get(7)!.reply()
     await settle()
-    replies.get(5)!()
+    calls.get(5)!.reply()
+    calls.get(6)!.fail()
     await settle()
-    expect(h.state.header.name).toBe('node6')
+    expect(h.state.header.name).toBe('node7')
+    expect(h.state.entries).toHaveLength(1)
+    warn.mockRestore()
     h.unmount()
   })
 
