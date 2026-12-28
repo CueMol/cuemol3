@@ -96,15 +96,12 @@ describe('styleOps.createStyleSet', () => {
         expect(commitUndoTxn).toHaveBeenCalled()
     })
 
-    it('rolls back when createStyleSet returns a negative uid', () => {
+    it('reports a failure when createStyleSet returns a negative uid', () => {
         const { ctx, createStyleSet, rollbackUndoTxn } = buildCtx()
         createStyleSet.mockReturnValueOnce(-1)
         const res = services.createStyleSet(ctx, { sceneId: 1, name: 'mine' })
         expect(res.ok).toBe(false)
-        // withUndoTxn commits even with negative return; only "scene lookup
-        // failure" or thrown error triggers rollback. Either way the result
-        // should report ok:false. Document both possibilities so the
-        // contract is clear to readers.
+        // The txn is committed, not rolled back: nothing was recorded in it.
         expect(rollbackUndoTxn).not.toHaveBeenCalled()
     })
 })

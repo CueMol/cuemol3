@@ -37,6 +37,27 @@ function sameMap(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** Branch arm position ("line:col-line:col") -> how often it ran. */
+function armCounts(file) {
+  const out = new Map();
+  for (const [id, branch] of Object.entries(file.branchMap)) {
+    (branch.locations ?? []).forEach((loc, arm) => {
+      const key = `${loc.start.line}:${loc.start.column}-${loc.end.line}:${loc.end.column}`;
+      out.set(key, (out.get(key) ?? 0) + (file.b[id]?.[arm] ?? 0));
+    });
+  }
+  return out;
+}
+
+/** Line -> how often the statement starting there ran. */
+function lineCounts(file) {
+  const out = new Map();
+  for (const [id, loc] of Object.entries(file.statementMap)) {
+    out.set(loc.start.line, file.s[id]);
+  }
+  return out;
+}
+
 /** Collapse sorted line numbers into "3-7, 12" form. */
 function ranges(lines) {
   const sorted = [...new Set(lines)].sort((x, y) => x - y);
@@ -78,7 +99,7 @@ for (const file of Object.keys(base).sort()) {
     // The file is gone from the run; a deleted source file is not a test loss.
     continue;
   }
-  if (!sameMap(b.statementMap, h.statementMap) || !sameMap(b.branchMap, h.branchMap)) {
+  if (!sameMap(b.statementMap, h.statementMap)) {
     changed.push(name);
     continue;
   }
@@ -89,15 +110,23 @@ for (const file of Object.keys(base).sort()) {
       lostStatements += 1;
     }
   }
+  // The v8 provider reports an arm only where its count differs from the code
+  // around it, and numbers the arms in the order it met them, so neither the
+  // ids nor the set of arms is the same from run to run. An arm is matched by
+  // where it is in the source. One that the head run reports as never taken
+  // was lost if the base run took it -- or did not report it at all while its
+  // line ran, which means it ran as often as the code around it.
+  const baseArms = armCounts(b);
+  const baseLines = lineCounts(b);
   const branchLines = [];
-  for (const [id, counts] of Object.entries(b.b)) {
-    counts.forEach((count, arm) => {
-      if (count > 0 && !(h.b[id]?.[arm] > 0)) {
-        const loc = b.branchMap[id].locations?.[arm];
-        branchLines.push(loc?.start?.line ?? b.branchMap[id].loc.start.line);
-        lostBranches += 1;
-      }
-    });
+  for (const [key, count] of armCounts(h)) {
+    if (count > 0) continue;
+    const line = Number(key.split(":")[0]);
+    const before = baseArms.get(key);
+    if (before > 0 || (before === undefined && baseLines.get(line) > 0)) {
+      branchLines.push(line);
+      lostBranches += 1;
+    }
   }
   if (stmtLines.length > 0 || branchLines.length > 0) {
     report.push({ name, stmtLines, branchLines });

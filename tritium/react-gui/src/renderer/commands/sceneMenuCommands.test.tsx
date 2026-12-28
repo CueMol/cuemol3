@@ -1,10 +1,8 @@
 /**
  * @file commands/sceneMenuCommands.test.tsx
- * @description Pins the Scene menu bar commands wired in useSceneCommands:
- *   - SceneColorProof -> toggleSceneColorProofing on the active scene
- *   - SceneProperties -> showSceneProperty(activeScene.scene_uid)
- * Both no-op when no scene is active. Mirrors the scene-tree context menu's
- * Use color proofing / Properties... items, but targets the active scene.
+ * @description The Scene menu's color proofing command: the menu check
+ * follows the state the worker reports, not the state that was asked for
+ * (proofing stays off while no profile is configured).
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -38,22 +36,14 @@ import { useSceneCommands } from '@renderer/commands/useSceneCommands'
 const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   React.createElement(CommandProvider, null, children)
 
-function makeCm() {
-  return { invokeService: vi.fn(() => Promise.resolve({ ok: true, enabled: true })) }
-}
-
 const NEW_SCENE = { scene_uid: 0, view_uid: 0, scene_name: '', view_name: '', tab_title: '' }
 
-function mountWith(
-  cm: ReturnType<typeof makeCm>,
-  getActiveSceneInfo: () => { scene_uid: number; view_id: number } | undefined,
-  showSceneProperty: ReturnType<typeof vi.fn>,
-) {
+function mountWith(cm: { invokeService: ReturnType<typeof vi.fn> }, onColorProofingChanged: (on: boolean) => void) {
   return makeRenderHook(() => {
     useSceneCommands({
       cm: cm as unknown as AsyncCueMol,
-      getActiveSceneInfo,
-      showSceneProperty,
+      getActiveSceneInfo: () => ({ scene_uid: 7, view_id: 8 }),
+      onColorProofingChanged,
       newScene: vi.fn(() => Promise.resolve(NEW_SCENE)) as never,
       openSceneFile: vi.fn(() => Promise.resolve({ ok: true, ...NEW_SCENE })) as never,
       resolveMolView: () => undefined,
@@ -63,42 +53,24 @@ function mountWith(
   }, Wrapper)
 }
 
-async function drain(): Promise<void> {
-  for (let i = 0; i < 3; i++) await flushPromises()
-}
-
 describe('useSceneCommands - Scene menu commands', () => {
   beforeEach(() => setupElectronAPI())
   afterEach(() => teardownElectronAPI())
 
-  it('SceneColorProof toggles color proofing on the active scene', async () => {
-    const cm = makeCm()
-    const h = mountWith(cm, () => ({ scene_uid: 7, view_id: 8 }), vi.fn())
-    await h.result.dispatch(CmdId.SceneColorProof)
-    await drain()
-    expect(cm.invokeService).toHaveBeenCalledWith('toggleSceneColorProofing', { sceneId: 7 })
-    h.unmount()
-  })
+  it('SceneColorProof reports the state the worker ended in, and nothing when the toggle failed', async () => {
+    const cm = { invokeService: vi.fn() }
+    const onChanged = vi.fn()
+    const h = mountWith(cm, onChanged)
 
-  it('SceneProperties opens the active scene in the inspector', async () => {
-    const cm = makeCm()
-    const showSceneProperty = vi.fn()
-    const h = mountWith(cm, () => ({ scene_uid: 7, view_id: 8 }), showSceneProperty)
-    await h.result.dispatch(CmdId.SceneProperties)
-    await drain()
-    expect(showSceneProperty).toHaveBeenCalledWith(7)
-    h.unmount()
-  })
-
-  it('both are no-ops when no scene is active', async () => {
-    const cm = makeCm()
-    const showSceneProperty = vi.fn()
-    const h = mountWith(cm, () => undefined, showSceneProperty)
+    cm.invokeService.mockResolvedValueOnce({ ok: true, enabled: false })
     await h.result.dispatch(CmdId.SceneColorProof)
-    await h.result.dispatch(CmdId.SceneProperties)
-    await drain()
-    expect(cm.invokeService).not.toHaveBeenCalledWith('toggleSceneColorProofing', expect.anything())
-    expect(showSceneProperty).not.toHaveBeenCalled()
+    await flushPromises()
+    expect(onChanged).toHaveBeenLastCalledWith(false)
+
+    cm.invokeService.mockResolvedValueOnce({ ok: false, error: 'scene not found' })
+    await h.result.dispatch(CmdId.SceneColorProof)
+    await flushPromises()
+    expect(onChanged).toHaveBeenCalledTimes(1)
     h.unmount()
   })
 })

@@ -192,12 +192,15 @@ describe('naviResidSel', () => {
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Toggle select atom(s)');
     });
 
-    it('calls withUndoTxn even when already selected (toggle path)', async () => {
+    it('takes an already selected residue out of the selection, in an undo txn', async () => {
         const ctx = makeCtx(makeHitResult());
+        const rrs = (ctx.svc as any).createObj('ResidRangeSet');
+        rrs.contains.mockReturnValue(true);
         const r = await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
         expect(r.handled).toBe(true);
-        const view = (ctx.sceMgr as any).getView(1);
-        const scene = view.getScene();
+        expect(rrs.remove).toHaveBeenCalledTimes(1);
+        expect(rrs.append).not.toHaveBeenCalled();
+        const scene = (ctx.sceMgr as any).getView(1).getScene();
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Toggle select atom(s)');
     });
 
