@@ -1,12 +1,10 @@
 /**
  * @file h3-kit/form/SliderField.test.tsx
- * @description Unit tests for the SliderField widget. Pins the
- * observable contract for the two bugs this widget had:
- *   - Typing into the numeric input must not snap the value to 0 when
- *     the field is momentarily empty (commit the typed number on blur).
- *   - The displayed value must be step-quantized, not a raw IEEE-754
- *     float (e.g. "0.3", not "0.30000000000000004") -- the slider feeds
- *     such floats in.
+ * @description Unit tests for the SliderField widget. The displayed value must
+ * be step-quantized, not a raw IEEE-754 float (e.g. "0.3", not
+ * "0.30000000000000004") -- the slider feeds such floats in. The typing rules
+ * are pinned in useNumericDraft.test.tsx.
+ *
  * Also guards the `scale` contract used by percent-style consumers, and the
  * stepper's commit timing: a press moves the number in the box, and the
  * consumer hears about it once, on release -- so a held button can run the
@@ -78,32 +76,6 @@ describe('SliderField', () => {
         expect(getNumberInput().value).toBe('0.3')
     })
 
-    it('commits a typed value on blur without snapping to 0 when emptied', () => {
-        const onCommit = vi.fn()
-        render({ value: 1, onCommit })
-        const input = getNumberInput()
-        act(() => { input.focus() })
-        // Clear the field, then type a new value -- mid-edit "" must not
-        // commit 0.
-        act(() => { setInputValue(input, '') })
-        act(() => { setInputValue(input, '2.5') })
-        expect(onCommit).not.toHaveBeenCalled()
-        act(() => { blurInput(input) })
-        expect(onCommit).toHaveBeenCalledTimes(1)
-        expect(onCommit).toHaveBeenCalledWith(2.5)
-    })
-
-    it('reverts to the current value when blurred while empty', () => {
-        const onCommit = vi.fn()
-        render({ value: 3, onCommit })
-        const input = getNumberInput()
-        act(() => { input.focus() })
-        act(() => { setInputValue(input, '') })
-        act(() => { blurInput(input) })
-        expect(onCommit).not.toHaveBeenCalled()
-        expect(input.value).toBe('3')
-    })
-
     it('a step click that no press preceded (keyboard activation) commits one step', () => {
         const onCommit = vi.fn()
         render({ value: 1, step: 0.5, onCommit })
@@ -139,5 +111,20 @@ describe('SliderField', () => {
         act(() => { up.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
         expect(onCommit).toHaveBeenCalledTimes(1)
         expect(onCommit).toHaveBeenCalledWith(1.1)
+    })
+
+    it('steps from a number typed but not committed, and commits once', () => {
+        const onCommit = vi.fn()
+        render({ value: 1, step: 0.5, onCommit })
+        const input = getNumberInput()
+        act(() => { input.focus() })
+        act(() => { setInputValue(input, '5') })
+        const up = container.querySelector('[aria-label="Increment"]') as HTMLButtonElement
+        act(() => { up.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+        act(() => { blurInput(input) })
+        expect(input.value).toBe('5.5')
+        expect(onCommit).not.toHaveBeenCalled()
+        act(() => { document.dispatchEvent(new MouseEvent('mouseup')) })
+        expect(onCommit.mock.calls).toEqual([[5.5]])
     })
 })

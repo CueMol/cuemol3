@@ -11,10 +11,8 @@
  * bound. Use this widget when a blind clamp would change behaviour.
  *
  * It also carries the stored<->shown `scale` transform (stored value is
- * `shown / scale`; e.g. show 0-100 for a 0-1 stored property) and an
- * `editText`-style empty-field guard inherent in the draft-string model:
- * clearing the field then blurring reverts to the current value instead of
- * committing 0.
+ * `shown / scale`; e.g. show 0-100 for a 0-1 stored property). Typing follows
+ * `useNumericDraft`, the rules every numeric input of the kit shares.
  *
  * Sizing / border / background come from `.h3-form-reject-num` in
  * `styles/_form-kit.css`; no size prop is exposed.
@@ -22,8 +20,10 @@
  * @module form/RejectNumberInput
  */
 
-import React, { useEffect, useState } from 'react';
-import { isImeKey } from './imeGuard';
+import React from 'react';
+import { useNumericDraft } from './useNumericDraft';
+
+void React; // classic JSX runtime (vitest)
 
 export interface RejectNumberInputProps {
     /** Stored value (post-`scale` division). */
@@ -53,7 +53,7 @@ export interface RejectNumberInputProps {
 /**
  * Numeric input that rejects (reverts) invalid / out-of-range entries instead
  * of clamping them. See the file header for the reject contract, the `scale`
- * transform and the empty-field guard.
+ * transform.
  */
 export const RejectNumberInput: React.FC<RejectNumberInputProps> = ({
     value,
@@ -65,40 +65,25 @@ export const RejectNumberInput: React.FC<RejectNumberInputProps> = ({
     disabled,
     className,
 }) => {
-    const shown = (value * scale).toString();
-    const [draft, setDraft] = useState(shown);
-    useEffect(() => setDraft(shown), [shown]);
-
-    const commit = () => {
-        const parsed = parseFloat(draft);
-        if (isNaN(parsed)) {
-            setDraft(shown);
-            return;
-        }
-        if (min !== undefined && parsed < min) {
-            setDraft(shown);
-            return;
-        }
-        if (max !== undefined && parsed > max) {
-            setDraft(shown);
-            return;
-        }
-        const stored = parsed / scale;
-        const fixed = decimals !== undefined ? Number(stored.toFixed(decimals + 4)) : stored;
-        if (fixed !== value) onCommit(fixed);
-    };
+    const { inputProps } = useNumericDraft({
+        text: String(value * scale),
+        min,
+        max,
+        policy: 'reject',
+        blurOnEnter: true,
+        onCommit: (v) => {
+            const stored = v / scale;
+            const fixed = decimals !== undefined ? Number(stored.toFixed(decimals + 4)) : stored;
+            if (fixed !== value) onCommit(fixed);
+        },
+    });
 
     return (
         <input
             className={`h3-form-reject-num${className ? ` ${className}` : ''}`}
             type="number"
-            value={draft}
             disabled={disabled}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter' && !isImeKey(e.nativeEvent)) e.currentTarget.blur();
-            }}
+            {...inputProps}
         />
     );
 };

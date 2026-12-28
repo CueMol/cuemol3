@@ -11,8 +11,8 @@
  * 3-vector.
  *
  * Each cell commits on blur / Enter like the rest of the form-kit inputs. A
- * cell that cannot be parsed as a number is rejected and the field snaps back,
- * rather than writing a malformed vector the C++ parser would throw on.
+ * cell emptied or holding no number snaps back (`NumberCell`), rather than
+ * writing a malformed vector the C++ parser would throw on.
  *
  * Sizing comes from `.h3-form-vector` plus `NumberCell`'s own
  * `.h3-form-number-cell` (see `styles/_form-kit.css`); no size prop is exposed.
@@ -67,13 +67,7 @@ export const VectorField: React.FC<VectorFieldProps> = ({
     const count = parsed ? parsed.length : 3;
 
     const commitAt = (index: number, text: string): void => {
-        const trimmed = text.trim();
-        // `Number('')` is 0 and `Number.isFinite(0)` is true, so an emptied
-        // cell would silently write 0 into that axis. An unparseable cell is
-        // rejected and snaps back, as documented at the top of this file.
-        if (trimmed === '') return;
-        const next = Number(trimmed);
-        if (!Number.isFinite(next)) return;
+        const next = Number(text);
         const base = parsed ?? new Array<number>(count).fill(0);
         const out = base.slice();
         out[index] = next;

@@ -10,6 +10,7 @@ import { useCallback, useEffect } from 'react';
 import { clampAndQuantize } from '@renderer/h3-kit/form/numericMath';
 import type { FieldCore } from './types';
 import { isImeKey } from '../imeGuard';
+import { readNumber } from '../useNumericDraft';
 
 export interface UseNumericEditResult {
     /** Blur / Enter commit of the typed draft. */
@@ -30,7 +31,7 @@ export function useNumericEdit(
     core: FieldCore,
     { onChange, onRelease, onCommitNext, onCommitPrev, isPressing }: UseNumericEditOptions,
 ): UseNumericEditResult {
-    const { mode, setMode, draft, inputRef, parseDraft, min, max, fineStep } = core;
+    const { mode, setMode, draft, inputRef, min, max, fineStep } = core;
 
     useEffect(() => {
         if (mode === 'editing') {
@@ -47,7 +48,7 @@ export function useNumericEdit(
         // press commits the stepped value, and committing the draft here would
         // both overwrite that step and push a spurious extra undo step.
         if (isPressing()) return;
-        const parsed = parseDraft(draft);
+        const parsed = readNumber(draft);
         if (parsed !== null) {
             const next = clampAndQuantize(parsed, min, max, fineStep);
             onChange(next);
@@ -55,7 +56,7 @@ export function useNumericEdit(
         }
         setMode('idle');
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [draft, min, max, fineStep, onChange, onRelease, parseDraft, isPressing]);
+    }, [draft, min, max, fineStep, onChange, onRelease, isPressing]);
 
     const onEditKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -72,6 +73,8 @@ export function useNumericEdit(
                     target();
                 }
             } else if (e.key === 'Escape') {
+                // The field's own key while editing, not the dialog's.
+                e.stopPropagation();
                 setMode('idle');
             }
         },

@@ -551,3 +551,13 @@ native メニュー (`menuStateApply.ts`) と Windows / Linux の React メニ�
 
 これで、React メニューにも Scene > Use color proofing の状態が届き、履歴が空の Undo / Redo は無効になった。無効な項目の
 key は消費しないので、text 入力中の Ctrl+Z は Blink の取り消しとして働く (`menuKeyBindings.test.tsx` で固定)。
+
+### 数値の打ち込みは `useNumericDraft` の規則に従う
+
+数値の入力欄は見た目だけが違い、編集の規則は `h3-kit/form/useNumericDraft.ts` が持つ: 確定は Enter か blur で 1 回だけ、
+範囲は確定のときに効く、Esc と読めない文字列は編集前の値に戻す、編集中の Esc は dialog に渡さない。`DragNumericField` は
+drag と矢印が同じ draft を使うので自分で持ち、読み取り (`readNumber`) だけを共有する。
+
+変わった挙動: `NumericField` は範囲外の途中の値を親に渡さず、確定のときに丸めた値を `onChange` と `onRelease` の両方に渡す。
+編集していない欄の blur では `onRelease` を呼ばない。`SliderField` の ▲ / ▼ は打った値から始まる。`NumberCell` は空欄を
+元に戻し、空欄に意味がある呼び出し側 (`DashedStippleRows`) だけが `allowEmpty` を渡す。
