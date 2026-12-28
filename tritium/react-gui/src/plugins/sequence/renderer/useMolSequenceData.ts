@@ -20,7 +20,9 @@
  *     count), and
  *   - on `SEM_PROPCHG sel` events, refetch only the affected mol's
  *     rows via the same service's `molIds` filter, then splice them
- *     into the existing rows array preserving row order.
+ *     into the existing rows array preserving row order. Such a refetch
+ *     is superseded only by a later one of the same mol or by a later
+ *     full fetch, never the other way round.
  *
  * Full-scene refetches still happen on `SEM_OBJECT` add/remove,
  * `topologyChanged`, and `SEM_SCENE` (sceneLoaded / sceneAllCleared).
@@ -43,6 +45,7 @@ import {
     SEM_CHANGED,
     SEM_ANY,
 } from '@renderer/event'
+import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard'
 import { useCueMolEventListener } from '@renderer/plugin-host/api'
 import { seqServices } from '../calls'
 
@@ -78,6 +81,28 @@ interface CueMolEventArgs {
     }
 }
 
+/**
+ * Replace the rows of one molecule, keeping the row order. Chains that are
+ * gone from `fresh` are dropped; new ones are appended.
+ */
+function spliceMolRows(rows: SeqRow[], molUid: number, fresh: SeqRow[]): SeqRow[] {
+    const byChain = new Map(fresh.map((r) => [r.chainName, r]))
+    const next: SeqRow[] = []
+    for (const r of rows) {
+        if (r.molUid !== molUid) {
+            next.push(r)
+            continue
+        }
+        const updated = byChain.get(r.chainName)
+        if (updated) {
+            next.push(updated)
+            byChain.delete(r.chainName)
+        }
+    }
+    next.push(...byChain.values())
+    return next
+}
+
 export function useMolSequenceData(
     opts: UseMolSequenceDataOptions,
 ): UseMolSequenceDataResult {
@@ -89,81 +114,70 @@ export function useMolSequenceData(
     // resubscribe on every render).
     const sceneIdRef = useRef(sceneId)
     sceneIdRef.current = sceneId
-    // Bump on any fetch so older async resolves can detect supersession.
-    const fetchTokenRef = useRef(0)
+    // Supersession of full fetches. A partial refetch never touches it.
+    const fullGuard = useStaleGuard()
+    // The latest partial refetch of each molecule, by request identity.
+    // Cleared by a full fetch, which reads newer data than all of them.
+    const partialsRef = useRef(new Map<number, symbol>())
+    // Set while a full fetch is in flight: the partial replies that arrived
+    // meanwhile. Their requests were sent after the full one, so their rows
+    // are newer and go on top of its reply.
+    const heldRowsRef = useRef<Map<number, SeqRow[]> | null>(null)
 
     const fetchAll = useCallback(() => {
+        const token = fullGuard.next()
+        partialsRef.current.clear()
         const sid = sceneIdRef.current
         if (!cm || sid === undefined) {
+            heldRowsRef.current = null
             setRows([])
+            setLoading(false)
             return
         }
-        const token = ++fetchTokenRef.current
+        const held = new Map<number, SeqRow[]>()
+        heldRowsRef.current = held
         setLoading(true)
         seqServices.invoke(cm, 'getSeqPanelData', { sceneId: sid })
             .then((res) => {
-                if (token !== fetchTokenRef.current) return
-                setRows(res?.rows ?? [])
+                if (!fullGuard.isCurrent(token)) return
+                heldRowsRef.current = null
+                let next: SeqRow[] = res?.rows ?? []
+                for (const [molUid, fresh] of held) next = spliceMolRows(next, molUid, fresh)
+                setRows(next)
             })
             .catch((err: unknown) => {
-                if (token !== fetchTokenRef.current) return
+                if (!fullGuard.isCurrent(token)) return
+                heldRowsRef.current = null
                 console.warn('getSeqPanelData failed:', err)
                 setRows([])
             })
             .finally(() => {
-                if (token === fetchTokenRef.current) setLoading(false)
+                if (fullGuard.isCurrent(token)) setLoading(false)
             })
-    }, [cm])
+    }, [cm, fullGuard])
 
     /**
      * Surgical refresh: refetch only the rows belonging to `molUid`
      * and splice them back into the existing rows array preserving
      * order. Used by SEM_PROPCHG sel where the rest of the scene's
-     * residue data is unchanged. Bumps the token so a concurrent
-     * fetchAll still wins.
+     * residue data is unchanged.
      */
     const refetchMolRows = useCallback(
         (molUid: number) => {
             const sid = sceneIdRef.current
             if (!cm || sid === undefined) return
-            const token = ++fetchTokenRef.current
+            const token = Symbol()
+            partialsRef.current.set(molUid, token)
+            const isCurrent = (): boolean => partialsRef.current.get(molUid) === token
             seqServices.invoke(cm, 'getSeqPanelData', { sceneId: sid, molIds: [molUid] })
                 .then((res) => {
-                    if (token !== fetchTokenRef.current) return
+                    if (!isCurrent()) return
                     const fresh = res?.rows ?? []
-                    setRows((prev) => {
-                        const byKey = new Map<string, SeqRow>()
-                        for (const r of fresh) byKey.set(`${r.molUid}:${r.chainName}`, r)
-                        const keptSeen = new Set<string>()
-                        const next: SeqRow[] = []
-                        for (const r of prev) {
-                            if (r.molUid !== molUid) {
-                                next.push(r)
-                                continue
-                            }
-                            const k = `${r.molUid}:${r.chainName}`
-                            const updated = byKey.get(k)
-                            if (updated) {
-                                next.push(updated)
-                                keptSeen.add(k)
-                            }
-                            // Drop a row that no longer exists (e.g.
-                            // chain removed under us).
-                        }
-                        // Append any chains that are new since the last
-                        // full fetch (rare; topologyChanged usually
-                        // arrives separately).
-                        for (const r of fresh) {
-                            const k = `${r.molUid}:${r.chainName}`
-                            if (!keptSeen.has(k) && !prev.some((p) => p.molUid === molUid && p.chainName === r.chainName)) {
-                                next.push(r)
-                            }
-                        }
-                        return next
-                    })
+                    if (heldRowsRef.current) heldRowsRef.current.set(molUid, fresh)
+                    else setRows((prev) => spliceMolRows(prev, molUid, fresh))
                 })
                 .catch((err: unknown) => {
-                    if (token !== fetchTokenRef.current) return
+                    if (!isCurrent()) return
                     console.warn(`getSeqPanelData(molIds=[${molUid}]) failed:`, err)
                 })
         },
