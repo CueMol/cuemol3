@@ -32,8 +32,9 @@ describe('parseFileArgs', () => {
       isFile: allExist,
     })
     const dev = parseFileArgs({
-      // electron-vite preview: spawn(electronPath, [entry, ...args])
-      argv: ['/nm/.bin/electron', '.', '/d/1crn.pdb'],
+      // electron-vite preview: spawn(electronPath, [entry, ...args]). The entry
+      // is a real path here: a '.' is dropped anyway, which hides a wrong slice.
+      argv: ['/nm/.bin/electron', '/app/out/main/index.js', '/d/1crn.pdb'],
       isPackaged: false,
       cwd: '/work',
       isFile: allExist,

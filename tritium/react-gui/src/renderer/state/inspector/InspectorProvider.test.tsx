@@ -101,6 +101,25 @@ describe('InspectorProvider', () => {
     h.unmount()
   })
 
+  it('ignores the props of a node that is no longer the target', async () => {
+    const replies = new Map<number, () => void>()
+    env.cm = {
+      invokeService: vi.fn((_name: string, args: { nodeId: number }) => new Promise((resolve) => {
+        replies.set(args.nodeId, () =>
+          resolve({ ok: true, entries: [], displayName: `node${args.nodeId}`, typeLabel: 'ribbon' }))
+      })),
+    }
+    const h = mount()
+    act(() => h.actions.showNode(RIBBON))
+    act(() => h.actions.showNode({ ...RIBBON, nodeId: 6 }))
+    replies.get(6)!()
+    await settle()
+    replies.get(5)!()
+    await settle()
+    expect(h.state.header.name).toBe('node6')
+    h.unmount()
+  })
+
   it('showView targets the active View by view id; showScene the scene by its uid', async () => {
     const h = mount()
     act(() => h.actions.showView(42))

@@ -2,12 +2,11 @@
  * Object-common page wiring contract (UXP `object-propdlg` "Common" tab port).
  *
  * Pins the observable behaviour of the object-common inspector page (rows as
- * data now, mounted through the schema engine):
+ * data now, mounted through PropertiesTab):
+ *   - PropertiesTab shows this page, not the renderer one, for an object;
  *   - renders Name / Selection / Visible / Locked / Linked rows only for the
  *     properties present on the inspected object (Selection only on MolCoord);
  *   - Linked (`src`) is read-only.
- * That PropertiesTab shows this page for an object is pinned in
- * densityMapObjectSection.test.tsx.
  */
 
 import React from 'react'
@@ -32,35 +31,7 @@ vi.mock('@renderer/h3-kit/MolSelList/MolSelList', () => ({
   ),
 }))
 
-import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
-import { OBJECT_COMMON_SECTIONS } from '@renderer/features/inspector/schema/common'
-
-/** The object-common page, as PropertiesTab composes it for an Object node. */
-function ObjectCommonPage({
-  entries,
-  onSet = vi.fn(),
-  onReset = vi.fn(),
-}: {
-  entries: GenericPropEntry[]
-  onSet?: (key: string, type: string, value: string | number | boolean) => void
-  onReset?: (key: string) => void
-}) {
-  return (
-    <>
-      {OBJECT_COMMON_SECTIONS.map((section) => (
-        <SchemaSection
-          key={section.key}
-          section={section}
-          entries={entries}
-          rendererType="MolCoord"
-          sceneId={1}
-          onSet={onSet}
-          onReset={onReset}
-        />
-      ))}
-    </>
-  )
-}
+import { PropertiesTab } from '@renderer/features/inspector/PropertiesTab'
 
 /** Object property entries: Name, Visible, Locked, Linked (read-only src). */
 function objectEntries(): GenericPropEntry[] {
@@ -75,7 +46,14 @@ function objectEntries(): GenericPropEntry[] {
 describe('the object-common page', () => {
   it('renders Name / Visible / Locked / Linked (read-only) rows; no Selection without sel', () => {
     const { container, unmount } = mountTree(
-      <ObjectCommonPage entries={objectEntries()} />,
+      <PropertiesTab
+        entries={objectEntries()}
+        rendererType="MolCoord"
+        isObject
+        sceneId={1}
+        onSet={vi.fn()}
+        onReset={vi.fn()}
+      />,
     )
     expect(rowByLabel(container, 'Name')).not.toBeNull()
     expect(rowByLabel(container, 'Visible')).not.toBeNull()

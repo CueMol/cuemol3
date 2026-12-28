@@ -24,7 +24,9 @@ import {
     SEM_RENDERER,
     SEM_CAMERA,
     SEM_STYLE,
+    SEM_PROPCHG,
 } from '@renderer/event'
+import { EVENT_BURST_DEBOUNCE_MS } from '@renderer/utils/timing'
 
 void React
 
@@ -171,6 +173,28 @@ describe('useSceneTree — fetch & subscribe', () => {
         expect(scopeId).toBe(SCENE_ID)
         h.unmount()
     })
+
+    it('refetches on a property change, but not when a row was only collapsed', async () => {
+        const cm = makeCm()
+        const h = await mountReady(cm)
+        cm.invokeService.mockClear()
+        vi.useFakeTimers()
+        try {
+            const fire = cm.addEventListener.mock.calls[0][4] as (args: unknown) => void
+            const change = (propname: string): void => act(() => {
+                fire({ evtType: SEM_PROPCHG, obj: { target_uid: 42, propname } })
+                vi.advanceTimersByTime(EVENT_BURST_DEBOUNCE_MS)
+            })
+            change('ui_collapsed')
+            expect(cm.invokeService).not.toHaveBeenCalled()
+            change('visible')
+            expect(cm.invokeService).toHaveBeenCalledWith('getSceneTree', { sceneId: SCENE_ID })
+        } finally {
+            vi.useRealTimers()
+        }
+        await act(async () => { await Promise.resolve() })
+        h.unmount()
+    })
 })
 
 // --- Action callback wire contracts ---
@@ -231,8 +255,10 @@ const WIRE_CASES: WireCase[] = [
         },
     },
     {
-        name: 'bulkDeleteNodes',
-        run: (r) => r.bulkDeleteNodes(['200']),
+        // 201 is a member of group 200, which deletes it through childIds;
+        // an item of its own would delete it twice.
+        name: 'bulkDeleteNodes (a member selected with its group is dropped)',
+        run: (r) => r.bulkDeleteNodes(['201', '200']),
         channel: 'bulkDeleteNode',
         payload: {
             sceneId: SCENE_ID,
