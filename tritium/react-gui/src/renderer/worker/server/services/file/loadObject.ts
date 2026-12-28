@@ -102,7 +102,7 @@ export function loadObject(ctx: WorkerContext, args: LoadObjectArgs): LoadObject
         recordLoadFile(ctx, scene.uid, args.filePath, args.options, args.readerName);
         let obj: CObject | null = null;
         try {
-            obj = reader.createDefaultObj() as unknown as CObject;
+            obj = reader.createDefaultObj();
             reader.attach(obj);
             try {
                 reader.read();
@@ -122,7 +122,7 @@ export function loadObject(ctx: WorkerContext, args: LoadObjectArgs): LoadObject
             return fail('the reader produced no object', 'io');
         }
 
-        (obj as unknown as { name: string }).name =
+        obj.name =
             args.options.renderer.objectName || fileStem(args.filePath);
         // The dialog's map kind override (DensityMap.map_type) goes on the
         // object, so it must be set before the renderer resolves its region.
@@ -133,7 +133,7 @@ export function loadObject(ctx: WorkerContext, args: LoadObjectArgs): LoadObject
             const bad = requiredRendererError(ctx, scene.uid, obj, args.options.renderer);
             if (bad) return fail(bad, 'invalid-args');
         }
-        (scene as unknown as { addObject: (o: CObject) => void }).addObject(obj);
+        scene.addObject(obj);
 
         // A molecule without coordinates is one point at the origin: fitting
         // the view to it would only throw the view off.
@@ -151,7 +151,7 @@ export function loadObject(ctx: WorkerContext, args: LoadObjectArgs): LoadObject
             // reads the map kind, which only exists once the reader has run.
             applyMapCenterPolicy(ctx, scene, obj, rend, args.options.renderer.mapCenterPolicy);
         }
-        const objId = (obj as unknown as { uid: number }).uid;
+        const objId = obj.uid;
         if (noCoords) {
             const natoms = (obj as unknown as { getAtomSize(): number }).getAtomSize();
             return ok({ objId, noCoords: { natoms } });

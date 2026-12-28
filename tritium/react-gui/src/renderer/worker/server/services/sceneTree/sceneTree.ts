@@ -8,7 +8,7 @@ import {
     type SceneNodeType,
     type SceneTreeNode,
 } from '@renderer/worker/shared/sceneTreeTypes';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { listGroupChildRenderers } from '@renderer/worker/server/services/helpers/groupChildren';
@@ -88,31 +88,31 @@ export function setNodeVisible(
         // renderer inside one txn -- UXP `toggleVisibleRendGrp` parity.
         const grp = scene.getRenderer(args.nodeId) as Renderer | null;
         if (!grp) return fail('renderer group not found', 'not-found');
-        withUndoTxn(scene, 'Change group visibility', () => {
+        return undoTxnResult(scene, 'Change group visibility', () => {
             recordOp(ctx, scene.uid, 'set_visible', { nodeId: args.nodeId, nodeType: 'rendGroup', visible: args.visible }, ['nodeId']);
             grp.visible = args.visible;
             for (const child of listGroupChildRenderers(scene, grp)) {
                 child.visible = args.visible;
             }
+            return { ok: true };
         });
-        return { ok: true };
     }
 
     const { nodeType } = args;
     const label = args.visible ? 'Show' : 'Hide';
-    withUndoTxn(scene, label, () => {
+    return undoTxnResult(scene, label, () => {
         recordOp(ctx, scene.uid, 'set_visible', { nodeId: args.nodeId, nodeType, visible: args.visible }, ['nodeId']);
         if (args.nodeType === 'object') {
             const obj = scene.getObject(args.nodeId) as CueMolObject;
-            if (!obj) return;
+            if (!obj) return fail('object not found', 'not-found');
             obj.visible = args.visible;
         } else {
             const rend = scene.getRenderer(args.nodeId) as Renderer;
-            if (!rend) return;
+            if (!rend) return fail('renderer not found', 'not-found');
             rend.visible = args.visible;
         }
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 /**

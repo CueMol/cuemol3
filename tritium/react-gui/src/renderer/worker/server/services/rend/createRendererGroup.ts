@@ -8,7 +8,7 @@
 import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { asRendererOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
@@ -63,15 +63,11 @@ export function createRendererGroup(
         finalName = requested;
     }
 
-    let newRendId = -1;
-    withUndoTxn(scene, `Create renderer group: ${finalName}`, () => {
+    return undoTxnResult(scene, `Create renderer group: ${finalName}`, () => {
         const rend = asRendererOrNull(obj.createRenderer('*group'));
-        if (!rend) return;
+        if (!rend) return fail('the renderer could not be created', 'native');
         recordOp(ctx, scene.uid, 'create_group', { objId: args.objId, name: finalName }, ['objId']);
         try { rend.name = finalName; } catch { /* '*group' should accept name set */ }
-        newRendId = (rend as unknown as { uid: number }).uid;
+        return { ok: true, newRendId: rend.uid, newName: finalName };
     });
-
-    if (newRendId < 0) return fail('the renderer could not be created', 'native');
-    return { ok: true, newRendId, newName: finalName };
 }

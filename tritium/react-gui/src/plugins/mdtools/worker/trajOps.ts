@@ -32,7 +32,6 @@ import {
 } from '@renderer/worker/server/plugin-api/catalog';
 import type { AnyOp, OpTable } from '@renderer/worker/server/plugin-api/catalog';
 import { buildHeadlessFileOpenOptions, getSceneOrNull } from '@renderer/worker/server/plugin-api/scene';
-import type { RendNameScope } from '@renderer/worker/server/plugin-api/scene';
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult';
 import { fileStem } from '@shared/fileExt';
 import { TOPOLOGY_READER_BY_EXT, TRAJ_READER_BY_EXT, fileExt } from '../trajFormats';
@@ -108,7 +107,7 @@ export const loadTrajectoryOp = defineOp({
             selection: args.selection,
             filePath: topology,
         });
-        const scene = getSceneOrNull(ctx, oc.sceneId) as unknown as RendNameScope | null;
+        const scene = getSceneOrNull(ctx, oc.sceneId);
         applyRendererArgs(options.renderer, args, scene);
         const res = loadTrajectory(ctx, {
             sceneId: oc.sceneId,

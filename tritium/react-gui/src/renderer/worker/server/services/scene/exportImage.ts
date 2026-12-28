@@ -78,8 +78,8 @@ export function getSceneExportInfo(
     if (!scene) return fail('scene not found', 'not-found');
     const view = getViewOrNull(ctx, args.viewId) as GUIView | null;
     if (!view) return fail('view not found', 'not-found');
-    const { width, height } = view as unknown as { width: number; height: number };
-    return { ok: true, sceneName: (scene as unknown as { name: string }).name ?? '', width, height };
+    const { width, height } = view;
+    return { ok: true, sceneName: scene.name ?? '', width, height };
 }
 
 /** IOH_CAT_RENDTOFILE: render-to-file exporter category (qsys::InOutHandler). */

@@ -39,7 +39,7 @@ result to both menu surfaces:
   `MenuItem.visible` per `SCENE_EXPORT_MENU_EXPORTERS` (id -> exporter). Cached
   in `lastMenuState` so it survives menu rebuilds (MRU changes).
 - React `MenuBar` (Win/Linux): the same availability array is passed as the
-  `exportAvailable` prop; `isExportItemUnavailable` drops the item from the
+  `exportAvailable` prop; `resolveAppMenuNodes` drops the item from the
   submenu.
 
 This reuses `getInfoJSON2()` purely as a capability probe -- it is deliberately
@@ -73,7 +73,7 @@ Electron filter-index constraint above).
 - Renderer: `hooks/useSceneExportCaps.ts` (probe + `MENU_UPDATE_STATE` push);
   wired in `App.tsx`, prop passed to `components/MenuBar.tsx`.
 - Shared: `shared/menuTemplate.ts` `SCENE_EXPORT_MENU_EXPORTERS` +
-  `isExportItemUnavailable`; `shared/types/menuState.ts` `MenuState.exportCaps`;
+  `shared/menuItemState.ts` (the rule both menus follow); `shared/types/menuState.ts` `MenuState.exportCaps`;
   `shared/menuStateApply.ts` (`MenuItemLike.visible`, `mergeMenuState`,
   `applyMenuStateTo` export gate).
 - Tests: `worker/server/services/scene/sceneExportCaps.test.ts` (probe cat-2 filter / umbreon

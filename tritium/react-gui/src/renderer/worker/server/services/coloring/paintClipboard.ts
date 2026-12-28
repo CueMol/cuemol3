@@ -22,7 +22,7 @@ import type { PaintColoring } from '@cuemol/core/src/wrappers/PaintColoring';
 import type { SelCommand } from '@cuemol/core/src/wrappers/SelCommand';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
@@ -115,7 +115,7 @@ export function cutPaintEntries(
     if (!taken) return fail('no painted regions to copy', 'not-found');
     const { target, idxs, entries } = taken;
 
-    withUndoTxn(target.scene, 'Cut paint entry', () => {
+    return undoTxnResult(target.scene, 'Cut paint entry', () => {
         recordRemoveRows(ctx, target.scene.uid, args, idxs);
         materializeColoringIfDefault(target.rend);
         const live = liveColoring(target.rend);
@@ -124,8 +124,8 @@ export function cutPaintEntries(
         for (let i = idxs.length - 1; i >= 0; --i) {
             live.removeAt(idxs[i]);
         }
+        return { ok: true, entries };
     });
-    return { ok: true, entries };
 }
 
 /**
@@ -164,7 +164,7 @@ export function pastePaintEntries(
     const append = at === null || at < 0 || at >= size;
     const startIdx = append ? size : at;
 
-    withUndoTxn(scene, 'Paste paint entry', () => {
+    return undoTxnResult(scene, 'Paste paint entry', () => {
         // One insert per row, each at the place it ends up (rows in clipboard order).
         adds.forEach((a, i) => {
             recordOp(ctx, scene.uid, 'add_paint_at', {
@@ -186,8 +186,8 @@ export function pastePaintEntries(
                 live.insertBefore(at, adds[i].sel, adds[i].col);
             }
         }
+        return { ok: true, count: adds.length, startIdx };
     });
-    return { ok: true, count: adds.length, startIdx };
 }
 
 /**
@@ -208,15 +208,15 @@ export function removePaintEntries(
     const idxs = normalizeIdxs(args.idxs, target.coloring.size);
     if (idxs.length === 0) return fail('no painted region with that number', 'invalid-args');
 
-    withUndoTxn(target.scene, 'Delete paint entry', () => {
+    return undoTxnResult(target.scene, 'Delete paint entry', () => {
         recordRemoveRows(ctx, target.scene.uid, args, idxs);
         materializeColoringIfDefault(target.rend);
         const live = liveColoring(target.rend);
         for (let i = idxs.length - 1; i >= 0; --i) {
             live.removeAt(idxs[i]);
         }
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 /**
@@ -231,10 +231,10 @@ export function clearPaintEntries(
     if (!target) return fail('the target is gone or is not coloured by painting', 'not-found');
     const { scene, rend } = target;
 
-    withUndoTxn(scene, 'Delete all paint entries', () => {
+    return undoTxnResult(scene, 'Delete all paint entries', () => {
         recordOp(ctx, scene.uid, 'clear_paint', coloringOpTarget(args), ['nodeId']);
         materializeColoringIfDefault(rend);
         liveColoring(rend).clear();
+        return { ok: true };
     });
-    return { ok: true };
 }

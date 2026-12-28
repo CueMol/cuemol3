@@ -7,6 +7,7 @@
  * symmetry copies.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { analyzeInteractions } from './analyzeInteractions';
 import { changeChainName } from './changeChainName';
 import { changeResidueIndex } from './changeResidueIndex';
@@ -44,7 +45,7 @@ export const services = {
     changeSymmetryInfo,
     showSymmRenderer,
     showUnitCellRenderer,
-};
+} satisfies ServiceTable;
 
 export type * from './analyzeInteractions';
 export type * from './changeChainName';

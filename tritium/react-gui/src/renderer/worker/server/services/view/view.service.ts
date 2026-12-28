@@ -7,6 +7,7 @@
  * that new labels inherit.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { simulateDeviceLoss } from './deviceLoss';
 import { getLabelDefaults, setLabelDefaults } from './labelDefaults';
 import { getViewInputParams, setGpuPickEnabled, setViewInputParams } from './viewInputParams';
@@ -29,7 +30,7 @@ export const services = {
     rotateView,
     translateView,
     simulateDeviceLoss,
-};
+} satisfies ServiceTable;
 
 export type * from './deviceLoss';
 export type * from './labelDefaults';

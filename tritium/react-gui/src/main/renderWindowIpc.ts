@@ -39,6 +39,7 @@ import { handleInvoke } from './ipc/handleInvoke'
 import { makeWindowRelay } from './ipc/windowRelay'
 import type { RenderActivityGuard } from './renderActivity'
 import { withMenuBlocked } from './menu'
+import { sendPush } from './ipc/sendPush'
 
 export interface RenderWindowIpcDeps {
   mainWindow: BrowserWindow
@@ -63,7 +64,7 @@ function makeModeRelay(getRenderWindow: () => BrowserWindow | null) {
 
   const send = (rw: BrowserWindow, mode: RenderWindowMode): void => {
     seq += 1
-    rw.webContents.send(IPC.RENDER_WINDOW_MODE_PUSH, { mode, seq })
+    sendPush(rw, IPC.RENDER_WINDOW_MODE_PUSH, { mode, seq })
   }
 
   return {
@@ -103,9 +104,7 @@ export function registerRenderWindowIpc(deps: RenderWindowIpcDeps): void {
 
   // Render window -> main window (command forward)
   handleInvoke(IPC.RENDER_WINDOW_COMMAND, (_event, cmd) => {
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.webContents.send(IPC.RENDER_WINDOW_EXEC, cmd)
-    }
+    sendPush(mainWindow, IPC.RENDER_WINDOW_EXEC, cmd)
     // The mount-time 'sync' is the render window announcing it is subscribed:
     // a mode requested while it was still loading can be delivered now.
     if (cmd.type === 'sync') modeRelay.flush()
@@ -118,7 +117,7 @@ export function registerRenderWindowIpc(deps: RenderWindowIpcDeps): void {
     renderActivity.observe(update)
     const rw = getRenderWindow()
     if (rw && !rw.isDestroyed()) {
-      rw.webContents.send(IPC.RENDER_WINDOW_STATE_PUSH, update)
+      sendPush(rw, IPC.RENDER_WINDOW_STATE_PUSH, update)
     }
   })
 

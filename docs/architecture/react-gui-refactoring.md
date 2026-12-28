@@ -333,8 +333,6 @@ IPC 数も、アニメーションを持つ scene を headless で用意する�
 
 ## 残課題
 
-- **Phase 5-A Tier 2**: 残り ~85 の flat service を calls slice と 1:1 の
-  ~16 フォルダへ (機械的な `git mv` + `Result` 採用)
 - **B89**: `createDefPaintColoring` の `sceneUid = 0` 既定。呼び出し元は全て
   値を渡しているので実害はないが、型で再発防止するなら既定を外す
 - **`cancelled` flag の one-shot fetch** 13 箇所と component 内 fetch guard
@@ -461,3 +459,95 @@ op の `run` は「指定なし」を `null` だけで判定するが、呼び�
   command は、要らない引数を書かない (`null` を書くのは「外す」の意味があるときだけ。ラベルの `format` など)。
 - GUI の service が使う `recordOp` は `invokeOp` を通らず args をそのまま記録するので、**`null` を省けない**。op の `describe` は
   `null` とだけ比べる。
+
+### 範囲の無い数値入力は制限しない
+
+`NumericField` は `min = 0`、`max = 100` が既定で、範囲を渡さない呼び出し (Generic タブ、CCP4 map の Truncate) では
+負の値や 100 を超える値を入力できなかった。既定を無制限にし、`slider` を出すときだけ `min` / `max` を型で必須にした。
+下限が要る呼び出しは自分で書く (`MtzOptionsPane` の分解能は 0 以上)。
+
+### 取り消した後に届いた応答を捨てる
+
+- **render と APBS** (`useRenderJob`、`useCalcApbsJob`): 開始ごとに番号を振る。返事が届いたときにその開始が取り消し済みなら、
+  job を登録せずに cancel を送る。返事の前の Stop が効かなかった。
+- **Mol Struct の遅延取得** (`useMolStructure`): 残基と原子の取得は、chain の取得とは別の `useStaleGuard` で守る。cache を
+  消したときだけ進める。取得ごとに進めると、並行する取得が互いを無効にする。
+- **gradient の drag** (`MultiGradSection`): commit と abort のときに、溜めていた preview を捨てる。
+- PyMOL の `load` は、URL の末尾が `.gz` なら展開する。
+
+### 未使用のコードを消した
+
+worker の class registry の RPC と `AsyncCueMol` の生の transport の口を消した。renderer から worker を呼ぶ口は `invokeService` と
+plugin 用の `invokePluginService` だけで、`invokeMethod` / `invokeWorker` は `worker/client/` の中でだけ使う。
+
+### worker の契約のテスト
+
+戻り値や構造を変える前に、テストの無かった契約を固定した (clipboard の重複の除去、APBS の選択の復元、navi の選択式、
+`saveScene` の `compat` と `detach`、group の入れ子の拒否、preview では記録しないこと、`contentFirst`、fit で動く側の分子、
+console の `undo` / `redo` と log)。各テストは、該当する行を壊すと落ちることを確かめてある。
+
+renderer を自分自身に落とす操作は**拒否しない**。空の group への drop がこの形で届き、`group` だけを変える。
+
+### 画面側と main の契約のテスト
+
+テストの無かった契約を固定し、途中で見つけた不具合を直した。
+
+- **Sequence panel** (`useMolSequenceData`): 1 分子だけの取り直しが、取得中の全体や別の分子の応答を捨てていた。全体の取得と
+  分子ごとの取得を別々に守り、全体の取得中に届いた分子ごとの応答は、全体の応答の上に重ねる。
+- **Inspector** (`InspectorProvider` の `fetchProps`): 前の対象の取得が後から失敗すると、今の対象の表示を消していた。
+
+### main window の参照は `mainWindowRef.ts` から取る
+
+`main/windows/mainWindow.ts` は menu・IPC・updater を import するので、そこから window の参照を取ると循環する。参照と
+focus は、main の何も import しない `main/windows/mainWindowRef.ts` に置いた。main の値 import の循環は 0。
+
+### `as unknown as` は、型が届かない所だけに書く
+
+worker の `X as unknown as T` のうち、元の型がそのまま代入できる約 200 か所を外した。残っているのは、subclass にだけある
+member (`helpers/wrapperCast.ts` で表せないもの)、`Vector` などを作るための構造型、`any` を返す API の 3 種類。
+wrapper の戻り値が実行時に null になりうるときは、`as T | null` と書いて null の確認を型に残す。
+
+### service は `undoTxnResult` の結果を返す
+
+service の本体は `undoTxnResult` で変更を包み、その結果を返す。C++ が投げた例外も途中の失敗も `Fail` になり、そこまでの変更は
+取り消される。`withUndoTxn` は、呼び出し元が例外を結果に変える内部関数 (`appendMeasureLabel`、`propTxn`、`loadPotFile`、
+bond の編集など) にだけ残る。結果を捨てる書き方 (式文としての `undoTxnResult(...)`) は ESLint が error にする。
+
+- 失敗しても成功と答えていた所が失敗を返すようになった: navi の右クリックの選択 (選択式が compile できないとき)、Paint の配色、
+  camera への view の保存、scene tree の表示の切り替え (対象が無いとき)。
+- 途中までの成功を残すのは次だけ。camera file の読み込み後の view・表示設定への適用、renderer の group を変えた後に並べる相手が
+  無いとき、複数の node の削除・表示の切り替えで一部だけできたとき。
+- op の失敗は、もともと op の実行側 (`catalog/opRuntime.ts`) の外側の transaction が取り消す。op の中の入れ子の rollback は
+  深さを戻すだけで、編集は戻さない。
+
+### service の登録は `ServiceMap` と型で照合する
+
+各 `*.service.ts` は `export const services = {...} satisfies ServiceTable` と書き、名前・引数・戻り値を `ServiceMap` の行と
+照合する。宣言したのにどの module も登録していない service は、`worker/server/services/serviceContract.ts` の型検査が
+その名前を挙げて落とす。値としての key の一覧 (`*_KEYS`、`ALL_SERVICE_KEYS`) と、それを照合するテストは消した。同じ名前を
+2 つの module が登録する誤りは型では見えないので、`services/index.test.ts` が見る。
+
+### worker からの push は `PushMap` に行を足す
+
+worker が返信でなく自分から送るものは、`worker/shared/pushChannels.ts` の `PushMap` (channel -> payload) に 1 行ずつある。
+送る側の `ctx.svc.pushMessage` と受ける側の `WorkerTransport.subscribe` はこの表で型を検査し、payload は常に 1 つ。
+transport が自分で処理する `event-notify`・crash の報告・`task-progress` は表に入れない。plugin の channel も入れず、
+`plugin-channel.` で始まる名前の型 (`PluginChannelName`) だけを受ける口を別に持つ。built-in の名前を書き誤ると、
+どちらの口にも合わず型エラーになる。
+
+### main からの push は `sendPush` を通す
+
+main が window に送るものは `main/ipc/sendPush.ts` の `sendPush(window, channel, payload)` を通し、`PushChannels`
+(`shared/ipcContract.ts`) と型で照合する。window が無いか破棄済みなら何もしない。黙って捨ててはいけない所
+(`localApi/relay.ts`、`ipc/windowRelay.ts`) は、送る前に自分で確かめて失敗を返す。生の `webContents.send` は ESLint が
+error にする。
+
+### メニュー項目の状態は `menuItemState` が決める
+
+項目の enabled / checked / visible は `shared/menuItemState.ts` の `menuItemState(id, state, gated)` が 1 か所で決める。
+native メニュー (`menuStateApply.ts`) と Windows / Linux の React メニュー (`shell/menu/resolveAppMenu.ts`) は、その結果を
+描くだけにする。React 側の `useMenuBarState` も、native に送るものと同じ `MenuState` を作る。状態を持つ項目を足すときは、
+`MenuState` に slice を、`ITEM_RULES` に 1 行を足す。
+
+これで、React メニューにも Scene > Use color proofing の状態が届き、履歴が空の Undo / Redo は無効になった。無効な項目の
+key は消費しないので、text 入力中の Ctrl+Z は Blink の取り消しとして働く (`menuKeyBindings.test.tsx` で固定)。

@@ -16,7 +16,7 @@ import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { MapSurfRenderer } from '@cuemol/core/src/wrappers/MapSurfRenderer';
 import type { MolSurfRenderer } from '@cuemol/core/src/wrappers/MolSurfRenderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
@@ -37,7 +37,7 @@ export type GenerateRendererSurfObjResult = Result<{
 
 function getTypeName(rend: Renderer): string {
     try {
-        return (rend as unknown as { type_name: string }).type_name ?? '';
+        return rend.type_name ?? '';
     } catch {
         return '';
     }
@@ -67,11 +67,11 @@ function getColormode(rend: Renderer): string {
 }
 
 function transferColorSetup(src: Renderer, dst: Renderer): void {
-    const srcAny = src as unknown as MapSurfRenderer;
-    const dstAny = dst as unknown as MolSurfRenderer;
+    const srcAny = src as MapSurfRenderer;
+    const dstAny = dst as MolSurfRenderer;
     if (getColormode(src) === 'multigrad') {
         // multigrad: copy the gradient + the elepot/color map name.
-        (dstAny as unknown as { colormode: unknown }).colormode =
+        dstAny.colormode =
             'multigrad' as unknown as number;
         try {
             dstAny.multi_grad.copyFrom(srcAny.multi_grad);
@@ -106,36 +106,29 @@ export function generateRendererSurfObj(
     const srcMol = rend.getClientObj() as CueMolObject | null;
     if (!srcMol) return fail('the map of the renderer was not found', 'not-found');
 
-    let newObjName = '';
-    let newRendName = '';
-    let newObjId = -1;
-    let newRendId = -1;
-
-    withUndoTxn(scene, 'Generate surfobj', () => {
-        const newObj = (rend as unknown as MapSurfRenderer)
+    return undoTxnResult(scene, 'Generate surfobj', () => {
+        const newObj = (rend as MapSurfRenderer)
             .generateSurfObj() as CueMolObject;
-        if (!newObj) return;
+        if (!newObj) return fail('the surface could not be created', 'native');
         recordOp(ctx, scene.uid, 'create_surface_from_map', { rendId: args.rendId }, ['rendId']);
 
-        newObjName = uniqName(
+        const newObjName = uniqName(
             `${srcMol.name}_sf`,
             (n) => !!scene.getObjectByName(n),
         );
         newObj.name = newObjName;
         scene.addObject(newObj);
-        newObjId = (newObj as unknown as { uid: number }).uid;
+        const newObjId = newObj.uid;
 
         const newRend = asRenderer(newObj.createRenderer('molsurf'));
-        newRendName = uniqName(
+        const newRendName = uniqName(
             'molsurf',
             (n) => !!scene.getRendByName(n),
         );
         newRend.name = newRendName;
-        newRendId = (newRend as unknown as { uid: number }).uid;
+        const newRendId = newRend.uid;
 
         transferColorSetup(rend, newRend);
+        return { ok: true, newObjId, newRendId, newObjName };
     });
-
-    if (newObjId < 0) return fail('the surface could not be created', 'native');
-    return { ok: true, newObjId, newRendId, newObjName };
 }

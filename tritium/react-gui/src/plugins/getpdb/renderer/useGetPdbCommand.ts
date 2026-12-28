@@ -62,7 +62,7 @@ async function streamWithProgress(
         .catch((e: unknown) => console.warn('cancelStreamLoad invoke failed:', e))
     },
   })
-  const unsub = cm.subscribeStreamProgress((id, bytes) => {
+  const unsub = cm.subscribeStreamProgress(({ reqId: id, bytes }) => {
     if (id === reqId) streamProgress.update(bytes)
   })
   try {

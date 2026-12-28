@@ -38,13 +38,14 @@ import {
 
 import type {
     MethodKey,
-    RpcKey,
     ServiceFn,
     ServiceKey,
 } from '@renderer/worker/shared/calls';
 import { forgetAnimProgress, pauseInactivePlayback, pumpAnimProgress } from '@renderer/worker/server/services/anim/anim.service';
 import { isSceneBeingRendered } from '@renderer/worker/server/services/renderjob/renderJob.service';
 import { onActionsChanged } from '@renderer/worker/server/actions/actionLog';
+import type { PushKey, PushMap } from '@renderer/worker/shared/pushChannels';
+import type { PluginChannelName } from '@renderer/worker/shared/pluginCalls';
 import { ACTIONS_CHANGED_CHANNEL } from '@renderer/worker/shared/actionTypes';
 
 // import { createLogger } from '@cuemol/core/src/logger';
@@ -71,7 +72,7 @@ type AnyServiceFn = (ctx: WorkerContext, args: any) => any | Promise<any>;
  */
 export class WorkerService {
 
-    private _methods: { [K in MethodKey | RpcKey]: AnyMethodFn };
+    private _methods: { [K in MethodKey]: AnyMethodFn };
     private _registered: { [K in ServiceKey]?: AnyServiceFn } = {};
     private _internal: CueMolInternal;
     private _cm: CueMol;
@@ -110,8 +111,6 @@ export class WorkerService {
             'saveUserStyle': this.saveUserStyle,
             'setViewInputConfigStyle': this.setViewInputConfigStyle,
             'terminateWorker': this.terminateWorker,
-            'hasClass': this._rpcHasClass,
-            'getAllClassNamesJSON': this._rpcGetAllClassNamesJSON,
             //
             'addEventListener': this.addEventListener,
             'removeEventListener': this.removeEventListener,
@@ -171,9 +170,13 @@ export class WorkerService {
     /**
      * Push a message to the renderer on an out-of-band channel (no reply).
      * Used by long-running services (e.g. render jobs) to stream updates.
+     * Built-in channels are the rows of `PushMap`; a plugin pushes on its own
+     * (`pluginChannelName`).
      */
-    pushMessage(channel: string, ...args: unknown[]): void {
-        this._postMessage([channel, ...args]);
+    pushMessage<K extends PushKey>(channel: K, payload: PushMap[K]): void;
+    pushMessage(channel: PluginChannelName, payload: unknown): void;
+    pushMessage(channel: string, payload: unknown): void {
+        this._postMessage([channel, payload]);
     }
 
     /**
@@ -301,19 +304,6 @@ export class WorkerService {
             log.error(`Worker> unknown method: ${method}`);
             reply([method, seqno, false]);
         }
-    }
-
-    //////////
-    // Class-registry RPC handlers. Forward straight to the CueMol facade
-    // (no slot table / ObjProxy involved). Kept as methods so the
-    // `_methods` dispatch table binds stable references at construction.
-
-    private _rpcHasClass(className: string): boolean {
-        return this._cm.hasClass(className);
-    }
-
-    private _rpcGetAllClassNamesJSON(): string {
-        return this._cm.getAllClassNamesJSON();
     }
 
     //////////
@@ -491,7 +481,7 @@ export class WorkerService {
         if (!this._sceMgr) return;
         let activeSceneUid: number | undefined;
         try {
-            const view = this._sceMgr.getView(view_id) as unknown as { getScene: () => Scene | null } | null;
+            const view = this._sceMgr.getView(view_id) as { getScene: () => Scene | null } | null;
             activeSceneUid = view?.getScene()?.uid;
         } catch (e) {
             console.warn(`activateView: view ${view_id} not found:`, e);
@@ -532,7 +522,7 @@ export class WorkerService {
         let scene: Scene | null = null;
         if (sceMgr) {
             try {
-                const view = sceMgr.getView(view_id) as unknown as { getScene: () => Scene | null } | null;
+                const view = sceMgr.getView(view_id) as { getScene: () => Scene | null } | null;
                 scene = view?.getScene() ?? null;
             } catch (e) {
                 console.warn(`removeView: view ${view_id} not found:`, e);

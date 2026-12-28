@@ -12,7 +12,7 @@ import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Camera } from '@cuemol/core/src/wrappers/Camera';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { parseSceneTreeJSON, type SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes';
 import { recordOp, recordedNodePath } from '@renderer/worker/server/actions/serviceOps';
@@ -152,7 +152,7 @@ export function setCameraVisFlags(
     // name is shared (recordedPath); not at all when a row names no node.
     const included = args.entries.filter((e) => e.included);
     const paths = included.map((e) => recordedNodePath(ctx, scene.uid, e.tgtId));
-    withUndoTxn(scene, `Edit visibility flags in ${args.cameraName}`, () => {
+    return undoTxnResult(scene, `Edit visibility flags in ${args.cameraName}`, () => {
         if (paths.every((p) => p !== null)) {
             const entries = included.map((e, i) => `${e.visible ? 'on' : 'off'} ${paths[i]}`).join('; ');
             recordOp(ctx, scene.uid, 'set_camera_visibility', { name: args.cameraName, entries });
@@ -161,6 +161,6 @@ export function setCameraVisFlags(
         for (const e of args.entries) {
             if (e.included) cam.visAppend(e.tgtId, e.visible, e.isObj);
         }
+        return { ok: true };
     });
-    return { ok: true };
 }

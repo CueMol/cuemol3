@@ -8,7 +8,7 @@ import type { Vector } from '@cuemol/core/src/wrappers/Vector';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { aroundSel, invertSel, simplifySel, toggleSidechainSel } from '@renderer/worker/server/services/helpers/simplifySel';
 import { getViewSceneOrNull, getViewSceneObjOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { quoteSelName } from '@renderer/worker/server/services/helpers/selName';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { withViewAnim } from '@renderer/worker/server/services/view/viewAnim';
@@ -38,14 +38,15 @@ function autoCreateSelRend(mol: MolCoord): void {
     }
 }
 
-function applyMolSel(ctx: WorkerContext, mol: MolCoord, selStr: string, sceneUid: number): void {
+function applyMolSel(ctx: WorkerContext, mol: MolCoord, selStr: string, sceneUid: number): Result {
     autoCreateSelRend(mol);
     const sel = makeSel(ctx, selStr, sceneUid);
-    if (sel === null) return;
+    if (sel === null) return fail(`invalid selection "${selStr}"`, 'invalid-args');
     // Same change as `set_mol_selection` (applyMolSelString), which also
     // creates the `*selection` renderer when the molecule has none.
     recordOp(ctx, sceneUid, 'set_mol_selection', { objId: mol.uid, selection: selStr }, ['objId']);
     mol.sel = sel;
+    return { ok: true };
 }
 
 function buildSelStr(mol: MolCoord, atomId: number, mode: SelectMode): string | null {
@@ -114,10 +115,10 @@ export function naviCtxSelect(ctx: WorkerContext, args: NaviCtxSelectArgs): Navi
     if (!vsm) return fail('molecule or view not found', 'not-found');
     const selStr = buildSelStr(vsm.obj, args.atomId, args.mode);
     if (!selStr) return fail('atom not found', 'not-found');
-    withUndoTxn(vsm.scene, 'Select atom(s)', () => {
-        applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+    return undoTxnResult(vsm.scene, 'Select atom(s)', () => {
+        const res = applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+        return res.ok ? { ok: true, selStr } : res;
     });
-    return { ok: true, selStr };
 }
 
 export function naviCtxAddSelect(ctx: WorkerContext, args: NaviCtxSelectArgs): NaviCtxSelResult {
@@ -129,10 +130,10 @@ export function naviCtxAddSelect(ctx: WorkerContext, args: NaviCtxSelectArgs): N
     const selStr = prevSelStr
         ? simplifySel(ctx, `(${prevSelStr}) or (${newSelStr})`, vsm.scene.uid)
         : newSelStr;
-    withUndoTxn(vsm.scene, 'Add select atom(s)', () => {
-        applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+    return undoTxnResult(vsm.scene, 'Add select atom(s)', () => {
+        const res = applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+        return res.ok ? { ok: true, selStr } : res;
     });
-    return { ok: true, selStr };
 }
 
 export interface NaviCtxObjArgs { viewId: number; objId: number; }
@@ -140,20 +141,19 @@ export interface NaviCtxObjArgs { viewId: number; objId: number; }
 export function naviCtxUnselect(ctx: WorkerContext, args: NaviCtxObjArgs): Result {
     const vsm = getViewSceneObjOrNull<MolCoord>(ctx, args.viewId, args.objId);
     if (!vsm) return fail('molecule or view not found', 'not-found');
-    withUndoTxn(vsm.scene, 'Unselect molecule', () => {
-        applyMolSel(ctx, vsm.obj, '', vsm.scene.uid);
+    return undoTxnResult(vsm.scene, 'Unselect molecule', () => {
+        return applyMolSel(ctx, vsm.obj, '', vsm.scene.uid);
     });
-    return { ok: true };
 }
 
 export function naviCtxInvertSel(ctx: WorkerContext, args: NaviCtxObjArgs): NaviCtxSelResult {
     const vsm = getViewSceneObjOrNull<MolCoord>(ctx, args.viewId, args.objId);
     if (!vsm) return fail('molecule or view not found', 'not-found');
     const selStr = invertSel(ctx, vsm.obj.sel.toString(), vsm.scene.uid);
-    withUndoTxn(vsm.scene, 'Invert mol selection', () => {
-        applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+    return undoTxnResult(vsm.scene, 'Invert mol selection', () => {
+        const res = applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+        return res.ok ? { ok: true, selStr } : res;
     });
-    return { ok: true, selStr };
 }
 
 export function naviCtxToggleSidechain(ctx: WorkerContext, args: NaviCtxObjArgs): NaviCtxSelResult {
@@ -162,10 +162,10 @@ export function naviCtxToggleSidechain(ctx: WorkerContext, args: NaviCtxObjArgs)
     const prevSelStr = vsm.obj.sel.toString();
     if (!prevSelStr) return fail('the molecule has no selection', 'invalid-args');
     const selStr = toggleSidechainSel(ctx, prevSelStr, vsm.scene.uid);
-    withUndoTxn(vsm.scene, 'Toggle bysidech', () => {
-        applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+    return undoTxnResult(vsm.scene, 'Toggle bysidech', () => {
+        const res = applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+        return res.ok ? { ok: true, selStr } : res;
     });
-    return { ok: true, selStr };
 }
 
 export interface NaviCtxAroundArgs { viewId: number; objId: number; distance: number; byres: boolean; }
@@ -176,8 +176,8 @@ export function naviCtxAround(ctx: WorkerContext, args: NaviCtxAroundArgs): Navi
     const prevSelStr = vsm.obj.sel.toString();
     if (!prevSelStr) return fail('the molecule has no selection', 'invalid-args');
     const selStr = aroundSel(ctx, prevSelStr, vsm.scene.uid, args.distance, args.byres);
-    withUndoTxn(vsm.scene, 'Around mol selection', () => {
-        applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+    return undoTxnResult(vsm.scene, 'Around mol selection', () => {
+        const res = applyMolSel(ctx, vsm.obj, selStr, vsm.scene.uid);
+        return res.ok ? { ok: true, selStr } : res;
     });
-    return { ok: true, selStr };
 }

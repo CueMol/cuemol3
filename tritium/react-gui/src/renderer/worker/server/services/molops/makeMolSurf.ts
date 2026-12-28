@@ -18,7 +18,7 @@
  * scope for this migration.
  */
 
-import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { MolSurfObj } from '@cuemol/core/src/wrappers/MolSurfObj';
 import type { MolSurfRenderer } from '@cuemol/core/src/wrappers/MolSurfRenderer';
 import type { ColoringScheme } from '@cuemol/core/src/wrappers/ColoringScheme';
@@ -27,7 +27,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { uniqName } from '@renderer/worker/server/services/helpers/uniqName';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { reportTask } from '@renderer/worker/server/services/helpers/taskReport';
 import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
@@ -82,7 +82,7 @@ export function proposeMolSurfName(
     if (!scene) return { name: '' };
     const mol = scene.getObject(args.objId) as CueMolObject | null;
     if (!mol) return { name: '' };
-    const molName = (mol as unknown as { name: string }).name ?? 'mol';
+    const molName = mol.name ?? 'mol';
     return { name: uniqName(`sf_${molName}`, (n) => !!scene.getObjectByName(n)) };
 }
 
@@ -105,7 +105,7 @@ export function makeMolSurf(
     let probeRadius = args.probeRadius;
     if (!Number.isFinite(probeRadius) || probeRadius < 0.1) probeRadius = 1.4;
 
-    const molName = (mol as unknown as { name: string }).name ?? 'mol';
+    const molName = mol.name ?? 'mol';
     const surfName =
         args.surfName.trim() !== ''
             ? args.surfName.trim()
@@ -114,59 +114,50 @@ export function makeMolSurf(
     // Before the surface computation (long-task indicator).
     reportTask(ctx, { label: 'Generating surface', detail: surfName });
 
-    let newObjId = -1;
-    let newObjName = '';
+    // Any failure rolls back the whole txn (UXP `buildMolSurf` rollback path).
+    return undoTxnResult(scene, 'Create mol surface', () => {
+        recordOp(ctx, scene.uid, 'create_surface', {
+            objId: args.objId,
+            selection: args.selStr.trim() !== '' ? args.selStr : null,
+            name: surfName,
+            probeRadius,
+            density,
+            backend: args.backend && args.backend !== 'auto' ? args.backend : null,
+        }, ['objId']);
+        const surf = ctx.svc.createObj('MolSurfObj') as MolSurfObj;
+        // `sesbackend` is an enum property: the generated wrapper types it
+        // as number, but the C++ layer takes/returns the string id.
+        if (args.backend && args.backend !== 'auto') {
+            (surf as unknown as { sesbackend: string }).sesbackend =
+                args.backend;
+        }
+        surf.createSESFromMol(
+            asMolCoord(mol),
+            asMolSelection(sel),
+            density,
+            probeRadius,
+        );
 
-    // Roll back the whole txn on any failure (UXP `buildMolSurf` rollback path):
-    // let the error propagate out of `withUndoTxn` rather than swallowing it.
-    try {
-        withUndoTxn(scene, 'Create mol surface', () => {
-            recordOp(ctx, scene.uid, 'create_surface', {
-                objId: args.objId,
-                selection: args.selStr.trim() !== '' ? args.selStr : null,
-                name: surfName,
-                probeRadius,
-                density,
-                backend: args.backend && args.backend !== 'auto' ? args.backend : null,
-            }, ['objId']);
-            const surf = ctx.svc.createObj('MolSurfObj') as MolSurfObj;
-            // `sesbackend` is an enum property: the generated wrapper types it
-            // as number, but the C++ layer takes/returns the string id.
-            if (args.backend && args.backend !== 'auto') {
-                (surf as unknown as { sesbackend: string }).sesbackend =
-                    args.backend;
-            }
-            surf.createSESFromMol(
-                asMolCoord(mol),
-                asMolSelection(sel),
-                density,
-                probeRadius,
-            );
+        surf.name = surfName;
+        scene.addObject(surf);
+        surf.forceEmbed();
+        const newObjId = surf.uid;
+        const newObjName = surfName;
 
-            (surf as unknown as { name: string }).name = surfName;
-            scene.addObject(surf as unknown as CueMolObject);
-            (surf as unknown as { forceEmbed: () => void }).forceEmbed();
-            newObjId = (surf as unknown as { uid: number }).uid;
-            newObjName = surfName;
-
-            const rend = (surf as unknown as CueMolObject).createRenderer(
-                'molsurf',
-            ) as unknown as MolSurfRenderer;
-            (rend as unknown as { name: string }).name = rendName;
-            rend.target = molName;
-            if (args.selStr.trim() !== '') {
-                rend.sel = asMolSelection(sel);
-            }
-            // enum-typed property: assigned as string at runtime per CueMol qif.
-            rend.colormode = 'molecule' as unknown as number;
-            rend.coloring = ctx.svc.createObj(
-                'CPKColoring',
-            ) as unknown as ColoringScheme;
-        });
-    } catch (e) {
-        return failFrom(e);
-    }
-
-    if (newObjId < 0) return fail('createSESFromMol failed');
-    return { ok: true, newObjId, newObjName };
+        const rend = surf.createRenderer(
+            'molsurf',
+        ) as MolSurfRenderer;
+        rend.name = rendName;
+        rend.target = molName;
+        if (args.selStr.trim() !== '') {
+            rend.sel = asMolSelection(sel);
+        }
+        // enum-typed property: assigned as string at runtime per CueMol qif.
+        rend.colormode = 'molecule' as unknown as number;
+        rend.coloring = ctx.svc.createObj(
+            'CPKColoring',
+        ) as unknown as ColoringScheme;
+        if (newObjId < 0) return fail('createSESFromMol failed');
+        return { ok: true, newObjId, newObjName };
+    });
 }

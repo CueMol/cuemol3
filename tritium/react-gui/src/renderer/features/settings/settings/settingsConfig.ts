@@ -400,8 +400,6 @@ export function buildLabelMap(nodes: readonly CategoryNode[]): Record<string, st
   return map
 }
 
-export const CATEGORY_LABELS = buildLabelMap(CATEGORY_TREE)
-
 // --- Render-binary settings ---
 // These setting keys are backed by RenderConfigContext (persistent paths),
 // not the local `values` state. SettingsPane routes them accordingly.

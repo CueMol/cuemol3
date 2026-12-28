@@ -7,9 +7,10 @@
  *     refresh, not N x M).
  *   - rows is the worker's `rows` field verbatim.
  *
- * Per-mol incremental refresh (SEM_PROPCHG sel) and event-listener
- * subscription are stubbed; they're covered by direct handler tests
- * elsewhere when wired.
+ *   - a `sel` change refetches that molecule alone, and which reply wins
+ *     when it overlaps a full fetch or another molecule's refetch.
+ *
+ * The event subscription is stubbed; tests call the captured handler.
  */
 
 import React from 'react'
@@ -19,10 +20,15 @@ void React
 
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
+const objectEvents = vi.hoisted(() => ({ fire: (_args: unknown): void => undefined }))
 vi.mock('@renderer/hooks/cuemol/useCueMolEventListener', () => ({
-    useCueMolEventListener: () => undefined,
+    useCueMolEventListener: (opts: { srcMask: number; handler: (args: unknown) => void }) => {
+        if (opts.srcMask === SEM_OBJECT) objectEvents.fire = opts.handler
+    },
 }))
 
+import { act } from 'react'
+import { SEM_ADDED, SEM_OBJECT, SEM_PROPCHG } from '@renderer/event'
 import { useMolSequenceData } from './useMolSequenceData'
 import { makeRenderHook, flushPromises } from '@renderer/__test__/helpers/testHarness'
 
@@ -53,6 +59,36 @@ function pluginCalls(cm: unknown): Array<[string, Record<string, unknown>]> {
     const mock = (cm as { invokePluginService: ReturnType<typeof vi.fn> }).invokePluginService
     return mock.mock.calls.map((c) => [c[1], c[2]] as [string, Record<string, unknown>])
 }
+
+/** One chain per molecule; `sel` tells which reply the row came from. */
+const row = (molUid: number, sel: boolean): MockRow => ({
+    molUid, molName: `mol${molUid}`, chainName: 'A',
+    residues: [{ index: '1', name: 'MET', single: 'M', sel }],
+})
+
+/** A cm whose replies stay pending until the test sends them, by request order. */
+function makePendingCm() {
+    const replies: Array<(rows: MockRow[]) => void> = []
+    const cm = {
+        invokePluginService: vi.fn(() => new Promise((resolve) => {
+            replies.push((rows) => resolve({ rows }))
+        })),
+    } as unknown as Parameters<typeof useMolSequenceData>[0]['cm']
+    return {
+        cm,
+        async reply(nth: number, rows: MockRow[]): Promise<void> {
+            replies[nth](rows)
+            await flushPromises()
+        },
+    }
+}
+
+const changeSel = (molUid: number): void => act(() => {
+    objectEvents.fire({ evtType: SEM_PROPCHG, obj: { target_uid: molUid, propname: 'sel' } })
+})
+
+const selByMol = (rows: MockRow[]): Array<[number, boolean]> =>
+    rows.map((r) => [r.molUid, r.residues[0].sel])
 
 describe('useMolSequenceData', () => {
     beforeEach(() => vi.clearAllMocks())
@@ -107,6 +143,38 @@ describe('useMolSequenceData', () => {
         expect(handle.result.rows[0].residues[0].sel).toBe(true)
         const calls = pluginCalls(cm)
         expect(calls.filter((c) => c[0] === 'getSeqPanelData')).toHaveLength(2)
+        handle.unmount()
+    })
+
+    it('a sel change refetches one molecule without discarding other pending replies', async () => {
+        const { cm, reply } = makePendingCm()
+        const handle = makeRenderHook(() => useMolSequenceData({ cm, sceneId: 100 }))
+        changeSel(11)
+        changeSel(22)
+        expect(pluginCalls(cm).map((c) => c[1])).toEqual([
+            { sceneId: 100 },
+            { sceneId: 100, molIds: [11] },
+            { sceneId: 100, molIds: [22] },
+        ])
+
+        // One partial reply lands before the full one, the other after it.
+        await reply(1, [row(11, true)])
+        await reply(0, [row(11, false), row(22, false), row(33, false)])
+        expect(handle.result.loading).toBe(false)
+        await reply(2, [row(22, true)])
+        expect(selByMol(handle.result.rows)).toEqual([[11, true], [22, true], [33, false]])
+        handle.unmount()
+    })
+
+    it('a full fetch discards the partial refetches sent before it', async () => {
+        const { cm, reply } = makePendingCm()
+        const handle = makeRenderHook(() => useMolSequenceData({ cm, sceneId: 100 }))
+        await reply(0, [row(11, false)])
+        changeSel(11)
+        act(() => { objectEvents.fire({ evtType: SEM_ADDED, obj: { target_uid: 22 } }) })
+        await reply(2, [row(11, false), row(22, false)])
+        await reply(1, [row(11, true)])
+        expect(selByMol(handle.result.rows)).toEqual([[11, false], [22, false]])
         handle.unmount()
     })
 })

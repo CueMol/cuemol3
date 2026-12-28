@@ -4,7 +4,7 @@ import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { SceneBgColor } from '@shared/types/menuState';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { recordOp, recordPropWrite } from '@renderer/worker/server/actions/serviceOps';
 
@@ -37,11 +37,11 @@ export function getSceneBgColor(ctx: WorkerContext, args: SceneBgColorArgs): Sce
 export function setSceneBgColor(ctx: WorkerContext, args: SetSceneBgColorArgs): SceneBgColorResult {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail('scene not found', 'not-found');
-    withUndoTxn(scene, 'Set background color', () => {
+    return undoTxnResult(scene, 'Set background color', () => {
         recordOp(ctx, scene.uid, 'set_node_prop', { nodeType: 'scene', nodeId: null, prop: 'bgcolor', value: args.colorName });
         scene.bgcolor = makeColor(ctx, args.colorName, scene.uid);
+        return { ok: true, bgColor: args.colorName };
     });
-    return { ok: true, bgColor: args.colorName };
 }
 
 // --- Color proofing (Phase: ctxmenu.scene) ---
@@ -85,7 +85,7 @@ export function toggleSceneColorProofing(
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail('scene not found', 'not-found');
 
-    withUndoTxn(scene, 'Toggle color proofing', () => {
+    return undoTxnResult(scene, 'Toggle color proofing', () => {
         // Recorded as the values it sets, not as a toggle.
         const prop = (name: string, value: unknown) =>
             recordPropWrite(ctx, scene.uid, { nodeType: 'scene', nodeId: scene.uid, propName: name, op: 'set', value });
@@ -100,6 +100,6 @@ export function toggleSceneColorProofing(
                 prop('icc_filename', DEFAULT_ICC_PROFILE);
             }
         }
+        return { ok: true, enabled: isColorProofingActive(scene) };
     });
-    return { ok: true, enabled: isColorProofingActive(scene) };
 }

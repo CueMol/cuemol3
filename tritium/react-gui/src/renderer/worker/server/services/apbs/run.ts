@@ -13,7 +13,6 @@ import * as os from 'os';
 import * as path from 'path';
 import type { ProcessManager } from '@cuemol/core/src/wrappers/ProcessManager';
 import type { OpenDXPotReader } from '@cuemol/core/src/wrappers/OpenDXPotReader';
-import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import {
     type ApbsUpdatePhase,
@@ -79,24 +78,24 @@ export function loadPotFile(
   const scene = getSceneOrNull(ctx, entry.sceneId);
   if (!scene) throw new Error('scene not found');
 
-  const reader = ctx.strMgr.createHandler('apbs', 0) as unknown as OpenDXPotReader;
+  const reader = ctx.strMgr.createHandler('apbs', 0) as OpenDXPotReader;
   reader.setPath(entry.potPath);
 
   let newObjId = -1;
   withUndoTxn(scene, 'Open APBS pot file', () => {
     const opArgs = jobOpArgs.get(entry);
     if (opArgs) recordOp(ctx, scene.uid, 'calc_elepot', opArgs, ['objId']);
-    const newObj = reader.createDefaultObj() as unknown as CueMolObject;
+    const newObj = reader.createDefaultObj();
     reader.attach(newObj);
     reader.read();
     reader.detach();
 
-    (newObj as unknown as { name: string }).name = entry.elepotName;
+    newObj.name = entry.elepotName;
     scene.addObject(newObj);
-    (newObj as unknown as { forceEmbed: () => void }).forceEmbed();
-    newObjId = (newObj as unknown as { uid: number }).uid;
+    newObj.forceEmbed();
+    newObjId = newObj.uid;
 
-    const rend = newObj.createRenderer('*unitcell') as unknown as { name: string };
+    const rend = newObj.createRenderer('*unitcell');
     rend.name = 'unitcell';
   });
 
@@ -202,7 +201,7 @@ export function calcApbsStart(
   if (!sel) return fail('invalid selection', 'invalid-args');
   const selForWrite = hasSel ? asMolSelection(sel) : null;
 
-  const molName = (mol as unknown as { name: string }).name ?? 'mol';
+  const molName = mol.name ?? 'mol';
   const elepotName =
     args.elepotName.trim() !== ''
       ? args.elepotName.trim()

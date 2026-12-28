@@ -24,6 +24,7 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import {
     setRendererColoring,
     setRendererDefaultColor,
@@ -155,4 +156,4 @@ export const services = {
     getMultiGradHistogram,
     setMultiGradNodes,
     setMultiGradColorMap,
-};
+} satisfies ServiceTable;

@@ -24,7 +24,7 @@ import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import {
     ATOMINTR_TYPE,
@@ -145,44 +145,37 @@ export function analyzeInteractions(
 
     // Atom pairs reference molecule 2's uid when a second molecule is used,
     // otherwise molecule 1's uid (UXP `appendById(aid1, mol.uid, aid2, false)`).
-    const pairObjUid = (mol2 ?? mol as unknown as { uid: number }) as unknown as {
-        uid: number;
-    };
+    const pairObjUid = mol2 ?? mol;
     const name = args.rendName.trim() || ATOMINTR_DEFAULT_TARGET_NAME;
 
-    let count = 0;
-    try {
-        withUndoTxn(scene, 'Define Label(s)', () => {
-            recordOp(ctx, scene.uid, 'analyze_interactions', {
-                objId: args.objId,
-                selection: args.selStr,
-                maxDist: rmax,
-                includeCarbon: !args.hbondOnly,
-                minDist: rmin,
-                maxLabels: nmax,
-                labelSet: name,
-                obj2Id: mol2 ? args.objId2 : null,
-                // Without a second object, a second selection is in molecule 1.
-                selection2: needSel2 ? (args.selStr2 ?? '') : null,
-            }, ['objId', 'obj2Id']);
-            let rend = asMolCoord(mol).getRendererByNameType(
-                name, ATOMINTR_TYPE,
-            ) as AtomIntrRenderer | null;
-            if (!rend) {
-                rend = (mol as unknown as CueMolObject).createRenderer(
-                    ATOMINTR_TYPE,
-                ) as unknown as AtomIntrRenderer;
-                (rend as unknown as { name: string }).name = name;
-                rend.applyStyles(ATOMINTR_STYLES);
-            }
-            for (const pair of pairs) {
-                rend.appendById(pair[0], pairObjUid.uid, pair[1], false);
-                count++;
-            }
-        });
-    } catch (e) {
-        return failFrom(e);
-    }
-
-    return { ok: true, count };
+    return undoTxnResult(scene, 'Define Label(s)', () => {
+        let count = 0;
+        recordOp(ctx, scene.uid, 'analyze_interactions', {
+            objId: args.objId,
+            selection: args.selStr,
+            maxDist: rmax,
+            includeCarbon: !args.hbondOnly,
+            minDist: rmin,
+            maxLabels: nmax,
+            labelSet: name,
+            obj2Id: mol2 ? args.objId2 : null,
+            // Without a second object, a second selection is in molecule 1.
+            selection2: needSel2 ? (args.selStr2 ?? '') : null,
+        }, ['objId', 'obj2Id']);
+        let rend = asMolCoord(mol).getRendererByNameType(
+            name, ATOMINTR_TYPE,
+        ) as AtomIntrRenderer | null;
+        if (!rend) {
+            rend = mol.createRenderer(
+                ATOMINTR_TYPE,
+            ) as AtomIntrRenderer;
+            rend.name = name;
+            rend.applyStyles(ATOMINTR_STYLES);
+        }
+        for (const pair of pairs) {
+            rend.appendById(pair[0], pairObjUid.uid, pair[1], false);
+            count++;
+        }
+        return { ok: true, count };
+    });
 }

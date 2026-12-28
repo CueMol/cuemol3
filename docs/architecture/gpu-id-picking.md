@@ -202,7 +202,7 @@ C++ の関数の中では待てない。そこで hit test を「頼む」と「
   独立に切れるようにした。
 
 ## 5. 契約行
-- `worker/shared/calls/navi.ts`: `naviHover: { args: NaviHoverArgs; result: NaviHoverResult }` + `NAVI_KEYS`。
+- `worker/shared/calls/navi.ts`: `naviHover: { args: NaviHoverArgs; result: NaviHoverResult }`。
   `NaviHoverArgs.highlight` (view の hover highlight を同じ往復で更新) と `naviHoverClear: { args: { viewId };
   result: { ok } }` (§10)。
 - `View.qif`: `setHoverHit(rend_id, atom_id, symm_id)` / `clearHoverHit()` (§10)。`ViewInputConfig.qif`:

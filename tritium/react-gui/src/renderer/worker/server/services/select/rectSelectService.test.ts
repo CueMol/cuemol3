@@ -21,7 +21,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn((_ctx: unknown, selStr: string) => ({ __sel: selStr })),
 }))
 vi.mock('@renderer/worker/server/services/withUndoTxn', () => ({
-    withUndoTxn: vi.fn((_scene: unknown, _label: string, fn: () => unknown) => fn()),
+    undoTxnResult: vi.fn((_scene: unknown, _label: string, fn: () => unknown) => fn()),
 }))
 vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -30,7 +30,7 @@ vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => 
 
 import { services } from '@renderer/worker/server/services/select/select.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn'
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 const { rectSelect } = services
@@ -99,7 +99,7 @@ describe('rectSelect — UXP rectSel parity', () => {
         expect(m2.setSel).toHaveBeenCalledWith({ __sel: 'C' })
         expect(result).toEqual({ ok: true, selectedObjIds: [1, 2], selStrs: ['A|B', 'C'] })
         // Both molecules change in ONE undo step, recorded as one op each.
-        expect(vi.mocked(withUndoTxn).mock.calls.map((c) => [c[0], c[1]])).toEqual([[scene, 'Select atom(s)']])
+        expect(vi.mocked(undoTxnResult).mock.calls.map((c) => [c[0], c[1]])).toEqual([[scene, 'Select atom(s)']])
         expect(vi.mocked(recordOp).mock.calls.map((c) => [c[1], c[2], c[3], c[4]])).toEqual([
             [99, 'set_mol_selection', { objId: 1, selection: 'A|B' }, ['objId']],
             [99, 'set_mol_selection', { objId: 2, selection: 'C' }, ['objId']],
@@ -126,7 +126,7 @@ describe('rectSelect — UXP rectSel parity', () => {
         const { ctx } = makeCtx(hitJson, { 1: m1.mol })
         const result = rectSelect(ctx, ARGS)
         expect(m1.setSel).not.toHaveBeenCalled()
-        expect(withUndoTxn).not.toHaveBeenCalled()
+        expect(undoTxnResult).not.toHaveBeenCalled()
         expect(result).toMatchObject({ ok: false })
     })
 
@@ -140,7 +140,7 @@ describe('rectSelect — UXP rectSel parity', () => {
             return vi.mocked(makeSel).mock.calls.at(-1)?.[1]
         }
         expect(selFor('chain A', 'add')).toBe('(chain A) or (aid 5-7)')
-        expect(vi.mocked(withUndoTxn).mock.calls.at(-1)?.[1]).toBe('Add select atom(s)')
+        expect(vi.mocked(undoTxnResult).mock.calls.at(-1)?.[1]).toBe('Add select atom(s)')
         // Nothing selected yet: the new selection alone, not "() or (...)".
         expect(selFor('', 'add')).toBe('aid 5-7')
         // Default mode does not read the existing selection.

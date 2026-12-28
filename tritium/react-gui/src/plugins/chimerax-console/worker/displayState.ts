@@ -50,7 +50,7 @@ interface StoreScene {
 }
 
 function storeOf(ctx: WorkerContext, sceneId: number): StoreScene | null {
-  return getSceneOrNull(ctx, sceneId) as unknown as StoreScene | null
+  return getSceneOrNull(ctx, sceneId)
 }
 
 /** The state kept for a molecule, encoded; null when none is. */

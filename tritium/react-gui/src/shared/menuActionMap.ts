@@ -167,13 +167,18 @@ export function isMenuActionChannel(ch: string): ch is MenuActionChannel {
   return Object.prototype.hasOwnProperty.call(MENU_ACTION_MAP, ch)
 }
 
+/** The menu-action channels whose `deliver` is 'dedicated-direct'. */
+type DedicatedDirectChannel = {
+  [K in MenuActionChannel]: (typeof MENU_ACTION_MAP)[K]['deliver'] extends 'dedicated-direct' ? K : never
+}[MenuActionChannel]
+
 /**
  * Channels delivered on their own dedicated push channel (received via
  * MENU_PASS_THROUGH in the renderer). Derived from the map.
  */
-export const DEDICATED_DIRECT_CHANNELS: readonly MenuActionChannel[] = (
+export const DEDICATED_DIRECT_CHANNELS: readonly DedicatedDirectChannel[] = (
   Object.keys(MENU_ACTION_MAP) as MenuActionChannel[]
-).filter((ch) => MENU_ACTION_MAP[ch].deliver === 'dedicated-direct')
+).filter((ch): ch is DedicatedDirectChannel => MENU_ACTION_MAP[ch].deliver === 'dedicated-direct')
 
 /**
  * Channels with a dedicated main handler that relays through MENU_GENERIC

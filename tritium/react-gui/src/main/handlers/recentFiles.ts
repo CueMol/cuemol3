@@ -11,6 +11,7 @@ import { IPC } from '@shared/ipcChannels';
 import { handleInvoke } from '../ipc/handleInvoke';
 import { addRecent, clearRecents, getRecents } from '../recentFiles';
 import { rebuildApplicationMenu } from '../menu';
+import { sendPush } from '../ipc/sendPush';
 
 /**
  * Register the recent-files channels.
@@ -25,12 +26,12 @@ export function registerRecentFilesHandlers(mainWindow: BrowserWindow): void {
     // OS-level integration (macOS Dock recent items / Windows Jump List).
     try { app.addRecentDocument(entry.path) } catch { /* non-fatal */ }
     rebuildApplicationMenu()
-    mainWindow.webContents.send(IPC.RECENT_UPDATED, next)
+    sendPush(mainWindow, IPC.RECENT_UPDATED, next)
   })
   handleInvoke(IPC.RECENT_CLEAR, () => {
     const next = clearRecents()
     try { app.clearRecentDocuments() } catch { /* non-fatal */ }
     rebuildApplicationMenu()
-    mainWindow.webContents.send(IPC.RECENT_UPDATED, next)
+    sendPush(mainWindow, IPC.RECENT_UPDATED, next)
   })
 }

@@ -148,8 +148,12 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
 
     // --- write paths ---
 
-    /** Coalesced fire-and-forget preview: at most one in-flight call. */
-    const sendPreview = useMemo(() => {
+    /**
+     * Coalesced fire-and-forget preview: at most one in-flight call.
+     * `dropPending` ends a gesture: the waiting frame must not follow its
+     * commit or abort.
+     */
+    const { sendPreview, dropPending } = useMemo(() => {
         let busy = false
         let pending: MultiGradWriteNode[] | null = null
         const send = (nodes: MultiGradWriteNode[]): void => {
@@ -170,7 +174,7 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
                     if (p) send(p)
                 })
         }
-        return send
+        return { sendPreview: send, dropPending: () => { pending = null } }
     }, [cm, sceneId, rendId, targetKind, gradient])
 
     /**
@@ -221,6 +225,7 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
     const handleCommit = useCallback(
         (stops: GradientStop[], gesture: GradientCommitGesture) => {
             const original = originalNodesRef.current ?? undefined
+            dropPending()
             draggingRef.current = false
             originalNodesRef.current = null
             originalStopsRef.current = null
@@ -251,12 +256,13 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
                 : 'Change multi gradient color'
             commitNodes(stops as MultiGradStop[], label, original)
         },
-        [commitNodes, frozenDomainRef, setViewOverride],
+        [commitNodes, dropPending, frozenDomainRef, setViewOverride],
     )
 
     const handleAbort = useCallback(() => {
         const original = originalNodesRef.current
         const originalStops = originalStopsRef.current
+        dropPending()
         draggingRef.current = false
         originalNodesRef.current = null
         originalStopsRef.current = null
@@ -277,7 +283,7 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
             originalNodes: original,
         })
         refetch()
-    }, [cm, sceneId, rendId, targetKind, gradient, refetch, clearPendingTimer])
+    }, [cm, sceneId, rendId, targetKind, gradient, refetch, clearPendingTimer, dropPending])
 
     // --- selected stop editors ---
 

@@ -19,6 +19,7 @@ interface WriterFixture {
     compressSetter: ReturnType<typeof vi.fn>
     base64Setter: ReturnType<typeof vi.fn>
     versionSetter: ReturnType<typeof vi.fn>
+    compatSetter: ReturnType<typeof vi.fn>
     attach: ReturnType<typeof vi.fn>
     setPath: ReturnType<typeof vi.fn>
     write: ReturnType<typeof vi.fn>
@@ -34,6 +35,7 @@ function makeWriter(): WriterFixture {
         compressSetter: vi.fn((v) => { callOrder.push(`compress=${v}`) }),
         base64Setter: vi.fn((v) => { callOrder.push(`base64=${v}`) }),
         versionSetter: vi.fn((v) => { callOrder.push(`version=${v}`) }),
+        compatSetter: vi.fn((v) => { callOrder.push(`compat=${v}`) }),
         attach: vi.fn(() => { callOrder.push('attach') }),
         setPath: vi.fn((p) => { callOrder.push(`setPath=${p}`) }),
         write: vi.fn(() => { callOrder.push('write') }),
@@ -54,6 +56,9 @@ function makeCtx(scene: SceneFixture | null, writerFx?: WriterFixture): {
         set compress(v: number) { writer.compressSetter(v) },
         set base64(v: boolean) { writer.base64Setter(v) },
         set version(v: string) { writer.versionSetter(v) },
+        // '' is what setDefaultOpts leaves for a scene that remembers no target.
+        get compat() { return '' },
+        set compat(v: string) { writer.compatSetter(v) },
         attach: writer.attach,
         setPath: writer.setPath,
         write: writer.write,
@@ -95,9 +100,11 @@ describe('saveScene.service', () => {
             expect(scene.saveViewToCam).toHaveBeenCalledWith(7, '__current')
 
             // The writer wiring must run setDefaultOpts before any optional
-            // setters (none here), then attach -> setPath -> write -> detach.
+            // setters (none here), the target must default to this app's
+            // format (the C++ default is the oldest one), then attach -> setPath -> write -> detach.
             expect(writer!.callOrder).toEqual([
                 'setDefaultOpts',
+                'compat=3.0',
                 'attach',
                 'setPath=/tmp/out.qsc',
                 'write',
@@ -128,6 +135,17 @@ describe('saveScene.service', () => {
             const idxEmbed = order.indexOf('embedAll=true')
             expect(idxDefaults).toBeLessThan(idxEmbed)
             expect(idxEmbed).toBeLessThan(idxAttach)
+        })
+
+        it('detaches the writer when the write throws, and keeps the undo data', () => {
+            const scene = makeScene()
+            const { ctx, writer } = makeCtx(scene)
+            writer!.write.mockImplementation(() => { throw new Error('disk full') })
+            expect(() => saveScene(ctx, {
+                sceneId: 1, viewId: 7, filePath: '/tmp/out.qsc',
+            })).toThrow('disk full')
+            expect(writer!.detach).toHaveBeenCalledTimes(1)
+            expect(scene.clearUndoData).not.toHaveBeenCalled()
         })
 
         it('does not throw when saveViewToCam fails (UXP parity)', () => {

@@ -14,7 +14,7 @@ import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { ByteArray } from '@cuemol/core/src/wrappers/ByteArray';
 import type { LScrObject } from '@cuemol/core/src/wrappers/LScrObject';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
 import type { PasteNodeArgs, PasteNodeResult } from './types';
@@ -85,7 +85,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
         });
         if (!res.ok) return fail(res.error, res.code);
         const name = safeRead(() => {
-            const mgr = scene.getAnimMgr() as unknown as { getAt: (i: number) => { name: string } };
+            const mgr = scene.getAnimMgr();
             return mgr.getAt(res.index).name;
         }) ?? '';
         return { ok: true, newId: res.uid, newName: name };
@@ -95,14 +95,12 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
         // Paste a Camera under the destination scene (UXP `onCameraPaste`).
         // Cameras are keyed by name -- uniquify via UXP's "copy<i>_<orig>"
         // pattern when the destination already has one with that name.
-        let newName = '';
-        let ok = false;
-        withUndoTxn(scene, 'Paste camera', () => {
+        return undoTxnResult(scene, 'Paste camera', () => {
             record();
             const restored = ctx.strMgr.fromXML(entry.xml, args.sceneId) as
                 | LScrObject
                 | null;
-            if (!restored) return;
+            if (!restored) return fail('the pasted data could not be read as that kind of node', 'native');
             const camView = restored as unknown as {
                 name: string;
                 notifyLoaded?: (s: Scene) => void;
@@ -111,13 +109,10 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             const finalName = uniqueCameraNameViaScene(scene, wanted);
             try { (scene as unknown as {
                 setCamera: (n: string, c: LScrObject) => void;
-            }).setCamera(finalName, restored); } catch { return; }
+            }).setCamera(finalName, restored); } catch { return fail('the pasted data could not be read as that kind of node', 'native'); }
             try { camView.notifyLoaded?.(scene); } catch { /* ignore */ }
-            newName = finalName;
-            ok = true;
+            return { ok: true, newId: null, newName: finalName };
         });
-        if (!ok) return fail('the pasted data could not be read as that kind of node', 'native');
-        return { ok: true, newId: null, newName };
     }
 
     if (entry.kind === 'style') {
@@ -137,15 +132,12 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             | null;
         if (!styleMgr) return fail('the style manager is unavailable', 'unsupported');
 
-        let newName = '';
-        let newId: number = -1;
-        let ok = false;
-        withUndoTxn(scene, 'Paste style', () => {
+        return undoTxnResult(scene, 'Paste style', () => {
             record();
             const restored = ctx.strMgr.fromXML(entry.xml, args.sceneId) as
                 | LScrObject
                 | null;
-            if (!restored) return;
+            if (!restored) return fail('the pasted data could not be read as that kind of node', 'native');
             const setView = restored as unknown as { name: string; uid?: number };
             const wanted = setView.name || 'style';
             // UXP prompts to replace on name conflict; we auto-rename to
@@ -153,35 +145,27 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             // and avoid an extra confirm round-trip.
             const finalName = uniqueStyleName(styleMgr, wanted, args.sceneId);
             try { setView.name = finalName; } catch { /* ignore */ }
-            ok = styleMgr.registerStyleSet(restored, 0, args.sceneId);
-            if (ok) {
-                newName = finalName;
-                newId = typeof setView.uid === 'number' ? setView.uid : -1;
-            }
+            if (!styleMgr.registerStyleSet(restored, 0, args.sceneId)) return fail('the pasted data could not be read as that kind of node', 'native');
+            return { ok: true, newId: typeof setView.uid === 'number' ? setView.uid : -1, newName: finalName };
         });
-        if (!ok) return fail('the pasted data could not be read as that kind of node', 'native');
-        return { ok: true, newId, newName };
     }
 
     if (entry.kind === 'object') {
-        let newId: number = -1;
-        let newName = '';
-        withUndoTxn(scene, 'Paste object', () => {
+        return undoTxnResult(scene, 'Paste object', () => {
             record();
             const restored = ctx.strMgr.fromXML(entry.xml, args.sceneId) as
                 | LScrObject
                 | null;
-            if (!restored) return;
-            const obj = restored as unknown as CueMolObject;
+            if (!restored) return fail('the object could not be pasted', 'native');
+            const obj = restored as CueMolObject;
             // The restored XML carries the name; uniquify it against the scene.
             const wanted = (safeRead(() => obj.name) ?? '') || 'obj';
             const finalName = uniqueObjectName(scene, wanted);
             try { obj.name = finalName; } catch { /* not all classes have writable name */ }
-            newId = scene.addObject(obj as unknown as CueMolObject);
-            newName = finalName;
+            const newId = scene.addObject(obj);
+            if (newId < 0) return fail('the object could not be pasted', 'native');
+            return { ok: true, newId, newName: finalName };
         });
-        if (newId < 0) return fail('the object could not be pasted', 'native');
-        return { ok: true, newId, newName };
     }
 
     // renderer paste -- resolve the destination mol + group label from
@@ -208,15 +192,15 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
         // "qscrendary" branch. Element 0 of the restored array is the
         // source group name; the rest are native renderer objects that
         // need `createWrapper` (UXP `convPolymObj`) before property access.
-        let ok = false;
-        let newName = '';
-        let newId: number = -1;
-        withUndoTxn(scene, 'Paste renderers', () => {
+        return undoTxnResult(scene, 'Paste renderers', () => {
+            let ok = false;
+            let newName = '';
+            let newId: number = -1;
             record();
             const arr = ctx.strMgr.rendArrayFromXML(entry.xml, args.sceneId) as
                 | unknown[]
                 | null;
-            if (!Array.isArray(arr) || arr.length === 0) return;
+            if (!Array.isArray(arr) || arr.length === 0) return fail('the pasted data could not be read as that kind of node', 'native');
             const grpFromXml = typeof arr[0] === 'string' ? arr[0] : '';
             let destGrp = destGroupName;
             if (destGrp === '' && grpFromXml !== '') {
@@ -225,13 +209,12 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
                 // we uniquify scene-wide because the group name is the
                 // membership key -- matches createRendererGroup / rename).
                 const finalGrp = uniqueGroupName(scene, grpFromXml);
-                const grp = target!.createRenderer('*group') as unknown as
-                    | Renderer
+                const grp = target!.createRenderer('*group') as Renderer
                     | null;
-                if (!grp) return;
+                if (!grp) return fail('the renderer group could not be created', 'native');
                 try { grp.name = finalGrp; } catch { /* ignore */ }
                 destGrp = finalGrp;
-                newId = safeRead(() => (grp as unknown as { uid: number }).uid) ?? -1;
+                newId = safeRead(() => grp.uid) ?? -1;
                 newName = finalGrp;
                 ok = true;
             }
@@ -241,9 +224,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
                 // Incompatible renderer -> skip, keep pasting the rest
                 // (UXP pasteRendImpl shows an alert per item; we warn).
                 const compat = safeRead(() =>
-                    (rend as unknown as {
-                        isCompatibleObj: (o: CueMolObject) => boolean;
-                    }).isCompatibleObj(target!));
+                    rend.isCompatibleObj(target!));
                 if (compat === false) {
                     console.warn('pasteNode: skipped incompatible renderer');
                     continue;
@@ -258,19 +239,17 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
             }
             // Report the group as the pasted node when one was involved.
             if (destGrp !== '') newName = destGrp;
+            if (!ok) return fail('the pasted data could not be read as that kind of node', 'native');
+            return { ok: true, newId: newId >= 0 ? newId : null, newName };
         });
-        if (!ok) return fail('the pasted data could not be read as that kind of node', 'native');
-        return { ok: true, newId: newId >= 0 ? newId : null, newName };
     }
 
-    let newName = '';
-    let newId: number = -1;
-    withUndoTxn(scene, txnLabel, () => {
+    return undoTxnResult(scene, txnLabel, () => {
         record();
         const restored = ctx.strMgr.fromXML(entry.xml, args.sceneId) as
             | LScrObject
             | null;
-        if (!restored) return;
+        if (!restored) return fail('the renderer could not be pasted', 'native');
         const rend = asRenderer(restored);
         // Same as the array path above and UXP pasteRendImpl: the restored
         // renderer's own name, uniquified against the destination object.
@@ -282,9 +261,6 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
         // destGroupName is "" -- explicit clear matches UXP pasteRendImpl.
         try { rend.group = destGroupName; } catch { /* ignore */ }
         target!.attachRenderer(rend);
-        newName = finalName;
-        newId = safeRead(() => (rend as unknown as { uid: number }).uid) ?? -1;
+        return { ok: true, newId: safeRead(() => rend.uid) ?? -1, newName: finalName };
     });
-    if (newName === '') return fail('the renderer could not be pasted', 'native');
-    return { ok: true, newId, newName };
 }

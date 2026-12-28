@@ -277,7 +277,7 @@ export function recordedRendererName(
   r: Pick<RendererOptions, 'rendererName' | 'rendererType' | 'presetName'>,
 ): string | null {
   if (!r.rendererName) return null
-  const scene = ctx.sceMgr.getScene(sceneId) as unknown as RendNameScope | null
+  const scene = ctx.sceMgr.getScene(sceneId) as RendNameScope | null
   if (scene && r.rendererName === defaultRendererName(scene, r)) return null
   return r.rendererName
 }

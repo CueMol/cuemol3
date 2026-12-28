@@ -22,7 +22,7 @@ import {
 } from '@renderer/worker/server/services/style/styleSetEdit'
 import { DEFAULT_SCENE_STYLE_SET } from '@renderer/worker/server/services/select/saveSelDef'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn'
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { defineOp } from '../op'
@@ -133,13 +133,11 @@ export const defineColor = defineOp({
     const scene = getSceneOrNull(ctx, oc.sceneId)
     if (!scene) return { ok: false, error: 'The scene could not be read.' }
     const setName = args.styleSet ?? DEFAULT_SCENE_STYLE_SET
-    let res: OpOutcome = { ok: false, error: `No single style set named "${setName}", and none could be made.` }
-    withUndoTxn(scene, 'Define color', () => {
+    return undoTxnResult(scene, 'Define color', () => {
       const set = findOrCreateSceneSet(ctx, oc.sceneId, setName)
-      if (set === null) return
-      res = normalizeServiceResult(setStyleSetColor(ctx, { sceneId: oc.sceneId, ...set, name: args.name, colorStr: args.color }))
+      if (set === null) return { ok: false, error: `No single style set named "${setName}", and none could be made.` }
+      return normalizeServiceResult(setStyleSetColor(ctx, { sceneId: oc.sceneId, ...set, name: args.name, colorStr: args.color }))
     })
-    return res
   },
 })
 

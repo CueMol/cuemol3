@@ -2,9 +2,7 @@
  * @file worker/shared/calls/navi.ts
  * @description ServiceMap slice: the 3D viewport: hit tests, context-menu actions, measure, bond edit.
  *
- * One row per registered worker service. `NAVI_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type { Result } from '@renderer/worker/shared/result';
@@ -68,26 +66,3 @@ export interface NaviCalls {
   naviCtxToggleSidechain:     { args: NaviCtxObjArgs; result: NaviCtxSelResult }
   naviCtxAround:              { args: NaviCtxAroundArgs; result: NaviCtxSelResult }
 }
-
-export const NAVI_KEYS = [
-  'naviHitTest',
-  'naviHover',
-  'naviHoverClear',
-  'naviClickAtom',
-  'naviResidSel',
-  'measurePick',
-  'measureReset',
-  'measureListTargets',
-  'bondEditPick',
-  'bondEditReset',
-  'bondEditListBonds',
-  'bondEditRemoveBond',
-  'naviCenterAt',
-  'naviCenterAtSymm',
-  'naviCtxSelect',
-  'naviCtxAddSelect',
-  'naviCtxUnselect',
-  'naviCtxInvertSel',
-  'naviCtxToggleSidechain',
-  'naviCtxAround',
-] as const satisfies readonly (keyof NaviCalls)[]

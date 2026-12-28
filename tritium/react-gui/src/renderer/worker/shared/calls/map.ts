@@ -2,9 +2,7 @@
  * @file worker/shared/calls/map.ts
  * @description ServiceMap slice: the density-map panel.
  *
- * One row per registered worker service. `MAP_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -30,12 +28,3 @@ export interface MapCalls {
   getMapHistogram:            { args: GetMapHistogramArgs; result: GetMapHistogramResult }
   getMapHistogramInfo:        { args: GetMapHistogramInfoArgs; result: GetMapHistogramInfoResult }
 }
-
-export const MAP_KEYS = [
-  'listMapRenderers',
-  'getMapRendererState',
-  'setMapRendererProp',
-  'redrawMapCenter',
-  'getMapHistogram',
-  'getMapHistogramInfo',
-] as const satisfies readonly (keyof MapCalls)[]

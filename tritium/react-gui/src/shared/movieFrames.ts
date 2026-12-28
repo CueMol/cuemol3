@@ -56,8 +56,3 @@ export function frameFileRegExp(baseName: string): RegExp {
 export function movieFileNames(baseName: string): Set<string> {
   return new Set(MOVIE_FILE_EXTENSIONS.map((ext) => `${baseName}${ext}`))
 }
-
-/** Whether a file name is a frame image or an encoded movie for a base name. */
-export function isMovieArtifact(fileName: string, baseName: string): boolean {
-  return frameFileRegExp(baseName).test(fileName) || movieFileNames(baseName).has(fileName)
-}

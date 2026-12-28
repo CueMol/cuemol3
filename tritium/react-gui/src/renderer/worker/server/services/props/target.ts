@@ -45,22 +45,22 @@ export function resolvePropTarget(
 
     switch (ref.nodeType) {
         case 'scene':
-            return { scene, target: scene as unknown as BaseWrapper };
+            return { scene, target: scene };
         case 'object':
             return {
                 scene,
-                target: scene.getObject(ref.nodeId) as unknown as BaseWrapper | null,
+                target: scene.getObject(ref.nodeId) as BaseWrapper | null,
             };
         case 'renderer':
         case 'rendGroup':
             return {
                 scene,
-                target: scene.getRenderer(ref.nodeId) as unknown as BaseWrapper | null,
+                target: scene.getRenderer(ref.nodeId) as BaseWrapper | null,
             };
         case 'view':
             return {
                 scene,
-                target: ctx.sceMgr.getView(ref.nodeId) as unknown as BaseWrapper | null,
+                target: ctx.sceMgr.getView(ref.nodeId) as BaseWrapper | null,
             };
         default:
             // camera / style / cameraRoot / styleRoot: not supported yet.

@@ -11,7 +11,7 @@
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { remove as styleRemove, push as stylePush } from '@renderer/worker/server/services/helpers/styleutil';
 import { fetchStyleEntries, type RawStyleEntry } from '@renderer/worker/server/services/helpers/styleEntries';
@@ -70,7 +70,7 @@ function entriesMatching(
 /** Read a renderer's `type_name`, or `''` if it cannot be read. */
 function getRendererTypeName(rend: Renderer): string {
     try {
-        return (rend as unknown as { type_name: string }).type_name ?? '';
+        return rend.type_name ?? '';
     } catch {
         return '';
     }
@@ -161,11 +161,11 @@ export function applyRendererStyle(
     const stripped = styleRemove(cur, removeRe);
     const next = stylePush(stripped, args.styleName);
 
-    withUndoTxn(scene, 'Change style', () => {
+    return undoTxnResult(scene, 'Change style', () => {
         recordOp(ctx, scene.uid, 'apply_renderer_style', { rendId: args.rendId, style: args.styleName }, ['rendId']);
         rend.applyStyles(next);
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 export interface GetRendererStyleEditInfoArgs {
@@ -244,9 +244,9 @@ export function getRendererStyleEditInfo(
     if (!typeName) return fail('the renderer type could not be read', 'native');
 
     const rendName =
-        (rend as unknown as { name?: string }).name ?? '';
+        rend.name ?? '';
 
-    const cur = (rend as unknown as { style?: string }).style ?? '';
+    const cur = rend.style ?? '';
     const currentStyles = parseStyleList(cur);
     const exclude = new Set<string>(currentStyles);
 
@@ -306,9 +306,9 @@ export function applyRendererStyleList(
         .filter((s) => s.length > 0)
         .join(',');
 
-    withUndoTxn(scene, 'Change style', () => {
+    return undoTxnResult(scene, 'Change style', () => {
         recordOp(ctx, scene.uid, 'set_renderer_styles', { rendId: args.rendId, styles: stylestr }, ['rendId']);
         rend.applyStyles(stylestr);
+        return { ok: true };
     });
-    return { ok: true };
 }

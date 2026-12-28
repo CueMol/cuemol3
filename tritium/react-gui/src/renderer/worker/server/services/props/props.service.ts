@@ -9,6 +9,7 @@
  *
  * UXP parity: `propeditor-generic-page` / `commitPropChange`.
  */
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { getGenericProps } from './read';
 import { setGenericProp, setGenericProps, resetGenericProps } from './write';
 export const services = {
@@ -16,6 +17,6 @@ export const services = {
     setGenericProp,
     resetGenericProps,
     setGenericProps,
-};
+} satisfies ServiceTable;
 
 export type * from './types';

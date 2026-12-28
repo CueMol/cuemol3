@@ -51,7 +51,7 @@ The directory is split by execution thread:
 ```
 renderer/worker/
 ├── client/   # runs in renderer thread (UI-side facade)
-│   ├── AsyncCueMol.ts, WorkerTransport.ts, ObjProxy.ts, ...
+│   ├── AsyncCueMol.ts, WorkerTransport.ts, EventSlots.ts, ...
 │   └── apis/   # AsyncCueMol method groups (lifecycleApi, viewApi, ...)
 ├── server/   # runs in Web Worker thread
 │   ├── worker_launcher.ts (entry), WorkerService.ts, gfx_manager.ts
@@ -76,7 +76,7 @@ components module into the worker bundle.
 ```
 ```
 
-**Rule of thumb**: file location determines execution thread. `client/` code talks to the worker via the typed helpers `transport.invokeService<K>` / `invokeMethod<K>` / `invokeRpc<K>` (or the low-level `invokeWorker` escape hatch). `server/services/*.service.ts` runs synchronously inside the Web Worker.
+**Rule of thumb**: file location determines execution thread. `client/` code talks to the worker via the typed helpers `transport.invokeService<K>` / `invokeMethod<K>` (or the low-level `invokeWorker` escape hatch). `server/services/*.service.ts` runs synchronously inside the Web Worker.
 
 The Worker entry URL in `client/WorkerTransport.ts` resolves to `../server/worker_launcher.ts` and is auto-detected by Vite — no `electron.vite.config.ts` change is needed when files move within these subdirs.
 
@@ -134,7 +134,7 @@ All service files use the **multi-service pattern**:
 ```ts
 function actionOne(ctx, args) { ... }
 function actionTwo(ctx, args) { ... }
-export const services = { actionOne, actionTwo };
+export const services = { actionOne, actionTwo } satisfies ServiceTable;
 ```
 
 A single-action file simply exports `services = { actionOne }`. `services/index.ts` registers every entry of `services` it is given. A module that adds something else (a console dialect, a plugin's ops) exports `register()` instead or as well.
@@ -156,10 +156,9 @@ A single-action file simply exports `services = { actionOne }`. `services/index.
 | Table | Purpose | Map (in `worker/shared/calls/`) | Dispatch |
 |---|---|---|---|
 | `_methods` (variadic) | Infrastructure / hot-path events | `MethodMap` (`bindCanvas`, `mouseMove`, …) | `fn.apply(this, args)` (sync) |
-| `_methods` (RPC) | ObjProxy bridge (proxy property access) | `RpcMap` (`createObj`, `getProp`, `invokeMethod`, …) | same as above; conceptually distinct |
 | `_registered` (single-arg) | Business-logic services | `ServiceMap` (`undo`, `loadObject`, `naviClickAtom`, …) | `Promise.resolve().then(() => fn(ctx, args[0]))` |
 
-Don't migrate `_methods` entries into `_registered` without a concrete benefit — the two tables have different invocation semantics on purpose. New business-logic actions go into a `*.service.ts` file under `server/services/` **and** a row in the matching `worker/shared/calls/<domain>.ts` slice (plus its key in that file's `*_KEYS` list -- `calls/index.test.ts` checks the slices against the services the worker actually registers). Adding the row drives type-checking through `register<K>` and the renderer-side `invokeService<K>` helper.
+Don't migrate `_methods` entries into `_registered` without a concrete benefit — the two tables have different invocation semantics on purpose. New business-logic actions go into a `*.service.ts` file under `server/services/` **and** a row in the matching `worker/shared/calls/<domain>.ts` slice. `export const services = {...} satisfies ServiceTable` checks the implementation's name, arguments and result against that row, and `server/services/serviceContract.ts` fails to compile when a declared service is installed by no module (a new `*.service.ts` needs its line there).
 
 ---
 
@@ -196,7 +195,7 @@ The rules that bite while editing core code:
 - **The typed maps stay closed.** `CmdId` / `CommandMap` / `ServiceMap` are for built-ins only.
   A plugin uses the string lane instead: `registerAny` / `dispatchAny` for commands, and worker
   services registered under `plugin.<id>.<name>` (the prefix is applied by the plugin glob in
-  `worker/server/services/serviceModules.ts`, so `calls/index.test.ts` still checks built-ins one-for-one).
+  `worker/server/services/serviceModules.ts`, so `serviceContract.ts` still covers the built-ins one-for-one).
 - **A contributed menu row carries its command in the channel** (`menu:plugin:<commandId>`),
   because main builds the native menu and cannot see the renderer's plugin registry. Both menu
   surfaces build from `buildAppMenu()` in `shared/pluginMenu.ts`.
@@ -445,8 +444,8 @@ return undoTxnResult(scene, 'Label', () => {
     return ok({ ... });
 });
 
-// Only for a body that always mutates and cannot fail short of throwing.
-return withUndoTxn(scene, 'Label', () => { /* mutations */ return result; });
+// Only for an internal helper whose caller turns the throw into a Result.
+withUndoTxn(scene, 'Label', () => { /* mutations */ });
 ```
 
 - **Prefer `undoTxnResult`**. It rolls back on a `Fail` return, so a body that
@@ -456,8 +455,10 @@ return withUndoTxn(scene, 'Label', () => { /* mutations */ return result; });
 - **`__current` camera**: the live view point is outside the undo history (C++
   records nothing for it). Write it only through `syncCurrentCam`
   (`services/camera/currentCam.ts`), right before something reads it.
+- **Return the result of `undoTxnResult`, or check it.** It turns a throw into a
+  `Fail`, so a dropped result reports a failure as success; ESLint rejects the
+  call as a statement of its own.
 - `withUndoTxn` rethrows; the caller is responsible for translating the throw.
-  Keep it for bodies that unconditionally mutate.
 
 - **Don't wrap**: read-only services, `createNewSceneAndView` (no UndoManager yet), `loadScene` (a whole-scene load is not an edit -- wrapping it captures the object-registration records and leaves a bogus undo entry; UXP `qsc-io.readSceneFile` / C++ `LoadSceneCommand::run()` run outside any txn so the records are discarded and the stack stays empty).
 - **Nested txns are safe**: inner `startUndoTxn` inside an active outer txn is silently absorbed.
@@ -492,7 +493,7 @@ For `req: void` channels, `invoke(IPC.X)` works with no second arg (variadic-tup
 ### Adding a new push channel
 
 1. Add the channel constant + a row to `PushChannels`.
-2. Send from main: `mainWindow.webContents.send(IPC.X, payload)`.
+2. Send from main: `sendPush(mainWindow, IPC.X, payload)` (`main/ipc/sendPush.ts`; ESLint rejects a raw `webContents.send`).
 3. Subscribe from renderer: `window.electronAPI.onPush(IPC.X, (payload) => ...)`. The callback is typed; `void`-payload channels take a `() => void` callback.
 
 ### Native context menus
@@ -506,7 +507,7 @@ The same shape recurs in every renderer↔(other-thread) boundary:
 | Boundary | Map file | Generic dispatcher |
 |---|---|---|
 | renderer ↔ main | `shared/ipcContract.ts` (`InvokeChannels` / `PushChannels`) | `electronAPI.invoke<C>` / `onPush<C>` |
-| renderer ↔ Web Worker | `worker/shared/calls/` (`ServiceMap` / `MethodMap` / `RpcMap`) | `cm.invokeService<K>` / `invokeMethodTyped<K>` / `invokeRpc<K>` |
+| renderer ↔ Web Worker | `worker/shared/calls/` (`ServiceMap` / `MethodMap`) | `cm.invokeService<K>` / `transport.invokeMethod<K>` |
 | renderer-internal command bus | `commands/CommandMap.ts` | `useCommands().dispatch<K>` / `useRegisterCommand<K>` |
 
 Workflow when adding a feature: (1) add a row to the relevant map; (2) implement the producer side (`handleInvoke`, `*.service.ts`, `useRegisterCommand`); (3) call from the consumer side. The compiler walks both sides for you.
@@ -678,14 +679,13 @@ Use this when pinning a cross-layer invariant (e.g. "field X gates whether wrapp
 
 ### AsyncCueMol dispatch summary
 
-Prefer the typed helpers (`invokeService`, `invokeMethodTyped`, `invokeRpc`) — they pin the args/result shape against `worker/shared/calls/`. The untyped `invokeWorker` is a low-level escape hatch that returns the raw response array tail.
+Prefer the typed helpers (`AsyncCueMol.invokeService`, and `WorkerTransport.invokeMethod` inside `client/`) — they pin the args/result shape against `worker/shared/calls/`. The untyped `WorkerTransport.invokeWorker` is a low-level escape hatch that returns the raw response array tail.
 
 | Method | Maps to | Awaits | Pending count |
 |--------|---------|--------|---------------|
 | `invokeService<K>(name, args)` | `ServiceMap[K]` | Yes | Yes |
 | `invokeService<K>(name, args, { quiet: true })` | `ServiceMap[K]` | Yes | **No** — pointer-rate streams (viewport hover), or a long call that reports its own progress (`plugin.agent.runTurn`, a turn of minutes) |
-| `invokeMethodTyped<K>(name, ...args)` | `MethodMap[K]` | Yes | Yes |
-| `invokeRpc<K>(name, ...args)` | `RpcMap[K]` (used by `ObjProxy`) | Yes | Yes |
+| `invokeMethod<K>(name, ...args)` | `MethodMap[K]` | Yes | Yes |
 | `invokeWorker(method, ...args)` | none — raw transport | Yes | Yes — `isBusy()` / `subscribeBusy()` |
 | `invokeWorkerWithTransfer` | raw transport with transferable | Yes | No — used only by `bindCanvas` |
 | `resized`, `onMouseEvent`, `onWheelEvent`, `onGestureEvent` | direct `postMessage` | No (fire-and-forget) | No |

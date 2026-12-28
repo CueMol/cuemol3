@@ -128,7 +128,7 @@ const pseudoatom: PymCommand = {
       pos = centroid(ctx, cc.sceneId, args.selection)
       if (!pos) return { ok: false, error: `Error: pseudoatom: "${args.selection.trim()}" matches no atom` }
     } else {
-      const v = ctx.sceMgr.getView(cc.viewId) as unknown as { center?: Vec } | null
+      const v = ctx.sceMgr.getView(cc.viewId) as { center?: Vec } | null
       if (!v?.center) return { ok: false, error: 'Error: no active view' }
       pos = [v.center.x, v.center.y, v.center.z]
     }

@@ -195,6 +195,28 @@ describe('ColorPane multigrad wire', () => {
         unmount()
     })
 
+    it('Esc drops the preview that was waiting for the one in flight', async () => {
+        const { cm, container, unmount } = await mountWith(MAP_REND_MULTIGRAD)
+        const answer = cm.invokeService.getMockImplementation()!
+        let settle!: () => void
+        cm.invokeService.mockImplementation((name: string, args: { mode?: string }) =>
+            name === 'setMultiGradNodes' && args.mode === 'preview'
+                ? new Promise<void>((res) => { settle = res })
+                : answer(name))
+        const lane = container.querySelector('.mg-stop-lane') as HTMLElement
+        lane.getBoundingClientRect = () => ({ left: 0, top: 20, right: 200, bottom: 36, width: 200, height: 16, x: 0, y: 20 }) as DOMRect
+        const mouse = (type: string, clientX: number) => new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY: 28 })
+        const modes = () => cm.invokeService.mock.calls.filter((c) => c[0] === 'setMultiGradNodes').map((c) => c[1].mode)
+
+        await act(async () => { container.querySelector('.mg-stop-marker')!.dispatchEvent(mouse('mousedown', 0)) })
+        await act(async () => { document.dispatchEvent(mouse('mousemove', 40)) })
+        await act(async () => { document.dispatchEvent(mouse('mousemove', 60)) })
+        await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+        await act(async () => { settle() })
+        expect(modes()).toEqual(['preview', 'abort'])
+        unmount()
+    })
+
     it('Add commits an inserted node with the Add label', async () => {
         const { cm, container, unmount } = await mountWith(MAP_REND_MULTIGRAD)
         const add = Array.from(container.querySelectorAll('button')).find(

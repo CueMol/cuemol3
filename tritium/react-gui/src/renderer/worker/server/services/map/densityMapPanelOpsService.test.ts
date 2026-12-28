@@ -32,7 +32,7 @@ vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
 }))
 
 import { services } from '@renderer/worker/server/services/map/map.service'
-import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { recordOp, recordPropWrite } from '@renderer/worker/server/actions/serviceOps'
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor'
 
 const {
@@ -304,6 +304,17 @@ describe('setMapRendererProp', () => {
         expect(rend.setProp).toHaveBeenCalledWith('alpha', 0.2)
         expect(rend.resetProp).not.toHaveBeenCalled()
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
+    })
+
+    it('records the commit of a drag only, not its previews nor an abort', () => {
+        const { ctx } = setup()
+        const write = (mode: 'preview' | 'abort' | 'commit') =>
+            setMapRendererProp(ctx, { sceneId: 100, rendId: 11, propName: 'alpha', value: 0.5, mode })
+
+        expect([write('preview'), write('abort')]).toEqual([{ ok: true }, { ok: true }])
+        expect(recordPropWrite).not.toHaveBeenCalled()
+        expect(write('commit')).toEqual({ ok: true })
+        expect(recordPropWrite).toHaveBeenCalledTimes(1)
     })
 
     // `level` is the absolute-unit view of siglevel (no default of its own):

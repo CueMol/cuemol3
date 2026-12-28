@@ -13,7 +13,7 @@ import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { SceneNodeType } from '@renderer/worker/shared/sceneTreeTypes';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { listGroupChildRenderers } from '@renderer/worker/server/services/helpers/groupChildren';
 import { collectGroupMemberUids } from '@renderer/worker/server/services/helpers/rendGroup';
 import { recordDeleteNode, recordOp } from '@renderer/worker/server/actions/serviceOps';
@@ -63,7 +63,7 @@ export function bulkSetNodeVisible(
 
     let applied = 0;
     const label = args.visible ? 'Show multiple' : 'Hide multiple';
-    withUndoTxn(scene, label, () => {
+    return undoTxnResult(scene, label, () => {
         for (const it of items) {
             if (it.nodeType === 'object') {
                 const obj = scene.getObject(it.nodeId) as CueMolObject | null;
@@ -93,8 +93,8 @@ export function bulkSetNodeVisible(
                 applied += 1;
             }
         }
+        return applied > 0 ? { ok: true, applied } : fail('none of the nodes could be changed', 'not-found');
     });
-    return applied > 0 ? { ok: true, applied } : fail('none of the nodes could be changed', 'not-found');
 }
 
 export function bulkDeleteNode(
@@ -106,8 +106,8 @@ export function bulkDeleteNode(
     const items = args.items.filter(isOperable);
     if (items.length === 0) return fail('no node to change', 'invalid-args');
 
-    let applied = 0;
-    withUndoTxn(scene, 'Delete multiple', () => {
+    return undoTxnResult(scene, 'Delete multiple', () => {
+        let applied = 0;
         for (const it of items) {
             if (it.nodeType === 'object') {
                 const obj = scene.getObject(it.nodeId) as CueMolObject | null;
@@ -143,6 +143,6 @@ export function bulkDeleteNode(
                 catch (e) { console.warn('destroyRenderer (group) failed:', e); }
             }
         }
+        return applied > 0 ? { ok: true, applied } : fail('none of the nodes could be changed', 'not-found');
     });
-    return applied > 0 ? { ok: true, applied } : fail('none of the nodes could be changed', 'not-found');
 }

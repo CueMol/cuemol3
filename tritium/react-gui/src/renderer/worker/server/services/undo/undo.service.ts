@@ -6,6 +6,7 @@
  * scene records itself there through `withUndoTxn` / `undoTxnResult`.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { redo } from './redo';
 import { clearUndoData, undo } from './undo';
 import { getUndoState } from './undoState';
@@ -15,7 +16,7 @@ export const services = {
     undo,
     getUndoState,
     clearUndoData,
-};
+} satisfies ServiceTable;
 
 export type * from './redo';
 export type * from './undo';

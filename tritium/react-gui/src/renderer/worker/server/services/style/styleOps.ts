@@ -14,9 +14,9 @@
 import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import { INVALID_UID, isValidUid } from '@renderer/worker/shared/uid';
+import { isValidUid } from '@renderer/worker/shared/uid';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { styleSetNameOf } from './styleSetEdit';
 
@@ -65,13 +65,12 @@ export function createStyleSet(
     if (!mgr) return fail('the style manager is unavailable', 'unsupported');
     if (mgr.hasStyleSet(trimmed, args.sceneId) !== 0) return fail(`a style set named "${trimmed}" already exists`, 'invalid-args');
 
-    let newId = INVALID_UID;
-    withUndoTxn(scene, 'Create style', () => {
+    return undoTxnResult(scene, 'Create style', () => {
+        const newId = mgr.createStyleSet(trimmed, args.sceneId);
+        if (!isValidUid(newId)) return fail('the style set could not be created', 'native');
         recordOp(ctx, scene.uid, 'create_style_set', { name: trimmed });
-        newId = mgr.createStyleSet(trimmed, args.sceneId);
+        return { ok: true, newId };
     });
-    if (!isValidUid(newId)) return fail('the style set could not be created', 'native');
-    return { ok: true, newId };
 }
 
 // --- destroyStyleSet ---
@@ -106,12 +105,11 @@ export function destroyStyleSetIn(
     styleSetId: number,
 ): DestroyStyleSetResult {
     const name = styleSetNameOf(ctx, scene.uid, styleSetId);
-    let ok = false;
-    withUndoTxn(scene, 'Destroy style', () => {
+    return undoTxnResult(scene, 'Destroy style', () => {
+        if (!mgr.destroyStyleSet(scopeId, styleSetId)) return fail('the style set could not be deleted', 'native');
         if (name !== null) recordOp(ctx, scene.uid, 'delete_style_set', { styleSet: name });
-        ok = mgr.destroyStyleSet(scopeId, styleSetId);
+        return { ok: true };
     });
-    return ok ? { ok: true } : fail('the style set could not be deleted', 'native');
 }
 
 // --- toggleStyleSetReadOnly ---
@@ -155,12 +153,9 @@ export function toggleStyleSetReadOnly(
     }
 
     const name = styleSetNameOf(ctx, scene.uid, args.styleSetId);
-    let assigned = false;
-    withUndoTxn(scene, 'Toggle style read-only', () => {
-        if (name !== null) recordOp(ctx, scene.uid, 'set_style_readonly', { styleSet: name, readonly: next });
+    return undoTxnResult(scene, 'Toggle style read-only', () => {
         set.readonly = next;
-        assigned = true;
+        if (name !== null) recordOp(ctx, scene.uid, 'set_style_readonly', { styleSet: name, readonly: next });
+        return { ok: true, readonly: next };
     });
-    if (!assigned) return fail('the style set could not be changed', 'native');
-    return { ok: true, readonly: next };
 }

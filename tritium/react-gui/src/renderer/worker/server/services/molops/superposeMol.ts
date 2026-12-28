@@ -22,7 +22,7 @@
  * superposition ADR for the deferral.
  */
 
-import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
@@ -31,7 +31,7 @@ import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import type { SuperposeAlgo, SuperposeStats, UsalignPivot } from '@renderer/worker/shared/superposeTypes';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
@@ -83,7 +83,7 @@ function readStats(mgr: MolAnlManager): SuperposeStats | undefined {
  * rather than crashing the worker (matches UXP `'fitView2' in target`).
  */
 function tryFitView2(mol: MolCoord, view: View, sel: MolSelection): void {
-    const fn = (mol as unknown as { fitView2?: unknown }).fitView2;
+    const fn = mol.fitView2;
     if (typeof fn !== 'function') return;
     try {
         mol.fitView2(view, sel);
@@ -120,38 +120,35 @@ export function superposeMol(
     const rsel = asMolSelection(refSel);
     const msel = asMolSelection(movSel);
 
-    // Let the exception propagate out of withUndoTxn so the whole
-    // superposition is rolled back (UXP `rollbackUndoTxn` on failure).
-    try {
-        withUndoTxn(scene, 'Mol superpose', () => {
-            recordOp(ctx, scene.uid, 'superpose', {
-                movId: args.movObjId,
-                refId: args.refObjId,
-                movSel: args.movSel,
-                refSel: args.refSel,
-                algo: args.algo,
-                ...(args.algo === 'USalign' && args.pivot ? { pivot: args.pivot } : {}),
-                keepAsProperty: args.useprop,
-                ...(args.autoRecenter ? { recenter: true } : {}),
-            }, ['movId', 'refId']);
-            if (args.algo === 'USalign') {
-                mgr.superposeUSalign1(ref, rsel, mov, msel, args.pivot ?? 'auto', args.useprop);
-            } else if (args.algo === 'SSM') {
-                mgr.superposeSSM1(ref, rsel, mov, msel, args.useprop);
-            } else {
-                mgr.superposeLSQ1(ref, rsel, mov, msel, args.useprop);
-            }
-        });
-    } catch (e) {
-        return failFrom(e);
-    }
+    // A throw rolls the whole superposition back (UXP `rollbackUndoTxn` on failure).
+    const res = undoTxnResult(scene, 'Mol superpose', () => {
+        recordOp(ctx, scene.uid, 'superpose', {
+            movId: args.movObjId,
+            refId: args.refObjId,
+            movSel: args.movSel,
+            refSel: args.refSel,
+            algo: args.algo,
+            ...(args.algo === 'USalign' && args.pivot ? { pivot: args.pivot } : {}),
+            keepAsProperty: args.useprop,
+            ...(args.autoRecenter ? { recenter: true } : {}),
+        }, ['movId', 'refId']);
+        if (args.algo === 'USalign') {
+            mgr.superposeUSalign1(ref, rsel, mov, msel, args.pivot ?? 'auto', args.useprop);
+        } else if (args.algo === 'SSM') {
+            mgr.superposeSSM1(ref, rsel, mov, msel, args.useprop);
+        } else {
+            mgr.superposeLSQ1(ref, rsel, mov, msel, args.useprop);
+        }
+        return { ok: true };
+    });
+    if (!res.ok) return res;
 
     // Read before anything else can run a superposition on the singleton.
     const stats = readStats(mgr);
 
     if (args.autoRecenter) {
         const view = getViewOrNull(ctx, args.viewId);
-        if (view) tryFitView2(mov, view as unknown as View, msel);
+        if (view) tryFitView2(mov, view, msel);
     }
 
     return stats ? { ok: true, stats } : { ok: true };

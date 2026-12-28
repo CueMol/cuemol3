@@ -17,9 +17,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { services } from '@renderer/worker/server/services/file/file.service'
+import { fakeObject, makeWorkerCtx } from '@renderer/worker/testing'
 import { DEFAULT_SNIFF_CAP } from '@renderer/worker/shared/sniffConfig'
 
-const { getCompatibleRendererNames } = services
+const { getCompatibleRendererNames, loadObject } = services
 
 interface FakeReaderHandle {
     name: string;
@@ -231,6 +232,34 @@ describe('getCompatibleRendererNames — .cif ambiguity (regression)', () => {
         const result = getCompatibleRendererNames(env.ctx, { filePath: '1mbn.cif' })
         expect(env.createHandler).toHaveBeenCalledWith('mmcifmap', 0)
         expect(result).toEqual({ types: ['contour', 'isosurf'], objType: 'DensityMap', readerName: 'mmcifmap', formatDescr: 'mmcifmap file' })
+    })
+})
+
+describe('getCompatibleRendererNames and loadObject -- contentFirst', () => {
+    // An mmCIF file named .pdb: the extension and the content disagree. The
+    // dialog lists renderer types for the reader that will load the file, so
+    // both services have to take the same side.
+    it('both pick the reader by content when asked to, and by extension otherwise', () => {
+        const reader = { setPath: vi.fn(), createDefaultObj: () => fakeObject({ extra: { searchCompatibleRendererNames: () => 'simple' } }) }
+        const readersUsed = (contentFirst: boolean) => {
+            const { ctx, strMgr } = makeWorkerCtx({
+                readers: { pdb: reader, mmcif: reader },
+                readerInfo: [
+                    { name: 'pdb', fext: '*.pdb', category: 0 },
+                    { name: 'mmcif', fext: '*.cif', category: 0 },
+                ],
+                extra: { strMgr: { searchReaderByContent: () => 'mmcif' } },
+            })
+            getCompatibleRendererNames(ctx, { filePath: '/x/foo.pdb', contentFirst })
+            // The reader is made before the scene is looked up, so none is needed here.
+            loadObject(ctx, {
+                filePath: '/x/foo.pdb', sceneId: 1, contentFirst,
+                options: { format: { kind: 'unknown', options: {} }, renderer: {} } as never,
+            })
+            return strMgr.createHandler.mock.calls.map((c) => c[0])
+        }
+        expect(readersUsed(true)).toEqual(['mmcif', 'mmcif'])
+        expect(readersUsed(false)).toEqual(['pdb', 'pdb'])
     })
 })
 

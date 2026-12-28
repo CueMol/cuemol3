@@ -300,21 +300,6 @@ export const SCENE_EXPORT_MENU_EXPORTERS: Readonly<Record<string, string>> = {
 }
 
 /**
- * True when `item` is a scene-export menu item whose exporter is absent from
- * the probed availability set. `available === null` means the probe has not
- * resolved yet (or failed) -- treated as "show everything" (fail-open).
- */
-export function isExportItemUnavailable(
-  item: AppMenuItem,
-  available: readonly string[] | null | undefined,
-): boolean {
-  if (!item.id || !available || available.length === 0) return false
-  const exporter = SCENE_EXPORT_MENU_EXPORTERS[item.id]
-  if (!exporter) return false
-  return !available.includes(exporter)
-}
-
-/**
  * Find a menu item by its `id` anywhere in the tree (depth-first), so UI
  * outside the menu itself can quote a real label and accelerator instead of
  * repeating them. Returns null when the id is not present.

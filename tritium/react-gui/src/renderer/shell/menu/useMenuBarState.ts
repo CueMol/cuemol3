@@ -1,8 +1,8 @@
 /**
  * @file shell/menu/useMenuBarState.ts
  * @description The live state the shared `APP_MENU` template is resolved
- * against: View-menu radio values, the Tool palette check, the GUI gate,
- * exporter availability and the recent-files list.
+ * against: the `MenuState` the native menu is given, slice for slice, and the
+ * recent-files list.
  *
  * Two consumers resolve the template on Windows / Linux and must agree on
  * which items are enabled: the React menu bar (what the user sees) and the
@@ -13,7 +13,9 @@ import { useMemo } from 'react'
 import { useRecentFiles } from '@renderer/features/file-io/useRecentFiles'
 import { useActiveViewValues } from '@renderer/state/activeView'
 import { useGuiGate } from '@renderer/state/workspace'
+import { useUndoRedo } from '@renderer/state/undoRedo'
 import { useLayout } from '@renderer/state/layout'
+import type { MenuState } from '@shared/types/menuState'
 import type { MenuBarStateContext } from './resolveAppMenu'
 
 /**
@@ -23,15 +25,29 @@ import type { MenuBarStateContext } from './resolveAppMenu'
  *   only when one of the underlying values does, so callers can memoize on it.
  */
 export function useMenuBarState(): MenuBarStateContext {
-  const { viewProjection, viewCenterMark, sceneBgColor, exportAvailable } = useActiveViewValues()
-  const gate = useGuiGate()
+  const {
+    viewProjection, viewCenterMark, sceneBgColor, sceneColorProof, exportAvailable,
+  } = useActiveViewValues()
+  const { canUndo, canRedo } = useUndoRedo()
+  const guiGate = useGuiGate()
   const { toolPaletteCollapsed } = useLayout()
-  const toolPaletteVisible = !toolPaletteCollapsed
   const recentFiles = useRecentFiles()
-  return useMemo(
+  const state = useMemo<MenuState>(
     () => ({
-      viewProjection, viewCenterMark, sceneBgColor, gate, exportAvailable, toolPaletteVisible, recentFiles,
+      viewProjection: { enabled: viewProjection !== null, perspective: viewProjection },
+      viewCenterMark: { enabled: viewCenterMark !== null, centerMark: viewCenterMark },
+      sceneBgColor: { enabled: sceneBgColor !== null, bgColor: sceneBgColor },
+      sceneColorProof: { enabled: sceneColorProof !== null, checked: sceneColorProof === true },
+      toolPalette: { visible: !toolPaletteCollapsed },
+      undo: { enabled: canUndo },
+      redo: { enabled: canRedo },
+      guiGate,
+      exportCaps: { available: exportAvailable ?? [] },
     }),
-    [viewProjection, viewCenterMark, sceneBgColor, gate, exportAvailable, toolPaletteVisible, recentFiles],
+    [
+      viewProjection, viewCenterMark, sceneBgColor, sceneColorProof, toolPaletteCollapsed,
+      canUndo, canRedo, guiGate, exportAvailable,
+    ],
   )
+  return useMemo(() => ({ state, recentFiles }), [state, recentFiles])
 }

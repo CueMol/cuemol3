@@ -18,7 +18,7 @@ import { findOrCreateSceneSet, setStyleSetSelection } from '@renderer/worker/ser
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import type { SymmOpManager } from '@cuemol/core/src/wrappers/SymmOpManager'
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn'
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn'
 import { DEFAULT_SCENE_STYLE_SET } from '@renderer/worker/server/services/select/saveSelDef'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
 import { DEFAULT_SUPERPOSE_ALGO, USALIGN_PIVOTS } from '@renderer/worker/shared/superposeTypes'
@@ -398,7 +398,7 @@ export const getModels = defineOp({
   group: 'molecule',
   run(ctx, args, oc): OpOutcome {
     const mol = asMolCoordOrNull(getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId))
-    if (!mol || typeof (mol as unknown as { getChainsJSON?: unknown }).getChainsJSON !== 'function') {
+    if (!mol || typeof mol.getChainsJSON !== 'function') {
       return { ok: false, error: NO_OBJECT }
     }
     const byModel = new Map<number, MoleculeModel>()
@@ -452,14 +452,12 @@ export const saveSelection = defineOp({
     const scene = getSceneOrNull(ctx, oc.sceneId)
     if (!scene) return { ok: false, error: 'The scene could not be read.' }
     const setName = args.styleSet ?? DEFAULT_SCENE_STYLE_SET
-    let res: OpOutcome = { ok: false, error: `No single style set named "${setName}", and none could be made.` }
-    withUndoTxn(scene, 'Define named selection', () => {
+    return undoTxnResult(scene, 'Define named selection', (): OpOutcome => {
       const set = findOrCreateSceneSet(ctx, oc.sceneId, setName)
-      if (set === null) return
+      if (set === null) return { ok: false, error: `No single style set named "${setName}", and none could be made.` }
       const done = setStyleSetSelection(ctx, { sceneId: oc.sceneId, styleSetId: set.styleSetId, name: args.name, value: args.selection.trim() })
-      res = done.ok ? { ok: true } : { ok: false, error: withReason(`The selection could not be kept in ${setName} (is it read only?).`, done) }
+      return done.ok ? { ok: true } : { ok: false, error: withReason(`The selection could not be kept in ${setName} (is it read only?).`, done) }
     })
-    return res
   },
 })
 

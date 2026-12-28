@@ -2,9 +2,7 @@
  * @file worker/shared/calls/view.ts
  * @description ServiceMap slice: per-view attributes: projection, transform, input params, labels.
  *
- * One row per registered worker service. `VIEW_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type { Result } from '@renderer/worker/shared/result';
@@ -55,21 +53,3 @@ export interface ViewCalls {
   translateView:              { args: TranslateViewArgs; result: TranslateViewResult }
   simulateDeviceLoss:         { args: Record<string, never>; result: SimulateDeviceLossResult }
 }
-
-export const VIEW_KEYS = [
-  'getLabelDefaults',
-  'setLabelDefaults',
-  'getViewInputParams',
-  'setViewInputParams',
-  'setGpuPickEnabled',
-  'getViewProjection',
-  'setViewProjection',
-  'getViewCenterMark',
-  'setViewCenterMark',
-  'getViewXform',
-  'setViewXform',
-  'nudgeViewXform',
-  'rotateView',
-  'translateView',
-  'simulateDeviceLoss',
-] as const satisfies readonly (keyof ViewCalls)[]

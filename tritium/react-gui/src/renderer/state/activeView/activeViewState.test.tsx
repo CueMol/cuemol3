@@ -67,6 +67,33 @@ describe('useActiveViewState', () => {
     h.unmount()
   })
 
+  it('a fetch answered after the tab switched is dropped, menu included', async () => {
+    let answerFirst: (v: unknown) => void = () => undefined
+    const cm = {
+      invokeService: vi.fn((name: string, args: { viewId?: number }) => {
+        if (name === 'getViewProjection' && args.viewId === 5) {
+          return new Promise((resolve) => { answerFirst = resolve })
+        }
+        return Promise.resolve(name === 'getViewProjection' ? { ok: true, perspective: false } : defaultResolvers[name]?.())
+      }),
+    }
+    let viewId = 5
+    const h = makeRenderHook(() =>
+      useActiveViewState({ cm: cm as unknown as AsyncCueMol, activeMolViewId: viewId, activeSceneId: viewId }),
+    )
+    viewId = 6
+    h.rerender()
+    await flushPromises()
+    expect(h.result.viewProjection).toBe(false)
+    const pushes = vi.mocked(window.electronAPI.invoke).mock.calls.length
+
+    answerFirst({ ok: true, perspective: true })
+    await flushPromises()
+    expect(h.result.viewProjection).toBe(false)
+    expect(vi.mocked(window.electronAPI.invoke).mock.calls).toHaveLength(pushes)
+    h.unmount()
+  })
+
   it('failed `ok: false` projection → null without throwing', async () => {
     const cm = makeMockCm({
       getViewProjection: () => ({ ok: false, perspective: false }),

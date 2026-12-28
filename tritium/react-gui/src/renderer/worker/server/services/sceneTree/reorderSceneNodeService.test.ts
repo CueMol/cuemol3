@@ -126,6 +126,21 @@ describe('reorderSceneNode.service — renderer cross-group move', () => {
         expect(f.rends[0].ui_order).toBe(0)
         expect(f.rends[1].ui_order).toBe(1)
     })
+
+    it('refuses to put a group in a group, opening no transaction', () => {
+        const groups = [
+            fakeRenderer({ uid: 50, type: '*group', name: 'grpA', ui_order: 0 }),
+            fakeRenderer({ uid: 51, type: '*group', name: 'grpB', ui_order: 1 }),
+        ]
+        const scene = fakeScene({ uid: 7, objects: [fakeObject({ uid: 10, renderers: groups })] })
+        const { ctx } = makeWorkerCtx({ scenes: [scene] })
+        const res = services.reorderSceneNode(ctx, {
+            kind: 'renderer', sceneId: 7, sourceId: 51, destObjId: 10, destGroupName: 'grpA', targetId: 50, ori: 0,
+        })
+        expect(res).toMatchObject({ ok: false, code: 'unsupported' })
+        expect(groups[1].group).toBe('')
+        expect(scene.undo.started).toEqual([])
+    })
 })
 
 describe('reorderSceneNode.service — object reorder', () => {

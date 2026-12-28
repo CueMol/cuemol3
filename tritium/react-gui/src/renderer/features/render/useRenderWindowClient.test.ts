@@ -215,7 +215,6 @@ describe('useRenderWindowClient', () => {
         act(() => {
             h.result.start(snapshot);
             h.result.cancel();
-            h.result.showSource();
         });
 
         const cmds = harness.commands();
@@ -226,7 +225,6 @@ describe('useRenderWindowClient', () => {
             source: { sceneId: 2, sceneName: 'SceneB', viewId: 9 },
         });
         expect(cmds[2]).toEqual({ type: 'cancel' });
-        expect(cmds[3]).toEqual({ type: 'show-source' });
         h.unmount();
     });
 

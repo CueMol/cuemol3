@@ -2,9 +2,7 @@
  * @file worker/shared/calls/style.ts
  * @description ServiceMap slice: style sets: create, destroy, load/save, edit contents.
  *
- * One row per registered worker service. `STYLE_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -51,19 +49,3 @@ export interface StyleCalls {
   removeStyleSetSelection:    { args: RemoveStyleSetKeyArgs; result: StyleSetEditResult }
   removeStyleSetStyle:        { args: RemoveStyleSetKeyArgs; result: StyleSetEditResult }
 }
-
-export const STYLE_KEYS = [
-  'listStyleSets',
-  'createStyleSet',
-  'destroyStyleSet',
-  'toggleStyleSetReadOnly',
-  'loadStyleSetFromFile',
-  'saveStyleSetToFile',
-  'saveStyleSetToCurrentSrc',
-  'getStyleSetContents',
-  'setStyleSetColor',
-  'removeStyleSetColor',
-  'setStyleSetSelection',
-  'removeStyleSetSelection',
-  'removeStyleSetStyle',
-] as const satisfies readonly (keyof StyleCalls)[]

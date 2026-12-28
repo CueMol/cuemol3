@@ -216,7 +216,7 @@ export function parseQax(text: string): QaxDoc | { error: string } {
   const problems: string[] = []
   const report = (msg: string): void => { problems.push(String(msg).split('\n')[0]) }
   const dom = new DOMParser({ errorHandler: { warning: () => undefined, error: report, fatalError: report } })
-    .parseFromString(text, 'text/xml') as unknown as { documentElement: XNode | null }
+    .parseFromString(text, 'text/xml')
   if (problems.length > 0) return { error: `not well-formed XML: ${problems[0]}` }
   const root = dom.documentElement
   if (!root || root.nodeName !== QAX_ROOT) return { error: `the root element is not <${QAX_ROOT}>` }

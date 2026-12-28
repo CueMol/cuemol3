@@ -81,7 +81,7 @@ const SLAB_MARGIN = 0.1
  * @returns the depth, or why there is nothing to fit.
  */
 function fittedSlab(ctx: WorkerContext, sceneId: number, viewId: number, objId: number | null): number | string {
-  const view = ctx.sceMgr.getView(viewId) as unknown as ViewLike | null
+  const view = ctx.sceMgr.getView(viewId) as ViewLike | null
   const scene = getSceneOrNull(ctx, sceneId)
   if (!view || !scene) return VIEW_UNREADABLE
   const rot = view.rotation.toMatrix()
@@ -110,7 +110,7 @@ function fittedSlab(ctx: WorkerContext, sceneId: number, viewId: number, objId: 
 /** The view's rotation as `[a, x, y, z]` (what `set_view rotation=` takes), or null when unreadable. */
 function viewRotation(ctx: WorkerContext, viewId: number): number[] | null {
   try {
-    const view = ctx.sceMgr.getView(viewId) as unknown as { rotation: { a: number; x: number; y: number; z: number } } | null
+    const view = ctx.sceMgr.getView(viewId) as { rotation: { a: number; x: number; y: number; z: number } } | null
     if (!view) return null
     const q = view.rotation
     const r = (v: number) => Math.round(v * 10000) / 10000

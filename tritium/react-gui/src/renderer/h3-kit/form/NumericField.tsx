@@ -23,14 +23,10 @@
 import React, { useCallback, useState } from 'react';
 import { Slider } from '@blueprintjs/core';
 
-export interface NumericFieldProps {
+interface NumericFieldBase {
     value: number;
     onChange: (value: number) => void;
-    min?: number;
-    max?: number;
     step?: number;
-    /** Show the slider alongside the numeric input (default true). */
-    slider?: boolean;
     /** Optional unit suffix shown after the numeric input (e.g. "Å", "%"). */
     unit?: string;
     /**
@@ -49,11 +45,20 @@ export interface NumericFieldProps {
     onRelease?: (value: number) => void;
 }
 
+/**
+ * The range is unlimited unless given. A slider needs one, so it is required
+ * with the slider shown (the default).
+ */
+export type NumericFieldProps = NumericFieldBase & (
+    | { slider?: true; min: number; max: number }
+    | { slider: false; min?: number; max?: number }
+);
+
 export const NumericField: React.FC<NumericFieldProps> = ({
     value,
     onChange,
-    min = 0,
-    max = 100,
+    min = -Infinity,
+    max = Infinity,
     step = 1,
     slider = true,
     unit,
@@ -112,8 +117,8 @@ export const NumericField: React.FC<NumericFieldProps> = ({
             <input
                 type="number"
                 className="h3-form-numeric"
-                min={min}
-                max={max}
+                min={Number.isFinite(min) ? min : undefined}
+                max={Number.isFinite(max) ? max : undefined}
                 step={step}
                 value={editText ?? (decimals !== undefined && Number.isFinite(value) ? value.toFixed(decimals) : String(value))}
                 disabled={disabled}

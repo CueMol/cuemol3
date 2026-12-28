@@ -20,6 +20,7 @@ import { Menu } from 'electron'
 import type { BrowserWindow, MenuItemConstructorOptions } from 'electron'
 import { IPC } from '@shared/ipcChannels'
 import { buildTextCtxMenuNodes } from '@shared/textCtxMenu'
+import { sendPush } from './ipc/sendPush'
 
 /**
  * Subset of Electron's `ContextMenuParams` consumed by the template builder.
@@ -108,7 +109,7 @@ export function registerTextContextMenu(
       // Same empty gate as the native path (via the shared node builder),
       // so no push happens for right-clicks with nothing clipboard-related.
       if (buildTextCtxMenuNodes(menuParams).length === 0) return
-      mainWindow.webContents.send(IPC.TEXT_CTX_SHOW, {
+      sendPush(mainWindow, IPC.TEXT_CTX_SHOW, {
         x: params.x,
         y: params.y,
         ...menuParams,

@@ -1,7 +1,6 @@
 /**
  * @file worker/client/AsyncCueMol.ts
- * @description Renderer-thread facade over `WorkerTransport` + `ObjectFactory`
- * + `EventSlots`. Exposes one async method per worker entry point used by
+ * @description Renderer-thread facade over `WorkerTransport` + `EventSlots`. Exposes one async method per worker entry point used by
  * the renderer.
  *
  * All public methods are `async` (each call is one IPC round-trip). To
@@ -9,7 +8,13 @@
  * does the work in one round-trip rather than calling many methods here
  * in sequence.
  */
-import type { WindowRequest } from '@renderer/worker/shared/windowTypes';
+import { ACTIONS_CHANGED_CHANNEL } from '@renderer/worker/shared/actionTypes';
+import { ANIM_PROGRESS_CHANNEL } from '@renderer/worker/shared/animTypes';
+import { APBS_PROGRESS_CHANNEL } from '@renderer/worker/shared/apbsTypes';
+import type { PluginChannelName } from '@renderer/worker/shared/pluginCalls';
+import { STREAM_PROGRESS_CHANNEL, type PushKey, type PushMap } from '@renderer/worker/shared/pushChannels';
+import { RENDER_PROGRESS_CHANNEL } from '@renderer/worker/shared/renderTypes';
+import { WINDOW_REQUEST_CHANNEL } from '@renderer/worker/shared/windowTypes';
 import type { ElectronFileFilter } from '@shared/types/fileDialog';
 import type { FileOpenOptions } from '@renderer/worker/shared/fileOpenTypes';
 import type { HistoryStepResult } from '@renderer/worker/server/services/undo/historyStep';
@@ -18,14 +23,9 @@ import { type InvokeOptions,
     WorkerTransport,
     type LongTasksListener,
     type LongTasksSnapshot,
-    type StreamProgressListener,
-    type RenderProgressListener,
-    type AnimProgressListener,
-    type ApbsProgressListener,
     type PluginChannelListener,
 } from './WorkerTransport';
 import { EventSlots } from './EventSlots';
-import { ObjectFactory } from './ObjectFactory';
 import * as lifecycleApi from '@renderer/worker/client/apis/lifecycleApi';
 import * as viewApi from '@renderer/worker/client/apis/viewApi';
 import * as inputApi from '@renderer/worker/client/apis/inputApi';
@@ -37,18 +37,14 @@ import type { GetReaderDefaultOptionsResult } from '@renderer/worker/server/serv
 import type { LoadObjectResult } from '@renderer/worker/server/services/file/loadObject';
 import type { LoadSceneResult } from '@renderer/worker/server/services/file/loadScene';
 import type {
-    MethodArgs,
-    MethodKey,
-    MethodResult,
-    RpcArgs,
-    RpcKey,
-    RpcResult,
     ServiceArgs,
     ServiceKey,
     ServiceResult,
 } from '@renderer/worker/shared/calls';
 
 const log = console;
+
+type PushListener<K extends PushKey> = (payload: PushMap[K]) => void;
 
 /**
  * Renderer-thread facade. One instance per renderer process; constructed
@@ -57,21 +53,16 @@ const log = console;
 export class AsyncCueMol {
     private _transport: WorkerTransport;
     private _slots: EventSlots;
-    private _factory: ObjectFactory;
 
-    /** Construct the transport, slot table, and object factory. */
+    /** Construct the transport and the slot table. */
     constructor() {
         this._slots = new EventSlots();
         this._transport = new WorkerTransport({
             onEventNotify: (args) => this._slots.notify(...args),
         });
-        this._factory = new ObjectFactory(this._transport);
     }
 
     // --- Transport facade ---
-
-    /** Whether the worker has been launched and not yet terminated. */
-    isReady(): boolean { return this._transport.isReady(); }
 
     /** Whether at least one tracked call is currently in flight. */
     isBusy(): boolean { return this._transport.isBusy(); }
@@ -86,33 +77,33 @@ export class AsyncCueMol {
     subscribeLongTasks(cb: LongTasksListener): () => void { return this._transport.subscribeLongTasks(cb); }
 
     /** Subscribe to `stream-progress` push messages. */
-    subscribeStreamProgress(cb: StreamProgressListener): () => void {
-        return this._transport.subscribeStreamProgress(cb);
+    subscribeStreamProgress(cb: PushListener<typeof STREAM_PROGRESS_CHANNEL>): () => void {
+        return this._transport.subscribe(STREAM_PROGRESS_CHANNEL, cb);
     }
 
     /** Subscribe to `render-progress` push messages from `renderJob`. */
-    subscribeRenderProgress(cb: RenderProgressListener): () => void {
-        return this._transport.subscribeRenderProgress(cb);
+    subscribeRenderProgress(cb: PushListener<typeof RENDER_PROGRESS_CHANNEL>): () => void {
+        return this._transport.subscribe(RENDER_PROGRESS_CHANNEL, cb);
     }
 
     /** Subscribe to `anim-progress` push messages during playback. */
-    subscribeAnimProgress(cb: AnimProgressListener): () => void {
-        return this._transport.subscribeAnimProgress(cb);
+    subscribeAnimProgress(cb: PushListener<typeof ANIM_PROGRESS_CHANNEL>): () => void {
+        return this._transport.subscribe(ANIM_PROGRESS_CHANNEL, cb);
     }
 
     /** Subscribe to `actions-changed`: a scene's undo steps changed (payload: its uid). */
-    subscribeActionsChanged(cb: (sceneId: number) => void): () => void {
-        return this._transport.subscribeActionsChanged(cb);
+    subscribeActionsChanged(cb: PushListener<typeof ACTIONS_CHANGED_CHANNEL>): () => void {
+        return this._transport.subscribe(ACTIONS_CHANGED_CHANNEL, cb);
     }
 
     /** Subscribe to `window-request`: an op asking the window for a scene tab action. */
-    subscribeWindowRequests(cb: (req: WindowRequest) => void): () => void {
-        return this._transport.subscribeWindowRequests(cb);
+    subscribeWindowRequests(cb: PushListener<typeof WINDOW_REQUEST_CHANNEL>): () => void {
+        return this._transport.subscribe(WINDOW_REQUEST_CHANNEL, cb);
     }
 
     /** Subscribe to `apbs-progress` push messages from `calcApbsPot`. */
-    subscribeApbsProgress(cb: ApbsProgressListener): () => void {
-        return this._transport.subscribeApbsProgress(cb);
+    subscribeApbsProgress(cb: PushListener<typeof APBS_PROGRESS_CHANNEL>): () => void {
+        return this._transport.subscribe(APBS_PROGRESS_CHANNEL, cb);
     }
 
     /**
@@ -121,23 +112,8 @@ export class AsyncCueMol {
      * Prefer the plugin's own `definePluginChannel` client, which types the
      * payload against that plugin's contract.
      */
-    subscribePluginChannel(channel: string, cb: PluginChannelListener): () => void {
-        return this._transport.subscribePluginChannel(channel, cb);
-    }
-
-    /** Low-level raw worker call. Prefer the typed helpers below. */
-    invokeWorker(method: string, ...args: any[]): Promise<any[]> {
-        return this._transport.invokeWorker(method, ...args);
-    }
-
-    /**
-     * Low-level raw worker call carrying a `Transferable`.
-     *
-     * @remarks Used only by `bindCanvas` to transfer the
-     *   `OffscreenCanvas`; not tracked by the busy counter.
-     */
-    invokeWorkerWithTransfer(method: string, transfer: any, ...args: any[]): Promise<any[]> {
-        return this._transport.invokeWorkerWithTransfer(method, transfer, ...args);
+    subscribePluginChannel(channel: PluginChannelName, cb: PluginChannelListener): () => void {
+        return this._transport.subscribe(channel, cb);
     }
 
     /** Call a worker service (`ServiceMap` entry). */
@@ -163,37 +139,6 @@ export class AsyncCueMol {
     ): Promise<unknown> {
         return this._transport.invokePluginService(pluginId, name, args, opts);
     }
-
-    /** Call a worker variadic method (`MethodMap` entry). */
-    invokeMethodTyped<K extends MethodKey>(name: K, ...args: MethodArgs<K>): Promise<MethodResult<K>> {
-        return this._transport.invokeMethod(name, ...args);
-    }
-
-    /** Call a worker RPC handler (`RpcMap` entry -- class-registry queries). */
-    invokeRpc<K extends RpcKey>(name: K, ...args: RpcArgs<K>): Promise<RpcResult<K>> {
-        return this._transport.invokeRpc(name, ...args);
-    }
-
-    /** Fire-and-forget `postMessage`. */
-    postMessage(method: string, seq: number, args: any[], xfer: any = null): void {
-        this._transport.postMessage(method, seq, args, xfer);
-    }
-
-    /** Allocate the next call sequence number. */
-    getSeqNo(): number { return this._transport.getSeqNo(); }
-
-    /** Register a one-shot reply handler keyed by `method.seqno`. */
-    addListener(method: string, seqno: number, handler: any): void {
-        this._transport.addListener(method, seqno, handler);
-    }
-
-    // --- Class-registry query facade ---
-
-    /** Check whether `className` is registered with the C++ class registry. */
-    hasClass(className: string): Promise<boolean | null> { return this._factory.hasClass(className); }
-
-    /** Return a JSON document listing every class known to the registry. */
-    getAllClassNamesJSON(): Promise<string | null> { return this._factory.getAllClassNamesJSON(); }
 
     // --- Event subscription ---
 
@@ -234,18 +179,6 @@ export class AsyncCueMol {
         await this._transport.invokeWorker('removeEventListener', nID);
         this._slots.unregister(nID);
         log.info("EventManager, unload slot: " + nID);
-    }
-
-    /**
-     * Dispatch an `event-notify` payload received from the worker.
-     *
-     * @remarks Wired internally by the constructor; not normally called
-     *   from outside.
-     */
-    eventNotify(
-        slot: number, category: string, srcCat: number, evtType: number, srcUID: number, evtStr: string,
-    ): any {
-        return this._slots.notify(slot, category, srcCat, evtType, srcUID, evtStr);
     }
 
     // --- Lifecycle ---

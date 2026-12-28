@@ -317,6 +317,18 @@ export default tseslint.config(
     }),
   },
 
+  // --- main pushes through the typed contract ---
+  {
+    files: ['src/main/**/*.ts'],
+    ignores: ['src/main/ipc/sendPush.ts', '**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: "CallExpression[callee.property.name='send']", message: 'Push to a window with sendPush() (main/ipc/sendPush.ts), which checks channel and payload.' },
+      ],
+    },
+  },
+
   // --- Layer: the Web Worker thread has no UI and no DOM ---
   {
     files: ['src/renderer/worker/server/**/*.ts'],
@@ -351,6 +363,7 @@ export default tseslint.config(
         'error',
         { selector: 'MetaProperty', message: 'Worker code must not use import.meta; collect modules in services/serviceModules.ts.' },
         { selector: 'ImportDeclaration[source.value=/serviceModules$/]', message: "Only a host's entry imports serviceModules.ts; take the table as an argument." },
+        { selector: "ExpressionStatement > CallExpression[callee.name='undoTxnResult']", message: 'undoTxnResult reports a failure only through its result; return it or check it.' },
       ],
     },
   },

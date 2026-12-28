@@ -14,7 +14,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { SelectMolKind } from '@shared/types/sceneCtxMenu';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { aroundSel, invertSel, toggleSidechainSel } from '@renderer/worker/server/services/helpers/simplifySel';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
@@ -122,13 +122,11 @@ export function selectObjectMol(
     const resolved = resolveSelStr(ctx, scene.uid, args.kind, prevSelStr);
     if (!resolved) return fail('the molecule has no selection', 'invalid-args');
 
-    let applied = false;
-    withUndoTxn(scene, resolved.label, () => {
-        applied = applyMolSelStr(ctx, mol, resolved.selStr, scene.uid);
-        if (applied) {
-            recordOp(ctx, scene.uid, 'set_mol_selection', { objId: args.objId, selection: resolved.selStr }, ['objId']);
+    return undoTxnResult(scene, resolved.label, () => {
+        if (!applyMolSelStr(ctx, mol, resolved.selStr, scene.uid)) {
+            return fail(`invalid selection "${resolved.selStr}"`, 'invalid-args');
         }
+        recordOp(ctx, scene.uid, 'set_mol_selection', { objId: args.objId, selection: resolved.selStr }, ['objId']);
+        return { ok: true, selStr: resolved.selStr };
     });
-    if (!applied) return fail(`invalid selection "${resolved.selStr}"`, 'invalid-args');
-    return { ok: true, selStr: resolved.selStr };
 }

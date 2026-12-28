@@ -10,6 +10,7 @@
 
 import { useState, useCallback, useEffect, useRef } from "react";
 import type { AsyncCueMol } from "@renderer/worker/client/AsyncCueMol";
+import { fireService } from "@renderer/utils/fireService";
 import type {
   RenderUpdate,
   RenderUpdatePhase,
@@ -106,6 +107,9 @@ export function useRenderJob(opts: {
 
   // Params of the in-flight job, keyed by the worker-assigned jobId.
   const pendingRef = useRef<{ jobId: string; params: RenderStartParams } | null>(null);
+  // Bumped by each start and Stop: a start whose number has moved on by the
+  // time the worker answers was stopped, though it had no job id to cancel.
+  const runRef = useRef(0);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
@@ -188,6 +192,7 @@ export function useRenderJob(opts: {
   const start = useCallback(
     async (params: RenderStartParams) => {
       if (!cm) return;
+      const run = ++runRef.current;
       const encoding = params.encodeOnly !== undefined;
       setJob({
         jobId: "",
@@ -208,11 +213,16 @@ export function useRenderJob(opts: {
           ...(params.encodeOnly ? { encodeOnly: params.encodeOnly } : {}),
         });
       } catch (e) {
+        if (run !== runRef.current) return;
         setJob((prev) =>
           prev
             ? { ...prev, status: "error", phase: "Error", finishedAt: Date.now(), error: String(e), log: appendLog(prev.log, [String(e)]) }
             : prev,
         );
+        return;
+      }
+      if (run !== runRef.current) {
+        if (res?.ok) fireService(cm, "renderCancel", { jobId: res.jobId });
         return;
       }
       if (res?.ok) {
@@ -238,6 +248,7 @@ export function useRenderJob(opts: {
   );
 
   const cancel = useCallback(async () => {
+    runRef.current++;
     const pending = pendingRef.current;
     pendingRef.current = null;
     setJob((prev) =>

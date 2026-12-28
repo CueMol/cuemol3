@@ -67,7 +67,7 @@ export function isEmDensityMap(obj: unknown): boolean {
 export function fitViewsToMap(ctx: WorkerContext, scene: Scene, obj: unknown): void {
     const o = obj as Bag & { fitView?: (view: View, dummy: boolean) => void };
     if (typeof o.fitView !== 'function') return;
-    const uidStr = (scene as unknown as { view_uids?: string }).view_uids;
+    const uidStr = scene.view_uids;
     if (!uidStr) return;
     for (const tok of uidStr.split(',')) {
         const uid = Number(tok.trim());
@@ -108,7 +108,7 @@ function resolveMapCenterPolicy(
  * carries no view id, and a scene with several views has no better answer.
  */
 function setMapCenterToView(scene: Scene, rend: unknown): boolean {
-    const uidStr = (scene as unknown as { view_uids?: string }).view_uids;
+    const uidStr = scene.view_uids;
     if (!uidStr) return false;
     const first = uidStr.split(',')[0]?.trim();
     const uid = Number(first);
@@ -126,7 +126,7 @@ function setMapCenterToView(scene: Scene, rend: unknown): boolean {
 /** Point one map renderer's display box at `view`'s centre. */
 function setRendCenterToView(view: View, rend: unknown): boolean {
     try {
-        const center = (view as unknown as { getViewCenter(): unknown }).getViewCenter();
+        const center = view.getViewCenter();
         if (!center) return false;
         (rend as Bag).center = center;
         return true;

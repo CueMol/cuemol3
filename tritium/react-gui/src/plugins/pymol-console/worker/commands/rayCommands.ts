@@ -28,8 +28,8 @@ let lastRay: { file: string; signature: string } | null = null
  * edit) and the camera.
  */
 function stateSignature(ctx: WorkerContext, cc: CmdContext): string {
-  const scene = getSceneOrNull(ctx, cc.sceneId) as unknown as { getUndoSize?: () => number } | null
-  const view = ctx.sceMgr.getView(cc.viewId) as unknown as {
+  const scene = getSceneOrNull(ctx, cc.sceneId)
+  const view = ctx.sceMgr.getView(cc.viewId) as {
     zoom?: number
     slab?: number
     center?: { x: number; y: number; z: number }

@@ -32,7 +32,7 @@ function resolveMapObj(
     try {
         const rend = scene.getRenderer(rendId) as Renderer | null;
         if (!rend) return null;
-        const obj = (rend as unknown as { getClientObj?: () => CueObject | null }).getClientObj?.();
+        const obj = rend.getClientObj?.();
         return obj ?? null;
     } catch {
         return null;

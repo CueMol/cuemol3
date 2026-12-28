@@ -44,7 +44,7 @@ export function consoleRendererArgs(options: FileOpenOptions, zoom: string): { r
 }
 
 /** Where a loaded object came from: a file or a URL, and the reader. */
-export type ModelSource = { path: string; url?: undefined; reader: string } | { url: string; path?: undefined; reader: string }
+export type ModelSource = { path: string; url?: undefined; reader: string } | { url: string; path?: undefined; reader: string; gzip?: boolean }
 
 /** Sources by scene and object name. */
 const sources = new Map<string, ModelSource>()
@@ -90,13 +90,11 @@ export async function loadModelsAsObjects(
     rendererType: null,
     selection: null,
   }), zoom)
-  const common = { name: temp, rendererType: null, selection: null, preset: null, loadModel: true, ...rend }
+  const common = { name: temp, loadModel: true, ...rend }
   const loaded = source.url !== undefined
-    ? await runOp(ctx, cc, 'fetch_url', { url: source.url, reader: source.reader, ...common })
+    ? await runOp(ctx, cc, 'fetch_url', { url: source.url, reader: source.reader, gzip: source.gzip ?? null, ...common })
     : await runOp(ctx, cc, source.reader === 'pdb' ? 'load_pdb' : 'load_mmcif', {
-        path: source.path, mapCenterPolicy: null, loadAnisou: null, loadAltConf: null, build2ndry: null, autoTopology: null,
-        ...(source.reader === 'pdb' ? { loadSegid: null } : {}),
-        ...common,
+        path: source.path, ...common,
       })
   if (!loaded.ok) return loaded
   const all = molecules(ctx, cc.sceneId, temp).at(-1)

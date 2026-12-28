@@ -15,13 +15,13 @@
  * the copy too, preventing a half-merged duplicate.
  */
 
-import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
 import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
@@ -69,26 +69,22 @@ export function mergeMol(ctx: WorkerContext, args: MergeMolArgs): MergeMolResult
     const to = asMolCoord(toMol);
     const s = asMolSelection(sel);
 
-    try {
-        withUndoTxn(scene, 'Merge molecule', () => {
-            recordOp(ctx, scene.uid, 'merge_molecules', {
-                fromId: args.fromObjId,
-                toId: args.toObjId,
-                selection: args.selStr,
-                copy: args.copy,
-            }, ['fromId', 'toId']);
-            // copyAtoms(destination, source, selection)
-            if (!mgr.copyAtoms(to, from, s)) {
-                throw new Error('copyAtoms failed');
+    return undoTxnResult(scene, 'Merge molecule', () => {
+        recordOp(ctx, scene.uid, 'merge_molecules', {
+            fromId: args.fromObjId,
+            toId: args.toObjId,
+            selection: args.selStr,
+            copy: args.copy,
+        }, ['fromId', 'toId']);
+        // copyAtoms(destination, source, selection)
+        if (!mgr.copyAtoms(to, from, s)) {
+            return fail('copyAtoms failed', 'native');
+        }
+        if (!args.copy) {
+            if (!mgr.deleteAtoms(from, s)) {
+                return fail('deleteAtoms failed', 'native');
             }
-            if (!args.copy) {
-                if (!mgr.deleteAtoms(from, s)) {
-                    throw new Error('deleteAtoms failed');
-                }
-            }
-        });
-    } catch (e) {
-        return failFrom(e);
-    }
-    return { ok: true };
+        }
+        return { ok: true };
+    });
 }

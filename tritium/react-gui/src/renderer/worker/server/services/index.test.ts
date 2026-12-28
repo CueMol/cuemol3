@@ -4,15 +4,14 @@
  *
  * Registration is a glob over the flat services and one level of folders;
  * every matching module's `services` export becomes a callable name. Two
- * things can go wrong silently with that. Two modules can export the same name, in which case
- * `WorkerService.register` logs a warning and the later one wins -- easy to
- * reach now that a folder can hold a barrel next to the flat services it was
- * split out of. And a module can be a folder's internal part that exports
- * `services` by accident, which would register names nobody declared.
+ * modules can export the same name, in which case `WorkerService.register` logs
+ * a warning and the later one wins -- easy to reach now that a folder can hold
+ * a barrel next to the flat services it was split out of. The types cannot see
+ * that; names, arguments and results are checked by `satisfies ServiceTable`
+ * and `serviceContract.ts`.
  */
 
 import { describe, it, expect } from 'vitest';
-import { ALL_SERVICE_KEYS } from '@renderer/worker/shared/calls';
 
 /** Read exactly as serviceModules.ts does. */
 const modules = import.meta.glob(['./*.service.ts', './*/*.service.ts'], {
@@ -40,14 +39,6 @@ describe('service registry', () => {
         }
         const dupes = [...byName].filter(([, paths]) => paths.length > 1);
         expect(dupes).toEqual([]);
-    });
-
-    it('registers only names the call contract declares', () => {
-        const declared = new Set<string>(ALL_SERVICE_KEYS);
-        const undeclared = registrations()
-            .filter((r) => !declared.has(r.name))
-            .map((r) => `${r.name} (${r.path})`);
-        expect(undeclared).toEqual([]);
     });
 
     it('finds the services inside a folder, not just the flat ones', () => {

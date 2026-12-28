@@ -20,6 +20,7 @@
  * All file I/O uses Node `fs` (the worker runs with
  * `nodeIntegrationInWorker: true`).
  */
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { fail, failFrom } from '@renderer/worker/shared/result';
 import * as fs from "fs";
 import * as os from "os";
@@ -214,7 +215,7 @@ export function cancelAllRenderJobs(ctx: WorkerContext): number {
 
 import { getHatchStyleSpec } from './hatchStyleSpec';
 
-export const services = { renderStart, renderCancel, getHatchStyleSpec };
+export const services = { renderStart, renderCancel, getHatchStyleSpec } satisfies ServiceTable;
 
 // Read by WorkerService (playback pause) and the shutdown service; both want
 // the job registry, not a service call.

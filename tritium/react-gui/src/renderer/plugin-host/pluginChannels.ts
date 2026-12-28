@@ -4,9 +4,9 @@
  *
  * The service lane (`definePluginServices`) covers request / reply. A worker
  * service that streams -- progress, deltas, anything arriving before it
- * returns -- needs the other direction, and `WorkerTransport` hard-wires one
- * branch per built-in channel. A plugin cannot add a branch, so it pushes on
- * a namespaced channel name instead and the transport routes by that name.
+ * returns -- needs the other direction, and the built-in
+ * channels are a closed map (`worker/shared/pushChannels.ts`), so a plugin
+ * pushes on a namespaced channel name instead.
  *
  * Both halves derive the name from `pluginChannelName`, so they cannot drift:
  * the worker half imports it from `worker/shared/pluginCalls` (it may not
@@ -25,7 +25,7 @@
  */
 
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
-import { pluginChannelName } from '@renderer/worker/shared/pluginCalls'
+import { pluginChannelName, type PluginChannelName } from '@renderer/worker/shared/pluginCalls'
 
 /** A typed subscriber for one push channel of one plugin. */
 export interface PluginChannel<T> {
@@ -33,7 +33,7 @@ export interface PluginChannel<T> {
    * The wire name, `plugin-channel.<pluginId>.<name>`. The worker half pushes
    * on it with `ctx.svc.pushMessage(channel, payload)`.
    */
-  channel: string
+  channel: PluginChannelName
   /**
    * Listen until the returned function is called.
    *

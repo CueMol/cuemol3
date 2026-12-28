@@ -150,7 +150,6 @@ export function useRenderWindowClient(): {
   cleanupFrames: (outputDir: string, baseName: string) => Promise<boolean>;
   cancel: () => void;
   clearHistory: () => void;
-  showSource: () => void;
   getViewSize: () => Promise<ViewSizePx | null>;
   /** The target view's camera settings, used to default the Camera group. */
   getViewCamera: (viewId: number) => Promise<RenderViewCamera | null>;
@@ -343,7 +342,6 @@ export function useRenderWindowClient(): {
     () => sendCommand({ type: "clear-history" }),
     [],
   );
-  const showSource = useCallback(() => sendCommand({ type: "show-source" }), []);
 
   /**
    * Step through the render history. Returns the result now on screen so the
@@ -452,7 +450,6 @@ export function useRenderWindowClient(): {
     cleanupFrames,
     cancel,
     clearHistory,
-    showSource,
     getViewSize,
     getViewCamera,
     getHatchStyleSpec,

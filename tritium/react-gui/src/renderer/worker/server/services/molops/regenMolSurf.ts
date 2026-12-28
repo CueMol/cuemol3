@@ -117,12 +117,12 @@ export function getMolSurfRegenInfo(
     // getNewRendererOptions.service.ts).
     const className =
         safeRead(() =>
-            (obj as unknown as { getClassName?: () => string }).getClassName?.(),
+            obj.getClassName?.(),
         ) ?? '';
     if (className !== 'MolSurfObj') return { ok: true, ...EMPTY_INFO };
 
-    const surf = obj as unknown as MolSurfObj;
-    const objName = safeRead(() => (obj as unknown as { name: string }).name) ?? '';
+    const surf = obj as MolSurfObj;
+    const objName = safeRead(() => obj.name) ?? '';
     const origMol = safeRead(() => surf.orig_mol) ?? '';
     const origMolFound = origMol !== '' && !!scene.getObjectByName(origMol);
     const selStr = safeRead(() => surf.orig_sel?.toString()) ?? '';
@@ -155,7 +155,7 @@ export function regenMolSurf(
     const obj = scene.getObject(args.objId) as CueMolObject | null;
     if (!obj) return fail('surface object not found', 'not-found');
 
-    const surf = obj as unknown as MolSurfObj;
+    const surf = obj as MolSurfObj;
     if (typeof surf.regenerateSES1 !== 'function') {
         return fail('object is not a MolSurfObj', 'unsupported');
     }
@@ -163,7 +163,7 @@ export function regenMolSurf(
     const density = coerceDensity(args.density);
     reportTask(ctx, {
         label: 'Regenerating surface',
-        detail: safeRead(() => (obj as unknown as { name: string }).name) ?? undefined,
+        detail: safeRead(() => obj.name) ?? undefined,
     });
     return undoTxnResult(scene, 'Regenerate mol surface', () => {
         recordOp(ctx, scene.uid, 'recalc_surface', {

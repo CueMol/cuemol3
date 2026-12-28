@@ -144,45 +144,6 @@
   overflow: hidden;
 }
 
-.editor-content {
-  height: 100%;
-  overflow: auto;
-}
-
-.code-view {
-  font-family: var(--font-mono);
-  font-size: var(--fs-lg);
-  line-height: var(--lh-relaxed);
-  padding: var(--space-4) 0;
-  margin: 0;
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.code-line {
-  display: flex;
-  min-height: 18px;
-}
-
-.code-line:hover {
-  background: var(--overlay-subtle);
-}
-
-.line-number {
-  width: 48px;
-  padding: 0 var(--space-5) 0 0;
-  text-align: right;
-  color: var(--text-muted);
-  user-select: none;
-  flex-shrink: 0;
-}
-
-.line-text {
-  flex: 1;
-  padding-right: var(--space-6);
-  white-space: pre;
-}
-
 /* ─── Editor Placeholder / Welcome Screen ─── */
 .editor-placeholder {
   display: flex;

@@ -94,8 +94,8 @@ export const NumericEditor: React.FC<NumericEditorProps> = ({ prop, onChange }) 
         <NumericField
           value={Number(prop.value)}
           onChange={(v) => onChange(prop.key, v)}
-          min={prop.min ?? 0}
-          max={prop.max ?? 100}
+          min={prop.min}
+          max={prop.max}
           step={step}
           slider={false}
           unit={prop.unit}

@@ -9,10 +9,11 @@
  * the end. This mirrors the two-phase render pipeline in `renderjob/`.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { calcApbsStart, calcApbsCancel } from './run';
 import { proposeElepotName } from './naming';
 import { setApbsDefaults } from './defaults';
-export const services = { calcApbsStart, calcApbsCancel, proposeElepotName, setApbsDefaults };
+export const services = { calcApbsStart, calcApbsCancel, proposeElepotName, setApbsDefaults } satisfies ServiceTable;
 
 // Called on shutdown rather than by the renderer: the two child processes
 // are spawned by this app and outlive it unless they are killed.

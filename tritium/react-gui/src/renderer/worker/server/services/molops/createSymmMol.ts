@@ -24,7 +24,6 @@ import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { Matrix } from '@cuemol/core/src/wrappers/Matrix';
 import type { SymmRenderer } from '@cuemol/core/src/wrappers/SymmRenderer';
-import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { PresetTypeEntry, RendererOptions } from '@renderer/worker/shared/fileOpenTypes';
 import { getNewRendererOptions } from '../rend/getNewRendererOptions';
@@ -33,7 +32,7 @@ import { getSceneOrNull, getViewSceneObjOrNull } from '@renderer/worker/server/s
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { uniqName } from '@renderer/worker/server/services/helpers/uniqName';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
 export interface GetCreateSymmMolOptionsArgs {
@@ -144,41 +143,35 @@ export function copyMolByMatrix(ctx: WorkerContext, args: CopyMolByMatrixArgs): 
     const sel = makeSel(ctx, '*', scene.uid);
     if (!sel) return fail('selection compile failed');
 
-    let newObjId = -1;
     // Roll back the whole txn on any failure (UXP wraps only addObject +
     // renderer setup, but mutations on the not-yet-added object generate no
     // undo records, so covering the whole sequence is observably identical).
-    try {
-        withUndoTxn(scene, 'Create symm mol', () => {
-            const r = args.rendOpts;
-            recordOp(ctx, scene.uid, 'create_symmetry_copy', {
-                objId: args.objId,
-                matrix: matrixText(args.matrix),
-                name: objName,
-                rendererType: r.presetName ? null : r.rendererType || null,
-                selection: r.selectionEnabled ? r.selection : null,
-                rendererName: r.presetName || !r.rendererName ? null : r.rendererName,
-                preset: r.presetName ? r.presetName : null,
-                centerView: r.centerView ? true : null,
-            }, ['objId']);
-            const newMol = ctx.svc.createObj('MolCoord') as MolCoord;
-            (newMol as unknown as { name: string }).name = objName;
-            if (!newMol.copyAtoms(mol, asMolSelection(sel))) {
-                throw new Error('copyAtoms failed');
-            }
-            newMol.xformByMat(args.matrix, asMolSelection(sel));
-            scene.addObject(newMol as unknown as CueMolObject);
-            newObjId = (newMol as unknown as { uid: number }).uid ?? -1;
-            if (!setupRenderer(ctx, newMol, args.rendOpts, true)) {
-                throw new Error('renderer creation failed');
-            }
-        });
-    } catch (e) {
-        return failFrom(e);
-    }
-
-    if (newObjId < 0) return fail('object creation failed');
-    return { ok: true, newObjId, newObjName: objName };
+    return undoTxnResult(scene, 'Create symm mol', () => {
+        const r = args.rendOpts;
+        recordOp(ctx, scene.uid, 'create_symmetry_copy', {
+            objId: args.objId,
+            matrix: matrixText(args.matrix),
+            name: objName,
+            rendererType: r.presetName ? null : r.rendererType || null,
+            selection: r.selectionEnabled ? r.selection : null,
+            rendererName: r.presetName || !r.rendererName ? null : r.rendererName,
+            preset: r.presetName ? r.presetName : null,
+            centerView: r.centerView ? true : null,
+        }, ['objId']);
+        const newMol = ctx.svc.createObj('MolCoord') as MolCoord;
+        newMol.name = objName;
+        if (!newMol.copyAtoms(mol, asMolSelection(sel))) {
+            return fail('copyAtoms failed', 'native');
+        }
+        newMol.xformByMat(args.matrix, asMolSelection(sel));
+        scene.addObject(newMol);
+        const newObjId = newMol.uid ?? -1;
+        if (!setupRenderer(ctx, newMol, args.rendOpts, true)) {
+            return fail('renderer creation failed', 'native');
+        }
+        if (newObjId < 0) return fail('object creation failed');
+        return { ok: true, newObjId, newObjName: objName };
+    });
 }
 
 export function createSymmMol(

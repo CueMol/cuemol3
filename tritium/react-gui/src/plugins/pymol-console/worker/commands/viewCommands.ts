@@ -427,7 +427,7 @@ interface CamView {
 
 /** The active view's camera, or null when there is no view. */
 function readCam(ctx: WorkerContext, viewId: number): CamState | null {
-  const v = ctx.sceMgr.getView(viewId) as unknown as CamView | null
+  const v = ctx.sceMgr.getView(viewId) as CamView | null
   if (!v) return null
   const r = v.rotation
   const c = v.center

@@ -13,6 +13,7 @@
  * the map's centre with the view.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { listMapRenderers } from './renderers';
 import { getMapRendererState } from './state';
 import { setMapRendererProp, redrawMapCenter } from './props';
@@ -30,7 +31,7 @@ export const services = {
     getMtzColumnInfo,
     getMapHistogram,
     getMapHistogramInfo,
-};
+} satisfies ServiceTable;
 
 export type * from './types';
 export type * from './props';

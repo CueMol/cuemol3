@@ -17,7 +17,7 @@ vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
     getSceneOrNull: (ctx: { __scene?: unknown }) => ctx.__scene ?? null,
 }))
 vi.mock('@renderer/worker/server/services/withUndoTxn', () => ({
-    withUndoTxn: (_scene: unknown, _label: string, fn: () => void) => fn(),
+    undoTxnResult: (_scene: unknown, _label: string, fn: () => void) => fn(),
 }))
 vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
     ...(await importOriginal<object>()),

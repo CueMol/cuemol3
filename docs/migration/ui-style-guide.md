@@ -241,7 +241,7 @@ listbox はフォームと違い**描画基盤が3種**あり単一コンポー�
 
 left panel (side panel) の pane 境界は **`--bg-pane-title` の見出し帯 + `--border-strong` の Allotment 境界線** で示す。pane 内のツールバーや区切り (`.section-header`、表の見出し) は帯にせず `--border` / `--border-subtle` に留め、pane 境界より強く見せない。見出し帯の hover は帯と見分けられるよう `--bg-active`。
 | 文字 | `--text-strong` `--text-primary` `--text-secondary` `--text-muted` `--text-disabled` (この順に暗くなる階梯。詳細は下記)。状態を伝えるインライン文 (field 下の注記、panel の警告行) は `--text-warning` / `--text-error` (`--log-warn` / `--accent-red` の alias) |
-| アクセント | `--accent` `--accent-hover` `--accent-green` `--accent-red` `--accent-yellow` `--accent-glow` `--accent-selected` `--accent-selected-glow` |
+| アクセント | `--accent` `--accent-green` `--accent-red` `--accent-yellow` `--accent-glow` `--accent-selected` `--accent-selected-glow` |
 | クローム | `--toolbar-bg` `--statusbar-bg` `--statusbar-text` `--scrollbar-thumb` `--scrollbar-thumb-hover` |
 | オーバーレイ | `--overlay-hover` `--overlay-subtle` `--overlay-focus` `--overlay-border-top` |
 | スライダー | `--slider-handle` `--slider-handle-hover` `--slider-handle-shadow` |
@@ -270,7 +270,6 @@ left panel (side panel) の pane 境界は **`--bg-pane-title` の見出し帯 +
 
 | 用途 | トークン | 備考 |
 |---|---|---|
-| 色スウォッチ上の文字 | `--swatch-text` | 任意の色セル背景上で読めるよう固定ダーク。テーマ非依存 |
 
 ### タイポグラフィ (raw primitive ── 直接は使わない)
 
@@ -279,10 +278,10 @@ left panel (side panel) の pane 境界は **`--bg-pane-title` の見出し帯 +
 | 種別 | トークン |
 |---|---|
 | font-family | `--font-ui` `--font-mono` |
-| font-size | `--fs-xs`(9) `--fs-sm`(10) `--fs-sm2`(10.5) `--fs-base`(11) `--fs-md`(11.5) `--fs-lg`(12) `--fs-xl`(13) `--fs-2xl`(14) `--fs-icon`(18) `--fs-hero`(20) `--fs-display`(48) |
+| font-size | `--fs-sm`(10) `--fs-sm2`(10.5) `--fs-base`(11) `--fs-md`(11.5) `--fs-lg`(12) `--fs-xl`(13) `--fs-2xl`(14) `--fs-hero`(20) `--fs-display`(48) |
 | font-weight | `--fw-normal`(400) `--fw-medium`(500) `--fw-semibold`(600) |
 | line-height | `--lh-tight`(1) `--lh-snug`(1.3) `--lh-normal`(1.4) `--lh-relaxed`(1.5) |
-| letter-spacing | `--ls-tight` `--ls-normal` `--ls-wide` `--ls-wider` `--ls-widest` `--ls-spaced` |
+| letter-spacing | `--ls-tight` `--ls-normal` `--ls-wide` `--ls-widest` `--ls-spaced` |
 
 `--fs-*` は `calc(<base>px * var(--ui-scale))` で定義。`--ui-scale` (default 1) は将来の「文字大きめ」設定用フックで、現状どのUIにも未接続。**全フォントサイズを `--fs-*` 経由 (= role 経由) にしておくことで、将来 `--ui-scale` を設定するだけで一括スケールできる** (代替として Electron `webFrame.setZoomLevel` でUI全体ズームも可能 — VSCode 方式)。
 
@@ -382,7 +381,6 @@ color: 'var(--accent)'
 許容される例外 (新規で増やさないこと):
 - `crash/CrashOverlay.tsx` `crash/mountFallbackDom.ts` — React/テーマ崩壊時のフォールバックでトークンにアクセスできない。
 - `ColorPane` / `DensityMapPane` の `NAMED_COLORS`、worker services の分子色 (`setupDensityMapRenderers` 等)、`data/rendererProperties.ts` の color 値 — UIスタイルではなく分子レンダリングの色データ。
-- `--swatch-text` のようなテーマ非依存の固定コントラスト色 (定義は `_variables.css`)。
 - 1px (ヘアライン)・50% (円形 radius) は `_variables.css` 外でも許容 (stylelint の ignoreValues)。
 
 ---

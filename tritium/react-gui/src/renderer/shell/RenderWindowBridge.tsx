@@ -15,13 +15,12 @@ import { useRenderWindowBridge } from '@renderer/features/render/useRenderWindow
 import { useCommands } from '@renderer/commands/CommandRegistry'
 import { CmdId } from '@renderer/commands/ids'
 import { useRenderConfig } from '@renderer/contexts/RenderConfigContext'
-import { useActiveScene, useWorkspaceDispatch, useWorkspaceTabs } from '@renderer/state/workspace'
+import { useActiveScene, useWorkspaceTabs } from '@renderer/state/workspace'
 import { useActiveViewValues } from '@renderer/state/activeView'
 
 export const RenderWindowBridge: React.FC = () => {
   const { cm } = useCueMol()
-  const { activateTab } = useWorkspaceDispatch()
-  const { tabs, molViewEntries } = useWorkspaceTabs()
+  const { molViewEntries } = useWorkspaceTabs()
   const { activeMolViewId, activeSceneId } = useActiveScene()
   const { dispatch } = useCommands()
   const { exportAvailable } = useActiveViewValues()
@@ -63,8 +62,6 @@ export const RenderWindowBridge: React.FC = () => {
     cm,
     views,
     activeViewId: activeMolViewId,
-    tabs,
-    setActiveTab: activateTab,
     binaries,
     onEditScene,
     // Scene-exporter availability is probed by ActiveViewStateProvider; the

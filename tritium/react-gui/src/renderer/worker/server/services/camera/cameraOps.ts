@@ -25,7 +25,7 @@ import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Camera } from '@cuemol/core/src/wrappers/Camera';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { withViewAnim } from '@renderer/worker/server/services/view/viewAnim';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
@@ -67,12 +67,11 @@ export function createCamera(ctx: WorkerContext, args: CreateCameraArgs): Create
     if (!scene) return fail('scene not found', 'not-found');
 
     const overwritten = scene.hasCamera(trimmed);
-    let ok = false;
-    withUndoTxn(scene, overwritten ? `Change camera ${trimmed}` : `Create camera: ${trimmed}`, () => {
-        ok = scene.saveViewToCam(args.viewId, trimmed);
+    return undoTxnResult(scene, overwritten ? `Change camera ${trimmed}` : `Create camera: ${trimmed}`, () => {
+        const ok = scene.saveViewToCam(args.viewId, trimmed);
         if (ok) recordOp(ctx, scene.uid, 'save_camera', { name: trimmed, withVisibility: null });
+        return ok ? { ok: true, overwritten } : fail('the camera could not be saved', 'native');
     });
-    return ok ? { ok: true, overwritten } : fail('the camera could not be saved', 'native');
 }
 
 // --- destroyCamera ---
@@ -90,12 +89,11 @@ export function destroyCamera(ctx: WorkerContext, args: DestroyCameraArgs): Dest
     if (!scene) return fail('scene not found', 'not-found');
     if (!scene.hasCamera(args.name)) return fail(`no camera named "${args.name}"`, 'not-found');
 
-    let ok = false;
-    withUndoTxn(scene, `Destroy camera: ${args.name}`, () => {
-        ok = scene.destroyCamera(args.name);
+    return undoTxnResult(scene, `Destroy camera: ${args.name}`, () => {
+        const ok = scene.destroyCamera(args.name);
         if (ok) recordOp(ctx, scene.uid, 'delete_camera', { name: args.name });
+        return ok ? { ok: true } : fail('the camera could not be deleted', 'native');
     });
-    return ok ? { ok: true } : fail('the camera could not be deleted', 'native');
 }
 
 // --- renameCamera ---
@@ -127,12 +125,12 @@ export function renameCamera(ctx: WorkerContext, args: RenameCameraArgs): Rename
     const cam = getCameraRef(scene, args.oldName);
     if (!cam) return fail(`no camera named "${args.oldName}"`, 'not-found');
 
-    withUndoTxn(scene, `Rename camera ${args.oldName}`, () => {
+    return undoTxnResult(scene, `Rename camera ${args.oldName}`, () => {
         recordOp(ctx, scene.uid, 'rename_camera', { name: args.oldName, newName: trimmed });
         scene.destroyCamera(args.oldName);
         scene.setCamera(trimmed, cam);
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 // --- saveViewToCamera (Save from view) ---
@@ -159,18 +157,18 @@ export function saveViewToCamera(
     if (name.length === 0) return fail('the name is empty', 'invalid-args');
     if (isReservedCameraName(name)) return fail(RESERVED_CAMERA_ERROR);
 
-    withUndoTxn(scene, `Change camera ${name}`, () => {
+    return undoTxnResult(scene, `Change camera ${name}`, () => {
         recordOp(ctx, scene.uid, 'save_camera', {
             name,
             withVisibility: args.withVisFlags === true ? true : null,
         });
-        scene.saveViewToCam(args.viewId, name);
+        if (!scene.saveViewToCam(args.viewId, name)) return fail('the camera could not be saved', 'native');
         if (args.withVisFlags) {
             const cam = getCameraRef(scene, name);
             cam?.saveVisSettings(scene);
         }
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 // --- applyCameraToView (Apply to view) ---
@@ -213,11 +211,12 @@ export function applyCameraToView(
     if (args.withVisFlags) {
         const cam = getCameraRef(scene, args.name);
         if (cam && cam.vis_size > 0) {
-            withUndoTxn(scene, `Load camera ${args.name} settings`, () => {
+            return undoTxnResult(scene, `Load camera ${args.name} settings`, () => {
                 // Only this txn is recorded; apply_camera also moves the
                 // view, as the call above did.
                 recordOp(ctx, scene.uid, 'apply_camera', { name: args.name, withVisibility: true });
                 cam.loadVisSettings(scene);
+                return { ok: true };
             });
         }
     }
@@ -244,9 +243,9 @@ export function clearCameraVisFlags(
     if (!cam) return fail(`no camera named "${args.name}"`, 'not-found');
     if (cam.vis_size === 0) return fail(`"${args.name}" has no visibility flags`, 'invalid-args');
 
-    withUndoTxn(scene, `Clear visibility flags in ${args.name}`, () => {
+    return undoTxnResult(scene, `Clear visibility flags in ${args.name}`, () => {
         recordOp(ctx, scene.uid, 'clear_camera_visibility', { name: args.name });
         cam.clearVisSettings();
+        return { ok: true };
     });
-    return { ok: true };
 }

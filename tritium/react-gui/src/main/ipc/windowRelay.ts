@@ -17,8 +17,9 @@
 import type { BrowserWindow } from 'electron'
 import { IPC } from '@shared/ipcChannels'
 import type {
-  RelayKind, RelayReplyPayload, RelayReq, RelayRes,
+  RelayKind, RelayReplyPayload, RelayReq, RelayRequestPayload, RelayRes,
 } from '@shared/types/renderWindow'
+import { sendPush } from './sendPush'
 
 /** How long to wait for the main window before giving up on a question. */
 const RELAY_TIMEOUT_MS = 2000
@@ -86,7 +87,7 @@ export function makeWindowRelay(
           pending.delete(reqId)
           resolve(res)
         }) as (res: never) => void)
-        target.webContents.send(IPC.RENDER_RELAY_REQUEST, { kind, reqId, req } as never)
+        sendPush(target, IPC.RENDER_RELAY_REQUEST, { kind, reqId, req } as RelayRequestPayload)
       })
     },
 

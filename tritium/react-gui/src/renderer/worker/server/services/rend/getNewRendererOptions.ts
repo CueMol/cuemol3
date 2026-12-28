@@ -126,7 +126,7 @@ export function getNewRendererOptions(
     let objClassName = '';
     try {
         objClassName =
-            (obj as unknown as { getClassName?: () => string }).getClassName?.() ?? '';
+            obj.getClassName?.() ?? '';
     } catch { /* ignore */ }
 
     let listStr = '';
@@ -142,7 +142,7 @@ export function getNewRendererOptions(
 
     let targetObjId = -1;
     try {
-        targetObjId = (obj as unknown as { uid: number }).uid ?? -1;
+        targetObjId = obj.uid ?? -1;
     } catch { /* ignore */ }
 
     const isMol = isMolObjectClass(objClassName);

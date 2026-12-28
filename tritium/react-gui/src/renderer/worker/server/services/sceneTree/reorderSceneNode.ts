@@ -18,7 +18,7 @@ import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { enumerateObjectRenderers } from '@renderer/worker/server/services/helpers/groupChildren';
 import { isRendGroup } from '@renderer/worker/server/services/helpers/rendGroup';
@@ -178,19 +178,19 @@ export interface MoveNodeToArgs {
 }
 
 /** Move an object, or a renderer within its object, to a place among its siblings. */
-export function moveNodeTo(ctx: WorkerContext, args: MoveNodeToArgs): { ok: true } | { ok: false; error: string } {
+export function moveNodeTo(ctx: WorkerContext, args: MoveNodeToArgs): Result {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail('scene not found', 'not-found');
     let siblings: OrderedItem[];
     let src: OrderedItem | null;
     if (args.nodeType === 'object') {
-        siblings = enumerateObjects(scene) as unknown as OrderedItem[];
-        src = scene.getObject(args.nodeId) as unknown as OrderedItem | null;
+        siblings = enumerateObjects(scene);
+        src = scene.getObject(args.nodeId) as OrderedItem | null;
     } else {
         const rend = scene.getRenderer(args.nodeId) as Renderer | null;
         const obj = rend ? (rend.getClientObj() as CueMolObject | null) : null;
-        siblings = obj ? (enumerateObjectRenderers(obj, scene) as unknown as OrderedItem[]) : [];
-        src = rend as unknown as OrderedItem | null;
+        siblings = obj ? enumerateObjectRenderers(obj, scene) : [];
+        src = rend;
     }
     if (!src) return fail(`no ${args.nodeType} with that uid`);
     const items = sortByUiOrder(siblings);
@@ -200,10 +200,10 @@ export function moveNodeTo(ctx: WorkerContext, args: MoveNodeToArgs): { ok: true
     if (typeof target === 'string') return fail(target);
     const dst = items[target];
     if (dst.uid === src.uid) return { ok: true };
-    withUndoTxn(scene, args.nodeType === 'object' ? 'Reorder objects' : 'Reorder renderers', () => {
+    return undoTxnResult(scene, args.nodeType === 'object' ? 'Reorder objects' : 'Reorder renderers', () => {
         bubbleSwapOrder(items, src as OrderedItem, dst, 0);
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 export function reorderSceneNode(
@@ -222,17 +222,17 @@ export function reorderSceneNode(
         const items = sortByUiOrder(enumerateObjects(scene));
         if (items.length === 0) return fail('no node to change', 'invalid-args');
 
-        const from = positionOf(items as unknown as OrderedItem[], args.sourceId);
-        withUndoTxn(scene, 'Reorder objects', () => {
+        const from = positionOf(items, args.sourceId);
+        return undoTxnResult(scene, 'Reorder objects', () => {
             bubbleSwapOrder(
-                items as unknown as OrderedItem[],
-                src as unknown as OrderedItem,
-                dst as unknown as OrderedItem,
+                items,
+                src,
+                dst,
                 args.ori,
             );
-            recordMove(ctx, scene, args.sourceId, 'object', items as unknown as OrderedItem[], from);
+            recordMove(ctx, scene, args.sourceId, 'object', items, from);
+            return { ok: true };
         });
-        return { ok: true };
     }
 
     // renderer branch
@@ -258,7 +258,7 @@ export function reorderSceneNode(
 
     // Assign / clear rend.group BEFORE re-collecting siblings -- UXP does
     // the same; the group string is part of the rend, not of the obj.
-    withUndoTxn(scene, 'Reorder renderers', () => {
+    return undoTxnResult(scene, 'Reorder renderers', () => {
         let currentGroup = '';
         try { currentGroup = src.group; } catch { /* ignore */ }
         if (args.destGroupName !== currentGroup) {
@@ -269,22 +269,23 @@ export function reorderSceneNode(
         // For "drop INTO rendGroup" with the group itself as target,
         // there is no ordering change -- UXP just updates rend.group and
         // returns. Match that.
-        if (args.sourceId === args.targetId) return;
+        if (args.sourceId === args.targetId) return { ok: true };
 
+        // The change of group stands even when there is no row left to put it by.
         const dst = scene.getRenderer(args.targetId) as Renderer | null;
-        if (!dst) return;
+        if (!dst) return { ok: true };
 
         const items = sortByUiOrder(enumerateObjectRenderers(destObj, scene));
-        if (items.length === 0) return;
-        const from = positionOf(items as unknown as OrderedItem[], args.sourceId);
+        if (items.length === 0) return { ok: true };
+        const from = positionOf(items, args.sourceId);
 
         bubbleSwapOrder(
-            items as unknown as OrderedItem[],
-            src as unknown as OrderedItem,
-            dst as unknown as OrderedItem,
+            items,
+            src,
+            dst,
             args.ori,
         );
-        recordMove(ctx, scene, args.sourceId, 'renderer', items as unknown as OrderedItem[], from);
+        recordMove(ctx, scene, args.sourceId, 'renderer', items, from);
+        return { ok: true };
     });
-    return { ok: true };
 }

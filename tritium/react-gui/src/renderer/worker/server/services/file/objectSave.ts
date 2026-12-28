@@ -145,8 +145,8 @@ export function getObjectSaveInfo(
     const obj = scene.getObject(args.objId) as CueMolObject | null;
     if (!obj) return fail('object not found', 'not-found');
 
-    const objName = safeRead(() => (obj as unknown as { name: string }).name) ?? '';
-    const objSrc = safeRead(() => (obj as unknown as { src: string }).src) ?? '';
+    const objName = safeRead(() => obj.name) ?? '';
+    const objSrc = safeRead(() => obj.src) ?? '';
 
     // findCompatibleWriterNamesForObj returns a CSV string of writer names
     // matching the object's C++ class. UXP `Qm2Main.onSaveAsObj` builds

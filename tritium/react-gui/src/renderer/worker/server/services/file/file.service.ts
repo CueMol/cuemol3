@@ -8,6 +8,7 @@
  * defaults are).
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { fetchDbEntryInfo, fetchEmdbMapInfo, fetchEntryInfo, searchPdbEntries } from './entryInfo';
 import { getCompatibleRendererNames } from './getCompatibleRendererNames';
 import { getOpenFilters } from './getOpenFilters';
@@ -33,7 +34,7 @@ export const services = {
     fetchEmdbMapInfo,
     fetchDbEntryInfo,
     searchPdbEntries,
-};
+} satisfies ServiceTable;
 
 export type * from './entryInfo';
 export type * from './getCompatibleRendererNames';

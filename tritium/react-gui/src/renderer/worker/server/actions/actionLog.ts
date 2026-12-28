@@ -172,14 +172,13 @@ function notify(sceneId: number): void {
 
 /** The undo stack as C++ holds it: descriptions oldest first, then the redo side. */
 function stackOf(scene: Scene): { descs: string[]; undoSize: number } | null {
-  const s = scene as unknown as Partial<Record<'getUndoSize' | 'getRedoSize' | 'getUndoDesc' | 'getRedoDesc', (i?: number) => unknown>>
-  if (typeof s.getUndoSize !== 'function' || typeof s.getUndoDesc !== 'function') return null
+  if (typeof scene.getUndoSize !== 'function' || typeof scene.getUndoDesc !== 'function') return null
   try {
-    const nu = Number(s.getUndoSize())
-    const nr = typeof s.getRedoSize === 'function' ? Number(s.getRedoSize()) : 0
+    const nu = Number(scene.getUndoSize())
+    const nr = typeof scene.getRedoSize === 'function' ? Number(scene.getRedoSize()) : 0
     const descs: string[] = []
-    for (let i = nu - 1; i >= 0; i--) descs.push(String(s.getUndoDesc(i)))
-    for (let i = 0; i < nr; i++) descs.push(String(s.getRedoDesc?.(i) ?? ''))
+    for (let i = nu - 1; i >= 0; i--) descs.push(String(scene.getUndoDesc(i)))
+    for (let i = 0; i < nr; i++) descs.push(String(scene.getRedoDesc?.(i) ?? ''))
     return { descs, undoSize: nu }
   } catch {
     return null
@@ -188,7 +187,7 @@ function stackOf(scene: Scene): { descs: string[]; undoSize: number } | null {
 
 function undoSizeOf(scene: Scene): number {
   try {
-    const n = (scene as unknown as { getUndoSize?: () => number }).getUndoSize?.()
+    const n = scene.getUndoSize?.()
     return typeof n === 'number' ? n : 0
   } catch {
     return 0
@@ -196,7 +195,7 @@ function undoSizeOf(scene: Scene): number {
 }
 
 function sceneIdOf(scene: Scene): number {
-  return (scene as unknown as { uid: number }).uid
+  return scene.uid
 }
 
 /**
@@ -340,8 +339,7 @@ function mergeRows(run: readonly ActionRow[]): ActionRow {
  * merge.
  */
 function mergeOldRuns(scene: Scene, log: SceneLog): void {
-  const s = scene as unknown as { mergeUndoSteps?: (start: number, count: number) => boolean }
-  if (typeof s.mergeUndoSteps !== 'function') return
+  if (typeof scene.mergeUndoSteps !== 'function') return
   for (;;) {
     const undoSize = log.rows.filter((r) => !r.undone).length
     if (undoSize <= MAX_UNDO_STEPS) return
@@ -362,7 +360,7 @@ function mergeOldRuns(scene: Scene, log: SceneLog): void {
     if (start < 0) return
     let merged = false
     try {
-      merged = s.mergeUndoSteps(undoSize - end, end - start) === true
+      merged = scene.mergeUndoSteps(undoSize - end, end - start) === true
     } catch (e) {
       console.warn('[actionLog] mergeUndoSteps failed:', e)
     }

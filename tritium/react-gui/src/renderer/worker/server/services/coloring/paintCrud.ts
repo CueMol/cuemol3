@@ -16,7 +16,7 @@ import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { PaintColoring } from '@cuemol/core/src/wrappers/PaintColoring';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
@@ -79,7 +79,7 @@ export function paintRendererSelection(
     const coloring = coloringHost(rend).coloring as PaintColoring;
 
     const color = makeColor(ctx, args.colorValue, scene.uid);
-    withUndoTxn(scene, 'Insert paint entry', () => {
+    return undoTxnResult(scene, 'Insert paint entry', () => {
         // add_paint paints the expression without touching the molecule's
         // selection; from the Paint menu, the expression is that selection.
         recordOp(ctx, scene.uid, 'add_paint', {
@@ -89,8 +89,8 @@ export function paintRendererSelection(
             color: args.colorValue,
         }, ['nodeId']);
         coloring.insertBefore(0, sel, color);
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 /**
@@ -113,7 +113,7 @@ export function paintObjectSelection(
 
     const coloring = (mol as unknown as { coloring: PaintColoring }).coloring;
     const color = makeColor(ctx, args.colorValue, scene.uid);
-    withUndoTxn(scene, 'Insert paint entry', () => {
+    return undoTxnResult(scene, 'Insert paint entry', () => {
         // As for a renderer.
         recordOp(ctx, scene.uid, 'add_paint', {
             nodeId: args.objId,
@@ -122,8 +122,8 @@ export function paintObjectSelection(
             color: args.colorValue,
         }, ['nodeId']);
         coloring.insertBefore(0, sel, color);
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 /**
@@ -144,7 +144,7 @@ export function addPaintEntry(
     if (!sel) return fail('invalid or empty selection', 'invalid-args');
     const color = makeColor(ctx, args.colorValue, scene.uid);
 
-    withUndoTxn(scene, 'Add paint entry', () => {
+    return undoTxnResult(scene, 'Add paint entry', () => {
         recordOp(ctx, scene.uid, 'add_paint_at', {
             ...coloringOpTarget(args),
             selection: args.selStr,
@@ -158,8 +158,8 @@ export function addPaintEntry(
         } else {
             live.insertBefore(args.idx, sel, color);
         }
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 export function removePaintEntry(
@@ -176,13 +176,13 @@ export function removePaintEntry(
     // survive a successful delete, and the empty commit cleared the redo stack.
     if (args.idx < 0 || args.idx >= coloring.size) return fail('no painted region with that number', 'invalid-args');
 
-    withUndoTxn(scene, 'Delete paint entry', () => {
+    return undoTxnResult(scene, 'Delete paint entry', () => {
         recordOp(ctx, scene.uid, 'remove_paint', { ...coloringOpTarget(args), number: args.idx + 1 }, ['nodeId']);
         materializeColoringIfDefault(rend);
         const live = coloringHost(rend).coloring as PaintColoring;
         live.removeAt(args.idx);
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 export function updatePaintEntry(
@@ -202,7 +202,7 @@ export function updatePaintEntry(
     if (!sel) return fail('invalid or empty selection', 'invalid-args');
     const color = makeColor(ctx, args.colorValue, scene.uid);
 
-    withUndoTxn(scene, 'Change paint entry', () => {
+    return undoTxnResult(scene, 'Change paint entry', () => {
         recordOp(ctx, scene.uid, 'set_paint', {
             ...coloringOpTarget(args),
             number: args.idx + 1,
@@ -212,8 +212,8 @@ export function updatePaintEntry(
         materializeColoringIfDefault(rend);
         const live = coloringHost(rend).coloring as PaintColoring;
         live.changeAt(args.idx, sel, color);
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 /**
@@ -235,7 +235,7 @@ export function movePaintEntry(
     if (fromIdx < 0 || fromIdx >= size) return fail('no painted region with that number', 'invalid-args');
     if (toIdx < 0 || toIdx > size - 1) return fail('no painted region with that number', 'invalid-args');
 
-    withUndoTxn(scene, 'Move paint entry', () => {
+    return undoTxnResult(scene, 'Move paint entry', () => {
         recordOp(ctx, scene.uid, 'move_paint', { ...coloringOpTarget(args), number: fromIdx + 1, by: toIdx - fromIdx, to: null, end: null }, ['nodeId']);
         materializeColoringIfDefault(rend);
         // After materialize, refetch the (possibly new) coloring instance.
@@ -250,6 +250,6 @@ export function movePaintEntry(
         } else {
             live.insertBefore(toIdx, sel, col);
         }
+        return { ok: true };
     });
-    return { ok: true };
 }

@@ -89,6 +89,15 @@ describe('WorkerTransport crash funnel', () => {
     expect(transport.isCrashed()).toBe(true)
   })
 
+  it('rejects a call in flight and is no longer busy', async () => {
+    const { transport, worker } = makeTransport()
+    const call = transport.invokeWorker('slow')
+    expect(transport.isBusy()).toBe(true)
+    worker.onerror?.({ message: 'boom' } as unknown as ErrorEvent)
+    await expect(call).rejects.toThrow('boom')
+    expect(transport.isBusy()).toBe(false)
+  })
+
   it('terminates the worker after a crash so further calls fail fast', () => {
     const { transport, worker } = makeTransport()
     worker.onerror?.({ message: 'boom' } as unknown as ErrorEvent)

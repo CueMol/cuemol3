@@ -76,15 +76,14 @@ function makeExporter(
   // Probe the method: an addon built against an older libcuemol2 lacks it.
   // There is deliberately no fallback (it would be a second copy of the
   // mapping); such a build cannot render with the scene's settings at all.
-  const probe = exporter as unknown as { applyRenderSettings?: unknown };
-  if (typeof probe.applyRenderSettings !== "function") {
+  if (typeof exporter.applyRenderSettings !== "function") {
     throw new Error(
       "this build has no applyRenderSettings API; " +
         "rebuild @cuemol/core against the current libcuemol2",
     );
   }
 
-  const settings = renderSettingsForRender(ctx, scene) as unknown as RenderSettings;
+  const settings = renderSettingsForRender(ctx, scene) as RenderSettings;
   exporter.applyRenderSettings(settings, blockId);
   return exporter;
 }

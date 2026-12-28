@@ -94,7 +94,7 @@ export function getSymmetryPanelInfo(
     const obj = scene.getObject(args.objId) as CueMolObject | null;
     if (!obj) return EMPTY_INFO;
 
-    const className = (obj as unknown as { getClassName?: () => string }).getClassName?.() ?? '';
+    const className = obj.getClassName?.() ?? '';
     // UXP `cuemol.implIface(elem.type, "MolCoord")`; drives button enablement.
     const isMol = isMoleculeClass(className);
 
@@ -259,7 +259,7 @@ function setupSymmRendererProps(
     rend.setProp('unitcell', false);
     rend.setProp('autoupdate', true);
     if (viewCenter !== null) {
-        rend.setProp('center', (viewCenter as unknown as { wrapped: unknown }).wrapped);
+        rend.setProp('center', viewCenter.wrapped);
     }
 }
 

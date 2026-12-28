@@ -32,6 +32,6 @@ export function proposeElepotName(
   if (!scene) return { name: '' };
   const mol = scene.getObject(args.objId) as CueMolObject | null;
   if (!mol) return { name: '' };
-  const molName = (mol as unknown as { name: string }).name ?? 'mol';
+  const molName = mol.name ?? 'mol';
   return { name: uniqName(`pot_${molName}`, (n) => !!scene.getObjectByName(n)) };
 }

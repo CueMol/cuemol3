@@ -173,6 +173,13 @@ describe('load with an explicit format', () => {
   })
 })
 
+describe('load from a URL', () => {
+  it('unpacks a .gz', async () => {
+    await load({ filename: 'https://example.org/a/1crn.pdb.gz', format: 'pdb' })
+    expect(opArgs('fetch_url')).toEqual([expect.objectContaining({ name: '1crn', gzip: true })])
+  })
+})
+
 describe('the renderer a load creates', () => {
   it("puts the load preset's members under the console's names", async () => {
     services.listSceneObjects.mockReturnValue({ objects: [{ uid: 5, name: '1crn', className: 'MolCoord' }] })

@@ -58,7 +58,7 @@ function fitViewsIfRequested(ctx: WorkerContext, mol: any, rend: Renderer, rendO
     if (!rendOpts.centerView) return;
     if (isScalarMapClass(safeRead(() => mol.getClassName() as string) ?? '')) return;
     const scene = safeRead(() => mol.getScene() as Scene | null) ?? null;
-    const rendId = safeRead(() => (rend as unknown as { uid: number }).uid);
+    const rendId = safeRead(() => rend.uid);
     if (!scene || rendId === undefined) return;
     focusAllViewsOnNode(ctx, scene, rendId, 'renderer');
 }
@@ -171,7 +171,7 @@ export function setupRenderer(
         // string (not an object), so the early-return in setupParentData
         // (`if (!newval.isObject()) return;`) means no parent-linkage
         // mutation happens. Safe.
-        (rend as unknown as { name: string }).name = rendOpts.rendererName;
+        rend.name = rendOpts.rendererName;
     }
 
     // A map renderer takes the style of its map's kind (the file-open path

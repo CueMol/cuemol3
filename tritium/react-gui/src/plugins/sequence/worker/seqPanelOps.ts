@@ -16,7 +16,7 @@ import type { MolResidue } from '@cuemol/core/src/wrappers/MolResidue';
 import type { ResidRangeSet } from '@cuemol/core/src/wrappers/ResidRangeSet';
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
 import { getSceneOrNull, getViewSceneObjOrNull, makeSel } from '@renderer/worker/server/plugin-api/scene';
-import { withUndoTxn, recordOp, withViewAnim } from '@renderer/worker/server/plugin-api/edit';
+import { recordOp, undoTxnResult, withViewAnim } from '@renderer/worker/server/plugin-api/edit';
 
 // --- toggleResidueSelection ---
 
@@ -51,14 +51,13 @@ export function toggleResidueSelection(
     const residue = mol.getResidue(args.chainName, args.residueIndex) as MolResidue | null;
     if (!residue) return fail('residue not found', 'not-found');
 
-    let selStr: string | undefined;
-    withUndoTxn(scene, 'Toggle select atom(s)', () => {
+    return undoTxnResult(scene, 'Toggle select atom(s)', () => {
         autoCreateSelRend(mol);
         const rrs = ctx.svc.createObj('ResidRangeSet') as ResidRangeSet;
         rrs.fromSel(mol, mol.sel);
 
         const addSel = makeSel(ctx, `'${args.chainName}'.${args.residueIndex}.*`, scene.uid);
-        if (addSel === null) return;
+        if (addSel === null) return fail('the selection could not be made', 'native');
 
         if (rrs.contains(residue)) {
             rrs.remove(mol, addSel);
@@ -67,11 +66,11 @@ export function toggleResidueSelection(
         }
         const sel = rrs.toSel(mol);
         mol.sel = sel;
-        selStr = String(sel.toString());
+        const selStr = String(sel.toString());
         // The selection it ends with, so running it again does not depend on the one before.
         recordOp(ctx, scene.uid, 'set_mol_selection', { objId: args.molId, selection: selStr }, ['objId']);
+        return { ok: true, selStr };
     });
-    return selStr !== undefined ? { ok: true, selStr } : fail('the selection could not be made', 'native');
 }
 
 // --- rangeSelectResidues ---
@@ -109,8 +108,7 @@ export function rangeSelectResidues(
     const fromResidue = mol.getResidue(args.chainName, args.fromIndex) as MolResidue | null;
     if (!fromResidue) return fail('residue not found', 'not-found');
 
-    let selStr: string | undefined;
-    withUndoTxn(scene, 'Toggle select atom(s)', () => {
+    return undoTxnResult(scene, 'Toggle select atom(s)', () => {
         autoCreateSelRend(mol);
         const rrs = ctx.svc.createObj('ResidRangeSet') as ResidRangeSet;
         rrs.fromSel(mol, mol.sel);
@@ -120,7 +118,7 @@ export function rangeSelectResidues(
             `'${args.chainName}'.${args.toIndex}:${args.fromIndex}.*`,
             scene.uid,
         );
-        if (addSel === null) return;
+        if (addSel === null) return fail('the selection could not be made', 'native');
 
         if (args.toggle && rrs.contains(fromResidue)) {
             rrs.remove(mol, addSel);
@@ -129,11 +127,11 @@ export function rangeSelectResidues(
         }
         const sel = rrs.toSel(mol);
         mol.sel = sel;
-        selStr = String(sel.toString());
+        const selStr = String(sel.toString());
         // The selection it ends with, so running it again does not depend on the one before.
         recordOp(ctx, scene.uid, 'set_mol_selection', { objId: args.molId, selection: selStr }, ['objId']);
+        return { ok: true, selStr };
     });
-    return selStr !== undefined ? { ok: true, selStr } : fail('the selection could not be made', 'native');
 }
 
 // --- centerOnResidue ---

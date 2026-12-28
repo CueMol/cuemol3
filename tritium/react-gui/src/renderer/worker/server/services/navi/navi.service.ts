@@ -7,6 +7,7 @@
  * grouped by the interaction rather than by what they change.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { bondEditListBonds, bondEditPick, bondEditRemoveBond, bondEditReset } from './bondEdit';
 import { measureListTargets, measurePick, measureReset } from './measure';
 import { naviCenterAt, naviCenterAtSymm, naviCtxAddSelect, naviCtxAround, naviCtxInvertSel, naviCtxSelect, naviCtxToggleSidechain, naviCtxUnselect } from './naviCtxtMenu';
@@ -33,7 +34,7 @@ export const services = {
     naviHoverClear,
     naviClickAtom,
     naviResidSel,
-};
+} satisfies ServiceTable;
 
 export type * from './bondEdit';
 export type * from './measure';

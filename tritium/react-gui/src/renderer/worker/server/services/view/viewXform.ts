@@ -119,7 +119,7 @@ const ZOOM_MIN = 0.01;
 function getViewAccess(ctx: WorkerContext, viewId: number): ViewXformAccess | null {
     const view = ctx.sceMgr.getView(viewId) as GUIView | null;
     if (!view) return null;
-    return view as unknown as ViewXformAccess;
+    return view;
 }
 
 /**
@@ -132,7 +132,7 @@ function getViewForWrite(ctx: WorkerContext, viewId: number): ViewXformAccess | 
     const view = ctx.sceMgr.getView(viewId) as GUIView | null;
     if (!view) return null;
     settleViewAnim(view);
-    return view as unknown as ViewXformAccess;
+    return view;
 }
 
 export function getViewXform(ctx: WorkerContext, args: GetViewXformArgs): ViewXformResult {
@@ -166,7 +166,7 @@ export function setViewXform(ctx: WorkerContext, args: SetViewXformArgs): SetVie
         vec.x = args.center.x;
         vec.y = args.center.y;
         vec.z = args.center.z;
-        view.center = vec as unknown as Vector;
+        view.center = vec as Vector;
     }
     if (args.distance !== undefined) view.distance = Math.max(0, args.distance);
     if (args.slab !== undefined) view.slab = Math.max(0, args.slab);

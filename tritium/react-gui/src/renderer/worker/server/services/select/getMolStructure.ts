@@ -267,7 +267,7 @@ function readMolStructInfo(mol: MolCoord, target: MolStructRef): MolStructInfo |
     if (target.kind === 'atom') {
         const atom = mol.getAtomByID(target.atomId) as MolAtom | null;
         if (!atom) return null;
-        const pos = atom.pos as unknown as { x: number; y: number; z: number };
+        const pos = atom.pos;
         return {
             kind: 'atom',
             id: target.atomId,

@@ -6,7 +6,6 @@
 // where the disorder overlay must point at a sibling main-chain renderer
 // (tube / ribbon / cartoon / nucl). Mirrors UXP `cuemol.getRendNameList`.
 
-import type { Object as CueObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
 import { listRendererNamesByType } from '@renderer/worker/server/services/helpers/rendererNames';
@@ -40,7 +39,7 @@ export function getSiblingRendererNames(
 
     // The disorder renderer is attached to a MolCoord; enumerate that parent's
     // renderers (UXP `rend.getClientObj()` + `getRendNameList`).
-    const parent = safeRead(() => rend.getClientObj()) as unknown as CueObject | undefined;
+    const parent = safeRead(() => rend.getClientObj());
     if (!parent) return empty;
 
     return { names: listRendererNamesByType(parent, args.typeNames) };

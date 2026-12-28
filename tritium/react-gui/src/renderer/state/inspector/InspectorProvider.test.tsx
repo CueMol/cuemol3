@@ -101,6 +101,30 @@ describe('InspectorProvider', () => {
     h.unmount()
   })
 
+  it('ignores the answer for a node that is no longer the target, a failure included', async () => {
+    const calls = new Map<number, { reply: () => void; fail: () => void }>()
+    env.cm = {
+      invokeService: vi.fn((_name: string, args: { nodeId: number }) => new Promise((resolve, reject) => {
+        calls.set(args.nodeId, {
+          reply: () => resolve({ ok: true, entries: [{ key: 'name' }], displayName: `node${args.nodeId}`, typeLabel: 'ribbon' }),
+          fail: () => reject(new Error('gone')),
+        })
+      })),
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const h = mount()
+    for (const nodeId of [5, 6, 7]) act(() => h.actions.showNode({ ...RIBBON, nodeId }))
+    calls.get(7)!.reply()
+    await settle()
+    calls.get(5)!.reply()
+    calls.get(6)!.fail()
+    await settle()
+    expect(h.state.header.name).toBe('node7')
+    expect(h.state.entries).toHaveLength(1)
+    warn.mockRestore()
+    h.unmount()
+  })
+
   it('showView targets the active View by view id; showScene the scene by its uid', async () => {
     const h = mount()
     act(() => h.actions.showView(42))

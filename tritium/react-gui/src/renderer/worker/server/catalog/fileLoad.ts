@@ -186,7 +186,7 @@ export function loadObjectFile(
     selection: args.selection,
     filePath: target.filePath,
   })
-  applyRendererArgs(options.renderer, args, getSceneOrNull(ctx, oc.sceneId) as unknown as RendNameScope | null)
+  applyRendererArgs(options.renderer, args, getSceneOrNull(ctx, oc.sceneId))
   if (adjust) {
     const format = adjust(options.format)
     if ('error' in format) return { ok: false, error: format.error }

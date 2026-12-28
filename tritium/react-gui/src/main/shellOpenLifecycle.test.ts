@@ -111,7 +111,7 @@ let IPC: Record<string, string>
 
 /** Fake main window whose webContents.send calls are observable. */
 function makeWin() {
-  return { webContents: { send: vi.fn() } }
+  return { isDestroyed: () => false, webContents: { send: vi.fn() } }
 }
 
 beforeEach(async () => {

@@ -5,9 +5,9 @@
  * Built-in services are declared in `ServiceMap` and registered under their
  * bare name; a plugin cannot add a row to that closed map, so its services
  * are registered under `plugin.<pluginId>.<name>` instead. The namespace is
- * what keeps the two lanes from colliding and lets `calls/index.test.ts` keep
- * asserting an exact one-for-one match between `ServiceMap` and the built-in
- * registrations.
+ * what keeps the two lanes from colliding and lets
+ * `server/services/serviceContract.ts` keep an exact one-for-one match between
+ * `ServiceMap` and the built-in registrations.
  *
  * Loaded by both threads: the worker registers with this name, the renderer
  * calls with it.
@@ -36,12 +36,15 @@ export function isPluginServiceName(name: string): boolean {
  */
 export const PLUGIN_CHANNEL_PREFIX = 'plugin-channel.'
 
+/** A plugin push channel's wire name; no built-in channel fits it, so a misspelt one is an error. */
+export type PluginChannelName = `${typeof PLUGIN_CHANNEL_PREFIX}${string}`
+
 /** The wire name of the push channel `name` as contributed by `pluginId`. */
-export function pluginChannelName(pluginId: string, name: string): string {
+export function pluginChannelName(pluginId: string, name: string): PluginChannelName {
   return `${PLUGIN_CHANNEL_PREFIX}${pluginId}.${name}`
 }
 
 /** True when a received message key addresses a plugin push channel. */
-export function isPluginChannel(method: unknown): method is string {
+export function isPluginChannel(method: unknown): method is PluginChannelName {
   return typeof method === 'string' && method.startsWith(PLUGIN_CHANNEL_PREFIX)
 }

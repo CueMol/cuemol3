@@ -2,9 +2,7 @@
  * @file worker/shared/calls/rend.ts
  * @description ServiceMap slice: renderers: creation, type, selection, style application, materials.
  *
- * One row per registered worker service. `REND_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -88,24 +86,3 @@ export interface RendCalls {
   listAtomIntrDefs:           { args: ListAtomIntrDefsArgs; result: ListAtomIntrDefsResult }
   removeAtomIntrDefs:         { args: RemoveAtomIntrDefsArgs; result: RemoveAtomIntrDefsResult }
 }
-
-export const REND_KEYS = [
-  'getMaterialNames',
-  'getSiblingRendererNames',
-  'getRendererStyleEntries',
-  'applyRendererStyle',
-  'getRendererStyleEditInfo',
-  'applyRendererStyleList',
-  'getCreateRendStyleInfo',
-  'createStyleFromRenderer',
-  'setRendererSelection',
-  'generateRendererSurfObj',
-  'createRendererGroup',
-  'changeRendererType',
-  'getRendererChangeTypes',
-  'createRendererOnObject',
-  'getNewRendererOptions',
-  'getRendPresetTypes',
-  'listAtomIntrDefs',
-  'removeAtomIntrDefs',
-] as const satisfies readonly (keyof RendCalls)[]

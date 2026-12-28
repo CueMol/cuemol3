@@ -150,6 +150,20 @@ describe('WorkspaceProvider', () => {
     unmount()
   })
 
+  it('closes the tab even when the worker fails to remove the view', async () => {
+    cm.removeView.mockRejectedValueOnce(new Error('worker gone'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { live, unmount } = mount()
+    act(() => live.d.openMolViewTab('A:0', 10, 100))
+
+    let closed = false
+    await act(async () => { closed = await live.d.closeTab('molview-10') })
+    expect(closed).toBe(true)
+    expect(live.tabTitles).toEqual([])
+    warn.mockRestore()
+    unmount()
+  })
+
   it('keeps the tab and the view when the prompt is declined', async () => {
     confirm.impl = async () => false
     const { live, unmount } = mount()

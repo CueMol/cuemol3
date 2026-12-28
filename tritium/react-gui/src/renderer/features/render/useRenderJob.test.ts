@@ -109,6 +109,21 @@ describe('useRenderJob', () => {
         h.unmount();
     });
 
+    it('a Stop before renderStart has answered cancels the job when the answer comes', async () => {
+        const { cm } = makeCm();
+        let answer!: (r: RenderStartResult) => void;
+        cm.invokeService.mockImplementationOnce(() => new Promise((res) => { answer = res; }) as never);
+        const h = makeRenderHook(() => useRenderJob({ cm: cm as never, onComplete: vi.fn() }));
+        let started!: Promise<void>;
+        act(() => { started = h.result.start(startParams); });
+        await act(async () => { await h.result.cancel(); });
+        await act(async () => { answer({ ok: true, jobId: 'job-1' }); await started; });
+
+        expect(cm.invokeService).toHaveBeenCalledWith('renderCancel', { jobId: 'job-1' });
+        expect(h.result.job?.status).toBe('cancelled');
+        h.unmount();
+    });
+
     it('cancel stops an active job and calls renderCancel', async () => {
         const { cm } = makeCm();
         const h = makeRenderHook(() => useRenderJob({ cm: cm as never, onComplete: vi.fn() }));

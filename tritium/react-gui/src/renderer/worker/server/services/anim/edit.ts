@@ -363,7 +363,7 @@ export function pasteElement(ctx: WorkerContext, scene: Scene, args: PasteElemen
   const read = readAnimGraph(mgr);
   const r = undoTxnResult(scene, "Paste animation element", () => {
     const obj = ctx.strMgr.fromXML(args.xml as Parameters<typeof ctx.strMgr.fromXML>[0], scene.uid) as unknown as AnimObj | null;
-    if (!obj || typeof (obj as unknown as { timeRefName?: unknown }).timeRefName !== "string") {
+    if (!obj || typeof obj.timeRefName !== "string") {
       return fail("The clipboard does not hold an animation element.", "invalid-args");
     }
     const name = safeStr(() => obj.name);

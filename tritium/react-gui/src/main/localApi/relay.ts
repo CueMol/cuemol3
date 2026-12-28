@@ -16,6 +16,7 @@ import { IPC } from '@shared/ipcChannels'
 import type {
   LocalApiEndpoint, LocalApiReplyPayload, LocalApiRequestPayload,
 } from '@shared/types/localApi'
+import { sendPush } from '../ipc/sendPush'
 
 /**
  * The window answered, but with a failure: its handler threw, and
@@ -73,7 +74,7 @@ export function makeLocalApiRelay(
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 
   function send(win: BrowserWindow, p: LocalApiRequestPayload): void {
-    win.webContents.send(IPC.LOCAL_API_REQUEST, p)
+    sendPush(win, IPC.LOCAL_API_REQUEST, p)
   }
 
   return {

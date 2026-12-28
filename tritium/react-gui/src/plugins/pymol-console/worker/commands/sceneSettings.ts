@@ -66,7 +66,7 @@ function allRenderers(ctx: WorkerContext, sceneId: number): { id: number; type: 
 
 /** Angstroms per pixel at the view centre: CueMol's outline width is in angstroms. */
 function pixelSize(ctx: WorkerContext, viewId: number): number {
-  const v = ctx.sceMgr.getView(viewId) as unknown as { zoom?: number; height?: number } | null
+  const v = ctx.sceMgr.getView(viewId) as { zoom?: number; height?: number } | null
   return (v?.zoom ?? 0) / Math.max(1, v?.height ?? 1)
 }
 

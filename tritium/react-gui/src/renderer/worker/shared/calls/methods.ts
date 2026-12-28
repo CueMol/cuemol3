@@ -1,10 +1,9 @@
 /**
  * @file worker/shared/calls/methods.ts
- * @description The two variadic dispatch tables and the DOM-event shapes
- * they carry.
+ * @description The variadic dispatch table and the DOM-event shapes it
+ * carries.
  *
- * `MethodMap` and `RpcMap` are dispatched as `fn.apply(this, args)` on the
- * worker side, unlike the single-arg services in the sibling slices -- see
+ * `MethodMap` is dispatched as `fn.apply(this, args)` on the worker side, unlike the single-arg services in the sibling slices -- see
  * `calls/index.ts` for the split.
  */
 
@@ -71,16 +70,3 @@ export type MethodResult<K extends MethodKey> = MethodMap[K]['result']
 export type MethodFn<K extends MethodKey> = (
   ...args: MethodArgs<K>
 ) => MethodResult<K> | Promise<MethodResult<K>>
-
-// -
-// RpcMap (class-registry queries -- `_methods` table, dispatched as RPCs)
-// -
-
-export interface RpcMap {
-  hasClass:             { args: [className: string];                                                  result: boolean }
-  getAllClassNamesJSON: { args: [];                                                                    result: string }
-}
-
-export type RpcKey = keyof RpcMap
-export type RpcArgs<K extends RpcKey> = RpcMap[K]['args']
-export type RpcResult<K extends RpcKey> = RpcMap[K]['result']

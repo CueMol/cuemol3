@@ -191,7 +191,7 @@ export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
  * the scene it shows (the camera's zoom). 1 when there is no view.
  */
 function pxPerAngstrom(ctx: WorkerContext, cc: CmdContext): number {
-  const v = ctx.sceMgr?.getView(cc.viewId) as unknown as { height?: number; zoom?: number } | null
+  const v = ctx.sceMgr?.getView(cc.viewId) as { height?: number; zoom?: number } | null
   const h = Number(v?.height)
   const zoom = Number(v?.zoom)
   return h > 0 && zoom > 0 ? h / zoom : 1

@@ -2,9 +2,7 @@
  * @file worker/shared/calls/scene.ts
  * @description ServiceMap slice: scene lifecycle: creation, close/save/export, background colour.
  *
- * One row per registered worker service. `SCENE_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -87,25 +85,3 @@ export interface SceneCalls {
   getSceneLook:               { args: SceneLookArgs; result: GetSceneLookResult }
   setSceneLook:               { args: SetSceneLookArgs; result: SetSceneLookResult }
 }
-
-export const SCENE_KEYS = [
-  'createNewSceneAndView',
-  'createViewInScene',
-  'getSceneCloseInfo',
-  'isSceneJustCreated',
-  'getViewTabLabel',
-  'proposeNewTabNames',
-  'proposeUniqName',
-  'getSceneSaveInfo',
-  'saveScene',
-  'exportScene',
-  'getSceneExportInfo',
-  'getAvailableSceneExporters',
-  'getSceneBgColor',
-  'setSceneBgColor',
-  'getSceneColorProofing',
-  'toggleSceneColorProofing',
-  'listSceneObjects',
-  'getSceneLook',
-  'setSceneLook',
-] as const satisfies readonly (keyof SceneCalls)[]
