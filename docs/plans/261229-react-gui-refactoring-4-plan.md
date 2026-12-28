@@ -42,9 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 5 | T2 画面側と main の契約のテスト | S-M | sequence の不具合 1 件を修正 | sequence だけ |
-| 7 | P5 main の循環 import | S | 不変 | 終了操作だけ |
-| 8 | P6 不要な cast の除去 | M | 不変 (型だけ) | 不要 |
 | 9 | P7 `undoTxnResult` への統一 | M | 失敗時だけ変わる | 要 |
 | 10 | P8 service の登録の型照合 | M | 不変 (型だけ) | 不要 |
 | 11 | P9 worker からの push の型付け | S-M | 不変 | 不要 |
@@ -89,31 +86,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 3. 掃除
-
-### P5. main の循環 import
-
-値 import の循環が 6 file (`windows/mainWindow`、`ipcHandlers`、`localApi/index`、`updater/index`、`windowActions`、
-`appQuit`) にある。window の参照と focus を `main/windows/mainWindowRef.ts` に切り出して末端に置き、
-`windowActions.ts` の `focusMainWindow()` の再実装を消す。重複している `isPidAlive` (`movieOutput.ts` と
-`renderHistory.ts`) も 1 つにする。
-
-`main/` 直下の file の移動は行わない (差分が大きく、得るものは探しやすさだけ)。
-
-**テスト**: `quitApp` が `tritium_cli` に返す結果 (`'quit'` / `'cancelled'`) を先に 1 件で固定する。
-
-### P6. 不要な `as unknown as` の除去
-
-`S/` の 282 か所のうち、161 か所は元の型がそのまま代入できる (調査の script の計測)。残っていると、member 名の誤りや
-wrapper の改名を tsc が見つけられない。
-
-- 生成 wrapper が今の `.qif` と合っていることを確かめてから数え直す (§1)。「型に無い member」には、古い wrapper のために
-  そう見えるものが混じりうる。
-- TypeScript の checker で、元の型が cast 先に代入可能な `X as unknown as T` を列挙し、機械的に外す。
-  `| null` を足しているだけのもの (13 か所) は単純な `as` にする。
-- 必要なもの (57)、型に無い member (34)、元が `any` のもの (19) などは残す。`.qif` 側に member があるのに型に出ていない
-  ものが見つかれば、ここでは直さず記録する。
-
-確認は `task typecheck_tritium` と既存のテストで足りる。新しいテストは足さない。
 
 ---
 
@@ -337,29 +309,6 @@ P12a は `useNumericDraft` と form-kit の部品、P12b は colour picker。確
 
 監査で見つかった、壊れても今は気付けないもの。**1 項目 1 件**で足し、規則ごとに値を変えて並べない。どの項目も、
 足した後に本体の該当行を一時的に壊し、テストが落ちることを見る。P5・P9・P11・P13 が触るものは各 PR に書いた。
-
-### T2. 画面側と main の契約
-
-| 対象 | 固定すること |
-|---|---|
-| `state/inspector/InspectorProvider` の `fetchProps` | 古い応答の破棄 |
-| `features/scene/useSceneTree` | `ui_collapsed` の PROPCHG filter (壊れると開閉のたびに再取得) |
-| `h3-kit/MolSelList/useSelHitCount` | debounce と古い結果の破棄 |
-| `plugins/sequence` の `useMolSequenceData` | 選択が変わったときの部分的な再取得 |
-| `features/scene` の `resolveBulkItems` | group と一緒に選ばれた renderer を落とす (壊れると二重に削除する) |
-| `features/inspector/PropertiesTab.tsx` | `isObject` のとき object 用の共通ページを選ぶ |
-| `hooks/sceneTree/sceneClipIo.ts` の `writeSceneClip` | `CLIPBOARD_CUEMOL_WRITE` の payload と、失敗したとき false を返す |
-| `WorkspaceProvider.closeTab` | `removeView` が reject したとき |
-| `shell/useElectronIpc` | listen する channel と、`SCENE_FILE_OPENED` / `OBJ_FILE_OPENED` を command の引数に組み替える形 |
-| `crash/installGlobalCrashHandlers` | `onerror` と `unhandledrejection` に付ける source |
-| `main/handlers/fileSystem` | 保存の前の `.bak` への rename |
-| `main/windowState` の `isVisibleOnAnyDisplay` | 保存した位置が画面の外のとき |
-| `main` の `parseFileArgs` | dev 起動での `argv.slice(2)` (`'.'` を捨てる処理が誤りを隠す) |
-
-`useMolSequenceData` は、部分的な再取得が全体の取得と同じ token を進めるので、取得中に別の分子の選択が変わると先の結果が
-捨てられ、全体の取得が追い越されると `loading` も true のまま残る (コードを読んだだけ)。テストで再現させて直す。token を全体用と
-部分用の 2 つに分けるだけでは、別々の分子の選択が続けて変わったときに先の部分取得が消える。部分取得は `molUid` ごとに token を
-持ち、全体の取得と scene の切り替えで全部を無効にする。
 
 ### T3. C++ の JSON と TS の読み取りの突き合わせ
 

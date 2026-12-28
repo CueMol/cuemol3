@@ -487,3 +487,22 @@ plugin 用の `invokePluginService` だけで、`invokeMethod` / `invokeWorker` 
 console の `undo` / `redo` と log)。各テストは、該当する行を壊すと落ちることを確かめてある。
 
 renderer を自分自身に落とす操作は**拒否しない**。空の group への drop がこの形で届き、`group` だけを変える。
+
+### 画面側と main の契約のテスト
+
+テストの無かった契約を固定し、途中で見つけた不具合を直した。
+
+- **Sequence panel** (`useMolSequenceData`): 1 分子だけの取り直しが、取得中の全体や別の分子の応答を捨てていた。全体の取得と
+  分子ごとの取得を別々に守り、全体の取得中に届いた分子ごとの応答は、全体の応答の上に重ねる。
+- **Inspector** (`InspectorProvider` の `fetchProps`): 前の対象の取得が後から失敗すると、今の対象の表示を消していた。
+
+### main window の参照は `mainWindowRef.ts` から取る
+
+`main/windows/mainWindow.ts` は menu・IPC・updater を import するので、そこから window の参照を取ると循環する。参照と
+focus は、main の何も import しない `main/windows/mainWindowRef.ts` に置いた。main の値 import の循環は 0。
+
+### `as unknown as` は、型が届かない所だけに書く
+
+worker の `X as unknown as T` のうち、元の型がそのまま代入できる約 200 か所を外した。残っているのは、subclass にだけある
+member (`helpers/wrapperCast.ts` で表せないもの)、`Vector` などを作るための構造型、`any` を返す API の 3 種類。
+wrapper の戻り値が実行時に null になりうるときは、`as T | null` と書いて null の確認を型に残す。
