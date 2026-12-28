@@ -20,55 +20,36 @@ vi.mock('@cuemol/core/src/BaseWrapper', () => ({
     BaseWrapper: class { constructor() { } },
 }));
 
-let capturedWorker: MockWorker | null = null;
-
-class MockWorker {
-    onmessage: ((ev: MessageEvent) => unknown) | null = null;
-    postMessage = vi.fn();
-    terminate = vi.fn();
-    constructor(_url: unknown) { capturedWorker = this; }
-}
-
 import { WorkerTransport } from '@renderer/worker/client/WorkerTransport';
 import { onMouseEvent, onWheelEvent } from '@renderer/worker/client/apis/inputApi';
 import { NO_REPLY_SEQ } from '@renderer/worker/shared/protocol';
+import { stubWorker, type StubbedWorker } from '@renderer/worker/testing';
 
 describe('WorkerTransport pending calls', () => {
     let tr: WorkerTransport;
+    let worker: StubbedWorker;
 
     beforeEach(() => {
-        capturedWorker = null;
-        vi.stubGlobal('Worker', MockWorker);
+        worker = stubWorker();
         tr = new WorkerTransport({ onEventNotify: () => undefined });
     });
     afterEach(() => { vi.unstubAllGlobals(); });
 
-    it('routes a reply to the call that is waiting for it', () => {
+    it('delivers a reply once; a repeat or a reply nobody asked for is counted as an orphan', () => {
         const handler = vi.fn();
         tr.addListener('someCall', 7, handler);
-        capturedWorker!.onmessage?.({ data: ['someCall', 7, true, 'v'] } as MessageEvent);
-
+        const reply = ['someCall', 7, true, 'v'];
+        worker.receive(reply);
         expect(handler).toHaveBeenCalledWith(true, 'v');
         expect(tr.getStats().replies).toBe(1);
         expect(tr.getStats().orphanReplies).toBe(0);
-    });
 
-    it('delivers a reply once, then treats a repeat as an orphan', () => {
-        const handler = vi.fn();
-        tr.addListener('someCall', 7, handler);
-        const msg = { data: ['someCall', 7, true, 'v'] } as MessageEvent;
-        capturedWorker!.onmessage?.(msg);
-        capturedWorker!.onmessage?.(msg);
-
+        worker.receive(reply);
         expect(handler).toHaveBeenCalledTimes(1);
         expect(tr.getStats().orphanReplies).toBe(1);
-    });
 
-    it('counts a reply nobody asked for rather than throwing on it', () => {
-        expect(() =>
-            capturedWorker!.onmessage?.({ data: ['ghost', 99, true] } as MessageEvent),
-        ).not.toThrow();
-        expect(tr.getStats().orphanReplies).toBe(1);
+        expect(() => worker.receive(['ghost', 99, true])).not.toThrow();
+        expect(tr.getStats().orphanReplies).toBe(2);
     });
 
     it('settles every in-flight call when the worker is terminated', () => {
@@ -86,25 +67,20 @@ describe('WorkerTransport pending calls', () => {
             expect(err).toBeInstanceOf(Error);
             expect(err.message).toMatch(/terminated/i);
         }
-    });
 
-    it('does not settle the same call twice after a terminate', () => {
-        const handler = vi.fn();
-        tr.addListener('callA', 1, handler);
-        tr.terminate();
-        capturedWorker!.onmessage?.({ data: ['callA', 1, true] } as MessageEvent);
-
-        expect(handler).toHaveBeenCalledTimes(1);
+        // A reply that arrives afterwards does not settle the call again.
+        worker.receive(['callA', 1, true]);
+        expect(a).toHaveBeenCalledTimes(1);
         expect(tr.getStats().orphanReplies).toBe(1);
     });
 });
 
 describe('input forwarders', () => {
     let tr: WorkerTransport;
+    let worker: StubbedWorker;
 
     beforeEach(() => {
-        capturedWorker = null;
-        vi.stubGlobal('Worker', MockWorker);
+        worker = stubWorker();
         tr = new WorkerTransport({ onEventNotify: () => undefined });
     });
     afterEach(() => { vi.unstubAllGlobals(); });
@@ -117,19 +93,10 @@ describe('input forwarders', () => {
         });
         onWheelEvent(tr, 3, { deltaX: 0, deltaY: 4, altKey: false });
 
-        const posts = capturedWorker!.postMessage.mock.calls.map((c) => c[0] as unknown[]);
-        expect(posts).toHaveLength(2);
-        for (const p of posts) expect(p[1]).toBe(NO_REPLY_SEQ);
-        expect(posts[0][0]).toBe('mouseMove');
-        expect(posts[1][0]).toBe('wheel');
-    });
-
-    it('leaves the sequence counter alone, so real calls keep counting from 1', () => {
-        onMouseEvent(tr, 3, 'mouseMove', {
-            clientX: 0, clientY: 0, screenX: 0, screenY: 0,
-            offsetX: 0, offsetY: 0, buttons: 0, button: 0,
-            ctrlKey: false, shiftKey: false,
-        });
+        const posts = worker.sent();
+        for (const p of posts) expect(p.seqno).toBe(NO_REPLY_SEQ);
+        expect(posts.map((p) => p.method)).toEqual(['mouseMove', 'wheel']);
+        // The sequence counter is left alone, so real calls keep counting from 1.
         expect(tr.getSeqNo()).toBe(1);
     });
 });

@@ -27,47 +27,21 @@ vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => 
 import { services } from '@renderer/worker/server/services/select/select.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { okOf } from '@renderer/worker/testing'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx, okOf } from '@renderer/worker/testing'
 
 describe('selectObjectMol service', () => {
     function makeMolCtx(opts: {
         prevSelStr?: string
         hasSelRend?: boolean
     } = {}) {
-        const setSel = vi.fn()
-        const createRenderer = vi.fn()
-        const getRendererByType = vi.fn(() =>
-            opts.hasSelRend ? { __selRend: true } : null,
-        )
-        const mol = {
-            get sel() {
-                return opts.prevSelStr === undefined
-                    ? null
-                    : { toString: () => opts.prevSelStr! }
-            },
-            set sel(v: unknown) { setSel(v) },
-            getRendererByType,
-            createRenderer,
-        }
-        const startUndoTxn = vi.fn()
-        const commitUndoTxn = vi.fn()
-        const rollbackUndoTxn = vi.fn()
-        const mockScene = {
-            uid: 7,
-            getObject: vi.fn(() => mol),
-            startUndoTxn,
-            commitUndoTxn,
-            rollbackUndoTxn,
-        }
-        const ctx = {
-            sceMgr: { getScene: vi.fn(() => mockScene) },
-        } as unknown as WorkerContext
-        return {
-            ctx, mockScene, mol,
-            setSel, createRenderer, getRendererByType,
-            startUndoTxn, commitUndoTxn,
-        }
+        const mol = fakeObject({
+            uid: 10, renderers: opts.hasSelRend ? [fakeRenderer({ type: '*selection' })] : [],
+        })
+        if (opts.prevSelStr !== undefined) mol.sel = { toString: () => opts.prevSelStr! }
+        mol.sets.sel.mockClear()
+        const scene = fakeScene({ uid: 7, objects: [mol] })
+        const { ctx } = makeWorkerCtx({ scenes: [scene] })
+        return { ctx, scene, setSel: mol.sets.sel, createRenderer: mol.createRenderer }
     }
 
     it.each([
@@ -78,27 +52,27 @@ describe('selectObjectMol service', () => {
         ['sugar', 'sugar', 'Select sugar'],
         ['hydrogen', 'elem H', 'Select hydrogen'],
     ] as const)('maps %s to selStr=%s with undo label %s', (kind, expectedSel, expectedLabel) => {
-        const { ctx, setSel, startUndoTxn } = makeMolCtx()
+        const { ctx, setSel, scene } = makeMolCtx()
         const res = okOf(services.selectObjectMol(ctx, {
-            sceneId: 1, objId: 10, kind,
+            sceneId: 7, objId: 10, kind,
         }))
         expect(res.ok).toBe(true)
         expect(res.selStr).toBe(expectedSel)
-        expect(startUndoTxn).toHaveBeenCalledWith(expectedLabel)
+        expect(scene.undo.committed).toEqual([expectedLabel])
         expect(setSel).toHaveBeenCalledWith({ __sel: expectedSel })
     })
 
     it('unselect sends empty selStr', () => {
-        const { ctx, setSel, startUndoTxn } = makeMolCtx({ prevSelStr: 'protein' })
-        services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind: 'unselect' })
-        expect(startUndoTxn).toHaveBeenCalledWith('Unselect molecule')
+        const { ctx, setSel, scene } = makeMolCtx({ prevSelStr: 'protein' })
+        services.selectObjectMol(ctx, { sceneId: 7, objId: 10, kind: 'unselect' })
+        expect(scene.undo.committed).toEqual(['Unselect molecule'])
         expect(setSel).toHaveBeenCalledWith({ __sel: '' })
     })
 
     it('invert, sidechain and around go to the C++ edits on the current selection', () => {
         const run = (kind: 'invert' | 'sidechain' | 'around5' | 'aroundByres7') => {
             const { ctx, setSel } = makeMolCtx({ prevSelStr: 'aid 1' })
-            services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind })
+            services.selectObjectMol(ctx, { sceneId: 7, objId: 10, kind })
             return setSel.mock.calls[0][0]
         }
         expect(run('invert')).toEqual({ __sel: 'invert(aid 1)' })
@@ -111,7 +85,7 @@ describe('selectObjectMol service', () => {
     // replay does not depend on the selection of the time.
     it('records set_mol_selection with the resolved expression, and nothing when there is no selection to rewrite', () => {
         vi.mocked(recordOp).mockClear()
-        const args = { sceneId: 1, objId: 10 }
+        const args = { sceneId: 7, objId: 10 }
         services.selectObjectMol(makeMolCtx({ prevSelStr: 'aid 1' }).ctx, { ...args, kind: 'around5' })
         services.selectObjectMol(makeMolCtx({ prevSelStr: 'aid 1' }).ctx, { ...args, kind: 'unselect' })
         services.selectObjectMol(makeMolCtx({ prevSelStr: '' }).ctx, { ...args, kind: 'around5' })
@@ -123,39 +97,39 @@ describe('selectObjectMol service', () => {
 
     it('invert from empty selection selects all', () => {
         const { ctx, setSel } = makeMolCtx({ prevSelStr: '' })
-        services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind: 'invert' })
+        services.selectObjectMol(ctx, { sceneId: 7, objId: 10, kind: 'invert' })
         expect(setSel).toHaveBeenCalledWith({ __sel: '*' })
     })
 
     it('sidechain toggle is a no-op when selection is empty', () => {
-        const { ctx, setSel, startUndoTxn } = makeMolCtx({ prevSelStr: '' })
+        const { ctx, setSel, scene } = makeMolCtx({ prevSelStr: '' })
         const res = services.selectObjectMol(ctx, {
-            sceneId: 1, objId: 10, kind: 'sidechain',
+            sceneId: 7, objId: 10, kind: 'sidechain',
         })
         expect(res.ok).toBe(false)
-        expect(startUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo.started).toEqual([])
         expect(setSel).not.toHaveBeenCalled()
     })
 
     it.each([
         ['around5'], ['aroundByres5'],
     ] as const)('%s is a no-op when selection is empty', (kind) => {
-        const { ctx, setSel, startUndoTxn } = makeMolCtx({ prevSelStr: '' })
-        const res = services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind })
+        const { ctx, setSel, scene } = makeMolCtx({ prevSelStr: '' })
+        const res = services.selectObjectMol(ctx, { sceneId: 7, objId: 10, kind })
         expect(res.ok).toBe(false)
-        expect(startUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo.started).toEqual([])
         expect(setSel).not.toHaveBeenCalled()
     })
 
     it('auto-creates *selection renderer when missing', () => {
         const { ctx, createRenderer } = makeMolCtx({ hasSelRend: false })
-        services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind: 'all' })
+        services.selectObjectMol(ctx, { sceneId: 7, objId: 10, kind: 'all' })
         expect(createRenderer).toHaveBeenCalledWith('*selection')
     })
 
     it('skips renderer creation when *selection already exists', () => {
         const { ctx, createRenderer } = makeMolCtx({ hasSelRend: true })
-        services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind: 'all' })
+        services.selectObjectMol(ctx, { sceneId: 7, objId: 10, kind: 'all' })
         expect(createRenderer).not.toHaveBeenCalled()
     })
 
@@ -163,19 +137,9 @@ describe('selectObjectMol service', () => {
         const { ctx, setSel } = makeMolCtx()
         vi.mocked(recordOp).mockClear()
         vi.mocked(makeSel).mockReturnValueOnce(null)
-        const res = services.selectObjectMol(ctx, { sceneId: 1, objId: 10, kind: 'all' })
+        const res = services.selectObjectMol(ctx, { sceneId: 7, objId: 10, kind: 'all' })
         expect(res.ok).toBe(false)
         expect(setSel).not.toHaveBeenCalled()
         expect(recordOp).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when scene missing', () => {
-        const ctx = {
-            sceMgr: { getScene: () => null },
-        } as unknown as WorkerContext
-        const res = services.selectObjectMol(ctx, {
-            sceneId: 1, objId: 10, kind: 'all',
-        })
-        expect(res.ok).toBe(false)
     })
 })

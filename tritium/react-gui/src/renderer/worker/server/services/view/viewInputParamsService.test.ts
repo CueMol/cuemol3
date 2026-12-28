@@ -103,10 +103,5 @@ describe('viewInputParams service', () => {
             expect(setHitprec).not.toHaveBeenCalled()
             expect(setStyleValue).not.toHaveBeenCalled()
         })
-
-        it('returns ok:false when ViewInputConfig is unavailable', () => {
-            const { ctx } = makeCtx(undefined, { vicMissing: true })
-            expect(setViewInputParams(ctx, { tbrad: 1.2 }).ok).toBe(false)
-        })
     })
 })

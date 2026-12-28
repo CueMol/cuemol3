@@ -35,27 +35,15 @@ describe('makeWindowRelay', () => {
         const win = makeWindow();
         const relay = makeWindowRelay(win as never);
 
-        const p = relay.request('viewSize', undefined);
+        const p = relay.request('viewCamera', { viewId: 7 });
         const { kind, reqId, req } = win.sent[0].payload as {
             kind: string; reqId: number; req: unknown;
         };
         expect(win.sent[0].channel).toBe(IPC.RENDER_RELAY_REQUEST);
-        expect(kind).toBe('viewSize');
-        expect(req).toBeUndefined();
+        expect(kind).toBe('viewCamera');
+        expect(req).toEqual({ viewId: 7 });
 
-        relay.reply({ kind: 'viewSize', reqId, res: { width: 800, height: 600 } });
-        await expect(p).resolves.toEqual({ width: 800, height: 600 });
-    });
-
-    it('carries the request payload out to the window', async () => {
-        const win = makeWindow();
-        const relay = makeWindowRelay(win as never);
-
-        const p = relay.request('viewCamera', { viewId: 7 });
-        const sent = win.sent[0].payload as { reqId: number; req: unknown };
-        expect(sent.req).toEqual({ viewId: 7 });
-
-        relay.reply({ kind: 'viewCamera', reqId: sent.reqId, res: { perspective: true } });
+        relay.reply({ kind: 'viewCamera', reqId, res: { perspective: true } });
         await expect(p).resolves.toEqual({ perspective: true });
     });
 

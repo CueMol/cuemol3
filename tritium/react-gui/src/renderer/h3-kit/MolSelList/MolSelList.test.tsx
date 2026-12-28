@@ -3,18 +3,15 @@
  * shared tabbed `SelectionBuilder` (Named / History / Term / Mod).
  *
  * Pins the contract that:
- *  1. getSelDefs is invoked with the supplied sceneID (and molID) on mount
- *  2. selectedSel is reflected in the InputGroup (controlled, persists on blur)
- *  3. typing fires onSelectedSelChange on every keystroke
- *  4. the caret opens a popover holding the tabbed builder
- *  5. a Term-tab op composes into selectedSel via onSelectedSelChange WITHOUT
+ *  1. selectedSel is reflected in the InputGroup (controlled, persists on blur)
+ *  2. a Term-tab op composes into selectedSel via onSelectedSelChange WITHOUT
  *     committing (onCommit stays on blur) and does NOT write mol.sel
- *  6. validateSelection drives the input's danger intent
- *  7. selectedSel of `*` / empty does not invoke validateSelection
- *  8. a Named-tab pick commits the NEW expression exactly once and closes the
+ *  3. validateSelection drives the input's danger intent
+ *  4. selectedSel of `*` / empty does not invoke validateSelection
+ *  5. a Named-tab pick commits the NEW expression exactly once and closes the
  *     popover (regression guard: the close path used to re-commit the stale
  *     `selectedSel` prop, overwriting the pick with the pre-click value)
- *  9. getSelDefs.currentSel surfaces in the Named tab as "Selected"
+ *  6. getSelDefs.currentSel surfaces in the Named tab as "Selected"
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -113,26 +110,6 @@ describe('MolSelList', () => {
         document.body.innerHTML = ''
     })
 
-    it('invokes getSelDefs with the supplied sceneID on mount', async () => {
-        setupCm()
-        const { unmount } = mountTree(
-            <MolSelList sceneID={42} selectedSel="*" onSelectedSelChange={() => undefined} />,
-        )
-        await flushPromises()
-        expect(mockCm.invokeService).toHaveBeenCalledWith('getSelDefs', { sceneId: 42 })
-        unmount()
-    })
-
-    it('forwards molID to getSelDefs', async () => {
-        setupCm()
-        const { unmount } = mountTree(
-            <MolSelList sceneID={3} molID={11} selectedSel="" onSelectedSelChange={() => undefined} />,
-        )
-        await flushPromises()
-        expect(mockCm.invokeService).toHaveBeenCalledWith('getSelDefs', { sceneId: 3, molId: 11 })
-        unmount()
-    })
-
     it('reflects selectedSel in the input and persists on blur', async () => {
         setupCm()
         const { container, unmount } = mountTree(
@@ -144,34 +121,6 @@ describe('MolSelList', () => {
         await act(async () => { input.blur() })
         await flushPromises()
         expect(input.value).toBe('chain.A')
-        unmount()
-    })
-
-    it('fires onSelectedSelChange on each keystroke', async () => {
-        setupCm()
-        const onChange = vi.fn()
-        const { container, unmount } = mountTree(
-            <MolSelList sceneID={1} selectedSel="" onSelectedSelChange={onChange} />,
-        )
-        await flushPromises()
-        await act(async () => { setNativeValue(getInput(container), 'chain.A') })
-        expect(onChange).toHaveBeenCalledWith('chain.A')
-        unmount()
-    })
-
-    it('opens a popover holding the tabbed builder', async () => {
-        setupCm()
-        const { unmount } = mountTree(
-            <MolSelList sceneID={1} selectedSel="" onSelectedSelChange={() => undefined} />,
-        )
-        await flushPromises()
-        await openPicker()
-        const popover = document.querySelector('.h3-mol-sel-list-popover')
-        expect(popover).not.toBeNull()
-        const tabs = Array.from(popover!.querySelectorAll('.h3-form-segmented button')).map((b) =>
-            b.textContent?.trim(),
-        )
-        expect(tabs).toEqual(['Named', 'History', 'Term', 'Mod'])
         unmount()
     })
 

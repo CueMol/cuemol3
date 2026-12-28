@@ -1,10 +1,9 @@
 /**
  * Degrade-detection test for main/quitState.ts.
  *
- * Pins the two state scopes the window-close funnel depends on:
- *   - per-window `confirmed` / `inFlight` flags are isolated per window
- *     (a WeakMap keyed by BrowserWindow), default false for an unseen window;
- *   - the app-level `appQuitting` flag is a single shared boolean.
+ * Pins that the per-window `confirmed` / `inFlight` flags are isolated per
+ * window (a WeakMap keyed by BrowserWindow). Their defaults and the app-level
+ * `appQuitting` flag are exercised on the real module by quitFunnel.test.ts.
  *
  * If per-window state ever leaked across windows, closing one window would
  * wrongly let another close without its own confirm walk.
@@ -23,8 +22,6 @@ interface QuitStateModule {
   setCloseConfirmed(win: object, value: boolean): void
   isCloseInFlight(win: object): boolean
   setCloseInFlight(win: object, value: boolean): void
-  isAppQuitting(): boolean
-  setAppQuitting(value: boolean): void
 }
 
 let mod: QuitStateModule
@@ -36,47 +33,15 @@ beforeEach(async () => {
 })
 
 describe('quitState -- per-window close state', () => {
-  it('defaults to false for a window that was never touched', () => {
-    const win = {}
-    expect(mod.isCloseConfirmed(win)).toBe(false)
-    expect(mod.isCloseInFlight(win)).toBe(false)
-  })
-
-  it('keeps `confirmed` isolated per window', () => {
+  it('keeps `confirmed` and `inFlight` isolated per window', () => {
     const winA = {}
     const winB = {}
     mod.setCloseConfirmed(winA, true)
     expect(mod.isCloseConfirmed(winA)).toBe(true)
     expect(mod.isCloseConfirmed(winB)).toBe(false)
-  })
 
-  it('keeps `inFlight` isolated per window', () => {
-    const winA = {}
-    const winB = {}
     mod.setCloseInFlight(winA, true)
     expect(mod.isCloseInFlight(winA)).toBe(true)
     expect(mod.isCloseInFlight(winB)).toBe(false)
-  })
-
-  it('tracks `confirmed` and `inFlight` independently for the same window', () => {
-    const win = {}
-    mod.setCloseInFlight(win, true)
-    expect(mod.isCloseInFlight(win)).toBe(true)
-    expect(mod.isCloseConfirmed(win)).toBe(false)
-
-    mod.setCloseConfirmed(win, true)
-    mod.setCloseInFlight(win, false)
-    expect(mod.isCloseConfirmed(win)).toBe(true)
-    expect(mod.isCloseInFlight(win)).toBe(false)
-  })
-})
-
-describe('quitState -- app-level quit flag', () => {
-  it('defaults to false and toggles', () => {
-    expect(mod.isAppQuitting()).toBe(false)
-    mod.setAppQuitting(true)
-    expect(mod.isAppQuitting()).toBe(true)
-    mod.setAppQuitting(false)
-    expect(mod.isAppQuitting()).toBe(false)
   })
 })

@@ -38,10 +38,6 @@ describe('numericMath', () => {
             expect(quantize(0.1 + 0.2, 0.1)).toBe(0.3);
             expect(quantize(0.30000000000000004, 0.1)).toBe(0.3);
         });
-        it('rounds to integer for step 1', () => {
-            expect(quantize(2.4, 1)).toBe(2);
-            expect(quantize(2.6, 1)).toBe(3);
-        });
         it('returns the value unchanged for a non-positive step', () => {
             expect(quantize(2.345, 0)).toBe(2.345);
             expect(quantize(2.345, NaN)).toBe(2.345);
@@ -52,9 +48,6 @@ describe('numericMath', () => {
         it('clamps below min and above max', () => {
             expect(clampAndQuantize(-5, 0, 10, 1)).toBe(0);
             expect(clampAndQuantize(15, 0, 10, 1)).toBe(10);
-        });
-        it('quantizes an in-range value', () => {
-            expect(clampAndQuantize(0.1 + 0.2, 0, 1, 0.1)).toBe(0.3);
         });
         it('clamps then quantizes (bound is already on the step grid)', () => {
             expect(clampAndQuantize(10.94, 0, 10.9, 0.1)).toBe(10.9);

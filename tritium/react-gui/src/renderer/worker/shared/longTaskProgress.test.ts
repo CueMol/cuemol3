@@ -18,20 +18,12 @@ vi.mock('@cuemol/core/src/cuemol', () => ({ CueMol: class { constructor(_o: unkn
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
 
-let capturedWorker: MockWorker | null = null
-class MockWorker {
-  onmessage: ((ev: MessageEvent) => unknown) | null = null
-  postMessage = vi.fn()
-  terminate = vi.fn()
-  constructor(_url: unknown) { capturedWorker = this }
-}
-
 import { WorkerService } from '@renderer/worker/server/WorkerService'
 import { WorkerTransport } from '@renderer/worker/client/WorkerTransport'
 import { invokeOp } from '@renderer/worker/server/catalog/opRuntime'
 import { TASK_PROGRESS_CHANNEL } from '@renderer/worker/shared/taskProgress'
 import { longTaskFraction } from '@renderer/hooks/cuemol/useLongTask'
-import { makeWorkerCtx } from '@renderer/worker/testing'
+import { makeWorkerCtx, stubWorker, type StubbedWorker } from '@renderer/worker/testing'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
  
@@ -68,11 +60,10 @@ describe('worker: ctx.reportTask', () => {
 
 describe('transport: long tasks', () => {
   let tr: WorkerTransport
-  const send = (data: unknown[]) => capturedWorker!.onmessage?.({ data } as MessageEvent)
-  const lastSeq = () => (capturedWorker!.postMessage.mock.calls.at(-1)![0] as unknown[])[1] as number
+  let worker: StubbedWorker
 
   beforeEach(() => {
-    vi.stubGlobal('Worker', MockWorker)
+    worker = stubWorker()
     tr = new WorkerTransport({ onEventNotify: () => undefined })
   })
   afterEach(() => { vi.unstubAllGlobals() })
@@ -81,25 +72,25 @@ describe('transport: long tasks', () => {
     const listener = vi.fn()
     tr.subscribeLongTasks(listener)
     const call = tr.invokeWorker('saveScene', {})
-    const seq = lastSeq()
+    const seq = worker.lastSent().seqno
     expect(tr.getLongTasks()).toEqual({ current: null, count: 0 })
 
-    send([TASK_PROGRESS_CHANNEL, { seq, label: 'Saving scene' }])
-    send([TASK_PROGRESS_CHANNEL, { seq, detail: 'a.qsc' }])
+    worker.receive([TASK_PROGRESS_CHANNEL, { seq, label: 'Saving scene' }])
+    worker.receive([TASK_PROGRESS_CHANNEL, { seq, detail: 'a.qsc' }])
     expect(tr.getLongTasks().current).toMatchObject({ seq, name: 'saveScene', label: 'Saving scene', detail: 'a.qsc' })
 
-    send(['saveScene', seq, true, { ok: true }])
+    worker.receive(['saveScene', seq, true, { ok: true }])
     await call
     expect(tr.getLongTasks()).toEqual({ current: null, count: 0 })
     // A report that arrives after the reply belongs to nothing.
-    send([TASK_PROGRESS_CHANNEL, { seq, label: 'late' }])
+    worker.receive([TASK_PROGRESS_CHANNEL, { seq, label: 'late' }])
     expect(tr.getLongTasks().count).toBe(0)
     expect(listener).toHaveBeenCalledTimes(3)
   })
 
   it('drops a report for a quiet call', () => {
     void tr.invokeService('saveScene' as never, {} as never, { quiet: true })
-    send([TASK_PROGRESS_CHANNEL, { seq: lastSeq(), label: 'Saving scene' }])
+    worker.receive([TASK_PROGRESS_CHANNEL, { seq: worker.lastSent().seqno, label: 'Saving scene' }])
     expect(tr.getLongTasks().count).toBe(0)
   })
 })

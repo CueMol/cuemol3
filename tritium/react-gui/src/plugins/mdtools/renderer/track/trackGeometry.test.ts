@@ -1,6 +1,6 @@
 /**
  * Unit tests for the trajectory track geometry helpers (pure, no React).
- * These pin the frame<->pixel mapping and block color/label derivation the
+ * These pin the frame<->pixel mapping and block label derivation the
  * segmented track relies on.
  */
 
@@ -11,9 +11,7 @@ import {
     clampPxPerFrame,
     trackWidthPx,
     fitPxPerFrame,
-    blockColorIndex,
     basename,
-    BLOCK_COLOR_COUNT,
     MIN_PX_PER_FRAME,
     MAX_PX_PER_FRAME,
 } from './trackGeometry'
@@ -48,12 +46,6 @@ describe('trackGeometry', () => {
         // (440 - 40) / 100 = 4 px/frame
         expect(fitPxPerFrame(100, 440)).toBe(4)
         expect(fitPxPerFrame(0, 440)).toBeGreaterThan(0) // no frames -> default
-    })
-
-    it('blockColorIndex cycles within the palette', () => {
-        expect(blockColorIndex(0)).toBe(0)
-        expect(blockColorIndex(BLOCK_COLOR_COUNT)).toBe(0)
-        expect(blockColorIndex(BLOCK_COLOR_COUNT + 2)).toBe(2)
     })
 
     it('basename extracts the final path segment', () => {

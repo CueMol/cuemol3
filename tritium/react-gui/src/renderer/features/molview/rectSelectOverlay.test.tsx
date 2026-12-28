@@ -131,12 +131,11 @@ describe('RectSelectOverlay', () => {
         expect(onMouseEvent).not.toHaveBeenCalled()
     })
 
-    it('invokes rectSelect once with normalized bounds on a left drag, no camera forward', () => {
+    it('invokes rectSelect once with normalized bounds on a left drag (here bottom-right -> top-left), no camera forward', () => {
         const overlay = mount('rectSelect')
-        expect(overlay.classList.contains('active')).toBe(true)
-        fire(overlay, 'mousedown', 10, 20)
-        fire(overlay, 'mousemove', 50, 60)
-        fire(overlay, 'mouseup', 50, 60)
+        fire(overlay, 'mousedown', 50, 60)
+        fire(overlay, 'mousemove', 10, 20)
+        fire(overlay, 'mouseup', 10, 20)
         expect(invokeService).toHaveBeenCalledTimes(1)
         expect(invokeService).toHaveBeenCalledWith('rectSelect', {
             viewId: 7,
@@ -148,21 +147,6 @@ describe('RectSelectOverlay', () => {
         })
         // A rubber-band drag must not reach the C++ view (would rotate camera).
         expect(onMouseEvent).not.toHaveBeenCalled()
-    })
-
-    it('normalizes a bottom-right -> top-left drag', () => {
-        const overlay = mount('rectSelect')
-        fire(overlay, 'mousedown', 50, 60)
-        fire(overlay, 'mousemove', 10, 20)
-        fire(overlay, 'mouseup', 10, 20)
-        expect(invokeService).toHaveBeenCalledWith('rectSelect', {
-            viewId: 7,
-            left: 10,
-            top: 20,
-            width: 40,
-            height: 40,
-            mode: 'replace',
-        })
     })
 
     it('shift+drag selects in add mode', () => {

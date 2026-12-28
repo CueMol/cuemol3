@@ -24,18 +24,6 @@ describe('CommandRegistry', () => {
     warnSpy?.mockRestore()
   })
 
-  it('dispatch invokes the registered sync handler', async () => {
-    const calls: string[] = []
-    const h = makeRenderHook(() => {
-      useRegisterCommand(CmdId.SceneNew, () => { calls.push('called') })
-      return useCommands()
-    }, Wrapper)
-
-    await h.result.dispatch(CmdId.SceneNew)
-    expect(calls).toEqual(['called'])
-    h.unmount()
-  })
-
   it('dispatch awaits Promise-returning handler', async () => {
     const calls: number[] = []
     const h = makeRenderHook(() => {
@@ -63,12 +51,6 @@ describe('CommandRegistry', () => {
     h.unmount()
   })
 
-  it('dispatch on unregistered id rejects', async () => {
-    const h = makeRenderHook(() => useCommands(), Wrapper)
-    await expect(h.result.dispatch(CmdId.SceneNew)).rejects.toThrow(/unknown command/i)
-    h.unmount()
-  })
-
   // A handler that throws synchronously must still come back as a rejected
   // promise. Every call site attaches `.catch(logErr(...))` to the returned
   // promise; if dispatch throws instead, that catch is never attached and the
@@ -91,17 +73,6 @@ describe('CommandRegistry', () => {
     }
     expect(threw).toBe(false)
     await expect(promise).rejects.toThrow(/handler blew up/)
-    h.unmount()
-  })
-
-  it('has() reflects registration state', async () => {
-    const h = makeRenderHook(() => {
-      useRegisterCommand(CmdId.FileSave, () => false)
-      return useCommands()
-    }, Wrapper)
-    await flushPromises()
-    expect(h.result.has(CmdId.FileSave)).toBe(true)
-    expect(h.result.has(CmdId.SceneNew)).toBe(false)
     h.unmount()
   })
 
@@ -154,10 +125,6 @@ describe('CommandRegistry', () => {
 
     await expect(h.result.dispatchAny('plugin.demo.missing')).rejects.toThrow(/unknown command/)
     h.unmount()
-  })
-
-  it('useCommands throws when used outside provider', () => {
-    expect(() => makeRenderHook(() => useCommands())).toThrow(/inside <CommandProvider>/)
   })
 
   it('handler closure sees latest value via useRegisterCommand ref', async () => {

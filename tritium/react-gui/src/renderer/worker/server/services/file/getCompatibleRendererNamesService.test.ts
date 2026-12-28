@@ -88,6 +88,7 @@ describe('getCompatibleRendererNames — explicit readerName branch', () => {
         })
 
         expect(env.getInfoJSON2).not.toHaveBeenCalled()
+        expect(env.searchReaderByContent).not.toHaveBeenCalled()
         expect(env.createHandler).toHaveBeenCalledTimes(1)
         expect(env.createHandler).toHaveBeenCalledWith('mmcif', 0)
         expect(result).toEqual({
@@ -230,36 +231,6 @@ describe('getCompatibleRendererNames — .cif ambiguity (regression)', () => {
         const result = getCompatibleRendererNames(env.ctx, { filePath: '1mbn.cif' })
         expect(env.createHandler).toHaveBeenCalledWith('mmcifmap', 0)
         expect(result).toEqual({ types: ['contour', 'isosurf'], objType: 'DensityMap', readerName: 'mmcifmap', formatDescr: 'mmcifmap file' })
-    })
-
-    // Content-first mode: the extension is ignored entirely; the sniffer is
-    // called with the CSV of every user-facing reader in the category (qdf*
-    // internal readers excluded so they can never win the sniff).
-    it('content-first mode: sniff over all user-facing readers drives the choice', () => {
-        const env = makeEnv({
-            readerRendTypes: rendTypes,
-            readerClassNames: classNames,
-            info: ambiguousInfo,
-            sniffResult: 'mmcif',
-        } as never)
-        const result = getCompatibleRendererNames(env.ctx, {
-            filePath: '1mbn.cif',
-            contentFirst: true,
-        })
-        expect(env.searchReaderByContent).toHaveBeenCalledWith('1mbn.cif', 'mmcifmap,mmcif', 0, true, DEFAULT_SNIFF_CAP)
-        expect(env.createHandler).toHaveBeenCalledWith('mmcif', 0)
-        expect(result).toEqual({ types: ['simple', 'cartoon', 'tube', 'ribbon'], objType: 'MolCoord', readerName: 'mmcif', formatDescr: 'mmcif file' })
-    })
-
-    it('with readerName="mmcif": explicit override skips the lookup entirely', () => {
-        const env = makeEnv({ readerRendTypes: rendTypes, readerClassNames: classNames, info: ambiguousInfo })
-        const result = getCompatibleRendererNames(env.ctx, {
-            filePath: '1mbn.cif',
-            readerName: 'mmcif',
-        })
-        expect(env.searchReaderByContent).not.toHaveBeenCalled()
-        expect(env.createHandler).toHaveBeenCalledWith('mmcif', 0)
-        expect(result).toEqual({ types: ['simple', 'cartoon', 'tube', 'ribbon'], objType: 'MolCoord', readerName: 'mmcif', formatDescr: 'mmcif file' })
     })
 })
 

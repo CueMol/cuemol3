@@ -25,13 +25,11 @@ afterEach(() => {
     for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
 })
 
-function makeCm(opts: { uid?: number; saveResult?: boolean; noStyleMgr?: boolean } = {}) {
+function makeCm(opts: { uid?: number; noStyleMgr?: boolean } = {}) {
     const hasStyleSet = vi.fn(() => opts.uid ?? 3)
-    const saveStyleSetToFile = vi.fn(() => opts.saveResult ?? true)
+    const saveStyleSetToFile = vi.fn(() => true)
     const stylem = { hasStyleSet, saveStyleSetToFile }
-    const getService = vi.fn((name: string) =>
-        opts.noStyleMgr ? null : name === 'StyleManager' ? stylem : null,
-    )
+    const getService = vi.fn((name: string) => (name === 'StyleManager' && !opts.noStyleMgr ? stylem : null))
     const cm = { getService } as unknown as CueMol
     return { cm, hasStyleSet, saveStyleSetToFile, getService }
 }
@@ -52,11 +50,6 @@ describe('saveUserStyle (worker lifecycle)', () => {
 
     it('returns false when StyleManager is unavailable', () => {
         const { cm } = makeCm({ noStyleMgr: true })
-        expect(saveUserStyle(cm, '/tmp/user_styles.xml')).toBe(false)
-    })
-
-    it('propagates the saveStyleSetToFile result', () => {
-        const { cm } = makeCm({ uid: 2, saveResult: false })
         expect(saveUserStyle(cm, '/tmp/user_styles.xml')).toBe(false)
     })
 })

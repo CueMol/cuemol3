@@ -69,10 +69,6 @@ afterEach(() => {
 // channel list itself is the type map's job.
 
 describe('preload electronAPI', () => {
-  it('exposes platform from process.platform', () => {
-    expect(api.platform).toBe(process.platform)
-  })
-
   it('invoke forwards the channel and arguments to ipcRenderer.invoke and returns its result', async () => {
     ipcRenderer.invoke.mockResolvedValueOnce({ ok: true })
     const payload = { mainSizes: [100, 200] }

@@ -16,7 +16,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { fakeObject, fakeRenderer, fakeScene, fakeView, makeWorkerCtx } from '@renderer/worker/testing'
 
 vi.mock('@renderer/worker/server/services/helpers/makeColor', () => ({
     makeColor: vi.fn((_ctx, value: string, _uid: number) => ({
@@ -42,35 +42,15 @@ const {
     redrawMapCenter,
 } = services
 
-function makeUndoScene(uid: number) {
-    return {
-        uid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn(),
-        getRenderer: vi.fn(),
-        getSceneDataJSON: vi.fn(() => '[]'),
-    }
-}
-
-function makeCtx(opts: {
-    scene?: ReturnType<typeof makeUndoScene> | null
-    view?: Record<string, unknown> | null
-    sceneId?: number
-    viewId?: number
-}) {
-    const sid = opts.sceneId ?? 100
-    const vid = opts.viewId ?? 7
-    return {
-        sceMgr: {
-            getScene: vi.fn((id: number) => (id === sid ? opts.scene ?? null : null)),
-            getView: vi.fn((id: number) => (id === vid ? opts.view ?? null : null)),
-        },
-        svc: {
-            getService: vi.fn(() => null),
-        },
-    } as unknown as WorkerContext
+/** Scene 100 with view 7 and map renderer 11, `extra` merged onto the renderer. */
+function setup(extra: Record<string, unknown> = {}, viewCenter?: unknown) {
+    const log: string[] = []
+    const rend = fakeRenderer({ uid: 11, type: 'isosurf', extra, log })
+    const map = fakeObject({ className: 'DensityMap', renderers: [rend] })
+    const view = fakeView({ uid: 7, center: viewCenter })
+    const scene = fakeScene({ uid: 100, objects: [map], views: [view], log })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene, rend, log }
 }
 
 // --- listMapRenderers ---
@@ -78,35 +58,18 @@ function makeCtx(opts: {
 describe('listMapRenderers', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('returns empty when scene missing', () => {
-        const ctx = makeCtx({ scene: null })
-        expect(listMapRenderers(ctx, { sceneId: 100 })).toEqual({ items: [] })
-    })
-
     it('collects only renderers whose type is in the map filter', () => {
-        const scene = makeUndoScene(100)
-        scene.getSceneDataJSON = vi.fn(() => JSON.stringify([
-            { ID: 100, type: '', name: 'scene' },
-            {
-                ID: 1, type: 'DensityMap', name: 'mtz1', visible: true,
-                rends: [
-                    { ID: 11, type: 'isosurf', name: 'isosurf1' },
-                    { ID: 12, type: 'mesh', name: 'mesh1' }, // not in filter
-                ],
-            },
-            {
-                ID: 2, type: 'MolCoord', name: 'mol1', visible: true,
-                rends: [{ ID: 21, type: 'cartoon', name: 'rib' }],
-            },
-            {
-                ID: 3, type: 'DensityMap', name: 'mtz2', visible: true,
-                rends: [
-                    { ID: 31, type: 'contour', name: 'cont' },
-                    { ID: 32, type: 'gpu_mapvol', name: 'vol' },
-                ],
-            },
-        ]))
-        const ctx = makeCtx({ scene })
+        const { ctx } = makeWorkerCtx({ scenes: [fakeScene({ uid: 100, objects: [
+            fakeObject({ uid: 1, className: 'DensityMap', name: 'mtz1', renderers: [
+                fakeRenderer({ uid: 11, type: 'isosurf', name: 'isosurf1' }),
+                fakeRenderer({ uid: 12, type: 'mesh', name: 'mesh1' }), // not in filter
+            ] }),
+            fakeObject({ uid: 2, name: 'mol1', renderers: [fakeRenderer({ uid: 21, type: 'cartoon' })] }),
+            fakeObject({ uid: 3, className: 'DensityMap', name: 'mtz2', renderers: [
+                fakeRenderer({ uid: 31, type: 'contour' }),
+                fakeRenderer({ uid: 32, type: 'gpu_mapvol' }),
+            ] }),
+        ] })] })
         const res = listMapRenderers(ctx, { sceneId: 100 })
         expect(res.items).toHaveLength(3)
         expect(res.items.map((e) => e.rendId).sort()).toEqual([11, 31, 32])
@@ -118,22 +81,11 @@ describe('listMapRenderers', () => {
     })
 
     it('recurses into renderer groups (childNodes)', () => {
-        const scene = makeUndoScene(100)
-        scene.getSceneDataJSON = vi.fn(() => JSON.stringify([
-            { ID: 100, type: '', name: 'scene' },
-            {
-                ID: 1, type: 'DensityMap', name: 'm', visible: true,
-                rends: [
-                    {
-                        ID: 50, type: 'group', name: 'g',
-                        childNodes: [
-                            { ID: 51, type: 'gpu_mapmesh', name: 'inner' },
-                        ],
-                    },
-                ],
-            },
-        ]))
-        const ctx = makeCtx({ scene })
+        const map = fakeObject({ uid: 1, className: 'DensityMap', name: 'm', renderers: [
+            fakeRenderer({ uid: 50, type: '*group', name: 'g' }),
+            fakeRenderer({ uid: 51, type: 'gpu_mapmesh', name: 'inner', group: 'g' }),
+        ] })
+        const { ctx } = makeWorkerCtx({ scenes: [fakeScene({ uid: 100, objects: [map] })] })
         const res = listMapRenderers(ctx, { sceneId: 100 })
         expect(res.items).toHaveLength(1)
         expect(res.items[0]).toEqual({
@@ -153,19 +105,17 @@ describe('getMapRendererState', () => {
 
     it('returns state=null when scene or renderer missing', () => {
         expect(
-            getMapRendererState(makeCtx({ scene: null }), { sceneId: 100, rendId: 1 }),
+            getMapRendererState(makeWorkerCtx().ctx, { sceneId: 100, rendId: 1 }),
         ).toEqual({ state: null })
 
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => null)
         expect(
-            getMapRendererState(makeCtx({ scene }), { sceneId: 100, rendId: 1 }),
+            getMapRendererState(setup().ctx, { sceneId: 100, rendId: 1 }),
         ).toEqual({ state: null })
     })
 
     it('populates all driven fields from the renderer + parent ScalarObject', () => {
         const parent = { den_sigma: 0.42 }
-        const rend = {
+        const { ctx } = setup({
             alpha: 0.8,
             color: { toString: () => '#FF0000' },
             colormode: 'multigrad',
@@ -191,10 +141,7 @@ describe('getMapRendererState', () => {
                 { name: 'siglevel', type: 'real', value: 1.5, hasdefault: true, isdefault: false },
                 { name: 'extent', type: 'real', value: 25 },
             ]),
-        }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        })
         const { state } = getMapRendererState(ctx, { sceneId: 100, rendId: 11 })
         expect(state).toEqual({
             alpha: 0.8,
@@ -226,45 +173,36 @@ describe('getMapRendererState', () => {
 
     it('surfaces the resolved region policy and map kind when exposed', () => {
         const parent = { den_sigma: 1, map_type_resolved: 'em' }
-        const rend = {
+        const { ctx } = setup({
             alpha: 1, extent: 15, siglevel: 1.1, use_abslevel: true,
             maxLevel: 5, minLevel: -5, maxExtent: 100,
             region_mode_resolved: 'full',
             color: { toString: () => '#0000FF' },
             getClientObj: () => parent,
-        }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        })
         const { state } = getMapRendererState(ctx, { sceneId: 100, rendId: 11 })
         expect(state?.regionResolved).toBe('full')
         expect(state?.mapType).toBe('em')
     })
 
     it('falls back to denSigma=1 when getClientObj() throws', () => {
-        const rend = {
+        const { ctx } = setup({
             alpha: 1, extent: 0, siglevel: 0, use_abslevel: false,
             maxLevel: 1, minLevel: -1, maxExtent: 10,
             color: { toString: () => '' },
             getClientObj: () => { throw new Error('no client') },
-        }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        })
         const { state } = getMapRendererState(ctx, { sceneId: 100, rendId: 11 })
         expect(state?.denSigma).toBe(1)
     })
 
     it('falls back to color="" when accessing rend.color throws', () => {
-        const rend = {
+        const { ctx, rend } = setup({
             alpha: 1, extent: 0, siglevel: 0, use_abslevel: false,
             maxLevel: 1, minLevel: -1, maxExtent: 10,
-            get color() { throw new Error('no color') },
             getClientObj: () => ({ den_sigma: 1 }),
-        }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        })
+        Object.defineProperty(rend, 'color', { get: () => { throw new Error('no color') } })
         const { state } = getMapRendererState(ctx, { sceneId: 100, rendId: 11 })
         expect(state?.color).toBe('')
     })
@@ -276,11 +214,7 @@ describe('setMapRendererProp', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('writes any prop but "color" as it is given, in a "Change map renderer prop" txn', () => {
-        const setProp = vi.fn()
-        const rend = { setProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        const { ctx, scene, rend } = setup()
 
         const writes = [
             ['alpha', 0.5], ['use_abslevel', true], ['colormode', 'solid'],
@@ -288,22 +222,13 @@ describe('setMapRendererProp', () => {
         for (const [propName, value] of writes) {
             expect(setMapRendererProp(ctx, { sceneId: 100, rendId: 11, propName, value })).toEqual({ ok: true })
         }
-        expect(setProp.mock.calls).toEqual(writes)
-        expect(scene.startUndoTxn.mock.calls).toEqual(writes.map(() => ['Change map renderer prop']))
+        expect(rend.setProp.mock.calls).toEqual(writes)
+        expect(scene.undo.committed).toEqual(writes.map(() => 'Change map renderer prop'))
         expect(makeColor).not.toHaveBeenCalled()
     })
 
     it('"color" path compiles via makeColor and assigns via the typed setter (not setProp)', () => {
-        const setProp = vi.fn()
-        let colorAssigned: unknown = null
-        const rend = {
-            setProp,
-            get color() { return null },
-            set color(v: unknown) { colorAssigned = v },
-        }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        const { ctx, scene, rend } = setup()
 
         const res = setMapRendererProp(ctx, {
             sceneId: 100, rendId: 11, propName: 'color', value: '#00FF00',
@@ -313,113 +238,85 @@ describe('setMapRendererProp', () => {
         // Typed setter receives the AbstractColor wrapper -- the wrapper
         // layer unwraps it for the C++ side and fires the PROPCHG that
         // drives the redraw.
-        expect(colorAssigned).toEqual({ __color: '#00FF00' })
-        expect(setProp).not.toHaveBeenCalled()
+        expect(rend.color).toEqual({ __color: '#00FF00' })
+        expect(rend.setProp).not.toHaveBeenCalled()
     })
 
     it('preview writes a numeric prop without an undo txn', () => {
-        const setProp = vi.fn()
-        const rend = { setProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        const { ctx, scene, rend } = setup()
 
         const res = setMapRendererProp(ctx, {
             sceneId: 100, rendId: 11, propName: 'alpha', value: 0.5, mode: 'preview',
         })
         expect(res).toEqual({ ok: true })
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
-        expect(setProp).toHaveBeenCalledWith('alpha', 0.5)
+        expect(rend.setProp).toHaveBeenCalledWith('alpha', 0.5)
     })
 
     it('realtime commit restores the original (txn-free) then commits the final inside the txn', () => {
-        const setProp = vi.fn()
-        const rend = { setProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        const { ctx, log } = setup()
 
         const res = setMapRendererProp(ctx, {
             sceneId: 100, rendId: 11, propName: 'alpha', value: 0.7,
             mode: 'commit', originalValue: 0.2,
         })
         expect(res).toEqual({ ok: true })
-        expect(setProp).toHaveBeenNthCalledWith(1, 'alpha', 0.2)
-        expect(setProp).toHaveBeenNthCalledWith(2, 'alpha', 0.7)
-        expect(scene.startUndoTxn).toHaveBeenCalledTimes(1)
         // The restore precedes opening the txn; the final write happens inside.
-        expect(setProp.mock.invocationCallOrder[0]).toBeLessThan(
-            scene.startUndoTxn.mock.invocationCallOrder[0],
-        )
-        expect(setProp.mock.invocationCallOrder[1]).toBeGreaterThan(
-            scene.startUndoTxn.mock.invocationCallOrder[0],
-        )
+        expect(log).toEqual([
+            'rend.setProp(alpha,0.2)',
+            'scene.startUndoTxn(Change map renderer prop)',
+            'rend.setProp(alpha,0.7)',
+            'scene.commitUndoTxn',
+        ])
     })
 
     it('realtime commit of a default prop restores via resetProp before the txn', () => {
-        const setProp = vi.fn()
-        const resetProp = vi.fn()
-        const rend = { setProp, resetProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        const { ctx, log } = setup()
 
         const res = setMapRendererProp(ctx, {
             sceneId: 100, rendId: 11, propName: 'alpha', value: 0.7,
             mode: 'commit', originalValue: 0.2, originalWasDefault: true,
         })
         expect(res).toEqual({ ok: true })
-        expect(resetProp).toHaveBeenCalledWith('alpha')
-        expect(setProp).toHaveBeenCalledWith('alpha', 0.7)
-        expect(resetProp.mock.invocationCallOrder[0]).toBeLessThan(
-            scene.startUndoTxn.mock.invocationCallOrder[0],
-        )
-        expect(setProp.mock.invocationCallOrder[0]).toBeGreaterThan(
-            scene.startUndoTxn.mock.invocationCallOrder[0],
-        )
+        expect(log).toEqual([
+            'rend.resetProp(alpha)',
+            'scene.startUndoTxn(Change map renderer prop)',
+            'rend.setProp(alpha,0.7)',
+            'scene.commitUndoTxn',
+        ])
     })
 
     it('aborts without an undo txn: resetProp for a default prop, setProp(original) otherwise', () => {
-        const setProp = vi.fn()
-        const resetProp = vi.fn()
-        const rend = { setProp, resetProp }
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        const { ctx, scene, rend } = setup()
 
         expect(setMapRendererProp(ctx, {
             sceneId: 100, rendId: 11, propName: 'alpha', value: 0.2,
             mode: 'abort', originalWasDefault: true,
         })).toEqual({ ok: true })
-        expect(resetProp).toHaveBeenCalledWith('alpha')
-        expect(setProp).not.toHaveBeenCalled()
+        expect(rend.resetProp).toHaveBeenCalledWith('alpha')
+        expect(rend.setProp).not.toHaveBeenCalled()
 
-        resetProp.mockClear()
+        rend.resetProp.mockClear()
         expect(setMapRendererProp(ctx, {
             sceneId: 100, rendId: 11, propName: 'alpha', value: 0.2,
             mode: 'abort', originalWasDefault: false,
         })).toEqual({ ok: true })
-        expect(setProp).toHaveBeenCalledWith('alpha', 0.2)
-        expect(resetProp).not.toHaveBeenCalled()
+        expect(rend.setProp).toHaveBeenCalledWith('alpha', 0.2)
+        expect(rend.resetProp).not.toHaveBeenCalled()
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 
     // `level` is the absolute-unit view of siglevel (no default of its own):
     // the flag a restore puts back is siglevel's.
     it('restores a default `level` write through resetProp("siglevel")', () => {
-        const scene = makeUndoScene(100)
-        const setProp = vi.fn()
-        const resetProp = vi.fn()
-        const rend = { setProp, resetProp }
-        scene.getRenderer = vi.fn(() => rend)
-        const ctx = makeCtx({ scene })
+        const { ctx, scene, rend } = setup()
         const res = setMapRendererProp(ctx, {
             sceneId: 100, rendId: 11, propName: 'level', value: 0.02,
             mode: 'abort', originalWasDefault: true,
         })
         expect(res.ok).toBe(true)
-        expect(resetProp).toHaveBeenCalledWith('siglevel')
-        expect(setProp).not.toHaveBeenCalled()
+        expect(rend.resetProp).toHaveBeenCalledWith('siglevel')
+        expect(rend.setProp).not.toHaveBeenCalled()
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 })
@@ -429,67 +326,33 @@ describe('setMapRendererProp', () => {
 describe('redrawMapCenter', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    function makeCenterRend(currentLengthDiff: number) {
-        let assigned: unknown = null
-        const rend = {
-            get center() {
-                return {
-                    sub: () => ({ length: () => currentLengthDiff }),
-                }
-            },
-            set center(v: unknown) { assigned = v },
-        }
-        return {
-            rend,
-            getAssigned: () => assigned,
-        }
-    }
+    /** A renderer centre `distance` away from any view centre. */
+    const centerAt = (distance: number) => ({ sub: () => ({ length: () => distance }) })
 
     it('skips the mutation when the view center is within 0.1 A (moved=false)', () => {
-        const { rend, getAssigned } = makeCenterRend(0.05)
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
-        const view = {
-            getViewCenter: vi.fn(() => ({ wrapped: { __vec: 'live' } })),
-            getScene: vi.fn(() => scene),
-        }
-        const ctx = makeCtx({ scene, view, viewId: 7 })
+        const center = centerAt(0.05)
+        const { ctx, scene, rend } = setup({ center }, { wrapped: { __vec: 'live' } })
 
         const res = redrawMapCenter(ctx, { sceneId: 100, rendId: 11, viewId: 7 })
         expect(res).toEqual({ ok: true, moved: false })
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
-        expect(getAssigned()).toBe(null)
+        expect(rend.center).toBe(center)
     })
 
     it('assigns the view-center wrapper in a "Change map renderer center" txn, recorded as recenter_map', () => {
-        const { rend, getAssigned } = makeCenterRend(5)
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => rend)
         const vector = { wrapped: { __vec: 'native' } }
-        const view = {
-            getViewCenter: vi.fn(() => vector),
-            getScene: vi.fn(() => scene),
-        }
-        const ctx = makeCtx({ scene, view, viewId: 7 })
+        const { ctx, scene, rend } = setup({ center: centerAt(5) }, vector)
 
         const res = redrawMapCenter(ctx, { sceneId: 100, rendId: 11, viewId: 7 })
         expect(res).toEqual({ ok: true, moved: true })
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Change map renderer center')
+        expect(scene.undo.committed).toEqual(['Change map renderer center'])
         // Typed setter receives the Vector wrapper itself; wrapper
         // layer unwraps for the C++ side.
-        expect(getAssigned()).toBe(vector)
+        expect(rend.center).toBe(vector)
         // The action log replays the op by name, so this is a wire format:
         // no centre in it, a replay takes the view's own.
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             [100, 'recenter_map', { rendId: 11 }, ['rendId']],
         ])
-    })
-
-    it('returns ok=false when view is not found', () => {
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => ({}))
-        const ctx = makeCtx({ scene, view: null })
-        const res = redrawMapCenter(ctx, { sceneId: 100, rendId: 11, viewId: 999 })
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/view/) }))
     })
 })

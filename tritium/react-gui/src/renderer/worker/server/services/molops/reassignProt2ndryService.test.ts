@@ -12,72 +12,49 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
 
-vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    recordOp: vi.fn(),
-}))
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { errorOf } from '@renderer/worker/testing'
+import { errorOf, fakeObject, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 const { reassignProt2ndry } = services
 
-function makeUndoScene(uid: number) {
-    return {
-        uid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn(),
-    }
-}
-
-function makeCtx(opts: {
-    scene?: ReturnType<typeof makeUndoScene> | null
-    sceneId?: number
-    molAnlMgr?: unknown
-    mol?: unknown
-}) {
-    const sid = opts.sceneId ?? 100
-    const scene = opts.scene ?? makeUndoScene(sid)
-    scene.getObject = vi.fn(() => (opts.mol === undefined ? { __mol: true } : opts.mol))
-    return {
-        ctx: {
-            sceMgr: { getScene: vi.fn((id: number) => (id === sid ? scene : null)) },
-            svc: {
-                getService: vi.fn((name: string) =>
-                    name === 'MolAnlManager' ? opts.molAnlMgr ?? null : null,
-                ),
-            },
-        } as unknown as WorkerContext,
-        scene,
-    }
+/** Scene 100 with molecule 7, over the given MolAnlManager methods. */
+function setup(molAnlMgr: Record<string, unknown> | null) {
+    const mol = fakeObject({ uid: 7 })
+    const scene = fakeScene({ uid: 100, objects: [mol] })
+    const { ctx } = makeWorkerCtx({
+        scenes: [scene],
+        getService: (name) => (name === 'MolAnlManager' ? molAnlMgr : null),
+    })
+    return { ctx, scene, mol }
 }
 
 describe('reassignProt2ndry', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('recalc: calls calcProt2ndry2(mol, ignBulge, angle) in a "Recalc ..." txn, no selection', () => {
-        const mol = { __mol: true }
         const calcProt2ndry2 = vi.fn()
         const setProt2ndry = vi.fn()
-        const { ctx, scene } = makeCtx({ mol, molAnlMgr: { calcProt2ndry2, setProt2ndry } })
+        const { ctx, scene, mol } = setup({ calcProt2ndry2, setProt2ndry })
 
         const res = reassignProt2ndry(ctx, {
             sceneId: 100, objId: 7, mode: 'recalc', ignBulge: true, helixGapAngle: 120,
         })
 
         expect(res).toEqual({ ok: true })
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Recalc protein secondary str')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Recalc protein secondary str'])
         expect(calcProt2ndry2).toHaveBeenCalledWith(mol, true, 120)
         expect(makeSel).not.toHaveBeenCalled()
         expect(setProt2ndry).not.toHaveBeenCalled()
@@ -85,17 +62,16 @@ describe('reassignProt2ndry', () => {
 
     it('recalc: defaults ignBulge=false and angle=0 when omitted', () => {
         const calcProt2ndry2 = vi.fn()
-        const { ctx } = makeCtx({ molAnlMgr: { calcProt2ndry2, setProt2ndry: vi.fn() } })
+        const { ctx, mol } = setup({ calcProt2ndry2, setProt2ndry: vi.fn() })
 
         reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'recalc' })
 
-        expect(calcProt2ndry2).toHaveBeenCalledWith({ __mol: true }, false, 0)
+        expect(calcProt2ndry2).toHaveBeenCalledWith(mol, false, 0)
     })
 
     it('assign: compiles selection and calls setProt2ndry(mol, sel, secType) in an "Assign ..." txn', () => {
-        const mol = { __mol: true }
         const setProt2ndry = vi.fn()
-        const { ctx, scene } = makeCtx({ mol, molAnlMgr: { calcProt2ndry2: vi.fn(), setProt2ndry } })
+        const { ctx, scene, mol } = setup({ calcProt2ndry2: vi.fn(), setProt2ndry })
 
         const res = reassignProt2ndry(ctx, {
             sceneId: 100, objId: 7, mode: 'assign', selStr: 'chain A', secType: 2,
@@ -103,13 +79,12 @@ describe('reassignProt2ndry', () => {
 
         expect(res).toEqual({ ok: true })
         expect(makeSel).toHaveBeenCalledWith(ctx, 'chain A', 100)
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Assign protein secondary str')
+        expect(scene.undo.committed).toEqual(['Assign protein secondary str'])
         expect(setProt2ndry).toHaveBeenCalledWith(mol, { __sel: true }, 2)
     })
 
     it('records set_secondary_structure: a recalc with its options, an assignment with the type by name', () => {
-        const mgr = { calcProt2ndry2: vi.fn(), setProt2ndry: vi.fn() }
-        const { ctx } = makeCtx({ molAnlMgr: mgr })
+        const { ctx } = setup({ calcProt2ndry2: vi.fn(), setProt2ndry: vi.fn() })
 
         reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'recalc', ignBulge: true, helixGapAngle: 120 })
         reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'assign', selStr: 'chain A', secType: 2 })
@@ -125,7 +100,7 @@ describe('reassignProt2ndry', () => {
     it('assign: ok=false when the selection fails to compile', () => {
         ;(makeSel as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(null)
         const setProt2ndry = vi.fn()
-        const { ctx } = makeCtx({ molAnlMgr: { calcProt2ndry2: vi.fn(), setProt2ndry } })
+        const { ctx } = setup({ calcProt2ndry2: vi.fn(), setProt2ndry })
 
         const res = reassignProt2ndry(ctx, {
             sceneId: 100, objId: 7, mode: 'assign', selStr: 'bogus(', secType: 1,
@@ -137,14 +112,14 @@ describe('reassignProt2ndry', () => {
     })
 
     it('ok=false when the molecule is missing', () => {
-        const { ctx } = makeCtx({ mol: null, molAnlMgr: { calcProt2ndry2: vi.fn(), setProt2ndry: vi.fn() } })
+        const { ctx } = setup({ calcProt2ndry2: vi.fn(), setProt2ndry: vi.fn() })
         const res = reassignProt2ndry(ctx, { sceneId: 100, objId: 999, mode: 'recalc' })
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toMatch(/molecule/)
     })
 
     it('ok=false when MolAnlManager is unavailable', () => {
-        const { ctx } = makeCtx({ molAnlMgr: null })
+        const { ctx } = setup(null)
         const res = reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'recalc' })
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toMatch(/MolAnlManager/)
@@ -152,13 +127,12 @@ describe('reassignProt2ndry', () => {
 
     it('rolls back when the C++ call throws', () => {
         const calcProt2ndry2 = vi.fn(() => { throw new Error('boom') })
-        const { ctx, scene } = makeCtx({ molAnlMgr: { calcProt2ndry2, setProt2ndry: vi.fn() } })
+        const { ctx, scene } = setup({ calcProt2ndry2, setProt2ndry: vi.fn() })
 
         const res = reassignProt2ndry(ctx, { sceneId: 100, objId: 7, mode: 'recalc' })
 
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toMatch(/boom/)
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo).toMatchObject({ committed: [], rolledBack: ['Recalc protein secondary str'] })
     })
 })

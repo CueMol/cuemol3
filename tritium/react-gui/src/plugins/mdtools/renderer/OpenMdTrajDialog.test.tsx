@@ -61,24 +61,6 @@ afterEach(() => {
 })
 
 describe('OpenMdTrajDialog', () => {
-    it('disables Open until a topology and at least one trajectory are chosen', async () => {
-        installPickerApi()
-        const { unmount } = mountTree(
-            <OpenMdTrajDialog visible onConfirm={vi.fn()} onCancel={vi.fn()} />,
-        )
-        expect(button('Open').disabled).toBe(true)
-
-        act(() => button('Browse...').click())
-        await flushPromises()
-        // Topology alone is not enough.
-        expect(button('Open').disabled).toBe(true)
-
-        act(() => button('Add...').click())
-        await flushPromises()
-        expect(button('Open').disabled).toBe(false)
-        unmount()
-    })
-
     it('Add opens a multi-select picker with the trajectory filters and appends every path', async () => {
         const api = installPickerApi()
         const { unmount } = mountTree(
@@ -106,10 +88,14 @@ describe('OpenMdTrajDialog', () => {
         const { unmount } = mountTree(
             <OpenMdTrajDialog visible onConfirm={onConfirm} onCancel={vi.fn()} />,
         )
+        // Open stays disabled until a topology and a trajectory are chosen.
+        expect(button('Open').disabled).toBe(true)
         act(() => button('Browse...').click())
         await flushPromises()
+        expect(button('Open').disabled).toBe(true)
         act(() => button('Add...').click())
         await flushPromises()
+        expect(button('Open').disabled).toBe(false)
 
         act(() => button('Open').click())
         expect(onConfirm).toHaveBeenCalledWith({
@@ -117,17 +103,6 @@ describe('OpenMdTrajDialog', () => {
             trajPaths: ['/p/a.dcd', '/p/b.xtc'],
             nevery: 1,
         })
-        unmount()
-    })
-
-    it('Cancel resolves via onCancel', () => {
-        installPickerApi()
-        const onCancel = vi.fn()
-        const { unmount } = mountTree(
-            <OpenMdTrajDialog visible onConfirm={vi.fn()} onCancel={onCancel} />,
-        )
-        act(() => button('Cancel').click())
-        expect(onCancel).toHaveBeenCalled()
         unmount()
     })
 })

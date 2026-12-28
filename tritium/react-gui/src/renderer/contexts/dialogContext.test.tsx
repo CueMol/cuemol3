@@ -32,7 +32,6 @@ vi.mock('@renderer/contexts/ApbsConfigContext', () => ({
 }))
 
 const { DialogProvider } = await import('@renderer/contexts/DialogContext')
-const { useShowAboutDialog } = await import('@renderer/dialogs/AboutDialogProvider')
 const { useShowNewTabDialog } = await import('@renderer/dialogs/NewTabDialogProvider')
 const { useShowConfirmCloseTabDialog } = await import('@renderer/dialogs/ConfirmCloseTabDialogProvider')
 const { useShowFileOpenOptionDialog } = await import('@renderer/dialogs/fopen-opt-dlgs/FileOpenOptionDialogProvider')
@@ -47,14 +46,12 @@ function findButtonByText(root: ParentNode, text: string): HTMLButtonElement | n
   return buttons.find((b: HTMLButtonElement) => (b.textContent ?? '').trim() === text) ?? null
 }
 
-let showAbout: () => Promise<void>
 let showNewTab: (args: NewTabDialogArgs) => Promise<unknown>
 let showConfirmClose: (args: { sceneName: string }) => Promise<unknown>
 let showFileOpenOption: (args: { filePath: string; sceneId: number; rendererTypes?: string[] }) => Promise<unknown>
 let showTextPrompt: (args: { title: string; label: string; defaultValue?: string; confirmLabel?: string }) => Promise<string | null>
 
 const Probe: React.FC = () => {
-  showAbout = useShowAboutDialog()
   showNewTab = useShowNewTabDialog()
   showConfirmClose = useShowConfirmCloseTabDialog()
   showFileOpenOption = useShowFileOpenOptionDialog()
@@ -81,21 +78,6 @@ describe('DialogProvider (per-dialog factory)', () => {
     vi.restoreAllMocks()
   })
 
-  it('useShowAboutDialog: opens, OK resolves the Promise', async () => {
-    const handle = mount()
-    let resolved = false
-    const p = showAbout().then(() => { resolved = true })
-    await flushPromises()
-
-    const okBtn = findButtonByText(document.body, 'OK')
-    expect(okBtn).toBeTruthy()
-    okBtn!.click()
-
-    await p
-    expect(resolved).toBe(true)
-    handle.unmount()
-  })
-
   it('useShowConfirmCloseTabDialog: Cancel resolves with "cancel"', async () => {
     const handle = mount()
     const p = showConfirmClose({ sceneName: 'Scene_1' })
@@ -119,23 +101,6 @@ describe('DialogProvider (per-dialog factory)', () => {
     discardBtn!.click()
 
     expect(await p).toBe('discard')
-    handle.unmount()
-  })
-
-  it('useShowNewTabDialog: Cancel resolves with null', async () => {
-    const handle = mount()
-    const p = showNewTab({
-      currentSceneName: null,
-      defaultSceneName: 'Scene_1',
-      defaultViewName: 'View_1',
-    })
-    await flushPromises()
-
-    const cancelBtn = findButtonByText(document.body, 'Cancel')
-    expect(cancelBtn).toBeTruthy()
-    cancelBtn!.click()
-
-    expect(await p).toBeNull()
     handle.unmount()
   })
 
@@ -222,11 +187,5 @@ describe('DialogProvider (per-dialog factory)', () => {
 
     expect(await p).toBe('group1')
     handle.unmount()
-  })
-
-  it('useShowAboutDialog throws outside its provider', () => {
-    expect(() =>
-      mountTree(React.createElement(Probe)),
-    ).toThrow(/AboutDialogProvider/)
   })
 })

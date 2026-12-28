@@ -2,11 +2,10 @@
  * Degrade-detection tests for the modal-aware menu accelerator block.
  *
  * Pinned contract:
- *   1. `useDialogFactory` Provider increments the modal counter when
- *      `visible` becomes true and decrements on close / unmount.
- *   2. The 0 -> 1 / 1 -> 0 boundaries fire `MENU_SET_MODAL_BLOCKED` to main;
+ *   1. `useDialogFactory` Provider counts its dialog in while it is visible:
+ *      the 0 -> 1 / 1 -> 0 boundaries fire `MENU_SET_MODAL_BLOCKED` to main;
  *      stacking dialogs (1 -> 2, 2 -> 1) does NOT re-fire the IPC.
- *   3. Dialogs still work when no `ModalOpenCounterProvider` is mounted (the
+ *   2. Dialogs still work when no `ModalOpenCounterProvider` is mounted (the
  *      counter hook returns null and the factory tolerates it).
  */
 
@@ -25,10 +24,7 @@ vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({
 }))
 
 import { IPC } from '@shared/ipcChannels'
-import {
-  ModalOpenCounterProvider,
-  ModalOpenCounterTestProvider,
-} from '@renderer/contexts/ModalOpenCounterContext'
+import { ModalOpenCounterProvider } from '@renderer/contexts/ModalOpenCounterContext'
 import { createDialogHook } from '@renderer/dialogs/useDialogFactory'
 import {
   mountTree,
@@ -73,47 +69,6 @@ describe('Modal-aware menu accelerator block', () => {
   afterEach(() => {
     teardownElectronAPI()
     vi.restoreAllMocks()
-  })
-
-  it('Provider increments / decrements counter on visible change', async () => {
-    const inc = vi.fn()
-    const dec = vi.fn()
-    const Dlg = makeTestDialog()
-
-    let show!: () => Promise<string>
-    const Probe: React.FC = () => {
-      show = Dlg.useShow() as unknown as () => Promise<string>
-      return null
-    }
-
-    const tree = React.createElement(
-      ModalOpenCounterTestProvider as React.FC<{
-        value: { inc: () => void; dec: () => void }
-        children?: React.ReactNode
-      }>,
-      { value: { inc, dec } },
-      React.createElement(
-        Dlg.Provider,
-        null,
-        React.createElement(Probe),
-      ),
-    )
-    const handle = mountTree(tree)
-
-    expect(inc).not.toHaveBeenCalled()
-    expect(dec).not.toHaveBeenCalled()
-
-    const p = show()
-    await flushPromises()
-    expect(inc).toHaveBeenCalledTimes(1)
-    expect(dec).not.toHaveBeenCalled()
-
-    findOk(document.body).click()
-    expect(await p).toBe('ok')
-    await flushPromises()
-    expect(dec).toHaveBeenCalledTimes(1)
-
-    handle.unmount()
   })
 
   it('IPC fires only on 0<->1 boundaries, not on 1<->2 stacking', async () => {

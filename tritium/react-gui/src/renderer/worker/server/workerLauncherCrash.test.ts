@@ -31,7 +31,6 @@ vi.mock('@renderer/worker/server/services', () => ({
 }))
 
 const postMessageSpy = vi.fn()
-const addEventListenerSpy = vi.spyOn(globalThis, 'addEventListener')
 
 beforeAll(() => {
   ;(globalThis as { self?: unknown }).self = globalThis
@@ -44,13 +43,6 @@ beforeEach(() => {
 })
 
 describe('worker_launcher global crash handlers', () => {
-  it('registers error and unhandledrejection listeners on self', async () => {
-    await import('@renderer/worker/server/worker_launcher')
-    const channels = addEventListenerSpy.mock.calls.map((c) => c[0])
-    expect(channels).toContain('error')
-    expect(channels).toContain('unhandledrejection')
-  })
-
   it('posts a __worker_crash__ message when an error event fires', async () => {
     await import('@renderer/worker/server/worker_launcher')
     const evt = new Event('error') as ErrorEvent

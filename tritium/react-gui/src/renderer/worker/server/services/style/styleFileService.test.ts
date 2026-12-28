@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/style/style.service'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -9,45 +9,20 @@ vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => 
 }))
 
 function buildCtx(opts: {
-    sceneOk?: boolean
     loadReturns?: number
     saveReturns?: boolean
     src?: string
 } = {}) {
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-
-    const loadStyleSetFromFile = vi.fn(
-        (_scope: number, _path: string, _ro: boolean) =>
-            opts.loadReturns ?? 42,
-    )
-    const saveStyleSetToFile = vi.fn(
-        (_scope: number, _id: number, _path: string) => opts.saveReturns ?? true,
-    )
-    const getStyleSetSource = vi.fn((_id: number) => opts.src ?? '')
+    const loadStyleSetFromFile = vi.fn(() => opts.loadReturns ?? 42)
+    const saveStyleSetToFile = vi.fn(() => opts.saveReturns ?? true)
     const firePendingEvents = vi.fn()
     const mgr = {
-        loadStyleSetFromFile,
-        saveStyleSetToFile,
-        getStyleSetSource,
-        firePendingEvents,
+        loadStyleSetFromFile, saveStyleSetToFile, firePendingEvents,
+        getStyleSetSource: () => opts.src ?? '',
     }
-
-    const scene = { startUndoTxn, commitUndoTxn, rollbackUndoTxn }
-    const getScene = vi.fn(() => (opts.sceneOk === false ? null : scene))
-    const getService = vi.fn(() => mgr)
-    const ctx = {
-        sceMgr: { getScene },
-        svc: { getService },
-    } as unknown as WorkerContext
-
-    return {
-        ctx, mgr,
-        loadStyleSetFromFile, saveStyleSetToFile, getStyleSetSource,
-        firePendingEvents,
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
+    const scene = fakeScene({ uid: 1 })
+    const { ctx } = makeWorkerCtx({ scenes: [scene], getService: () => mgr })
+    return { ctx, scene, loadStyleSetFromFile, saveStyleSetToFile, firePendingEvents }
 }
 
 describe('styleFile.loadStyleSetFromFile', () => {
@@ -79,12 +54,12 @@ describe('styleFile.loadStyleSetFromFile', () => {
 
 describe('styleFile.saveStyleSetToFile (Save As)', () => {
     it('calls saveStyleSetToFile under "Change style\'s source" txn', () => {
-        const { ctx, saveStyleSetToFile, startUndoTxn } = buildCtx()
+        const { ctx, saveStyleSetToFile, scene } = buildCtx()
         const res = services.saveStyleSetToFile(ctx, {
             sceneId: 1, scopeId: 1, styleSetId: 23, path: '/foo.xml',
         })
         expect(res.ok).toBe(true)
-        expect(startUndoTxn).toHaveBeenCalledWith("Change style's source")
+        expect(scene.undo.committed).toEqual(["Change style's source"])
         expect(saveStyleSetToFile).toHaveBeenCalledWith(1, 23, '/foo.xml')
     })
 
@@ -109,14 +84,14 @@ describe('styleFile.saveStyleSetToCurrentSrc', () => {
     })
 
     it('writes to the existing src when present', () => {
-        const { ctx, saveStyleSetToFile, startUndoTxn } = buildCtx({
+        const { ctx, saveStyleSetToFile, scene } = buildCtx({
             src: '/x/existing.xml',
         })
         const res = services.saveStyleSetToCurrentSrc(ctx, {
             sceneId: 1, scopeId: 1, styleSetId: 23,
         })
         expect(res).toEqual({ ok: true, saved: true })
-        expect(startUndoTxn).toHaveBeenCalledWith('Save style file')
+        expect(scene.undo.committed).toEqual(['Save style file'])
         expect(saveStyleSetToFile).toHaveBeenCalledWith(1, 23, '/x/existing.xml')
     })
 
@@ -134,7 +109,6 @@ describe('styleFile recorded ops', () => {
     // the scene's "mine", set 24 a global one.
     it('records load_style_file / save_style_file (path null for a save in place), nothing for a set that is not the scene\'s', () => {
         const { ctx } = buildCtx({ src: '/x/existing.xml' })
-        Object.assign(ctx.sceMgr.getScene(1) as object, { uid: 1 })
         Object.assign(ctx, {
             styleMgr: {
                 getStyleSetsJSON: () => JSON.stringify([

@@ -1,24 +1,15 @@
 /**
  * Degrade-detection tests for the clipboard menu plumbing.
  *
- * Three contracts are pinned:
- *
- * 1. APP_MENU's Edit group carries cut/copy/paste as *pure role* items (no
- *    ipcChannel) so main/menu.ts delegates them natively to Electron -- without
- *    these on macOS Cmd+C/X/V are not delivered and clipboard fails app-wide.
- *
- * 2. Select All is NOT a native role (that selects the whole document); it is
- *    an ipcChannel item ('menu:select-all') routed to the renderer's scoped
- *    selectAllInScope.
- *
- * 3. buildTextContextMenuTemplate's branch behaviour, including the
- *    "non-editable + no selection -> empty template" gate that stops the
- *    generic right-click menu from colliding with the scene-tree / navi
- *    context menus, and that Select All uses the scoped callback not a role.
+ * Pins buildTextContextMenuTemplate's branch behaviour, including the
+ * "non-editable + no selection -> empty template" gate that stops the
+ * generic right-click menu from colliding with the scene-tree / navi
+ * context menus, and that Select All uses the scoped callback not a role.
+ * (That the Edit menu's own text items are channel items with a declared
+ * accelerator is held by shared/menuAccel.test.ts.)
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { APP_MENU, type AppMenuItem } from '@shared/menuTemplate'
 import { buildTextCtxMenuNodes } from '@shared/textCtxMenu'
 import { isSeparatorNode } from '@shared/menuNodes'
 
@@ -27,37 +18,6 @@ import { isSeparatorNode } from '@shared/menuNodes'
 vi.mock('electron', () => ({ Menu: { buildFromTemplate: vi.fn() } }))
 
 const { buildTextContextMenuTemplate } = await import('@main/textContextMenu')
-
-function editItem(id: string): AppMenuItem | undefined {
-  const edit = APP_MENU.find((g) => g.label === 'Edit')
-  return edit?.submenu.find((i) => i.id === id)
-}
-
-describe('APP_MENU Edit clipboard items', () => {
-  it.each([
-    ['cut', 'menu:edit-cut', 'CmdOrCtrl+X'],
-    ['copy', 'menu:edit-copy', 'CmdOrCtrl+C'],
-    ['paste', 'menu:edit-paste', 'CmdOrCtrl+V'],
-  ])('%s is a focus-routed ipcChannel item, not a native role', (id, channel, accel) => {
-    // A role item would run natively before the renderer saw the keystroke,
-    // which is precisely what the scene-tree / paint-deck routing needs to
-    // intercept. Declaring the channel means we must also declare the
-    // accelerator, since Electron only supplies one for roles.
-    const item = editItem(id)
-    expect(item).toBeDefined()
-    expect(item?.role).toBeUndefined()
-    expect(item?.ipcChannel).toBe(channel)
-    expect(item?.accelerator).toBe(accel)
-  })
-
-  it('select-all is a scoped ipcChannel item, not a native role', () => {
-    const item = editItem('select-all')
-    expect(item).toBeDefined()
-    expect(item?.role).toBeUndefined()
-    expect(item?.ipcChannel).toBe('menu:select-all')
-    expect(item?.accelerator).toBe('CmdOrCtrl+A')
-  })
-})
 
 const ALL_TRUE = { canCut: true, canCopy: true, canPaste: true, canSelectAll: true }
 
@@ -83,6 +43,10 @@ describe('buildTextContextMenuTemplate', () => {
     expect(t.find((i) => i.role === 'cut')?.enabled).toBe(true)
   })
 
+  // The Rendering window registers the same context menu. Its Select All used
+  // to push MENU_GENERIC, which only the main window listens for, so from the
+  // Rendering window it was a silent no-op; the callback acts on the window
+  // that showed the menu.
   it('Select All uses the scoped callback, not a native role', () => {
     const onSelectAll = vi.fn()
     const t = buildTextContextMenuTemplate(
@@ -147,31 +111,4 @@ describe('buildTextCtxMenuNodes (win/linux React path)', () => {
     })
     expect(nodes).toEqual([])
   })
-})
-
-/**
- * The Rendering window registers the same context menu. Its Select All used to
- * push MENU_GENERIC, which only the main window listens for, so from the
- * Rendering window it was a silent no-op. Acting on the window's own contents
- * works for both.
- */
-describe('text context menu Select All (macOS native path)', () => {
-    it('selects in the window that showed the menu', async () => {
-        const { buildTextContextMenuTemplate } = await import('./textContextMenu')
-        const selectAll = vi.fn()
-        const template = buildTextContextMenuTemplate(
-            {
-                isEditable: true,
-                selectionText: '',
-                editFlags: { canCut: false, canCopy: false, canPaste: true, canSelectAll: true },
-            },
-            selectAll,
-        )
-        const item = template.find(
-            (t) => typeof t.label === 'string' && /select all/i.test(t.label),
-        )
-        expect(item).toBeDefined()
-        item!.click?.(undefined as never, undefined as never, undefined as never)
-        expect(selectAll).toHaveBeenCalledTimes(1)
-    })
 })

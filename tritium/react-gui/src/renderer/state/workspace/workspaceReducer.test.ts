@@ -23,10 +23,6 @@ const open = (s: WorkspaceState, viewId: number, sceneId = 100, title = `Scene:$
   reduce(s, { type: 'openMolView', title, viewId, sceneId })
 
 describe('workspaceReducer', () => {
-  it('starts with no tabs and no active tab (the WelcomePane empty state)', () => {
-    expect(INITIAL_WORKSPACE).toEqual({ tabs: [], activeTabId: '', lastMolViewTabId: '' })
-  })
-
   it('opening a molview adds its tab and makes it active; both ids ride the record', () => {
     const s = open(INITIAL_WORKSPACE, 10, 100, 'A:0')
     expect(s.tabs).toHaveLength(1)
@@ -47,7 +43,9 @@ describe('workspaceReducer', () => {
     s = open(s, 20)
     s = reduce(s, { type: 'activateView', viewId: 10 })
     expect(activeMolViewOf(s)?.viewId).toBe(10)
-    // Unknown: same state object, nothing thrown.
+    // Unknown: same state object, nothing thrown. The window-close sweep
+    // relies on this: it may activate a view whose tab was closed in the
+    // same tick.
     expect(reduce(s, { type: 'activateView', viewId: 999 })).toBe(s)
   })
 
@@ -62,29 +60,18 @@ describe('workspaceReducer', () => {
     expect(activeMolViewOf(s)).toEqual({ viewId: 10, sceneId: 100 })
   })
 
-  it('close then activateView in the same tick does not throw (the window-close sweep)', () => {
-    let s = open(INITIAL_WORKSPACE, 10)
-    s = open(s, 20)
-    s = reduce(s, { type: 'close', id: molViewTabId(20) })
-    expect(() => reduce(s, { type: 'activateView', viewId: 20 })).not.toThrow()
-    expect(s.tabs).toHaveLength(1)
-  })
-
   it('closing the active tab activates the last remaining one, or nothing', () => {
     let s = open(INITIAL_WORKSPACE, 10)
     s = open(s, 20)
-    s = reduce(s, { type: 'activate', id: molViewTabId(10) })
+    s = open(s, 30)
+    // Closing an inactive tab leaves the active one alone.
     s = reduce(s, { type: 'close', id: molViewTabId(10) })
-    expect(s.activeTabId).toBe(molViewTabId(20))
+    expect(s.activeTabId).toBe(molViewTabId(30))
+    s = reduce(s, { type: 'activate', id: molViewTabId(20) })
     s = reduce(s, { type: 'close', id: molViewTabId(20) })
+    expect(s.activeTabId).toBe(molViewTabId(30))
+    s = reduce(s, { type: 'close', id: molViewTabId(30) })
     expect(s).toEqual({ tabs: [], activeTabId: '', lastMolViewTabId: '' })
-  })
-
-  it('closing an inactive tab leaves the active one alone', () => {
-    let s = open(INITIAL_WORKSPACE, 10)
-    s = open(s, 20)
-    s = reduce(s, { type: 'close', id: molViewTabId(10) })
-    expect(s.activeTabId).toBe(molViewTabId(20))
   })
 
   it('opens the Settings tab once and re-activates it afterwards', () => {

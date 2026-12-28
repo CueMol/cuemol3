@@ -29,19 +29,6 @@ function chevronExpanded(container: HTMLElement): string | null {
 }
 
 describe('PaneSectionHeader', () => {
-  it('shows the caretDown chevron when expanded', () => {
-    const { container, unmount } = mountTree(
-      <PaneSectionHeader
-        title="Color"
-        icon="ui.tint"
-        collapsed={false}
-        onToggleCollapse={vi.fn()}
-      />,
-    )
-    expect(chevronExpanded(container)).toBe('true')
-    unmount()
-  })
-
   it('flips to the caretRight chevron when collapsed', () => {
     const { container, unmount } = mountTree(
       <PaneSectionHeader
@@ -91,14 +78,6 @@ describe('PaneSectionHeader', () => {
     expect(onAction).toHaveBeenCalledTimes(1)
     // stopPropagation on the actions wrapper means the header toggle is silent.
     expect(onToggle).not.toHaveBeenCalled()
-    unmount()
-  })
-
-  it('omits the chevron when onToggleCollapse is not provided', () => {
-    const { container, unmount } = mountTree(
-      <PaneSectionHeader title="Static" icon="ui.tint" />,
-    )
-    expect(container.querySelector('.section-chevron')).toBeNull()
     unmount()
   })
 })

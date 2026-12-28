@@ -14,16 +14,17 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
-vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    recordOp: vi.fn(),
-}))
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
-import { okOf, errorOf } from '@renderer/worker/testing'
+import { okOf, errorOf, fakeObject, fakeScene, fakeView, makeWorkerCtx } from '@renderer/worker/testing'
+import type { FakeObject } from '@renderer/worker/testing'
 
 const { cutSurfByPlane } = services
 
@@ -44,63 +45,26 @@ function wireVectors() {
     VIEW_CENTER.add = vi.fn(() => PLANE_CENTER)
 }
 
-function makeView(slab: number) {
+/** Scene 100 with view 7 (slab 10), the target and objects of the given names; a clone gives `cloneObj`. */
+function makeCtx(opts: { tgt: FakeObject; cloneObj?: FakeObject; existingNames?: string[] }) {
     const matrix = { mulvec: vi.fn(() => NORM_ROT) }
-    const quat = { conjugate: vi.fn(() => ({ toMatrix: vi.fn(() => matrix) })) }
-    return {
-        slab,
-        rotation: quat,
-        center: VIEW_CENTER,
-    }
+    const rotation = { conjugate: vi.fn(() => ({ toMatrix: vi.fn(() => matrix) })) }
+    const view = fakeView({ uid: 7, extra: { slab: 10, rotation, center: VIEW_CENTER } })
+    const others = (opts.existingNames ?? []).map((name) => fakeObject({ name }))
+    const scene = fakeScene({ uid: 100, objects: [opts.tgt, ...others], views: [view] })
+    const { ctx, strMgr } = makeWorkerCtx({
+        scenes: [scene],
+        createObj: () => ({ __v: 'z', set4: vi.fn() }),
+        extra: { strMgr: { toXML: vi.fn(() => '<xml/>'), fromXML: vi.fn(() => opts.cloneObj ?? null) } },
+    })
+    return { ctx, scene, rotation, strMgr }
 }
 
-function makeCtx(opts: {
-    tgt?: any
-    view?: any
-    cloneObj?: any
-    cloneXml?: string | null
-    existingNames?: string[]
-    sceneId?: number
-    viewId?: number
-}) {
-    const sid = opts.sceneId ?? 100
-    const vid = opts.viewId ?? 7
-    const names = new Set(opts.existingNames ?? [])
-    const scene = {
-        uid: sid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn((id: number) => (id === 1 ? opts.tgt ?? null : null)),
-        getObjectByName: vi.fn((n: string) => (names.has(n) ? {} : null)),
-        addObject: vi.fn(),
-    }
-    const view = opts.view ?? makeView(10)
-    const strMgr = {
-        toXML: vi.fn(() => opts.cloneXml ?? '<xml/>'),
-        fromXML: vi.fn(() => opts.cloneObj ?? null),
-    }
-    const ctx = {
-        sceMgr: {
-            getScene: vi.fn((id: number) => (id === sid ? scene : null)),
-            getView: vi.fn((id: number) => (id === vid ? view : null)),
-        },
-        svc: {
-            createObj: vi.fn(() => ({
-                __v: 'z',
-                set4: vi.fn(),
-            })),
-        },
-        strMgr,
-    } as unknown as WorkerContext
-    return { ctx, scene, view, strMgr }
+function makeSurf(uid: number, name = 'surf1', cutByPlane2 = vi.fn()) {
+    return fakeObject({ uid, name, className: 'MolSurfObj', extra: { cutByPlane2 } })
 }
 
-function makeSurf(uid: number, name = 'surf1') {
-    return { uid, name, cutByPlane2: vi.fn() }
-}
-
-const BASE = { sceneId: 100, viewId: 7, objId: 1, mode: 'full' as const, density: 5 }
+const BASE = { sceneId: 100, viewId: 7, objId: 11, mode: 'full' as const, density: 5 }
 
 describe('cutSurfByPlane', () => {
     beforeEach(() => {
@@ -110,15 +74,14 @@ describe('cutSurfByPlane', () => {
 
     it('full mode: cuts the target with (body=true, sect=true) in one txn', () => {
         const tgt = makeSurf(11)
-        const { ctx, scene, view } = makeCtx({ tgt })
+        const { ctx, scene, rotation } = makeCtx({ tgt })
 
         const res = cutSurfByPlane(ctx, { ...BASE, mode: 'full' })
 
         expect(res.ok).toBe(true)
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Cut surface by plane')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Cut surface by plane'])
         // plane math wiring
-        expect(view.rotation.conjugate).toHaveBeenCalled()
+        expect(rotation.conjugate).toHaveBeenCalled()
         expect(VIEW_CENTER.add).toHaveBeenCalledWith(NORM_SCALED_HALF)
         // cutByPlane2(density, flippedNormal, planeCenter, body, sect)
         expect(tgt.cutByPlane2).toHaveBeenCalledWith(5, NORM_FLIPPED, PLANE_CENTER, true, true)
@@ -175,32 +138,18 @@ describe('cutSurfByPlane', () => {
     })
 
     it('rolls back the txn when cutByPlane2 throws', () => {
-        const tgt = makeSurf(11)
-        tgt.cutByPlane2.mockImplementation(() => {
-            throw new Error('boom')
-        })
+        const tgt = makeSurf(11, 'surf1', vi.fn(() => { throw new Error('boom') }))
         const { ctx, scene } = makeCtx({ tgt })
         const res = cutSurfByPlane(ctx, { ...BASE })
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toMatch(/boom/)
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo).toMatchObject({ committed: [], rolledBack: ['Cut surface by plane'] })
     })
 
     it('returns ok=false when the surface object is missing', () => {
-        const { ctx } = makeCtx({ tgt: null })
-        const res = cutSurfByPlane(ctx, { ...BASE })
+        const { ctx } = makeCtx({ tgt: makeSurf(11) })
+        const res = cutSurfByPlane(ctx, { ...BASE, objId: 999 })
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toMatch(/surface object/)
-    })
-
-    it('returns ok=false when the view is missing', () => {
-        const tgt = makeSurf(11)
-        const { ctx } = makeCtx({ tgt, view: null })
-        // view lookup returns null for any id since we passed null
-        ;(ctx.sceMgr as any).getView = vi.fn(() => null)
-        const res = cutSurfByPlane(ctx, { ...BASE })
-        expect(res.ok).toBe(false)
-        expect(errorOf(res)).toMatch(/view/)
     })
 })

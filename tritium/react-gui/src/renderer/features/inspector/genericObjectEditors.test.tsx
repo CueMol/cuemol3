@@ -6,7 +6,7 @@
  * These properties reach the renderer as their C++ `toString()` text (every
  * one of them has `isStrConv() == true`), so the editors are only correct if
  * they read and rewrite exactly that text. The conversion tests below are the
- * real contract; the render tests just pin which control each type gets.
+ * real contract.
  */
 
 import React from 'react'
@@ -18,7 +18,6 @@ import {
   cppTimeToMs,
   msToCppTime,
 } from '@renderer/features/inspector/GenericTab'
-import { parseVector, formatVector } from '@renderer/h3-kit/form'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -86,26 +85,6 @@ describe('cppTimeToMs / msToCppTime (qlib::LScrTime string form)', () => {
   })
 })
 
-describe('parseVector / formatVector (qlib::Vector4D string form)', () => {
-  it('round-trips 3- and 4-component vectors, preserving the component count', () => {
-    expect(parseVector('(1,2,3)')).toEqual([1, 2, 3])
-    expect(parseVector('(1,2,3,4)')).toEqual([1, 2, 3, 4])
-    expect(formatVector([1, 2, 3])).toBe('(1,2,3)')
-    expect(formatVector([1, 2, 3, 4])).toBe('(1,2,3,4)')
-  })
-
-  it('accepts the real-number and whitespace forms C++ emits', () => {
-    expect(parseVector('(0.5,-1.25,3)')).toEqual([0.5, -1.25, 3])
-    expect(parseVector(' (1, 2, 3) ')).toEqual([1, 2, 3])
-  })
-
-  it('rejects anything that is not a 3/4-component tuple', () => {
-    for (const bad of ['', '1,2,3', '(1,2)', '(1,2,3,4,5)', '(a,b,c)']) {
-      expect(parseVector(bad), bad).toBeNull()
-    }
-  })
-})
-
 describe('GenericTab object-property editors', () => {
   it('gives a colour property the colour picker field', () => {
     const view = mountWith({
@@ -127,14 +106,6 @@ describe('GenericTab object-property editors', () => {
     expect(
       [...cells].map((c) => c.querySelector('.h3-form-vector-axis')?.textContent),
     ).toEqual(['x', 'y', 'z'])
-    view.unmount()
-  })
-
-  it('gives a time property the timecode field', () => {
-    const view = mountWith({ type: 'object<TimeValue>', value: '1:30.500' })
-    expect(
-      view.container.querySelector('.insp-generic-detail-editor .h3-form-time'),
-    ).not.toBeNull()
     view.unmount()
   })
 

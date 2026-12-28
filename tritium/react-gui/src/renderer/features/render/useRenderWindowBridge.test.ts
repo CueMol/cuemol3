@@ -290,29 +290,6 @@ describe('useRenderWindowBridge', () => {
         h.unmount();
     });
 
-    it('VIEW_SIZE_REQUEST replies with the canvas pixel size', async () => {
-        const { cm } = makeCm();
-        const canvas = document.createElement('canvas');
-        canvas.setAttribute('data-molview-canvas', '');
-        canvas.getBoundingClientRect = () =>
-            ({ width: 400, height: 300 } as DOMRect);
-        document.body.appendChild(canvas);
-        const h = mountBridge(cm);
-
-        await act(async () => {
-            harness.requestViewSize(11);
-            await flushPromises();
-        });
-
-        expect(harness.api.invoke).toHaveBeenCalledWith(IPC.RENDER_RELAY_REPLY, {
-            kind: 'viewSize',
-            reqId: 11,
-            res: { width: 400, height: 300 },
-        });
-        h.unmount();
-        document.body.removeChild(canvas);
-    });
-
     /**
      * The sequence panel and the multi-gradient histogram also render a
      * <canvas>, and the sidebar comes before the content area in the DOM. A

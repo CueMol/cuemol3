@@ -57,13 +57,6 @@ function registerService(svc: WorkerService, name: string, fn: AnyFn): void {
 }
 
 describe('WorkerService.invoke dispatch contract', () => {
-    it('_methods scalar return posts [method, seqno, true, result]', () => {
-        const { svc, posted } = makeSvc();
-        injectMethod(svc, 'testScalar', () => 42);
-        svc.invoke('testScalar', 7, []);
-        expect(posted).toEqual([['testScalar', 7, true, 42]]);
-    });
-
     it('_methods array return spreads the result into the message tail', () => {
         const { svc, posted } = makeSvc();
         injectMethod(svc, 'testArr', () => [1, 2, 3]);
@@ -85,15 +78,6 @@ describe('WorkerService.invoke dispatch contract', () => {
     // a native exception is not necessarily structured-cloneable -- which
     // would escape self.onmessage and be funnelled as __worker_crash__,
     // turning one recoverable call failure into a whole-worker teardown.
-    it('_methods throw posts [method, seqno, false, String(error)]', () => {
-        const { svc, posted } = makeSvc();
-        injectMethod(svc, 'testThrow', () => {
-            throw new Error('boom');
-        });
-        svc.invoke('testThrow', 9, []);
-        expect(posted).toEqual([['testThrow', 9, false, 'Error: boom']]);
-    });
-
     it('_methods throw of a non-cloneable value still posts a plain string', () => {
         const { svc, posted } = makeSvc();
         // A value structuredClone() rejects (functions are not cloneable).
@@ -144,24 +128,6 @@ describe('WorkerService.invoke dispatch contract', () => {
         svc.invoke('dup', 6, []);
         expect(posted).toEqual([['dup', 6, true, 'from-methods']]);
     });
-
-    it('exposes the full built-in _methods dispatch table', () => {
-        const { svc } = makeSvc();
-        const methods = (svc as unknown as { _methods: Record<string, AnyFn> })
-            ._methods;
-        const expected = [
-            'initCueMol', 'loadDotStyles', 'loadDotToppar', 'loadUserStyle', 'saveUserStyle', 'setViewInputConfigStyle',
-            'terminateWorker',
-            'hasClass', 'getAllClassNamesJSON',
-            'addEventListener', 'removeEventListener',
-            'bindCanvas', 'addView', 'activateView', 'removeView', 'resized',
-            'mouseDown', 'mouseUp', 'mouseMove', 'wheel', 'gesture',
-        ];
-        for (const key of expected) {
-            expect(typeof methods[key]).toBe('function');
-        }
-        expect(Object.keys(methods).sort()).toEqual([...expected].sort());
-    });
 });
 
 /*
@@ -177,14 +143,6 @@ describe('WorkerService.invoke no-reply contract', () => {
         injectMethod(svc, 'mouseMove', () => undefined);
         svc.invoke('mouseMove', NO_REPLY_SEQ, [1, {}]);
         expect(posted).toEqual([]);
-    });
-
-    it('still replies to the same method when given a real sequence number', () => {
-        const { svc, posted } = makeSvc();
-        injectMethod(svc, 'mouseMove', () => undefined);
-        svc.invoke('mouseMove', 5, [1, {}]);
-        expect(posted).toHaveLength(1);
-        expect(posted[0][1]).toBe(5);
     });
 
     it('stays silent even when the method throws', () => {

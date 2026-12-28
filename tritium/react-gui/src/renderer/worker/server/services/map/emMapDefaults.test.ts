@@ -47,20 +47,6 @@ describe('applyMapTypeChoice', () => {
 })
 
 describe('fitViewsToMap', () => {
-    it('calls fitView for every view listed by the scene', () => {
-        const fitView = vi.fn()
-        const obj = { fitView }
-        const views: Record<number, { id: number }> = { 3: { id: 3 }, 7: { id: 7 } }
-        const scene = {
-            view_uids: '3, 7',
-            getView: vi.fn((uid: number) => views[uid] ?? null),
-        }
-        fitViewsToMap(CTX, scene as never, obj)
-        expect(fitView).toHaveBeenCalledTimes(2)
-        expect(fitView).toHaveBeenCalledWith(views[3], false)
-        expect(fitView).toHaveBeenCalledWith(views[7], false)
-    })
-
     it('is a no-op without fitView or views', () => {
         const scene = { view_uids: '', getView: vi.fn() }
         fitViewsToMap(CTX, scene as never, {})
@@ -87,12 +73,15 @@ describe('applyMapCenterPolicy', () => {
     // A cryo-EM map is the whole subject and its ORIGIN can put it far from
     // the camera, so `auto` takes the view to the map.
     it('auto fits the view to a cryo-EM map', () => {
-        const { scene, fitView } = makeScene()
+        const { scene, views, fitView } = makeScene()
         const obj = { map_type_resolved: 'em', fitView }
         const rend: Record<string, unknown> = { center: 'origin' }
 
         expect(applyMapCenterPolicy(CTX, scene as never, obj, rend, 'auto')).toBe('moveViewCenter')
+        // Every view the scene lists is fitted.
         expect(fitView).toHaveBeenCalledTimes(2)
+        expect(fitView).toHaveBeenCalledWith(views[3], false)
+        expect(fitView).toHaveBeenCalledWith(views[7], false)
         expect(rend.center).toBe('origin')
     })
 

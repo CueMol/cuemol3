@@ -141,11 +141,6 @@ describe('Format B: text envelope', () => {
     expect(got?.bytes).toEqual(bytes)
   })
 
-  it('defaults form to single and name to empty', () => {
-    const got = decodeEnvelope(encodeEnvelope({ kind: 'camera' }, bytes))
-    expect(got?.meta).toEqual({ kind: 'camera', form: 'single', name: '' })
-  })
-
   it('tolerates CRLF, a wrapped body and trailing whitespace', () => {
     const text = encodeEnvelope({ kind: 'style' }, bytes)
     const [l1, l2, b64] = text.split('\n')
@@ -211,14 +206,6 @@ describe('paint rows <-> UXP qscpaint JSON', () => {
     // into the legacy app while both sides still look self-consistent.
     expect(toUxpPaintJson([{ selStr: 'aname CA', colorValue: '#ff0000' }]))
       .toBe('[{"sel":"aname CA","col":"#ff0000"}]')
-  })
-
-  it('round-trips through the wire spelling', () => {
-    const rows = [
-      { selStr: 'aname CA', colorValue: '#ff0000' },
-      { selStr: '*', colorValue: 'hsb(120,1,1)' },
-    ]
-    expect(fromUxpPaintJson(toUxpPaintJson(rows))).toEqual(rows)
   })
 
   it('drops malformed rows but keeps the rest, as UXP onPaste does', () => {

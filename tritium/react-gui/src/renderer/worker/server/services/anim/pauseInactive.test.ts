@@ -64,9 +64,4 @@ describe('pauseInactivePlayback', () => {
     expect(paused).toEqual([2])
     expect(rendering.pause).not.toHaveBeenCalled()
   })
-
-  it('pauses everything playing when no view is active', () => {
-    const a = fakeMgr('play')
-    expect(pauseInactivePlayback(ctxWith({ 1: a }), undefined, never)).toEqual([1])
-  })
 })

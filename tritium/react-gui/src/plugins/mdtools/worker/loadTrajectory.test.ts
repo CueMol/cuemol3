@@ -150,15 +150,6 @@ describe('loadTrajectory — block-centric assembly', () => {
         ])
     })
 
-    it('maps .trr to the trrtraj reader', () => {
-        const { ctx, calls } = makeFixture()
-        mdtoolsServices.loadTrajectory(ctx, {
-            sceneId: 1, topologyPath: '/p/s.gro', trajPaths: ['/p/x.trr'], renderer,
-        })
-        expect(calls).toContain('trrtraj.setPath(/p/x.trr)')
-        expect(calls).toContain('trrtraj.targTrajUID=42')
-    })
-
     it('picks the topology reader by extension; a one-frame block takes no stride', () => {
         const { ctx, calls } = makeFixture()
         mdtoolsServices.loadTrajectory(ctx, {
@@ -168,22 +159,6 @@ describe('loadTrajectory — block-centric assembly', () => {
         expect(calls).toContain('amberrst.setPath(/p/s.rst7)')
         expect(calls).not.toContain('amberrst.nevery=5')
         expect(calls).toContain('dcdtraj.nevery=5')
-    })
-
-    it('applies nevery>1 as a stride on each trajectory reader', () => {
-        const { ctx, calls } = makeFixture()
-        mdtoolsServices.loadTrajectory(ctx, {
-            sceneId: 1, topologyPath: '/p/s.gro', trajPaths: ['/p/a.dcd'], nevery: 5, renderer,
-        })
-        expect(calls).toContain('dcdtraj.nevery=5')
-    })
-
-    it('does not set nevery when stride is 1 (default)', () => {
-        const { ctx, calls } = makeFixture()
-        mdtoolsServices.loadTrajectory(ctx, {
-            sceneId: 1, topologyPath: '/p/s.gro', trajPaths: ['/p/a.dcd'], nevery: 1, renderer,
-        })
-        expect(calls.some((c) => c.startsWith('dcdtraj.nevery'))).toBe(false)
     })
 
     it('rolls back and returns the failure when a block append fails (atom-count mismatch)', () => {

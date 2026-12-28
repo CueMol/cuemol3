@@ -1,8 +1,6 @@
 /**
  * Pin the wire-up of `SequencePanel`:
  *
- *   - empty-state placeholder when rows is empty.
- *   - the chain-name column lists "<chain>:<molname>" for every row.
  *   - plain click (pointerdown + pointerup on same residue) dispatches
  *     `toggleResidueSelection` and `centerOnResidue`.
  *   - drag (pointerdown on residue A, pointerup on residue B in same
@@ -11,9 +9,9 @@
  *     an existing marker) dispatches `rangeSelectResidues` with
  *     toggle=false.
  *   - context menu items wire up to the corresponding worker services
- *     and clipboard call: Around / Around Byresid /
- *     Unselect all / Invert sel via `selectObjectMol`; Copy sequence
- *     via `navigator.clipboard.writeText`.
+ *     and clipboard call: Toggle sel for the residue under the pointer;
+ *     Unselect all via `selectObjectMol`; Copy sequence via
+ *     `navigator.clipboard.writeText`.
  *
  * Drawing logic is not pinned (Canvas calls aren't readable in jsdom);
  * the contract under test is the React-side click wiring.
@@ -128,50 +126,6 @@ describe('SequencePanel', () => {
     beforeEach(() => {
         useMolSequenceDataMock.mockReset()
         showContextMenuMock.mockReset()
-    })
-
-    it('shows the empty-state placeholder when rows is empty', () => {
-        useMolSequenceDataMock.mockReturnValue({
-            rows: [],
-            loading: false,
-            refetch: () => undefined,
-        })
-        const { container, unmount } = mountTree(
-            <SequencePanel cm={makeCm() as unknown as never} activeSceneId={100} activeMolViewId={7} />,
-        )
-        expect(container.textContent).toContain('No molecule loaded')
-        unmount()
-    })
-
-    it('renders one chain-name row per (mol, chain) tuple from rows', () => {
-        useMolSequenceDataMock.mockReturnValue({
-            rows: [
-                {
-                    molUid: 11,
-                    molName: '1CRN',
-                    chainName: 'A',
-                    residues: [{ index: '5', name: 'MET', single: 'M', sel: false }],
-                },
-                {
-                    molUid: 22,
-                    molName: '4bi3',
-                    chainName: 'B',
-                    residues: [{ index: '1', name: 'ALA', single: 'A', sel: false }],
-                },
-            ],
-            loading: false,
-            refetch: () => undefined,
-        })
-        const { container, unmount } = mountTree(
-            <SequencePanel cm={makeCm() as unknown as never} activeSceneId={100} activeMolViewId={7} />,
-        )
-        const labels = Array.from(container.querySelectorAll('.seq-name-item')).map(
-            (n) => n.textContent,
-        )
-        expect(labels).toEqual(['A:1CRN', 'B:4bi3'])
-        // No molecule selector dropdown in the seq panel.
-        expect(container.querySelector('select')).toBeNull()
-        unmount()
     })
 
     it('plain click (pointerdown + pointerup on same residue) toggles + centers', async () => {
@@ -445,15 +399,12 @@ describe('SequencePanel', () => {
         cleanup()
     })
 
-    it.each([
-        ['Unselect all', 'unselect'],
-        ['Invert sel', 'invert'],
-    ])('Phase 3: %s dispatches selectObjectMol(kind=%s)', async (label, kind) => {
+    it('Phase 3: Unselect all dispatches selectObjectMol(kind=unselect)', async () => {
         const cm = makeCm()
         const { menuContainer, cleanup } = setupCtxMenu(cm)
         cm.invokeService.mockClear()
         cm.invokePluginService.mockClear()
-        const item = findMenuItem(menuContainer, label)
+        const item = findMenuItem(menuContainer, 'Unselect all')
         expect(item).not.toBeNull()
         await act(async () => {
             item!.click()
@@ -461,7 +412,7 @@ describe('SequencePanel', () => {
         await flushPromises()
         const call = cm.invokeService.mock.calls.find((c) => c[0] === 'selectObjectMol')
         expect(call).toBeDefined()
-        expect(call![1]).toEqual({ sceneId: 100, objId: 11, kind })
+        expect(call![1]).toEqual({ sceneId: 100, objId: 11, kind: 'unselect' })
         cleanup()
     })
 

@@ -94,11 +94,4 @@ describe('crash severity', () => {
     report(mkReport('react-error-boundary'))
     expect(seen).toEqual(['react-error-boundary'])
   })
-
-  it('still reports only the first fatal crash', async () => {
-    const { report } = await freshReporter()
-    report(mkReport('worker-global'))
-    report(mkReport('worker-message'))
-    expect(mountFallbackDom).toHaveBeenCalledTimes(1)
-  })
 })

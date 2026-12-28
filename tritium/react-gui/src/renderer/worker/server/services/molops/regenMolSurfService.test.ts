@@ -15,11 +15,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    recordOp: vi.fn(),
-}))
+import { fakeObject, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
+
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
@@ -29,45 +31,21 @@ const { getMolSurfRegenInfo, regenMolSurf } = services
 const SCENE_ID = 100
 const OBJ_ID = 7
 
-interface SurfOpts {
+/** Scene with surface OBJ_ID (`surf` overrides its members) and objects of the given names. */
+function makeCtx(opts: {
     className?: string
-    name?: string
-    origMol?: string
-    selStr?: string
-    density?: number
-    probeRadius?: number
-    /** Object names that resolve via `scene.getObjectByName`. */
+    surf?: Record<string, unknown>
     sceneObjNames?: string[]
-    /** Omits regenerateSES1 entirely (non-MolSurfObj at the commit path). */
-    noRegenMethod?: boolean
-}
-
-function makeCtx(opts: SurfOpts & { obj?: unknown | null } = {}) {
+} = {}) {
     const regenerateSES1 = vi.fn()
-    const surf: Record<string, unknown> = {
-        getClassName: () => opts.className ?? 'MolSurfObj',
-        name: opts.name ?? 'sf_1crn',
-        orig_mol: opts.origMol ?? '1crn',
-        orig_sel: { toString: () => opts.selStr ?? '' },
-        orig_den: opts.density ?? 2,
-        orig_prad: opts.probeRadius ?? 1.4,
-    }
-    if (!opts.noRegenMethod) surf.regenerateSES1 = regenerateSES1
-
-    const objNames = new Set(opts.sceneObjNames ?? ['1crn'])
-    const obj = opts.obj === undefined ? surf : opts.obj
-    const scene = {
-        uid: SCENE_ID,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn((id: number) => (id === OBJ_ID ? obj : null)),
-        getObjectByName: vi.fn((n: string) => (objNames.has(n) ? {} : null)),
-    }
-    const ctx = {
-        sceMgr: { getScene: vi.fn((id: number) => (id === SCENE_ID ? scene : null)) },
-    } as unknown as WorkerContext
-    return { ctx, scene, surf, regenerateSES1 }
+    const surf = fakeObject({
+        uid: OBJ_ID, name: 'sf_1crn', className: opts.className ?? 'MolSurfObj',
+        extra: { orig_mol: '1crn', orig_sel: '', orig_den: 2, orig_prad: 1.4, regenerateSES1, ...opts.surf },
+    })
+    const others = (opts.sceneObjNames ?? ['1crn']).map((name) => fakeObject({ name }))
+    const scene = fakeScene({ uid: SCENE_ID, objects: [surf, ...others] })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene, regenerateSES1 }
 }
 
 describe('getMolSurfRegenInfo', () => {
@@ -75,8 +53,7 @@ describe('getMolSurfRegenInfo', () => {
 
     it('reports canRegen with the stored generation parameters', () => {
         const { ctx } = makeCtx({
-            name: 'sf_1crn', origMol: '1crn', selStr: 'protein',
-            density: 3, probeRadius: 1.2,
+            surf: { orig_sel: { toString: () => 'protein' }, orig_den: 3, orig_prad: 1.2 },
         })
         expect(getMolSurfRegenInfo(ctx, { sceneId: SCENE_ID, objId: OBJ_ID })).toEqual({
             ok: true,
@@ -101,14 +78,14 @@ describe('getMolSurfRegenInfo', () => {
     })
 
     it('reports canRegen=false when the surface has no origin molecule', () => {
-        const { ctx } = makeCtx({ origMol: '' })
+        const { ctx } = makeCtx({ surf: { orig_mol: '' } })
         const res = getMolSurfRegenInfo(ctx, { sceneId: SCENE_ID, objId: OBJ_ID })
         expect(res.canRegen).toBe(false)
         expect(res.origMolFound).toBe(false)
     })
 
     it('reports canRegen=false when the origin molecule left the scene', () => {
-        const { ctx } = makeCtx({ origMol: '1crn', sceneObjNames: [] })
+        const { ctx } = makeCtx({ sceneObjNames: [] })
         const res = getMolSurfRegenInfo(ctx, { sceneId: SCENE_ID, objId: OBJ_ID })
         expect(res.canRegen).toBe(false)
         expect(res.origMol).toBe('1crn')
@@ -116,8 +93,8 @@ describe('getMolSurfRegenInfo', () => {
     })
 
     it('reports ok=false when the object cannot be resolved', () => {
-        const { ctx } = makeCtx({ obj: null })
-        const res = getMolSurfRegenInfo(ctx, { sceneId: SCENE_ID, objId: OBJ_ID })
+        const { ctx } = makeCtx()
+        const res = getMolSurfRegenInfo(ctx, { sceneId: SCENE_ID, objId: 999 })
         expect(res.ok).toBe(false)
         expect(res.canRegen).toBe(false)
     })
@@ -130,7 +107,7 @@ describe('regenMolSurf', () => {
         const { ctx, scene, regenerateSES1 } = makeCtx()
         const res = regenMolSurf(ctx, { sceneId: SCENE_ID, objId: OBJ_ID, density: 4 })
         expect(res.ok).toBe(true)
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Regenerate mol surface')
+        expect(scene.undo.committed).toEqual(['Regenerate mol surface'])
         expect(regenerateSES1).toHaveBeenCalledTimes(1)
         expect(regenerateSES1).toHaveBeenCalledWith(4)
         // No backend given (or 'auto') is recorded as null.
@@ -148,7 +125,7 @@ describe('regenMolSurf', () => {
     })
 
     it('refuses to start a txn on an object that cannot regenerate', () => {
-        const { ctx, scene } = makeCtx({ noRegenMethod: true })
+        const { ctx, scene } = makeCtx({ surf: { regenerateSES1: undefined } })
         const res = regenMolSurf(ctx, { sceneId: SCENE_ID, objId: OBJ_ID, density: 2 })
         expect(res.ok).toBe(false)
         expect(scene.startUndoTxn).not.toHaveBeenCalled()

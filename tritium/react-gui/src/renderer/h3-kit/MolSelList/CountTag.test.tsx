@@ -5,7 +5,7 @@
  * bounded: large counts are abbreviated (regression guard: an unabbreviated
  * count overflowed the button row and wrapped the Angstrom unit onto its own
  * line). Pins the abbreviation thresholds, the exact-count tooltip, and the
- * render-nothing / warning-intent states.
+ * render-nothing state.
  */
 import React from 'react'
 import { describe, it, expect } from 'vitest'
@@ -46,10 +46,5 @@ describe('CountTag', () => {
 
     it('keeps the exact count reachable as a tooltip when abbreviated', () => {
         expect(tooltip(badge(123_456)!)).toBe('123456')
-    })
-
-    it('marks an empty selection with the warning intent', () => {
-        expect(badge(0)!.classList.contains('bp5-intent-warning')).toBe(true)
-        expect(badge(5)!.classList.contains('bp5-intent-warning')).toBe(false)
     })
 })

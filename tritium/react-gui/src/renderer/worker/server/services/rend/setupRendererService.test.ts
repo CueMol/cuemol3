@@ -72,13 +72,6 @@ describe('setupRenderer — direct API (no NewRendererCommand)', () => {
         vi.clearAllMocks()
     })
 
-    it('uses mol.createRenderer(type), never asks cmdMgr for new_renderer', () => {
-        const { ctx, mol, getCmd } = makeFixture({ className: 'MolCoord' })
-        setupRenderer(ctx, mol as unknown, baseOpts, true)
-        expect(mol.createRenderer).toHaveBeenCalledWith('simple')
-        expect(getCmd).not.toHaveBeenCalled()
-    })
-
     it('returns null when createRenderer fails, still giving a new molecule its post-processing', () => {
         const { ctx, mol, log } = makeFixture({ className: 'MolCoord' })
         // An unregistered type: C++ RendererFactory::create throws.
@@ -100,7 +93,7 @@ describe('setupRenderer — direct API (no NewRendererCommand)', () => {
     })
 
     it('sets renderer name, applies default style, then runs molPostProc (in that order)', () => {
-        const { ctx, mol, log } = makeFixture({ className: 'MolCoord' })
+        const { ctx, mol, log, getCmd } = makeFixture({ className: 'MolCoord' })
         setupRenderer(ctx, mol as unknown, baseOpts, false)
         // createRenderer first, then name, then applyStyles. molPostProc runs after.
         expect(log).toEqual([
@@ -108,6 +101,8 @@ describe('setupRenderer — direct API (no NewRendererCommand)', () => {
             'rend.name=simple1',
             'rend.applyStyles(DefaultStyle)',
         ])
+        // Regression tripwire: the renderer never comes from the new_renderer command.
+        expect(getCmd).not.toHaveBeenCalled()
         // newObj reaches molPostProc as given: false (a renderer added to an
         // existing molecule) must not reset mol.coloring, true (a new molecule)
         // must still give it the default paint coloring.

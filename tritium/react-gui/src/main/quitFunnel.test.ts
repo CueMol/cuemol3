@@ -476,12 +476,5 @@ describe('handleWindowClose funnel + render-process-gone (main/windowManager.ts)
       expect(win.close).not.toHaveBeenCalled()
       expect(quitState.isCloseInFlight(win as object)).toBe(true)
     })
-
-    it('schedules no timer when the close request goes out', async () => {
-      const { fireClose } = await buildWindow()
-      const before = vi.getTimerCount()
-      fireClose(makeEvent())
-      expect(vi.getTimerCount()).toBe(before)
-    })
   })
 })

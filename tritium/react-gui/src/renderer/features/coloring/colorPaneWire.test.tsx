@@ -104,7 +104,6 @@ import {
     mountTree,
     flushPromises,
     setupElectronAPI,
-    setupPopupMenu,
     teardownElectronAPI,
 } from '@renderer/__test__/helpers/testHarness'
 import { withPaneEnv } from '@renderer/__test__/helpers/paneEnv'
@@ -265,25 +264,6 @@ describe('ColorPane wire', () => {
     })
     afterEach(() => {
         teardownElectronAPI()
-    })
-
-    // --- Color control kind: Solid deck default-color picker ---
-    it('Solid deck default-color commit fires setRendererDefaultColor', async () => {
-        const { cm, container, unmount } = await mountWith({
-            ok: true,
-            className: 'SolidColoring',
-            defaultColor: '#000000',
-        })
-        const swatch = container.querySelector(
-            '[data-testid="color-commit"]',
-        ) as HTMLElement
-        await act(async () => { swatch.click() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('setRendererDefaultColor', {
-            ...TARGET,
-            colorValue: '#112233',
-        })
-        unmount()
     })
 
     // --- Color control kind: CPK per-element color -> setColoringProp ---
@@ -491,21 +471,6 @@ describe('ColorPane wire', () => {
         unmount()
     })
 
-    it('Paint Cut deletes in the worker and writes the rows out', async () => {
-        const { cm, container, unmount } = await mountPaintDeckWithRowSelected()
-        const api = window.electronAPI as unknown as { invoke: ReturnType<typeof vi.fn> }
-        await runCtxItem(container, 1, 'Cut')
-        expect(cm.invokeService).toHaveBeenCalledWith('cutPaintEntries', {
-            ...TARGET,
-            idxs: [1],
-        })
-        expect(api.invoke).toHaveBeenCalledWith(IPC.CLIPBOARD_CUEMOL_WRITE, {
-            kind: 'paint',
-            entries: CLIP_ROWS,
-        })
-        unmount()
-    })
-
     it('Paint Paste is gated on the OS clipboard and passes the selected row as idx', async () => {
         // Nothing on the clipboard: the menu item is disabled.
         const empty = await mountPaintDeckWithRowSelected(false)
@@ -544,17 +509,12 @@ describe('ColorPane wire', () => {
         unmount()
     })
 
-    it('Paint Delete all fires clearPaintEntries and is absent from the toolbar', async () => {
+    it('Paint Delete all fires clearPaintEntries and is disabled on an empty list', async () => {
         const { cm, container, unmount } = await mountWith({
             ok: true,
             className: 'PaintColoring',
             paintEntries: PAINT_ROWS,
         })
-        // The toolbar must stay on one line, so the destructive / clipboard
-        // commands are context-menu only.
-        expect(
-            container.querySelector('.color-paint-header button[aria-label="Remove all rows"]'),
-        ).toBeNull()
         await runCtxItem(container, 0, 'Delete all')
         expect(cm.invokeService).toHaveBeenCalledWith('clearPaintEntries', TARGET)
         unmount()
@@ -771,30 +731,6 @@ describe('ColorPane wire', () => {
         })
         unmount()
     })
-
-    // --- Coloring-mode dropdown -> setRendererColoring with coloringId ---
-    it('selecting a coloring mode fires setRendererColoring with the coloringId', async () => {
-        const { cm, container, unmount } = await mountWith({
-            ok: true,
-            className: 'SolidColoring',
-            defaultColor: '#000000',
-            // The paint items are gated on the renderer exposing `coloring`.
-            hasColoring: true,
-        })
-        // Open the "Coloring" dropdown and pick from the (mocked native) menu.
-        setupPopupMenu(['CPK coloring'])
-        const caret = container.querySelector(
-            '.h3-form-dropdown-caret',
-        ) as HTMLButtonElement
-        await act(async () => { caret.click() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('setRendererColoring', {
-            ...TARGET,
-            coloringId: 'paint-type-cpk',
-        })
-        teardownElectronAPI()
-        unmount()
-    })
 })
 
 // --- Keyboard clipboard scope (Cmd+C / X / V over the paint deck) ---
@@ -860,16 +796,6 @@ describe('ColorPane clipboard scope', () => {
         await act(async () => { scope[action]() })
         await flushPromises()
         expect(cm.invokeService).toHaveBeenCalledWith(service, { ...TARGET, ...args })
-        unmount()
-    })
-
-    it('paste reaches pastePaintEntries with the selected row and clipboard rows', async () => {
-        const { cm, scope, unmount } = await mountWithRowSelected()
-        await act(async () => { scope.paste() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('pastePaintEntries', {
-            ...TARGET, idx: 1, entries: CLIP_ROWS,
-        })
         unmount()
     })
 })

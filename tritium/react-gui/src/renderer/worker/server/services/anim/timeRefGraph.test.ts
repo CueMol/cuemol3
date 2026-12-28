@@ -32,15 +32,6 @@ const states = (inputs: TimeRefInput[]) =>
     buildTimeRefGraph(inputs).nodes.map((n) => [n.name, n.state, n.absStartMs, n.absEndMs]);
 
 describe('buildTimeRefGraph', () => {
-    it('resolves absolute elements to their own offsets', () => {
-        const g = buildTimeRefGraph([A, el(2, 'X', '', 200, 900)]);
-        expect(g.ok).toBe(true);
-        expect(states([A, el(2, 'X', '', 200, 900)])).toEqual([
-            ['A', 'ok', 0, 1000],
-            ['X', 'ok', 200, 900],
-        ]);
-    });
-
     it('offsets a chained element from the END of its reference, whatever the list order', () => {
         // Same numbers as the gtest: B starts at A's end (1000), C at B's end (1500).
         const expected = [

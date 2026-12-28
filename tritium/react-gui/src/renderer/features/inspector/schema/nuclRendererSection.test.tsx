@@ -11,6 +11,7 @@
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { mountTree, pressStepArrow } from '@renderer/__test__/helpers/testHarness'
+import { entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -22,21 +23,6 @@ vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { NUCL_SECTIONS } from '@renderer/features/inspector/schema/nucl'
-
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
 
 /** The six nucl-specific base-rendering properties. */
 function baseEntries(over?: Partial<Record<string, unknown>>): GenericPropEntry[] {
@@ -57,33 +43,7 @@ function baseEntries(over?: Partial<Record<string, unknown>>): GenericPropEntry[
   ]
 }
 
-/** Find the property row (.h3-form-prop-row) whose label text matches. */
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
-}
-
 describe('the nucl base page', () => {
-
-  it('shows base_thick as a percentage of base_size', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={NUCL_SECTIONS[0]}
-        rendererType="nucl"
-        entries={baseEntries({ base_size: 1.0, base_thick: 0.5 })}
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    const thickRow = rowByLabel(container, 'Base thick')!
-    // 0.5 * 100 / 1.0 = 50.0 %
-    expect(thickRow.querySelector('.h3-form-drag-value')!.textContent).toContain('50.0')
-    expect(thickRow.querySelector('.h3-form-drag-unit')!.textContent).toBe('%')
-    unmount()
-  })
 
   it('rescales base_thick with base_size so its percentage stays put', () => {
     // base_thick is an absolute the row shows as a percentage of base_size, so

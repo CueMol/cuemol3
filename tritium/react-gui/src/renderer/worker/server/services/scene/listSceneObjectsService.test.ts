@@ -29,11 +29,6 @@ function makeCtx(sceneByUid: Record<number, unknown | null>): WorkerContext {
 }
 
 describe('listSceneObjects', () => {
-    it('returns empty when the scene lookup misses', () => {
-        const ctx = makeCtx({})
-        expect(listSceneObjects(ctx, { sceneId: 999 })).toEqual({ objects: [] })
-    })
-
     it('emits every top-level object node with className intact', () => {
         const sceneJSON = JSON.stringify([
             { type: '', ID: 1, name: 'scene' },

@@ -24,10 +24,8 @@ function setInputValue(input: HTMLInputElement, value: string): void {
  *   - a valid text-box edit commits via `onChange(value, /*completed=*\/ true)`
  *   - an invalid edit (StyleManager rejects -> ok:false) does NOT commit and
  *     reverts the draft
- *   - the caret opens one popover whose segmented switch defaults to the
- *     RGB slider panel, and choosing the Palette segment swaps the body
- *   - `disabled` reaches the swatch as a modifier class (its CSS hook), not
- *     just the text box / caret
+ *   - the popover opens on the panel matching the value's representation,
+ *     offers only the given `modes`, and the Mol segment applies at once
  *
  * Theme is mocked (the widget reads it only for the Blueprint dark portal
  * class); the worker `cm` is a stub whose `invokeService` returns canned
@@ -77,29 +75,6 @@ describe('ColorPicker', () => {
         unmount()
     })
 
-    // The swatch is the part of the widget the eye lands on, so the disabled
-    // state has to reach it too (the CSS hangs off this modifier class).
-    it('marks the swatch disabled so the colour reads as inactive', async () => {
-        const cm = makeCm()
-        const off = mountTree(
-            <ColorPicker value="#0000FF" sceneId={3} cm={cm as never} onChange={vi.fn()} />,
-        )
-        await act(async () => { await flushPromises() })
-        expect(
-            off.container.querySelector('.h3-color-swatch--disabled'),
-        ).toBeNull()
-        off.unmount()
-
-        const on = mountTree(
-            <ColorPicker value="#0000FF" sceneId={3} cm={cm as never} disabled onChange={vi.fn()} />,
-        )
-        await act(async () => { await flushPromises() })
-        expect(
-            on.container.querySelector('.h3-color-swatch--disabled'),
-        ).not.toBeNull()
-        on.unmount()
-    })
-
     it('commits a valid text edit with completed=true', async () => {
         const cm = makeCm(true)
         const onChange = vi.fn()
@@ -140,36 +115,6 @@ describe('ColorPicker', () => {
         })
         expect(onChange).not.toHaveBeenCalled()
         expect(input.value).toBe('#0000FF')
-        unmount()
-    })
-
-    it('opens one popover defaulting to RGB sliders, and swaps body on segment switch', async () => {
-        const cm = makeCm()
-        const { container, unmount } = mountTree(
-            <ColorPicker value="#0000FF" sceneId={0} cm={cm as never} onChange={vi.fn()} />,
-        )
-        await act(async () => {
-            await flushPromises()
-        })
-        // Open the popover (caret button).
-        const caret = container.querySelector('button.h3-color-caret-btn') as HTMLButtonElement
-        await act(async () => {
-            caret.click()
-            await flushPromises()
-        })
-        // Default mode renders the RGB slider panel.
-        expect(document.querySelector('.h3-color-slider-panel')).toBeTruthy()
-        // The segmented switch offers all modes; clicking Palette swaps the body.
-        const paletteSeg = Array.from(
-            document.querySelectorAll('.h3-color-modebar button'),
-        ).find((el) => el.textContent === 'Palette') as HTMLElement
-        expect(paletteSeg).toBeTruthy()
-        await act(async () => {
-            paletteSeg.click()
-            await flushPromises()
-        })
-        expect(document.querySelector('.h3-color-slider-panel')).toBeNull()
-        expect(document.querySelector('.h3-color-palette')).toBeTruthy()
         unmount()
     })
 

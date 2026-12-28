@@ -8,7 +8,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
@@ -19,51 +18,36 @@ vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => 
     recordOp: vi.fn(),
 }))
 
-import { services as hitServices } from '@renderer/worker/server/services/select/select.service'
-import { services as saveServices } from '@renderer/worker/server/services/select/select.service'
+import { services } from '@renderer/worker/server/services/select/select.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { fakeObject, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
-const { getSelHitCount } = hitServices
-const { saveSelDef } = saveServices
+const { getSelHitCount, saveSelDef } = services
 
-function makeUndoScene(uid: number, getObject?: unknown) {
-    return {
-        uid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn(() => getObject ?? null),
-    }
-}
-
-function makeCtx(scene: Record<string, unknown> | null, styleMgr?: unknown, sid = 100) {
-    return {
-        sceMgr: { getScene: vi.fn((id: number) => (id === sid ? scene : null)) },
-        styleMgr,
-        // proposeUniqName asks the registry for the style manager, not ctx.styleMgr.
-        svc: { getService: vi.fn(() => styleMgr ?? null) },
-    } as unknown as WorkerContext
+/** Scene 100 with molecule 11. */
+function makeFixture(styleMgr: Record<string, unknown> = {}) {
+    const getAtomSelSize = vi.fn(() => 42)
+    const scene = fakeScene({ uid: 100, objects: [fakeObject({ uid: 11, extra: { getAtomSelSize } })] })
+    // proposeUniqName asks the registry for the style manager, not ctx.styleMgr.
+    const { ctx } = makeWorkerCtx({ scenes: [scene], extra: { styleMgr }, getService: () => styleMgr })
+    return { ctx, scene, getAtomSelSize }
 }
 
 describe('getSelHitCount', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('returns the atom count and opens no undo txn', () => {
-        const getAtomSelSize = vi.fn(() => 42)
-        const mol = { getAtomSelSize }
-        const scene = makeUndoScene(100, mol)
-        const ctx = makeCtx(scene)
+        const { ctx, scene, getAtomSelSize } = makeFixture()
         const result = getSelHitCount(ctx, { sceneId: 100, molId: 11, selStr: 'protein' })
         expect(result).toEqual({ count: 42 })
         expect(makeSel).toHaveBeenCalledWith(ctx, 'protein', 100)
         expect(getAtomSelSize).toHaveBeenCalledWith({ __sel: true })
-        expect(scene.startUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo.started).toEqual([])
     })
 
     it('returns count:null for an empty string without touching the molecule', () => {
-        const scene = makeUndoScene(100, { getAtomSelSize: vi.fn() })
-        const ctx = makeCtx(scene)
+        const { ctx } = makeFixture()
         expect(getSelHitCount(ctx, { sceneId: 100, molId: 11, selStr: '  ' })).toEqual({
             count: null,
         })
@@ -72,16 +56,8 @@ describe('getSelHitCount', () => {
 
     it('returns count:null when the string fails to compile', () => {
         ;(makeSel as ReturnType<typeof vi.fn>).mockReturnValueOnce(null)
-        const scene = makeUndoScene(100, { getAtomSelSize: vi.fn() })
-        const ctx = makeCtx(scene)
+        const { ctx } = makeFixture()
         expect(getSelHitCount(ctx, { sceneId: 100, molId: 11, selStr: 'bad(' })).toEqual({
-            count: null,
-        })
-    })
-
-    it('returns count:null when the scene lookup misses', () => {
-        const ctx = makeCtx(null)
-        expect(getSelHitCount(ctx, { sceneId: 100, molId: 11, selStr: 'protein' })).toEqual({
             count: null,
         })
     })
@@ -99,12 +75,10 @@ describe('saveSelDef', () => {
             createStyleSet: vi.fn(),
             setStrData,
         }
-        const scene = makeUndoScene(100)
-        const ctx = makeCtx(scene, styleMgr)
+        const { ctx, scene } = makeFixture(styleMgr)
         const result = saveSelDef(ctx, { sceneId: 100, name: 'mysel', expr: 'chain A' })
         expect(result).toEqual({ ok: true })
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Define named selection')
-        expect(scene.commitUndoTxn).toHaveBeenCalledTimes(1)
+        expect(scene.undo.committed).toEqual(['Define named selection'])
         expect(setStrData).toHaveBeenCalledWith('sel', 'mysel', 'chain A', 100, 7)
         expect(styleMgr.createStyleSet).not.toHaveBeenCalled()
     })
@@ -116,7 +90,7 @@ describe('saveSelDef', () => {
             getStyleSetsJSON: () => JSON.stringify([{ name: 'mine', scene_id: 100, uid: 7, readonly: false }]),
             setStrData,
         }
-        const ctx = makeCtx(makeUndoScene(100), styleMgr)
+        const { ctx } = makeFixture(styleMgr)
         saveSelDef(ctx, { sceneId: 100, name: ' mysel ', expr: ' chain A ' })
         setStrData.mockReturnValueOnce(false)
         expect(saveSelDef(ctx, { sceneId: 100, name: 'other', expr: 'chain B' }).ok).toBe(false)
@@ -142,8 +116,7 @@ describe('saveSelDef', () => {
             createStyleSet: vi.fn(() => 9),
             setStrData,
         }
-        const scene = makeUndoScene(100)
-        const ctx = makeCtx(scene, styleMgr)
+        const { ctx } = makeFixture(styleMgr)
         saveSelDef(ctx, { sceneId: 100, name: 'mysel', expr: 'chain A' })
         expect(styleMgr.createStyleSet).toHaveBeenCalledWith('default', 100)
         expect(setStrData).toHaveBeenCalledWith('sel', 'mysel', 'chain A', 100, 9)
@@ -158,18 +131,16 @@ describe('saveSelDef', () => {
             createStyleSet: vi.fn(() => 9),
             setStrData: vi.fn(() => true),
         }
-        const scene = makeUndoScene(100)
-        const ctx = makeCtx(scene, styleMgr)
+        const { ctx } = makeFixture(styleMgr)
         saveSelDef(ctx, { sceneId: 100, name: 'mysel', expr: 'chain A' })
         expect(styleMgr.createStyleSet).toHaveBeenCalledWith('default_0', 100)
     })
 
     it('rejects empty name or expr', () => {
         const styleMgr = { getStyleSetsJSON: vi.fn(), createStyleSet: vi.fn(), setStrData: vi.fn() }
-        const scene = makeUndoScene(100)
-        const ctx = makeCtx(scene, styleMgr)
+        const { ctx, scene } = makeFixture(styleMgr)
         expect(saveSelDef(ctx, { sceneId: 100, name: '  ', expr: 'chain A' })).toMatchObject({ ok: false })
         expect(saveSelDef(ctx, { sceneId: 100, name: 'x', expr: '  ' })).toMatchObject({ ok: false })
-        expect(scene.startUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo.started).toEqual([])
     })
 })

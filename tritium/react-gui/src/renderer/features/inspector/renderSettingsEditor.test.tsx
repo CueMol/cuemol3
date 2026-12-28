@@ -50,27 +50,8 @@ function mountFor(
   );
 }
 
-describe('RenderSettingsEditor excludes image and backend selection', () => {
-  it('does not render the Image group (it lives in the Image tab)', () => {
-    const { container, unmount } = mountFor('povray');
-    const text = container.textContent ?? '';
-    // The Image-only labels are absent here.
-    expect(text).not.toContain('Size unit');
-    expect(text).not.toContain('DPI');
-    // ... and the size number boxes are not rendered by this tab.
-    expect(container.querySelectorAll('.h3-form-numeric').length).toBe(0);
-    unmount();
-  });
-
-  it('does not render the backend selector (it lives in the run bar)', () => {
-    const { container, unmount } = mountFor('povray');
-    expect(container.textContent ?? '').not.toContain('Backend');
-    unmount();
-  });
-});
-
 describe('RenderSettingsEditor backend-specific common filtering', () => {
-  it('hides POV-Ray-only common settings when Umbreon is active', () => {
+  it('hides POV-Ray-only common settings when Umbreon is active and keeps them for POV-Ray', () => {
     const { container, unmount } = mountFor('umbreon');
     // Camera group is expanded by default: Projection stays, stereo is gone.
     const text = container.textContent ?? '';
@@ -78,22 +59,10 @@ describe('RenderSettingsEditor backend-specific common filtering', () => {
     expect(text).not.toContain('Stereo mode');
     expect(text).not.toContain('Stereo depth');
     unmount();
-  });
 
-  it('keeps those common settings for the POV-Ray backend', () => {
-    const { container, unmount } = mountFor('povray');
-    const text = container.textContent ?? '';
-    expect(text).toContain('Stereo mode');
-    unmount();
-  });
-
-  it('merges into one group set (no separate "Umbreon Quality" section)', () => {
-    const { container, unmount } = mountFor('umbreon');
-    const text = container.textContent ?? '';
-    expect(text).not.toContain('Umbreon Quality');
-    // A single unified "Quality" accordion header is still present.
-    expect(text).toContain('Quality');
-    unmount();
+    const pov = mountFor('povray');
+    expect(pov.container.textContent ?? '').toContain('Stereo mode');
+    pov.unmount();
   });
 });
 

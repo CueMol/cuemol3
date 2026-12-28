@@ -52,19 +52,6 @@ describe('parseGenericProps', () => {
         expect(center).toMatchObject({ value: '(1,2,3)', isContainer: false, readonly: true });
     });
 
-    it('parses the emitted default value into defaultValue', () => {
-        const raw = [
-            { name: 'alpha', readonly: false, hasdefault: true, isdefault: false, default: 1, type: 'real', value: 0.5 },
-            { name: 'visible', readonly: false, hasdefault: true, isdefault: true, default: true, type: 'boolean', value: true },
-            { name: 'width', readonly: false, hasdefault: false, type: 'real', value: 2 },
-        ];
-        const [alpha, visible, width] = parseGenericProps(raw);
-        expect(alpha.defaultValue).toBe(1);
-        expect(visible.defaultValue).toBe(true);
-        // No emitted default -> undefined.
-        expect(width.defaultValue).toBeUndefined();
-    });
-
     it('emits a nested object as a read-only container row followed by its children', () => {
         const entries = parseGenericProps(RAW);
         // Flat, in dump order, the container right before its children.

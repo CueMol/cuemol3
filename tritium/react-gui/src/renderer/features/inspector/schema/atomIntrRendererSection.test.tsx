@@ -13,6 +13,7 @@ import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act } from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { entry, typeInto } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -37,31 +38,6 @@ vi.mock('@renderer/h3-kit/colorpicker/CueColorField', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { ATOMINTR_SECTIONS } from '@renderer/features/inspector/schema/atomintr'
-
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
-
-/** Set a controlled input's value via the native setter, then fire `input`. */
-function typeInto(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value',
-  )!.set!
-  setter.call(input, value)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-}
 
 /** Full atomintr property list at C++ defaults. */
 function fullEntries(over: Record<string, GenericPropEntry> = {}): GenericPropEntry[] {
@@ -100,26 +76,6 @@ function fullEntries(over: Record<string, GenericPropEntry> = {}): GenericPropEn
 }
 
 describe('the atomintr dashed-line page', () => {
-
-  it('shows blank cells for unused (negative) segments and the value otherwise', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={ATOMINTR_SECTIONS[1]}
-        rendererType="atomintr"
-        entries={fullEntries()}
-        onSet={vi.fn()}
-        onSetMany={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    const cells = Array.from(
-      container.querySelectorAll('.atomintr-stipple-row .h3-form-number-cell'),
-    ) as HTMLInputElement[]
-    // stipple0=1, stipple1=1, stipple2..5 = -1 -> blank.
-    expect(cells.map((c) => c.value)).toEqual(['1', '1', '', '', '', ''])
-    unmount()
-  })
 
   it('disables the stipple cells while the line is solid', () => {
     const off = fullEntries({
@@ -162,6 +118,8 @@ describe('the atomintr dashed-line page', () => {
     const cells = Array.from(
       container.querySelectorAll('.atomintr-stipple-row .h3-form-number-cell'),
     ) as HTMLInputElement[]
+    // An unused (negative) segment shows blank: stipple0=1, stipple1=1, stipple2..5 = -1.
+    expect(cells.map((c) => c.value)).toEqual(['1', '1', '', '', '', ''])
     // Type a value into the third cell (stipple2, currently -1 -> blank).
     act(() => typeInto(cells[2], '0.5'))
     act(() =>

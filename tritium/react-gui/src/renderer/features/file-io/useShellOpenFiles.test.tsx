@@ -54,24 +54,20 @@ type Api = ReturnType<typeof setupElectronAPI>
 /** Install electronAPI with a SHELL_FILES_TAKE response and a capturable push. */
 function setupApi(
   take: { paths: string[]; missing: string[] },
-): { api: Api; firePending: () => void; unsubscribed: () => boolean } {
+): { api: Api; firePending: () => void } {
   let pendingCb: (() => void) | null = null
-  let unsub = false
   const api = setupElectronAPI({
     invoke: vi.fn((channel: string) =>
       channel === IPC.SHELL_FILES_TAKE ? Promise.resolve(take) : Promise.resolve(undefined),
     ),
     onPush: vi.fn((channel: string, cb: () => void) => {
       if (channel === IPC.SHELL_FILES_PENDING) pendingCb = cb
-      return () => {
-        unsub = true
-      }
+      return () => {}
     }),
   })
   return {
     api,
     firePending: () => pendingCb?.(),
-    unsubscribed: () => unsub,
   }
 }
 
@@ -211,25 +207,5 @@ describe('useShellOpenFiles', () => {
     expect(order).toEqual(['alert', 'open'])
 
     handle.unmount()
-  })
-
-  it('does nothing for an empty queue', async () => {
-    setupApi({ paths: [], missing: [] })
-    const handle = mount({ cueMolReady: true, initialSceneSettled: true })
-    await flushPromises()
-
-    expect(openPaths).not.toHaveBeenCalled()
-    expect(showErrorAlert).not.toHaveBeenCalled()
-
-    handle.unmount()
-  })
-
-  it('unsubscribes from the ping on unmount', async () => {
-    const { unsubscribed } = setupApi({ paths: [], missing: [] })
-    const handle = mount({ cueMolReady: true, initialSceneSettled: true })
-    await flushPromises()
-
-    handle.unmount()
-    expect(unsubscribed()).toBe(true)
   })
 })

@@ -111,7 +111,7 @@ describe('toggleResidueSelection', () => {
     })
 
     it('removes the residue from mol.sel when already contained', () => {
-        const { mol, setSel } = makeMol({ hasSelRend: true })
+        const { mol, setSel, createRenderer } = makeMol({ hasSelRend: true })
         const scene = { ...makeUndoScene(100), getObject: vi.fn(() => mol) }
         const ctx = buildCtx({ scene, contains: true })
 
@@ -119,21 +119,14 @@ describe('toggleResidueSelection', () => {
             sceneId: 100, molId: 11, chainName: 'B', residueIndex: '42A',
         })
 
+        // The *selection renderer already exists, so none is auto-created.
+        expect(createRenderer).not.toHaveBeenCalled()
+
         expect(result).toEqual({ ok: true, selStr: "'A'.10:12.*" })
         expect(makeSel).toHaveBeenCalledWith(ctx, "'B'.42A.*", 100)
         expect(rrs.remove).toHaveBeenCalledWith(mol, { __sel: "'B'.42A.*" })
         expect(rrs.append).not.toHaveBeenCalled()
         expect(setSel).toHaveBeenCalledWith(TO_SEL)
-    })
-
-    it('skips auto-create when *selection renderer already exists', () => {
-        const { mol, createRenderer } = makeMol({ hasSelRend: true })
-        const scene = { ...makeUndoScene(100), getObject: vi.fn(() => mol) }
-        const ctx = buildCtx({ scene })
-        toggleResidueSelection(ctx, {
-            sceneId: 100, molId: 11, chainName: 'A', residueIndex: '1',
-        })
-        expect(createRenderer).not.toHaveBeenCalled()
     })
 
     it('returns ok:false when the residue cannot be resolved', () => {

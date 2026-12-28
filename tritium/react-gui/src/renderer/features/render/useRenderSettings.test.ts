@@ -38,14 +38,6 @@ const pickBackend = (h: ReturnType<typeof mountSettings>, id: RenderBackendId) =
     act(() => h.result.setBackend(id, fixtureBackendProps(id)));
 
 describe('useRenderSettings', () => {
-    it('starts on the default backend with common + backend props', () => {
-        const h = mountSettings();
-        expect(h.result.backend).toBe('povray');
-        expect(valueOf(h.result.commonProps, 'width')).toBe(1200);
-        expect(valueOf(h.result.backendProps, 'shadow')).toBe(false);
-        h.unmount();
-    });
-
     it('defaults to umbreon when the build supports it', () => {
         const h = mountSettings({}, true);
         expect(h.result.backend).toBe('umbreon');
@@ -54,27 +46,6 @@ describe('useRenderSettings', () => {
         expect(valueOf(h.result.backendProps, 'aoEnabled')).toBe(false);
         // A backend nobody chose is not stored as chosen.
         expect(h.result.backendExplicit).toBe(false);
-        h.unmount();
-    });
-
-    it('a backend the scene names is kept and counts as chosen', () => {
-        const h = mountSettings({ backend: 'povray' }, true);
-        expect(h.result.backend).toBe('povray');
-        expect(h.result.backendExplicit).toBe(true);
-        h.unmount();
-    });
-
-    it('handleChange updates a common setting value', () => {
-        const h = mountSettings();
-        act(() => h.result.handleChange('width', 800));
-        expect(valueOf(h.result.commonProps, 'width')).toBe(800);
-        h.unmount();
-    });
-
-    it('handleChange updates a backend-specific setting value', () => {
-        const h = mountSettings();
-        act(() => h.result.handleChange('shadow', true));
-        expect(valueOf(h.result.backendProps, 'shadow')).toBe(true);
         h.unmount();
     });
 
@@ -91,41 +62,16 @@ describe('useRenderSettings', () => {
         h.unmount();
     });
 
-    it('getSnapshot returns the current settings', () => {
-        const h = mountSettings();
-        act(() => h.result.handleChange('width', 333));
-        const snap = h.result.getSnapshot();
-        expect(snap.backend).toBe('povray');
-        expect(valueOf(snap.commonProps, 'width')).toBe(333);
-        h.unmount();
-    });
-
-    it('restore loads settings from a snapshot', () => {
-        const h = mountSettings();
-        act(() =>
-            h.result.restore({
-                mode: 'still',
-                backend: 'povray',
-                commonProps: [
-                    { key: 'width', label: 'Width', type: 'integer', value: 640, group: 'Image' },
-                ],
-                backendProps: [
-                    { key: 'shadow', label: 'Shadow', type: 'boolean', value: true, group: 'POV-Ray' },
-                ],
-            }),
-        );
-        expect(valueOf(h.result.commonProps, 'width')).toBe(640);
-        expect(valueOf(h.result.backendProps, 'shadow')).toBe(true);
-        h.unmount();
-    });
-
-    it('applyPreset sets the preset label, image size and dpi', () => {
+    it('applyPreset sets the preset label, image size and dpi; a manual size edit drops it to Custom', () => {
         const h = mountSettings();
         act(() => h.result.applyPreset('600×600 (300dpi)'));
         expect(h.result.preset).toBe('600×600 (300dpi)');
         expect(valueOf(h.result.commonProps, 'width')).toBe(600);
         expect(valueOf(h.result.commonProps, 'height')).toBe(600);
         expect(valueOf(h.result.commonProps, 'dpi')).toBe(300);
+        // A manual size edit resets the preset to Custom.
+        act(() => h.result.handleChange('width', 1024));
+        expect(h.result.preset).toBe('Custom');
         h.unmount();
     });
 
@@ -138,25 +84,7 @@ describe('useRenderSettings', () => {
         h.unmount();
     });
 
-    it('a manual size edit resets the preset to Custom', () => {
-        const h = mountSettings();
-        act(() => h.result.applyPreset('600×600 (300dpi)'));
-        act(() => h.result.handleChange('width', 1024));
-        expect(h.result.preset).toBe('Custom');
-        h.unmount();
-    });
-
-    it('applies a movie video-resolution preset (exact pixels, no DPI change)', () => {
-        const h = mountSettings();
-        act(() => h.result.setMode('movie'));
-        act(() => h.result.applyPreset('HD1080 (1920×1080)'));
-        expect(valueOf(h.result.commonProps, 'width')).toBe(1920);
-        expect(valueOf(h.result.commonProps, 'height')).toBe(1080);
-        expect(valueOf(h.result.commonProps, 'unit')).toBe('px');
-        h.unmount();
-    });
-
-    it('movie mode starts on the QVGA preset', () => {
+    it('each mode starts on its own default preset (movie QVGA, still 1200x1200)', () => {
         const h = mountSettings();
         act(() => h.result.applyPreset('600×600 (300dpi)'));
         // Switching to movie replaces the still preset with QVGA and its size.
@@ -164,12 +92,6 @@ describe('useRenderSettings', () => {
         expect(h.result.preset).toBe('QVGA (320×240)');
         expect(valueOf(h.result.commonProps, 'width')).toBe(320);
         expect(valueOf(h.result.commonProps, 'height')).toBe(240);
-        h.unmount();
-    });
-
-    it('still mode returns to its default preset (1200x1200)', () => {
-        const h = mountSettings();
-        act(() => h.result.setMode('movie'));
         act(() => h.result.setMode('still'));
         expect(h.result.preset).toBe('1200×1200 (600dpi)');
         expect(valueOf(h.result.commonProps, 'width')).toBe(1200);
@@ -179,41 +101,29 @@ describe('useRenderSettings', () => {
 
     // --- Size-unit conversion (UXP render-pov-dlg onImgSzUnitSel parity) ---
 
-    it('changing the unit reprojects width/height via DPI and switches the control to real', () => {
+    it('changing the unit reprojects width/height via the current DPI and back, switching the control type', () => {
         const h = mountSettings();
         // defaults: 1200 x 1200 px at 600 DPI.
+        act(() => h.result.handleChange('dpi', 300));
         act(() => h.result.handleChange('unit', 'in'));
         expect(valueOf(h.result.commonProps, 'unit')).toBe('in');
-        // 1200px / 600dpi = 2 in for both.
-        expect(valueOf(h.result.commonProps, 'width')).toBe(2);
-        expect(valueOf(h.result.commonProps, 'height')).toBe(2);
+        // 1200px / 300dpi = 4 in for both.
+        expect(valueOf(h.result.commonProps, 'width')).toBe(4);
+        expect(valueOf(h.result.commonProps, 'height')).toBe(4);
         // The field becomes a fractional control, not an integer pixel one,
         // and carries the new unit as its in-field suffix.
         const width = propOf(h.result.commonProps, 'width') as { type: string; unit?: string; decimals?: number };
         expect(width.type).toBe('real');
         expect(width.unit).toBe('in');
         expect(width.decimals).toBe(3);
-        h.unmount();
-    });
 
-    it('switching the unit back to px restores the original pixel size and integer control', () => {
-        const h = mountSettings();
-        act(() => h.result.handleChange('unit', 'in'));
+        // Back to px restores the pixel size and the integer control.
         act(() => h.result.handleChange('unit', 'px'));
         expect(valueOf(h.result.commonProps, 'width')).toBe(1200);
         expect(valueOf(h.result.commonProps, 'height')).toBe(1200);
-        const width = propOf(h.result.commonProps, 'width') as { type: string; unit?: string };
-        expect(width.type).toBe('integer');
-        expect(width.unit).toBe('px');
-        h.unmount();
-    });
-
-    it('unit conversion uses the current DPI', () => {
-        const h = mountSettings();
-        act(() => h.result.handleChange('dpi', 300));
-        act(() => h.result.handleChange('unit', 'in'));
-        // 1200px / 300dpi = 4 in.
-        expect(valueOf(h.result.commonProps, 'width')).toBe(4);
+        const px = propOf(h.result.commonProps, 'width') as { type: string; unit?: string };
+        expect(px.type).toBe('integer');
+        expect(px.unit).toBe('px');
         h.unmount();
     });
 
@@ -282,18 +192,6 @@ describe('useRenderSettings quality axes', () => {
         h.unmount();
     });
 
-    it('the supersampling axis sets the grid factor only', () => {
-        const h = umbreonHook();
-        act(() => h.result.setQualityStep('aa', 'low'));
-        expect(valueOf(h.result.backendProps, 'supersample')).toBe(1);
-        act(() => h.result.setQualityStep('aa', 'ultra'));
-        expect(valueOf(h.result.backendProps, 'supersample')).toBe(4);
-        // Adaptive AA is not offered (unsupported alongside GI), so no
-        // antialiasing-mode prop exists to be written.
-        expect(valueOf(h.result.backendProps, 'aaMode')).toBeUndefined();
-        h.unmount();
-    });
-
     it('applyViewCamera defaults the projection to the target view', () => {
         const h = umbreonHook();
         act(() => h.result.applyViewCamera({ perspective: false }));
@@ -303,36 +201,20 @@ describe('useRenderSettings quality axes', () => {
         h.unmount();
     });
 
-    it('the shadow axis is independent of the depth-cue method', () => {
-        const h = umbreonHook();
-        act(() => h.result.setQualityStep('shadows', 'soft'));
-        expect(valueOf(h.result.backendProps, 'shadows')).toBe(true);
-        expect(valueOf(h.result.backendProps, 'shadowSamples')).toBe(16);
-        expect(valueOf(h.result.backendProps, 'lightRadius')).toBe(3);
-        // Switching the method leaves it alone.
-        act(() => h.result.setLighting('ao'));
-        expect(h.result.qualitySteps.shadows).toBe('soft');
-        expect(valueOf(h.result.backendProps, 'shadowSamples')).toBe(16);
-        h.unmount();
-    });
-
-    it('editing a prop off the ladder drops only that axis to Custom', () => {
+    it('an axis reads Custom only while one of its own props is off the ladder', () => {
         const h = umbreonHook();
         act(() => h.result.handleChange('supersample', 6));
         expect(h.result.qualitySteps.aa).toBe('custom');
         // The other axes still describe their own props correctly.
         expect(h.result.qualitySteps.giLighting).toBe('4');
         expect(h.result.qualitySteps.shadows).toBe('off');
-        h.unmount();
-    });
-
-    it('editing a prop back onto a step reports that step again', () => {
-        const h = umbreonHook();
-        act(() => h.result.handleChange('supersample', 6));
-        expect(h.result.qualitySteps.aa).toBe('custom');
         // The step is read back from the values, so landing on a ladder value
         // by hand is indistinguishable from picking it in the dropdown.
         act(() => h.result.handleChange('supersample', 4));
+        expect(h.result.qualitySteps.aa).toBe('ultra');
+        // The GI ground color is a look knob outside every ladder.
+        act(() => h.result.handleChange('giGroundColor', '#444444'));
+        expect(h.result.qualitySteps.giLighting).toBe('4');
         expect(h.result.qualitySteps.aa).toBe('ultra');
         h.unmount();
     });
@@ -368,32 +250,6 @@ describe('useRenderSettings quality axes', () => {
         // over values that plainly match a step.
         expect(h.result.qualitySteps.aa).toBe('low');
         expect(h.result.qualitySteps.giLighting).toBe('3');
-        h.unmount();
-    });
-
-    it('editing a look setting no axis owns keeps every axis', () => {
-        const h = umbreonHook();
-        // The GI ground color is a look knob outside every ladder.
-        act(() => h.result.handleChange('giGroundColor', '#444444'));
-        expect(h.result.qualitySteps.giLighting).toBe('4');
-        expect(h.result.qualitySteps.aa).toBe('high');
-        h.unmount();
-    });
-
-    it('the GI lighting axis trades the headlight for gathered ambient', () => {
-        const h = umbreonHook();
-        // The default step is the top one; its values are already in the props.
-        expect(valueOf(h.result.backendProps, 'lightIntensity')).toBe(1.3);
-        expect(valueOf(h.result.backendProps, 'flashFraction')).toBe(0);
-        expect(valueOf(h.result.backendProps, 'ambientFraction')).toBe(0.6);
-        act(() => h.result.setQualityStep('giLighting', '2'));
-        expect(h.result.qualitySteps.giLighting).toBe('2');
-        expect(valueOf(h.result.backendProps, 'lightIntensity')).toBe(1.37);
-        expect(valueOf(h.result.backendProps, 'flashFraction')).toBe(0.3);
-        expect(valueOf(h.result.backendProps, 'ambientFraction')).toBe(0.46);
-        // A hand edit of an owned prop drops the axis to Custom.
-        act(() => h.result.handleChange('lightIntensity', 1.1));
-        expect(h.result.qualitySteps.giLighting).toBe('custom');
         h.unmount();
     });
 

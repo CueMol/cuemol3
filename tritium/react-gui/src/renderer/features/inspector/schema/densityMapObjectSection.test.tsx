@@ -19,8 +19,8 @@
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { act } from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { accordionTitles, entry, rowByLabel, selectValue } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -39,21 +39,6 @@ vi.mock('@renderer/h3-kit/MolSelList/MolSelList', () => ({
 import { PropertiesTab } from '@renderer/features/inspector/PropertiesTab'
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { DENSITY_MAP_SECTIONS } from '@renderer/features/inspector/schema/densitymap'
-import { getRendererPropSections } from '@renderer/features/inspector/rendererPropSections'
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
 
 /** What `getPropsJSON()` reports for a DensityMap, reduced to the page's keys. */
 function mapEntries(over?: { mapType?: string; resolved?: string }): GenericPropEntry[] {
@@ -78,35 +63,7 @@ function mapEntries(over?: { mapType?: string; resolved?: string }): GenericProp
   ]
 }
 
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
-}
-
-function accordionTitles(container: HTMLElement): string[] {
-  return Array.from(container.querySelectorAll('.insp-accordion-title')).map(
-    (t) => t.textContent ?? '',
-  )
-}
-
-function selectValue(select: HTMLSelectElement, value: string): void {
-  act(() => {
-    const setter = Object.getOwnPropertyDescriptor(
-      window.HTMLSelectElement.prototype,
-      'value',
-    )!.set!
-    setter.call(select, value)
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-}
-
 describe('the DensityMap object page', () => {
-  it('registers under the object class name', () => {
-    expect(getRendererPropSections('DensityMap')).toBe(DENSITY_MAP_SECTIONS)
-  })
-
   it('follows Basic settings with a Density map section', () => {
     const { container, unmount } = mountTree(
       <PropertiesTab

@@ -81,17 +81,6 @@ describe('useMolViewTabTitleSync', () => {
   beforeEach(() => { vi.useRealTimers() })
   afterEach(() => { vi.useRealTimers() })
 
-  it('subscribes for scene name PROPCHG across any scene', async () => {
-    const m = mountSync({ molTabEntries: [], titles: {} })
-    await flushPromises()
-    expect(m.cm.addEventListener).toHaveBeenCalledTimes(1)
-    const [, src, evt, scope] = m.cm.addEventListener.mock.calls[0]
-    expect(src).toBe(SEM_SCENE)
-    expect(evt).toBe(SEM_PROPCHG)
-    expect(scope).toBe(SEM_ANY)
-    m.unmount()
-  })
-
   it('refetches and updates the title for tabs of the renamed scene', async () => {
     const m = mountSync({
       molTabEntries: [
@@ -102,6 +91,13 @@ describe('useMolViewTabTitleSync', () => {
       titles: { 10: 'NewName:0', 11: 'NewName:1' },
     })
     await flushPromises()
+
+    // One subscription: scene PROPCHG across any scene.
+    expect(m.cm.addEventListener).toHaveBeenCalledTimes(1)
+    const [, src, evt, scope] = m.cm.addEventListener.mock.calls[0]
+    expect(src).toBe(SEM_SCENE)
+    expect(evt).toBe(SEM_PROPCHG)
+    expect(scope).toBe(SEM_ANY)
 
     m.fireEvent({ srcUID: 1, obj: { propname: 'name' } })
     await flushPromises()
@@ -127,21 +123,6 @@ describe('useMolViewTabTitleSync', () => {
     await flushPromises()
 
     m.fireEvent({ srcUID: 1, obj: { propname: 'visible' } })
-    await flushPromises()
-
-    expect(m.cm.invokeService).not.toHaveBeenCalled()
-    expect(m.updateMolViewTabTitle).not.toHaveBeenCalled()
-    m.unmount()
-  })
-
-  it('does nothing when no open tab belongs to the renamed scene', async () => {
-    const m = mountSync({
-      molTabEntries: [{ view_id: 10, scene_uid: 1 }],
-      titles: { 10: 'X:0' },
-    })
-    await flushPromises()
-
-    m.fireEvent({ srcUID: 99, obj: { propname: 'name' } })
     await flushPromises()
 
     expect(m.cm.invokeService).not.toHaveBeenCalled()

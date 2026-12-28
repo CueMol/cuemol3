@@ -12,6 +12,7 @@
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { mountTree, pressStepArrow } from '@renderer/__test__/helpers/testHarness'
+import { dragArrow, entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -33,34 +34,6 @@ vi.mock('@renderer/h3-kit/MolSelList/MolSelList', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { CARTOON_SECTIONS } from '@renderer/features/inspector/schema/cartoon'
-
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
-
-/** Find the property row (.h3-form-prop-row) whose label text matches. */
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
-}
-
-/** The right step arrow of a drag-numeric row (present only for DragNumericField). */
-function dragArrow(row: HTMLElement): HTMLButtonElement | null {
-  return row.querySelector('.h3-form-drag-arrow-right') as HTMLButtonElement | null
-}
 
 const sectEntry = (key: string, value: string) =>
   entry({

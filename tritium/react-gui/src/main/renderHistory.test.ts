@@ -141,13 +141,21 @@ describe('main render history work directories', () => {
   });
 
   it('ignores a directory outside the temp dir', () => {
-    // Guards the cleanup against ever deleting a user's own folder.
-    const outside = path.join(srcDir, 'not-temp');
-    fs.mkdirSync(outside);
-    // srcDir IS under the temp dir in this test, so name a path that is not.
-    registerRenderWorkDir(path.join(path.parse(outside).root, 'definitely-not-temp'));
+    // Guards the cleanup against ever deleting a user's own folder. The path
+    // does not exist, so a broken guard removes nothing here; what shows it is
+    // the index, which lists every directory the cleanup would delete.
+    const inside = makeWorkDir();
+    const outside = path.join(path.parse(os.tmpdir()).root, 'definitely-not-temp', 'render');
+    registerRenderWorkDir(inside);
+    registerRenderWorkDir(outside);
+
+    const index = path.join(
+      os.tmpdir(), 'cuemol-render-history', `run-${process.pid}`, 'workdirs.json',
+    );
+    const parsed = JSON.parse(fs.readFileSync(index, 'utf8')) as { dirs: string[] };
+    expect(parsed.dirs).toContain(path.resolve(inside));
+    expect(parsed.dirs).not.toContain(path.resolve(outside));
     clearRenderWorkDirs();
-    expect(fs.existsSync(outside)).toBe(true);
   });
 });
 

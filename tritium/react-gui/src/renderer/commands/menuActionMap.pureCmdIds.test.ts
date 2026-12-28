@@ -16,7 +16,6 @@ import { describe, it, expect } from 'vitest';
 import { CmdId } from '@renderer/commands/ids';
 import {
     MENU_ACTION_MAP,
-    MENU_DISPATCH_UNIMPLEMENTED,
     isUnimplementedMenuAction,
     type MenuActionChannel,
 } from '@shared/menuActionMap';
@@ -63,17 +62,6 @@ describe('MENU_ACTION_MAP dispatch targets', () => {
     it('are all CmdId values -- no leftover special markers', () => {
         const ids = new Set<string>(Object.values(CmdId));
         expect(liveTargets().filter(([, target]) => !ids.has(target))).toEqual([]);
-    });
-
-    it('leave no value that is neither a command nor the unimplemented marker', () => {
-        // Nothing currently uses the marker -- every menu entry is ported --
-        // but it stays as the declared way to park a template item, so this
-        // allows it without requiring it.
-        const allowed = new Set<string>([...Object.values(CmdId), MENU_DISPATCH_UNIMPLEMENTED]);
-        const strays = (Object.keys(MENU_ACTION_MAP) as MenuActionChannel[])
-            .map((ch) => MENU_ACTION_MAP[ch].dispatch)
-            .filter((v) => !allowed.has(v));
-        expect([...new Set(strays)]).toEqual([]);
     });
 
     it('are each implemented by the command layer', () => {

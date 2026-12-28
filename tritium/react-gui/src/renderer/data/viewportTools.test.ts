@@ -1,10 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  TOOLS,
-  CATEGORY_ORDER,
-  TOOL_BY_ID,
-  type ToolCategory,
-} from "@renderer/data/viewportTools";
+import { TOOLS, CATEGORY_ORDER } from "@renderer/data/viewportTools";
 
 describe("viewportTools data integrity", () => {
   it("all TOOLS entries have unique ids", () => {
@@ -15,19 +10,6 @@ describe("viewportTools data integrity", () => {
   it("all TOOLS entries have unique shortcuts (case-insensitive)", () => {
     const shortcuts = TOOLS.map((t) => t.shortcut.toLowerCase());
     expect(new Set(shortcuts).size).toBe(shortcuts.length);
-  });
-
-  it("all TOOLS entries have a valid category", () => {
-    const validCategories: ToolCategory[] = ["navigate", "select", "measure", "edit"];
-    for (const tool of TOOLS) {
-      expect(validCategories).toContain(tool.category);
-    }
-  });
-
-  it("TOOL_BY_ID contains every tool in TOOLS", () => {
-    for (const tool of TOOLS) {
-      expect(TOOL_BY_ID[tool.id]).toBe(tool);
-    }
   });
 
   it("CATEGORY_ORDER includes all used categories", () => {

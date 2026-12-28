@@ -203,6 +203,31 @@ error にする。
 worker のコードが DOM の global に依ると、`node` の側で落ちる。片方だけ走らせるには
 `npx vitest run --project node`。
 
+### テストを減らすとき
+
+何を残すかは root `CLAUDE.md` の「テスト方針」による。2026-12 に全ファイルを監査して約 600 件を減らし
+(記録は `../reviews/261228-react-gui-vitest-audit/`)、次の線引きを決めた。
+
+- UI の「X が service Y を呼ぶ」テストは、引数を TS が計算するもの (既定値、単位の換算、gate、位置からの
+  index、呼び出しの順序や txn のまとめ) だけ残す。値や id をそのまま渡すものは `ServiceMap` の型が見る。
+- h3-kit の、目視で決めた値 (刻み、減速率、`pxPerStep`) は見た目と同じ扱いで、固定しない。undo が依存する
+  begin / update / end / cancel の配線、clamp、parse と format の往復は残す。
+- 共有の hook や helper の規則は、その持ち主のテストが 1 度だけ持つ (`useMolEditCommit`、
+  `usePickClickHandler`、`sceneResolver` など)。使う側では繰り返さない。
+
+消す前後には 2 つを確かめる。
+
+1. **coverage の差分**: 通らなくなった statement と branch の一覧。理由を言えない行が出たら戻す。
+   行を通ったかしか見ないので、assert が消えたことは分からない。
+
+   ```sh
+   npm run test:coverage && cp coverage/coverage-final.json /tmp/base.json   # 消す前
+   npm run test:coverage                                                     # 消した後
+   npm run coverage:diff /tmp/base.json coverage/coverage-final.json
+   ```
+
+2. **壊して確かめる**: 本体の該当行を一時的に壊し、残した側のテストが落ちることを見る。
+
 ### 実物の engine を通る結合テスト
 
 上の 2 つの project は C++ を fake か mock に置き換えるので、property 名・enum の文字列 ID・wrapper の

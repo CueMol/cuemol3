@@ -27,19 +27,11 @@ describe('selStrFromTree — chain rows', () => {
         expect(selStrFromTree(set())).toBe('')
     })
 
-    it('encodes a single chain as UXP "c;\'A\'"', () => {
-        expect(selStrFromTree(set(encodeChainId('A')))).toBe("c;'A'")
-    })
-
     it('joins multiple chains with " | "', () => {
         // Sets preserve insertion order; we rely on that to keep the
         // joined string deterministic.
         const result = selStrFromTree(set(encodeChainId('A'), encodeChainId('B')))
         expect(result).toBe("c;'A' | c;'B'")
-    })
-
-    it('survives multi-char chain names (e.g. "AAA")', () => {
-        expect(selStrFromTree(set(encodeChainId('AAA')))).toBe("c;'AAA'")
     })
 
     it('drops undecodable ids defensively', () => {
@@ -91,16 +83,8 @@ describe('decodeMolTreeId — wire format', () => {
 })
 
 describe('selStrFromTree — residue / atom rows', () => {
-    it('encodes a single residue', () => {
-        expect(selStrFromTree(set(encodeResidueId('A', '10')))).toBe("'A'.10.*")
-    })
-
     it('preserves residue index strings (insertion codes)', () => {
         expect(selStrFromTree(set(encodeResidueId('A', '10A')))).toBe("'A'.10A.*")
-    })
-
-    it('encodes a single atom by atom id', () => {
-        expect(selStrFromTree(set(encodeAtomId('A', '10', 123)))).toBe('aid 123')
     })
 
     it('joins mixed chain + residue + atom rows across chains', () => {
@@ -123,18 +107,6 @@ describe('selStrFromTree — residue range merging', () => {
     function order(...indices: string[]): ReadonlyMap<string, readonly string[]> {
         return new Map([['A', indices]])
     }
-
-    it('merges three positionally-adjacent residues into one range', () => {
-        const result = selStrFromTree(
-            set(
-                encodeResidueId('A', '10'),
-                encodeResidueId('A', '11'),
-                encodeResidueId('A', '12'),
-            ),
-            order('10', '11', '12', '13'),
-        )
-        expect(result).toBe("'A'.10:12.*")
-    })
 
     it('splits non-adjacent residues into separate segments', () => {
         const result = selStrFromTree(

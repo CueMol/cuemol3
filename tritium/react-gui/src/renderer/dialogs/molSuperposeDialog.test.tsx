@@ -47,10 +47,7 @@ vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({
 
 import { MolSuperposeDialog } from '@renderer/dialogs/MolSuperposeDialog'
 import type { MolSuperposeDialogResult } from '@renderer/dialogs/MolSuperposeDialog'
-import {
-    STORAGE_KEY,
-    loadMolSuperposeHistory,
-} from '@renderer/dialogs/molSuperposeHistory'
+import { STORAGE_KEY } from '@renderer/dialogs/molSuperposeHistory'
 import { mountTree, flushPromises } from '@renderer/__test__/helpers/testHarness'
 
 function installLocalStorage(): void {
@@ -135,30 +132,9 @@ describe('MolSuperposeDialog commit + history wire', () => {
             autoRecenter: true,
         })
         expect(handle.captured).toEqual({ ok: true })
-        handle.unmount()
-    })
-
-    it('on {ok:true} persists the 8-field molSuperposeHistory record', async () => {
-        routeInvoke(() => ({ ok: true }))
-        const handle = mount()
-        await flushPromises()
-
-        await act(async () => { okButton().click() })
-        await flushPromises()
-
+        // Success persists the 8-field history record.
         const raw = globalThis.localStorage.getItem(STORAGE_KEY)
         expect(raw && JSON.parse(raw)).toEqual({
-            refObjId: 10,
-            movObjId: 20,
-            refSel: '',
-            movSel: '',
-            algo: 'USalign',
-            pivot: 'auto',
-            autoRecenter: true,
-            useprop: false,
-        })
-        // And the typed loader round-trips it.
-        expect(loadMolSuperposeHistory()).toEqual({
             refObjId: 10,
             movObjId: 20,
             refSel: '',

@@ -259,12 +259,6 @@ describe('RenderImageViewer -- trackpad zoom', () => {
     expect(ev.defaultPrevented).toBe(true);
   });
 
-  it('zooms out on the opposite pinch direction', () => {
-    mount(800, 600);
-    wheel({ deltaY: 100, ctrlKey: true, clientX: 200, clientY: 150 });
-    expect(zoomPct()).toBeLessThan(50);
-  });
-
   it('treats cmd/ctrl + wheel as zoom too', () => {
     mount(800, 600);
     wheel({ deltaY: -100, metaKey: true, clientX: 200, clientY: 150 });

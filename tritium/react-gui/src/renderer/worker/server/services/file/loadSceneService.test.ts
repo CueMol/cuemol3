@@ -114,32 +114,14 @@ function makeFixture(opts: {
 }
 
 describe('loadScene.service — direct API', () => {
-    it('replaces the scene: clearAllData runs before the read (UXP onReloadScene parity)', () => {
-        // Reload used to merge the file into the live scene, so every object
-        // appeared twice.
-        const { ctx, calls } = makeFixture()
-        const res = loadScene(ctx, { filePath: '/tmp/a.qsc', sceneId: 1 })
-        expect(res.ok).toBe(true)
-        expect(calls.indexOf('clearAllData')).toBeGreaterThanOrEqual(0)
-        expect(calls.indexOf('clearAllData')).toBeLessThan(calls.indexOf('read'))
-    })
-
-    it('clears again when the read fails, so no half-read scene survives', () => {
-        const { ctx, scene, calls } = makeFixture({
-            readFn: () => { throw new Error('parse fail') },
-        })
-        const res = loadScene(ctx, { filePath: '/tmp/a.qsc', sceneId: 1 })
-        expect(res).toEqual(expect.objectContaining({ ok: false, code: 'io' }))
-        expect(scene.clearAllData).toHaveBeenCalledTimes(2)
-        expect(calls).toContain('detach')
-    })
-
     it('runs clearAllData -> setPath -> attach -> read -> detach -> setName -> loadViewFromCam, with NO undo txn', () => {
-        const { ctx, scene, calls } = makeFixture({ viewUids: '10, 11' })
+        const { ctx, scene, calls, getCmd } = makeFixture({ viewUids: '10, 11' })
         const result = loadScene(ctx, { filePath: '/dir/test.qsc', sceneId: 1 })
         expect(result).toEqual({ ok: true })
         expect(calls).toEqual([
-            // The scene is emptied first: a scene file replaces the scene.
+            // The scene is emptied first: a scene file replaces the scene
+            // (UXP onReloadScene parity). Reload used to merge the file into
+            // the live scene, so every object appeared twice.
             'clearAllData',
             'setPath(/dir/test.qsc)',
             'attach(scene)',
@@ -153,6 +135,8 @@ describe('loadScene.service — direct API', () => {
         expect(scene.startUndoTxn).not.toHaveBeenCalled()
         expect(scene.commitUndoTxn).not.toHaveBeenCalled()
         expect(scene.rollbackUndoTxn).not.toHaveBeenCalled()
+        // No LoadSceneCommand path either.
+        expect(getCmd).not.toHaveBeenCalled()
     })
 
     it('sets scene name to the file leaf name without its extension', () => {
@@ -165,22 +149,6 @@ describe('loadScene.service — direct API', () => {
         const win = makeFixture()
         loadScene(win.ctx, { filePath: 'C:\\Users\\me\\mystruct.qsc', sceneId: 1 })
         expect(win.scene.setName).toHaveBeenCalledWith('mystruct')
-    })
-
-    it('does NOT set the scene name when read throws (name stays the placeholder)', () => {
-        const { ctx, scene, calls } = makeFixture({
-            readFn: () => { calls.push('read'); throw new Error('parse fail') },
-        })
-        // A damaged .qsc used to escape as a throw; it is an io failure now.
-        expect(loadScene(ctx, { filePath: '/test.qsc', sceneId: 1 }))
-            .toEqual(expect.objectContaining({ ok: false, code: 'io', error: 'parse fail' }))
-        expect(scene.setName).not.toHaveBeenCalled()
-    })
-
-    it('never calls ctx.cmdMgr.getCmd("load_scene") (no LoadSceneCommand path)', () => {
-        const { ctx, getCmd } = makeFixture()
-        loadScene(ctx, { filePath: '/x.qsc', sceneId: 1 })
-        expect(getCmd).not.toHaveBeenCalled()
     })
 
     it('returns ok:false when no SCEREADER matches the extension (no undo txn)', () => {
@@ -201,7 +169,7 @@ describe('loadScene.service — direct API', () => {
         expect(result).toEqual(expect.objectContaining({ ok: false, code: 'unsupported' }))
     })
 
-    it('still calls detach when read throws, and returns the failure (no undo txn)', () => {
+    it('a read that throws: io failure, detach, scene cleared again and left unnamed, no undo txn', () => {
         const { ctx, scene, reader, calls } = makeFixture({
             viewUids: '10',
             readFn: () => { calls.push('read'); throw new Error('parse fail') },
@@ -210,6 +178,9 @@ describe('loadScene.service — direct API', () => {
         expect(loadScene(ctx, { filePath: '/test.qsc', sceneId: 1 }))
             .toEqual(expect.objectContaining({ ok: false, code: 'io', error: 'parse fail' }))
         expect(reader.detach).toHaveBeenCalled()
+        // Cleared again, so no half-read scene survives; the name stays the placeholder.
+        expect(scene.clearAllData).toHaveBeenCalledTimes(2)
+        expect(scene.setName).not.toHaveBeenCalled()
         // The emptied scene still gets its live view point.
         expect(scene.saveViewToCam).toHaveBeenCalledWith(10, '__current')
         // No txn was opened, so there is nothing to commit or roll back.

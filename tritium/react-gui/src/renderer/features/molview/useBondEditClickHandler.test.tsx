@@ -1,21 +1,18 @@
 /**
  * @file features/molview/useBondEditClickHandler.test.tsx
- * @description Degrade-detection tests for useBondEditClickHandler (T8 Tier 2a).
- * Pins the OBSERVABLE wire contract that T7 click-handler dedup will touch:
- *   - LBTN (1<<3) gating of mouseClicked picks -> invokeService('bondEditPick',
- *     { viewId, x, y }),
- *   - the reset path -> invokeService('bondEditReset', { viewId }) on cleanup
- *     and on Escape,
- *   - the srcMask (event.SEM_INDEV) the listener subscribes with.
+ * @description Wire contract of useBondEditClickHandler: the services it
+ * sends and their payloads -- invokeService('bondEditPick', { viewId, x, y })
+ * for a pick and invokeService('bondEditReset', { viewId }) for the reset.
  *
- * Asserts wire form only. Dependency hooks are mocked so cm / activeViewID /
- * activeTool can be injected; useCueMolEventListener runs for real.
+ * The shared pick scaffold (subscription, LBTN gate, Escape, the `cleared`
+ * gate) is held by usePickClickHandler.test.tsx. Dependency hooks are mocked
+ * so cm / activeViewID / activeTool can be injected; useCueMolEventListener
+ * runs for real.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
-import * as event from '@renderer/event';
 
 void React;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -115,18 +112,7 @@ afterEach(() => {
 });
 
 describe('useBondEditClickHandler -- wire contract', () => {
-    it('subscribes mouseClicked with srcMask SEM_INDEV scoped to the active view', () => {
-        const cm = makeCm();
-        injectedCm = cm;
-        mount();
-        const sub = cm.subs.find((s) => s.category === 'mouseClicked');
-        expect(sub).toBeDefined();
-        expect(sub!.srcMask).toBe(event.SEM_INDEV);
-        expect(sub!.scopeId).toBe(7);
-        unmount();
-    });
-
-    it('LBTN-set click -> bondEditPick fires with exact payload { viewId, x, y }', async () => {
+    it('a pick sends bondEditPick { viewId, x, y }; leaving the tool sends bondEditReset { viewId }', async () => {
         const cm = makeCm();
         injectedCm = cm;
         mount();
@@ -135,38 +121,8 @@ describe('useBondEditClickHandler -- wire contract', () => {
         expect(calls).toHaveLength(1);
         expect(calls[0][1]).toEqual({ viewId: 7, x: 15, y: 25 });
         unmount();
-    });
-
-    it('click WITHOUT the LBTN bit -> no bondEditPick (no-op)', async () => {
-        const cm = makeCm();
-        injectedCm = cm;
-        mount();
-        await fireFor(cm, 'mouseClicked', { obj: { x: 1, y: 2, mod: 0 } });
-        expect(cm.invokeService.mock.calls.filter((c) => c[0] === 'bondEditPick')).toHaveLength(0);
-        unmount();
-    });
-
-    it('reset path: leaving the tool (cleanup) -> bondEditReset { viewId }', () => {
-        const cm = makeCm();
-        injectedCm = cm;
-        mount();
-        unmount();
         const resets = cm.invokeService.mock.calls.filter((c) => c[0] === 'bondEditReset');
         expect(resets).toHaveLength(1);
         expect(resets[0][1]).toEqual({ viewId: 7 });
-    });
-
-    it('Escape while active -> bondEditReset { viewId }', async () => {
-        const cm = makeCm();
-        injectedCm = cm;
-        mount();
-        await act(async () => {
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-            await Promise.resolve();
-        });
-        const resets = cm.invokeService.mock.calls.filter((c) => c[0] === 'bondEditReset');
-        expect(resets.length).toBeGreaterThanOrEqual(1);
-        expect(resets[0][1]).toEqual({ viewId: 7 });
-        unmount();
     });
 });

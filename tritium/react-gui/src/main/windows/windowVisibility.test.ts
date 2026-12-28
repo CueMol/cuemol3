@@ -72,7 +72,6 @@ vi.mock('../textContextMenu', () => ({ registerTextContextMenu: vi.fn() }));
 vi.mock('../cuemolClipboard', () => ({ registerCuemolClipboardIpc: vi.fn() }));
 vi.mock('../helpers/appIcon', () => ({ getDevIconPath: () => undefined }));
 
-import { chromeWindowOptions } from './windowChrome';
 import { createWindow } from './mainWindow';
 import { createOrFocusRenderWindow } from './renderWindow';
 import { revealWindow } from './reveal';
@@ -89,11 +88,6 @@ describe('window visibility', () => {
     // a test made lets the next test make its own.
     afterEach(() => {
         state.constructed?.fire('closed');
-    });
-
-    it('dresses every window to start hidden', () => {
-        expect(chromeWindowOptions().show).toBe(false);
-        expect(chromeWindowOptions({ worker: true }).show).toBe(false);
     });
 
     it('shows the main window on the renderer\'s signal, not on ready-to-show', () => {

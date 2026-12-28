@@ -4,8 +4,8 @@
  *
  * The movement itself is h3-kit's (`useListKeyNav`, tested there). What this
  * file pins is the part only ScenePane knows: the tree navigates the rows as
- * DRAWN, so a collapsed subtree's children are skipped, and the tree's own
- * keys (F2, Delete) still work around it.
+ * DRAWN, so a collapsed subtree's children are skipped, Left / Right fold and
+ * unfold a row, and navigation stops while a row is being renamed.
  */
 
 import React from 'react'
@@ -86,31 +86,10 @@ function press(container: HTMLElement, key: string, init: KeyboardEventInit = {}
 }
 
 describe('ScenePane keyboard navigation', () => {
-  it('moves down and up through the rows as drawn', () => {
-    const m = mount('11')
-    press(m.container, 'ArrowDown')
-    expect(m.onSelect).toHaveBeenLastCalledWith('12')
-    m.unmount()
-
-    const up = mount('11')
-    press(up.container, 'ArrowUp')
-    expect(up.onSelect).toHaveBeenLastCalledWith('1')
-    up.unmount()
-  })
-
   it('skips a collapsed subtree, matching what is on screen', () => {
     // 12 -> 2, never 21: object 2 is collapsed so its child is not drawn.
     const m = mount('12')
     press(m.container, 'ArrowDown')
-    expect(m.onSelect).toHaveBeenLastCalledWith('2')
-    m.unmount()
-  })
-
-  it('jumps to the ends with Home / End', () => {
-    const m = mount('11')
-    press(m.container, 'Home')
-    expect(m.onSelect).toHaveBeenLastCalledWith('0')
-    press(m.container, 'End')
     expect(m.onSelect).toHaveBeenLastCalledWith('2')
     m.unmount()
   })
@@ -163,14 +142,6 @@ describe('ScenePane keyboard navigation', () => {
     const m = mount('11')
     press(m.container, 'ArrowLeft')
     expect(m.onSelect).toHaveBeenLastCalledWith('1')
-    m.unmount()
-  })
-
-  it('leaves Delete to the tree', () => {
-    const m = mount('11')
-    press(m.container, 'Delete')
-    expect(m.onDeleteSelected).toHaveBeenCalledWith('11')
-    expect(m.onSelect).not.toHaveBeenCalled()
     m.unmount()
   })
 

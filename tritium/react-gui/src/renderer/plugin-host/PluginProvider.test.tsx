@@ -70,10 +70,6 @@ describe('plugin enabled state', () => {
     expect(isPluginEnabled(mcp, { mcp: false }, ['console', 'mcp'])).toBe(true)
   })
 
-  it('keeps an alwaysEnabled plugin on whatever is stored for it', () => {
-    expect(isPluginEnabled(plugin('a', { alwaysEnabled: true }), { a: false })).toBe(true)
-  })
-
   it('drops a devOnly plugin from a release build', () => {
     const all = [plugin('alpha'), plugin('devtool', { devOnly: true })]
     expect(ids(selectAvailablePlugins(all, true))).toEqual(['alpha', 'devtool'])

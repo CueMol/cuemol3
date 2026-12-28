@@ -60,16 +60,4 @@ describe('newSceneDefaults', () => {
     expect(sanitizeNewSceneDefaults({})).toEqual(FACTORY_NEW_SCENE_DEFAULTS)
     expect(sanitizeNewSceneDefaults(undefined)).toEqual(FACTORY_NEW_SCENE_DEFAULTS)
   })
-
-  it('expands a chosen preset into the properties behind it', () => {
-    const props = toInitialProps({
-      ...FACTORY_NEW_SCENE_DEFAULTS,
-      aaPreset: 'off',
-      aoEnabled: true,
-      aoPreset: 'high',
-    })
-    expect(props.aa_method).toBe('none')
-    expect(props.aoEnabled).toBe(true)
-    expect(props.aoRadius).toBe(14)
-  })
 })

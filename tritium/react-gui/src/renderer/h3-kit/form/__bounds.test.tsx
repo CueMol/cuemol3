@@ -21,7 +21,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
 import { NumericField } from './NumericField'
 import { VectorField } from './VectorField'
-import { DragNumericField } from './DragNumericField'
 
 void React
 
@@ -47,27 +46,6 @@ describe('NumericField bounds', () => {
     unmount()
   })
 
-  it('passes an in-range value through untouched', () => {
-    const onChange = vi.fn()
-    const { container, unmount } = mountTree(
-      <NumericField value={5} min={0} max={100} onChange={onChange} />,
-    )
-    typeInto(container.querySelector('input') as HTMLInputElement, '42')
-    expect(onChange).toHaveBeenLastCalledWith(42)
-    unmount()
-  })
-
-  it('does not commit while the text is not yet a number', () => {
-    const onChange = vi.fn()
-    const { container, unmount } = mountTree(
-      <NumericField value={5} min={0} max={100} onChange={onChange} />,
-    )
-    const input = container.querySelector('input') as HTMLInputElement
-    typeInto(input, '')
-    typeInto(input, '-')
-    expect(onChange).not.toHaveBeenCalled()
-    unmount()
-  })
 })
 
 describe('VectorField empty cell', () => {
@@ -93,34 +71,6 @@ describe('VectorField empty cell', () => {
     cell.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
     expect(onCommit).toHaveBeenCalledTimes(1)
     expect(onCommit.mock.calls[0][0]).toContain('7')
-    unmount()
-  })
-})
-
-describe('DragNumericField interaction announcements', () => {
-  /**
-   * `onDragStart` fires for an arrow press even when `realtime` is false. That
-   * looks like an oversight next to the drag path, which gates on `realtime`,
-   * and the prop doc used to claim it. It is deliberate: auto-repeat turns one
-   * press into a run of steps, and the parent needs the pre-press value to
-   * collapse the run into a single undo entry.
-   */
-  it('announces an arrow press even when not realtime', () => {
-    const onDragStart = vi.fn()
-    const { container, unmount } = mountTree(
-      <DragNumericField
-        value={5}
-        min={0}
-        max={100}
-        step={1}
-        onChange={() => {}}
-        onDragStart={onDragStart}
-      />,
-    )
-    const arrow = container.querySelector('.h3-form-drag-arrow-right') as HTMLElement
-    arrow.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-    expect(onDragStart).toHaveBeenCalledTimes(1)
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
     unmount()
   })
 })

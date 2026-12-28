@@ -2,9 +2,10 @@
  * Degrade-detection test for OS file drag-and-drop open (features/file-io/useFileDrop.ts).
  *
  * Pins the observable contract rather than the implementation: which drags are
- * intercepted, the exact command + payload each dropped file produces, that a
- * batch opens strictly one file at a time, and that one failing file does not
- * abort the rest. These survive a refactor of the hook's internals.
+ * intercepted, the exact command + payload each dropped file produces, and
+ * the overlay state. The batch rules (one file at a time, continue after a
+ * failure, unsupported files reported once) are held by
+ * useOpenFilePaths.test.tsx. These survive a refactor of the hook's internals.
  */
 
 import React from 'react'
@@ -146,8 +147,8 @@ describe('useFileDrop', () => {
     vi.restoreAllMocks()
   })
 
-  it('accepts a file drag and ignores an in-app drag', () => {
-    const { handle } = mountFileDrop()
+  it('accepts a file drag, ignores an in-app drag, and stops listening after unmount', () => {
+    const { handle, objSpy } = mountFileDrop()
 
     const fileOver = fireWindowDrag('dragover', makeFileDataTransfer(['1abc.pdb']))
     expect(fileOver.defaultPrevented).toBe(true)
@@ -158,6 +159,11 @@ describe('useFileDrop', () => {
     expect(internalOver.defaultPrevented).toBe(false)
 
     handle.unmount()
+
+    const ev = fireWindowDrag('dragover', makeFileDataTransfer(['1abc.pdb']))
+    expect(ev.defaultPrevented).toBe(false)
+    fireWindowDrag('drop', makeFileDataTransfer(['1abc.pdb']))
+    expect(objSpy).not.toHaveBeenCalled()
   })
 
   it('refuses a drag of only unopenable types, showing no overlay', () => {
@@ -221,65 +227,6 @@ describe('useFileDrop', () => {
     handle.unmount()
   })
 
-  it('opens a multi-file drop strictly one at a time', async () => {
-    let releaseFirst!: () => void
-    const gate = new Promise<void>((resolve) => {
-      releaseFirst = resolve
-    })
-    let calls = 0
-    const { handle, objSpy } = mountFileDrop({
-      obj: () => (calls++ === 0 ? gate : Promise.resolve()),
-    })
-
-    fireWindowDrag('drop', makeFileDataTransfer(['a.pdb', 'b.pdb']))
-    await flushPromises()
-    // The second file must wait for the first one's dialog to finish.
-    expect(objSpy).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      releaseFirst()
-      await gate
-    })
-    await flushPromises()
-    expect(objSpy).toHaveBeenCalledTimes(2)
-    expect(objSpy.mock.calls[1][0]).toMatchObject({ path: '/drop/b.pdb' })
-
-    handle.unmount()
-  })
-
-  it('continues with the remaining files after one fails', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    let calls = 0
-    const { handle, objSpy } = mountFileDrop({
-      obj: () => (calls++ === 0 ? Promise.reject(new Error('boom')) : Promise.resolve()),
-    })
-
-    fireWindowDrag('drop', makeFileDataTransfer(['bad.pdb', 'good.pdb']))
-    await flushPromises()
-    await flushPromises()
-
-    expect(objSpy).toHaveBeenCalledTimes(2)
-    expect(objSpy.mock.calls[1][0]).toMatchObject({ path: '/drop/good.pdb' })
-
-    handle.unmount()
-  })
-
-  it('reports unsupported files once and dispatches nothing for them', async () => {
-    const { handle, objSpy, sceneSpy } = mountFileDrop()
-
-    fireWindowDrag('drop', makeFileDataTransfer(['README.txt', 'notes.md']))
-    await flushPromises()
-
-    expect(objSpy).not.toHaveBeenCalled()
-    expect(sceneSpy).not.toHaveBeenCalled()
-    expect(showErrorAlert).toHaveBeenCalledTimes(1)
-    const arg = showErrorAlert.mock.calls[0][0]
-    expect(arg.message).toContain('README.txt')
-    expect(arg.message).toContain('notes.md')
-
-    handle.unmount()
-  })
-
   it('tracks nested dragenter/dragleave and clears the overlay on drop', () => {
     const { handle } = mountFileDrop()
     const dt = makeFileDataTransfer(['1abc.pdb'])
@@ -303,15 +250,5 @@ describe('useFileDrop', () => {
     expect(handle.result.isDragActive).toBe(false)
 
     handle.unmount()
-  })
-
-  it('stops listening after unmount', () => {
-    const { handle, objSpy } = mountFileDrop()
-    handle.unmount()
-
-    const ev = fireWindowDrag('dragover', makeFileDataTransfer(['1abc.pdb']))
-    expect(ev.defaultPrevented).toBe(false)
-    fireWindowDrag('drop', makeFileDataTransfer(['1abc.pdb']))
-    expect(objSpy).not.toHaveBeenCalled()
   })
 })

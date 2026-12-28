@@ -4,17 +4,16 @@
  * Pins the observable behaviour of the object-common inspector page (rows as
  * data now, mounted through the schema engine):
  *   - renders Name / Selection / Visible / Locked / Linked rows only for the
- *     properties present on the inspected object (Selection only on MolCoord,
- *     Linked = read-only `src`);
- *   - Visible toggles emit `onSet('visible', 'boolean', <checked>)`;
- *   - Linked (`src`) is read-only;
- *   - PropertiesTab with `isObject` shows the object-common page, and without
- *     it the renderer-common one.
+ *     properties present on the inspected object (Selection only on MolCoord);
+ *   - Linked (`src`) is read-only.
+ * That PropertiesTab shows this page for an object is pinned in
+ * densityMapObjectSection.test.tsx.
  */
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -35,7 +34,6 @@ vi.mock('@renderer/h3-kit/MolSelList/MolSelList', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { OBJECT_COMMON_SECTIONS } from '@renderer/features/inspector/schema/common'
-import { PropertiesTab } from '@renderer/features/inspector/PropertiesTab'
 
 /** The object-common page, as PropertiesTab composes it for an Object node. */
 function ObjectCommonPage({
@@ -64,20 +62,6 @@ function ObjectCommonPage({
   )
 }
 
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
-
 /** Object property entries: Name, Visible, Locked, Linked (read-only src). */
 function objectEntries(): GenericPropEntry[] {
   return [
@@ -88,15 +72,8 @@ function objectEntries(): GenericPropEntry[] {
   ]
 }
 
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
-}
-
 describe('the object-common page', () => {
-  it('renders Name / Visible / Locked / Linked rows; no Selection without sel', () => {
+  it('renders Name / Visible / Locked / Linked (read-only) rows; no Selection without sel', () => {
     const { container, unmount } = mountTree(
       <ObjectCommonPage entries={objectEntries()} />,
     )
@@ -105,41 +82,8 @@ describe('the object-common page', () => {
     expect(rowByLabel(container, 'Locked')).not.toBeNull()
     expect(rowByLabel(container, 'Linked')).not.toBeNull()
     expect(rowByLabel(container, 'Selection')).toBeNull()
-    unmount()
-  })
-
-  it('marks Linked (src) read-only', () => {
-    const { container, unmount } = mountTree(
-      <ObjectCommonPage entries={objectEntries()} />,
-    )
     const input = rowByLabel(container, 'Linked')!.querySelector('input') as HTMLInputElement
     expect(input.readOnly).toBe(true)
-    unmount()
-  })
-})
-
-describe('PropertiesTab object vs renderer dispatch', () => {
-  function accordionTitles(container: HTMLElement): string[] {
-    return Array.from(container.querySelectorAll('.insp-accordion-title')).map(
-      (t) => t.textContent ?? '',
-    )
-  }
-
-  it('shows the object-common page (Basic settings, no placeholder) when isObject', () => {
-    const { container, unmount } = mountTree(
-      <PropertiesTab
-        entries={objectEntries()}
-        rendererType="MolCoord"
-        isObject
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    const titles = accordionTitles(container)
-    expect(titles).toContain('Basic settings')
-    expect(titles).not.toContain('Renderer settings')
-    expect(rowByLabel(container, 'Name')).not.toBeNull()
     unmount()
   })
 })

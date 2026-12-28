@@ -51,7 +51,6 @@ function makeScene(overrides: Record<string, unknown> = {}) {
     copyNode: vi.fn().mockResolvedValue(true),
     bulkCopyNodes: vi.fn().mockResolvedValue({ ok: true }),
     pasteNode: vi.fn().mockResolvedValue(true),
-    selectObjectMol: vi.fn().mockResolvedValue(true),
     ...overrides,
   }
 }
@@ -136,17 +135,6 @@ describe('scene-node commands', () => {
     })
     expect(landed).toBe(false)
     h.unmount()
-
-    const objects = makeScene({
-      bulkCopyNodes: vi.fn().mockResolvedValue({ ok: false, error: 'Multiple copy of object: not supported.' }),
-    })
-    const h2 = mount(objects)
-    await act(async () => { await h2.dispatch(CmdId.SceneNodeCopy, { ids: ['10', '11'] }) })
-    expect(showErrorAlert).toHaveBeenLastCalledWith({
-      title: 'Copy',
-      message: 'Multiple copy of object: not supported.',
-    })
-    h2.unmount()
   })
 
   it('pastes onto the row named by the target id', async () => {
@@ -173,23 +161,6 @@ describe('scene-node commands', () => {
     showNode.mockClear()
     await act(async () => { await h.dispatch(CmdId.SceneNodeProperty, { id: '999' }) })
     expect(showNode).not.toHaveBeenCalled()
-    h.unmount()
-  })
-
-  it('rename opens the inline editor rather than a dialog', async () => {
-    const h = mount(makeScene())
-    await act(async () => { await h.dispatch(CmdId.SceneNodeRenameBegin, { id: '11' }) })
-    expect(h.beginInlineRename).toHaveBeenCalledWith('11')
-    h.unmount()
-  })
-
-  it('selectMol passes the kind the menu picked', async () => {
-    const scene = makeScene()
-    const h = mount(scene)
-    await act(async () => {
-      await h.dispatch(CmdId.SceneNodeSelectMol, { id: '10', selectKind: 'all' as never })
-    })
-    expect(scene.selectObjectMol).toHaveBeenCalledWith('10', 'all')
     h.unmount()
   })
 })

@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { checkGroupAssignment, collectGroupMemberUids, isRendGroup } from './rendGroup'
+import { checkGroupAssignment, collectGroupMemberUids } from './rendGroup'
 import type { Scene } from '@cuemol/core/src/wrappers/Scene'
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer'
 
@@ -37,14 +37,6 @@ const SIMPLE = { uid: 1, name: 'simple1', type_name: 'simple', group: '' }
 const GROUP = { uid: 2, name: 'Group A', type_name: '*group', group: '' }
 const GROUP2 = { uid: 3, name: 'Group B', type_name: '*group', group: '' }
 
-describe('isRendGroup', () => {
-  it('recognises a renderer group by its C++ type name', () => {
-    const { rend } = makeObject([SIMPLE, GROUP])
-    expect(isRendGroup(rend(2))).toBe(true)
-    expect(isRendGroup(rend(1))).toBe(false)
-  })
-})
-
 describe('checkGroupAssignment', () => {
   it('allows clearing the group', () => {
     const { scene, rend } = makeObject([SIMPLE, GROUP])
@@ -71,11 +63,6 @@ describe('checkGroupAssignment', () => {
     const { scene, rend } = makeObject([GROUP, GROUP2])
     expect(checkGroupAssignment(scene, rend(2), 'Group B')).toMatch(/cannot be nested/i)
   })
-
-  it('rejects a group naming itself', () => {
-    const { scene, rend } = makeObject([SIMPLE, GROUP])
-    expect(checkGroupAssignment(scene, rend(2), 'Group A')).toMatch(/cannot be nested/i)
-  })
 })
 
 describe('collectGroupMemberUids', () => {
@@ -91,14 +78,5 @@ describe('collectGroupMemberUids', () => {
     // The caller only knew about uid 1, and wrongly included the group itself.
     const out = collectGroupMemberUids(scene, rend(2), [1, 2])
     expect(out.sort()).toEqual([1, 4])
-  })
-
-  it('works with no snapshot at all', () => {
-    const rends = [
-      { uid: 1, name: 'r1', type_name: 'simple', group: 'Group A' },
-      { uid: 2, name: 'Group A', type_name: '*group', group: '' },
-    ]
-    const { scene, rend } = makeObject(rends)
-    expect(collectGroupMemberUids(scene, rend(2))).toEqual([1])
   })
 })

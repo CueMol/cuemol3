@@ -13,7 +13,7 @@ vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => 
 import { services } from '@renderer/worker/server/services/rend/rend.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 import type { ChangeRendSelKind } from '@shared/types/sceneCtxMenu'
 
 interface FixtureOpts {
@@ -26,53 +26,18 @@ interface FixtureOpts {
 }
 
 function makeFixture(opts: FixtureOpts = {}) {
-    const {
-        rendHasSelProp = true,
-        molHasSelProp = true,
-        molCurrentSel = { __sel: '__mol_current__' },
-    } = opts
-
-    const setRendSel = vi.fn()
-    const rend: Record<string, unknown> = {
-        getClientObj: vi.fn(() => mol),
-    }
-    if (rendHasSelProp) {
-        Object.defineProperty(rend, 'sel', {
-            get: () => undefined,
-            set: (v: unknown) => setRendSel(v),
-            enumerable: true,
-            configurable: true,
-        })
-    }
-
-    const mol: Record<string, unknown> = {}
-    if (mol && molHasSelProp) {
-        Object.defineProperty(mol, 'sel', {
-            get: () => molCurrentSel,
-            enumerable: true,
-            configurable: true,
-        })
-    }
-
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-
-    const scene = {
-        uid: 7,
-        getRenderer: vi.fn(() => rend),
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-
-    const ctx = {
-        sceMgr: { getScene: vi.fn(() => scene) },
-    } as unknown as WorkerContext
-
-    return { ctx, scene, rend, mol, setRendSel, startUndoTxn, commitUndoTxn }
+    const rend = fakeRenderer({ uid: 100 })
+    if (opts.rendHasSelProp === false) Reflect.deleteProperty(rend, 'sel')
+    const mol = fakeObject({ renderers: [rend] })
+    mol.sel = opts.molCurrentSel === undefined ? { __sel: '__mol_current__' } : opts.molCurrentSel
+    if (opts.molHasSelProp === false) Reflect.deleteProperty(mol, 'sel')
+    const scene = fakeScene({ uid: 7, objects: [mol] })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene, setRendSel: rend.sets.sel }
 }
 
 const baseArgs = (selKind: ChangeRendSelKind) => ({
-    sceneId: 1, rendId: 100, selKind,
+    sceneId: 7, rendId: 100, selKind,
 })
 
 describe('setRendererSelection — "current" branch', () => {
@@ -120,10 +85,9 @@ describe('setRendererSelection — canned predicates', () => {
     })
 
     it('wraps assignment in "Set renderer sel" undo txn', () => {
-        const { ctx, startUndoTxn, commitUndoTxn } = makeFixture()
+        const { ctx, scene } = makeFixture()
         services.setRendererSelection(ctx, baseArgs('protein'))
-        expect(startUndoTxn).toHaveBeenCalledWith('Set renderer sel')
-        expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+        expect(scene.undo.committed).toEqual(['Set renderer sel'])
     })
 })
 

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/scene/scene.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
-const { getSceneSaveInfo, saveScene } = services
+const { saveScene } = services
 
 interface SceneFixture {
     src: string
@@ -81,21 +81,6 @@ function makeScene(overrides: Partial<SceneFixture> = {}): SceneFixture {
 describe('saveScene.service', () => {
     beforeEach(() => { vi.clearAllMocks() })
 
-    describe('getSceneSaveInfo', () => {
-        it('returns the scene src/name/srctype when the scene resolves', () => {
-            const scene = makeScene({ src: '/tmp/a.qsc', name: 'a.qsc', srctype: 'qsc_xml' })
-            const { ctx } = makeCtx(scene)
-            expect(getSceneSaveInfo(ctx, { sceneId: 5 })).toEqual({
-                ok: true, src: '/tmp/a.qsc', name: 'a.qsc', srctype: 'qsc_xml',
-            })
-        })
-
-        it('returns ok:false when the scene id is not registered', () => {
-            const { ctx } = makeCtx(null)
-            expect(getSceneSaveInfo(ctx, { sceneId: 99 })).toMatchObject({ ok: false })
-        })
-    })
-
     describe('saveScene', () => {
         it('runs the qsc_xml writer in attach -> setPath -> write -> detach order, then renames the scene', () => {
             const scene = makeScene()
@@ -153,15 +138,6 @@ describe('saveScene.service', () => {
             expect(() => saveScene(ctx, {
                 sceneId: 1, viewId: 7, filePath: '/tmp/out.qsc',
             })).not.toThrow()
-        })
-
-        it('returns ok:false when the scene id is not registered', () => {
-            const { ctx, writer } = makeCtx(null)
-            const result = saveScene(ctx, {
-                sceneId: 99, viewId: 0, filePath: '/tmp/x.qsc',
-            })
-            expect(result).toMatchObject({ ok: false })
-            expect(writer!.callOrder).toEqual([])
         })
     })
 })

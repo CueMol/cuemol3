@@ -12,6 +12,7 @@ import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act } from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { typeInto } from '@renderer/__test__/helpers/inspectorRows'
 import { GenericTab } from '@renderer/features/inspector/GenericTab'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
@@ -29,16 +30,6 @@ function makeEntry(over: Partial<GenericPropEntry> = {}): GenericPropEntry {
     depth: 0,
     ...over,
   } as GenericPropEntry
-}
-
-/** Set a controlled <input> value so React's value tracker fires onChange. */
-function typeInto(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value',
-  )!.set!
-  setter.call(input, value)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
 const selectFirstRow = (container: HTMLElement) =>
@@ -83,16 +74,6 @@ describe('GenericTab', () => {
       expect(view.container.querySelector('.h3-form-checkbox')).not.toBeNull()
       view.unmount()
     }
-  })
-
-  it('renders the filter box as a form-kit TextField', () => {
-    const view = mountTree(
-      <GenericTab entries={[makeEntry()]} onSetValue={vi.fn()} onResetValue={vi.fn()} />,
-    )
-    expect(
-      view.container.querySelector('.insp-generic-filter .h3-form-input'),
-    ).not.toBeNull()
-    view.unmount()
   })
 
   it('disables the editor at default and re-enables it when "default" is unchecked', () => {

@@ -83,7 +83,7 @@ describe('useCueMolEventListener', () => {
     beforeEach(() => { vi.useRealTimers() })
     afterEach(() => { vi.useRealTimers() })
 
-    it('subscribes with the supplied filter args on mount', async () => {
+    it('subscribes with the supplied args, forwards events undebounced, and removes the listener on unmount', async () => {
         const m = mountListener({})
         await flushPromises()
         expect(m.cm.addEventListener).toHaveBeenCalledTimes(1)
@@ -92,23 +92,13 @@ describe('useCueMolEventListener', () => {
         expect(src).toBe(0xff)
         expect(evt).toBe(0x07)
         expect(scope).toBe(7)
-        m.unmount()
-    })
 
-    it('forwards events to the handler when no debounce is set', async () => {
-        const m = mountListener({})
-        await flushPromises()
         m.fireEvent({ payload: 1 })
         m.fireEvent({ payload: 2 })
         expect(m.handler).toHaveBeenCalledTimes(2)
         expect(m.handler.mock.calls[0][0]).toEqual({ payload: 1 })
         expect(m.handler.mock.calls[1][0]).toEqual({ payload: 2 })
-        m.unmount()
-    })
 
-    it('removes the listener on unmount with the resolved cbid', async () => {
-        const m = mountListener({})
-        await flushPromises()
         m.unmount()
         expect(m.cm.removeEventListener).toHaveBeenCalledTimes(1)
         expect(m.cm.removeEventListener.mock.calls[0][0]).toBe(101)

@@ -90,14 +90,6 @@ describe('CameraPane', () => {
 
     afterEach(() => view.unmount())
 
-    it('lists the scene cameras', () => {
-        const names = Array.from(view.container.querySelectorAll('.camera-row-name')).map(
-            (e) => e.textContent,
-        )
-        expect(names).toEqual(['cam0', 'cam1'])
-        expect(cm.invokeService).toHaveBeenCalledWith('listCameras', { sceneId: 100 })
-    })
-
     it('needs a selected camera for Save / Apply / Delete', () => {
         // 0 = New, 1..4 = Save / Save+vis / Apply / Apply+vis, 5 = Delete.
         expect(toolButton(view.container, 0).hasAttribute('disabled')).toBe(false)

@@ -4,151 +4,121 @@ vi.mock('@renderer/worker/server/actions/serviceOps', () => ({ recordOp: vi.fn()
 
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { services } from '@renderer/worker/server/services/camera/camera.service'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { viewAnimStubs, okOf } from '@renderer/worker/testing'
+import { okOf, fakeCamera, fakeScene, fakeView, makeWorkerCtx } from '@renderer/worker/testing'
 
-function buildCtx(opts: {
-    /** What scene.loadCamera should return. Default = a stub with name=cam0. */
-    loadedCamera?: { name?: string; vis_size?: number; src?: string } | null
-    saveOk?: boolean
-    existingNames?: string[]
-    sceneOk?: boolean
-    camSrc?: string
-} = {}) {
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-
-    const cameraStub = opts.loadedCamera === null
-        ? null
-        : opts.loadedCamera ?? { name: 'cam0', vis_size: 0, src: '' }
-    const loadVisSettings = vi.fn()
-    const camera = cameraStub === null
-        ? null
-        : {
-            ...cameraStub,
-            src: opts.camSrc ?? cameraStub.src ?? '',
-            loadVisSettings,
-        }
-
-    const loadCamera = vi.fn(() => camera)
-    const saveCameraTo = vi.fn(() => opts.saveOk ?? true)
-    const setCamera = vi.fn()
-    const loadViewFromCam = vi.fn()
-    const hasCamera = vi.fn((n: string) =>
-        (opts.existingNames ?? []).includes(n),
-    )
-    const getCameraRef = vi.fn((_n: string) => camera)
-
-    const scene = {
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-        loadCamera, saveCameraTo, setCamera, loadViewFromCam,
-        hasCamera, getCameraRef,
-    }
-    const getScene = vi.fn(() => (opts.sceneOk === false ? null : scene))
-    const view = viewAnimStubs()
-    const ctx = { sceMgr: { getScene, getView: () => view } } as unknown as WorkerContext
-
-    return {
-        ctx, scene, camera,
-        loadCamera, saveCameraTo, setCamera, loadViewFromCam, hasCamera,
-        loadVisSettings, startUndoTxn, commitUndoTxn,
-    }
+/** Scene 1 with view 7; loading a file and every name lookup give the same `camera` ("cam0"). */
+function buildCtx(opts: { visSize?: number; existingNames?: string[]; camSrc?: string } = {}) {
+    const camera = fakeCamera({
+        name: 'cam0', visSize: opts.visSize, src: opts.camSrc,
+        extra: { loadVisSettings: vi.fn() },
+    })
+    const scene = fakeScene({
+        uid: 1,
+        views: [fakeView({ uid: 7 })],
+        extra: {
+            loadCamera: vi.fn(() => camera),
+            saveCameraTo: vi.fn(() => true),
+            hasCamera: (name: string) => (opts.existingNames ?? []).includes(name),
+            getCameraRef: () => camera,
+        },
+    })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene, camera }
 }
 
 describe('cameraFile.loadCameraFromFile', () => {
     it('an empty path is refused before the file is touched, on load and on Save As', () => {
-        const { ctx, loadCamera, saveCameraTo } = buildCtx()
+        const { ctx, scene } = buildCtx()
         expect(services.loadCameraFromFile(ctx, { sceneId: 1, viewId: 7, path: '' }).ok).toBe(false)
         expect(services.saveCameraToFile(ctx, { sceneId: 1, name: 'cam0', path: '' }).ok).toBe(false)
-        expect(loadCamera).not.toHaveBeenCalled()
-        expect(saveCameraTo).not.toHaveBeenCalled()
+        expect(scene.loadCamera).not.toHaveBeenCalled()
+        expect(scene.saveCameraTo).not.toHaveBeenCalled()
     })
 
     it('loads + setCamera + applies to view under undo txn', () => {
-        const { ctx, setCamera, loadViewFromCam, startUndoTxn } = buildCtx()
+        const { ctx, scene } = buildCtx()
         const res = okOf(services.loadCameraFromFile(ctx, {
             sceneId: 1, viewId: 7, path: '/cam.xml',
         }))
         expect(res.ok).toBe(true)
         expect(res.name).toBe('cam0')
-        expect(startUndoTxn).toHaveBeenCalledWith('Load camera file cam0')
-        expect(setCamera).toHaveBeenCalled()
-        expect(loadViewFromCam).toHaveBeenCalledWith(7, 'cam0')
+        expect(scene.undo.committed).toEqual(['Load camera file cam0'])
+        expect(scene.setCamera).toHaveBeenCalled()
+        expect(scene.loadViewFromCam).toHaveBeenCalledWith(7, 'cam0')
     })
 
     it('uniquifies the name via copy{i}_<orig> on collision', () => {
-        const { ctx, setCamera } = buildCtx({ existingNames: ['cam0'] })
+        const { ctx, scene } = buildCtx({ existingNames: ['cam0'] })
         const res = okOf(services.loadCameraFromFile(ctx, {
             sceneId: 1, viewId: 7, path: '/cam.xml',
         }))
         expect(res.name).toBe('copy1_cam0')
-        expect(setCamera).toHaveBeenCalledWith('copy1_cam0', expect.anything())
+        expect(scene.setCamera).toHaveBeenCalledWith('copy1_cam0', expect.anything())
     })
 
     it('also applies vis settings when the loaded camera has vis_size > 0', () => {
-        const { ctx, loadVisSettings, scene } = buildCtx({
-            loadedCamera: { name: 'cam0', vis_size: 5 },
+        const { ctx, camera, scene } = buildCtx({
+            visSize: 5,
         })
         const res = services.loadCameraFromFile(ctx, {
             sceneId: 1, viewId: 7, path: '/cam.xml',
         })
         expect(res.ok).toBe(true)
-        expect(loadVisSettings).toHaveBeenCalledWith(scene)
+        expect(camera.loadVisSettings).toHaveBeenCalledWith(scene)
     })
 })
 
 describe('cameraFile.saveCameraToFile (Save As)', () => {
     it('runs saveCameraTo under "Change camera\'s source" txn', () => {
-        const { ctx, saveCameraTo, startUndoTxn } = buildCtx()
+        const { ctx, scene } = buildCtx()
         const res = services.saveCameraToFile(ctx, {
             sceneId: 1, name: 'cam0', path: '/c.xml',
         })
         expect(res.ok).toBe(true)
-        expect(startUndoTxn).toHaveBeenCalledWith("Change camera's source")
-        expect(saveCameraTo).toHaveBeenCalledWith('cam0', '/c.xml')
+        expect(scene.undo.committed).toEqual(["Change camera's source"])
+        expect(scene.saveCameraTo).toHaveBeenCalledWith('cam0', '/c.xml')
     })
 })
 
 describe('cameraFile.saveCameraToCurrentSrc', () => {
     it('returns ok:true,saved:false when src is empty (caller does Save As)', () => {
-        const { ctx, saveCameraTo } = buildCtx({ camSrc: '' })
+        const { ctx, scene } = buildCtx({ camSrc: '' })
         const res = services.saveCameraToCurrentSrc(ctx, {
             sceneId: 1, name: 'cam0',
         })
         expect(res).toEqual({ ok: true, saved: false })
-        expect(saveCameraTo).not.toHaveBeenCalled()
+        expect(scene.saveCameraTo).not.toHaveBeenCalled()
     })
 
     it('writes to the existing src when present', () => {
-        const { ctx, saveCameraTo, startUndoTxn } = buildCtx({
+        const { ctx, scene } = buildCtx({
             camSrc: '/existing.xml',
         })
         const res = services.saveCameraToCurrentSrc(ctx, {
             sceneId: 1, name: 'cam0',
         })
         expect(res).toEqual({ ok: true, saved: true })
-        expect(startUndoTxn).toHaveBeenCalledWith('Save camera file')
-        expect(saveCameraTo).toHaveBeenCalledWith('cam0', '/existing.xml')
+        expect(scene.undo.committed).toEqual(['Save camera file'])
+        expect(scene.saveCameraTo).toHaveBeenCalledWith('cam0', '/existing.xml')
     })
 })
 
 describe('cameraFile.reloadCameraFromSrc', () => {
     it('rejects when camera has no src', () => {
-        const { ctx, setCamera } = buildCtx({ camSrc: '' })
+        const { ctx, scene } = buildCtx({ camSrc: '' })
         const res = services.reloadCameraFromSrc(ctx, { sceneId: 1, name: 'cam0' })
         expect(res.ok).toBe(false)
-        expect(setCamera).not.toHaveBeenCalled()
+        expect(scene.setCamera).not.toHaveBeenCalled()
     })
 
     it('reloads + re-registers under the existing name', () => {
-        const { ctx, setCamera, startUndoTxn } = buildCtx({
+        const { ctx, scene } = buildCtx({
             camSrc: '/existing.xml',
         })
         const res = services.reloadCameraFromSrc(ctx, { sceneId: 1, name: 'cam0' })
         expect(res.ok).toBe(true)
-        expect(startUndoTxn).toHaveBeenCalledWith('Reload camera file cam0')
-        expect(setCamera).toHaveBeenCalledWith('cam0', expect.anything())
+        expect(scene.undo.committed).toEqual(['Reload camera file cam0'])
+        expect(scene.setCamera).toHaveBeenCalledWith('cam0', expect.anything())
     })
 })
 

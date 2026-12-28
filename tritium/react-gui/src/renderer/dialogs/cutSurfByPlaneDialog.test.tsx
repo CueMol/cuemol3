@@ -7,7 +7,9 @@
  *     density }) with the fields the dialog built.
  *   - On {ok:true} it resolves onConfirm({ ok: true }).
  *   - On {ok:false} it surfaces the error (.h3-dialog-error) and does NOT call
- *     onConfirm({ok:true}).
+ *     onConfirm({ok:true}). This is the one dialog-level pin that the hook's
+ *     errorMsg reaches the DOM; the other outcomes (thrown call, fallback text)
+ *     are in hooks/cuemol/useMolEditCommit.test.tsx.
  *   - Reset-on-open clears mode/density/errorMsg but the surface id is
  *     intentionally NOT reset (last-picked persists). This test only pins the
  *     transient resets; objId persistence is asserted indirectly (OK fires
@@ -176,25 +178,6 @@ describe('CutSurfByPlaneDialog commit wire', () => {
         expect(handle.captured).toBeNull()
         const err = document.body.querySelector('.h3-dialog-error')
         expect(err?.textContent).toBe('boom')
-        handle.unmount()
-    })
-
-    it('a thrown commit surfaces String(err) without resolving success', async () => {
-        invokeService.mockImplementation((name: string) => {
-            if (name === 'listSceneObjects') return Promise.resolve({ objects: [SURF] })
-            if (name === 'cutSurfByPlane') return Promise.reject(new Error('xx'))
-            return Promise.resolve(undefined)
-        })
-        const handle = mount()
-        await flushPromises()
-        await pickMethod('Cut surface')
-
-        await act(async () => { okButton().click() })
-        await flushPromises()
-
-        expect(handle.captured).toBeNull()
-        expect(document.body.querySelector('.h3-dialog-error')?.textContent)
-            .toContain('xx')
         handle.unmount()
     })
 

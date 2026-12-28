@@ -89,13 +89,6 @@ afterEach(() => {
 })
 
 describe('useMenuKeyBindings on Windows', () => {
-  it('turns Ctrl+V into the Paste menu command and consumes the key', () => {
-    const { h, dispatched } = mount('win32')
-    unmount = h.unmount
-    expect(press(host, 'v', { ctrlKey: true })).toBe(true)
-    expect(dispatched).toEqual([CmdId.EditPaste])
-  })
-
   it('covers the other text-edit keys with the Windows accelerators (Ctrl+Y for Redo)', () => {
     const { h, dispatched } = mount('win32')
     unmount = h.unmount
@@ -115,13 +108,6 @@ describe('useMenuKeyBindings on Windows', () => {
     unmount = h.unmount
     expect(press(input, 'v', { ctrlKey: true })).toBe(true)
     expect(dispatched).toEqual([CmdId.EditPaste])
-  })
-
-  it('reaches non-edit menu items as well (Ctrl+O opens the file dialog)', () => {
-    const { h, dispatched } = mount('win32')
-    unmount = h.unmount
-    expect(press(host, 'o', { ctrlKey: true })).toBe(true)
-    expect(dispatched).toEqual(['ui.openObjDialog'])
   })
 
   it('leaves a disabled item\'s key alone (Save with no scene)', () => {

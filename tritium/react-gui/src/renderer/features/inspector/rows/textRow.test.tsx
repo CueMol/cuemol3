@@ -31,19 +31,13 @@ function entry(value: string): GenericPropEntry {
 const input = (container: HTMLElement) => container.querySelector('input') as HTMLInputElement
 
 describe('TextRow', () => {
-  it('re-seeds its draft when the committed value changes', () => {
-    const onSet = vi.fn()
-    const view = mountTree(<TextRow entry={entry('ribbon1')} label="Name" onSet={onSet} onReset={vi.fn()} />)
-    expect(input(view.container).value).toBe('ribbon1')
-    view.rerender(<TextRow entry={entry('ribbon2')} label="Name" onSet={onSet} onReset={vi.fn()} />)
-    expect(input(view.container).value).toBe('ribbon2')
-    view.unmount()
-  })
-
   it('does not write the previous text back after an external rename', () => {
     const onSet = vi.fn()
     const view = mountTree(<TextRow entry={entry('ribbon1')} label="Name" onSet={onSet} onReset={vi.fn()} />)
     view.rerender(<TextRow entry={entry('ribbon2')} label="Name" onSet={onSet} onReset={vi.fn()} />)
+    // The draft follows the committed value ...
+    expect(input(view.container).value).toBe('ribbon2')
+    // ... so the blur has nothing to write.
     act(() => input(view.container).dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
     expect(onSet).not.toHaveBeenCalled()
     view.unmount()

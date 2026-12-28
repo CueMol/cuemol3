@@ -1,22 +1,11 @@
 /**
- * Pin the contract that the View / Scene state cached by updateMenuState
- * survives an MRU-triggered menu rebuild.
+ * @file shared/menuStateApply.test.ts
+ * @description Pins the pure helpers behind the native menu's state: how a
+ * pushed slice merges into the cached MenuState, and how a state is written
+ * onto a menu (check / enable per slice, the guiGate, unset slices untouched).
  *
- * History: when File > Open Recent was first wired (RECENT_ADD /
- * RECENT_CLEAR -> `rebuildApplicationMenu()`), opening a file silently
- * reset View > Perspective / Orthographic / Center mark / Scene >
- * Background to the static template defaults (`enabled: false`). The
- * fix is to cache the last MenuState in main/menu.ts and reapply it
- * to the freshly built menu inside `buildAndSetMenu`. This test pins
- * both halves of that contract via the pure helpers in
- * `shared/menuStateApply.ts`.
- *
- * The integration "buildAndSetMenu calls applyMenuStateTo when
- * lastMenuState is non-null" is a single-line invocation in main code
- * that depends on the Electron Menu surface -- checked manually + by
- * type-check. The retention pattern itself (cache hold-over and re-
- * applied to a brand new menu instance) is what was missed before; we
- * pin it here.
+ * That main/menu.ts replays the cache onto a rebuilt menu is held by
+ * main/menuBlock.test.ts on the real module.
  */
 import { describe, it, expect } from 'vitest'
 import type { MenuState } from './types/menuState'
@@ -27,6 +16,7 @@ import {
     type MenuItemLike,
     type MenuLike,
 } from '@shared/menuStateApply'
+import { SCENE_EXPORT_MENU_EXPORTERS } from '@shared/menuTemplate'
 
 class FakeMenuItem implements MenuItemLike {
     constructor(public id: string) {}
@@ -81,13 +71,6 @@ describe('mergeMenuState', () => {
             viewProjection: { enabled: true, perspective: false },
             sceneBgColor: { enabled: true, bgColor: 'white' },
         })
-    })
-
-    it('treats null current as empty', () => {
-        const merged = mergeMenuState(null, {
-            viewProjection: { enabled: true, perspective: true },
-        })
-        expect(merged).toEqual({ viewProjection: { enabled: true, perspective: true } })
     })
 })
 
@@ -182,60 +165,53 @@ describe('applyMenuStateTo', () => {
     })
 })
 
-describe('retention across rebuild (cache + apply pattern)', () => {
-    it('applying merged cache to a brand-new menu restores every slice', () => {
-        // Simulate the renderer pushing slices over time.
-        let cache: MenuState | null = null
-        cache = mergeMenuState(cache, {
-            viewProjection: { enabled: true, perspective: true },
-            viewCenterMark: { enabled: true, centerMark: 'axis' },
-            sceneBgColor: { enabled: true, bgColor: 'white' },
+// --- exportCaps gate: items whose exporter the build lacks (Umbreon without
+// HAVE_UMBREON) are hidden ---
+
+class ExportMenuItem implements MenuItemLike {
+    enabled = true
+    checked = false
+    visible = true
+}
+
+/** A menu whose export items are looked up by id. */
+function makeExportMenu(): { menu: MenuLike; items: Record<string, ExportMenuItem> } {
+    const items: Record<string, ExportMenuItem> = {}
+    for (const id of Object.keys(SCENE_EXPORT_MENU_EXPORTERS)) {
+        items[id] = new ExportMenuItem()
+    }
+    const menu: MenuLike = {
+        getMenuItemById: (id: string) => items[id] ?? null,
+    }
+    return { menu, items }
+}
+
+describe('applyMenuStateTo -- exportCaps gate', () => {
+    it('hides export items whose exporter is not in the available set', () => {
+        const { menu, items } = makeExportMenu()
+        applyMenuStateTo(menu, {
+            exportCaps: { available: ['png', 'pov', 'stl', 'mqo'] },
         })
-        // Renderer toggles projection later.
-        cache = mergeMenuState(cache, {
-            viewProjection: { enabled: true, perspective: false },
-        })
-
-        // First (pre-rebuild) menu -- apply the latest cache.
-        const before = makeFakeMenu()
-        applyMenuStateTo(before, cache)
-        expect(before.items.get('view-orthographic')!.checked).toBe(true)
-        expect(before.items.get('center-mark-axis')!.checked).toBe(true)
-        expect(before.items.get('bg-white')!.checked).toBe(true)
-
-        // MRU change triggers a full rebuild -- a fresh menu instance
-        // appears with template defaults (enabled: false everywhere).
-        const after = makeFakeMenu()
-        for (const item of after.items.values()) {
-            expect(item.enabled).toBe(false)
-            expect(item.checked).toBe(false)
-        }
-
-        // buildAndSetMenu re-applies the cached state.
-        applyMenuStateTo(after, cache)
-
-        // All three slices restored on the fresh MenuItem instances.
-        expect(after.items.get('view-perspective')!.enabled).toBe(true)
-        expect(after.items.get('view-perspective')!.checked).toBe(false)
-        expect(after.items.get('view-orthographic')!.enabled).toBe(true)
-        expect(after.items.get('view-orthographic')!.checked).toBe(true)
-        expect(after.items.get('center-mark-axis')!.enabled).toBe(true)
-        expect(after.items.get('center-mark-axis')!.checked).toBe(true)
-        expect(after.items.get('bg-white')!.enabled).toBe(true)
-        expect(after.items.get('bg-white')!.checked).toBe(true)
+        expect(items['export-umbreon'].visible).toBe(false)
+        expect(items['export-png'].visible).toBe(true)
+        expect(items['export-pov'].visible).toBe(true)
     })
 
-    it('no cache yet (null) leaves the fresh menu at template defaults', () => {
-        const cache: MenuState | null = null
-        const after = makeFakeMenu()
-        // Mirrors `if (lastMenuState) applyMenuStateTo(...)` in
-        // buildAndSetMenu -- when no state has arrived yet, we must not
-        // accidentally apply an empty MenuState (which would still
-        // enter the three if-blocks if the helper were sloppy).
-        if (cache) applyMenuStateTo(after, cache)
-        for (const item of after.items.values()) {
-            expect(item.enabled).toBe(false)
-            expect(item.checked).toBe(false)
+    it('shows every export item when all exporters are available', () => {
+        const { menu, items } = makeExportMenu()
+        applyMenuStateTo(menu, {
+            exportCaps: { available: ['png', 'umbreon', 'pov', 'stl', 'mqo'] },
+        })
+        for (const id of Object.keys(SCENE_EXPORT_MENU_EXPORTERS)) {
+            expect(items[id].visible).toBe(true)
+        }
+    })
+
+    it('fails open: an empty availability set hides nothing', () => {
+        const { menu, items } = makeExportMenu()
+        applyMenuStateTo(menu, { exportCaps: { available: [] } })
+        for (const id of Object.keys(SCENE_EXPORT_MENU_EXPORTERS)) {
+            expect(items[id].visible).toBe(true)
         }
     })
 })

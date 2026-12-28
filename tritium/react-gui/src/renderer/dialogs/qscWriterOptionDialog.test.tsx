@@ -97,33 +97,6 @@ describe('QscWriterOptionDialog', () => {
         handle.unmount()
     })
 
-    it('passes through compress / base64 selections on QDF1', async () => {
-        const handle = mount()
-        await flushPromises()
-
-        // Pick gzip compression.
-        const compressSelect = findSelectByLabel(document.body, 'Compression')
-        expect(compressSelect).toBeTruthy()
-        await act(async () => {
-            compressSelect!.value = 'gzip'
-            compressSelect!.dispatchEvent(new Event('change', { bubbles: true }))
-        })
-        await flushPromises()
-
-        const ok = findButtonByText(document.body, 'OK')
-        ok!.click()
-        await flushPromises()
-
-        expect(captured).toEqual({
-            embedAll: false,
-            version: 'QDF1',
-            compat: '3.0',
-            compress: 'gzip',
-            base64: false,
-        })
-        handle.unmount()
-    })
-
     it('disables and coerces compress / base64 when switched to Ver 2.2 (QDF0)', async () => {
         const handle = mount()
         await flushPromises()

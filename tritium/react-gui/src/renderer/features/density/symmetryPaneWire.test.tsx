@@ -1,13 +1,13 @@
 /**
  * Degrade-detection wire tests for SymmetryPane (UXP panel.symmetry port).
  *
- * Pins the OBSERVABLE renderer-side wire of the pane's two mutation actions
+ * Pins the OBSERVABLE renderer-side wire of the pane's computed mutation
  * (fire-and-forget through `fireService` -> `invokeService`):
  *
  *   - "Symm mol" menu item N -> showSymmRenderer { sceneId, objId, viewId, extent }
- *   - "Unit cell" button     -> showUnitCellRenderer { sceneId, objId }
+ *     with the extent as a number or the 'unitcell' literal
  *
- * and the gating that guards them:
+ * and the gating that guards the actions:
  *   - showSymmRenderer requires an active view AND hasInfo && cellOk && isMol;
  *   - showUnitCellRenderer requires hasInfo && cellOk (object's mol-ness is
  *     not required) -- so a disabled button fires nothing.
@@ -123,57 +123,31 @@ describe('SymmetryPane wire', () => {
         vi.clearAllMocks()
     })
 
-    it('Symm mol "50 A" item fires showSymmRenderer with extent 50', async () => {
+    it('Symm mol items fire showSymmRenderer with the extent as a distance or "unitcell"', async () => {
         const { cm, container, unmount } = await mountPane({})
-        // Open the "Symm mol" popover.
-        const symmBtn = buttonByText(container, 'Symm mol')
-        expect(symmBtn.disabled).toBe(false)
-        await act(async () => { symmBtn.click() })
-        await flushPromises()
-        const items = Array.from(
-            document.querySelectorAll('.bp5-menu-item'),
-        ) as HTMLElement[]
-        const item50 = items.find((el) => el.textContent?.includes('50'))
-        expect(item50).toBeTruthy()
-        await act(async () => { item50!.click() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('showSymmRenderer', {
-            sceneId: SCENE_ID,
-            objId: SELECTED_OBJ_ID,
-            viewId: VIEW_ID,
-            extent: 50,
-        })
-        unmount()
-    })
-
-    it('Symm mol "Unit cell" item fires showSymmRenderer with extent "unitcell"', async () => {
-        const { cm, container, unmount } = await mountPane({})
-        await act(async () => { buttonByText(container, 'Symm mol').click() })
-        await flushPromises()
-        const items = Array.from(
-            document.querySelectorAll('.bp5-menu-item'),
-        ) as HTMLElement[]
-        const unitItem = items.find((el) => el.textContent?.trim() === 'Unit cell')
-        await act(async () => { unitItem!.click() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('showSymmRenderer', {
+        const pick = async (match: (text: string) => boolean) => {
+            await act(async () => { buttonByText(container, 'Symm mol').click() })
+            await flushPromises()
+            const item = (Array.from(
+                document.querySelectorAll('.bp5-menu-item'),
+            ) as HTMLElement[]).find((el) => match(el.textContent?.trim() ?? ''))
+            expect(item).toBeTruthy()
+            await act(async () => { item!.click() })
+            await flushPromises()
+        }
+        await pick((t) => t === 'Unit cell')
+        expect(cm.invokeService).toHaveBeenLastCalledWith('showSymmRenderer', {
             sceneId: SCENE_ID,
             objId: SELECTED_OBJ_ID,
             viewId: VIEW_ID,
             extent: 'unitcell',
         })
-        unmount()
-    })
-
-    it('"Unit cell" button fires showUnitCellRenderer with sceneId/objId', async () => {
-        const { cm, container, unmount } = await mountPane({})
-        const cellBtn = buttonByText(container, 'Unit cell')
-        expect(cellBtn.disabled).toBe(false)
-        await act(async () => { cellBtn.click() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('showUnitCellRenderer', {
+        await pick((t) => t.includes('50'))
+        expect(cm.invokeService).toHaveBeenLastCalledWith('showSymmRenderer', {
             sceneId: SCENE_ID,
             objId: SELECTED_OBJ_ID,
+            viewId: VIEW_ID,
+            extent: 50,
         })
         unmount()
     })

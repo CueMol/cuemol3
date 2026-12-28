@@ -29,17 +29,6 @@ function setupChannels(ui: unknown, appInfo: unknown) {
 describe('RenderConfigContext', () => {
     afterEach(() => teardownElectronAPI());
 
-    it('loads persisted paths over the defaults', async () => {
-        setupChannels({ povrayExe: '/custom/povray' }, undefined);
-        const h = makeRenderHook(() => useRenderConfig(), RenderConfigProvider);
-        await flushPromises();
-
-        expect(h.result.binaries.povrayExe).toBe('/custom/povray');
-        // Fields absent from the persisted state fall back to defaults.
-        expect(h.result.binaries.blendpng).toBe(DEFAULT_RENDER_BINARIES.blendpng);
-        h.unmount();
-    });
-
     it('uses the Main-resolved default (APP_PATH) when no path is persisted', async () => {
         // Fresh profile (UI_LOAD empty) -- the dev/packaged path resolved by Main
         // must take effect ahead of the compiled-in placeholder.

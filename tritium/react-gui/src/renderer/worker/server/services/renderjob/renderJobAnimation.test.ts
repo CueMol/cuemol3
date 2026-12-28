@@ -253,17 +253,6 @@ describe('renderStart animation branch', () => {
             expect(animMgr.startcam).toBe('deleted-cam')
         })
 
-        it('restores the start camera when the job is cancelled', () => {
-            animMgr.startcam = ''
-
-            const ctx = makeCtx()
-            const res = okOf(services.renderStart(ctx, makeArgs()))
-            intervalCb?.()
-            services.renderCancel(ctx, { jobId: res.jobId })
-
-            expect(animMgr.startcam).toBe('')
-        })
-
         it('restores the start camera when the setup fails', () => {
             animMgr.startcam = ''
             animMgr.setupRender = vi.fn(() => {
@@ -287,6 +276,8 @@ describe('renderStart animation branch', () => {
 
         expect(animMgr.writeFrame).toHaveBeenCalledTimes(FRAME_COUNT)
         expect(animMgr.stop).toHaveBeenCalledTimes(1)
+        // makeMovie is off: only the render tasks, no ffmpeg task.
+        expect(queueTask).toHaveBeenCalledTimes(FRAME_COUNT)
 
         const written = fs.readdirSync(outputDir).sort()
         expect(written).toEqual([
@@ -324,14 +315,6 @@ describe('renderStart animation branch', () => {
             .find((u) => u.type === 'complete')
         expect(complete?.movie?.moviePath).toContain('movie.mp4')
         expect(animMgr.stop).toHaveBeenCalledTimes(1)
-    })
-
-    it('does not encode when makeMovie is off (no ffmpeg task)', () => {
-        const ctx = makeCtx()
-        services.renderStart(ctx, makeArgs({ makeMovie: false }))
-        for (let i = 0; i < FRAME_COUNT + 1; i++) intervalCb?.()
-        // Only the FRAME_COUNT render tasks; no ffmpeg task.
-        expect(queueTask).toHaveBeenCalledTimes(FRAME_COUNT)
     })
 
     it('reports whole-job progress, not the current frame alone', () => {
@@ -386,7 +369,7 @@ describe('renderStart animation branch', () => {
         ])
     })
 
-    it('stops the animation when the job is cancelled', () => {
+    it('stops the animation and restores the start camera when the job is cancelled', () => {
         const ctx = makeCtx()
         const res = okOf(services.renderStart(ctx, makeArgs()))
         intervalCb?.() // finish frame 0, start frame 1
@@ -394,6 +377,8 @@ describe('renderStart animation branch', () => {
         services.renderCancel(ctx, { jobId: res.jobId })
 
         expect(animMgr.stop).toHaveBeenCalledTimes(1)
+        // The stand-in start camera is taken back off the manager.
+        expect(animMgr.startcam).toBe('')
     })
 
     it('fails before starting when the output folder is missing', () => {

@@ -1,14 +1,8 @@
 /**
- * Degrade-detection test for useMenuDispatch.
- *
- * Refactor target: A (IPC channel literal cleanup). After A, the 5 string
- * literals ('menu:center-mark-cross', 'menu:center-mark-axis',
- * 'menu:center-mark-none', 'menu:bg-white', 'menu:bg-black', 'menu:about')
- * become IPC.MENU_CENTER_MARK_*, IPC.MENU_BG_*, IPC.MENU_ABOUT constants.
- *
- * This test pins the channel-string -> CmdId mapping using the LITERAL
- * channel strings on purpose, so that a wrong channel-name change in A is
- * detected. Pre-existing channels are exercised via the IPC constant.
+ * Degrade-detection test for useMenuDispatch: a menu channel string reaches
+ * the command the action map names for it (a few rows whose target matters),
+ * a plugin channel carries its command id, an unknown channel only warns, and
+ * an Open Recent entry is reshaped into the open command's arguments.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -78,42 +72,17 @@ describe('useMenuDispatch -- channel to CmdId mapping', () => {
     errSpy.mockRestore()
   })
 
-  // Each row: [channel string passed to dispatchMenuChannel, expected CmdId, args]
-  // The channel column intentionally mixes IPC.* constants and the bare strings
-  // that A will replace. Using literals on the LHS for the to-be-replaced rows
-  // documents the current channel name so that A's renaming is detected.
+  // Each row: [channel string passed to dispatchMenuChannel, expected CmdId, args].
+  // Only the rows whose target matters beyond "the map says so". Every row runs
+  // the same MENU_ACTION_MAP lookup; that each template channel is handled is
+  // pinned in shared/menuPipelineExhaustiveness.test.ts.
   const cases: Array<[string, string, unknown]> = [
-    [IPC.MENU_OPEN_FILE,        CmdId.UiOpenObjDialog,    undefined],
-    [IPC.MENU_SAVE,             CmdId.FileSave,           undefined],
-    [IPC.MENU_NEW_TAB,          CmdId.TabNew,             undefined],
-    [IPC.MENU_CLOSE_TAB,        CmdId.TabCloseActive,     undefined],
+    // Menu Undo / Redo go to the focus-routed commands, not the scene Undo / Redo.
     [IPC.MENU_UNDO,             CmdId.EditUndoFocused,    undefined],
     [IPC.MENU_REDO,             CmdId.EditRedoFocused,    undefined],
-    ['menu:clear-undo',         CmdId.ClearUndo,          undefined],
-    [IPC.MENU_NEW_SCENE,        CmdId.SceneNew,           undefined],
-    [IPC.MENU_OPEN_SCENE,       CmdId.UiOpenSceneDialog,  undefined],
-    [IPC.MENU_VIEW_PERSPECTIVE, CmdId.ViewPerspective,    undefined],
-    [IPC.MENU_VIEW_ORTHOGRAPHIC,CmdId.ViewOrthographic,   undefined],
-    // The following 6 strings are currently bare literals in useMenuDispatch.
-    // After A they become IPC.MENU_CENTER_MARK_*, IPC.MENU_BG_*, IPC.MENU_ABOUT.
-    // The literal channel string itself must NOT change (only the source of the
-    // string should move to ipcChannels.ts).
-    ['menu:center-mark-cross',  CmdId.ViewCenterMarkCross, undefined],
-    ['menu:center-mark-axis',   CmdId.ViewCenterMarkAxis,  undefined],
-    ['menu:center-mark-none',   CmdId.ViewCenterMarkNone,  undefined],
-    ['menu:bg-white',           CmdId.SceneBgWhite,        undefined],
-    ['menu:bg-black',           CmdId.SceneBgBlack,        undefined],
+    [IPC.MENU_CLOSE_TAB,        CmdId.TabCloseActive,     undefined],
+    // A channel given as its literal string, so that a rename of it is detected.
     ['menu:about',              CmdId.UiAboutDialog,       undefined],
-    ['menu:change-chain-id',    CmdId.UiChangeChainIdDialog, undefined],
-    ['menu:delete-mol-atoms',   CmdId.UiDeleteMolDialog,    undefined],
-    ['menu:change-resid-num',   CmdId.UiChangeResidueIndexDialog, undefined],
-    ['menu:merge-mol',          CmdId.UiMergeMolDialog,    undefined],
-    ['menu:reassign-2ndry',     CmdId.UiReassignProt2ndryDialog, undefined],
-    ['menu:morph-anim',         CmdId.UiMorphAnimDialog,   undefined],
-    ['menu:save-file-as',       CmdId.ObjectSaveAs,        undefined],
-    ['menu:save-current-view',  CmdId.SaveCurrentView,     undefined],
-    ['menu:reload-scene',       CmdId.SceneReload,         undefined],
-    ['menu:view-props',         CmdId.UiViewProperty,      undefined],
     // macOS App > Preferences... and non-macOS Edit > Options share this channel.
     [IPC.MENU_OPTIONS,          CmdId.UiSettingsTab,       undefined],
   ]

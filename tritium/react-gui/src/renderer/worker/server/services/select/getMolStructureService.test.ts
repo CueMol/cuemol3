@@ -70,23 +70,9 @@ describe('getMolChains — chain enumeration', () => {
         expect(getMolChains(ctx, { sceneId: 100, molId: 13 })).toMatchObject({ ok: false, error: 'boom' })
     })
 
-    it('parses a JSON array of chain-name strings (UXP shape)', () => {
-        const getChainsJSON = vi.fn(() => '["A","B","C"]')
-        const { scene } = makeScene({
-            sceneDataJSON: '',
-            objects: { 11: { getChainsJSON } },
-        })
-        const ctx = makeCtx({ 100: scene })
-        expect(getMolChains(ctx, { sceneId: 100, molId: 11 })).toEqual({
-            ok: true,
-            chains: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
-        })
-        expect(getChainsJSON).toHaveBeenCalledTimes(1)
-    })
-
-    it('also accepts { name } object entries for forward compat', () => {
+    it('reads chain-name strings (the C++ shape), and also accepts { name } object entries for forward compat', () => {
         const getChainsJSON = vi.fn(() =>
-            JSON.stringify([{ name: 'A' }, { name: 'B' }]),
+            JSON.stringify(['A', { name: 'B' }]),
         )
         const { scene } = makeScene({
             sceneDataJSON: '',
@@ -129,33 +115,15 @@ describe('getMolResidues — chain residue enumeration', () => {
         )).toMatchObject({ ok: false, error: 'boom' })
     })
 
-    it('parses { name, single, sel, index } entries and preserves string index', () => {
-        const getResidsJSON = vi.fn(() =>
-            JSON.stringify([
-                { name: 'ALA', single: 'A', sel: false, index: '10' },
-                { name: 'CYS', single: 'C', sel: true, index: '10A' },
-                { name: 'GLY', single: 'G', sel: false, index: '11' },
-            ]),
-        )
-        const ctx = fixture({ chain: { getResidsJSON } })
-        const result = getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' })
-        expect(result).toEqual({
-            ok: true,
-            residues: [
-                { index: '10', name: 'ALA', single: 'A', sel: false },
-                { index: '10A', name: 'CYS', single: 'C', sel: true },
-                { index: '11', name: 'GLY', single: 'G', sel: false },
-            ],
-        })
-        expect(getResidsJSON).toHaveBeenCalledTimes(1)
-    })
-
-    it('drops entries missing an index', () => {
-        const getResidsJSON = vi.fn(() => JSON.stringify([{ name: 'ALA' }]))
+    it('drops entries missing an index, keeping the others with their string index', () => {
+        const getResidsJSON = vi.fn(() => JSON.stringify([
+            { name: 'ALA' },
+            { name: 'CYS', single: 'C', sel: true, index: '10A' },
+        ]))
         const ctx = fixture({ chain: { getResidsJSON } })
         expect(
             getMolResidues(ctx, { sceneId: 100, molId: 11, chainName: 'A' }),
-        ).toEqual({ ok: true, residues: [] })
+        ).toEqual({ ok: true, residues: [{ index: '10A', name: 'CYS', single: 'C', sel: true }] })
     })
 })
 
@@ -187,34 +155,9 @@ describe('getMolAtoms — residue atom enumeration', () => {
         )).toMatchObject({ ok: false, error: 'boom' })
     })
 
-    it('parses { name, id, elem } entries (UXP shape)', () => {
+    it('drops entries missing a numeric id, keeping the others', () => {
         const getAtomsJSON = vi.fn(() =>
-            JSON.stringify([
-                { name: 'N', id: 1, elem: 'N' },
-                { name: 'CA', id: 2, elem: 'C' },
-                { name: 'O', id: 4, elem: 'O' },
-            ]),
-        )
-        const ctx = fixture({ residue: { getAtomsJSON } })
-        const result = getMolAtoms(ctx, {
-            sceneId: 100,
-            molId: 11,
-            chainName: 'A',
-            residueIndex: '10',
-        })
-        expect(result).toEqual({
-            ok: true,
-            atoms: [
-                { id: 1, name: 'N', elem: 'N' },
-                { id: 2, name: 'CA', elem: 'C' },
-                { id: 4, name: 'O', elem: 'O' },
-            ],
-        })
-    })
-
-    it('drops entries missing a numeric id', () => {
-        const getAtomsJSON = vi.fn(() =>
-            JSON.stringify([{ name: 'CA', elem: 'C' }, { name: 'N', id: 'oops', elem: 'N' }]),
+            JSON.stringify([{ name: 'CA', elem: 'C' }, { name: 'N', id: 'oops', elem: 'N' }, { name: 'O', id: 4, elem: 'O' }]),
         )
         const ctx = fixture({ residue: { getAtomsJSON } })
         expect(
@@ -224,7 +167,7 @@ describe('getMolAtoms — residue atom enumeration', () => {
                 chainName: 'A',
                 residueIndex: '10',
             }),
-        ).toEqual({ ok: true, atoms: [] })
+        ).toEqual({ ok: true, atoms: [{ id: 4, name: 'O', elem: 'O' }] })
     })
 })
 

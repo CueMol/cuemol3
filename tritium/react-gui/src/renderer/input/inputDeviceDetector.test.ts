@@ -19,11 +19,6 @@ const TRACKPAD: WheelSample = { deltaMode: 0, deltaX: 0, deltaY: 8 }
 const AMBIGUOUS: WheelSample = { deltaMode: 0, deltaX: 0, deltaY: 0 } // zero delta
 
 describe('InputDeviceDetector', () => {
-  it('seeds to the given device', () => {
-    expect(new InputDeviceDetector('trackpad').getEffective()).toBe('trackpad')
-    expect(new InputDeviceDetector('mouse').getEffective()).toBe('mouse')
-  })
-
   it('a pinch / rotate gesture switches to trackpad immediately', () => {
     expect(new InputDeviceDetector('mouse').noteTrackpadGesture(1000)).toBe('trackpad')
   })
@@ -58,10 +53,15 @@ describe('InputDeviceDetector', () => {
     expect(new InputDeviceDetector('mouse').feedWheel(AMBIGUOUS, 5000)).toBe('mouse')
   })
 
-  it('reset re-seeds and clears state', () => {
+  it('reset re-seeds and drops the trackpad latch', () => {
     const d = new InputDeviceDetector('mouse')
     d.noteTrackpadGesture(1000)
-    d.reset('mouse')
-    expect(d.getEffective()).toBe('mouse')
+    d.reset('trackpad')
+    expect(d.getEffective()).toBe('trackpad')
+    // Still inside the TTL of the gesture: only a cleared latch lets the
+    // mouse streak win.
+    let t = 1100
+    for (let i = 0; i < MOUSE_CONFIRM_STREAK - 1; i++) d.feedWheel(MOUSE, t++)
+    expect(d.feedWheel(MOUSE, t)).toBe('mouse')
   })
 })

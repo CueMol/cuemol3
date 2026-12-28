@@ -1,30 +1,25 @@
 /**
  * @file features/molview/useMeasureClickHandler.test.tsx
- * @description Degrade-detection tests for useMeasureClickHandler (T8 Tier 2a).
- * Pins the OBSERVABLE wire contract that T7 click-handler dedup will touch:
- *   - the LBTN (1<<3) gating of mouseClicked picks,
- *   - the exact `measurePick` payload shape,
- *   - the `measureReset` reset path (cleanup on disable / Escape),
- *   - the srcMask (event.SEM_INDEV) the listener subscribes with.
+ * @description Wire contract of useMeasureClickHandler: the services it
+ * sends and their payloads -- `measurePick` with the active tool as mode and
+ * the target, and `measureReset` with { viewId }.
  *
- * Asserts wire form only (service name + payload + gating + call order),
- * never internal React state or JSX. The three dependency hooks are mocked so
- * cm / activeViewID / activeTool can be injected; useCueMolEventListener runs
- * for real, so `cm.addEventListener` receives the live `fire` handler that we
- * capture and drive with synthetic mouseClicked events.
+ * The shared pick scaffold (subscription, LBTN gate, Escape, the `cleared`
+ * gate) is held by usePickClickHandler.test.tsx. The three dependency hooks
+ * are mocked so cm / activeViewID / activeTool can be injected;
+ * useCueMolEventListener runs for real, so `cm.addEventListener` receives the
+ * live `fire` handler that we capture and drive with a synthetic mouseClicked
+ * event.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
-import * as event from '@renderer/event';
 
 void React;
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// CURRENT bit constants pinned as-is (InDevEvent OUTPUT bits, NOT the DOM
-// makeModif layer in inputEvents.ts). A refactor that rederives them wrong
-// must turn the gating tests below red.
+// InDevEvent OUTPUT bit (not the DOM makeModif layer in inputEvents.ts).
 const LBTN = 1 << 3; // 8
 
 // --- Injectable dependency state ---
@@ -121,18 +116,7 @@ afterEach(() => {
 });
 
 describe('useMeasureClickHandler -- wire contract', () => {
-    it('subscribes to mouseClicked with srcMask SEM_INDEV scoped to the active view', () => {
-        const cm = makeCm();
-        injectedCm = cm;
-        mount();
-        const sub = cm.subs.find((s) => s.category === 'mouseClicked');
-        expect(sub).toBeDefined();
-        expect(sub!.srcMask).toBe(event.SEM_INDEV);
-        expect(sub!.scopeId).toBe(7);
-        unmount();
-    });
-
-    it('LBTN-set click -> measurePick fires with exact payload', async () => {
+    it('a pick sends measurePick with the tool as mode and the target; leaving the tool sends measureReset { viewId }', async () => {
         const cm = makeCm();
         injectedCm = cm;
         mount();
@@ -140,41 +124,10 @@ describe('useMeasureClickHandler -- wire contract', () => {
         const calls = cm.invokeService.mock.calls.filter((c) => c[0] === 'measurePick');
         expect(calls).toHaveLength(1);
         expect(calls[0][1]).toEqual({ viewId: 7, x: 12, y: 34, mode: 'distance', target: '' });
-        unmount();
-    });
-
-    it('click WITHOUT the LBTN bit -> no measurePick (no-op)', async () => {
-        const cm = makeCm();
-        injectedCm = cm;
-        mount();
-        // mod=0 has neither LBTN nor any other button bit set.
-        await fireFor(cm, 'mouseClicked', { obj: { x: 1, y: 2, mod: 0 } });
-        expect(cm.invokeService.mock.calls.filter((c) => c[0] === 'measurePick')).toHaveLength(0);
-        unmount();
-    });
-
-    it('reset path: leaving the tool (cleanup) -> measureReset fires with { viewId }', () => {
-        const cm = makeCm();
-        injectedCm = cm;
-        mount();
         // Unmount runs the effect cleanups (enabled was true) -> measureReset.
         unmount();
         const resets = cm.invokeService.mock.calls.filter((c) => c[0] === 'measureReset');
         expect(resets).toHaveLength(1);
         expect(resets[0][1]).toEqual({ viewId: 7 });
-    });
-
-    it('Escape while active -> measureReset fires with { viewId }', async () => {
-        const cm = makeCm();
-        injectedCm = cm;
-        mount();
-        await act(async () => {
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-            await Promise.resolve();
-        });
-        const resets = cm.invokeService.mock.calls.filter((c) => c[0] === 'measureReset');
-        expect(resets.length).toBeGreaterThanOrEqual(1);
-        expect(resets[0][1]).toEqual({ viewId: 7 });
-        unmount();
     });
 });

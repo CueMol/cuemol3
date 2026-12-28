@@ -164,17 +164,6 @@ describe('loadObject.service — reader-based path', () => {
         expect(calls).toContain('compress=gzip')
     })
 
-    it('non-.gz path: does NOT set compress', () => {
-        const { ctx, calls } = makeFixture()
-        loadObject(ctx, {
-            filePath: '/data/1ubq.pdb',
-            sceneId: 1,
-            options: { format: unknownFormat, renderer: baseRendererOpts } as any,
-            contentFirst: false,
-        })
-        expect(calls).not.toContain('compress=gzip')
-    })
-
     it('objectName from renderer options overrides the file stem', () => {
         const { ctx, calls } = makeFixture()
         loadObject(ctx, {
@@ -188,17 +177,6 @@ describe('loadObject.service — reader-based path', () => {
         })
         expect(calls).toContain('name=myMol')
         expect(calls).not.toContain('name=1ubq')
-    })
-
-    it('contentFirst flag is forwarded to pickReaderName', () => {
-        const { ctx } = makeFixture()
-        loadObject(ctx, {
-            filePath: '/data/file',
-            sceneId: 1,
-            options: { format: unknownFormat, renderer: baseRendererOpts } as any,
-            contentFirst: true,
-        })
-        expect(pickReaderName).toHaveBeenCalledWith(ctx, '/data/file', true, undefined)
     })
 
     it('explicit readerName bypasses pickReaderName and is used to create the reader', () => {

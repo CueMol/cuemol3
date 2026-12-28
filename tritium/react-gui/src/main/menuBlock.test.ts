@@ -231,14 +231,25 @@ describe('menu block machinery (main side)', () => {
     expect(setApplicationMenu).toHaveBeenCalledTimes(1)
   })
 
-  it('(c) updateMenuState does not touch the live menu while blocked', () => {
-    const menu = installEnabledMenu()
-
-    setMenuBlocked('blueprint', true)
-    // Writing here would fight the block snapshot, which restores the
-    // pre-block enabled values on unblock.
+  /**
+   * A rebuild (a change to the recent files, a plugin's menu rows) installs
+   * fresh items at the template defaults. Without the replay, View >
+   * Perspective and the other state-driven items went grey until the renderer
+   * happened to push their state again.
+   */
+  it('(b2) a rebuild replays the cached state onto the new menu', () => {
+    createMenu(fakeWindow)
     updateMenuState({ viewProjection: { enabled: true, perspective: true } })
-    expect(menu.getMenuItemById('view-perspective')!.enabled).toBe(false)
+
+    const fresh = new FakeMenu([
+      Object.assign(new FakeMenuItem('view-perspective'), { enabled: false }),
+      Object.assign(new FakeMenuItem('view-orthographic'), { enabled: false }),
+    ])
+    buildFromTemplate.mockReturnValueOnce(fresh)
+    rebuildApplicationMenu()
+
+    expect(fresh.getMenuItemById('view-perspective')!.enabled).toBe(true)
+    expect(fresh.getMenuItemById('view-perspective')!.checked).toBe(true)
   })
 
   /**
@@ -253,6 +264,9 @@ describe('menu block machinery (main side)', () => {
 
     setMenuBlocked('blueprint', true)
     updateMenuState({ viewProjection: { enabled: true, perspective: true } })
+    // Not written to the live menu yet: that would fight the block snapshot,
+    // which restores the pre-block enabled values on unblock.
+    expect(menu.getMenuItemById('view-perspective')!.enabled).toBe(false)
     setMenuBlocked('blueprint', false)
 
     expect(menu.getMenuItemById('view-perspective')!.enabled).toBe(true)

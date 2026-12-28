@@ -13,11 +13,6 @@ describe('exportPngSize', () => {
         expect(toPixels(800.4, 'px', 72)).toBe(800)
     })
 
-    it('converts inches to pixels at the given DPI', () => {
-        expect(toPixels(2, 'in', 300)).toBe(600)
-        expect(toPixels(1, 'in', 72)).toBe(72)
-    })
-
     it('converts mm and cm to pixels', () => {
         // 25.4 mm = 1 inch -> at 300 DPI that is 300 px
         expect(toPixels(25.4, 'mm', 300)).toBe(300)

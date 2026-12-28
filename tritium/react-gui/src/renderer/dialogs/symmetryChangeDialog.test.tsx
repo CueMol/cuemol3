@@ -118,18 +118,6 @@ afterEach(() => {
 })
 
 describe('SymmetryChangeDialog commit wire', () => {
-    it('opens by fetching getSymmetryPanelInfo + getSpaceGroupNames', async () => {
-        routeInvoke(() => ({ ok: true }))
-        const handle = mount()
-        await flushPromises()
-        const names = invokeService.mock.calls.map((c) => c[0])
-        expect(names).toContain('getSymmetryPanelInfo')
-        expect(names).toContain('getSpaceGroupNames')
-        expect(invokeService.mock.calls.find((c) => c[0] === 'getSymmetryPanelInfo')![1])
-            .toEqual({ sceneId: 7, objId: 99 })
-        handle.unmount()
-    })
-
     it('edited cell -> OK fires changeSymmetryInfo with the edited payload', async () => {
         routeInvoke(() => ({ ok: true }))
         const handle = mount()
@@ -142,6 +130,9 @@ describe('SymmetryChangeDialog commit wire', () => {
         await act(async () => { okButton().click() })
         await flushPromises()
 
+        // The cell was seeded by the open-time fetch for this object.
+        expect(invokeService.mock.calls.find((c) => c[0] === 'getSymmetryPanelInfo')![1])
+            .toEqual({ sceneId: 7, objId: 99 })
         expect(commitCalls()).toHaveLength(1)
         expect(commitCalls()[0][1]).toEqual({
             sceneId: 7,

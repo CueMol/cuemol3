@@ -3,13 +3,15 @@
  *
  * The rows, options, default gates and plain writes of every renderer page are
  * frozen by rendererSectionParity.test.tsx. This file adds:
- *   - section sharpness is enabled for roundsquare / fancy1 only;
- *   - "Head arrow height" shows the inverted basw percentage and commits it back.
+ *   - section sharpness is enabled for roundsquare / fancy1 only.
+ * The arrow-height percentage row is shared with cartoon (schema/shared/junction.ts)
+ * and pinned in cartoonRendererSection.test.tsx.
  */
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { mountTree, pressStepArrow } from '@renderer/__test__/helpers/testHarness'
+import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { dragArrow, entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -27,32 +29,6 @@ vi.mock('@renderer/h3-kit/colorpicker/CueColorField', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { RIBBON_SECTIONS } from '@renderer/features/inspector/schema/ribbon'
-
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
-
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
-}
-
-function dragArrow(row: HTMLElement): HTMLButtonElement | null {
-  return row.querySelector('.h3-form-drag-arrow-right') as HTMLButtonElement | null
-}
 
 const sectEntry = (key: string, value: string) =>
   entry({
@@ -96,19 +72,5 @@ describe('the ribbon helix page', () => {
     const fancy = render({ sectType: 'fancy1' })
     expect(dragArrow(rowByLabel(fancy.container, 'Sharpness')!)!.disabled).toBe(false)
     fancy.unmount()
-  })
-
-  it('shows the inverted basw percentage for Head arrow height and commits it back', () => {
-    const onSet = vi.fn()
-    const { container, unmount } = mountTree(
-      <SchemaSection section={RIBBON_SECTIONS[1]} rendererType="ribbon" entries={helixEntries({ headType: 'arrow' })} onSet={onSet} onReset={vi.fn()} sceneId={1} />,
-    )
-    const row = rowByLabel(container, 'Head arrow height')!
-    // basw 0.5 -> (1 - 0.5) * 100 = 50 %
-    expect(row.querySelector('.h3-form-drag-value')!.textContent).toContain('50')
-    pressStepArrow(dragArrow(row)!)
-    // 50 + 10 = 60 % -> basw = (100 - 60) / 100 = 0.4
-    expect(onSet).toHaveBeenCalledWith('helixhead.basw', 'real', 0.4)
-    unmount()
   })
 })

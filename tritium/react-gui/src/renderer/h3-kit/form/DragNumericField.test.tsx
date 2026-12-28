@@ -2,8 +2,7 @@
  * @file h3-kit/form/DragNumericField.test.tsx
  * @description Unit tests for the Blender-style DragNumericField. Pins the
  * observable interaction contract: single click -> text edit, body drag ->
- * value snapped to a multiple of `step` (Shift = finer `step/10`, Ctrl =
- * coarser `step*10`), the `<` `>` arrows increment by `step` and auto-repeat
+ * value snapped to a multiple of `step` (Shift = finer `step/10`), the `<` `>` arrows increment by `step` and auto-repeat
  * while held (one undo step for the whole press), min/max clamping, and that the
  * widget holds focus as a unit. Pointer Lock is a best-effort
  * enhancement absent in jsdom, so drags are exercised by dispatching
@@ -144,7 +143,8 @@ describe('DragNumericField', () => {
     it('commits the typed value on Enter', () => {
         const onChange = vi.fn()
         const onRelease = vi.fn()
-        render({ value: 1.0, onChange, onRelease })
+        const onCommitNext = vi.fn()
+        render({ value: 1.0, onChange, onRelease, onCommitNext })
         mouseDownBody()
         mouseUp()
         const input = getEditInput()!
@@ -156,6 +156,7 @@ describe('DragNumericField', () => {
         })
         expect(onChange).toHaveBeenCalledWith(2.5)
         expect(onRelease).toHaveBeenCalledWith(2.5)
+        expect(onCommitNext).toHaveBeenCalledTimes(1)
         expect(getEditInput()).toBeNull()
     })
 
@@ -286,17 +287,6 @@ describe('DragNumericField', () => {
         expect(getValueText()).toBe('0.20')
     })
 
-    it('Ctrl snaps to the coarse granularity (step * 10)', () => {
-        const onChange = vi.fn()
-        // 60px * (0.1 / 8) = +0.75 -> 1.75, snapped to 1 -> 2
-        // (normal 0.1-snap would give 1.8).
-        render({ value: 1.0, step: 0.1, onChange })
-        mouseDownBody()
-        moveBy(60, { ctrlKey: true })
-        expect(onChange).toHaveBeenLastCalledWith(2)
-        mouseUp()
-    })
-
     it('honors an explicit fineSnap (Shift) that is not a 10th of step', () => {
         const onChange = vi.fn()
         // step 0.05, fineSnap 0.01: 70px * (0.05 / 8) / 10 = +0.04375 ->
@@ -307,46 +297,6 @@ describe('DragNumericField', () => {
         moveBy(70, { shiftKey: true })
         expect(onChange).toHaveBeenLastCalledWith(1.74)
         mouseUp()
-    })
-
-    it('steps by `step` on a quick arrow press and commits once', () => {
-        const onChange = vi.fn()
-        const onRelease = vi.fn()
-        render({ value: 1.0, step: 0.1, onChange, onRelease })
-        const [left, right] = getArrows()
-        // press -> one immediate step; release -> single commit.
-        arrowMouseDown(right)
-        expect(onChange).toHaveBeenLastCalledWith(1.1)
-        expect(onRelease).not.toHaveBeenCalled()
-        mouseUp()
-        expect(onRelease).toHaveBeenCalledTimes(1)
-        expect(onRelease).toHaveBeenLastCalledWith(1.1)
-        // value is controlled (still 1.0), so the left arrow steps 1.0 -> 0.9.
-        arrowMouseDown(left)
-        expect(onChange).toHaveBeenLastCalledWith(0.9)
-        mouseUp()
-        expect(onRelease).toHaveBeenLastCalledWith(0.9)
-    })
-
-    it('steps out of edit mode when an arrow is pressed while editing', () => {
-        const onChange = vi.fn()
-        const onRelease = vi.fn()
-        render({ value: 1.0, step: 0.1, onChange, onRelease })
-        mouseDownBody()
-        mouseUp() // -> edit mode (draft initialized to the current value)
-        expect(getEditInput()).not.toBeNull()
-
-        const [, right] = getArrows()
-        arrowMouseDown(right)
-        // The press leaves edit mode and steps once from the current value;
-        // the draft is not committed as its own change (single onChange).
-        expect(getEditInput()).toBeNull()
-        expect(onChange).toHaveBeenCalledTimes(1)
-        expect(onChange).toHaveBeenLastCalledWith(1.1)
-        expect(onRelease).not.toHaveBeenCalled()
-        mouseUp()
-        expect(onRelease).toHaveBeenCalledTimes(1)
-        expect(onRelease).toHaveBeenLastCalledWith(1.1)
     })
 
     it('steps relative to the typed draft when an arrow is pressed mid-edit', () => {
@@ -371,13 +321,18 @@ describe('DragNumericField', () => {
         expect(onRelease).toHaveBeenLastCalledWith(5.1)
     })
 
+    // `onDragStart` fires for an arrow press even when `realtime` is false.
+    // That looks like an oversight next to the drag path, which gates on
+    // `realtime`, and the prop doc used to claim it. It is deliberate:
+    // auto-repeat turns one press into a run of steps, and the parent needs
+    // the pre-press value to collapse the run into a single undo entry.
     it('auto-repeats while an arrow is held and commits once on release', () => {
         const onChange = vi.fn()
         const onRelease = vi.fn()
         const onDragStart = vi.fn()
         // Spy timers AFTER mount so React's own scheduling uses real timers;
         // the only setTimeout/setInterval after this point come from the press.
-        render({ value: 1.0, step: 0.1, realtime: true, onChange, onRelease, onDragStart })
+        render({ value: 1.0, step: 0.1, onChange, onRelease, onDragStart })
 
         let delayCb: (() => void) | null = null
         let intervalCb: (() => void) | null = null
@@ -415,6 +370,13 @@ describe('DragNumericField', () => {
             mouseUp()
             expect(onRelease).toHaveBeenCalledTimes(1)
             expect(onRelease).toHaveBeenLastCalledWith(1.3)
+
+            // value is controlled (still 1.0), so the left arrow steps 1.0 -> 0.9.
+            const [left] = getArrows()
+            arrowMouseDown(left)
+            expect(onChange).toHaveBeenLastCalledWith(0.9)
+            mouseUp()
+            expect(onRelease).toHaveBeenLastCalledWith(0.9)
         } finally {
             setTimeoutSpy.mockRestore()
             setIntervalSpy.mockRestore()
@@ -516,33 +478,6 @@ describe('DragNumericField', () => {
         mouseUp()
     })
 
-    it('keeps the fixed rate for a field with no finite range', () => {
-        const onChange = vi.fn()
-        // Unbounded: there is no range to sweep, so step / 8 per pixel stands.
-        render({ value: 0, step: 1, onChange })
-        giveRootWidth(200)
-        mouseDownBody()
-        passThePlay()
-        moveBy(8)
-        expect(onChange).toHaveBeenLastCalledWith(1)
-        mouseUp()
-    })
-
-    // --- pxPerStep sensitivity override ---
-
-    it('pxPerStep scales drag sensitivity (1 unit / pixel when pxPerStep=1)', () => {
-        const onChange = vi.fn()
-        // pxPerStep 1, step 1: 5px * (1 / 1) = +5 -> 6, even though the
-        // -100..100 range would otherwise be swept across the field.
-        render({ value: 1, min: -100, max: 100, step: 1, pxPerStep: 1, onChange })
-        giveRootWidth(200)
-        mouseDownBody()
-        passThePlay()
-        moveBy(5)
-        expect(onChange).toHaveBeenLastCalledWith(6)
-        mouseUp()
-    })
-
     // The play before the threshold must not land on the value: the value
     // leaves its start smoothly. What goes past it in the same move is kept,
     // or a fast first move would be lost whole.
@@ -580,21 +515,6 @@ describe('DragNumericField', () => {
     })
 
     // --- Keyboard field-to-field entry (onCommitNext / onCommitPrev / focusEdit) ---
-
-    it('calls onCommitNext after committing the edit with Enter', () => {
-        const onChange = vi.fn()
-        const onCommitNext = vi.fn()
-        render({ value: 1.0, onChange, onCommitNext })
-        mouseDownBody()
-        mouseUp() // -> edit mode
-        const input = getEditInput()!
-        act(() => { setInputValue(input, '2.5') })
-        act(() => {
-            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-        })
-        expect(onChange).toHaveBeenCalledWith(2.5)
-        expect(onCommitNext).toHaveBeenCalledTimes(1)
-    })
 
     it('routes Tab to onCommitNext and Shift+Tab to onCommitPrev', () => {
         const onCommitNext = vi.fn()
@@ -714,19 +634,5 @@ describe('DragNumericField', () => {
         expect(getFill()?.style.width).toBe('100%')
         render({ value: -5, min: 0, max: 10 })
         expect(getFill()?.style.width).toBe('0%')
-    })
-
-    it('omits the fill bar when the range is not finite', () => {
-        render({ value: 5, min: 0, max: Infinity })
-        expect(getFill()).toBeNull()
-    })
-
-    it('hides the fill bar while text-editing', () => {
-        render({ value: 5, min: 0, max: 10 })
-        expect(getFill()).not.toBeNull()
-        mouseDownBody()
-        mouseUp() // click -> edit mode
-        expect(getEditInput()).not.toBeNull()
-        expect(getFill()).toBeNull()
     })
 })

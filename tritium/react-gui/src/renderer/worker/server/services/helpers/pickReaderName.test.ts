@@ -134,16 +134,6 @@ describe('pickReaderName -- multi-dot extensions', () => {
         expect(searchReaderByContent).not.toHaveBeenCalled()
     })
 
-    it('resolves a .cif.gz to the mmCIF reader', () => {
-        const { ctx } = makeCtx(GZ_READERS, () => '')
-        expect(pickReaderName(ctx, '/x/znub.cif.gz', false)).toBe('mmcif')
-    })
-
-    it('still resolves a plain .pdb', () => {
-        const { ctx } = makeCtx(GZ_READERS, () => '')
-        expect(pickReaderName(ctx, '/x/znub.pdb', false)).toBe('pdb')
-    })
-
     it('prefers the most specific extension when two readers overlap', () => {
         // A generic gzip reader must not win over the one claiming pdb.gz.
         const readers: ReaderInfo[] = [

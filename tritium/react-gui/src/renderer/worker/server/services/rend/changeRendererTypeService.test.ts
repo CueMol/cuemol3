@@ -1,72 +1,23 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services as changeServices } from '@renderer/worker/server/services/rend/rend.service'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 interface ChangeFixtureOpts {
     oldType?: string
     newType?: string
-    /** Mock the XML round-trip -- set to null to simulate toXML2 failure. */
+    /** What the XML round-trip restores; null simulates a failure. */
     fromXMLReturns?: unknown
-    toXML2Returns?: unknown
 }
 
 function makeChangeFixture(opts: ChangeFixtureOpts = {}) {
-    const {
-        oldType = 'simple',
-        newType = 'cartoon',
-        fromXMLReturns,
-        toXML2Returns,
-    } = opts
-
-    const oldRend = {
-        uid: 100,
-        name: 'rend1',
-        type_name: oldType,
-        ui_order: 42,
-        getClientObj: vi.fn(() => obj),
-    }
-
-    const applyStyles = vi.fn()
-    const setUiOrder = vi.fn()
-    const newRend = {
-        uid: 200,
-        name: 'rend1',
-        type_name: newType,
-        applyStyles,
-        get ui_order() { return 200 },
-        set ui_order(v: number) { setUiOrder(v) },
-    }
-    const restored = fromXMLReturns === undefined ? newRend : fromXMLReturns
-
-    const destroyRenderer = vi.fn()
-    const attachRenderer = vi.fn()
-    const obj = { destroyRenderer, attachRenderer }
-
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-
-    const scene = {
-        getRenderer: vi.fn(() => oldRend),
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-
-    const toXML2 = vi.fn(() =>
-        toXML2Returns === undefined ? { __xml: true } : toXML2Returns,
-    )
-    const fromXML = vi.fn(() => restored)
-
-    const ctx = {
-        sceMgr: { getScene: vi.fn(() => scene) },
-        strMgr: { toXML2, fromXML },
-    } as unknown as WorkerContext
-
-    return {
-        ctx, scene, oldRend, newRend,
-        obj, destroyRenderer, attachRenderer, applyStyles, setUiOrder,
-        toXML2, fromXML,
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
+    const oldRend = fakeRenderer({ uid: 100, name: 'rend1', type: opts.oldType ?? 'simple', ui_order: 42 })
+    const newRend = fakeRenderer({ uid: 200, name: 'rend1', type: opts.newType ?? 'cartoon', ui_order: 200 })
+    const obj = fakeObject({ renderers: [oldRend] })
+    const scene = fakeScene({ uid: 1, objects: [obj] })
+    const toXML2 = vi.fn(() => ({ __xml: true }))
+    const fromXML = vi.fn(() => (opts.fromXMLReturns === undefined ? newRend : opts.fromXMLReturns))
+    const { ctx } = makeWorkerCtx({ scenes: [scene], extra: { strMgr: { toXML2, fromXML } } })
+    return { ctx, scene, oldRend, newRend, obj, toXML2, fromXML }
 }
 
 describe('changeRendererType.service', () => {
@@ -78,11 +29,10 @@ describe('changeRendererType.service', () => {
         expect(res).toEqual({ ok: true, newRendId: 200, newName: 'rend1' })
         expect(f.toXML2).toHaveBeenCalledWith(f.oldRend, 'cartoon')
         expect(f.fromXML).toHaveBeenCalledWith({ __xml: true }, 1)
-        expect(f.applyStyles).toHaveBeenCalledWith('DefaultCartoon,DefaultHSCPaint')
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Change rend type')
-        expect(f.destroyRenderer).toHaveBeenCalledWith(100)
-        expect(f.attachRenderer).toHaveBeenCalledWith(f.newRend)
-        expect(f.commitUndoTxn).toHaveBeenCalledTimes(1)
+        expect(f.newRend.applyStyles).toHaveBeenCalledWith('DefaultCartoon,DefaultHSCPaint')
+        expect(f.obj.destroyRenderer).toHaveBeenCalledWith(100)
+        expect(f.obj.renderers).toEqual([f.newRend])
+        expect(f.scene.undo.committed).toEqual(['Change rend type'])
     })
 
     it('carries the old renderer ui_order over to the new renderer', () => {
@@ -93,7 +43,7 @@ describe('changeRendererType.service', () => {
         changeServices.changeRendererType(f.ctx, {
             sceneId: 1, rendId: 100, newType: 'cartoon',
         })
-        expect(f.setUiOrder).toHaveBeenCalledWith(42)
+        expect(f.newRend.sets.ui_order).toHaveBeenCalledWith(42)
     })
 
     it('rejects synthetic source renderer (*selection)', () => {
@@ -103,7 +53,7 @@ describe('changeRendererType.service', () => {
         })
         expect(res.ok).toBe(false)
         expect(f.toXML2).not.toHaveBeenCalled()
-        expect(f.destroyRenderer).not.toHaveBeenCalled()
+        expect(f.obj.destroyRenderer).not.toHaveBeenCalled()
     })
 
     it('rejects when new type matches current type', () => {
@@ -132,6 +82,6 @@ describe('changeRendererType.service', () => {
             sceneId: 1, rendId: 100, newType: 'cartoon',
         })
         expect(res.ok).toBe(false)
-        expect(f.destroyRenderer).not.toHaveBeenCalled()
+        expect(f.obj.destroyRenderer).not.toHaveBeenCalled()
     })
 })

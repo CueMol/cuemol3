@@ -49,13 +49,6 @@ beforeEach(() => { api = setupElectronAPI() })
 afterEach(() => { teardownElectronAPI() })
 
 describe('useWindowTitleSync', () => {
-  it('sends the active molview tab title as the subtitle', () => {
-    const t = mountTree(probe([molview('m1', 'Untitled:0', 1)], 'm1'))
-
-    expect(titleCalls()).toEqual([{ subtitle: 'Untitled:0' }])
-    t.unmount()
-  })
-
   it('sends an empty subtitle for a non-molview tab and for no tab at all', () => {
     // Settings tab active: UXP called setWindowTitle() with no argument, which
     // main renders as the bare product name.

@@ -49,11 +49,6 @@ function makeCm(overrides: Record<string, any> = {}): any {
 }
 
 describe('nodeMenuLabel', () => {
-    it('prefixes scene rows with "Scene: "', () => {
-        const node: any = { type: 'scene', name: 'untitled.qsc' }
-        expect(nodeMenuLabel(node)).toBe('Scene: untitled.qsc')
-    })
-
     it('falls back to Untitled for unnamed scenes', () => {
         const node: any = { type: 'scene', name: '' }
         expect(nodeMenuLabel(node)).toBe('Scene: Untitled')
@@ -145,14 +140,6 @@ describe('buildSceneCtxPayload — regenerate surface gate', () => {
         expect(p.regenSurfaceEnabled).toBe(false)
     })
 
-    it('does not pre-fetch for non-MolSurfObj object rows', async () => {
-        const cm = makeCm()
-        const p = await buildSceneCtxPayload(cm, 7, objectNode())
-        const names = cm.invokeService.mock.calls.map((c: unknown[]) => c[0])
-        expect(names).not.toContain('getMolSurfRegenInfo')
-        expect(p.regenSurfaceEnabled).toBe(false)
-    })
-
     it('degrades to disabled when the pre-fetch throws', async () => {
         const cm = {
             invokeService: vi.fn(async (name: string) => {
@@ -210,6 +197,9 @@ describe('buildSceneCtxPayload — pre-fetch dispatch', () => {
         const calledServices = cm.invokeService.mock.calls.map((c: any[]) => c[0])
         expect(calledServices).not.toContain('getRendererPaintInfo')
         expect(calledServices).toContain('getObjectPaintInfo')
+        // Not a MolSurfObj: no regenerate-surface pre-fetch either.
+        expect(calledServices).not.toContain('getMolSurfRegenInfo')
+        expect(p.regenSurfaceEnabled).toBe(false)
     })
 
     it('scene node fetches bgColor + colorProofing only', async () => {
@@ -221,13 +211,6 @@ describe('buildSceneCtxPayload — pre-fetch dispatch', () => {
             { id: 0, type: 'scene', name: 's', visible: true, children: [] } as any)
         expect(p.bgColor).toBe('white')
         expect(p.colorProofingEnabled).toBe(true)
-    })
-
-    it('skips all pre-fetches when cm is null but still returns gates', async () => {
-        const p = await buildSceneCtxPayload(null, 7, rendererNode())
-        expect(p.supportsColoring).toBe(true)
-        expect(p.clipboardKind).toBeNull()
-        expect(p.paintStyles).toEqual([])
     })
 
     it('reports no pasteable node when the clipboard holds paint rows', async () => {

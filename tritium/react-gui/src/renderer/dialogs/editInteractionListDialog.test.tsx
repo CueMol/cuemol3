@@ -1,9 +1,8 @@
 /**
  * EditInteractionListDialog wiring contract (UXP `aintr-edit-dlg` port).
  *
- * Pins: renders one row per definition (mode label + atoms), per-row Delete
- * removes it from the working list, OK returns the removed ids via onConfirm,
- * and Cancel resolves null.
+ * Pins: per-row Delete removes it from the working list and OK returns the
+ * removed ids via onConfirm.
  */
 
 import React from 'react'
@@ -44,39 +43,6 @@ afterEach(() => {
 })
 
 describe('EditInteractionListDialog', () => {
-    it('renders a row per definition with mode label + atoms', () => {
-        const { unmount } = mountTree(
-            <EditInteractionListDialog
-                visible
-                rendName="atomintr1"
-                entries={entries()}
-                onConfirm={vi.fn()}
-                onCancel={vi.fn()}
-            />,
-        )
-        expect(rows()).toHaveLength(2)
-        expect(document.body.textContent).toContain('Distance')
-        expect(document.body.textContent).toContain('Torsion')
-        expect(document.body.textContent).toContain('A.10.CA')
-        unmount()
-    })
-
-    it('OK returns no removals when nothing is deleted', () => {
-        const onConfirm = vi.fn()
-        const { unmount } = mountTree(
-            <EditInteractionListDialog
-                visible
-                rendName="atomintr1"
-                entries={entries()}
-                onConfirm={onConfirm}
-                onCancel={vi.fn()}
-            />,
-        )
-        act(() => button('OK').click())
-        expect(onConfirm).toHaveBeenCalledWith({ removeIds: [] })
-        unmount()
-    })
-
     it('deleting a row then OK returns that id in removeIds', () => {
         const onConfirm = vi.fn()
         const { unmount } = mountTree(
@@ -95,22 +61,6 @@ describe('EditInteractionListDialog', () => {
         expect(rows()).toHaveLength(1)
         act(() => button('OK').click())
         expect(onConfirm).toHaveBeenCalledWith({ removeIds: [1] })
-        unmount()
-    })
-
-    it('Cancel resolves null', () => {
-        const onCancel = vi.fn()
-        const { unmount } = mountTree(
-            <EditInteractionListDialog
-                visible
-                rendName="atomintr1"
-                entries={entries()}
-                onConfirm={vi.fn()}
-                onCancel={onCancel}
-            />,
-        )
-        act(() => button('Cancel').click())
-        expect(onCancel).toHaveBeenCalled()
         unmount()
     })
 })

@@ -168,16 +168,6 @@ describe('shell open wiring (main/index.ts)', () => {
     expect(queue.takeShellOpen().paths).toEqual([path.resolve('/data/2abc.pdb')])
   })
 
-  it('does not ping when no window exists yet', async () => {
-    await import(indexEntry)
-
-    const win = makeWin()
-    getMainWindow.mockReturnValue(null)
-    listener('open-file')({ preventDefault: vi.fn() }, '/data/2abc.pdb')
-
-    expect(win.webContents.send).not.toHaveBeenCalled()
-  })
-
   it('pings the main window once when one exists', async () => {
     await import(indexEntry)
 

@@ -107,22 +107,12 @@ describe('useNewSceneAction', () => {
     const h = makeRenderHook(() => useNewSceneAction({ cm: cm as unknown as AsyncCueMol }))
 
     await flushPromises()
-    await h.result({ name: 'MyScene' })
+    // bindView=false is the launch path's opt-out (canvas not yet bound).
+    await h.result({ name: 'MyScene', bindView: false })
 
     expect(callsFor(cm, 'proposeNewTabNames')).toHaveLength(0)
-    expect(cm.createNewSceneAndView).toHaveBeenCalledWith(expect.any(Number), 'MyScene', undefined, FACTORY_PROPS)
+    expect(cm.createNewSceneAndView).toHaveBeenCalledWith(expect.any(Number), 'MyScene', false, FACTORY_PROPS)
     expect(openMolViewTab).toHaveBeenCalledWith('MyScene:0', 20, 10)
-    h.unmount()
-  })
-
-  it('passes bindView=false to createNewSceneAndView (launch path)', async () => {
-    const cm = makeMockCm()
-    const h = makeRenderHook(() => useNewSceneAction({ cm: cm as unknown as AsyncCueMol }))
-
-    await flushPromises()
-    await h.result({ bindView: false })
-
-    expect(cm.createNewSceneAndView).toHaveBeenCalledWith(expect.any(Number), 'Untitled 1', false, FACTORY_PROPS)
     h.unmount()
   })
 
@@ -140,17 +130,6 @@ describe('useNewSceneAction', () => {
     expect(cm.createNewSceneAndView).toHaveBeenCalledWith(
       expect.any(Number), 'MyScene', undefined, initialProps,
     )
-    h.unmount()
-  })
-
-  it('returns null and skips tab registration when cm is null', async () => {
-    const h = makeRenderHook(() => useNewSceneAction({ cm: null }))
-
-    await flushPromises()
-    const result = await h.result()
-
-    expect(result).toBeNull()
-    expect(openMolViewTab).not.toHaveBeenCalled()
     h.unmount()
   })
 })

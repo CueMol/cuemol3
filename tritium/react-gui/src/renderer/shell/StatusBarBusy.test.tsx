@@ -75,29 +75,10 @@ function setBusy(busy: boolean) {
 }
 
 describe("StatusBar - busy flag", () => {
-    it("shows 'Ready' when the worker is idle", () => {
-        renderStatusBar(false);
-        expect(container.textContent).toContain("Ready");
-        expect(container.textContent).not.toContain("Busy");
-    });
-
-    it("shows 'Busy' while the worker is processing", () => {
-        renderStatusBar(true);
-        expect(container.textContent).toContain("Busy");
-        expect(container.textContent).not.toContain("Ready");
-    });
-
     it("switches from Ready to Busy when the worker picks up work", () => {
         renderStatusBar(false);
         expect(container.textContent).toContain("Ready");
         setBusy(true);
         expect(container.textContent).toContain("Busy");
-    });
-
-    it("switches from Busy to Ready when the worker goes idle", () => {
-        renderStatusBar(true);
-        expect(container.textContent).toContain("Busy");
-        setBusy(false);
-        expect(container.textContent).toContain("Ready");
     });
 });

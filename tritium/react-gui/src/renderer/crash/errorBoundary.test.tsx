@@ -33,22 +33,13 @@ describe('ErrorBoundary', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
-  it('renders CrashOverlay when a child throws', () => {
+  it('renders CrashOverlay and calls CrashReporter.report with source=react-error-boundary and componentStack', () => {
     const { container, unmount } = mountTree(
       <ErrorBoundary>
         <Boom />
       </ErrorBoundary>,
     )
     expect(container.querySelector('#crash-fallback-react')).not.toBeNull()
-    unmount()
-  })
-
-  it('calls CrashReporter.report with source=react-error-boundary and componentStack', () => {
-    const { unmount } = mountTree(
-      <ErrorBoundary>
-        <Boom />
-      </ErrorBoundary>,
-    )
     expect(CrashReporter.report).toHaveBeenCalledTimes(1)
     const payload = (CrashReporter.report as ReturnType<typeof vi.fn>).mock.calls[0][0]
     expect(payload.source).toBe('react-error-boundary')

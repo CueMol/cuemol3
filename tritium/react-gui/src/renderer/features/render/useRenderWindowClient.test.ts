@@ -268,15 +268,6 @@ describe('useRenderWindowClient render history', () => {
         entries: ids.map(entry) as never,
     });
 
-    it('shows the newest render of the pushed history', () => {
-        const h = makeRenderHook(() => useRenderWindowClient());
-        act(() => harness.push(historyPush('r1', 'r2')));
-
-        expect(h.result.state.history.map((r) => r.id)).toEqual(['r1', 'r2']);
-        expect(h.result.shownResult?.id).toBe('r2');
-        h.unmount();
-    });
-
     it('keeps the shown entry when a re-sync re-pushes the same list', () => {
         const h = makeRenderHook(() => useRenderWindowClient());
         act(() => harness.push(historyPush('r1', 'r2')));

@@ -3,7 +3,6 @@
  *
  * Pins the observable contract after the UXP-ribbon port:
  *   - real-wired buttons dispatch their CmdId through the command bus
- *   - mock buttons (object Save / Save As / Reload Scene) dispatch nothing
  *   - Undo / Redo body buttons dispatch CmdId.Undo / CmdId.Redo
  */
 
@@ -100,6 +99,8 @@ describe('Toolbar', () => {
       ['Open Scene', CmdId.UiOpenSceneDialog],
       ['Reload Scene', CmdId.SceneReload],
       ['Save Scene', CmdId.FileSave],
+      ['Undo', CmdId.Undo],
+      ['Redo', CmdId.Redo],
     ]
     for (const [text, cmd] of cases) {
       dispatch.mockClear()
@@ -131,47 +132,6 @@ describe('Toolbar', () => {
     t.unmount()
   })
 
-  it('Undo / Redo body buttons dispatch edit commands when enabled', () => {
-    const t = mountToolbar(makeUndoRedo(), true)
-
-    clickButton(t.container, 'Undo')
-    expect(dispatch).toHaveBeenCalledWith(CmdId.Undo)
-
-    dispatch.mockClear()
-    clickButton(t.container, 'Redo')
-    expect(dispatch).toHaveBeenCalledWith(CmdId.Redo)
-
-    t.unmount()
-  })
-
-  it('disables the Undo / Redo body buttons when nothing can be undone/redone', () => {
-    const t = mountToolbar(makeUndoRedo({ canUndo: false, canRedo: false, undoDescs: [], redoDescs: [] }), true)
-    const undoBtn = Array.from(t.container.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Undo',
-    )
-    const redoBtn = Array.from(t.container.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Redo',
-    )
-    expect(undoBtn?.disabled).toBe(true)
-    expect(redoBtn?.disabled).toBe(true)
-    t.unmount()
-  })
-
-  it('carries no dead buttons -- every one dispatches', () => {
-    // The bar used to hold a mock "Save" (object overwrite-save) that only
-    // logged a warning. UXP has no such button -- its ribbon offers Save As
-    // and Save Scene only, and there is no object overwrite-save anywhere in
-    // its File menu either -- so it was removed rather than implemented.
-    const t = mountToolbar(makeUndoRedo(), true)
-    const labels = Array.from(t.container.querySelectorAll('button')).map((b) =>
-      b.textContent?.trim(),
-    )
-    expect(labels).not.toContain('Save')
-    expect(labels).toContain('Save File As')
-    expect(labels).toContain('Save Scene')
-    t.unmount()
-  })
-
   // --- Scene-operation gating (no active molview tab) ---
 
   const findButton = (container: HTMLElement, text: string): HTMLButtonElement | undefined =>
@@ -186,14 +146,6 @@ describe('Toolbar', () => {
     }
     // Scene-independent buttons stay enabled.
     for (const text of ['New Tab', 'Open File', 'Open Scene']) {
-      expect(findButton(t.container, text)?.disabled).toBe(false)
-    }
-    t.unmount()
-  })
-
-  it('enables scene-only buttons when a molview tab is active', () => {
-    const t = mountToolbar(makeUndoRedo(), true)
-    for (const text of ['Save File As', 'Reload Scene', 'Save Scene', 'Render']) {
       expect(findButton(t.container, text)?.disabled).toBe(false)
     }
     t.unmount()

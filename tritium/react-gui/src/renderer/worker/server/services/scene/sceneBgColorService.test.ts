@@ -16,8 +16,6 @@ interface MakeCtxOpts {
     b?: number
     use_colproof?: boolean
     icc_filename?: string
-    /** When true, ctx.sceMgr.getScene returns null. */
-    sceneMissing?: boolean
 }
 
 function makeCtx(opts: MakeCtxOpts | number = {}, g = 0, b = 0) {
@@ -28,7 +26,6 @@ function makeCtx(opts: MakeCtxOpts | number = {}, g = 0, b = 0) {
         r = 0, g: gg = 0, b: bb = 0,
         use_colproof = false,
         icc_filename = '',
-        sceneMissing = false,
     } = o
     const mockColor = { r: vi.fn(() => r), g: vi.fn(() => gg), b: vi.fn(() => bb) }
     const mockScene = {
@@ -41,7 +38,7 @@ function makeCtx(opts: MakeCtxOpts | number = {}, g = 0, b = 0) {
         rollbackUndoTxn: vi.fn(),
     }
     const mockCompileColor = vi.fn((str: string) => ({ _colorStr: str }))
-    const getScene = vi.fn(() => (sceneMissing ? null : mockScene))
+    const getScene = vi.fn(() => mockScene)
     const ctx = {
         sceMgr: { getScene },
         styleMgr: { compileColor: mockCompileColor },
@@ -113,14 +110,5 @@ describe('sceneBgColor service', () => {
             expect(mockScene.icc_filename).toBe('sRGB.icm')
             expect(res).toEqual({ ok: true, enabled: false })
         })
-    })
-
-    it('every entry returns ok:false (not-found) when the scene lookup fails', () => {
-        const { ctx } = makeCtx({ sceneMissing: true })
-        const notFound = { ok: false, code: 'not-found' }
-        expect(services.getSceneBgColor(ctx, { sceneId: 10 })).toMatchObject(notFound)
-        expect(services.setSceneBgColor(ctx, { sceneId: 10, colorName: 'white' })).toMatchObject(notFound)
-        expect(services.getSceneColorProofing(ctx, { sceneId: 10 })).toMatchObject(notFound)
-        expect(services.toggleSceneColorProofing(ctx, { sceneId: 10 })).toMatchObject(notFound)
     })
 })

@@ -198,18 +198,6 @@ describe('useMovieOutputPrefs', () => {
     handle.unmount();
   });
 
-  it('goes back to the app-managed folder on demand', async () => {
-    routeInvoke({ useTempDir: false, outputDir: '/Users/me/renders' });
-    const handle = mountHook();
-    await flushPromises();
-
-    act(() => handle.result.prefs.selectTempDir());
-
-    expect(handle.result.movie.useTempDir).toBe(true);
-    expect(handle.result.movie.outputDir).toBe(TEMP_DIR);
-    handle.unmount();
-  });
-
   it('does not write anything before the stored settings have loaded', async () => {
     routeInvoke({ baseName: 'spin' });
     const handle = mountHook();

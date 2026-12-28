@@ -6,8 +6,6 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  DELETE_DRAG_THRESHOLD_PX,
-  DRAG_THRESHOLD_PX,
   MIN_STOP_SPACING,
   gradientCssStops,
   hitTestStop,
@@ -229,20 +227,6 @@ describe('histogram bin grid (nice binning)', () => {
         expect(g2.nbins).toBe(100);
     });
 
-    it('pan invariance: overlapping windows share identical bin edges', () => {
-        // same zoom (same bin width), two windows shifted by a non-multiple
-        const a = alignedBinRange({ min: 0.13, max: 10.13 }, 0.2)!;
-        const b = alignedBinRange({ min: 3.71, max: 13.71 }, 0.2)!;
-        // every edge is k * 0.2, so edges in the overlap coincide exactly
-        const edgeIndexA = Math.round(a.min / 0.2);
-        const edgeIndexB = Math.round(b.min / 0.2);
-        expect(a.min).toBeCloseTo(edgeIndexA * 0.2, 12);
-        expect(b.min).toBeCloseTo(edgeIndexB * 0.2, 12);
-        // windows differ only by a whole number of bins
-        expect((b.min - a.min) / 0.2).toBeCloseTo(
-            Math.round((b.min - a.min) / 0.2), 9);
-    });
-
     it('alignedBinRange rejects degenerate input', () => {
         expect(alignedBinRange({ min: 1, max: 1 }, 0.1)).toBeNull();
         expect(alignedBinRange({ min: 0, max: 1 }, 0)).toBeNull();
@@ -279,21 +263,6 @@ describe('minHistogramBinWidth (bin-width floor)', () => {
         expect(w).toBeCloseTo((10 * (REAL.max - REAL.min)) / effective, 12);
         // the statistical floor dominates the base-resolution floor here
         expect(w).toBeGreaterThan(REAL.sigma / 1000);
-    });
-
-    it('the dominant peak does not inflate the sample estimate', () => {
-        // Same map without excluding the peak would allow ~4.5x finer bins,
-        // which is what produced the empty-bin comb.
-        const withPeak = (10 * (REAL.max - REAL.min)) / REAL.voxelCount;
-        expect(minHistogramBinWidth(REAL) / withPeak).toBeGreaterThan(4);
-    });
-
-    it('a sparse map gets a much coarser floor than a dense one', () => {
-        const sparse = minHistogramBinWidth({
-            sigma: 0.83, min: -1.13, max: 6.57,
-            voxelCount: 13816, peakCount: 10712, quantStep: 0,
-        });
-        expect(sparse).toBeGreaterThan(minHistogramBinWidth(REAL) * 10);
     });
 
     it('floor 3: an 8-bit map is bounded by its value lattice', () => {
@@ -338,39 +307,8 @@ describe('histogramBarFraction (log scale)', () => {
         expect(histogramBarFraction(1000, 1000)).toBe(1);
         expect(histogramBarFraction(100, 1000)).toBeCloseTo(
             Math.log1p(100) / Math.log1p(1000), 12);
-    });
-
-    it('keeps small bins visible against a huge dominant bin', () => {
-        // the reported failure mode: a solvent-flattened map puts ~1e6
-        // voxels in the zero bin. On a linear scale everything else is
-        // sub-pixel; on the log scale it stays readable.
-        const spike = 1e6;
-        expect(histogramBarFraction(1000, spike)).toBeGreaterThan(0.4);
-        expect(histogramBarFraction(100, spike)).toBeGreaterThan(0.3);
-        expect(histogramBarFraction(10, spike)).toBeGreaterThan(0.15);
-        // even a single voxel still paints something (>0.1px of 48px)
-        expect(histogramBarFraction(1, spike)).toBeGreaterThan(0.04);
-        // linear would have been invisible for all of them
-        expect(1000 / spike).toBeLessThan(0.002);
-    });
-
-    it('is monotonic and never exceeds 1', () => {
-        const y = 5000;
-        let prev = -1;
-        for (const n of [0.5, 1, 10, 100, 1000, 5000]) {
-            const f = histogramBarFraction(n, y);
-            expect(f).toBeGreaterThan(prev);
-            expect(f).toBeLessThanOrEqual(1);
-            prev = f;
-        }
         // a bin above the nominal max clamps rather than overflowing
-        expect(histogramBarFraction(1e9, y)).toBe(1);
-    });
-
-    it('handles fractional counts from rebinning', () => {
-        // C++ rebinning distributes base bins fractionally
-        expect(histogramBarFraction(0.5, 100)).toBeCloseTo(
-            Math.log1p(0.5) / Math.log1p(100), 12);
+        expect(histogramBarFraction(1e9, 5000)).toBe(1);
     });
 
     it('degenerate inputs yield no bar', () => {
@@ -379,12 +317,4 @@ describe('histogramBarFraction (log scale)', () => {
         expect(histogramBarFraction(10, 0)).toBe(0);
         expect(histogramBarFraction(10, -5)).toBe(0);
     });
-});
-
-describe('constants', () => {
-  it('pins the drag thresholds', () => {
-    expect(DRAG_THRESHOLD_PX).toBe(3);
-    expect(DELETE_DRAG_THRESHOLD_PX).toBe(40);
-    expect(MIN_STOP_SPACING).toBe(0.001);
-  });
 });

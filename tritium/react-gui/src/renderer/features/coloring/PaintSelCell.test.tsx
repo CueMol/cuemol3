@@ -98,17 +98,6 @@ describe('PaintSelCell', () => {
         document.body.innerHTML = ''
     })
 
-    it('does not commit on keystroke (draft-only)', async () => {
-        const onCommit = vi.fn()
-        const { container, unmount } = mountTree(
-            <PaintSelCell sceneID={1} value="chain A" onCommit={onCommit} />,
-        )
-        await flushPromises()
-        await act(async () => { typeInto(getInput(container), 'chain B') })
-        expect(onCommit).not.toHaveBeenCalled()
-        unmount()
-    })
-
     it('commits + pushes history when the input blurs with a change', async () => {
         const onCommit = vi.fn()
         const { container, unmount } = mountTree(
@@ -117,6 +106,8 @@ describe('PaintSelCell', () => {
         await flushPromises()
         const input = getInput(container)
         await act(async () => { typeInto(input, 'chain B') })
+        // Typing only edits the draft.
+        expect(onCommit).not.toHaveBeenCalled()
         await act(async () => { blur(input) })
         expect(onCommit).toHaveBeenCalledWith('chain B')
         expect(getHistory()).toContain('chain B')

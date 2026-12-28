@@ -111,14 +111,6 @@ function pinHistoRect(container: HTMLElement): HTMLElement {
 }
 
 describe('GradientStopBar', () => {
-    it('renders one marker per stop and the min/max labels', () => {
-        const t = setup()
-        expect(t.markers).toHaveLength(3)
-        expect(t.container.textContent).toContain('0.00')
-        expect(t.container.textContent).toContain('10.00')
-        t.unmount()
-    })
-
     it('bare click on a marker selects without committing', async () => {
         const t = setup()
         await act(async () => {
@@ -260,28 +252,12 @@ describe('GradientStopBar', () => {
         t.unmount()
     })
 
-    it('click-add on empty lane space uses the domain for the value', async () => {
-        const t = setup({ domain: { min: 0, max: 20 } })
-        await act(async () => {
-            // x=150 of 200px lane over [0,20] = value 15 (beyond the stop max)
-            t.lane.dispatchEvent(mouse('mousedown', 150, 28))
-        })
-        const [stops, gesture] = t.onCommit.mock.calls[0]
-        expect(gesture).toBe('add')
-        expect((stops as GradientStop[]).map((s) => s.value)).toEqual([0, 5, 10, 15])
-        t.unmount()
-    })
-
-    it('stops outside the domain are not rendered', () => {
-        const t = setup({ domain: { min: 2, max: 8 } })
-        // only the middle stop (value 5) is inside [2, 8]
-        expect(t.markers).toHaveLength(1)
-        expect((t.markers[0] as HTMLElement).dataset.index).toBe('1')
-        t.unmount()
-    })
-
     it('a hidden edge stop does not swallow lane-edge clicks', async () => {
         const t = setup({ domain: { min: 2, max: 8 } })
+        // only the middle stop (value 5) is inside [2, 8]; the others are
+        // not rendered
+        expect(t.markers).toHaveLength(1)
+        expect((t.markers[0] as HTMLElement).dataset.index).toBe('1')
         await act(async () => {
             // x=2 is where the hidden stop (value 0) used to pin; the click
             // must ADD a stop at value ~2.1 instead of doing nothing

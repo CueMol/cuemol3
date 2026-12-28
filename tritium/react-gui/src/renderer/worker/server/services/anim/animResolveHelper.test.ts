@@ -29,20 +29,6 @@ function makeMgr(entries: Array<AnimObj | null | 'throw'>): AnimMgr {
 const obj = (uid: number): AnimObj => ({ uid }) as unknown as AnimObj;
 
 describe('forEachAnimObj', () => {
-    it('visits every live object with its index', () => {
-        const a = obj(1);
-        const b = obj(2);
-        const seen: Array<[number, number]> = [];
-        forEachAnimObj(makeMgr([a, b]), (o, i) => {
-            seen.push([(o as unknown as { uid: number }).uid, i]);
-            return undefined;
-        });
-        expect(seen).toEqual([
-            [1, 0],
-            [2, 1],
-        ]);
-    });
-
     it('skips an entry whose getAt(i) throws (continue) and a null entry', () => {
         const a = obj(1);
         const c = obj(3);

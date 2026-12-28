@@ -6,25 +6,25 @@
  *   - the registry resolves `type_name === "scene"` to the curated sections
  *     (Ambient occlusion / Anti-aliasing / Background / Color proofing /
  *     Compatibility);
- *   - the AO/AA sections are preset-only: AO renders Enabled + Preset, AA
- *     renders Quality, and none of the individual tuning knobs (radius /
- *     intensity / slices / steps / half-res / method / jitter /
- *     aaSmaaThreshold) gets a row (they live in the generic property tree);
- *   - the AO Preset / AA Quality dropdowns derive their step from the live
- *     values (default entries read Low / Standard, never Custom), apply a
- *     step as ONE `onSetMany` multi-write, offer Custom only while true, and
- *     ignore props outside their patch (aoSlices);
- *   - the AO Preset is disabled while AO is off; the AA Quality is not (AA is
- *     independent of AO in the C++ frame pipeline);
+ *   - the AO section is preset-only: it renders Enabled + Preset, and none of
+ *     the individual tuning knobs (radius / intensity / slices / steps /
+ *     half-res) gets a row (they live in the generic property tree);
+ *   - the preset dropdown derives its step from the live values (default
+ *     entries are a step, never Custom), applies a step as ONE `onSetMany`
+ *     multi-write, offers Custom only while true, and ignores props outside
+ *     its patch (aoSlices). AO and AA share the row; AO is the one driven;
+ *   - the AO Preset is disabled while AO is off, the Enabled switch is not,
+ *     and neither is the AA Quality (AA is independent of AO in the C++ frame
+ *     pipeline);
  *   - enabling colour proofing with no profile seeds the default ICC profile in
- *     one multi-write (`onSetMany`); with a profile it is a plain toggle;
- *   - PropertiesTab shows the four scene sections (no placeholder) for `scene`.
+ *     one multi-write (`onSetMany`); with a profile it is a plain toggle.
  */
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act } from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -32,16 +32,6 @@ void React
 // The common page's Material row fetches names through useCueMol.
 vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({
   useCueMol: () => ({ cm: null, cueMolReady: false }),
-}))
-
-// Stub the colour leaf so ColorField (background) renders without the
-// ColorPicker / Theme context.
-vi.mock('@renderer/h3-kit/colorpicker/CueColorField', () => ({
-  CueColorField: ({ value, onCommit }: { value: string; onCommit: (v: string) => void }) => (
-    <button data-testid="bgcolor" onClick={() => onCommit('#ffffff')}>
-      {value}
-    </button>
-  ),
 }))
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
@@ -53,27 +43,12 @@ import {
 } from '@renderer/data/sceneQualityPresets'
 import { RENDER_QUALITY_CUSTOM } from '@renderer/data/renderSettings'
 import { getRendererPropSections } from '@renderer/features/inspector/rendererPropSections'
-import { PropertiesTab } from '@renderer/features/inspector/PropertiesTab'
 
 /** A Scene section by key (not by position, which moves as sections are added). */
 function sceneSection(key: string) {
   const section = SCENE_SECTIONS.find((s) => s.key === key)
   if (!section) throw new Error(`no scene section ${key}`)
   return section
-}
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
 }
 
 /**
@@ -86,13 +61,6 @@ function expandSection(container: HTMLElement): void {
   if (!section || section.classList.contains('expanded')) return
   const header = section.querySelector('.insp-accordion-header') as HTMLElement | null
   if (header) act(() => header.click())
-}
-
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
 }
 
 /** All AO/AA/background/proofing scene properties (C++ defaults), AO on. */
@@ -161,48 +129,6 @@ describe('the scene ambient-occlusion page', () => {
     expect(container.querySelectorAll('.h3-form-prop-row').length).toBe(2)
     unmount()
   })
-
-  it('keeps the Enabled toggle active while AO is off', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={sceneSection('scene-ao')}
-        rendererType="Scene"
-        entries={fullEntries(false)}
-        onSet={vi.fn()}
-        onSetMany={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    expandSection(container)
-    expect(
-      (rowByLabel(container, 'Enabled')!.querySelector('input') as HTMLInputElement).disabled,
-    ).toBe(false)
-    unmount()
-  })
-})
-
-describe('the scene anti-aliasing page', () => {
-  it('renders the Quality dropdown only; method / jitter / threshold have no rows', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={sceneSection('scene-aa')}
-        rendererType="Scene"
-        entries={fullEntries()}
-        onSet={vi.fn()}
-        onSetMany={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    expandSection(container)
-    expect(rowByLabel(container, 'Quality')).not.toBeNull()
-    for (const label of ['Method', 'Jitter SS', 'SMAA threshold']) {
-      expect(rowByLabel(container, label)).toBeNull()
-    }
-    expect(container.querySelectorAll('.h3-form-prop-row').length).toBe(1)
-    unmount()
-  })
 })
 
 describe('Scene quality presets', () => {
@@ -230,12 +156,6 @@ describe('Scene quality presets', () => {
         : e,
     )
     expect(sceneStepOf(SCENE_AO_PRESET_AXIS, read(entries))).toBe('medium')
-  })
-
-  // Every AO rung keeps the adaptive half-resolution path so tumbling (and a
-  // zoomed-in view) stays responsive.
-  it('every AO preset keeps aoHalfRes on', () => {
-    for (const step of SCENE_AO_PRESET_AXIS.steps) expect(step.patch.aoHalfRes).toBe(true)
   })
 
   it('a scene with Medium values but half-res off reads Custom', () => {
@@ -335,6 +255,10 @@ describe('Scene quality presets', () => {
     expect(
       (rowByLabel(ao.container, 'Preset')!.querySelector('select') as HTMLSelectElement).disabled,
     ).toBe(true)
+    // The switch that turns AO back on must stay usable.
+    expect(
+      (rowByLabel(ao.container, 'Enabled')!.querySelector('input') as HTMLInputElement).disabled,
+    ).toBe(false)
     ao.unmount()
 
     const aa = mountTree(
@@ -353,78 +277,6 @@ describe('Scene quality presets', () => {
       (rowByLabel(aa.container, 'Quality')!.querySelector('select') as HTMLSelectElement).disabled,
     ).toBe(false)
     aa.unmount()
-  })
-
-  it('AA Quality reads "standard" on defaults and applies a step as one multi-write', () => {
-    const onSet = vi.fn()
-    const onSetMany = vi.fn()
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={sceneSection('scene-aa')}
-        rendererType="Scene"
-        entries={fullEntries()}
-        onSet={onSet}
-        onSetMany={onSetMany}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    expandSection(container)
-    const sel = rowByLabel(container, 'Quality')!.querySelector('select') as HTMLSelectElement
-    expect(sel.value).toBe('standard')
-    act(() => {
-      sel.value = 'ultra'
-      sel.dispatchEvent(new Event('change', { bubbles: true }))
-    })
-    expect(onSetMany).toHaveBeenCalledTimes(1)
-    expect(onSetMany).toHaveBeenCalledWith([
-      { key: 'aa_method', valueType: 'enum', value: 'fxaa' },
-      { key: 'aaJitterLevel', valueType: 'integer', value: 5 },
-    ])
-    expect(onSet).not.toHaveBeenCalled()
-    unmount()
-  })
-
-  it('AA Quality reads Custom when SMAA is picked in the Method row', () => {
-    const entries = fullEntries().map((e) =>
-      e.key === 'aa_method'
-        ? entry({ key: 'aa_method', type: 'enum', value: 'smaa', enumdef: ['fxaa', 'none', 'smaa'] })
-        : e,
-    )
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={sceneSection('scene-aa')}
-        rendererType="Scene"
-        entries={entries}
-        onSet={vi.fn()}
-        onSetMany={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    expandSection(container)
-    expect(
-      (rowByLabel(container, 'Quality')!.querySelector('select') as HTMLSelectElement).value,
-    ).toBe('custom')
-    unmount()
-  })
-})
-
-describe('the scene background page', () => {
-  it('renders the background Color row', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={sceneSection('scene-bg')}
-        rendererType="Scene"
-        entries={fullEntries()}
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    expandSection(container)
-    expect(rowByLabel(container, 'Color')).not.toBeNull()
-    unmount()
   })
 })
 
@@ -476,35 +328,6 @@ describe('the scene colour-proofing page', () => {
     act(() => sw.click())
     expect(onSet).toHaveBeenCalledWith('use_colproof', 'boolean', true)
     expect(onSetMany).not.toHaveBeenCalled()
-    unmount()
-  })
-})
-
-describe('PropertiesTab scene dispatch', () => {
-  function accordionTitles(container: HTMLElement): string[] {
-    return Array.from(container.querySelectorAll('.insp-accordion-title')).map(
-      (t) => t.textContent ?? '',
-    )
-  }
-
-  it('shows the four scene sections (no placeholder) for the Scene typeLabel', () => {
-    const { container, unmount } = mountTree(
-      <PropertiesTab
-        entries={fullEntries()}
-        rendererType="Scene"
-        onSet={vi.fn()}
-        onSetMany={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    expandSection(container)
-    const titles = accordionTitles(container)
-    expect(titles).toContain('Ambient occlusion')
-    expect(titles).toContain('Anti-aliasing')
-    expect(titles).toContain('Background')
-    expect(titles).toContain('Color proofing')
-    expect(titles).not.toContain('Renderer settings')
     unmount()
   })
 })

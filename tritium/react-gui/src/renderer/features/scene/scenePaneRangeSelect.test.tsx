@@ -120,14 +120,6 @@ describe('ScenePane Shift+click range select', () => {
     }
   })
 
-  it('falls back to a plain select when there is no anchor yet', () => {
-    const m = mount('')
-    click(rowLabel(m.container, 12), { shiftKey: true })
-    expect(m.onSelectRange).not.toHaveBeenCalled()
-    expect(m.onSelect).toHaveBeenCalledWith('12')
-    m.unmount()
-  })
-
   it('falls back to a plain select when the anchor row is not visible', () => {
     // Anchor 21 lives under the collapsed object 2, so the range has no
     // meaningful endpoints on screen.

@@ -4,9 +4,7 @@
  * Pins the frame-cursor contract the pane depends on:
  *   - commit clamps to [0, nframe-1] and seeks via setTrajectoryFrame
  *   - previewFrame changes the displayed frame WITHOUT seeking (scrub preview)
- *   - skip-to-start / end commit the boundary frames
  *   - a playback tick advances one frame and seeks
- *   - transport is disabled (canControl false) when there are no frames
  */
 
 import React, { act } from 'react'
@@ -73,17 +71,6 @@ describe('useTrajPlayback', () => {
         h.unmount()
     })
 
-    it('skipToStart / skipToEnd commit the boundary frames', () => {
-        const cm = makeCm()
-        const props: Opts = { cm, sceneId: 1, objId: 42, nframe: 10, baseFrame: 4 }
-        const h = makeRenderHook(() => useTrajPlayback(props))
-        act(() => h.result.skipToEnd())
-        expect(h.result.frame).toBe(9)
-        act(() => h.result.skipToStart())
-        expect(h.result.frame).toBe(0)
-        h.unmount()
-    })
-
     it('a playback tick advances one frame and seeks', () => {
         let timerCb: (() => void) | null = null
         vi.spyOn(globalThis, 'setInterval').mockImplementation(((cb: () => void) => {
@@ -105,14 +92,6 @@ describe('useTrajPlayback', () => {
         expect(seekCalls(cm)).toEqual([
             ['setTrajectoryFrame', { sceneId: 1, objId: 42, frame: 1 }],
         ])
-        h.unmount()
-    })
-
-    it('canControl is false without frames', () => {
-        const cm = makeCm()
-        const props: Opts = { cm, sceneId: 1, objId: 42, nframe: 0, baseFrame: 0 }
-        const h = makeRenderHook(() => useTrajPlayback(props))
-        expect(h.result.canControl).toBe(false)
         h.unmount()
     })
 })

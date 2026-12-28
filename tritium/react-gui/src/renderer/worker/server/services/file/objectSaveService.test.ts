@@ -142,13 +142,6 @@ describe('getObjectSaveInfo', () => {
         expect(res.filters.find((f) => f.name === 'pdb-reader')).toBeUndefined()
     })
 
-    it('filters out writers not in the compatibility CSV', () => {
-        // mmcif is in the catalogue but not in the compatibility list.
-        const { ctx } = makeFixture({ compatibleNames: 'pdb' })
-        const res = okOf(services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 }))
-        expect(res.filters.map((f) => f.name)).toEqual(['pdb'])
-    })
-
     it('uses obj.name + first writer ext as default name when obj.src is empty', () => {
         const { ctx } = makeFixture({ objName: 'mol1', objSrc: '' })
         const res = okOf(services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 }))
@@ -214,12 +207,6 @@ describe('getObjectSaveInfo', () => {
         // DensityMap / MolSurfObj / ElePotMap / LWObject have no other writer,
         // so hiding qdf leaves them unsavable by design.
         const { ctx } = makeFixture({ compatibleNames: 'qdfmap' })
-        const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
-        expect(res.ok).toBe(false)
-    })
-
-    it('returns ok:false when there are no compatible writers', () => {
-        const { ctx } = makeFixture({ compatibleNames: '' })
         const res = services.getObjectSaveInfo(ctx, { sceneId: 1, objId: 10 })
         expect(res.ok).toBe(false)
     })
