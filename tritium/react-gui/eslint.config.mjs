@@ -351,6 +351,7 @@ export default tseslint.config(
         'error',
         { selector: 'MetaProperty', message: 'Worker code must not use import.meta; collect modules in services/serviceModules.ts.' },
         { selector: 'ImportDeclaration[source.value=/serviceModules$/]', message: "Only a host's entry imports serviceModules.ts; take the table as an argument." },
+        { selector: "ExpressionStatement > CallExpression[callee.name='undoTxnResult']", message: 'undoTxnResult reports a failure only through its result; return it or check it.' },
       ],
     },
   },

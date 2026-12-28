@@ -9,7 +9,7 @@
 import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 
@@ -109,8 +109,8 @@ export function removeAtomIntrDefs(
     const defs = listAtomIntrDefs(ctx, args);
     if (!defs.ok) return defs;
     const listed = defs.entries.map((e) => e.id);
-    let removed = 0;
-    withUndoTxn(scene, 'Remove interaction', () => {
+    return undoTxnResult(scene, 'Remove interaction', () => {
+        let removed = 0;
         for (const id of args.ids) {
             if (!rend.remove(id)) continue;
             removed++;
@@ -119,6 +119,6 @@ export function removeAtomIntrDefs(
             listed.splice(at, 1);
             recordOp(ctx, scene.uid, 'remove_interaction', { rendId: args.rendId, number: at + 1 }, ['rendId']);
         }
+        return { ok: true, removed };
     });
-    return { ok: true, removed };
 }

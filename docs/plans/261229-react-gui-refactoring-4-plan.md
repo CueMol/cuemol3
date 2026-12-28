@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 9 | P7 `undoTxnResult` への統一 | M | 失敗時だけ変わる | 要 |
 | 10 | P8 service の登録の型照合 | M | 不変 (型だけ) | 不要 |
 | 11 | P9 worker からの push の型付け | S-M | 不変 | 不要 |
 | 12 | P10 main からの push の型付け | S | 不変 | 不要 |
@@ -90,52 +89,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 4. 型と失敗処理の抜け道を塞ぐ
-
-### P7. service の失敗処理を `undoTxnResult` に統一
-
-**問題**: `S/withUndoTxn.ts` は `undoTxnResult` を既定としているが、`withUndoTxn(` の呼び出しが 98 あり、うち 84 は同じ関数に
-try が無い (数は `S/` の分。ほかに `catalog/ops/` に 5、plugin の `mdtools/worker/trajectory.ts` に 3、
-`sequence/worker/seqPanelOps.ts` に 2 あり、これらも対象にする)。C++ が投げると例外が service の外に出て、「service は throw せず `Result` を返す」契約に反する。
-また約 23 か所は `let ok = false; withUndoTxn(...); return ok ? ... : fail()` の形で、失敗を返すのに途中までの変更を
-commit する。
-
-**変更**: 呼び出しを次の 3 つに分けて置き換える。多い file は `coloring/applyColoring.ts` (11)、
-`sceneTree/sceneOps.ts`・`navi/naviCtxtMenu.ts`・`coloring/paintCrud.ts`・`camera/cameraOps.ts` (各 6)、
-`clipboard/paste.ts` (5)。
-
-| 種類 | 扱い |
-|---|---|
-| service の本体 | `undoTxnResult` にする |
-| 外側の service が例外を `Result` に変える内部関数 | `withUndoTxn` のまま残す |
-| 途中までの成功を意図して残すもの (bulk の操作、分子を作った後の後処理) | 個別に読み、残すなら理由をコメントに書く |
-
-**`undoTxnResult` の戻り値は、必ず返すか判定する。** 今の service には `withUndoTxn(...); return { ok: true }` の形が多い。
-関数名だけを替えると、今は外に出ている例外が `fail()` になって捨てられ、失敗が成功として返る。tsc は戻り値を捨てても
-エラーにしないので、式文としての `undoTxnResult(...)` を ESLint (`no-restricted-syntax`) で error にし、わざと違反を書いて
-確かめる。`eslint.config.mjs` には、同じ file を対象に `no-restricted-syntax` を持つ block が既にある
-("The engine does not depend on the bundler"。`import.meta` と `serviceModules` の import を禁じる)。別の block を足すと
-その禁止が黙って消えるので、**この block の配列に selector を足す**。`import.meta` の違反が今までどおり error になることも見る。
-
-`coloring/applyColoring.ts` の `applyPaintChoice` は、上の表のどれにも入らない。戻り値が `void` の内部関数で、外側の
-`setRendererColoring` は例外を `Result` に変えず、coloring を作れなかったときも `ok: true` を返す。`Result` を返す形に直し
-(作れなければ `fail`)、`setRendererColoring` がそれを返す。ほかの `void` の内部関数も同じように扱う。
-
-**入れ子の txn では、内側の失敗を外側の body から返す。** C++ の `UndoManager::rollbackTxn` は、入れ子のときは深さを減らすだけで
-編集を戻さない。外側が commit すると、途中の変更が残る。`catalog/ops/styleOps.ts` の `define_color` と `molOps.ts` の
-`define_selection` がこの形で、外側の `withUndoTxn` の中で service を呼び、失敗を変数に入れるだけで commit する
-(新しく作った style set が空のまま残る)。外側も `undoTxnResult` にし、内側の `Fail` をそのまま返す。
-
-`recordOp` を結果が出る前に呼んでいる `style/styleFile.ts` と `styleOps.ts` は、C++ の呼び出しが成功した後、
-**txn の body の中で**呼ぶ形に直す。`recordOp` は txn が開いている間しか記録しないので、`undoTxnResult` が返った後に呼ぶと
-何も残らない。C++ が `false` や無効な id を返したときは、body の中で `fail` を返す。
-目的は、失敗した操作を Undo と記録に残さないこと。書きかけの file は rollback では戻らない。
-
-**挙動の変化**: 失敗したときだけ。例外が `fail()` に、途中の commit が rollback になる。Undo に空または途中の行が残らない。
-`naviCtxtMenu` (選択式の compile) と `applyPaintChoice` (coloring の作成) は、失敗しても `ok: true` を返しているので、
-失敗を返すようにする。
-
-**テスト**: rollback の規則は `withUndoTxn.test.ts` が持つので、service ごとには足さない。足すのは `naviCtxtMenu` と
-`applyPaintChoice` の失敗を 1 件ずつ、結合テストに「`define_color` が失敗したとき、新しい style set が残らない」を 1 件と、途中までの成功を残すと決めたもののうち今テストの無いものだけ。
 
 ### P8. service の登録を `ServiceMap` と型で照合
 

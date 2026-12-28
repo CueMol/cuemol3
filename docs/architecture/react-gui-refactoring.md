@@ -506,3 +506,16 @@ focus は、main の何も import しない `main/windows/mainWindowRef.ts` に�
 worker の `X as unknown as T` のうち、元の型がそのまま代入できる約 200 か所を外した。残っているのは、subclass にだけある
 member (`helpers/wrapperCast.ts` で表せないもの)、`Vector` などを作るための構造型、`any` を返す API の 3 種類。
 wrapper の戻り値が実行時に null になりうるときは、`as T | null` と書いて null の確認を型に残す。
+
+### service は `undoTxnResult` の結果を返す
+
+service の本体は `undoTxnResult` で変更を包み、その結果を返す。C++ が投げた例外も途中の失敗も `Fail` になり、そこまでの変更は
+取り消される。`withUndoTxn` は、呼び出し元が例外を結果に変える内部関数 (`appendMeasureLabel`、`propTxn`、`loadPotFile`、
+bond の編集など) にだけ残る。結果を捨てる書き方 (式文としての `undoTxnResult(...)`) は ESLint が error にする。
+
+- 失敗しても成功と答えていた所が失敗を返すようになった: navi の右クリックの選択 (選択式が compile できないとき)、Paint の配色、
+  camera への view の保存、scene tree の表示の切り替え (対象が無いとき)。
+- 途中までの成功を残すのは次だけ。camera file の読み込み後の view・表示設定への適用、renderer の group を変えた後に並べる相手が
+  無いとき、複数の node の削除・表示の切り替えで一部だけできたとき。
+- op の失敗は、もともと op の実行側 (`catalog/opRuntime.ts`) の外側の transaction が取り消す。op の中の入れ子の rollback は
+  深さを戻すだけで、編集は戻さない。

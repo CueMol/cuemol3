@@ -13,13 +13,13 @@
  * can be wrapped in a single undo step (rollback on failure).
  */
 
-import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
 import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { asMolCoord, asMolSelection } from '@renderer/worker/server/services/helpers/wrapperCast';
 
@@ -61,37 +61,33 @@ export function reassignProt2ndry(
 
     const m = asMolCoord(mol);
 
-    try {
-        if (args.mode === 'recalc') {
-            withUndoTxn(scene, 'Recalc protein secondary str', () => {
-                recordOp(ctx, scene.uid, 'set_secondary_structure', {
-                    objId: args.objId,
-                    selection: null,
-                    type: null,
-                    ignoreBulge: args.ignBulge ?? null,
-                    helixGapAngle: args.helixGapAngle ?? null,
-                }, ['objId']);
-                mgr.calcProt2ndry2(m, args.ignBulge ?? false, args.helixGapAngle ?? 0);
-            });
-        } else {
-            const sel = makeSel(ctx, args.selStr ?? '', scene.uid);
-            if (!sel) return fail('invalid selection', 'invalid-args');
-            withUndoTxn(scene, 'Assign protein secondary str', () => {
-                const type = SEC_TYPES[args.secType ?? 0];
-                if (type !== undefined) {
-                    recordOp(ctx, scene.uid, 'set_secondary_structure', {
-                        objId: args.objId,
-                        selection: args.selStr ?? '',
-                        type,
-                        ignoreBulge: null,
-                        helixGapAngle: null,
-                    }, ['objId']);
-                }
-                mgr.setProt2ndry(m, asMolSelection(sel), args.secType ?? 0);
-            });
-        }
-    } catch (e) {
-        return failFrom(e);
+    if (args.mode === 'recalc') {
+        return undoTxnResult(scene, 'Recalc protein secondary str', () => {
+            recordOp(ctx, scene.uid, 'set_secondary_structure', {
+                objId: args.objId,
+                selection: null,
+                type: null,
+                ignoreBulge: args.ignBulge ?? null,
+                helixGapAngle: args.helixGapAngle ?? null,
+            }, ['objId']);
+            mgr.calcProt2ndry2(m, args.ignBulge ?? false, args.helixGapAngle ?? 0);
+            return { ok: true };
+        });
     }
-    return { ok: true };
+    const sel = makeSel(ctx, args.selStr ?? '', scene.uid);
+    if (!sel) return fail('invalid selection', 'invalid-args');
+    return undoTxnResult(scene, 'Assign protein secondary str', () => {
+        const type = SEC_TYPES[args.secType ?? 0];
+        if (type !== undefined) {
+            recordOp(ctx, scene.uid, 'set_secondary_structure', {
+                objId: args.objId,
+                selection: args.selStr ?? '',
+                type,
+                ignoreBulge: null,
+                helixGapAngle: null,
+            }, ['objId']);
+        }
+        mgr.setProt2ndry(m, asMolSelection(sel), args.secType ?? 0);
+        return { ok: true };
+    });
 }

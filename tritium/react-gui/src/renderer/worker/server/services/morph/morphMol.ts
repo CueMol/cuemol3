@@ -31,7 +31,7 @@ import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { OBJREADER_CATEGORY } from '@renderer/worker/server/services/helpers/pickReaderName';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { refuseTrajectory } from '@renderer/worker/server/services/helpers/refuseTrajectory';
 import { asMolCoordOrNull } from '@renderer/worker/server/services/helpers/wrapperCast';
@@ -102,37 +102,28 @@ export function convertToMorphMol(
     const traj = refuseTrajectory(mol, 'morphing');
     if (traj) return traj;
 
-    let morphObjId = -1;
-    let morphObjName = '';
-    try {
-        withUndoTxn(scene, 'Conv Mol to MorphMol', () => {
-            recordOp(ctx, scene.uid, 'convert_to_morph', { objId: args.objId }, ['objId']);
-            const molName = mol.name ?? '';
-            // Serialize with the type overwritten to MorphMol; renderers are
-            // part of the object XML, so the new object keeps them.
-            const xml = ctx.strMgr.toXML2(
-                mol,
-                'MorphMol',
-            );
-            const morph = ctx.strMgr.fromXML(xml, args.sceneId) as unknown as MorphMol | null;
-            if (!morph) throw new Error('MorphMol conversion failed');
-            // Register the current coordinates as frame 0; this also fixes
-            // the atom-index map the interpolation needs.
-            morph.appendThisFrame();
-            morph.name = molName;
-            scene.destroyObject(args.objId);
-            scene.addObject(morph);
-            morphObjId = morph.uid ?? -1;
-            morphObjName = molName;
-        });
-    } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        log.warn(`[worker] convertToMorphMol failed: ${msg}`);
-        return fail(msg);
-    }
-
-    if (morphObjId < 0) return fail('conversion failed');
-    return { ok: true, morphObjId, morphObjName };
+    return undoTxnResult(scene, 'Conv Mol to MorphMol', () => {
+        recordOp(ctx, scene.uid, 'convert_to_morph', { objId: args.objId }, ['objId']);
+        const molName = mol.name ?? '';
+        // Serialize with the type overwritten to MorphMol; renderers are
+        // part of the object XML, so the new object keeps them.
+        const xml = ctx.strMgr.toXML2(
+            mol,
+            'MorphMol',
+        );
+        const morph = ctx.strMgr.fromXML(xml, args.sceneId) as unknown as MorphMol | null;
+        if (!morph) return fail('MorphMol conversion failed', 'native');
+        // Register the current coordinates as frame 0; this also fixes
+        // the atom-index map the interpolation needs.
+        morph.appendThisFrame();
+        morph.name = molName;
+        scene.destroyObject(args.objId);
+        scene.addObject(morph);
+        const morphObjId = morph.uid ?? -1;
+        const morphObjName = molName;
+        if (morphObjId < 0) return fail('conversion failed');
+        return { ok: true, morphObjId, morphObjName };
+    });
 }
 
 // ---- getMorphFrames ----
@@ -239,37 +230,31 @@ export function addMorphFrameFromFile(
     const { scene, morph } = rm;
     const before = beforeArg(ctx, args.sceneId, args.objId, args.insertIndex);
 
-    try {
-        return withUndoTxn(scene, 'Add PDB to MorphMol', () => {
-            recordOp(ctx, scene.uid, 'add_morph_frame', {
-                objId: args.objId,
-                file: args.path,
-                fromObjId: null,
-                before,
-            }, ['objId']);
-            const reader = ctx.strMgr.createHandler(
-                'pdb', OBJREADER_CATEGORY,
-            ) as unknown as PdbReaderHandle | null;
-            if (!reader) throw new Error('pdb reader not available');
-            reader.setPath(args.path);
-            if (args.path.toLowerCase().endsWith('.gz')) {
-                reader.compress = 'gzip';
-            }
-            const frameMol = reader.createDefaultObj();
-            reader.attach(frameMol);
-            reader.read();
-            reader.detach();
-            // The frame molecule stays detached from the scene: MorphMol owns
-            // it and serializes it in its <frames> node (UXP parity).
-            (frameMol as { name: string }).name = basename(args.path);
-            morph.insertBefore(frameMol as MolCoord, args.insertIndex);
-            return { ok: true };
-        });
-    } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        log.warn(`[worker] addMorphFrameFromFile failed: ${msg}`);
-        return fail(msg);
-    }
+    return undoTxnResult(scene, 'Add PDB to MorphMol', () => {
+        recordOp(ctx, scene.uid, 'add_morph_frame', {
+            objId: args.objId,
+            file: args.path,
+            fromObjId: null,
+            before,
+        }, ['objId']);
+        const reader = ctx.strMgr.createHandler(
+            'pdb', OBJREADER_CATEGORY,
+        ) as unknown as PdbReaderHandle | null;
+        if (!reader) return fail('pdb reader not available', 'native');
+        reader.setPath(args.path);
+        if (args.path.toLowerCase().endsWith('.gz')) {
+            reader.compress = 'gzip';
+        }
+        const frameMol = reader.createDefaultObj();
+        reader.attach(frameMol);
+        reader.read();
+        reader.detach();
+        // The frame molecule stays detached from the scene: MorphMol owns
+        // it and serializes it in its <frames> node (UXP parity).
+        (frameMol as { name: string }).name = basename(args.path);
+        morph.insertBefore(frameMol as MolCoord, args.insertIndex);
+        return { ok: true };
+    });
 }
 
 export function addMorphFrameFromMol(
@@ -285,29 +270,23 @@ export function addMorphFrameFromMol(
     if (traj) return traj;
     const before = beforeArg(ctx, args.sceneId, args.objId, args.insertIndex);
 
-    try {
-        return withUndoTxn(scene, 'Add mol to MorphMol', () => {
-            recordOp(ctx, scene.uid, 'add_morph_frame', {
-                objId: args.objId,
-                file: null,
-                fromObjId: args.srcObjId,
-                before,
-            }, ['objId', 'fromObjId']);
-            // Deep copy so later edits to the source molecule do not mutate
-            // the captured frame (UXP addMolCoord toXML/fromXML round trip).
-            const xml = ctx.strMgr.toXML(
-                src,
-            );
-            const copy = asMolCoordOrNull(ctx.strMgr.fromXML(xml, args.sceneId));
-            if (!copy) throw new Error('molecule copy failed');
-            morph.insertBefore(copy, args.insertIndex);
-            return { ok: true };
-        });
-    } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        log.warn(`[worker] addMorphFrameFromMol failed: ${msg}`);
-        return fail(msg);
-    }
+    return undoTxnResult(scene, 'Add mol to MorphMol', () => {
+        recordOp(ctx, scene.uid, 'add_morph_frame', {
+            objId: args.objId,
+            file: null,
+            fromObjId: args.srcObjId,
+            before,
+        }, ['objId', 'fromObjId']);
+        // Deep copy so later edits to the source molecule do not mutate
+        // the captured frame (UXP addMolCoord toXML/fromXML round trip).
+        const xml = ctx.strMgr.toXML(
+            src,
+        );
+        const copy = asMolCoordOrNull(ctx.strMgr.fromXML(xml, args.sceneId));
+        if (!copy) return fail('molecule copy failed', 'native');
+        morph.insertBefore(copy, args.insertIndex);
+        return { ok: true };
+    });
 }
 
 export function removeMorphFrame(
@@ -326,15 +305,9 @@ export function removeMorphFrame(
     if (!frame) return fail('frame index out of range');
     if (frame.isThis) return fail('the "(this)" frame cannot be removed');
 
-    try {
-        return withUndoTxn(scene, 'Delete MorphMol item', () => {
-            recordOp(ctx, scene.uid, 'remove_morph_frame', { objId: args.objId, frame: args.frameIndex + 1 }, ['objId']);
-            morph.removeFrame(args.frameIndex);
-            return { ok: true };
-        });
-    } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        log.warn(`[worker] removeMorphFrame failed: ${msg}`);
-        return fail(msg);
-    }
+    return undoTxnResult(scene, 'Delete MorphMol item', () => {
+        recordOp(ctx, scene.uid, 'remove_morph_frame', { objId: args.objId, frame: args.frameIndex + 1 }, ['objId']);
+        morph.removeFrame(args.frameIndex);
+        return { ok: true };
+    });
 }

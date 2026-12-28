@@ -17,7 +17,7 @@ import type { ByteArray } from '@cuemol/core/src/wrappers/ByteArray';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getDefaultStyleName } from '@renderer/worker/server/services/helpers/getDefaultStyleName';
 import { resolveMapKind } from '@renderer/worker/server/services/helpers/mapRendererStyles';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordChangeRendererType } from '@renderer/worker/server/actions/serviceOps';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { asRenderer } from '@renderer/worker/server/services/helpers/wrapperCast';
@@ -109,20 +109,18 @@ export function changeRendererType(
         console.warn('applyStyles for new renderer type failed:', e);
     }
 
-    let newRendId = -1;
-    let newName = '';
-    withUndoTxn(scene, 'Change rend type', () => {
+    return undoTxnResult(scene, 'Change rend type', () => {
+        let newName = '';
         recordChangeRendererType(ctx, scene.uid, args.rendId, args.newType);
         obj.destroyRenderer(args.rendId);
         obj.attachRenderer(newRend);
-        newRendId = newRend.uid ?? -1;
+        const newRendId = newRend.uid ?? -1;
         try {
             newName = newRend.name ?? '';
         } catch {
             newName = '';
         }
+        if (newRendId < 0) return fail('the renderer could not be created', 'native');
+        return { ok: true, newRendId, newName };
     });
-
-    if (newRendId < 0) return fail('the renderer could not be created', 'native');
-    return { ok: true, newRendId, newName };
 }

@@ -76,8 +76,7 @@ describe('styleOps.createStyleSet', () => {
         createStyleSet.mockReturnValueOnce(-1)
         const res = services.createStyleSet(ctx, { sceneId: 1, name: 'mine' })
         expect(res.ok).toBe(false)
-        // The txn is committed, not rolled back: nothing was recorded in it.
-        expect(scene.undo.rolledBack).toEqual([])
+        expect(scene.undo.committed).toEqual([])
     })
 })
 

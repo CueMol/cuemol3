@@ -17,7 +17,7 @@ import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Object as CueObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import { undoTxnResult, withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { fail, failFrom, ok } from '@renderer/worker/shared/result';
 import { getMultiGradOrNull, resolveMultiGrad } from './colorTargets';
@@ -456,7 +456,7 @@ export function setMultiGradColorMap(
     if (!rend) return fail('renderer not found', 'not-found');
     if (!getMultiGradOrNull(rend)) return fail('this renderer cannot be coloured by a gradient', 'unsupported');
 
-    withUndoTxn(scene, 'Change color map', () => {
+    return undoTxnResult(scene, 'Change color map', () => {
         recordOp(ctx, scene.uid, 'set_node_prop', {
             nodeType: 'renderer',
             nodeId: args.rendId,
@@ -465,6 +465,6 @@ export function setMultiGradColorMap(
         }, ['nodeId']);
         (rend as unknown as { color_mapname: string }).color_mapname =
             args.mapName;
+        return { ok: true };
     });
-    return { ok: true };
 }

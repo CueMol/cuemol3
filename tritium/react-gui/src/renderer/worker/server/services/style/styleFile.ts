@@ -13,9 +13,9 @@
 // (via DIALOG_STYLE_OPEN / DIALOG_STYLE_SAVE IPCs) and forwarding the
 // resolved absolute path here. The worker does not own the dialog.
 
-import { fail, type Result } from '@renderer/worker/shared/result';
+import { fail, ok, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { isValidUid } from '@renderer/worker/shared/uid';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
@@ -55,17 +55,18 @@ export function loadStyleSetFromFile(
     const mgr = getStyleMgr(ctx);
     if (!mgr) return fail('the style manager is unavailable', 'unsupported');
 
-    let newId = -1;
-    withUndoTxn(scene, 'Load style file', () => {
-        recordOp(ctx, scene.uid, 'load_style_file', { path: args.path });
+    const res = undoTxnResult(scene, 'Load style file', () => {
         // UXP `onStyLoadFile` always passes bReadOnly=true for the
         // file-load entry point -- external styles arrive read-only by
         // default. The user can toggle off later via the ctxmenu item.
-        newId = mgr.loadStyleSetFromFile(args.sceneId, args.path, true);
+        const newId = mgr.loadStyleSetFromFile(args.sceneId, args.path, true);
+        if (!isValidUid(newId)) return fail(`${args.path} could not be read as a style file`, 'io');
+        recordOp(ctx, scene.uid, 'load_style_file', { path: args.path });
+        return ok({ newId });
     });
-    if (!isValidUid(newId)) return fail(`${args.path} could not be read as a style file`, 'io');
+    if (!res.ok) return res;
     try { mgr.firePendingEvents?.(); } catch { /* ignore */ }
-    return { ok: true, newId };
+    return res;
 }
 
 // --- saveStyleSetToFile (Save As) ---
@@ -92,14 +93,15 @@ export function saveStyleSetToFile(
     if (!mgr) return fail('the style manager is unavailable', 'unsupported');
 
     const name = styleSetNameOf(ctx, scene.uid, args.styleSetId);
-    let ok = false;
     // UXP wraps the Save As call in a "Change style's source" undo txn
     // because `saveStyleSetToFile` updates `StyleSet.src` as a side-effect.
-    withUndoTxn(scene, "Change style's source", () => {
+    return undoTxnResult(scene, "Change style's source", () => {
+        if (!mgr.saveStyleSetToFile(args.scopeId, args.styleSetId, args.path)) {
+            return fail(`the style set could not be written to ${args.path}`, 'io');
+        }
         if (name !== null) recordOp(ctx, scene.uid, 'save_style_file', { styleSet: name, path: args.path });
-        ok = mgr.saveStyleSetToFile(args.scopeId, args.styleSetId, args.path);
+        return ok();
     });
-    return ok ? { ok: true } : fail(`the style set could not be written to ${args.path}`, 'io');
 }
 
 // --- saveStyleSetToCurrentSrc (overwrite) ---
@@ -136,10 +138,11 @@ export function saveStyleSetToCurrentSrc(
     }
 
     const name = styleSetNameOf(ctx, scene.uid, args.styleSetId);
-    let ok = false;
-    withUndoTxn(scene, 'Save style file', () => {
+    return undoTxnResult(scene, 'Save style file', () => {
+        if (!mgr.saveStyleSetToFile(args.scopeId, args.styleSetId, src)) {
+            return fail(`the style set could not be written to ${src}`, 'io');
+        }
         if (name !== null) recordOp(ctx, scene.uid, 'save_style_file', { styleSet: name, path: null });
-        ok = mgr.saveStyleSetToFile(args.scopeId, args.styleSetId, src);
+        return ok({ saved: true });
     });
-    return ok ? { ok: true, saved: true } : fail(`the style set could not be written to ${src}`, 'io');
 }

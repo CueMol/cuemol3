@@ -20,7 +20,7 @@ import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { Camera } from '@cuemol/core/src/wrappers/Camera';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { withViewAnim } from '@renderer/worker/server/services/view/viewAnim';
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
@@ -74,15 +74,14 @@ export function loadCameraFromFile(
 
     // One undo step for the load and its visibility flags, so the History
     // has one row that replays both.
-    let ok = false;
-    withUndoTxn(scene, `Load camera file ${finalName}`, () => {
+    return undoTxnResult(scene, `Load camera file ${finalName}`, () => {
         recordOp(ctx, scene.uid, 'load_camera_file', { path: args.path });
         scene.setCamera(finalName, cam);
-        ok = true;
         // UXP loadCamImpl applies the loaded camera to the active view + loads
         // vis settings. We replicate the apply-to-view; vis flags apply only
         // when present (mirrors aVisflags=true branch).
-        // No view: the camera is still registered (the apply is best effort).
+        // No view, or an apply that fails: the camera stays registered, since
+        // loading it is what was asked for and the apply is best effort.
         try {
             const view = getViewOrNull(ctx, args.viewId);
             if (view) withViewAnim(ctx, view, args.animate, () => scene.loadViewFromCam(args.viewId, finalName));
@@ -91,9 +90,8 @@ export function loadCameraFromFile(
             const fresh = getCameraRef(scene, finalName);
             if (fresh && fresh.vis_size > 0) fresh.loadVisSettings(scene);
         } catch { /* ignore vis-flag apply errors */ }
+        return { ok: true, name: finalName };
     });
-    if (!ok) return fail('the camera could not be added', 'native');
-    return { ok: true, name: finalName };
 }
 
 // --- saveCameraToFile (Save As) ---
@@ -132,14 +130,13 @@ export function saveCameraToFile(
         catch (e) { return failFrom(e); }
     }
 
-    let ok = false;
     // UXP wraps Save As in an undo txn because saveCameraTo updates
     // `Camera.src` as a side-effect. Match that.
-    withUndoTxn(scene, "Change camera's source", () => {
+    return undoTxnResult(scene, "Change camera's source", () => {
         recordOp(ctx, scene.uid, 'save_camera_file', { name: args.name, path: args.path });
-        ok = scene.saveCameraTo(args.name, args.path);
+        const ok = scene.saveCameraTo(args.name, args.path);
+        return ok ? { ok: true } : fail(`the camera could not be written to ${args.path}`, 'io');
     });
-    return ok ? { ok: true } : fail(`the camera could not be written to ${args.path}`, 'io');
 }
 
 // --- saveCameraToCurrentSrc ---
@@ -167,12 +164,11 @@ export function saveCameraToCurrentSrc(
     const src = safeRead(() => cam.src) ?? '';
     if (!src) return { ok: true, saved: false };
 
-    let ok = false;
-    withUndoTxn(scene, 'Save camera file', () => {
+    return undoTxnResult(scene, 'Save camera file', () => {
         recordOp(ctx, scene.uid, 'save_camera_file', { name: args.name, path: null });
-        ok = scene.saveCameraTo(args.name, src);
+        const ok = scene.saveCameraTo(args.name, src);
+        return ok ? { ok: true, saved: true } : fail(`the camera could not be written to ${src}`, 'io');
     });
-    return ok ? { ok: true, saved: true } : fail(`the camera could not be written to ${src}`, 'io');
 }
 
 // --- reloadCameraFromSrc ---
@@ -204,9 +200,9 @@ export function reloadCameraFromSrc(
     catch (e) { return failFrom(e); }
     if (!newcam) return fail(`no camera could be read from ${src}`, 'io');
 
-    withUndoTxn(scene, `Reload camera file ${args.name}`, () => {
+    return undoTxnResult(scene, `Reload camera file ${args.name}`, () => {
         recordOp(ctx, scene.uid, 'reload_camera', { name: args.name });
         scene.setCamera(args.name, newcam);
+        return { ok: true };
     });
-    return { ok: true };
 }

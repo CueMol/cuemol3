@@ -444,8 +444,8 @@ return undoTxnResult(scene, 'Label', () => {
     return ok({ ... });
 });
 
-// Only for a body that always mutates and cannot fail short of throwing.
-return withUndoTxn(scene, 'Label', () => { /* mutations */ return result; });
+// Only for an internal helper whose caller turns the throw into a Result.
+withUndoTxn(scene, 'Label', () => { /* mutations */ });
 ```
 
 - **Prefer `undoTxnResult`**. It rolls back on a `Fail` return, so a body that
@@ -455,8 +455,10 @@ return withUndoTxn(scene, 'Label', () => { /* mutations */ return result; });
 - **`__current` camera**: the live view point is outside the undo history (C++
   records nothing for it). Write it only through `syncCurrentCam`
   (`services/camera/currentCam.ts`), right before something reads it.
+- **Return the result of `undoTxnResult`, or check it.** It turns a throw into a
+  `Fail`, so a dropped result reports a failure as success; ESLint rejects the
+  call as a statement of its own.
 - `withUndoTxn` rethrows; the caller is responsible for translating the throw.
-  Keep it for bodies that unconditionally mutate.
 
 - **Don't wrap**: read-only services, `createNewSceneAndView` (no UndoManager yet), `loadScene` (a whole-scene load is not an edit -- wrapping it captures the object-registration records and leaves a bogus undo entry; UXP `qsc-io.readSceneFile` / C++ `LoadSceneCommand::run()` run outside any txn so the records are discarded and the stack stays empty).
 - **Nested txns are safe**: inner `startUndoTxn` inside an active outer txn is silently absorbed.

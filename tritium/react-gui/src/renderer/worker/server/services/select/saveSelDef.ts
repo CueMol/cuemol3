@@ -20,7 +20,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { StyleManager } from '@cuemol/core/src/wrappers/StyleManager';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { proposeUniqName } from '@renderer/worker/server/services/scene/proposeUniqName';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { styleSetNameOf } from '@renderer/worker/server/services/style/styleSetEdit';
 import { isValidUid } from '@renderer/worker/shared/uid';
@@ -85,6 +85,8 @@ export function ensureWritableSceneSet(ctx: WorkerContext, sceneId: number): num
     return isValidUid(setId) ? setId : null;
 }
 
+const NO_STYLE_SET = 'no style set of the scene could take the selection';
+
 export function saveSelDef(ctx: WorkerContext, args: SaveSelDefArgs): SaveSelDefResult {
     const name = args.name.trim();
     const expr = args.expr.trim();
@@ -93,14 +95,13 @@ export function saveSelDef(ctx: WorkerContext, args: SaveSelDefArgs): SaveSelDef
     if (!scene) return fail('scene not found', 'not-found');
     const styleMgr = ctx.styleMgr;
 
-    let ok = false;
-    withUndoTxn(scene, 'Define named selection', () => {
+    return undoTxnResult(scene, 'Define named selection', () => {
         const setId = ensureWritableSceneSet(ctx, args.sceneId);
-        if (setId === null) return;
-        ok = styleMgr.setStrData('sel', name, expr, args.sceneId, setId);
+        if (setId === null) return fail(NO_STYLE_SET, 'unsupported');
+        if (!styleMgr.setStrData('sel', name, expr, args.sceneId, setId)) return fail(NO_STYLE_SET, 'unsupported');
         // Recorded with the set it went to, so a replay writes there too.
         const styleSet = styleSetNameOf(ctx, args.sceneId, setId);
-        if (ok && styleSet !== null) recordOp(ctx, scene.uid, 'define_selection', { name, selection: expr, styleSet });
+        if (styleSet !== null) recordOp(ctx, scene.uid, 'define_selection', { name, selection: expr, styleSet });
+        return { ok: true };
     });
-    return ok ? { ok: true } : fail('no style set of the scene could take the selection', 'unsupported');
 }

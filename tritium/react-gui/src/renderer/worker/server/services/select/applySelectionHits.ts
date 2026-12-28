@@ -19,7 +19,7 @@ import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { makeSel } from '../helpers/makeSel';
 import { simplifySel } from '../helpers/simplifySel';
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 
 /** One element of a hit-test JSON array (View.hitTestRect / hitTestPolygon). */
@@ -89,7 +89,7 @@ export function applySelectionHits(
     const addMode = mode === 'add';
     const selectedObjIds: number[] = [];
     const selStrs: string[] = [];
-    withUndoTxn(scene, addMode ? 'Add select atom(s)' : 'Select atom(s)', () => {
+    return undoTxnResult(scene, addMode ? 'Add select atom(s)' : 'Select atom(s)', () => {
         for (const [objId, hitSels] of selByObj) {
             const mol = scene.getObject(objId) as MolCoord | null;
             if (!mol) continue;
@@ -106,8 +106,7 @@ export function applySelectionHits(
                 selStrs.push(selStr);
             }
         }
+        if (selectedObjIds.length === 0) return fail('no molecule took the selection', 'invalid-args');
+        return { ok: true, selectedObjIds, selStrs };
     });
-
-    if (selectedObjIds.length === 0) return fail('no molecule took the selection', 'invalid-args');
-    return { ok: true, selectedObjIds, selStrs };
 }

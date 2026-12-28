@@ -17,7 +17,7 @@ import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { focusMolSelection } from './focusMolSelection';
 
@@ -79,11 +79,10 @@ export function applyMolSelString(
     const mol = scene.getObject(args.molId) as MolCoord | null;
     if (!mol) return fail('molecule not found', 'not-found');
 
-    let ok = false;
-    withUndoTxn(scene, 'Change mol selection', () => {
-        ok = setSelection(ctx, mol, args.molId, args.selStr, scene.uid);
+    return undoTxnResult(scene, 'Change mol selection', () => {
+        const applied = setSelection(ctx, mol, args.molId, args.selStr, scene.uid);
+        return applied ? { ok: true } : fail('invalid selection', 'invalid-args');
     });
-    return ok ? { ok: true } : fail('invalid selection', 'invalid-args');
 }
 
 /**
@@ -101,10 +100,9 @@ export function selectAndFocusMol(
     const mol = scene.getObject(args.molId) as MolCoord | null;
     if (!mol) return fail('molecule not found', 'not-found');
 
-    let res: SelectAndFocusMolResult = fail('invalid selection', 'invalid-args');
-    withUndoTxn(scene, 'Change mol selection', () => {
-        if (!setSelection(ctx, mol, args.molId, args.selStr, scene.uid)) return;
-        res = focusMolSelection(ctx, {
+    return undoTxnResult(scene, 'Change mol selection', () => {
+        if (!setSelection(ctx, mol, args.molId, args.selStr, scene.uid)) return fail('invalid selection', 'invalid-args');
+        const res = focusMolSelection(ctx, {
             sceneId: args.sceneId,
             viewId: args.viewId,
             molId: args.molId,
@@ -113,6 +111,6 @@ export function selectAndFocusMol(
             // focusMolSelection animates by itself; do not wrap it here too.
             animate: args.animate,
         });
+        return res.ok ? { ok: true } : res;
     });
-    return res.ok ? { ok: true } : res;
 }

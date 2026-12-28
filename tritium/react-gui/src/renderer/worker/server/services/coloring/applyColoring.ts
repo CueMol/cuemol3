@@ -12,13 +12,13 @@
  *
  * Runs in the Web Worker thread; C++ wrappers are called synchronously.
  */
-import { fail, ok } from '@renderer/worker/shared/result';
+import { fail, ok, type Result } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { ColoringScheme } from '@cuemol/core/src/wrappers/ColoringScheme';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { undoTxnResult, withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { remove as styleRemove, push as stylePush } from '@renderer/worker/server/services/helpers/styleutil';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
@@ -230,14 +230,15 @@ function applyPaintChoice(
     rend: Renderer,
     args: SetRendererColoringArgs,
     choice: string | undefined,
-): void {
-    withUndoTxn(scene, 'Change coloring', () => {
+): Result {
+    return undoTxnResult(scene, 'Change coloring', () => {
         const molUid = args.targetKind === 'object' ? args.rendId : rend.getClientObjID();
         const coloring = createDefPaintColoring(ctx, scene.uid, molUid, choice);
-        if (!coloring) return;
+        if (!coloring) return fail('the paint colouring could not be made', 'native');
         recordColoringChoice(ctx, scene.uid, args);
         forceMoleculeColormode(scene, rend);
         coloringHost(rend).coloring = coloring;
+        return { ok: true };
     });
 }
 
@@ -313,53 +314,51 @@ export function setRendererColoring(
         if (args.targetKind === 'object') return fail('styles apply to renderers only', 'unsupported');
         const styleName = args.coloringId.substring('style-'.length);
         if (!styleName) return fail('no style name given', 'invalid-args');
-        withUndoTxn(scene, 'Change coloring style', () => {
+        return undoTxnResult(scene, 'Change coloring style', () => {
             recordColoringChoice(ctx, scene.uid, args);
             applyStyleColoring(scene, rend, styleName);
+            return { ok: true };
         });
-        return { ok: true };
     }
 
     if (args.coloringId.startsWith(PAINT_THEME_PREFIX)) {
         const color = args.coloringId.substring(PAINT_THEME_PREFIX.length);
         if (!color) return fail('no paint colour given', 'invalid-args');
-        applyPaintChoice(ctx, scene, rend, args, color);
-        return { ok: true };
+        return applyPaintChoice(ctx, scene, rend, args, color);
     }
 
     switch (args.coloringId) {
         case 'paint-type-bfac':
-            withUndoTxn(scene, 'Change coloring', () => {
+            return undoTxnResult(scene, 'Change coloring', () => {
                 recordColoringChoice(ctx, scene.uid, args);
                 applyObjColoring(ctx, scene, rend, 'BfacColoring');
+                return { ok: true };
             });
-            return { ok: true };
         case 'paint-type-rainbow':
-            withUndoTxn(scene, 'Change coloring', () => {
+            return undoTxnResult(scene, 'Change coloring', () => {
                 recordColoringChoice(ctx, scene.uid, args);
                 applyObjColoring(ctx, scene, rend, 'RainbowColoring');
+                return { ok: true };
             });
-            return { ok: true };
         case 'paint-type-paint':
         case 'paint-type-paint-cuemol2':
         case 'paint-type-paint-cuemol1':
             // UXP `createDefPaintColoring`: seed the secondary-structure rows
             // rather than hand back an empty table, which read as "the menu
             // did nothing".
-            applyPaintChoice(ctx, scene, rend, args, paintChoiceOf(args.coloringId));
-            return { ok: true };
+            return applyPaintChoice(ctx, scene, rend, args, paintChoiceOf(args.coloringId));
         case 'paint-type-cpk':
         case 'paint-type-cpk-darkgray':
         case 'paint-type-cpk-lightgray': {
             const carbon = CPK_CARBON_COLORS[args.coloringId];
-            withUndoTxn(scene, 'Change coloring', () => {
+            return undoTxnResult(scene, 'Change coloring', () => {
                 recordColoringChoice(ctx, scene.uid, args);
                 applyObjColoring(ctx, scene, rend, 'CPKColoring', (coloring) => {
                     (coloring as unknown as { col_C: AbstractColor }).col_C =
                         makeColor(ctx, carbon, scene.uid);
                 });
+                return { ok: true };
             });
-            return { ok: true };
         }
         case 'paint-type-solid':
             // UXP `setRendColoring`: a FRESH SolidColoring, plus the molecule
@@ -381,16 +380,16 @@ export function setRendererColoring(
             // The renderer's own "solid" colormode (a single flat colour, no
             // molecule) stays reachable through "Reset to default style", and
             // for isosurf also through the Density map panel.
-            withUndoTxn(scene, 'Change coloring', () => {
+            return undoTxnResult(scene, 'Change coloring', () => {
                 recordColoringChoice(ctx, scene.uid, args);
                 applyObjColoring(ctx, scene, rend, 'SolidColoring');
+                return { ok: true };
             });
-            return { ok: true };
         case 'paint-type-resetdef':
             // "Reset to default style": restore the style-inherited coloring.
             // On molsurf / isosurf also reset colormode to its default
             // ("solid") so the renderer returns to its true default state.
-            withUndoTxn(scene, 'Reset coloring', () => {
+            return undoTxnResult(scene, 'Reset coloring', () => {
                 recordColoringChoice(ctx, scene.uid, args);
                 rend.resetProp('coloring');
                 // Back to the renderer's own default mode -- "solid" for
@@ -400,8 +399,8 @@ export function setRendererColoring(
                 if (readColormodeValues(rend).length > 0) {
                     rend.resetProp('colormode');
                 }
+                return { ok: true };
             });
-            return { ok: true };
         case 'paint-type-multigrad':
             // Switch a map / surface renderer to multi-gradient coloring.
             // Steps (one txn): (1) default `color_mapname` when empty -- a
@@ -411,7 +410,7 @@ export function setRendererColoring(
             // gradient is empty, so the live (non-modal) switch does not
             // paint everything black.
             if (!isMultiGradCapable(rend)) return fail('this renderer cannot be coloured by a gradient', 'unsupported');
-            withUndoTxn(scene, 'Change to multi gradient coloring', () => {
+            return undoTxnResult(scene, 'Change to multi gradient coloring', () => {
                 // The map and the seeded gradient are picked again on a replay, by the same rule.
                 recordColoringChoice(ctx, scene.uid, args);
                 const r = rend as unknown as {
@@ -424,15 +423,15 @@ export function setRendererColoring(
                 }
                 r.colormode = 'multigrad';
                 seedEmptyGradient(rend);
+                return { ok: true };
             });
-            return { ok: true };
         case 'paint-type-elepot':
             // UXP `setDefaultElepot`: only valid for molsurf / dsurface.
             // Switches `colormode = "potential"` and, when the renderer has
             // no `elepot` yet, picks the first ElePotMap in the scene as a
             // sensible default. Mirrors `setDefaultElepot` in coloring-panel.js.
             if (!isElepotCapable(rend)) return fail('this renderer cannot be coloured by an electrostatic potential', 'unsupported');
-            withUndoTxn(scene, 'Change to elepot coloring', () => {
+            return undoTxnResult(scene, 'Change to elepot coloring', () => {
                 recordColoringChoice(ctx, scene.uid, args);
                 const r = rend as unknown as {
                     colormode: string;
@@ -443,8 +442,8 @@ export function setRendererColoring(
                     if (defName) r.elepot = defName;
                 }
                 r.colormode = 'potential';
+                return { ok: true };
             });
-            return { ok: true };
         default:
             // Defensive - typed contract prevents reaching here at compile
             // time, but template-literal widening (`style-${string}`) leaks
@@ -475,14 +474,14 @@ export function setRendererDefaultColor(
     if (!rend) return fail('renderer not found', 'not-found');
 
     const color = makeColor(ctx, args.colorValue, scene.uid);
-    withUndoTxn(scene, 'Change default color', () => {
+    return undoTxnResult(scene, 'Change default color', () => {
         recordOp(ctx, scene.uid, 'set_default_color', { ...coloringOpTarget(args), color: args.colorValue }, ['nodeId']);
         if (isMolColorRef(color) && readColormodeOrEmpty(rend) === 'solid') {
             forceMoleculeColormode(scene, rend);
         }
         (rend as unknown as { defaultcolor: AbstractColor }).defaultcolor = color;
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 /**
@@ -566,7 +565,7 @@ export function setRendererColoringTarget(
     if (!needsMolFancTarget(rend)) return fail('this renderer does not take its colours from another molecule', 'unsupported');
     if (readMolFancTargetOrNull(rend) === null) return fail('the target molecule could not be read', 'native');
 
-    withUndoTxn(scene, 'Change coloring target', () => {
+    return undoTxnResult(scene, 'Change coloring target', () => {
         if (args.targetKind !== 'object') {
             recordOp(ctx, scene.uid, 'set_node_prop', {
                 nodeType: 'renderer',
@@ -578,6 +577,6 @@ export function setRendererColoringTarget(
         // `target` lives directly on the renderer's native wrapper; use the
         // setProp escape hatch (same shape as setRendererElepotProp).
         rend.setProp('target', args.targetName);
+        return { ok: true };
     });
-    return { ok: true };
 }

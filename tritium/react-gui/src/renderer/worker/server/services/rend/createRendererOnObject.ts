@@ -13,7 +13,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import type { MapCenterPolicy, RendererOptions } from '@renderer/worker/shared/fileOpenTypes';
 import { setupRenderer } from './setupRenderer';
 import { applyMapCenterPolicy } from '@renderer/worker/server/services/map/emDefaults';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordCreateRenderer } from '@renderer/worker/server/actions/serviceOps';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 
@@ -54,47 +54,41 @@ export function createRendererOnObject(
         ? `Create preset renderer ${args.rendOpts.presetName}`
         : `Create new ${args.rendOpts.rendererType} renderer`;
 
-    let newRendId = -1;
-    let newName = '';
-    withUndoTxn(
-        scene,
-        label,
-        () => {
-            const rend = setupRenderer(
-                ctx,
-                obj as unknown as Record<string, unknown>,
-                args.rendOpts,
-                false,
-            ) as Renderer | null;
-            if (!rend) return;
-            if (args.groupName) {
-                // A preset creates its own group; nesting it into another
-                // group is unsupported (the UI hides presets in a group
-                // context -- this is defence in depth).
-                if (args.rendOpts.presetName) {
-                    console.warn('preset renderer cannot join a group; groupName ignored');
-                } else {
-                    try { rend.group = args.groupName; }
-                    catch (e) { console.warn('rend.group assign failed:', e); }
-                }
+    return undoTxnResult(scene, label, () => {
+        let newName = '';
+        const rend = setupRenderer(
+            ctx,
+            obj as unknown as Record<string, unknown>,
+            args.rendOpts,
+            false,
+        ) as Renderer | null;
+        if (!rend) return fail('the renderer could not be created', 'native');
+        if (args.groupName) {
+            // A preset creates its own group; nesting it into another
+            // group is unsupported (the UI hides presets in a group
+            // context -- this is defence in depth).
+            if (args.rendOpts.presetName) {
+                console.warn('preset renderer cannot join a group; groupName ignored');
+            } else {
+                try { rend.group = args.groupName; }
+                catch (e) { console.warn('rend.group assign failed:', e); }
             }
-            // applyMapCenterPolicy returns null for anything but a DensityMap,
-            // so only an applied policy is recorded.
-            const appliedPolicy =
-                args.mapCenterPolicy && !args.rendOpts.presetName &&
-                applyMapCenterPolicy(ctx, scene, obj, rend, args.mapCenterPolicy)
-                    ? args.mapCenterPolicy
-                    : undefined;
-            newRendId = rend.uid ?? -1;
-            try { newName = rend.name ?? ''; } catch { newName = ''; }
-            recordCreateRenderer(ctx, scene.uid, args.objId, { ...args.rendOpts, rendererName: newName || args.rendOpts.rendererName }, {
-                rendId: newRendId,
-                groupName: args.rendOpts.presetName ? undefined : args.groupName,
-                mapCenterPolicy: appliedPolicy,
-            });
-        },
-    );
-
-    if (newRendId < 0) return fail('the renderer could not be created', 'native');
-    return { ok: true, newRendId, newName };
+        }
+        // applyMapCenterPolicy returns null for anything but a DensityMap,
+        // so only an applied policy is recorded.
+        const appliedPolicy =
+            args.mapCenterPolicy && !args.rendOpts.presetName &&
+            applyMapCenterPolicy(ctx, scene, obj, rend, args.mapCenterPolicy)
+                ? args.mapCenterPolicy
+                : undefined;
+        const newRendId = rend.uid ?? -1;
+        try { newName = rend.name ?? ''; } catch { newName = ''; }
+        recordCreateRenderer(ctx, scene.uid, args.objId, { ...args.rendOpts, rendererName: newName || args.rendOpts.rendererName }, {
+            rendId: newRendId,
+            groupName: args.rendOpts.presetName ? undefined : args.groupName,
+            mapCenterPolicy: appliedPolicy,
+        });
+        if (newRendId < 0) return fail('the renderer could not be created', 'native');
+        return { ok: true, newRendId, newName };
+    });
 }

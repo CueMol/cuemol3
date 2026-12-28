@@ -15,7 +15,7 @@ import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { Vector } from '@cuemol/core/src/wrappers/Vector';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { SceneNodeType } from '@renderer/worker/shared/sceneTreeTypes';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordDeleteNode, recordOp, recordRenameNode } from '@renderer/worker/server/actions/serviceOps';
 import { safeRead } from '@renderer/worker/server/services/helpers/safeRead';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
@@ -377,11 +377,11 @@ export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNode
         const obj = scene.getObject(args.nodeId) as CueMolObject | null;
         if (!obj) return fail('object not found', 'not-found');
         const name = safeRead(() => obj.name) ?? '';
-        withUndoTxn(scene, `Destroy object ${name}`, () => {
+        return undoTxnResult(scene, `Destroy object ${name}`, () => {
             recordDeleteNode(ctx, scene.uid, 'object', args.nodeId);
             scene.destroyObject(args.nodeId);
+            return { ok: true };
         });
-        return { ok: true };
     }
 
     if (args.nodeType === 'renderer') {
@@ -391,11 +391,11 @@ export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNode
         if (!client) return fail('the renderer has no object', 'not-found');
         const objName = safeRead(() => client.name) ?? '';
         const rendName = safeRead(() => rend.name) ?? '';
-        withUndoTxn(scene, `Delete renderer: ${objName}/${rendName}`, () => {
+        return undoTxnResult(scene, `Delete renderer: ${objName}/${rendName}`, () => {
             recordDeleteNode(ctx, scene.uid, 'renderer', args.nodeId);
             client.destroyRenderer(args.nodeId);
+            return { ok: true };
         });
-        return { ok: true };
     }
 
     if (args.nodeType === 'rendGroup') {
@@ -405,7 +405,7 @@ export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNode
         if (!client) return fail('the renderer has no object', 'not-found');
         const objName = safeRead(() => client.name) ?? '';
         const grpName = safeRead(() => grp.name) ?? '';
-        withUndoTxn(scene, `Delete rend group: ${objName}/${grpName}`, () => {
+        return undoTxnResult(scene, `Delete rend group: ${objName}/${grpName}`, () => {
             recordDeleteNode(ctx, scene.uid, 'rendGroup', args.nodeId);
             // Union the caller's snapshot with the live membership: a renderer
             // moved into the group after the tree was fetched would otherwise
@@ -419,8 +419,8 @@ export function deleteNode(ctx: WorkerContext, args: DeleteNodeArgs): DeleteNode
                 }
             }
             client.destroyRenderer(args.nodeId);
+            return { ok: true };
         });
-        return { ok: true };
     }
 
     // scene / camera / style nodes are not supported here.
@@ -458,11 +458,11 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
         // scene.uid; we always rename the active scene rather than
         // resolving via `getObject` etc. The setName method is on
         // Scene itself.
-        withUndoTxn(scene, `Rename to ${trimmed}`, () => {
+        return undoTxnResult(scene, `Rename to ${trimmed}`, () => {
             recordRenameNode(ctx, scene.uid, 'scene', args.nodeId, trimmed);
             scene.setName(trimmed);
+            return { ok: true };
         });
-        return { ok: true };
     }
 
     if (args.nodeType === 'rendGroup') {
@@ -479,14 +479,14 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
         if (dup && safeRead(() => dup.uid) !== args.nodeId) return fail(`a renderer named "${trimmed}" already exists`, 'invalid-args');
         // Collect members by the OLD name before the rename happens.
         const children = listGroupChildRenderers(scene, grp);
-        withUndoTxn(scene, `Change rend group name: ${trimmed}`, () => {
+        return undoTxnResult(scene, `Change rend group name: ${trimmed}`, () => {
             recordRenameNode(ctx, scene.uid, 'rendGroup', args.nodeId, trimmed);
             grp.name = trimmed;
             for (const c of children) {
                 try { c.group = trimmed; } catch { /* ignore */ }
             }
+            return { ok: true };
         });
-        return { ok: true };
     }
 
     let target: { name: string } | null = null;
@@ -497,9 +497,9 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
     }
     if (!target) return fail('node not found', 'not-found');
 
-    withUndoTxn(scene, `Rename to ${trimmed}`, () => {
+    return undoTxnResult(scene, `Rename to ${trimmed}`, () => {
         recordRenameNode(ctx, scene.uid, args.nodeType, args.nodeId, trimmed);
         target!.name = trimmed;
+        return { ok: true };
     });
-    return { ok: true };
 }

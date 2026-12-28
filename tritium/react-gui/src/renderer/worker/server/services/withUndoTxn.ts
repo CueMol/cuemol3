@@ -7,10 +7,9 @@ import { txnBegin, txnEnd } from '@renderer/worker/server/actions/actionLog';
  * rolling back + rethrowing on a throw.
  *
  * The throw propagates to the caller, which is responsible for
- * translating it into whatever result/error shape it returns. Most
- * scene-mutating services use this form; do NOT change its rethrow
- * behaviour -- many callsites and `editServiceTxnWrap.test.ts` depend
- * on the throw escaping.
+ * translating it into whatever result/error shape it returns. For an
+ * internal helper of such a caller; a service itself returns
+ * {@link undoTxnResult}.
  *
  * @param scene - Scene owning the UndoManager.
  * @param label - Undo-stack label for this edit.
@@ -49,8 +48,9 @@ export function withUndoTxn<T>(scene: Scene, label: string, fn: () => T): T {
  * keeps the redo side -- src/qsys/UndoManager.cpp -- so an early bail-out
  * with no mutation is harmless either way.)
  *
- * Prefer this over {@link withUndoTxn} unless the body cannot fail short of
- * throwing.
+ * The caller returns the result or checks it: a throw arrives there as a Fail,
+ * so dropping it would report a failure as success (ESLint rejects the call as
+ * a statement of its own).
  *
  * Both helpers tell the action log (`actions/actionLog.ts`) where the
  * transaction starts and ends, so the row it makes holds what ran inside.

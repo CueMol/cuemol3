@@ -10,7 +10,7 @@
 import { fail, failFrom } from '@renderer/worker/shared/result';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '@renderer/worker/server/services/withUndoTxn';
+import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
@@ -108,7 +108,7 @@ export function setRendererElepotProp(
         value = ac.wrapped;
     }
 
-    withUndoTxn(scene, 'Change Elepot coloring', () => {
+    return undoTxnResult(scene, 'Change Elepot coloring', () => {
         // A surface property of the renderer, which set_node_prop writes too.
         if (args.targetKind !== 'object') {
             recordOp(ctx, scene.uid, 'set_node_prop', {
@@ -122,6 +122,6 @@ export function setRendererElepotProp(
         // use the wrapper's setProp escape hatch (mirrors UXP
         // `rend._wrapped.setProp(propname, val)`).
         rend.setProp(args.propName, value);
+        return { ok: true };
     });
-    return { ok: true };
 }

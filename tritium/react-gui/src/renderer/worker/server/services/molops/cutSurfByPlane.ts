@@ -17,13 +17,13 @@
  * wrapped in one undo step.
  */
 
-import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
+import { fail, type Result } from '@renderer/worker/shared/result';
 import type { Vector } from '@cuemol/core/src/wrappers/Vector';
 import type { MolSurfObj } from '@cuemol/core/src/wrappers/MolSurfObj';
 import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull, getViewOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 
 /** Cross-section cutting mode (UXP `cuttype-list` values). */
@@ -114,27 +114,22 @@ export function cutSurfByPlane(
         sectName = uniqSectName(baseName, (n) => !!scene.getObjectByName(n));
     }
 
-    let sectObjId = -1;
-    try {
-        withUndoTxn(scene, 'Cut surface by plane', () => {
-            // The op cuts by the slab plane of the view it runs in, as here.
-            recordOp(ctx, scene.uid, 'cut_surface', { surfId: args.objId, mode: args.mode, density }, ['surfId']);
-            if (args.mode === 'separate' && sectObj) {
-                sectObj.name = sectName;
-                scene.addObject(sectObj);
-                sectObjId = sectObj.uid;
-                // section object keeps only the cross-section; body keeps body.
-                sectObj.cutByPlane2(density, normal, center, false, true);
-                tgt.cutByPlane2(density, normal, center, true, false);
-            } else {
-                tgt.cutByPlane2(density, normal, center, body, sect);
-            }
-        });
-    } catch (e) {
-        return failFrom(e);
-    }
-
-    return args.mode === 'separate'
-        ? { ok: true, sectObjId }
-        : { ok: true };
+    return undoTxnResult<{ sectObjId?: number }>(scene, 'Cut surface by plane', () => {
+        let sectObjId = -1;
+        // The op cuts by the slab plane of the view it runs in, as here.
+        recordOp(ctx, scene.uid, 'cut_surface', { surfId: args.objId, mode: args.mode, density }, ['surfId']);
+        if (args.mode === 'separate' && sectObj) {
+            sectObj.name = sectName;
+            scene.addObject(sectObj);
+            sectObjId = sectObj.uid;
+            // section object keeps only the cross-section; body keeps body.
+            sectObj.cutByPlane2(density, normal, center, false, true);
+            tgt.cutByPlane2(density, normal, center, true, false);
+        } else {
+            tgt.cutByPlane2(density, normal, center, body, sect);
+        }
+        return args.mode === 'separate'
+            ? { ok: true, sectObjId }
+            : { ok: true };
+    });
 }

@@ -18,7 +18,7 @@ vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn((_ctx: unknown, selStr: string) => ({ __sel: selStr })),
 }))
 vi.mock('@renderer/worker/server/services/withUndoTxn', () => ({
-    withUndoTxn: vi.fn((_scene: unknown, _label: string, fn: () => unknown) => fn()),
+    undoTxnResult: vi.fn((_scene: unknown, _label: string, fn: () => unknown) => fn()),
 }))
 
 import { services } from '@renderer/worker/server/services/select/select.service'

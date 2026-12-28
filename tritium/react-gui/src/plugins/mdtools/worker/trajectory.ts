@@ -21,11 +21,9 @@
 
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene';
-import { withUndoTxn } from '@renderer/worker/server/plugin-api/edit';
+import { undoTxnResult } from '@renderer/worker/server/plugin-api/edit';
 import { appendTrajFile, fileExt, TRAJ_READER_BY_EXT } from './trajBlocks';
 import { recordAddTrajBlock, recordMoveTrajBlock, recordRemoveTrajBlock } from './recordTraj';
-
-const log = console;
 
 // Minimal native-object surfaces (all calls go through `as unknown as` casts).
 interface TrajBlockObj {
@@ -219,24 +217,18 @@ export function appendTrajectoryBlock(
     if (!nick) return fail(`unsupported trajectory format ".${ext}"`);
     const nevery = args.nevery && args.nevery > 1 ? args.nevery : 1;
 
-    try {
-        return withUndoTxn(scene, 'Add trajectory block', () => {
-            recordAddTrajBlock(ctx, args.sceneId, {
-                objId: args.objId,
-                paths: [args.path],
-                reader: null,
-                nevery,
-                loadSel: null,
-                replace: false,
-            });
-            appendTrajFile(ctx, traj, args.path, nevery);
-            return { ok: true, nframe: safeNum(() => traj.nframe, 0) };
+    return undoTxnResult(scene, 'Add trajectory block', () => {
+        recordAddTrajBlock(ctx, args.sceneId, {
+            objId: args.objId,
+            paths: [args.path],
+            reader: null,
+            nevery,
+            loadSel: null,
+            replace: false,
         });
-    } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        log.warn(`[worker] appendTrajectoryBlock failed: ${msg}`);
-        return fail(msg);
-    }
+        appendTrajFile(ctx, traj, args.path, nevery);
+        return { ok: true, nframe: safeNum(() => traj.nframe, 0) };
+    });
 }
 
 /** Remove the block at `index` (Remove). Runs in an undo txn. */
@@ -248,17 +240,11 @@ export function removeTrajectoryBlock(
     if (!scene) return fail('scene not found', 'not-found');
     const traj = resolveTraj(ctx, args.sceneId, args.objId);
     if (!traj) return fail('trajectory not found', 'not-found');
-    try {
-        return withUndoTxn(scene, 'Remove trajectory block', () => {
-            recordRemoveTrajBlock(ctx, args.sceneId, args.objId, args.index);
-            traj.removeBlock(args.index);
-            return { ok: true, nframe: safeNum(() => traj.nframe, 0) };
-        });
-    } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        log.warn(`[worker] removeTrajectoryBlock failed: ${msg}`);
-        return fail(msg);
-    }
+    return undoTxnResult(scene, 'Remove trajectory block', () => {
+        recordRemoveTrajBlock(ctx, args.sceneId, args.objId, args.index);
+        traj.removeBlock(args.index);
+        return { ok: true, nframe: safeNum(() => traj.nframe, 0) };
+    });
 }
 
 /** Reorder: move the block at `from` to index `to`. Runs in an undo txn. */
@@ -270,15 +256,9 @@ export function moveTrajectoryBlock(
     if (!scene) return fail('scene not found', 'not-found');
     const traj = resolveTraj(ctx, args.sceneId, args.objId);
     if (!traj) return fail('trajectory not found', 'not-found');
-    try {
-        return withUndoTxn(scene, 'Reorder trajectory block', () => {
-            recordMoveTrajBlock(ctx, args.sceneId, args.objId, args.from, args.to);
-            traj.moveBlock(args.from, args.to);
-            return { ok: true, nframe: safeNum(() => traj.nframe, 0) };
-        });
-    } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        log.warn(`[worker] moveTrajectoryBlock failed: ${msg}`);
-        return fail(msg);
-    }
+    return undoTxnResult(scene, 'Reorder trajectory block', () => {
+        recordMoveTrajBlock(ctx, args.sceneId, args.objId, args.from, args.to);
+        traj.moveBlock(args.from, args.to);
+        return { ok: true, nframe: safeNum(() => traj.nframe, 0) };
+    });
 }

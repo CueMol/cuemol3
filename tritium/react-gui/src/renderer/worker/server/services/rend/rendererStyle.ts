@@ -11,7 +11,7 @@
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
-import { withUndoTxn } from '../withUndoTxn';
+import { undoTxnResult } from '../withUndoTxn';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { remove as styleRemove, push as stylePush } from '@renderer/worker/server/services/helpers/styleutil';
 import { fetchStyleEntries, type RawStyleEntry } from '@renderer/worker/server/services/helpers/styleEntries';
@@ -161,11 +161,11 @@ export function applyRendererStyle(
     const stripped = styleRemove(cur, removeRe);
     const next = stylePush(stripped, args.styleName);
 
-    withUndoTxn(scene, 'Change style', () => {
+    return undoTxnResult(scene, 'Change style', () => {
         recordOp(ctx, scene.uid, 'apply_renderer_style', { rendId: args.rendId, style: args.styleName }, ['rendId']);
         rend.applyStyles(next);
+        return { ok: true };
     });
-    return { ok: true };
 }
 
 export interface GetRendererStyleEditInfoArgs {
@@ -306,9 +306,9 @@ export function applyRendererStyleList(
         .filter((s) => s.length > 0)
         .join(',');
 
-    withUndoTxn(scene, 'Change style', () => {
+    return undoTxnResult(scene, 'Change style', () => {
         recordOp(ctx, scene.uid, 'set_renderer_styles', { rendId: args.rendId, styles: stylestr }, ['rendId']);
         rend.applyStyles(stylestr);
+        return { ok: true };
     });
-    return { ok: true };
 }

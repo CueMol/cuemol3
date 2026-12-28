@@ -269,6 +269,14 @@ vi.mock('@renderer/worker/server/services/helpers/makeColor', () => {
 describe('setRendererColoring — Default / Solid', () => {
     beforeEach(() => vi.clearAllMocks())
 
+    it('reports a paint that could not be made, and leaves no undo step', () => {
+        const { ctx, createObj, setColoring, commitUndoTxn } = makeFixture()
+        createObj.mockReturnValue(null as never)
+        expect(services.setRendererColoring(ctx, baseArgs('paint-type-paint'))).toMatchObject({ ok: false })
+        expect(setColoring).not.toHaveBeenCalled()
+        expect(commitUndoTxn).not.toHaveBeenCalled()
+    })
+
     // The Default entry must hand back the default PAINTING, not a bare
     // PaintColoring -- an empty table read as "the menu did nothing".
     it('paint-type-paint assigns a PaintColoring seeded with the default painting', () => {
