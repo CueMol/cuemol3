@@ -78,9 +78,7 @@ function cameraOf(ctx: WorkerContext, cc: CmdContext): CameraState | { ok: false
 
 /** `set_view` with only the fields given; the rest are left as they are. */
 async function setView(ctx: WorkerContext, cc: CmdContext, change: Record<string, unknown>): Promise<CmdOutcome> {
-  const res = await runOp(ctx, cc, 'set_view', {
-    zoom: null, slab: null, distance: null, center: null, rotation: null, fitSlab: null, objId: null, ...change,
-  })
+  const res = await runOp(ctx, cc, 'set_view', change)
   return res.ok ? { ok: true } : res
 }
 
@@ -277,7 +275,7 @@ const stop = chxCommand({
     const ended = await stopConsoleLoop(ctx, cc, 'chx')
     if (!ended.ok) return ended
     if (!ended.ended && timelinePlaying(ctx, cc.sceneId)) {
-      const paused = await runOp(ctx, cc, 'animate', { action: 'pause', timeMs: null })
+      const paused = await runOp(ctx, cc, 'animate', { action: 'pause' })
       if (!paused.ok) return paused
     }
     return { ok: true }
@@ -420,7 +418,7 @@ const viewName = chxCommand({
     if (clash) {
       return { ok: false, error: `Error: view name "${args.name}" conflicts with "${clash}" view option` }
     }
-    const res = await runOp(ctx, cc, 'save_camera', { name: args.name, withVisibility: null })
+    const res = await runOp(ctx, cc, 'save_camera', { name: args.name })
     return res.ok ? { ok: true } : res
   },
 })
@@ -473,7 +471,7 @@ const viewMatrix = chxCommand({
 /** `view <name>`: recall a named view when the word is one (called by `view`). */
 export async function recallView(ctx: WorkerContext, cc: CmdContext, name: string): Promise<CmdOutcome | null> {
   if (!(await cameraNames(ctx, cc)).includes(name)) return null
-  const res = await runOp(ctx, cc, 'apply_camera', { name, withVisibility: null })
+  const res = await runOp(ctx, cc, 'apply_camera', { name })
   return res.ok ? { ok: true } : res
 }
 
@@ -650,7 +648,7 @@ function reportBackground(ctx: WorkerContext, cc: CmdContext): CmdOutcome {
 
 /** Set the scene's background colour. */
 function setBackground(ctx: WorkerContext, cc: CmdContext, color: string) {
-  return runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', nodeId: null, prop: 'bgcolor', value: splitColorArg(color).hex })
+  return runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', prop: 'bgcolor', value: splitColorArg(color).hex })
 }
 
 /**

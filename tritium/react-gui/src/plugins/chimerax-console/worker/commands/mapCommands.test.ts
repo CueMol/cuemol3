@@ -88,7 +88,7 @@ beforeEach(() => {
 describe('volume', () => {
   it('writes the level as the map value, transparency as opacity, and a step only where CueMol uses it', async () => {
     expect((await run('volume', { volumes: '#2', level: '0.5', transparency: '0.3' })).ok).toBe(true)
-    expect(writes()).toEqual(['level=0.5', 'set_map_contour {"rendId":50,"level":null,"extent":null,"color":null,"alpha":0.7}'])
+    expect(writes()).toEqual(['level=0.5', 'set_map_contour {"rendId":50,"color":null,"alpha":0.7}'])
 
     // A contour over a box is drawn at step 1 whatever lod says: refused before anything is written.
     state.ops.length = 0
@@ -108,14 +108,14 @@ describe('volume', () => {
 
   it('skips a keyword it does not do with a warning and applies the rest of the command', async () => {
     expect((await run('volume', { volumes: '#2', encloseVolume: '1e6', color: 'tan' })).ok).toBe(true)
-    expect(writes()).toEqual(['set_map_contour {"rendId":50,"level":null,"extent":null,"color":"tan","alpha":null}'])
+    expect(writes()).toEqual(['set_map_contour {"rendId":50,"color":"tan","alpha":null}'])
     expect(cc.warn).toHaveBeenCalledWith(expect.stringMatching(/^volume: encloseVolume is not supported .*; skipped$/))
   })
 
   it('draws an EDS map as ChimeraX does: grey, the whole map, the top 1% level, in thin mesh lines', async () => {
     expect((await applyXrayMapDefaults(ctx, cc, { uid: 20, model: 2, name: 'eds 1a0m' } as never)).ok).toBe(true)
     expect(writes()).toEqual([
-      'region_mode=full', 'width=0.5', 'level=1.5', 'set_map_contour {"rendId":50,"level":null,"extent":null,"color":"#b2b2b2","alpha":null}',
+      'region_mode=full', 'width=0.5', 'level=1.5', 'set_map_contour {"rendId":50,"color":"#b2b2b2"}',
     ])
   })
 })
@@ -144,7 +144,7 @@ describe('volume gaussian / volume sharpen', () => {
     expect((await run('volumeGaussian', { volumes: '#2', bfactor: '90' })).ok).toBe(true)
     expect((await run('volumeSharpen', { volumes: '#2', bfactor: '90', modelId: '5' })).ok).toBe(true)
     expect(state.ops.map((o) => o.name)).toEqual(['set_map_filter', 'set_map_filter', 'set_map_filter'])
-    expect(state.ops[0].args).toEqual({ objId: 20, bfactor: 8 * Math.PI * Math.PI * 4, sdev: null, dmin: null })
+    expect(state.ops[0].args).toEqual({ objId: 20, bfactor: 8 * Math.PI * Math.PI * 4 })
     expect(state.ops[1].args.bfactor).toBe(30)
     expect(state.ops[2].args.bfactor).toBe(-30)
     // a keyword that only concerns the new map ChimeraX would make

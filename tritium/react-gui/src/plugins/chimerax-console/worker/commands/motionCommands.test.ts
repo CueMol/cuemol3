@@ -55,14 +55,14 @@ describe('ChimeraX motions', () => {
   it('rock with frames and a cycle becomes one RockSpin of frames/60 s and frames/cycle cycles, played once', async () => {
     const res = await VIEW_COMMANDS.rock.run(ctx, { axis: 'x', angle: '40', frames: '240', cycle: '120', ...none }, cc)
     expect(res.ok).toBe(true)
-    expect(ops[0]).toEqual({ name: 'add_anim', args: { type: 'rock', name: null, before: null } })
+    expect(ops[0]).toEqual({ name: 'add_anim', args: { type: 'rock' } })
     expect(ops[1].args).toMatchObject({ startMs: 0, endMs: 4000 })
     const props = Object.fromEntries(ops.filter((o) => o.name === 'set_anim_prop').map((o) => [o.args.prop, o.args.value]))
     expect(props).toMatchObject({ pattern: 'rock', axis: '1 0 0', cycles: '2' })
     // A finite motion plays once, from where it starts (the old end, 0 here).
     expect(ops.filter((o) => o.name === 'animate').map((o) => o.args)).toEqual([
       { action: 'seek', timeMs: 0 },
-      { action: 'play', timeMs: null },
+      { action: 'play' },
     ])
   })
 

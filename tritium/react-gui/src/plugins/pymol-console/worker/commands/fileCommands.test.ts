@@ -196,7 +196,8 @@ describe('the renderer a load creates', () => {
     await load({ filename: '1crn.pdb' })
     // The preset names its members prefix + type, so the prefix is the console's.
     // The reader the lookup found is passed on, so load_file does not sniff again.
-    expect(opArgs('load_file')).toEqual([expect.objectContaining({ reader: 'mmcif', rendererName: 'pym:', rendererType: null })])
+    expect(opArgs('load_file')).toEqual([expect.objectContaining({ reader: 'mmcif', rendererName: 'pym:' })])
+    expect(opArgs('load_file')[0]).not.toHaveProperty('rendererType')
     const renamed = opArgs('rename_node').map((a) => [a.nodeId, a.name])
     // pym:nucl keeps its name: it is cartoon's companion, not a representation.
     expect(renamed).toEqual([[11, 'pym:cartoon'], [13, 'pym:sticks'], [14, 'pym:spheres'], [15, 'pym:lines']])

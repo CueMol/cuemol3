@@ -32,7 +32,7 @@ export async function ensurePaint(ctx: WorkerContext, cc: CmdContext, rendId: nu
   // would wipe the table every time.
   const rend = getSceneOrNull(ctx, cc.sceneId)?.getRenderer(rendId)
   if (rend && getColoringClassName(rend as Parameters<typeof getColoringClassName>[0]) === 'PaintColoring') return { ok: true }
-  return runOp(ctx, cc, 'set_renderer_coloring', { nodeId: rendId, nodeType: 'renderer', mode: 'paint-type-paint', styleName: null })
+  return runOp(ctx, cc, 'set_renderer_coloring', { nodeId: rendId, nodeType: 'renderer', mode: 'paint-type-paint' })
 }
 
 /** One paint entry as `list_paint` reports it (and `add_paint_at` takes it back). */
@@ -73,7 +73,7 @@ export async function replacePaint(ctx: WorkerContext, cc: CmdContext, rendId: n
     if (!cleared.ok) return cleared
   }
   for (const r of rows) {
-    const res = await runOp(ctx, cc, 'add_paint_at', { nodeId: rendId, nodeType: 'renderer', selection: r.selStr, color: r.colorValue, at: null })
+    const res = await runOp(ctx, cc, 'add_paint_at', { nodeId: rendId, nodeType: 'renderer', selection: r.selStr, color: r.colorValue })
     if (!res.ok) return res
   }
   return { ok: true }

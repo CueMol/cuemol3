@@ -64,7 +64,7 @@ export async function rayToFile(
     w = info.width
     h = info.height
   }
-  const res = await invokeOp(renderImage, ctx, { fileName: file, width: w, height: h, style: null }, opContextOf(cc, 'ray'))
+  const res = await invokeOp(renderImage, ctx, { fileName: file, width: w, height: h }, opContextOf(cc, 'ray'))
   if (!res.ok) return { ok: false, error: `Error: ray: ${res.error}` }
   const seconds = (res.data as { seconds?: number } | undefined)?.seconds
   cc.print(` Ray: render time: ${seconds ?? '?'} sec. (${w}x${h})`)

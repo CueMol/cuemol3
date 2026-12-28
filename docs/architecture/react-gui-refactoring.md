@@ -446,3 +446,18 @@ component のテストから、純関数のテストと重なる 5 件を消し�
   色付けの 14 か所は単体テストでしか見つからず、`NARenderer` の漏れは全 renderer の操作を止めていた。
 - **mock も一緒に動かす。** `vi.mock('./helpers', ...)` が上書きする名前が別の file に移ると、mock は
   黙って効かなくなる。移した名前ごとに mock を分けた。
+
+## 第 4 期 (2026-12 -)
+
+同じ規則が複数の場所にあって食い違っていたものと、型検査が効いていなかった境界を対象にした。残りの項目は
+[計画](../plans/261229-react-gui-refactoring-4-plan.md) にある。
+
+### op の省略引数は `null` に揃える
+
+op の `run` は「指定なし」を `null` だけで判定するが、呼び出し側の型 (`CallArgs`) は省略を許す。省略が `undefined` のまま
+届き、PyMOL / ChimeraX の `save x.qsc` が常に QDF1 で書き、ChimeraX の `open` が内容による reader の判定を飛ばしていた。
+
+- `invokeOp` (`catalog/opRuntime.ts`) が、省略された optional の引数を `null` にしてから検査・記録・`run` に使う。console の
+  command は、要らない引数を書かない (`null` を書くのは「外す」の意味があるときだけ。ラベルの `format` など)。
+- GUI の service が使う `recordOp` は `invokeOp` を通らず args をそのまま記録するので、**`null` を省けない**。op の `describe` は
+  `null` とだけ比べる。

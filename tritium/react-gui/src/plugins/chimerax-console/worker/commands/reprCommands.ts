@@ -230,7 +230,7 @@ const surfaceCap = chxCommand({
     if (args.offset !== '') cc.warn('surface cap: CueMol draws the cap on the clipping plane itself; offset ignored')
     if (args.subdivision !== '') cc.warn('surface cap: the colour grid of a cap is each surface\'s clip_cap_grid; subdivision ignored')
     if (args.mesh === 'true') cc.warn('surface cap: CueMol caps no mesh; mesh true ignored')
-    return runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', nodeId: null, prop: 'clip_cap', value: args.enable })
+    return runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', prop: 'clip_cap', value: args.enable })
   },
 })
 

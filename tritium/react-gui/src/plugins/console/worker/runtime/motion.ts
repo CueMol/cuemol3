@@ -83,7 +83,7 @@ export async function appendMotion(
   elements: readonly MotionElement[],
 ): Promise<OpRun> {
   for (const el of elements) {
-    const added = await runOp(ctx, cc, tag, 'add_anim', { type: el.type, name: null, before: null })
+    const added = await runOp(ctx, cc, tag, 'add_anim', { type: el.type })
     if (!added.ok) return added
     const element = `#${(added.data as { uid: number }).uid}`
     const timed = await runOp(ctx, cc, tag, 'set_anim_time', { element, startMs: 0, endMs: Math.max(1, Math.round(el.durationMs)) })
@@ -105,7 +105,7 @@ export async function appendMotion(
 export async function playFrom(ctx: WorkerContext, cc: CmdContext, tag: string, ms: number): Promise<OpRun> {
   const seek = await runOp(ctx, cc, tag, 'animate', { action: 'seek', timeMs: ms })
   if (!seek.ok) return seek
-  return runOp(ctx, cc, tag, 'animate', { action: 'play', timeMs: null })
+  return runOp(ctx, cc, tag, 'animate', { action: 'play' })
 }
 
 /**
@@ -127,11 +127,11 @@ export async function startConsoleLoop(ctx: WorkerContext, cc: CmdContext, tag: 
   if (!st) return { ok: false, error: 'Error: the scene has no animation' }
   if (!savedLoop.has(cc.sceneId)) savedLoop.set(cc.sceneId, st.loop)
   if (!st.loop) {
-    const looped = await runOp(ctx, cc, tag, 'set_anim_options', { loop: true, startCamera: null })
+    const looped = await runOp(ctx, cc, tag, 'set_anim_options', { loop: true })
     if (!looped.ok) return looped
   }
   if (st.playing) return { ok: true }
-  return runOp(ctx, cc, tag, 'animate', { action: 'play', timeMs: null })
+  return runOp(ctx, cc, tag, 'animate', { action: 'play' })
 }
 
 /**
@@ -147,12 +147,12 @@ export async function stopConsoleLoop(ctx: WorkerContext, cc: CmdContext, tag: s
   const st = mgrState(ctx, cc.sceneId)
   if (!st) return { ok: true, ended: true }
   if (st.playing) {
-    const paused = await runOp(ctx, cc, tag, 'animate', { action: 'pause', timeMs: null })
+    const paused = await runOp(ctx, cc, tag, 'animate', { action: 'pause' })
     if (!paused.ok) return paused
   }
   // Loop off now means the person switched it off: keep their choice.
   if (st.loop && st.loop !== saved) {
-    const restored = await runOp(ctx, cc, tag, 'set_anim_options', { loop: saved, startCamera: null })
+    const restored = await runOp(ctx, cc, tag, 'set_anim_options', { loop: saved })
     if (!restored.ok) return restored
   }
   return { ok: true, ended: true }

@@ -357,7 +357,7 @@ const name = chxCommand({
       cc.print(`name: "${args.name}" means a different thing in each model, so it is kept by the console for this session only (not saved with the scene)`)
       return { ok: true }
     }
-    const res = await runOp(ctx, cc, 'define_selection', { name: args.name, selection: [...exprs][0] ?? NONE, styleSet: null })
+    const res = await runOp(ctx, cc, 'define_selection', { name: args.name, selection: [...exprs][0] ?? NONE })
     return res.ok ? { ok: true } : res
   },
 })

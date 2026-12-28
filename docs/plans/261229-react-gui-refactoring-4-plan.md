@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 1 | P1 op の省略引数を null に揃える | S | 不具合の修正 | 要 |
 | 2 | P2 数値入力の範囲の既定値 | S | 不具合の修正 | 要 |
 | 3 | P3 単独の不具合 4 件 | S | 不具合の修正 | 要 |
 | 4 | T1 worker の契約のテスト | S-M | 不変 | 不要 |
@@ -72,7 +71,7 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 | e | N4 umbreon と ndarray の suite を畳む | M | 不変 |
 | f | N5 ビルドされていないコードの削除 | S (削除は多い) | 不変 |
 
-P1-P3 は利用者に影響するので先に出す。T1 と T2 は P7 以降の構造変更が触る境界を先に固定するので、その前に置く。
+P2 と P3 は利用者に影響するので先に出す。T1 と T2 は P7 以降の構造変更が触る境界を先に固定するので、その前に置く。
 P4 と P6 で対象を減らしてから P7-P10 に進む。P7 は service の戻り値を変えるので、戻り値を型で照合する P8 より先。
 P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替えられる。
 
@@ -90,39 +89,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 2. 不具合の修正
-
-### P1. op の省略引数を `null` に揃える
-
-**問題**: 型 `CallArgs` (`renderer/worker/server/catalog/opArgs.ts`) は nullable な引数の省略を許し、`run` 側の型は
-`T | null`。`invokeOp` (`catalog/opRuntime.ts`) は補わないので、省略すると `undefined` が届く。op の `run` は
-`!== null` で判定するため、省略が「指定あり」になる。
-
-- PyMOL / ChimeraX の `save x.qsc` は `path` だけを渡すので、`catalog/ops/moreOps.ts` の `encoding` が真になり、
-  常に QDF1 で保存される (native と MCP は null を渡すので正しい)。
-- ChimeraX の `open` は `reader` を省くので、`catalog/ops/fileOps.ts` の `loadFile` が reader の指定ありとして
-  `readerTarget` に入り、内容による判定を飛ばす。
-
-**変更**:
-
-1. `invokeOp` の入口で、`op.params` のうち `optional` で値が `undefined` のものを `null` にした args を作り、
-   以後の検査・記録・`run` にそれを使う。
-2. **`invokeOp` を通る呼び出し** (`runOp` など。約 60 呼び出し、約 130 個) の `xxx: null` の羅列と、「省略すると
-   undefined」という注意書きを消す。
-   **`recordOp` の `null` は消さない。** GUI の service が使う `recordOp` (`worker/server/actions/serviceOps.ts`) は
-   `invokeOp` を通らず、args をそのまま記録する。型は同じ `CallArgs` なので、省いても tsc は通る。op の `describe` には
-   `null` とだけ比べるものが 13 あり (`save_style_file` の `a.path === null` など)、省くと Action History に
-   「Save style set X to undefined」と出る。
-3. `ops/viewOps.ts` と `cameraOps.ts` の `replay` にある `!== undefined` は残す (`recordOp` の記録も読むため)。
-
-`catalog/` を grep した範囲で、省略と null を区別する op は見つかっていない。1 のときに `optional` の全 param を見直す。
-
-**テスト**: `opRuntime` に「省略した optional は null で `run` に届く」を 1 件。結合テストに、PyMOL の `save` が
-scene の形式を変えないことを 1 件。`chimerax-console/worker/commands/viewCommands.test.ts` の
-「one left out reaches the op as undefined」は前提が変わるので消す。
-
-**挙動の変化**: 上の 2 件が直る。op の記録 (Action History、qax) の args は、省略した分が `undefined` から `null` に変わる。
-`describe` が `null` を前提にするので、記録から `null` を落とさない。console の op を 1 つ記録し、Action History の文と
-qax の書き出し・再生が変わらないことを見る。
 
 ### P2. 数値入力の範囲の既定値
 

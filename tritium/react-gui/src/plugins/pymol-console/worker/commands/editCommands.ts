@@ -152,7 +152,7 @@ const alter: PymCommand = {
         const type = SS_TYPES[value.toUpperCase()]
         if (type === undefined) return { ok: false, error: `Error: alter: ss must be 'H', 'S' or 'L', not '${value}'` }
         const res = await runOp(ctx, cc, 'set_secondary_structure', {
-          objId: obj.uid, selection: selStr, type, ignoreBulge: null, helixGapAngle: null,
+          objId: obj.uid, selection: selStr, type,
         })
         if (!res.ok) return { ok: false, error: `Error: alter: could not set the secondary structure of "${obj.name}"` }
       } else {

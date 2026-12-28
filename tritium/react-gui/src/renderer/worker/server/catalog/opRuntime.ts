@@ -108,6 +108,18 @@ function refPaths(op: AnyOp, ctx: WorkerContext, args: Record<string, unknown>, 
   return out
 }
 
+/**
+ * `given` with a null for every optional argument that was left out: `run`
+ * tells "not given" by null alone, while a caller may omit it (`CallArgs`).
+ */
+function withNulls(op: AnyOp, given: Record<string, unknown>): Record<string, unknown> {
+  const args = { ...given }
+  for (const [name, p] of Object.entries(op.params as ParamMap)) {
+    if (p.optional && args[name] === undefined) args[name] = null
+  }
+  return args
+}
+
 /** Whether a successful call belongs in the action log. */
 function recordable(op: AnyOp, args: Record<string, unknown>, mutated: boolean): boolean {
   if (op.mutates || mutated) return true
@@ -127,15 +139,16 @@ function recordable(op: AnyOp, args: Record<string, unknown>, mutated: boolean):
  * Reports to the long-task indicator are switched off for the op (see
  * `withoutTaskReport`).
  *
- * @param args - already read into the op's parameter types (`readToolArgs`,
- *   or a console's binder).
+ * @param given - already read into the op's parameter types (`readToolArgs`,
+ *   or a console's binder). An optional one may be left out.
  */
 export async function invokeOp(
   op: AnyOp,
   callCtx: WorkerContext,
-  args: Record<string, unknown>,
+  given: Record<string, unknown>,
   oc: OpContext,
 ): Promise<OpOutcome> {
+  const args = withNulls(op, given)
   // An op runs inside a batch (console, qax macro, agent, MCP): the services
   // it reaches do not report to the long-task indicator (see taskReport.ts).
   const ctx = withoutTaskReport(callCtx)

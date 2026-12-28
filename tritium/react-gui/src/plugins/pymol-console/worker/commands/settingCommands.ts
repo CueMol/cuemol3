@@ -339,7 +339,7 @@ const bgColor: PymCommand = {
   async run(ctx, args, cc) {
     const color = toCueMolColor(args.color)
     if (color === null) return { ok: false, error: `Error: unknown color: "${args.color}"` }
-    const res = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', nodeId: null, prop: 'bgcolor', value: color })
+    const res = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', prop: 'bgcolor', value: color })
     if (!res.ok) return { ok: false, error: 'Error: could not set the background colour' }
     return { ok: true }
   },

@@ -81,10 +81,7 @@ async function adopt(ctx: WorkerContext, cc: CmdContext, before: Set<number>, pl
  * `centerView: false`.
  */
 async function initialView(ctx: WorkerContext, cc: CmdContext, objs: readonly NumberedObject[]): Promise<CmdOutcome> {
-  // Every argument of set_view is given: one left out reaches the op as undefined, not null.
-  const turned = await runOp(ctx, cc, 'set_view', {
-    zoom: null, slab: null, distance: null, center: null, rotation: [1, 0, 0, 0], fitSlab: null, objId: null,
-  })
+  const turned = await runOp(ctx, cc, 'set_view', { rotation: [1, 0, 0, 0] })
   if (!turned.ok) return turned
   const fitted = await runOp(ctx, cc, 'focus_nodes', { nodeIds: objs.map((o) => o.uid) })
   return fitted.ok ? { ok: true } : fitted
@@ -101,7 +98,7 @@ async function openOne(ctx: WorkerContext, cc: CmdContext, name: string, args: R
       return target.unsupported ? unsupported(target.error) : { ok: false, error: target.error }
     case 'entry': {
       const res = await runOp(ctx, cc, 'fetch_entry', {
-        source: target.source, id: target.id, format: target.format, ...OPEN_CARTOON, name: objectName, preset: null, centerView: false,
+        source: target.source, id: target.id, format: target.format, ...OPEN_CARTOON, name: objectName, centerView: false,
       })
       if (!res.ok) return res
       return adopt(ctx, cc, before, target.source === 'alphafold')
@@ -110,14 +107,14 @@ async function openOne(ctx: WorkerContext, cc: CmdContext, name: string, args: R
       if (args.format !== '') cc.warn('open: format is not used for a URL (its extension says it)')
       const res = await runOp(ctx, cc, 'fetch_url', {
         url: target.spec.url, reader: target.spec.readerName, name: objectName ?? target.spec.name,
-        gzip: target.spec.gzip ? true : null, ...OPEN_CARTOON, preset: null, centerView: false,
+        gzip: target.spec.gzip ? true : null, ...OPEN_CARTOON, centerView: false,
       })
       if (!res.ok) return res
       return adopt(ctx, cc, before)
     }
     case 'mapUrl': {
       if (args.format !== '') cc.warn('open: format is not used for a URL (its extension says it)')
-      const res = await runOp(ctx, cc, 'fetch_map_url', { url: target.spec.url, name: objectName ?? target.name ?? null, gzip: null })
+      const res = await runOp(ctx, cc, 'fetch_map_url', { url: target.spec.url, name: objectName ?? target.name ?? null })
       if (!res.ok) return res
       if (target.xrayDefaults) {
         for (const obj of numberedObjects(ctx, cc.sceneId).filter((o) => !before.has(o.uid))) {
@@ -131,7 +128,7 @@ async function openOne(ctx: WorkerContext, cc: CmdContext, name: string, args: R
       return openAssemblies(ctx, cc, target.site, target.id, args, before)
     case 'emdb': {
       if (args.format !== '') cc.warn('open: format is not used for an EMDB map')
-      const res = await runOp(ctx, cc, 'fetch_emdb', { id: target.id, name: objectName, source: target.mirror, level: null })
+      const res = await runOp(ctx, cc, 'fetch_emdb', { id: target.id, name: objectName, source: target.mirror })
       if (!res.ok) return res
       return adopt(ctx, cc, before)
     }
@@ -140,15 +137,13 @@ async function openOne(ctx: WorkerContext, cc: CmdContext, name: string, args: R
   if (/\.cxc$/i.test(name)) return cc.runScript(name)
   const path = resolvePath(cc.cwd, name)
   if (/\.qsc$/i.test(path)) {
-    return runOp(ctx, cc, 'load_file', {
-      path, rendererType: null, selection: null, name: null, rendererName: null, preset: null, centerView: null, mapCenterPolicy: null,
-    })
+    return runOp(ctx, cc, 'load_file', { path })
   }
   const molecule = getCompatibleRendererNames(ctx, { filePath: path }).types.includes('ribbon')
   const res = await runOp(ctx, cc, 'load_file', {
     path,
     ...(molecule ? OPEN_CARTOON : { rendererType: null, selection: null, rendererName: null }),
-    name: objectName, preset: null, centerView: false, mapCenterPolicy: null,
+    name: objectName, centerView: false,
   })
   if (!res.ok) return res
   return adopt(ctx, cc, before)
@@ -169,7 +164,7 @@ async function openAssemblies(
     if (!spec) return { ok: false, error: `Error: open: "${id}" is not a PDB id` }
     const res = await runOp(ctx, cc, 'fetch_url', {
       url: spec.url, reader: spec.readerName, name: args.name !== '' && n === 1 ? args.name : spec.name,
-      gzip: spec.gzip ? true : null, ...OPEN_CARTOON, preset: null, centerView: false,
+      gzip: spec.gzip ? true : null, ...OPEN_CARTOON, centerView: false,
     })
     if (!res.ok) {
       if (n === 1) return { ok: false, error: `Error: open: no biological assembly of ${id} could be fetched (${res.error.replace(/^Error: /, '')})` }
@@ -358,11 +353,11 @@ const save = chxCommand({
       const size = imageSize(ctx, cc, args.width, args.height)
       return runOp(ctx, cc, 'export_scene', {
         path, format: 'png', width: size.width, height: size.height,
-        transparent: args.transparentBackground === '' ? null : args.transparentBackground === 'true', dpi: null, selection: null,
+        transparent: args.transparentBackground === '' ? null : args.transparentBackground === 'true',
       })
     }
     if (ext === 'qsc') return runOp(ctx, cc, 'save_scene', { path })
-    if (ext === 'stl') return runOp(ctx, cc, 'export_scene', { path, format: 'stl', width: null, height: null, transparent: null, dpi: null, selection: null })
+    if (ext === 'stl') return runOp(ctx, cc, 'export_scene', { path, format: 'stl' })
     if (ext === 'pdb') {
       const found = objectsOf(ctx, cc.sceneId, args.models)
       if (!found.ok) return found
@@ -376,7 +371,7 @@ const save = chxCommand({
         selection = selection === null ? shown : intersect(selection, shown)
       }
       if (selection === NONE) return { ok: false, error: 'Error: save: no atoms to save' }
-      return runOp(ctx, cc, 'save_object', { objId: mols[0].uid, fileName: path, selection, format: null, link: false })
+      return runOp(ctx, cc, 'save_object', { objId: mols[0].uid, fileName: path, selection, link: false })
     }
     return unsupported(`Error: save: "${ext}" files are not supported (png, qsc, pdb, stl)`)
   },

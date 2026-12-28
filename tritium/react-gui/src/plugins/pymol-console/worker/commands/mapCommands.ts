@@ -57,7 +57,7 @@ const MESH_TYPES = {
 
 /** Set a map renderer's contour level, in the map's own unit (`set_map_contour`). */
 async function writeLevel(ctx: WorkerContext, cc: CmdContext, rendId: number, level: number): Promise<boolean> {
-  const res = await runOp(ctx, cc, 'set_map_contour', { rendId, level, extent: null, color: null, alpha: null })
+  const res = await runOp(ctx, cc, 'set_map_contour', { rendId, level })
   return res.ok
 }
 
@@ -261,7 +261,6 @@ function meshCommand(name: 'isomesh' | 'isosurface'): PymCommand {
         objId: map.objId,
         rendererType,
         name: rendName,
-        selection: null,
         centerView: false,
         mapCenterPolicy: 'setMapCenter',
       })

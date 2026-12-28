@@ -220,7 +220,7 @@ const align = chxCommand({
     if (n < 3) return { ok: false, error: `Error: align: fitting needs at least 3 atom pairs (got ${n})` }
     const res = await runOp(ctx, cc, 'superpose', {
       movId: m.target.obj.uid, refId: r.target.obj.uid, movSel: m.target.sel, refSel: r.target.sel,
-      algo: 'LSQ', pivot: null, keepAsProperty: null,
+      algo: 'LSQ',
     })
     if (!res.ok) return res
     const value = rmsd(positions(ctx, cc.sceneId, m.target), positions(ctx, cc.sceneId, r.target))
@@ -257,7 +257,7 @@ function matchmakerCommand(word: string): ChxCommand {
         cc.warn(`${word}: #${t.obj.model} is superposed by US-align (a structural alignment), not ChimeraX's sequence alignment; the fit can differ`)
         const res = await runOp(ctx, cc, 'superpose', {
           movId: t.obj.uid, refId: r.target.obj.uid, movSel: t.sel, refSel: r.target.sel,
-          algo: 'USalign', pivot: null, keepAsProperty: null,
+          algo: 'USalign',
         })
         if (!res.ok) return res
         cc.print(`Matched ${t.obj.name} #${t.obj.model} to ${r.target.obj.name} #${r.target.obj.model}`)
@@ -288,7 +288,7 @@ const dssp = chxCommand({
     const found = targetsOf(ctx, cc.sceneId, args.atoms)
     if (!found.ok) return found
     for (const t of found.targets) {
-      const res = await runOp(ctx, cc, 'set_secondary_structure', { objId: t.obj.uid, selection: null, type: null, ignoreBulge: null, helixGapAngle: null })
+      const res = await runOp(ctx, cc, 'set_secondary_structure', { objId: t.obj.uid })
       if (!res.ok) return res
     }
     return { ok: true }
