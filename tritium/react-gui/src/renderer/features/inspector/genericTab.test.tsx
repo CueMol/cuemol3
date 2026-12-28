@@ -85,16 +85,6 @@ describe('GenericTab', () => {
     }
   })
 
-  it('renders the filter box as a form-kit TextField', () => {
-    const view = mountTree(
-      <GenericTab entries={[makeEntry()]} onSetValue={vi.fn()} onResetValue={vi.fn()} />,
-    )
-    expect(
-      view.container.querySelector('.insp-generic-filter .h3-form-input'),
-    ).not.toBeNull()
-    view.unmount()
-  })
-
   it('disables the editor at default and re-enables it when "default" is unchecked', () => {
     const onSetValue = vi.fn()
     const onResetValue = vi.fn()

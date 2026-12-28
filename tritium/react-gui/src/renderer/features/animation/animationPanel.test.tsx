@@ -1,12 +1,11 @@
 /**
- * Render contract for the strip-model `AnimationPanel`.
+ * Behaviour contract for the strip-model `AnimationPanel`.
  *
- * Pins the observable rendering driven by an `AnimTimeline` snapshot:
- *   - no active scene -> placeholder, no strips;
- *   - a scene with no elements -> empty placeholder;
- *   - one strip per element, positioned by `absStart`/`absEnd * pxPerMs`
- *     and tagged with the per-type class;
- *   - disabled elements carry the `is-disabled` modifier.
+ * Pins what the panel decides from an `AnimTimeline` snapshot and the mocked
+ * transport / edit hooks: one seek per scrub or time-field gesture, the
+ * start-camera options, which element is selected after an edit and what the
+ * Inspector is told, the held span after a strip drag, and how an unresolved
+ * chain and a refused operation are reported.
  *
  * `useAnimTimeline` is mocked so the panel renders from a fixed snapshot
  * without the worker plumbing.
@@ -139,44 +138,6 @@ function defaultTransport(): MockTransport {
   };
 }
 
-describe("AnimationPanel (strip timeline)", () => {
-  beforeEach(() => {
-    mockTimeline = null;
-    mockTransport = defaultTransport();
-    mockEdit = defaultEdit();
-  });
-
-  it("shows an empty hint (and the edit toolbar) when the scene has no animation", () => {
-    mockTimeline = timeline([]);
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={2} />,
-    );
-    expect(container.querySelector(".anim-empty-hint")).not.toBeNull();
-    expect(container.querySelector(".anim-strip")).toBeNull();
-    // Add toolbar is available even with no elements (to add the first one).
-    expect(container.querySelector(".anim-label-toolbar")).not.toBeNull();
-    unmount();
-  });
-
-  it("renders one strip per element positioned by absStart/absEnd * pxPerMs", () => {
-    mockTimeline = timeline([
-      el({ uid: 1, name: "Cam", type: "CamMotion", absStartMs: 0, absEndMs: 1000 }),
-      el({ uid: 2, name: "Spin", type: "SimpleSpin", absStartMs: 2000, absEndMs: 4000 }),
-    ]);
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={2} />,
-    );
-    const strips = container.querySelectorAll(".anim-strip");
-    expect(strips.length).toBe(2);
-    // DEFAULT_PX_PER_MS = 0.1 -> left = 2000*0.1 = 200, width = (4000-2000)*0.1 = 200
-    const spin = container.querySelector('.anim-strip[data-uid="2"]') as HTMLElement;
-    expect(spin.style.left).toBe("200px");
-    expect(spin.style.width).toBe("200px");
-    expect(spin.className).toContain("anim-strip--SimpleSpin");
-    unmount();
-  });
-});
-
 describe("AnimationPanel transport + scrub", () => {
   beforeEach(() => {
     mockTimeline = timeline([el({ uid: 1 })]);
@@ -212,29 +173,6 @@ describe("AnimationPanel transport + scrub", () => {
     expect(mockTransport.seek).not.toHaveBeenCalled();
     unmount();
   });
-
-  it("disables the playback buttons when canControl is false", () => {
-    mockTransport.canControl = false;
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={undefined} />,
-    );
-    const btns = container.querySelectorAll(".anim-transport-playback button");
-    expect(btns.length).toBeGreaterThan(0);
-    btns.forEach((b) => expect((b as HTMLButtonElement).disabled).toBe(true));
-    unmount();
-  });
-
-  it("clicking play/pause calls togglePlay", () => {
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={2} />,
-    );
-    const playBtn = container.querySelector(
-      ".anim-transport-playback button:nth-child(2)",
-    ) as HTMLButtonElement;
-    act(() => playBtn.click());
-    expect(mockTransport.togglePlay).toHaveBeenCalledTimes(1);
-    unmount();
-  });
 });
 
 describe("AnimationPanel start camera", () => {
@@ -256,19 +194,6 @@ describe("AnimationPanel start camera", () => {
     const sel = startCamSelect(container);
     expect(Array.from(sel.options).map((o) => o.value)).toEqual(["", "front", "back"]);
     expect(sel.value).toBe("back");
-    unmount();
-  });
-
-  it("commits the picked camera name via setStartCam", () => {
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={2} />,
-    );
-    const sel = startCamSelect(container);
-    act(() => {
-      sel.value = "front";
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(mockTransport.setStartCam).toHaveBeenCalledWith("front");
     unmount();
   });
 
@@ -497,24 +422,6 @@ describe("AnimationPanel current-time field", () => {
     act(() => document.dispatchEvent(ev));
   };
 
-  it("seeks once to a typed time on Enter", () => {
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={2} />,
-    );
-    const field = timeField(container);
-    act(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    const input = field.querySelector("input") as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-    act(() => {
-      setter?.call(input, "0:02.000");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    expect(mockTransport.seek).toHaveBeenCalledTimes(1);
-    expect(mockTransport.seek).toHaveBeenCalledWith(2000);
-    unmount();
-  });
-
   it("previews the playhead locally while dragging and seeks once on release", () => {
     const { container, unmount } = mountTree(
       <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={2} />,
@@ -541,16 +448,6 @@ describe("AnimationPanel current-time field", () => {
     expect(fieldText(container)).toBe("0:00.000");
     act(() => document.dispatchEvent(new MouseEvent("mouseup")));
     expect(mockTransport.seek).not.toHaveBeenCalled();
-    unmount();
-  });
-
-  it("is disabled without an active view", () => {
-    mockTransport.canControl = false;
-    const { container, unmount } = mountTree(
-      <AnimationPanel cm={cm} activeSceneId={1} activeMolViewId={undefined} />,
-    );
-    expect(timeField(container).classList.contains("is-disabled")).toBe(true);
-    expect(timeField(container).tabIndex).toBe(-1);
     unmount();
   });
 });

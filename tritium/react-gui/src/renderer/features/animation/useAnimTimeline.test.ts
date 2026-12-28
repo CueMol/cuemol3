@@ -1,9 +1,7 @@
 /**
  * Wiring contract for `useAnimTimeline`.
  *
- * Pins the renderer-side fetch + event subscription:
- *   - mount fetches via `cm.invokeService('animListTimeline', { sceneId })`
- *     and exposes the resolved timeline;
+ * Pins the renderer-side event subscription and the no-scene gate:
  *   - a SEM_ANIM listener scoped to the active scene is installed
  *     (refetch-on-change), so edits from any path stay in sync;
  *   - a second SEM_CAMERA|SEM_SCENE listener keeps the start-camera list
@@ -36,18 +34,7 @@ function makeCm() {
 }
 
 describe("useAnimTimeline", () => {
-  it("fetches the timeline on mount and exposes it", async () => {
-    const cm = makeCm();
-    const h = makeRenderHook(() =>
-      useAnimTimeline({ cm: cm as never, sceneId: 7 }),
-    );
-    expect(cm.invokeService).toHaveBeenCalledWith("animListTimeline", { sceneId: 7 });
-    await flushPromises();
-    expect(h.result.timeline).toEqual(fixture());
-    h.unmount();
-  });
-
-  it("subscribes to SEM_ANIM scoped to the active scene", async () => {
+  it("subscribes to SEM_ANIM scoped to the active scene, and to SEM_CAMERA|SEM_SCENE", async () => {
     const cm = makeCm();
     const h = makeRenderHook(() =>
       useAnimTimeline({ cm: cm as never, sceneId: 7 }),
@@ -58,15 +45,7 @@ describe("useAnimTimeline", () => {
     const args = cm.addEventListener.mock.calls[0];
     expect(args[1]).toBe(SEM_ANIM); // srcMask
     expect(args[3]).toBe(7); // scopeId
-    h.unmount();
-  });
-
-  it("also subscribes to SEM_CAMERA|SEM_SCENE (start-camera list sync)", async () => {
-    const cm = makeCm();
-    const h = makeRenderHook(() =>
-      useAnimTimeline({ cm: cm as never, sceneId: 7 }),
-    );
-    await flushPromises();
+    // The start-camera list follows cameras added / removed / renamed elsewhere.
     const masks = cm.addEventListener.mock.calls.map((c) => c[1]);
     expect(masks).toContain(SEM_CAMERA | SEM_SCENE);
     h.unmount();

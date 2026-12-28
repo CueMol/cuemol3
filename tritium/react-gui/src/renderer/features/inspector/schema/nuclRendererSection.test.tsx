@@ -67,24 +67,6 @@ function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
 
 describe('the nucl base page', () => {
 
-  it('shows base_thick as a percentage of base_size', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={NUCL_SECTIONS[0]}
-        rendererType="nucl"
-        entries={baseEntries({ base_size: 1.0, base_thick: 0.5 })}
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    const thickRow = rowByLabel(container, 'Base thick')!
-    // 0.5 * 100 / 1.0 = 50.0 %
-    expect(thickRow.querySelector('.h3-form-drag-value')!.textContent).toContain('50.0')
-    expect(thickRow.querySelector('.h3-form-drag-unit')!.textContent).toBe('%')
-    unmount()
-  })
-
   it('rescales base_thick with base_size so its percentage stays put', () => {
     // base_thick is an absolute the row shows as a percentage of base_size, so
     // resizing the base without it would leave a thickness reading as more

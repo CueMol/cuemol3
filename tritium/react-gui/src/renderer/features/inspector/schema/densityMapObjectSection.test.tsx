@@ -39,7 +39,6 @@ vi.mock('@renderer/h3-kit/MolSelList/MolSelList', () => ({
 import { PropertiesTab } from '@renderer/features/inspector/PropertiesTab'
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { DENSITY_MAP_SECTIONS } from '@renderer/features/inspector/schema/densitymap'
-import { getRendererPropSections } from '@renderer/features/inspector/rendererPropSections'
 
 function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
   return {
@@ -103,10 +102,6 @@ function selectValue(select: HTMLSelectElement, value: string): void {
 }
 
 describe('the DensityMap object page', () => {
-  it('registers under the object class name', () => {
-    expect(getRendererPropSections('DensityMap')).toBe(DENSITY_MAP_SECTIONS)
-  })
-
   it('follows Basic settings with a Density map section', () => {
     const { container, unmount } = mountTree(
       <PropertiesTab

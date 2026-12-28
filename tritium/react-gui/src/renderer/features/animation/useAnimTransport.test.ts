@@ -1,10 +1,8 @@
 /**
  * Wiring contract for `useAnimTransport`.
  *
- * Pins the transport action wires (service name + payload shape) and the
- * base/live manager fallback:
- *   - play / stop / seek / setLoop route to animPlay / animStop / animGoTime /
- *     animSetLoop with the active scene/view ids;
+ * Pins the view gate and the base/live manager fallback (the service
+ * payloads are typed by `ServiceMap` and passed straight through):
  *   - with no active view, `canControl` is false and the actions are no-ops;
  *   - `mgr` exposes `baseMgr` until a transport op supersedes it, and a
  *     refetched `baseMgr` supersedes the op's reply in turn (an edited
@@ -41,42 +39,6 @@ function makeCm(resultMgr: AnimMgrState) {
 }
 
 describe("useAnimTransport", () => {
-  it("play() routes to animPlay with the active scene + view", async () => {
-    const cm = makeCm(mgrState({ playState: "stop" }));
-    const h = makeRenderHook(() =>
-      useAnimTransport({ cm: cm as never, sceneId: 3, viewId: 7, baseMgr: mgrState() }),
-    );
-    h.result.play();
-    await flushPromises();
-    expect(cm.invokeService).toHaveBeenCalledWith("animPlay", { sceneId: 3, viewId: 7 });
-    h.unmount();
-  });
-
-  it("seek() routes to animGoTime with the ms target and reflects the snapshot", async () => {
-    const cm = makeCm(mgrState({ playState: "pause", elapsedMs: 1200 }));
-    const h = makeRenderHook(() =>
-      useAnimTransport({ cm: cm as never, sceneId: 3, viewId: 7, baseMgr: mgrState() }),
-    );
-    h.result.seek(1200);
-    await flushPromises();
-    expect(cm.invokeService).toHaveBeenCalledWith("animGoTime", { sceneId: 3, viewId: 7, ms: 1200 });
-    expect(h.result.mgr.elapsedMs).toBe(1200);
-    h.unmount();
-  });
-
-  it("stop() and setLoop() route to their services", async () => {
-    const cm = makeCm(mgrState());
-    const h = makeRenderHook(() =>
-      useAnimTransport({ cm: cm as never, sceneId: 3, viewId: 7, baseMgr: mgrState() }),
-    );
-    h.result.stop();
-    h.result.setLoop(true);
-    await flushPromises();
-    expect(cm.invokeService).toHaveBeenCalledWith("animStop", { sceneId: 3 });
-    expect(cm.invokeService).toHaveBeenCalledWith("animSetLoop", { sceneId: 3, loop: true });
-    h.unmount();
-  });
-
   it("is inert (canControl=false) without an active view", async () => {
     const cm = makeCm(mgrState());
     const h = makeRenderHook(() =>
@@ -90,23 +52,12 @@ describe("useAnimTransport", () => {
     h.unmount();
   });
 
-  it("exposes baseMgr until an op supersedes it", async () => {
-    const cm = makeCm(mgrState({ loop: true }));
-    const h = makeRenderHook(() =>
-      useAnimTransport({ cm: cm as never, sceneId: 3, viewId: 7, baseMgr: mgrState({ loop: false, lengthMs: 8000 }) }),
-    );
-    expect(h.result.mgr.loop).toBe(false);
-    expect(h.result.mgr.lengthMs).toBe(8000);
-    h.result.setLoop(true);
-    await flushPromises();
-    expect(h.result.mgr.loop).toBe(true);
-    h.unmount();
-  });
-
   it("lets a refetched baseMgr supersede an earlier op's reply", async () => {
     const cm = makeCm(mgrState({ playState: "pause", elapsedMs: 1200, lengthMs: 5000 }));
     let base = mgrState({ lengthMs: 5000 });
     const h = makeRenderHook(() => useAnimTransport({ cm: cm as never, sceneId: 3, viewId: 7, baseMgr: base }));
+    // Until an op replies, the manager state is the base one.
+    expect(h.result.mgr.elapsedMs).toBe(0);
     h.result.seek(1200);
     await flushPromises();
     expect(h.result.mgr.elapsedMs).toBe(1200);

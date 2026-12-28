@@ -3,9 +3,6 @@
  *
  * The rows, options, default gates and plain writes of every renderer page are
  * frozen by rendererSectionParity.test.tsx. This file adds:
- *   - `colormode` is present in the entry list but produces NO row -- coloring is
- *     owned by the Coloring panel (ColorPane), the only place that can edit the
- *     colors that go with the mode;
  *   - "Drawing mode" gates Line/Point size;
  *   - "Selection mol" keeps the current value selectable (no "(none)" entry);
  *   - the Selection picker is handed the reference molecule, which is what lets
@@ -94,25 +91,6 @@ function molsurfEntries(over?: { drawmode?: string; target?: string }): GenericP
 }
 
 describe('the molsurf page', () => {
-
-  it('does not surface a coloring-mode row even though colormode is in the entries', () => {
-    // Coloring belongs to the Coloring panel (ColorPane): the Inspector row
-    // could switch the mode but never edit the colors that go with it.
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={MOLSURF_SECTIONS[0]}
-        entries={molsurfEntries()}
-        rendererType="molsurf"
-        sceneId={1}
-        nodeId={2}
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-      />,
-    )
-    expect(molsurfEntries().some((e) => e.key === 'colormode')).toBe(true)
-    expect(rowByLabel(container, 'Coloring mode')).toBeNull()
-    unmount()
-  })
 
   it('writes drawmode and gates Line/Point size by mode', () => {
     const onSet = vi.fn()

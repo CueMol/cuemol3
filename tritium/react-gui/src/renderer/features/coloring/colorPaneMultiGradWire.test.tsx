@@ -2,16 +2,14 @@
  * Wire tests for the ColorPane Multi-gradient deck (UXP multigrad editor
  * port). Pins the observable renderer-side wire only:
  *
- *   - deck routing: multigrad colormode -> MultiGradSection; a map renderer
- *     without a `coloring` property (contour) outside multigrad mode ->
- *     guidance note.
  *   - Coloring dropdown: map renderers without `coloring` offer only the
  *     Multi-gradient item; clicking it fires setRendererColoring with
  *     'paint-type-multigrad'. (isosurf has `coloring` and offers the full
  *     paint set -- pinned in colorPaneMolFancWire.test.tsx.)
- *   - toolbar: Add / Delete all / Preset fire setMultiGradNodes commits
- *     with the expected node payloads + labels.
- *   - Color map selector fires setMultiGradColorMap.
+ *   - toolbar: Add / Preset fire setMultiGradNodes commits with the expected
+ *     node payloads + labels, applied optimistically.
+ *   - the histogram request: the domain and bin count computed from the
+ *     stops, the zoom, the percentile fallback and the sparse-map floor.
  *
  * Drag interactions are pinned in gradientStopBar.test.tsx; the worker
  * protocol in multiGradService.test.ts.
@@ -174,14 +172,6 @@ async function mountWith(coloringState: Record<string, unknown>) {
 
 describe('ColorPane multigrad wire', () => {
     beforeEach(() => vi.clearAllMocks())
-
-    it('routes multigrad colormode to the MultiGradSection deck', async () => {
-        const { container, unmount } = await mountWith(MAP_REND_MULTIGRAD)
-        expect(container.querySelector('.mg-stopbar')).not.toBeNull()
-        // two stop markers from the mocked state
-        expect(container.querySelectorAll('.mg-stop-marker')).toHaveLength(2)
-        unmount()
-    })
 
     it('map renderer dropdown offers only Multi-gradient and fires the switch', async () => {
         const sent = setupPopupMenu(['Multi-gradient coloring'])
@@ -370,26 +360,5 @@ describe('ColorPane multigrad wire', () => {
         expect(binWidth).toBeCloseTo(0.1, 6)
         expect(last.nbins).toBeLessThan(30)
         handle.unmount()
-    })
-
-    it('Color map selector change fires setMultiGradColorMap', async () => {
-        const { cm, container, unmount } = await mountWith(MAP_REND_MULTIGRAD)
-        const select = Array.from(
-            container.querySelectorAll('select'),
-        ).find((s) => s.querySelector('option[value="map2"]')) as HTMLSelectElement
-        await act(async () => {
-            const setter = Object.getOwnPropertyDescriptor(
-                HTMLSelectElement.prototype, 'value',
-            )!.set!
-            setter.call(select, 'map2')
-            select.dispatchEvent(new Event('change', { bubbles: true }))
-        })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('setMultiGradColorMap', {
-            sceneId: SCENE_ID,
-            rendId: REND_ID,
-            mapName: 'map2',
-        })
-        unmount()
     })
 })

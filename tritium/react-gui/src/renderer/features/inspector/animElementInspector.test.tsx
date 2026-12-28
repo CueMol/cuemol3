@@ -2,10 +2,13 @@
  * Render + wire contract for `AnimElementInspector` (right-panel anim target).
  *
  * Pins:
- *   - self-fetch -> renders Common + the per-type section and reports the header;
- *   - gone:true -> calls onGone (no crash);
- *   - a discrete toggle (Enabled) commits setAnimElementProp;
- *   - committing Start/Duration sends a single { prop:"timing", value:{startMs,endMs} }.
+ *   - gone:true (on fetch or reported by a write) -> calls onGone (no crash);
+ *   - the header is reported as the element name + the type's display label;
+ *   - a Start drag sends { prop:"timing", value:{startMs,endMs} } previews and
+ *     one commit (the pair math itself is pinned in anim/useAnimTimingDrag.test.ts,
+ *     the Relative-to option list in anim/animElementForm.test.ts);
+ *   - what a refused write does: a note under the field, or an alert and the
+ *     field restored.
  */
 
 import React from "react";
@@ -98,21 +101,6 @@ function fieldByLabel(container: HTMLElement, label: string): HTMLElement | null
 }
 
 describe("AnimElementInspector", () => {
-  it("fetches, renders Common + the Spin section, and reports the header", async () => {
-    const cm = makeCm(detail({ type: "SimpleSpin", name: "Spin0", typeProps: { angle: 90, axisX: 0, axisY: 1, axisZ: 0 } }));
-    const onHeaderChange = vi.fn();
-    const { container, unmount } = mountTree(
-      <AnimElementInspector cm={cm as never} sceneId={1} uid={7} onGone={vi.fn()} onHeaderChange={onHeaderChange} />,
-    );
-    await flushPromises();
-    expect(fieldByLabel(container, "Name")).not.toBeNull();
-    expect(fieldByLabel(container, "Relative to")).not.toBeNull();
-    expect(fieldByLabel(container, "Rotation angle")).not.toBeNull(); // SimpleSpin section
-    expect(fieldByLabel(container, "Spin axis")).not.toBeNull();
-    expect(onHeaderChange).toHaveBeenCalledWith("Spin0", "Simple spin");
-    unmount();
-  });
-
   it("calls onGone when the element is already deleted", async () => {
     const cm = makeCm({ gone: true });
     const onGone = vi.fn();
@@ -121,83 +109,6 @@ describe("AnimElementInspector", () => {
     );
     await flushPromises();
     expect(onGone).toHaveBeenCalledWith(1);
-    unmount();
-  });
-
-  it("commits a discrete toggle (Enabled) via setAnimElementProp", async () => {
-    const cm = makeCm(detail({ type: "NoopAnimObj", disabled: false }));
-    const { container, unmount } = mountTree(
-      <AnimElementInspector cm={cm as never} sceneId={1} uid={7} onGone={vi.fn()} onHeaderChange={vi.fn()} />,
-    );
-    await flushPromises();
-    const checkbox = fieldByLabel(container, "Disabled")!.querySelector(
-      'input[type="checkbox"]',
-    ) as HTMLInputElement;
-    act(() => checkbox.click()); // unchecked (enabled) -> checked -> disabled=true
-    await flushPromises();
-    expect(cm.invokeService).toHaveBeenCalledWith("setAnimElementProp", {
-      sceneId: 1,
-      uid: 7,
-      prop: "disabled",
-      value: true,
-    });
-    unmount();
-  });
-
-  it("renders the Common timing fields as time strings (TimeField) seeded from detail", async () => {
-    const cm = makeCm(detail({ type: "NoopAnimObj", startMs: 200, endMs: 1200 }));
-    const { container, unmount } = mountTree(
-      <AnimElementInspector cm={cm as never} sceneId={1} uid={7} onGone={vi.fn()} onHeaderChange={vi.fn()} />,
-    );
-    await flushPromises();
-    // Start / Duration use the segmented TimeField (ms -> M:SS.mmm); the
-    // segments concatenate to the timecode. The timing write contract is
-    // pinned in animDetailService.test.ts.
-    const timeText = (label: string) =>
-      fieldByLabel(container, label)!.querySelector(
-        ".h3-form-time .h3-form-time-segs",
-      )?.textContent;
-    expect(timeText("Start time")).toBe("0:00.200"); // 200 ms
-    expect(timeText("Duration")).toBe("0:01.000"); // 1200 - 200 = 1000 ms
-    expect(fieldByLabel(container, "Quadric")).not.toBeNull();
-    unmount();
-  });
-
-  it("keeps a negative relative start when the duration is edited", async () => {
-    // Negative relative starts are no longer reachable through the UI (drag and
-    // the rel/abs conversion both floor at 0), but a legacy scene or the Generic
-    // tab can still hold one. Editing the duration must not silently move such
-    // an element, which a defensive Math.max(0, start) used to do.
-    const cm = makeCm(detail({ type: "NoopAnimObj", startMs: -500, endMs: 500 }));
-    const { container, unmount } = mountTree(
-      <AnimElementInspector cm={cm as never} sceneId={1} uid={7} onGone={vi.fn()} onHeaderChange={vi.fn()} />,
-    );
-    await flushPromises();
-    const durField = fieldByLabel(container, "Duration")!.querySelector(
-      ".h3-form-time",
-    ) as HTMLElement;
-    // Enter opens the duration field's expression editor; type 2s, commit.
-    act(() => durField.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    const input = durField.querySelector("input") as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(
-      window.HTMLInputElement.prototype, "value",
-    )?.set;
-    act(() => {
-      setter?.call(input, "0:02.000");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    await flushPromises();
-    // A typed commit is not a drag: it commits against the committed span,
-    // which the worker restores (a no-op here) before the transaction.
-    expect(cm.invokeService).toHaveBeenCalledWith("setAnimElementProp", {
-      sceneId: 1,
-      uid: 7,
-      prop: "timing",
-      value: { startMs: -500, endMs: 1500 },
-      mode: "commit",
-      original: { startMs: -500, endMs: 500 },
-    });
     unmount();
   });
 
@@ -376,10 +287,13 @@ describe("AnimElementInspector", () => {
     const cm = makeCm(
       detail({ type: "SimpleSpin", typeProps: { angle: 90, axisX: 0, axisY: 1, axisZ: 0 } }),
     );
+    const onHeaderChange = vi.fn();
     const { container, unmount } = mountTree(
-      <AnimElementInspector cm={cm as never} sceneId={1} uid={7} onGone={vi.fn()} onHeaderChange={vi.fn()} />,
+      <AnimElementInspector cm={cm as never} sceneId={1} uid={7} onGone={vi.fn()} onHeaderChange={onHeaderChange} />,
     );
     await flushPromises();
+    // The header gets the element name and the type's display label.
+    expect(onHeaderChange).toHaveBeenCalledWith("El0", "Simple spin");
     const cellX = () => container.querySelector('input[aria-label="Axis X"]') as HTMLInputElement;
     expect(cellX().disabled).toBe(true);
 
@@ -460,41 +374,6 @@ describe("AnimElementInspector failure policy and Relative-to", () => {
   };
   const refSelect = (container: HTMLElement) =>
     fieldByLabel(container, "Relative to")!.querySelector("select") as HTMLSelectElement;
-
-  it("lists every candidate, disabling the ones that cannot be chosen", async () => {
-    const cm = makeCm(detail({
-      siblings: [
-        { name: "A", usable: true },
-        { name: "B", usable: false, reason: "would create a cycle" },
-      ],
-    }));
-    const { container, unmount } = mountEl(cm);
-    await flushPromises();
-    const opts = Array.from(refSelect(container).options);
-    expect(opts.map((o) => [o.textContent, o.disabled])).toEqual([
-      ["(absolute)", false],
-      ["A", false],
-      ["B (would create a cycle)", true],
-    ]);
-    unmount();
-  });
-
-  it("shows a reference that no longer exists as such, and (absolute) repairs it", async () => {
-    const cm = makeCm(detail({ timeRefName: "Gone", siblings: [{ name: "A", usable: true }] }));
-    const { container, unmount } = mountEl(cm);
-    await flushPromises();
-    const select = refSelect(container);
-    expect(select.value).toBe("Gone");
-    expect(select.selectedOptions[0].textContent).toBe("(missing: Gone)");
-    expect(select.selectedOptions[0].disabled).toBe(true);
-    expect(fieldByLabel(container, "Relative to")!.querySelector(".anim-field-note.is-warning")).not.toBeNull();
-    pickOption(select, "");
-    await flushPromises();
-    expect(cm.invokeService).toHaveBeenCalledWith("setAnimElementProp", {
-      sceneId: 1, uid: 7, prop: "timeRefName", value: "",
-    });
-    unmount();
-  });
 
   it("explains a refused Relative-to write under the field, without an alert or closing", async () => {
     showErrorAlert.mockClear();

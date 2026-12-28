@@ -101,26 +101,6 @@ function fullEntries(over: Record<string, GenericPropEntry> = {}): GenericPropEn
 
 describe('the atomintr dashed-line page', () => {
 
-  it('shows blank cells for unused (negative) segments and the value otherwise', () => {
-    const { container, unmount } = mountTree(
-      <SchemaSection
-        section={ATOMINTR_SECTIONS[1]}
-        rendererType="atomintr"
-        entries={fullEntries()}
-        onSet={vi.fn()}
-        onSetMany={vi.fn()}
-        onReset={vi.fn()}
-        sceneId={1}
-      />,
-    )
-    const cells = Array.from(
-      container.querySelectorAll('.atomintr-stipple-row .h3-form-number-cell'),
-    ) as HTMLInputElement[]
-    // stipple0=1, stipple1=1, stipple2..5 = -1 -> blank.
-    expect(cells.map((c) => c.value)).toEqual(['1', '1', '', '', '', ''])
-    unmount()
-  })
-
   it('disables the stipple cells while the line is solid', () => {
     const off = fullEntries({
       stipple0: entry({ key: 'stipple0', type: 'real', value: -1 }),
@@ -162,6 +142,8 @@ describe('the atomintr dashed-line page', () => {
     const cells = Array.from(
       container.querySelectorAll('.atomintr-stipple-row .h3-form-number-cell'),
     ) as HTMLInputElement[]
+    // An unused (negative) segment shows blank: stipple0=1, stipple1=1, stipple2..5 = -1.
+    expect(cells.map((c) => c.value)).toEqual(['1', '1', '', '', '', ''])
     // Type a value into the third cell (stipple2, currently -1 -> blank).
     act(() => typeInto(cells[2], '0.5'))
     act(() =>

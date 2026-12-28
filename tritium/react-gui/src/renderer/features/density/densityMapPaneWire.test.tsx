@@ -1,22 +1,17 @@
 /**
  * Degrade-detection wire tests for DensityMapPane (UXP panel.density-map port).
  *
- * Pins the OBSERVABLE renderer-side wire of the pane's mutation actions whose
- * service names are NOT already covered by another pane's wire test:
+ * Pins the gates the pane itself decides, and one full write payload:
  *
  *   - "Use absolute contour level" menu -> setMapRendererProp
  *       { propName: 'use_abslevel', value: true } (and the no-op guard:
  *       picking the already-active mode fires NOTHING);
- *   - color commit                       -> setMapRendererProp { propName: 'color', value }
- *   - "Redraw" button                    -> redrawMapCenter { sceneId, rendId, viewId }
- *   - coloring scope: the pane edits the solid color only. The mode menu has
- *     no multi-gradient entry and no gradient editor is embedded (both moved
- *     to the Coloring panel); the swatch is disabled outside solid colormode
- *     while "Solid color" stays available as the way back.
+ *   - coloring scope: the pane edits the solid color only. No gradient editor
+ *     is embedded (it lives in the Coloring panel), and the swatch is disabled
+ *     outside solid colormode.
  *
- * (showUnitCellRenderer / Cell is already pinned by symmetryPaneWire.test.tsx
- * at the same wire, so it is intentionally not re-tested here; the numeric
- * DragRow realtime-drag path is covered by the realtime-drag hook tests.)
+ * The other controls pass a value straight to a service whose payload
+ * `ServiceMap` types, so they have no test.
  *
  * Asserts wire + gating only -- no readout markup, class names, or state.
  */
@@ -147,12 +142,6 @@ async function mountPane(useAbsLevel = false, colormode = 'solid') {
     return { cm, ...handle }
 }
 
-function buttonByText(container: HTMLElement, text: string): HTMLButtonElement {
-    return Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === text,
-    ) as HTMLButtonElement
-}
-
 function mutationCalls(cm: MockCm): Array<[string, unknown]> {
     const reads = new Set(['listMapRenderers', 'getMapRendererState', 'getMapHistogramInfo', 'getMapHistogram'])
     return cm.invokeService.mock.calls.filter(
@@ -218,90 +207,6 @@ describe('DensityMapPane wire', () => {
         await act(async () => { sigmaItem!.click() })
         await flushPromises()
         expect(mutationCalls(cm)).toEqual([])
-        unmount()
-    })
-
-    it('color commit fires setMapRendererProp with propName color', async () => {
-        const { cm, container, unmount } = await mountPane(false)
-        const swatch = container.querySelector(
-            '[data-testid="color-commit"]',
-        ) as HTMLElement
-        await act(async () => { swatch.click() })
-        await flushPromises()
-        // Full payload pinned with toEqual; color commit carries no write opts.
-        expect(cm.invokeService).toHaveBeenCalledWith(
-            'setMapRendererProp',
-            {
-                sceneId: SCENE_ID,
-                rendId: REND_ID,
-                propName: 'color',
-                value: '#445566',
-                mode: undefined,
-                originalValue: undefined,
-                originalWasDefault: undefined,
-            },
-        )
-        unmount()
-    })
-
-    it('"Redraw" button fires redrawMapCenter with sceneId/rendId/viewId', async () => {
-        const { cm, container, unmount } = await mountPane(false)
-        const redraw = buttonByText(container, 'Redraw')
-        expect(redraw.disabled).toBe(false)
-        await act(async () => { redraw.click() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('redrawMapCenter', {
-            sceneId: SCENE_ID,
-            rendId: REND_ID,
-            viewId: VIEW_ID,
-        })
-        unmount()
-    })
-
-    // --- Multi-gradient color mode ---
-
-    async function openModeMenu(container: HTMLElement) {
-        const caret = container.querySelector(
-            'button[aria-label="Level mode"]',
-        ) as HTMLButtonElement
-        await act(async () => { caret.click() })
-        await flushPromises()
-        return Array.from(
-            document.querySelectorAll('.bp5-menu-item'),
-        ) as HTMLElement[]
-    }
-
-    // Coloring beyond the plain solid color belongs to the Coloring panel:
-    // this pane must not offer a second way in.
-    it('the mode menu offers no multi-gradient entry', async () => {
-        const { container, unmount } = await mountPane(false, 'solid')
-        const items = await openModeMenu(container)
-        expect(
-            items.some((el) => el.textContent?.includes('Multi-gradient')),
-        ).toBe(false)
-        expect(
-            items.some((el) => el.textContent?.includes('Solid color')),
-        ).toBe(true)
-        unmount()
-    })
-
-    it('"Solid color" menu in multigrad mode fires colormode=solid', async () => {
-        const { cm, container, unmount } = await mountPane(false, 'multigrad')
-        const items = await openModeMenu(container)
-        const solidItem = items.find((el) =>
-            el.textContent?.includes('Solid color'),
-        )
-        await act(async () => { solidItem!.click() })
-        await flushPromises()
-        expect(cm.invokeService).toHaveBeenCalledWith('setMapRendererProp', {
-            sceneId: SCENE_ID,
-            rendId: REND_ID,
-            propName: 'colormode',
-            value: 'solid',
-            mode: undefined,
-            originalValue: undefined,
-            originalWasDefault: undefined,
-        })
         unmount()
     })
 

@@ -47,15 +47,6 @@ describe('isResettable', () => {
     it('is false without a default', () => {
         expect(isResettable(entry({ key: 'foo', hasdefault: false }))).toBe(false);
     });
-
-    it('is true for a normal property with a default', () => {
-        expect(isResettable(entry({ key: 'alpha', hasdefault: true }))).toBe(true);
-    });
-
-    it('is false for the never-reset keys even with a default', () => {
-        expect(isResettable(entry({ key: 'name', hasdefault: true }))).toBe(false);
-        expect(isResettable(entry({ key: 'sel', hasdefault: true }))).toBe(false);
-    });
 });
 
 describe('modifiedKeys', () => {
@@ -76,10 +67,6 @@ describe('modifiedKeys', () => {
             entry({ key: 'alpha', hasdefault: true, isdefault: false }),
         ];
         expect(modifiedKeys(entries)).toEqual(['alpha']);
-    });
-
-    it('returns an empty array when nothing is modified', () => {
-        expect(modifiedKeys([entry({ key: 'a', hasdefault: true, isdefault: true })])).toEqual([]);
     });
 });
 

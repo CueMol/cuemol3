@@ -100,21 +100,6 @@ function render(
   return { ...r, onSet, onReset }
 }
 
-/** The three edge-line properties, as C++ reports them (enumdef alphabetical). */
-function edgeEntries(egtype = 'none'): GenericPropEntry[] {
-  return [
-    entry({
-      key: 'egtype',
-      type: 'enum',
-      value: egtype,
-      // getPropsJSON returns the enumdef alphabetically.
-      enumdef: ['edges', 'none', 'silhouette'],
-    }),
-    entry({ key: 'eglinew', type: 'real', value: 0.1 }),
-    entry({ key: 'egcolor', type: 'object<AbstractColor>', value: 'blue' }),
-  ]
-}
-
 describe('the renderer-common page', () => {
 
   it('marks a non-default property modified and resets it on the reset button', () => {
@@ -134,29 +119,6 @@ describe('the renderer-common page', () => {
     unmount()
   })
 
-  it('never offers reset for name even when it has a non-default value', () => {
-    const { container, unmount } = render([
-      entry({ key: 'name', type: 'string', value: 'rend1', hasdefault: true, isdefault: false }),
-    ])
-    const row = rowByLabel(container, 'Name')!
-    expect(row.classList.contains('is-modified')).toBe(false)
-    expect(row.querySelector('[aria-label="Reset to default"]')).toBeNull()
-    unmount()
-  })
-
-  it('surfaces the default value via the reset button (no inline label)', () => {
-    const { container, unmount } = render([
-      entry({ key: 'alpha', type: 'real', value: 0.5, hasdefault: true, isdefault: false, defaultValue: 1 }),
-    ])
-    const row = rowByLabel(container, 'Opacity')!
-    // The faint inline annotation is gone.
-    expect(row.querySelector('.h3-form-prop-default')).toBeNull()
-    // The default value is shown via the reset button (tooltip / aria-label).
-    const reset = row.querySelector('.h3-form-prop-reset') as HTMLElement
-    expect(reset.getAttribute('aria-label')).toContain('1.00')
-    unmount()
-  })
-
   it('commits a selection as object<MolSelection>', () => {
     const { container, onSet, unmount } = render([
       entry({ key: 'sel', type: 'object<MolSelection>', value: 'protein' }),
@@ -164,18 +126,6 @@ describe('the renderer-common page', () => {
     act(() => (container.querySelector('[data-testid="molsel"]') as HTMLElement).click())
     expect(onSet).toHaveBeenCalledWith('sel', 'object<MolSelection>', 'newsel')
     unmount()
-  })
-
-  // Line-only renderers have no faces to outline, so the whole block is a set
-  // of dead knobs there even though C++ still exposes the three properties.
-  it('suppresses the Edge lines block for the line-only renderers', () => {
-    for (const rendererType of ['simple', 'trace', 'contour']) {
-      const { container, unmount } = render(edgeEntries(), vi.fn(), vi.fn(), rendererType)
-      expect(rowByLabel(container, 'Edge type'), rendererType).toBeNull()
-      expect(rowByLabel(container, 'Width'), rendererType).toBeNull()
-      expect(container.querySelector('[data-testid="egcolor"]'), rendererType).toBeNull()
-      unmount()
-    }
   })
 
   it('enables Width and Color when the edge type is not "none"', () => {

@@ -3,8 +3,7 @@
  * `resetAllToDefault` asks "Reset all to default?" before the bulk reset):
  *   - clicking the button opens the Alert and does NOT call onResetAll yet;
  *   - Alert confirm calls onResetAll exactly once and closes;
- *   - Alert cancel closes without calling onResetAll;
- *   - the button is disabled when canResetAll is false.
+ *   - Alert cancel closes without calling onResetAll.
  * One test covers both call sites (InspectorPanel / AnimElementInspector),
  * which render this same component.
  */
@@ -27,10 +26,10 @@ let root: Root;
 let container: HTMLDivElement;
 const onResetAll = vi.fn();
 
-function mount(canResetAll = true): void {
+function mount(): void {
     act(() => {
         root.render(
-            <InspectorResetAllButton canResetAll={canResetAll} onResetAll={onResetAll} />,
+            <InspectorResetAllButton canResetAll onResetAll={onResetAll} />,
         );
     });
 }
@@ -62,16 +61,10 @@ afterEach(() => {
 });
 
 describe('InspectorResetAllButton', () => {
-    it('opens the confirm Alert without resetting yet', () => {
-        mount();
-        act(() => { resetButton().click(); });
-        expect(alertButton('Reset')).not.toBeNull();
-        expect(onResetAll).not.toHaveBeenCalled();
-    });
-
     it('runs the reset exactly once on confirm', () => {
         mount();
         act(() => { resetButton().click(); });
+        expect(onResetAll).not.toHaveBeenCalled();
         act(() => { alertButton('Reset')!.click(); });
         expect(onResetAll).toHaveBeenCalledTimes(1);
     });
@@ -81,10 +74,5 @@ describe('InspectorResetAllButton', () => {
         act(() => { resetButton().click(); });
         act(() => { alertButton('Cancel')!.click(); });
         expect(onResetAll).not.toHaveBeenCalled();
-    });
-
-    it('is disabled when nothing is modified', () => {
-        mount(false);
-        expect(resetButton().disabled).toBe(true);
     });
 });

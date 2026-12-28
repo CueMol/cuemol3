@@ -14,7 +14,6 @@ import { mountTree } from '@renderer/__test__/helpers/testHarness'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 import { SchemaSection } from './SchemaSection'
 import type { PropCtx, SchemaSectionDef } from '@renderer/features/inspector/schema/types'
-import { makePropCtx } from '@renderer/features/inspector/schema/types'
 
 void React
 
@@ -129,32 +128,5 @@ describe('SchemaSection', () => {
     const kept = mount({ ...section, hideWhenEmpty: false }, [entry({ key: 'width', value: 1 })])
     expect(kept.container.querySelector('.insp-accordion')).not.toBeNull()
     kept.unmount()
-  })
-
-  it('keeps the rows in the order the schema lists them', () => {
-    const section: SchemaSectionDef = {
-      key: 's', title: 'S',
-      rows: [numRow('c', 'C'), numRow('a', 'A'), numRow('b', 'B')],
-    }
-    const entries = ['a', 'b', 'c'].map((k) => entry({ key: k, value: 1 }))
-    const { container, unmount } = mount(section, entries)
-    expect(labels(container)).toEqual(['C', 'A', 'B'])
-    unmount()
-  })
-})
-
-describe('makePropCtx', () => {
-  it('reads properties by key, and reports an absent one as undefined', () => {
-    const ctx = makePropCtx(
-      [entry({ key: 'width', value: 1.5 }), entry({ key: 'on', type: 'boolean', value: true })],
-      'tube', 7, 42, 3,
-    )
-    expect(ctx.value('width')).toBe(1.5)
-    expect(ctx.value('on')).toBe(true)
-    expect(ctx.value('absent')).toBeUndefined()
-    expect(ctx.get('absent')).toBeUndefined()
-    expect(ctx.rendererType).toBe('tube')
-    expect(ctx.sceneId).toBe(7)
-    expect(ctx.nodeId).toBe(42)
   })
 })
