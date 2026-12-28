@@ -296,6 +296,9 @@ capability (`getAvailableSceneExporters` が返す handler 名) で隠す**。�
 3. パッケージに `--with-legacy` を足し、legacy plugin と POV-Ray 本体の同梱を連動させる
 4. テスト: plugin が無い版で `getInfoJSON2()` に `pov` が出ないこと、ある版で出ること (C++ 1 件)。
    TS は capability で POV-Ray が消える経路を 1 件
+   POV-Ray の書き出し (`rendering/PovDisplayContext.cpp` ほか) の中身には、今テストが無い。plugin に出す前に、
+   書き出しの契約を最小限の gtest で固定する。隠線と輪郭線 (`rendering/RendIntData.cpp` の `calcSilhIntrsec` と
+   `writeSilhLines`) も同じ。使うのは POV-Ray と LuxRender だけで、可視の判定と輪郭の交点にテストが無い
 
 ---
 
