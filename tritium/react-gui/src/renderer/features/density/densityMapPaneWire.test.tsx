@@ -55,6 +55,20 @@ vi.mock('@renderer/h3-kit/colorpicker/ColorPickerContext', () => ({
     useColorPickerCtx: () => ({ cm: null, sceneId: undefined }),
 }))
 
+// Level strip seam: jsdom lays nothing out, so its callbacks are called here.
+type LevelProps = Pick<
+    React.ComponentProps<typeof import('@renderer/h3-kit/gradient').LevelHistogramField>,
+    'onDragStart' | 'onPreview' | 'onCommit' | 'onAbort'
+>
+const level = vi.hoisted(() => ({ props: null as unknown }))
+vi.mock('@renderer/h3-kit/gradient', async (original) => ({
+    ...(await original<object>()),
+    LevelHistogramField: (props: LevelProps) => {
+        level.props = props
+        return null
+    },
+}))
+
 import { DensityMapPane } from '@renderer/features/density/DensityMapPane'
 import { mountTree, flushPromises } from '@renderer/__test__/helpers/testHarness'
 import { withPaneEnv } from '@renderer/__test__/helpers/paneEnv'
@@ -105,7 +119,7 @@ function makeCm(useAbsLevel: boolean, colormode = 'solid'): MockCm {
                         maxLevel: 5, minLevel: -5, uiLevelRange: [-5, 5], uiAbsLevelRange: [-5, 5], maxExtent: 100, denSigma: 1,
                         regionResolved: 'box', mapType: 'xtal',
                         dust: null,
-                        defaults: { alpha: false, siglevel: false, extent: false, dust_size: false },
+                        defaults: { alpha: false, siglevel: true, extent: false, dust_size: false },
                     },
                 })
             }
@@ -229,5 +243,51 @@ describe('DensityMapPane wire', () => {
         expect(solidSwatch.disabled).toBe(false)
         expect(solid.container.querySelector('.mg-stopbar')).toBeNull()
         solid.unmount()
+    })
+
+    /** The drag-related part of every property write, in order. */
+    function writes(cm: MockCm): unknown[][] {
+        return cm.invokeService.mock.calls
+            .filter((c) => c[0] === 'setMapRendererProp')
+            .map((c) => {
+                const a = c[1] as Record<string, unknown>
+                return [a.propName, a.value, a.mode, a.originalValue, a.originalWasDefault]
+            })
+    }
+
+    it('a level drag commits one step from the value and default flag it started with', async () => {
+        const { cm, unmount } = await mountPane(false)
+        const props = (): Required<LevelProps> => level.props as Required<LevelProps>
+        act(() => props().onDragStart())
+        await act(async () => { props().onPreview(2); await flushPromises() })
+        act(() => props().onCommit(3, 1.5))
+        // A click on the strip commits with no drag: the live flag counts.
+        act(() => props().onCommit(4, 1.5))
+        act(() => props().onDragStart())
+        act(() => props().onAbort(1.5))
+        expect(writes(cm)).toEqual([
+            ['level', 2, 'preview', undefined, undefined],
+            ['level', 3, 'commit', 1.5, true],
+            ['level', 4, 'commit', 1.5, true],
+            ['level', 1.5, 'abort', undefined, true],
+        ])
+        unmount()
+    })
+
+    it('an extent drag writes once, on release (the map is marched anew each time)', async () => {
+        const { cm, container, unmount } = await mountPane(false)
+        const row = Array.from(container.querySelectorAll('.h3-form-drag')).find((el) =>
+            el.querySelector('.h3-form-drag-value')?.textContent?.startsWith('10'),
+        ) as HTMLElement
+        const move = (px: number): void => {
+            const ev = new MouseEvent('mousemove')
+            Object.defineProperty(ev, 'movementX', { value: px })
+            document.dispatchEvent(ev)
+        }
+        act(() => { row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+        await act(async () => { move(4); move(80); await flushPromises() })
+        act(() => { document.dispatchEvent(new MouseEvent('mouseup')) })
+        expect(writes(cm)).toEqual([['extent', 20, undefined, undefined, undefined]])
+        unmount()
     })
 })

@@ -568,3 +568,14 @@ RGB / HSB の数値欄も `useNumericDraft` に載せた。打鍵中は preview 
 以前は 1 打鍵ごとに確定し、undo が桁数だけ積まれた。Esc は、編集を始めたときの色の**文字列**に戻す (`ColorPicker` が持つ。
 panel は `$molcol` や `red` を RGB としてしか知らない)。popover を閉じるときは、先に編集中の数値欄を blur して確定させ、
 同じ色をもう一度確定しない。▲ / ▼ は今までどおり 1 段ごとに確定する。
+
+### drag 中の preview は `useDragTransaction` に載せる
+
+「元の状態を凍結する、送信は 1 つずつで途中の frame は最新だけ残す、終わったら何も送らない」は
+`hooks/react/useDragTransaction.ts` が持つ。`useRealtimeDragProp` (数値の行)、`MultiGradSection` の stop の drag、
+`DensityMapPane` の level の drag がこれを使う。level の drag は以前、frame ごとに送っていたので、重い map で遅れた。
+property の書き込みの option (preview / commit / abort、元の値に戻ったら abort) は `utils/dragWrites.ts` の `dragWrites` が作り、
+`NumRow`・`OptionalNumRow`・`DragRow`・`GenericTab` の複製は無くなった。元の値に戻っても commit する `useAnimTimingDrag` は
+対象にしない。
+
+先に固定したテストで、`useRebinnedHistogram` が、対象が無くなった後に届いた古い応答を表示することが分かり、直した。

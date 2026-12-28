@@ -71,6 +71,7 @@ import {
 } from '@renderer/event'
 import { useCueMolEventListener } from '@renderer/hooks/cuemol/useCueMolEventListener'
 import { CueColorField, ColorPickerProvider } from '@renderer/h3-kit/colorpicker'
+import { useDragTransaction } from '@renderer/hooks/react/useDragTransaction'
 import { fireService } from '@renderer/utils/fireService'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
 import { useActiveScene } from '@renderer/state/workspace'
@@ -344,34 +345,34 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
         dragging: levelDragging,
         filterBusy,
     })
-    // The default flag the undo step has to put back, frozen when the gesture
-    // starts (a preview frame already clears it).
-    const levelWasDefaultRef = useRef(false)
+    // Holds the default flag the undo step has to put back, as it was when the
+    // gesture started (a preview frame already clears it).
+    const levelDrag = useDragTransaction<boolean>()
+    const siglevelIsDefault = state?.defaults.siglevel ?? false
     const onLevelDragStart = useCallback(() => {
-        levelWasDefaultRef.current = state?.defaults.siglevel ?? false
+        levelDrag.begin(siglevelIsDefault)
         setLevelDragging(true)
-    }, [state])
+    }, [levelDrag, siglevelIsDefault])
     const onLevelPreview = useCallback(
-        (v: number) => setProp('level', v, { mode: 'preview' }),
-        [setProp],
+        (v: number) => levelDrag.preview(() => setProp('level', v, { mode: 'preview' })),
+        [levelDrag, setProp],
     )
     const onLevelCommit = useCallback(
         (v: number, original: number) => {
             // A click commits without a drag: its default flag is the live one.
-            const wasDefault = levelDragging
-                ? levelWasDefaultRef.current
-                : state?.defaults.siglevel ?? false
+            const wasDefault = levelDrag.end()?.original ?? siglevelIsDefault
             setLevelDragging(false)
             void setProp('level', v, { mode: 'commit', originalValue: original, originalWasDefault: wasDefault })
         },
-        [setProp, levelDragging, state],
+        [levelDrag, setProp, siglevelIsDefault],
     )
     const onLevelAbort = useCallback(
         (original: number) => {
+            const wasDefault = levelDrag.end()?.original ?? siglevelIsDefault
             setLevelDragging(false)
-            void setProp('level', original, { mode: 'abort', originalWasDefault: levelWasDefaultRef.current })
+            void setProp('level', original, { mode: 'abort', originalWasDefault: wasDefault })
         },
-        [setProp],
+        [levelDrag, setProp, siglevelIsDefault],
     )
 
     const modeMenu = (

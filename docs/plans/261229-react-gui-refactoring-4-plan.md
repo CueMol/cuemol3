@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 16 | P13 drag の preview / commit の統一 | M | 一部変わる | 要 |
 | 17 | T3 C++ の JSON と TS の読み取りの突き合わせ | M | 不変 | 不要 |
 | 18 | T4 inspector の parity の fixture | S-M | 不変 | 不要 |
 
@@ -87,38 +86,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 5. 食い違った規則を 1 つにする
-
-### P13. drag の preview -> commit -> abort
-
-**問題**: 「drag 中は undo なしで反映し、離したら 1 回だけ undo に積み、Esc で戻す」実装が 3 つある。
-
-| 実装 | 送信をまとめるか | 終了後に送らないか |
-|---|---|---|
-| `renderer/hooks/react/useRealtimeDragProp.ts` | する | する |
-| `features/coloring/MultiGradSection.tsx` | する | しない (P3 で応急の修正) |
-| `features/density/DensityMapPane.tsx` の level | しない (frame ごとに送る) | - |
-
-さらに、「元の値に戻ったら abort、そうでなければ元の値つきで commit」の約 25 行が `NumRow`、`OptionalNumRow`、`DragRow`、
-`GenericTab` に複製されている。
-
-**変更**:
-
-1. `hooks/react/useDragTransaction.ts` に、値の型に依らない部分 (元の値の凍結、送信を 1 つずつにまとめること、終了後に
-   送らないこと) を置く。`useRealtimeDragProp` はその上に作り直す。
-2. `MultiGradSection` と level の drag を載せる。元の値の表示に戻す処理と safety timer は `MultiGradSection` に残す。
-3. 複製された約 25 行を、書き込みの option を作る純関数 1 つにする。`features/inspector/anim/useAnimTimingDrag.ts` は元の値に
-   戻っても commit するので、この関数には載せない。
-
-`useRealtimeDragProp` は `MultiNumRow` と `DerivedNumRow` も使うので、戻り値と callback の形を変えない。level では、drag を
-始めたときの `siglevel` の既定の flag を凍結することと、drag なしの click でその時点の flag を使って commit することを保つ。
-
-`features/animation/useStripDrag.ts` は C++ への preview が無く性質が違うので、対象にしない。
-
-**テスト**: 先に次の 2 件で固定する: density の Level / Extent の drag の payload (`mode`、`originalValue`、
-`originalWasDefault`)、`h3-kit/gradient/useRebinnedHistogram` の再取得の規則 (1 bin の中の pan では取らない、`paused`、
-古い結果の破棄)。`useRealtimeDragProp.test.ts` の規則の部分は `useDragTransaction` に移す。
-
-**目視**: gradient の stop と level の drag、Esc、undo / redo、重い map での追従。
 
 ---
 
