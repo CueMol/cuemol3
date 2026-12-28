@@ -553,11 +553,11 @@ Also note the "runs synchronously inside the Web Worker" wording under *Worker d
 cd tritium/react-gui && npm test    # vitest run
 ```
 
-**必要最低限にする** (root `CLAUDE.md` の「テスト方針」)。既に 540 ファイル / 4000 件以上あり、
+**必要最低限にする** (root `CLAUDE.md` の「テスト方針」)。既に 540 ファイル / 3200 件以上あり、
 これ以上の増加は開発コストに直結する。1 機能につき数件、契約 (wire 形式・fallback・txn 粒度・
 ループ防止) を pin するものだけを書き、forwarding や見た目のテストは書かない。
 
-Tests use **Vitest**: worker, main and shared suites run in the `node` environment, the rest in jsdom (two projects in `vitest.config.ts`). A test file goes next to the module it covers (`Foo.test.ts` beside `Foo.ts`); ESLint rejects one in `__test__/`, which holds shared helpers and fixtures only. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `src/renderer/__test__/helpers/testHarness.tsx`.
+Tests use **Vitest**: worker, main and shared suites run in the `node` environment, the rest in jsdom (two projects in `vitest.config.ts`). A test file goes next to the module it covers (`Foo.test.ts` beside `Foo.ts`); ESLint rejects one in `__test__/`, which holds shared helpers and fixtures only. No `@testing-library/react` — use `createRoot` + `act()` directly, following the pattern in `useActiveTool.test.ts`. Common helpers (`makeRenderHook`, `mountTree`, `setupElectronAPI`, `flushPromises`) live in `src/renderer/__test__/helpers/testHarness.tsx`; `inspectorRows.ts` beside it has the property entry and row lookups of the inspector section tests.
 
 `*.itest.ts` in `src/renderer/worker/integration/` runs the worker engine on the real addon
 (`npm run test:integration`; needs libcuemol2 and `tritium/core` built, so not part of `npm test`).

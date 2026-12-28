@@ -46,8 +46,6 @@ libcuemol2 の C++ gtest、Python、node addon の Jest、tritium/react-gui の 
   既定のビルドでは走らない。ON でビルドして畳む。
 - Python の ndarray 変換の 4 ファイル (33 件 → 12 件程度): 同じ参照カウントの経路の繰り返しが
   ある。ローカルで pytest を回して (`task build_pytest`) から畳む。
-- react-gui の Vitest (UI 側と、`worker/` の 2 回目) は調査が済み、
-  [261228-react-gui-vitest-refactoring-plan.md](261228-react-gui-vitest-refactoring-plan.md) に分けた。
 
 ---
 
@@ -137,9 +135,7 @@ libcuemol2 の C++ gtest、Python、node addon の Jest、tritium/react-gui の 
 
 react-gui の Vitest の監査 ([261228-react-gui-vitest-audit/](../reviews/261228-react-gui-vitest-audit/))
 で見つかった、壊れても今は気付けないもの。1 項目 1 件。「テスト方針」の「書くもの」に当たるもの
-だけを選んだ (監査の記録にはこれ以外の候補もある)。テストを減らす計画
-([261228-react-gui-vitest-refactoring-plan.md](261228-react-gui-vitest-refactoring-plan.md)) とは
-別の作業で、その領域のコードを次に触るときに足す。先に足すなら「過去に壊れたとソースが書いている
+だけを選んだ (監査の記録にはこれ以外の候補もある)。その領域のコードを次に触るときに足す。先に足すなら「過去に壊れたとソースが書いている
 もの」から。
 
 **古い応答の破棄、再取得の抑止 (状態同期)**
