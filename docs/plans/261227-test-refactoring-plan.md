@@ -46,9 +46,8 @@ libcuemol2 の C++ gtest、Python、node addon の Jest、tritium/react-gui の 
   既定のビルドでは走らない。ON でビルドして畳む。
 - Python の ndarray 変換の 4 ファイル (33 件 → 12 件程度): 同じ参照カウントの経路の繰り返しが
   ある。ローカルで pytest を回して (`task build_pytest`) から畳む。
-- react-gui の UI 側の Vitest (`features`、`plugins`、`h3-kit`、`dialogs`、`shell`、`state` など
-  約 2,000 件) は調べていない。`worker/` の外の 31 ファイルに `invokeService` の呼び出し引数を
-  確かめる assert が 118 か所あることだけ分かっている。別の調査と計画にする。
+- react-gui の Vitest (UI 側と、`worker/` の 2 回目) は調査が済み、
+  [261228-react-gui-vitest-refactoring-plan.md](261228-react-gui-vitest-refactoring-plan.md) に分けた。
 
 ---
 
@@ -131,3 +130,79 @@ libcuemol2 の C++ gtest、Python、node addon の Jest、tritium/react-gui の 
 `qsys/EditInfo.cpp`、`qsys/TestRenderer.cpp`。`molstr/CnsParFile.cpp` は XML の toppar が
 読めないときだけ通る旧経路。`src/qlib` の旧い手書きのテスト基盤 (`TestClass.hpp`、
 `test_main.cpp`、`run_test.sh`) も使われていない。削除は別の作業にする。
+
+---
+
+## 7. react-gui の、テストの無い契約
+
+react-gui の Vitest の監査 ([261228-react-gui-vitest-audit/](../reviews/261228-react-gui-vitest-audit/))
+で見つかった、壊れても今は気付けないもの。1 項目 1 件。「テスト方針」の「書くもの」に当たるもの
+だけを選んだ (監査の記録にはこれ以外の候補もある)。テストを減らす計画
+([261228-react-gui-vitest-refactoring-plan.md](261228-react-gui-vitest-refactoring-plan.md)) とは
+別の作業で、その領域のコードを次に触るときに足す。先に足すなら「過去に壊れたとソースが書いている
+もの」から。
+
+**古い応答の破棄、再取得の抑止 (状態同期)**
+
+- `state/inspector/InspectorProvider.fetchProps` の古い応答の破棄
+- `useActiveViewState` の、取得中に tab が切り替わったときの guard
+- `features/scene/useSceneTree` の `ui_collapsed` の PROPCHG filter (壊れると開閉のたびに再取得)
+- `h3-kit/gradient/useRebinnedHistogram` (1 bin の中の pan では再取得しない、`paused`、古い結果の破棄)
+- `h3-kit/MolSelList/useSelHitCount` の debounce と古い結果の破棄
+- `plugins/sequence` の `useMolSequenceData` の、選択が変わったときの部分的な再取得
+
+**wire と境界**
+
+- `shell/useElectronIpc` が listen する channel と、`SCENE_FILE_OPENED` / `OBJ_FILE_OPENED` を
+  command の引数に組み替える形
+- `worker/client` の `WorkerTransport._handleWorkerCrash`: 実行中の呼び出しを reject し、busy の
+  counter を戻す (今は `terminate()` の経路だけ)
+- `main/appQuit.ts` の `quitApp` が `tritium_cli` に返す結果 (`'quit'` / `'cancelled'`)
+- `crash/installGlobalCrashHandlers` が `onerror` と `unhandledrejection` に付ける source
+- density の Level / Extent の drag 中の payload (`mode`、`originalValue`、`originalWasDefault`)
+
+**undo と記録**
+
+- `features/scene` の `resolveBulkItems` (group と一緒に選ばれた renderer を落とす。壊れると
+  1 つの txn の中で二重に削除する)
+- `S/sceneTree` の `recordDeleteNode`、`S/map/props.ts` の `recordPropWrite` (mock しているが
+  assert していない。preview と abort では記録しないことも)
+- `S/coloring` の `pastePaintEntries` が N 行を 1 つの txn に入れること
+- console の `undo` / `redo` (単独では txn なしで走り、長い行の中では拒否する)
+- `plugins/console/worker/runtime` の `qaxLog.ts` と `commandLog.ts` (`open_log`): 読み取りだけの
+  行は記録しない、二重に記録しない、追記は既存の file を読む、書き込みに失敗したら閉じる
+
+**過去に壊れたとソースが書いているもの、取り違えると結果が変わるもの**
+
+- `S/clipboard/copy.ts` の、group とその member を両方選んだときの重複の除去
+- `S/apbs/grid.ts` の `mol.sel` の復元
+- `pymol-console` の `fitCommands.ts` (358 行、テスト無し): 動く側の分子 (`align` / `super` /
+  `pair_fit` は `mobile, target`、`cealign` は `target, mobile`)
+- `S/navi/naviTool.ts` の `naviResidSel` の extend (範囲の文字列) と、`naviCtxtMenu.ts` の
+  `buildSelStr` (選択され、記録にも残る文字列)
+- `S/scene/saveScene.ts`: `.qsc` に書く `compat = '3.0'` の既定と、`write()` が投げたときの `detach()`
+- `S/sceneTree/reorderSceneNode.ts`: renderer group を group の中に入れない
+- `main/handlers/fileSystem` の、保存の前の `.bak` への rename
+- `main/windowState.isVisibleOnAnyDisplay` (保存した window の位置が画面の外のとき)
+- `WorkspaceProvider.closeTab` で `removeView` が reject したとき
+
+**C++ の JSON を TS が読むのに突き合わせが無いもの** (生成側の gtest と結合テストを 1 件ずつ。
+§2 と重なる項目はそちらで数える)
+
+- `superposeMol.ts` の `readStats`、`symmetryPanelOps.ts` の `getSpaceGroupNames` (mock 上の
+  テストも無い)
+- `getMapHistogram` (手書きの fake のテストだけ。そのテストは今 `h3-kit/gradient/levelHistogram.test.tsx`
+  にあり、`S/map/` に移す)
+- `plugins/sequence` の `getSeqPanelData`、`plugins/mdtools` の `getTrajectoryState`
+- scene の preset の既定値 (テストに手で写してある C++ の既定値)
+
+**inspector の parity の fixture** (`features/inspector/__fixtures__/rendererProps.json`)
+
+- `cap_mode` と `map_type_resolved` が無く、`schema/map.ts` と `densitymap.ts` の該当行
+  (Seal boundary、Map kind) が `rendererSectionParity.test.tsx` の snapshot に一度も現れない。
+  ballstick の `clip_cap_mode` も監査は無いとしている。fixture を取り直す。
+- snapshot に、書き込みが何も記録されない行 (`-> (nothing)`) が 260 ある。"Arrow height" の % の行、
+  nucl の "Base thick" と "Opacity" は値が上限にあって step が clamp されている疑い (原因は未確認)。
+  意図どおり何も書かない行と区別し、書き込みが見える値に変える。
+- 取り直した後に、drawmode の gate 3 件を fixture の variant に移し、
+  `schema/dsurfaceRendererSection.test.tsx` を消せる (監査 A)。
