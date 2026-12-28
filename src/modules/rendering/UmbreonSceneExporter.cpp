@@ -179,7 +179,7 @@ UmbreonSceneExporter::UmbreonSceneExporter()
      : m_bPerspective(true), m_bUseClipZ(true), m_nSupersample(3),
        m_nAaMode(0), m_nAaDepth(0),
        m_nAoSamples(0), m_dAoDistance(1.0e20), m_dAoIntensity(1.0),
-       m_dAoDiffuseFactor(0.0), m_bAoMultiScale(false), m_bAoBentNormal(false),
+       m_dAoDiffuseFactor(0.0), m_bAoMultiScale(false),
        m_bAoLowDiscrepancy(false), m_nAoResDiv(0),
        m_bShadows(false), m_nShadowSamples(1), m_dLightRadius(0.0),
        m_dLightIntensity(-1.0), m_dFlashFraction(-1.0),
@@ -274,7 +274,6 @@ void UmbreonSceneExporter::setupContext(UmbreonDisplayContext &ctx,
   prm.aoIntensity = m_dAoIntensity;
   prm.aoDiffuseFactor = m_dAoDiffuseFactor;
   prm.aoMultiScale = m_bAoMultiScale;
-  prm.aoBentNormal = m_bAoBentNormal;
   prm.aoLowDiscrepancy = m_bAoLowDiscrepancy;
   prm.aoResDiv = m_nAoResDiv;
   prm.shadows = m_bShadows;
@@ -484,7 +483,6 @@ LString UmbreonSceneExporter::applyRenderSettings(
     m_dAoIntensity = ub.r("aoIntensity", m_dAoIntensity);
     m_dAoDiffuseFactor = ub.r("aoDiffuseFactor", m_dAoDiffuseFactor);
     m_bAoMultiScale = ub.b("aoMultiScale", m_bAoMultiScale);
-    m_bAoBentNormal = ub.b("aoBentNormal", m_bAoBentNormal);
     m_bAoLowDiscrepancy = ub.b("aoLowDiscrepancy", m_bAoLowDiscrepancy);
     // "Per output pixel" (-1, interpolated; the fast path) or "Per shading
     // hit" (0); unknown = per output pixel

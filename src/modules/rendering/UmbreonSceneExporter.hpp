@@ -70,7 +70,6 @@ namespace render {
     bool m_bAoMultiScale;
 
     /// shade the ambient along the average unoccluded direction (bent normal)
-    bool m_bAoBentNormal;
 
     /// low-discrepancy AO sampling (Hammersley + per-pixel rotation)
     bool m_bAoLowDiscrepancy;

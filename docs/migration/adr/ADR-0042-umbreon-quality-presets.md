@@ -114,7 +114,7 @@ method.
 
 libcuemol2 gained the properties these axes need:
 
-- AO recipe: `aoDiffuseFactor`, `aoMultiScale`, `aoBentNormal`,
+- AO recipe: `aoDiffuseFactor`, `aoMultiScale`,
   `aoLowDiscrepancy`, `aoResDiv`. The renderer-side default for
   `aoDiffuseFactor` is the recipe value `1.0`, not umbreon's `0.0`; the C++
   constructor keeps umbreon's default so a caller that sets nothing renders as

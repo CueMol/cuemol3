@@ -35,7 +35,6 @@ UmbreonRenderSettings::UmbreonRenderSettings()
       m_aoIntensity(0.0),
       m_aoDiffuseFactor(0.0),
       m_aoMultiScale(false),
-      m_aoBentNormal(false),
       m_aoLowDiscrepancy(false),
       m_shadows(false),
       m_shadowSamples(1),

@@ -61,9 +61,6 @@ runtime_class UmbreonSceneExporter extends SceneExporter
   /// contact detail)
   property boolean aoMultiScale => m_bAoMultiScale;
 
-  /// shade the ambient along the average unoccluded direction (bent normal)
-  property boolean aoBentNormal => m_bAoBentNormal;
-
   /// Hammersley sequence with a per-pixel rotation instead of white noise;
   /// same cost, much less noise at a given sample count
   property boolean aoLowDiscrepancy => m_bAoLowDiscrepancy;

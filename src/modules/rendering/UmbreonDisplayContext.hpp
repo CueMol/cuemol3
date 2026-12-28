@@ -50,7 +50,6 @@ namespace render {
     /// -1 = gather per output pixel and interpolate (needs supersample > 1).
     double aoDiffuseFactor = 0.0;
     bool aoMultiScale = false;
-    bool aoBentNormal = false;
     bool aoLowDiscrepancy = false;
     int aoResDiv = 0;
     /// shadows: cast from the lights; samples per light (>1 = soft area light)

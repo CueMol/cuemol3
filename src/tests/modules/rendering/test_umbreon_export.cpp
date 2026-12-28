@@ -642,9 +642,7 @@ TEST(UmbreonExport, AutoAoDistanceScalesWithTheScene)
 // Each render parameter, changed on its own, changes the picture -- so one that
 // is not wired cannot hide behind the others. A row starts from plain local
 // shading, from AO, or from GI (the lights' ambient part and the gradient sky
-// act on the picture only through the GI gather). aoBentNormal is not here:
-// it changes nothing while umbreon's sky and ground tints are both white, and
-// no setting reaches them.
+// act on the picture only through the GI gather).
 TEST(UmbreonExport, EachRenderParameterReachesTheRenderer)
 {
     UmbreonRenderParams plain;
