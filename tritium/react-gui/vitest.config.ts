@@ -72,7 +72,9 @@ export default defineConfig({
       ],
       // Count files no test loads, too: they are the least covered of all.
       all: true,
-      reporter: ["text-summary", "json-summary", "html"],
+      // `json` writes coverage-final.json, which scripts/coverage-diff.mjs
+      // compares between two runs.
+      reporter: ["text-summary", "json-summary", "json", "html"],
       reportsDirectory: "coverage",
     },
   },
