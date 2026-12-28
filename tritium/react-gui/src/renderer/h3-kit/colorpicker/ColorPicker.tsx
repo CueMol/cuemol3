@@ -11,9 +11,9 @@
  *
  * The widget is controlled -- the parent owns the canonical colour string
  * via `value` / `onChange`. `onChange(value, completed)` fires with
- * `completed=false` during live slider drags and `true` on commit (popover
- * close, palette/named pick, text-box blur, mol-color pick), letting callers
- * debounce undo steps.
+ * `completed=false` during live slider drags and while a number is typed, and
+ * `true` on commit (Enter / blur of a number, popover close, palette/named
+ * pick, text-box blur, mol-color pick), letting callers debounce undo steps.
  *
  * Colour resolution (string -> RGB), the named-colour list, and the
  * out-of-gamut check are delegated to the `compileColor` / `getNamedColors`
@@ -135,6 +135,13 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
 
     // Latest live value, so the popover-close commit reports the final colour.
     const liveValueRef = useRef(value)
+    // The last colour handed over as committed. The parent's `value` follows
+    // only after a worker round trip, so closing compares with this too, or
+    // the commit of a number box would be repeated by the close it is part of.
+    const committedRef = useRef<string | null>(null)
+    // The colour a running preview started from, as the string it was given.
+    const previewStartRef = useRef<{ str: string; rgb: Rgb | null } | null>(null)
+    const panelRef = useRef<HTMLDivElement>(null)
 
     // The authoritative colour behind the swatch (shared with ColorSwatch).
     const { resolved, liveRgb, setLiveRgb } = useCompiledColor(cm, value, sceneId)
@@ -144,6 +151,7 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
     useEffect(() => {
         setDraft(value)
         liveValueRef.current = value
+        committedRef.current = null
     }, [value, sceneId, cm])
 
     const isMol = value === MOL_COLOR
@@ -152,13 +160,30 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
     // --- Live panel edits (sliders) ---
     const handlePanelChange = useCallback(
         (colorStr: string, rgb: Rgb, completed: boolean) => {
+            if (completed) {
+                previewStartRef.current = null
+                committedRef.current = colorStr
+            } else {
+                previewStartRef.current ??= { str: liveValueRef.current, rgb: liveRgb }
+            }
             liveValueRef.current = colorStr
             setDraft(colorStr)
             setLiveRgb(rgb)
             onChange(colorStr, completed)
         },
-        [onChange, setLiveRgb],
+        [onChange, liveRgb, setLiveRgb],
     )
+    // A typed number was given up: back to the string the edit started from,
+    // so `$molcol` or `red` stays the reference it was.
+    const handlePanelCancel = useCallback(() => {
+        const start = previewStartRef.current
+        if (!start) return
+        previewStartRef.current = null
+        liveValueRef.current = start.str
+        setDraft(start.str)
+        setLiveRgb(start.rgb)
+        onChange(start.str, false)
+    }, [onChange, setLiveRgb])
 
     // --- Named / palette pick (immediate commit, popover stays open) ---
     const handlePick = useCallback(
@@ -215,8 +240,12 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
 
     // Commit the live colour when the popover closes (UXP onPopupHiding).
     const handleClose = () => {
+        // End a number edit first: the click that closes the popover blurs the
+        // box only after this, which would commit a second time.
+        const focused = document.activeElement
+        if (focused instanceof HTMLElement && panelRef.current?.contains(focused)) focused.blur()
         setOpen(false)
-        if (liveValueRef.current !== value) {
+        if (liveValueRef.current !== value && liveValueRef.current !== committedRef.current) {
             onChange(liveValueRef.current, true)
         }
         onClose?.()
@@ -231,6 +260,7 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
                         mode={mode}
                         initialRgb={liveRgb ?? [0, 0, 0]}
                         onChange={handlePanelChange}
+                        onCancel={handlePanelCancel}
                     />
                 )
             case 'named':
@@ -259,7 +289,7 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
     })()
 
     const popoverContent = (
-        <div className="h3-color-panel">
+        <div className="h3-color-panel" ref={panelRef}>
             <ButtonGroup className="h3-color-modebar" fill>
                 {segments.map((seg) => (
                     <Button

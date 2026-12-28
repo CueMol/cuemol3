@@ -12,9 +12,10 @@
  * the colour string and the resolved RGB (for instant swatch preview).
  */
 
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { NumericInput } from '@blueprintjs/core'
 import { ColorSlider } from './ColorSlider'
+import { useNumericDraft } from '../form/useNumericDraft'
 import { hsbToRgb, packToHex, packToHsbString, rgbToHsb, type Hsb, type Rgb } from './colorMath'
 
 export type SliderMode = 'rgb' | 'hsb'
@@ -25,9 +26,15 @@ interface RgbHsbPanelProps {
     initialRgb: Rgb
     /**
      * Reports an edit: the CueMol colour string, its resolved RGB, and
-     * whether the gesture has completed (false during a slider drag).
+     * whether the gesture has completed (false during a slider drag and
+     * while a number is being typed).
      */
     onChange: (colorStr: string, rgb: Rgb, completed: boolean) => void
+    /**
+     * A typed number was given up. The panel cannot name the colour to go
+     * back to: it knows `$molcol` or `red` only as an RGB.
+     */
+    onCancel: () => void
 }
 
 interface RowSpec {
@@ -95,72 +102,81 @@ function hsbRows(hsb: Hsb): RowSpec[] {
     ]
 }
 
+/** One channel: gradient slider plus number box. */
+const ChannelRow: React.FC<{
+    row: RowSpec
+    onEdit: (value: number, completed: boolean) => void
+    onCancel: (start: number) => void
+}> = ({ row, onEdit, onCancel }) => {
+    const { inputProps, type } = useNumericDraft({
+        text: String(row.value),
+        min: row.min,
+        max: row.max,
+        live: { value: row.value, onChange: (v) => onEdit(v, false), onRevert: onCancel },
+        onCommit: (v) => onEdit(v, true),
+    })
+    return (
+        <div className="h3-color-slider-row">
+            <span className="h3-color-slider-label">{row.label}</span>
+            <ColorSlider
+                min={row.min}
+                max={row.max}
+                value={row.value}
+                gradient={row.gradient}
+                onChange={onEdit}
+            />
+            <NumericInput
+                small
+                className="h3-color-slider-spinner"
+                min={row.min}
+                max={row.max}
+                value={inputProps.value}
+                onValueChange={(_v, text) => type(text)}
+                // A stepper click is a whole edit; the text it left is committed.
+                onButtonClick={inputProps.onBlur}
+                onBlur={inputProps.onBlur}
+                onKeyDown={inputProps.onKeyDown}
+            />
+        </div>
+    )
+}
+
 /**
  * RGB/HSB slider panel: three gradient sliders + numeric spinners.
  */
-export const RgbHsbPanel: React.FC<RgbHsbPanelProps> = ({ mode, initialRgb, onChange }) => {
+export const RgbHsbPanel: React.FC<RgbHsbPanelProps> = ({ mode, initialRgb, onChange, onCancel }) => {
     // Working colour in the mode's native space, seeded once on mount.
     const [rgb, setRgb] = useState<Rgb>(initialRgb)
     const [hsb, setHsb] = useState<Hsb>(() => rgbToHsb(initialRgb))
 
-    // Raw text held per-row while its spinner is being edited (index-aligned
-    // with `rows`). Blueprint's NumericInput is fully controlled once `value`
-    // is set, so without this an empty / transiently-invalid keystroke has no
-    // onValueChange to move `value`, and the spinner immediately snaps back to
-    // the last digit instead of letting the field clear. Mirrors the fix
-    // applied to the h3-kit NumericField.
-    const [drafts, setDrafts] = useState<(string | null)[]>([null, null, null])
-    // Row semantics change with mode (R/G/B vs H/S/B); drop any in-progress
-    // edit rather than carry stale text into the other space.
-    useEffect(() => setDrafts([null, null, null]), [mode])
-    const setDraftAt = (i: number, text: string | null) => {
-        setDrafts((prev) => prev.map((d, idx) => (idx === i ? text : d)))
-    }
-
     const rows = mode === 'rgb' ? rgbRows(rgb) : hsbRows(hsb)
 
-    const edit = (index: number, next: number, completed: boolean) => {
-        if (mode === 'rgb') {
-            const out: Rgb = [...rgb]
-            out[index] = next
-            setRgb(out)
-            onChange(packToHex(out), out, completed)
-        } else {
-            const out: Hsb = [...hsb]
-            out[index] = next
-            setHsb(out)
-            const outRgb = hsbToRgb(out)
-            onChange(packToHsbString(out), outRgb, completed)
-        }
+    const withChannel = (index: number, next: number): Rgb => {
+        const out: Rgb = [...(mode === 'rgb' ? rgb : hsb)]
+        out[index] = next
+        if (mode === 'rgb') setRgb(out)
+        else setHsb(out)
+        return out
+    }
+    const edit = (index: number, next: number, completed: boolean): void => {
+        const out = withChannel(index, next)
+        if (mode === 'rgb') onChange(packToHex(out), out, completed)
+        else onChange(packToHsbString(out), hsbToRgb(out), completed)
     }
 
     return (
         <div className="h3-color-slider-panel">
             {rows.map((row, i) => (
-                <div className="h3-color-slider-row" key={row.label}>
-                    <span className="h3-color-slider-label">{row.label}</span>
-                    <ColorSlider
-                        min={row.min}
-                        max={row.max}
-                        value={row.value}
-                        gradient={row.gradient}
-                        onChange={(v, completed) => edit(i, v, completed)}
-                    />
-                    <NumericInput
-                        small
-                        className="h3-color-slider-spinner"
-                        min={row.min}
-                        max={row.max}
-                        value={drafts[i] ?? String(row.value)}
-                        clampValueOnBlur
-                        onValueChange={(v, s) => {
-                            setDraftAt(i, s)
-                            if (Number.isNaN(v)) return
-                            edit(i, Math.max(row.min, Math.min(row.max, v)), true)
-                        }}
-                        onBlur={() => setDraftAt(i, null)}
-                    />
-                </div>
+                <ChannelRow
+                    // Both modes have a "B"; an edit must not cross over.
+                    key={`${mode}-${row.label}`}
+                    row={row}
+                    onEdit={(v, completed) => edit(i, v, completed)}
+                    onCancel={(start) => {
+                        withChannel(i, start)
+                        onCancel()
+                    }}
+                />
             ))}
         </div>
     )

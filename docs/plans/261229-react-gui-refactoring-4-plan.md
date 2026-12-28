@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 15 | P12b colour picker の数値入力 | S | 変わる | 要 |
 | 16 | P13 drag の preview / commit の統一 | M | 一部変わる | 要 |
 | 17 | T3 C++ の JSON と TS の読み取りの突き合わせ | M | 不変 | 不要 |
 | 18 | T4 inspector の parity の fixture | S-M | 不変 | 不要 |
@@ -88,49 +87,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 5. 食い違った規則を 1 つにする
-
-### P12a / P12b. 数値入力の編集処理
-
-P12a は `useNumericDraft` と form-kit の部品、P12b は colour picker。確定の仕組みと目視の対象が違うので PR を分ける。
-
-**問題**: 「編集中の文字列を持ち、確定で数値にする」処理が 7 か所にあり、規則が違う。
-
-| | clamp | Esc | 知られている不具合 |
-|---|---|---|---|
-| `NumericField` | 1 打鍵ごと | 無し | Enter の後の blur でもう一度 commit する |
-| `SliderField` | 確定時 | 無し | 打った直後に ▲ を押すと、打った値が捨てられる |
-| `DragNumericField` (`useNumericEdit`) | 確定時 | 破棄 | - |
-| `RejectNumberInput` | 範囲外は棄却 (意図した違い) | 無し | - |
-| `NumberCell` / `VectorField` | 無し | 無し | 数値でない文字を打つと、そのまま表示に残る |
-| `RgbHsbPanel` (colour picker) | 1 打鍵ごと | 無し | 1 打鍵ごとに確定し、undo が桁数だけ積まれる |
-| `dialogs/SymmetryChangeDialog` | - | - | - |
-
-**変更**: `h3-kit/form/useNumericDraft.ts` に、draft、Enter / blur / Esc、IME、確定を 1 回にする処理、外から値が変わったときの
-追従を置く。見た目の部品は統合しない (style guide が使い分けを決めている)。揃える規則は次のとおり。
-
-- 確定は Enter か blur で 1 回だけ。Esc は編集前の値に戻す
-- 範囲の扱いは `policy: 'clamp' | 'reject'`。どちらも確定のときに効く
-- step への丸めは今の部品ごとの挙動を保つ (`NumericField` は丸めない)
-- 解釈できない文字列は、確定のときに編集を始めたときの値へ戻す。**空欄に意味があるかは呼び出し側が渡す**: `rows/DashedStippleRows.tsx` の
-  `NumberCell` は、空欄を「この破線の区間を使わない」(-1) として使っている。`VectorField` は戻してよい
-- `NumericField` の `onChange` は打鍵ごとに呼び続けるが、範囲外の途中の値は渡さない。確定時に clamp した値は `onChange` と
-  `onRelease` の両方に渡す (`SettingRow`、`ImageSettingsPanel`、dialog の多くは `onChange` しか使わない)
-- `NumericField` の Esc と、解釈できない文字列の確定では、編集を始めたときの値で `onChange` を呼ぶ (親は打鍵ごとに更新済みなので、
-  表示だけ戻すと食い違う)。値は変わらないので `onRelease` は呼ばない
-- `SliderField` の ▲ / ▼ は、打った文字列を解釈した値を起点にする。押したときの blur では確定せず、離したときに 1 回だけ確定する
-- colour picker の数値は、打鍵中は preview (`completed = false`)、Enter / blur で確定 (P12b)。Esc は、編集を
-  始めたときの `value` の**文字列**を `completed = false` で送る。`handleClose` は最後の preview の文字列が `value` と違えば確定する
-  ので、RGB から作り直した `#RRGGBB` を送ると、元が `$molcol` や `red` のときに色の参照が失われる。`RgbHsbPanel` は RGB しか
-  知らないので、文字列は `ColorPicker` が持つ
-
-`SymmetryChangeDialog` は form-kit への移行 (§8) で直すので、ここでは触らない。Esc は dialog を閉じる key でもあるので、
-編集中の 1 回目は入力欄が受けて dialog に渡さない。
-
-**挙動の変化**: 上の規則のとおり。Properties、Generic、設定、dialog、色の編集を目視する。
-色の数値を編集中に欄外を click して閉じたとき、close と blur で二重に確定しない (undo が 1 段) ことも見る。
-
-**テスト**: 規則は `useNumericDraft` のテストが 1 度だけ持つ。各部品には配線の 1 件を残し、重なるものは消す。P12b は、
-`$molcol` を編集して Esc で取り消し、閉じても何も確定しないことを 1 件。
 
 ### P13. drag の preview -> commit -> abort
 

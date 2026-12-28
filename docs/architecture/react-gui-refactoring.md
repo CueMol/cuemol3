@@ -561,3 +561,10 @@ drag と矢印が同じ draft を使うので自分で持ち、読み取り (`re
 変わった挙動: `NumericField` は範囲外の途中の値を親に渡さず、確定のときに丸めた値を `onChange` と `onRelease` の両方に渡す。
 編集していない欄の blur では `onRelease` を呼ばない。`SliderField` の ▲ / ▼ は打った値から始まる。`NumberCell` は空欄を
 元に戻し、空欄に意味がある呼び出し側 (`DashedStippleRows`) だけが `allowEmpty` を渡す。
+
+### colour picker の数値も同じ規則に従う
+
+RGB / HSB の数値欄も `useNumericDraft` に載せた。打鍵中は preview (`completed = false`) で、確定は Enter / blur の 1 回。
+以前は 1 打鍵ごとに確定し、undo が桁数だけ積まれた。Esc は、編集を始めたときの色の**文字列**に戻す (`ColorPicker` が持つ。
+panel は `$molcol` や `red` を RGB としてしか知らない)。popover を閉じるときは、先に編集中の数値欄を blur して確定させ、
+同じ色をもう一度確定しない。▲ / ▼ は今までどおり 1 段ごとに確定する。

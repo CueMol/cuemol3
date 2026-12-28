@@ -46,9 +46,10 @@ export interface NumericDraftOptions {
     /**
      * For a parent that follows the typing: it hears every number in range as
      * it is typed, and the committed one. `value` is its current number; an
-     * edit that is given up puts back the one the edit began with.
+     * edit that is given up puts back the one the edit began with, through
+     * `onRevert` when the parent has more to restore than a number.
      */
-    live?: { value: number; onChange: (v: number) => void };
+    live?: { value: number; onChange: (v: number) => void; onRevert?: (start: number) => void };
     /** Leave the box on Enter. */
     blurOnEnter?: boolean;
 }
@@ -61,6 +62,8 @@ export interface NumericDraft {
         onBlur: () => void;
         onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
     };
+    /** Type a text, for an input that does not report DOM change events. */
+    type: (text: string) => void;
     /** The number the running edit would commit, or null when there is none. */
     typed: number | null;
     /** Drop the running edit without committing or reverting anything. */
@@ -109,7 +112,9 @@ export function useNumericDraft(options: NumericDraftOptions): NumericDraft {
     const revert = useCallback(() => {
         const edit = editRef.current;
         discard();
-        if (edit?.start !== undefined && edit.sent !== edit.start) latest.current.live?.onChange(edit.start);
+        const { live } = latest.current;
+        if (!live || edit?.start === undefined || edit.sent === edit.start) return;
+        (live.onRevert ?? live.onChange)(edit.start);
     }, [discard]);
 
     const commit = useCallback(() => {
@@ -136,10 +141,10 @@ export function useNumericDraft(options: NumericDraftOptions): NumericDraft {
         onCommit(v);
     }, [discard, revert]);
 
-    const onChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const type = useCallback((next: string) => {
         const { live, min = -Infinity, max = Infinity } = latest.current;
         const edit = editRef.current ?? { text: '', start: live?.value, sent: live?.value };
-        edit.text = e.target.value;
+        edit.text = next;
         editRef.current = edit;
         setEditText(edit.text);
         const n = readNumber(edit.text);
@@ -148,6 +153,8 @@ export function useNumericDraft(options: NumericDraftOptions): NumericDraft {
             live.onChange(n);
         }
     }, []);
+
+    const onChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => type(e.target.value), [type]);
 
     const onKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
         if (isImeKey(e.nativeEvent)) return;
@@ -162,6 +169,7 @@ export function useNumericDraft(options: NumericDraftOptions): NumericDraft {
 
     return {
         inputProps: { value: editText ?? committed ?? text, onChange, onBlur: commit, onKeyDown },
+        type,
         typed: editText === null ? null : accept(editText),
         discard,
     };
