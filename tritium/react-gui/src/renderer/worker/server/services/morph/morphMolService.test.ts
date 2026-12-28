@@ -16,16 +16,16 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
-vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    recordOp: vi.fn(),
-}))
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
 
 import { services } from '@renderer/worker/server/services/morph/morph.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
-import { errorOf } from '@renderer/worker/testing'
+import { errorOf, fakeObject, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 const {
     convertToMorphMol,
@@ -39,39 +39,16 @@ const FRAMES_JSON =
     '[{"name": "(this)","src": "","srctype": "<this>"},' +
     '{"name": "state2.pdb","src": "/tmp/state2.pdb","srctype": "pdb"}]'
 
-function makeScene(uid = 100) {
-    return {
-        uid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn(),
-        destroyObject: vi.fn(),
-        addObject: vi.fn(),
-    }
-}
-
-function makeMorph(json = FRAMES_JSON) {
-    return {
-        uid: 55,
-        getClassName: vi.fn(() => 'MorphMol'),
-        getFrameInfoJSON: vi.fn(() => json),
-        insertBefore: vi.fn(),
-        removeFrame: vi.fn(),
-        appendThisFrame: vi.fn(),
-    }
-}
-
-function makeCtx(
-    scene: ReturnType<typeof makeScene> | null,
-    strMgr: Record<string, unknown> = {},
-) {
-    return {
-        sceMgr: {
-            getScene: vi.fn((id: number) => (id === 100 ? scene : null)),
-        },
-        strMgr,
-    } as unknown as WorkerContext
+/** Scene 100 with MorphMol 55 (the frames of FRAMES_JSON) and molecule 7. */
+function setup(strMgr: Record<string, unknown> = {}) {
+    const morph = fakeObject({
+        uid: 55, className: 'MorphMol',
+        extra: { getFrameInfoJSON: () => FRAMES_JSON, insertBefore: vi.fn(), removeFrame: vi.fn() },
+    })
+    const mol = fakeObject({ uid: 7 })
+    const scene = fakeScene({ uid: 100, objects: [morph, mol] })
+    const { ctx } = makeWorkerCtx({ scenes: [scene], extra: { strMgr } })
+    return { ctx, scene, morph, mol }
 }
 
 /** What the service recorded for the action log: [sceneId, op, args, node-ref args]. */
@@ -82,42 +59,28 @@ function recordedOps() {
 beforeEach(() => vi.clearAllMocks())
 
 describe('convertToMorphMol', () => {
-    function makeConvertCtx() {
-        const scene = makeScene(100)
-        const srcMol = {
-            getClassName: vi.fn(() => 'MolCoord'),
-            get name() { return '1crn' },
-        }
-        scene.getObject = vi.fn((id: number) => (id === 5 ? srcMol : null))
-        const setName = vi.fn()
-        const morph = {
-            uid: 55,
-            appendThisFrame: vi.fn(),
-            get name() { return '' },
-            set name(v: string) { setName(v) },
-        }
+    function makeConvertCtx(className = 'MolCoord') {
+        const srcMol = fakeObject({ uid: 5, name: '1crn', className })
+        const scene = fakeScene({ uid: 100, objects: [srcMol] })
+        const morph = fakeObject({ uid: 55, className: 'MorphMol', extra: { appendThisFrame: vi.fn() } })
         const xml = { __xml: true }
-        const strMgr = {
-            toXML2: vi.fn(() => xml),
-            fromXML: vi.fn(() => morph),
-        }
-        const ctx = makeCtx(scene, strMgr)
-        return { ctx, scene, srcMol, morph, setName, xml, strMgr }
+        const strMgr = { toXML2: vi.fn(() => xml), fromXML: vi.fn((): unknown => morph) }
+        const { ctx } = makeWorkerCtx({ scenes: [scene], extra: { strMgr } })
+        return { ctx, scene, srcMol, morph, xml, strMgr }
     }
 
     it('serializes as MorphMol, appends the this-frame, and swaps the objects in one txn', () => {
-        const { ctx, scene, srcMol, morph, setName, xml, strMgr } = makeConvertCtx()
+        const { ctx, scene, srcMol, morph, xml, strMgr } = makeConvertCtx()
 
         const res = convertToMorphMol(ctx, { sceneId: 100, objId: 5 })
 
         expect(strMgr.toXML2).toHaveBeenCalledWith(srcMol, 'MorphMol')
         expect(strMgr.fromXML).toHaveBeenCalledWith(xml, 100)
         expect(morph.appendThisFrame).toHaveBeenCalled()
-        expect(setName).toHaveBeenCalledWith('1crn')
+        expect(morph.name).toBe('1crn')
         expect(scene.destroyObject).toHaveBeenCalledWith(5)
         expect(scene.addObject).toHaveBeenCalledWith(morph)
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Conv Mol to MorphMol')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Conv Mol to MorphMol'])
         expect(res).toEqual({ ok: true, morphObjId: 55, morphObjName: '1crn' })
         // The action log names the molecule that was converted, not the new object.
         expect(recordedOps()).toEqual([[100, 'convert_to_morph', { objId: 5 }, ['objId']]])
@@ -125,36 +88,30 @@ describe('convertToMorphMol', () => {
 
     it('rolls back when the XML round trip fails', () => {
         const { ctx, scene, strMgr } = makeConvertCtx()
-        ;(strMgr.fromXML as ReturnType<typeof vi.fn>).mockReturnValue(null)
+        strMgr.fromXML.mockReturnValue(null)
 
         const res = convertToMorphMol(ctx, { sceneId: 100, objId: 5 })
 
         expect(res.ok).toBe(false)
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.rolledBack).toEqual(['Conv Mol to MorphMol'])
         expect(scene.destroyObject).not.toHaveBeenCalled()
     })
 
     it('refuses an object that is already a MorphMol, and a Trajectory', () => {
-        const { ctx, scene, srcMol } = makeConvertCtx()
-        ;(srcMol.getClassName as ReturnType<typeof vi.fn>).mockReturnValue('MorphMol')
-
-        const res = convertToMorphMol(ctx, { sceneId: 100, objId: 5 })
-
-        expect(res.ok).toBe(false)
-        expect(scene.startUndoTxn).not.toHaveBeenCalled()
+        const morph = makeConvertCtx('MorphMol')
+        expect(convertToMorphMol(morph.ctx, { sceneId: 100, objId: 5 }).ok).toBe(false)
+        expect(morph.scene.startUndoTxn).not.toHaveBeenCalled()
 
         // A Trajectory is refused too: morphing it has no clear meaning.
-        ;(srcMol.getClassName as ReturnType<typeof vi.fn>).mockReturnValue('Trajectory')
-        expect(convertToMorphMol(ctx, { sceneId: 100, objId: 5 })).toMatchObject({ ok: false, code: 'unsupported' })
-        expect(scene.startUndoTxn).not.toHaveBeenCalled()
+        const traj = makeConvertCtx('Trajectory')
+        expect(convertToMorphMol(traj.ctx, { sceneId: 100, objId: 5 })).toMatchObject({ ok: false, code: 'unsupported' })
+        expect(traj.scene.startUndoTxn).not.toHaveBeenCalled()
     })
 })
 
 describe('getMorphFrames', () => {
     it('parses frames and flags the "<this>" entry', () => {
-        const scene = makeScene(100)
-        scene.getObject = vi.fn(() => makeMorph())
-        const ctx = makeCtx(scene)
+        const { ctx } = setup()
 
         const res = getMorphFrames(ctx, { sceneId: 100, objId: 55 })
 
@@ -169,11 +126,9 @@ describe('getMorphFrames', () => {
     })
 
     it('reports isMorphMol=false for a plain MolCoord', () => {
-        const scene = makeScene(100)
-        scene.getObject = vi.fn(() => ({ getClassName: () => 'MolCoord' }))
-        const ctx = makeCtx(scene)
+        const { ctx } = setup()
 
-        const res = getMorphFrames(ctx, { sceneId: 100, objId: 5 })
+        const res = getMorphFrames(ctx, { sceneId: 100, objId: 7 })
 
         expect(res).toEqual({ ok: true, isMorphMol: false, frames: [] })
     })
@@ -181,14 +136,7 @@ describe('getMorphFrames', () => {
 
 describe('addMorphFrameFromFile', () => {
     function makeAddCtx() {
-        const scene = makeScene(100)
-        const morph = makeMorph()
-        scene.getObject = vi.fn((id: number) => (id === 55 ? morph : null))
-        const setName = vi.fn()
-        const frameMol = {
-            get name() { return '' },
-            set name(v: string) { setName(v) },
-        }
+        const frameMol = fakeObject()
         const reader = {
             compress: '',
             setPath: vi.fn(),
@@ -198,12 +146,11 @@ describe('addMorphFrameFromFile', () => {
             createDefaultObj: vi.fn(() => frameMol),
         }
         const strMgr = { createHandler: vi.fn(() => reader) }
-        const ctx = makeCtx(scene, strMgr)
-        return { ctx, scene, morph, reader, frameMol, setName, strMgr }
+        return { ...setup(strMgr), reader, frameMol, strMgr }
     }
 
     it('reads the PDB and inserts it as a frame inside "Add PDB to MorphMol"', () => {
-        const { ctx, scene, morph, reader, frameMol, setName, strMgr } = makeAddCtx()
+        const { ctx, scene, morph, reader, frameMol, strMgr } = makeAddCtx()
 
         const res = addMorphFrameFromFile(ctx, {
             sceneId: 100, objId: 55, path: '/tmp/state2.pdb', insertIndex: -1,
@@ -215,12 +162,11 @@ describe('addMorphFrameFromFile', () => {
         expect(reader.attach).toHaveBeenCalledWith(frameMol)
         expect(reader.read).toHaveBeenCalled()
         expect(reader.detach).toHaveBeenCalled()
-        expect(setName).toHaveBeenCalledWith('state2.pdb')
+        expect(frameMol.name).toBe('state2.pdb')
         expect(morph.insertBefore).toHaveBeenCalledWith(frameMol, -1)
         // Frame molecules stay detached from the scene (UXP parity).
         expect(scene.addObject).not.toHaveBeenCalled()
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Add PDB to MorphMol')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Add PDB to MorphMol'])
         expect(res).toEqual({ ok: true })
     })
 
@@ -254,35 +200,28 @@ describe('addMorphFrameFromFile', () => {
 
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toContain('bad file')
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo).toMatchObject({ committed: [], rolledBack: ['Add PDB to MorphMol'] })
     })
 })
 
 describe('addMorphFrameFromMol', () => {
     it('deep-copies the source mol and inserts it inside "Add mol to MorphMol"', () => {
-        const scene = makeScene(100)
-        const morph = makeMorph()
-        const srcMol = { getClassName: () => 'MolCoord' }
-        scene.getObject = vi.fn((id: number) =>
-            (id === 55 ? morph : id === 7 ? srcMol : null))
         const copy = { __copy: true }
         const xml = { __xml: true }
         const strMgr = {
             toXML: vi.fn(() => xml),
             fromXML: vi.fn(() => copy),
         }
-        const ctx = makeCtx(scene, strMgr)
+        const { ctx, scene, morph, mol } = setup(strMgr)
 
         const res = addMorphFrameFromMol(ctx, {
             sceneId: 100, objId: 55, srcObjId: 7, insertIndex: 2,
         })
 
-        expect(strMgr.toXML).toHaveBeenCalledWith(srcMol)
+        expect(strMgr.toXML).toHaveBeenCalledWith(mol)
         expect(strMgr.fromXML).toHaveBeenCalledWith(xml, 100)
         expect(morph.insertBefore).toHaveBeenCalledWith(copy, 2)
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Add mol to MorphMol')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Add mol to MorphMol'])
         expect(res).toEqual({ ok: true })
         // Recorded with the source molecule as a second node ref; index 2 is
         // past the two frames, so it is an append (before: null).
@@ -293,29 +232,20 @@ describe('addMorphFrameFromMol', () => {
 })
 
 describe('removeMorphFrame', () => {
-    function makeRemoveCtx() {
-        const scene = makeScene(100)
-        const morph = makeMorph()
-        scene.getObject = vi.fn((id: number) => (id === 55 ? morph : null))
-        const ctx = makeCtx(scene)
-        return { ctx, scene, morph }
-    }
-
     it('removes a regular frame inside "Delete MorphMol item"', () => {
-        const { ctx, scene, morph } = makeRemoveCtx()
+        const { ctx, scene, morph } = setup()
 
         const res = removeMorphFrame(ctx, { sceneId: 100, objId: 55, frameIndex: 1 })
 
         expect(morph.removeFrame).toHaveBeenCalledWith(1)
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Delete MorphMol item')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Delete MorphMol item'])
         expect(res).toEqual({ ok: true })
         // The op counts frames from 1.
         expect(recordedOps()).toEqual([[100, 'remove_morph_frame', { objId: 55, frame: 2 }, ['objId']]])
     })
 
     it('refuses the "(this)" frame without opening a txn', () => {
-        const { ctx, scene, morph } = makeRemoveCtx()
+        const { ctx, scene, morph } = setup()
 
         const res = removeMorphFrame(ctx, { sceneId: 100, objId: 55, frameIndex: 0 })
 
@@ -325,7 +255,7 @@ describe('removeMorphFrame', () => {
     })
 
     it('refuses an out-of-range index without opening a txn', () => {
-        const { ctx, scene, morph } = makeRemoveCtx()
+        const { ctx, scene, morph } = setup()
 
         const res = removeMorphFrame(ctx, { sceneId: 100, objId: 55, frameIndex: 9 })
 

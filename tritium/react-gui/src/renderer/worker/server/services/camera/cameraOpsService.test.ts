@@ -4,62 +4,32 @@ vi.mock('@renderer/worker/server/actions/serviceOps', () => ({ recordOp: vi.fn()
 
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { services } from '@renderer/worker/server/services/camera/camera.service'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { viewAnimStubs, okOf } from '@renderer/worker/testing'
+import { okOf, fakeCamera, fakeScene, fakeView, makeWorkerCtx } from '@renderer/worker/testing'
 
-interface BuildCtxOpts {
-    existingNames?: string[]
-    /** Camera-ref returned by scene.getCameraRef. */
-    camera?: { vis_size?: number }
-    saveViewToCamReturns?: boolean
-    sceneOk?: boolean
-}
-
-function buildCtx(opts: BuildCtxOpts = {}) {
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-
-    const saveVisSettings = vi.fn()
-    const loadVisSettings = vi.fn()
-    const clearVisSettings = vi.fn()
-    const camera = {
-        vis_size: opts.camera?.vis_size ?? 0,
-        saveVisSettings, loadVisSettings, clearVisSettings,
-    }
-
-    const saveViewToCam = vi.fn(() => opts.saveViewToCamReturns ?? true)
-    const loadViewFromCam = vi.fn()
-    const setCamera = vi.fn()
-    const destroyCamera = vi.fn(() => true)
-    const hasCamera = vi.fn((n: string) =>
-        (opts.existingNames ?? []).includes(n),
-    )
-    const getCameraRef = vi.fn((_n: string) => camera)
-
-    const scene = {
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-        saveViewToCam, loadViewFromCam, setCamera, destroyCamera,
-        hasCamera, getCameraRef,
-    }
-    const getScene = vi.fn(() => (opts.sceneOk === false ? null : scene))
-    const view = viewAnimStubs()
-    const ctx = { sceMgr: { getScene, getView: () => view } } as unknown as WorkerContext
-
-    return {
-        ctx, scene, camera,
-        saveViewToCam, loadViewFromCam, setCamera, destroyCamera,
-        hasCamera, getCameraRef,
-        saveVisSettings, loadVisSettings, clearVisSettings,
-        startUndoTxn, commitUndoTxn,
-    }
+/** Scene 1 with view 7; every name resolves to the same `camera`, the given ones exist. */
+function buildCtx(opts: { existingNames?: string[]; visSize?: number } = {}) {
+    const camera = fakeCamera({
+        name: 'cam0', visSize: opts.visSize,
+        extra: { saveVisSettings: vi.fn(), loadVisSettings: vi.fn(), clearVisSettings: vi.fn() },
+    })
+    const scene = fakeScene({
+        uid: 1,
+        views: [fakeView({ uid: 7 })],
+        extra: {
+            hasCamera: (name: string) => (opts.existingNames ?? []).includes(name),
+            getCameraRef: () => camera,
+            destroyCamera: vi.fn(() => true),
+        },
+    })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene, camera }
 }
 
 describe('cameraOps.createCamera', () => {
     it('rejects empty / whitespace names', () => {
-        const { ctx, saveViewToCam } = buildCtx()
+        const { ctx, scene } = buildCtx()
         expect(services.createCamera(ctx, { sceneId: 1, viewId: 7, name: '  ' }).ok).toBe(false)
-        expect(saveViewToCam).not.toHaveBeenCalled()
+        expect(scene.saveViewToCam).not.toHaveBeenCalled()
     })
 
     // UXP `ws.createCamera` prompts with a suggestion but never checks the
@@ -69,14 +39,14 @@ describe('cameraOps.createCamera', () => {
         const fresh = buildCtx()
         const created = okOf(services.createCamera(fresh.ctx, { sceneId: 1, viewId: 7, name: 'cam0' }))
         expect(created.overwritten).toBe(false)
-        expect(fresh.startUndoTxn).toHaveBeenCalledWith('Create camera: cam0')
-        expect(fresh.saveViewToCam).toHaveBeenCalledWith(7, 'cam0')
+        expect(fresh.scene.undo.committed).toEqual(['Create camera: cam0'])
+        expect(fresh.scene.saveViewToCam).toHaveBeenCalledWith(7, 'cam0')
 
-        const { ctx, saveViewToCam, startUndoTxn } = buildCtx({ existingNames: ['cam0'] })
+        const { ctx, scene } = buildCtx({ existingNames: ['cam0'] })
         const res = okOf(services.createCamera(ctx, { sceneId: 1, viewId: 7, name: 'cam0' }))
         expect(res.overwritten).toBe(true)
-        expect(startUndoTxn).toHaveBeenCalledWith('Change camera cam0')
-        expect(saveViewToCam).toHaveBeenCalledWith(7, 'cam0')
+        expect(scene.undo.committed).toEqual(['Change camera cam0'])
+        expect(scene.saveViewToCam).toHaveBeenCalledWith(7, 'cam0')
     })
 })
 
@@ -84,14 +54,14 @@ describe('cameraOps.destroyCamera', () => {
     it('refuses an unknown name, and deletes a known one in a "Destroy camera" txn', () => {
         const none = buildCtx()
         expect(services.destroyCamera(none.ctx, { sceneId: 1, name: 'nope' }).ok).toBe(false)
-        expect(none.destroyCamera).not.toHaveBeenCalled()
-        expect(none.startUndoTxn).not.toHaveBeenCalled()
+        expect(none.scene.destroyCamera).not.toHaveBeenCalled()
+        expect(none.scene.startUndoTxn).not.toHaveBeenCalled()
 
-        const { ctx, destroyCamera, startUndoTxn } = buildCtx({ existingNames: ['cam0'] })
+        const { ctx, scene } = buildCtx({ existingNames: ['cam0'] })
         const res = services.destroyCamera(ctx, { sceneId: 1, name: 'cam0' })
         expect(res.ok).toBe(true)
-        expect(startUndoTxn).toHaveBeenCalledWith('Destroy camera: cam0')
-        expect(destroyCamera).toHaveBeenCalledWith('cam0')
+        expect(scene.undo.committed).toEqual(['Destroy camera: cam0'])
+        expect(scene.destroyCamera).toHaveBeenCalledWith('cam0')
     })
 })
 
@@ -108,26 +78,26 @@ describe('cameraOps: the reserved "__current"', () => {
             services.applyCameraToView(b.ctx, { sceneId: 1, viewId: 7, name: '__current' }),
         ]
         for (const res of results) expect(res).toEqual(expect.objectContaining({ ok: false, error: '"__current" is reserved' }))
-        expect(b.destroyCamera).not.toHaveBeenCalled()
-        expect(b.saveViewToCam).not.toHaveBeenCalled()
-        expect(b.setCamera).not.toHaveBeenCalled()
-        expect(b.loadViewFromCam).not.toHaveBeenCalled()
-        expect(b.startUndoTxn).not.toHaveBeenCalled()
+        expect(b.scene.destroyCamera).not.toHaveBeenCalled()
+        expect(b.scene.saveViewToCam).not.toHaveBeenCalled()
+        expect(b.scene.setCamera).not.toHaveBeenCalled()
+        expect(b.scene.loadViewFromCam).not.toHaveBeenCalled()
+        expect(b.scene.startUndoTxn).not.toHaveBeenCalled()
     })
 })
 
 describe('cameraOps.renameCamera', () => {
     it('refuses an unchanged, an empty and an already taken name', () => {
-        const { ctx, destroyCamera, setCamera } = buildCtx({ existingNames: ['cam0', 'cam1'] })
+        const { ctx, scene } = buildCtx({ existingNames: ['cam0', 'cam1'] })
         for (const newName of ['cam0', '   ', 'cam1']) {
             expect(services.renameCamera(ctx, { sceneId: 1, oldName: 'cam0', newName }).ok).toBe(false)
         }
-        expect(destroyCamera).not.toHaveBeenCalled()
-        expect(setCamera).not.toHaveBeenCalled()
+        expect(scene.destroyCamera).not.toHaveBeenCalled()
+        expect(scene.setCamera).not.toHaveBeenCalled()
     })
 
     it('runs destroyCamera + setCamera atomically under "Rename camera" txn', () => {
-        const { ctx, destroyCamera, setCamera, camera, startUndoTxn } = buildCtx({
+        const { ctx, scene, camera } = buildCtx({
             existingNames: ['cam0'],
         })
         const res = services.renameCamera(ctx, {
@@ -135,9 +105,9 @@ describe('cameraOps.renameCamera', () => {
         })
         expect(res.ok).toBe(true)
         // Two mutations, one undo step.
-        expect(startUndoTxn.mock.calls).toEqual([['Rename camera cam0']])
-        expect(destroyCamera).toHaveBeenCalledWith('cam0')
-        expect(setCamera).toHaveBeenCalledWith('cam-new', camera)
+        expect(scene.startUndoTxn.mock.calls).toEqual([['Rename camera cam0']])
+        expect(scene.destroyCamera).toHaveBeenCalledWith('cam0')
+        expect(scene.setCamera).toHaveBeenCalledWith('cam-new', camera)
     })
 })
 
@@ -147,28 +117,28 @@ describe('cameraOps.saveViewToCamera', () => {
         expect(services.saveViewToCamera(plain.ctx, {
             sceneId: 1, viewId: 7, name: 'cam0', withVisFlags: false,
         }).ok).toBe(true)
-        expect(plain.startUndoTxn).toHaveBeenCalledWith('Change camera cam0')
-        expect(plain.saveViewToCam).toHaveBeenCalledWith(7, 'cam0')
-        expect(plain.saveVisSettings).not.toHaveBeenCalled()
+        expect(plain.scene.undo.committed).toEqual(['Change camera cam0'])
+        expect(plain.scene.saveViewToCam).toHaveBeenCalledWith(7, 'cam0')
+        expect(plain.camera.saveVisSettings).not.toHaveBeenCalled()
 
         const vis = buildCtx()
         expect(services.saveViewToCamera(vis.ctx, {
             sceneId: 1, viewId: 7, name: 'cam0', withVisFlags: true,
         }).ok).toBe(true)
-        expect(vis.saveVisSettings).toHaveBeenCalledWith(vis.scene)
+        expect(vis.camera.saveVisSettings).toHaveBeenCalledWith(vis.scene)
         // The view and its flags are one undo step.
-        expect(vis.startUndoTxn).toHaveBeenCalledTimes(1)
+        expect(vis.scene.startUndoTxn).toHaveBeenCalledTimes(1)
     })
 })
 
 describe('cameraOps.applyCameraToView', () => {
     it('rejects unknown camera', () => {
-        const { ctx, loadViewFromCam } = buildCtx()
+        const { ctx, scene } = buildCtx()
         const res = services.applyCameraToView(ctx, {
             sceneId: 1, viewId: 7, name: 'cam0', withVisFlags: false,
         })
         expect(res.ok).toBe(false)
-        expect(loadViewFromCam).not.toHaveBeenCalled()
+        expect(scene.loadViewFromCam).not.toHaveBeenCalled()
     })
 
     // A plain camera apply is a navigation, not a scene mutation (UXP), and a
@@ -177,50 +147,50 @@ describe('cameraOps.applyCameraToView', () => {
         { name: 'withVisFlags=false', withVisFlags: false, vis_size: 3 },
         { name: 'a camera that holds no flags', withVisFlags: true, vis_size: 0 },
     ])('moves the view without a txn or a flag load for $name', ({ withVisFlags, vis_size }) => {
-        const { ctx, loadViewFromCam, loadVisSettings, startUndoTxn } = buildCtx({
+        const { ctx, scene, camera } = buildCtx({
             existingNames: ['cam0'],
-            camera: { vis_size },
+            visSize: vis_size,
         })
         const res = services.applyCameraToView(ctx, {
             sceneId: 1, viewId: 7, name: 'cam0', withVisFlags,
         })
         expect(res.ok).toBe(true)
-        expect(loadViewFromCam).toHaveBeenCalledWith(7, 'cam0')
-        expect(startUndoTxn).not.toHaveBeenCalled()
-        expect(loadVisSettings).not.toHaveBeenCalled()
+        expect(scene.loadViewFromCam).toHaveBeenCalledWith(7, 'cam0')
+        expect(scene.startUndoTxn).not.toHaveBeenCalled()
+        expect(camera.loadVisSettings).not.toHaveBeenCalled()
     })
 
     it('also loads vis settings under a separate txn when vis_size > 0 and withVisFlags=true', () => {
-        const { ctx, loadVisSettings, scene, startUndoTxn } = buildCtx({
+        const { ctx, camera, scene } = buildCtx({
             existingNames: ['cam0'],
-            camera: { vis_size: 3 },
+            visSize: 3,
         })
         const res = services.applyCameraToView(ctx, {
             sceneId: 1, viewId: 7, name: 'cam0', withVisFlags: true,
         })
         expect(res.ok).toBe(true)
-        expect(startUndoTxn).toHaveBeenCalledWith('Load camera cam0 settings')
-        expect(loadVisSettings).toHaveBeenCalledWith(scene)
+        expect(scene.undo.committed).toEqual(['Load camera cam0 settings'])
+        expect(camera.loadVisSettings).toHaveBeenCalledWith(scene)
     })
 })
 
 describe('cameraOps.clearCameraVisFlags', () => {
     it('refuses a camera that holds no flags', () => {
-        const { ctx, clearVisSettings, startUndoTxn } = buildCtx({ camera: { vis_size: 0 } })
+        const { ctx, camera, scene } = buildCtx({ visSize: 0 })
         const res = services.clearCameraVisFlags(ctx, { sceneId: 1, name: 'cam0' })
         expect(res.ok).toBe(false)
-        expect(clearVisSettings).not.toHaveBeenCalled()
-        expect(startUndoTxn).not.toHaveBeenCalled()
+        expect(camera.clearVisSettings).not.toHaveBeenCalled()
+        expect(scene.startUndoTxn).not.toHaveBeenCalled()
     })
 
     it('clears vis flags under undo txn when vis_size > 0', () => {
-        const { ctx, clearVisSettings, startUndoTxn } = buildCtx({
-            camera: { vis_size: 4 },
+        const { ctx, camera, scene } = buildCtx({
+            visSize: 4,
         })
         const res = services.clearCameraVisFlags(ctx, { sceneId: 1, name: 'cam0' })
         expect(res.ok).toBe(true)
-        expect(startUndoTxn).toHaveBeenCalledWith('Clear visibility flags in cam0')
-        expect(clearVisSettings).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Clear visibility flags in cam0'])
+        expect(camera.clearVisSettings).toHaveBeenCalled()
     })
 })
 
@@ -229,7 +199,7 @@ describe('cameraOps.clearCameraVisFlags', () => {
 // the flag load of an apply is recorded (the view move is not an edit).
 describe('cameraOps: recorded ops', () => {
     it('records each service as its op', () => {
-        const { ctx } = buildCtx({ existingNames: ['cam0'], camera: { vis_size: 2 } })
+        const { ctx } = buildCtx({ existingNames: ['cam0'], visSize: 2 })
         vi.mocked(recordOp).mockClear()
         services.createCamera(ctx, { sceneId: 1, viewId: 7, name: ' camA ' })
         services.saveViewToCamera(ctx, { sceneId: 1, viewId: 7, name: 'cam0', withVisFlags: true })

@@ -13,58 +13,39 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { fakeObject, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
-vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    recordOp: vi.fn(),
-}))
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 const { changeChainName } = services
 
-function makeUndoScene(uid: number) {
-    return {
-        uid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn(),
-    }
-}
-
-function makeCtx(opts: {
-    scene?: ReturnType<typeof makeUndoScene> | null
-    sceneId?: number
-    molAnlMgr?: unknown
-}) {
-    const sid = opts.sceneId ?? 100
-    return {
-        sceMgr: {
-            getScene: vi.fn((id: number) => (id === sid ? opts.scene ?? null : null)),
-        },
-        svc: {
-            getService: vi.fn((name: string) =>
-                name === 'MolAnlManager' ? opts.molAnlMgr ?? null : null,
-            ),
-        },
-    } as unknown as WorkerContext
+/** Scene 100 with molecule 42, over the given MolAnlManager methods. */
+function setup(molAnlMgr: Record<string, unknown>) {
+    const mol = fakeObject({ uid: 42 })
+    const scene = fakeScene({ uid: 100, objects: [mol] })
+    const { ctx } = makeWorkerCtx({
+        scenes: [scene],
+        getService: (name) => (name === 'MolAnlManager' ? molAnlMgr : null),
+    })
+    return { ctx, scene, mol }
 }
 
 describe('changeChainName', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('calls MolAnlManager.changeChainName(mol, sel, name) in a "Change chain name" undo txn and records rename_chain', () => {
-        const scene = makeUndoScene(100)
-        const mol = { __mol: true }
-        scene.getObject = vi.fn(() => mol)
         const changeChainNameFn = vi.fn(() => true)
-        const ctx = makeCtx({ scene, molAnlMgr: { changeChainName: changeChainNameFn } })
+        const { ctx, scene, mol } = setup({ changeChainName: changeChainNameFn })
 
         const res = changeChainName(ctx, {
             sceneId: 100, objId: 42, selStr: 'chain A', chainName: 'B',
@@ -72,7 +53,7 @@ describe('changeChainName', () => {
 
         expect(res).toEqual({ ok: true })
         // The label is what the undo menu shows.
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Change chain name')
+        expect(scene.undo.committed).toEqual(['Change chain name'])
         // (mol, compiled-sel, chainName) tuple
         expect(changeChainNameFn).toHaveBeenCalledWith(mol, { __sel: true }, 'B')
         // The action log gets the op that does the same, with objId as a node ref.

@@ -13,56 +13,37 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
 
-vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    recordOp: vi.fn(),
-}))
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { errorOf } from '@renderer/worker/testing'
+import { errorOf, fakeObject, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 const { mergeMol } = services
 
-function makeUndoScene(uid: number) {
-    return {
-        uid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn(),
-    }
-}
-
-function makeCtx(opts: {
-    scene?: ReturnType<typeof makeUndoScene> | null
-    objects?: Record<number, unknown>
-    molAnlMgr?: unknown
-    sceneId?: number
-}) {
-    const sid = opts.sceneId ?? 100
-    const scene = opts.scene ?? makeUndoScene(sid)
-    if (opts.objects) {
-        scene.getObject = vi.fn((id: number) => opts.objects?.[id] ?? null)
-    }
-    return {
-        ctx: {
-            sceMgr: { getScene: vi.fn((id: number) => (id === sid ? scene : null)) },
-            svc: {
-                getService: vi.fn((name: string) =>
-                    name === 'MolAnlManager' ? opts.molAnlMgr ?? null : null,
-                ),
-            },
-        } as unknown as WorkerContext,
-        scene,
-    }
+/** Scene 100 with molecules 1 (source) and 2 (destination), over the given MolAnlManager methods. */
+function setup(
+    molAnlMgr: Record<string, unknown>,
+    { fromClass = 'MolCoord', toClass = 'MolCoord' } = {},
+) {
+    const fromMol = fakeObject({ uid: 1, className: fromClass })
+    const toMol = fakeObject({ uid: 2, className: toClass })
+    const scene = fakeScene({ uid: 100, objects: [fromMol, toMol] })
+    const { ctx } = makeWorkerCtx({
+        scenes: [scene],
+        getService: (name) => (name === 'MolAnlManager' ? molAnlMgr : null),
+    })
+    return { ctx, scene, fromMol, toMol }
 }
 
 const SEL = { __sel: true }
@@ -71,14 +52,9 @@ describe('mergeMol', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('copy=true: calls copyAtoms(toMol, fromMol, sel), does not delete, and records merge_molecules', () => {
-        const fromMol = { __from: true }
-        const toMol = { __to: true }
         const copyAtoms = vi.fn(() => true)
         const deleteAtoms = vi.fn(() => true)
-        const { ctx, scene } = makeCtx({
-            objects: { 1: fromMol, 2: toMol },
-            molAnlMgr: { copyAtoms, deleteAtoms },
-        })
+        const { ctx, scene, fromMol, toMol } = setup({ copyAtoms, deleteAtoms })
 
         const res = mergeMol(ctx, {
             sceneId: 100, fromObjId: 1, toObjId: 2, selStr: 'chain A', copy: true,
@@ -86,8 +62,7 @@ describe('mergeMol', () => {
 
         expect(res).toEqual({ ok: true })
         expect(makeSel).toHaveBeenCalledWith(ctx, 'chain A', 100)
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Merge molecule')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Merge molecule'])
         // destination first, then source, then selection
         expect(copyAtoms).toHaveBeenCalledWith(toMol, fromMol, SEL)
         expect(deleteAtoms).not.toHaveBeenCalled()
@@ -97,14 +72,9 @@ describe('mergeMol', () => {
     })
 
     it('copy=false (move): copies then deletes the source atoms', () => {
-        const fromMol = { __from: true }
-        const toMol = { __to: true }
         const copyAtoms = vi.fn(() => true)
         const deleteAtoms = vi.fn(() => true)
-        const { ctx } = makeCtx({
-            objects: { 1: fromMol, 2: toMol },
-            molAnlMgr: { copyAtoms, deleteAtoms },
-        })
+        const { ctx, fromMol, toMol } = setup({ copyAtoms, deleteAtoms })
 
         const res = mergeMol(ctx, {
             sceneId: 100, fromObjId: 1, toObjId: 2, selStr: 'chain A', copy: false,
@@ -116,11 +86,9 @@ describe('mergeMol', () => {
     })
 
     it('refuses a Trajectory as either source or destination, copy or move', () => {
-        const traj = { getClassName: () => 'Trajectory' }
-        const mol = { getClassName: () => 'MolCoord' }
         const copyAtoms = vi.fn(() => true)
-        for (const [objects, copy] of [[{ 1: traj, 2: mol }, true], [{ 1: mol, 2: traj }, false]] as const) {
-            const { ctx } = makeCtx({ objects, molAnlMgr: { copyAtoms, deleteAtoms: vi.fn() } })
+        for (const [classes, copy] of [[{ fromClass: 'Trajectory' }, true], [{ toClass: 'Trajectory' }, false]] as const) {
+            const { ctx } = setup({ copyAtoms, deleteAtoms: vi.fn() }, classes)
             const res = mergeMol(ctx, { sceneId: 100, fromObjId: 1, toObjId: 2, selStr: '*', copy })
             expect(res).toMatchObject({ ok: false, code: 'unsupported' })
         }
@@ -128,10 +96,7 @@ describe('mergeMol', () => {
     })
 
     it('rejects merging a molecule into itself', () => {
-        const { ctx } = makeCtx({
-            objects: { 1: { __m: true } },
-            molAnlMgr: { copyAtoms: vi.fn(), deleteAtoms: vi.fn() },
-        })
+        const { ctx } = setup({ copyAtoms: vi.fn(), deleteAtoms: vi.fn() })
         const res = mergeMol(ctx, {
             sceneId: 100, fromObjId: 1, toObjId: 1, selStr: '*', copy: true,
         })
@@ -142,27 +107,20 @@ describe('mergeMol', () => {
     it('rolls back the whole txn when deleteAtoms fails during a move', () => {
         const copyAtoms = vi.fn(() => true)
         const deleteAtoms = vi.fn(() => false)
-        const { ctx, scene } = makeCtx({
-            objects: { 1: { __from: true }, 2: { __to: true } },
-            molAnlMgr: { copyAtoms, deleteAtoms },
-        })
+        const { ctx, scene } = setup({ copyAtoms, deleteAtoms })
 
         const res = mergeMol(ctx, {
             sceneId: 100, fromObjId: 1, toObjId: 2, selStr: '*', copy: false,
         })
 
         expect(res.ok).toBe(false)
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo).toMatchObject({ committed: [], rolledBack: ['Merge molecule'] })
     })
 
     it('returns ok=false without touching the manager when the selection fails to compile', () => {
         ;(makeSel as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(null)
         const copyAtoms = vi.fn()
-        const { ctx } = makeCtx({
-            objects: { 1: { __from: true }, 2: { __to: true } },
-            molAnlMgr: { copyAtoms, deleteAtoms: vi.fn() },
-        })
+        const { ctx } = setup({ copyAtoms, deleteAtoms: vi.fn() })
         const res = mergeMol(ctx, {
             sceneId: 100, fromObjId: 1, toObjId: 2, selStr: 'bogus(', copy: true,
         })
@@ -172,12 +130,9 @@ describe('mergeMol', () => {
     })
 
     it('returns ok=false when a molecule is missing', () => {
-        const { ctx } = makeCtx({
-            objects: { 1: { __from: true } },
-            molAnlMgr: { copyAtoms: vi.fn(), deleteAtoms: vi.fn() },
-        })
+        const { ctx } = setup({ copyAtoms: vi.fn(), deleteAtoms: vi.fn() })
         const res = mergeMol(ctx, {
-            sceneId: 100, fromObjId: 1, toObjId: 2, selStr: '*', copy: true,
+            sceneId: 100, fromObjId: 1, toObjId: 999, selStr: '*', copy: true,
         })
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toMatch(/destination molecule/)

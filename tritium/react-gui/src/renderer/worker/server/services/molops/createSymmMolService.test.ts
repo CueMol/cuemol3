@@ -11,7 +11,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
@@ -23,17 +22,18 @@ vi.mock('@renderer/worker/server/services/rend/getNewRendererOptions', () => ({
     getNewRendererOptions: vi.fn(),
 }))
 
-vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    recordOp: vi.fn(),
-}))
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { setupRenderer } from '@renderer/worker/server/services/rend/setupRenderer'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { getNewRendererOptions } from '@renderer/worker/server/services/rend/getNewRendererOptions'
-import { errorOf } from '@renderer/worker/testing'
+import { errorOf, fakeObject, fakeRenderer, fakeScene, fakeView, makeWorkerCtx } from '@renderer/worker/testing'
 
 const { getCreateSymmMolOptions, createSymmMol } = services
 
@@ -47,53 +47,13 @@ const RENDER_OPTS = {
     mapCenterPolicy: 'auto' as const,
 }
 
-function makeScene(uid = 100) {
-    return {
-        uid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn(),
-        getRenderer: vi.fn(),
-        getObjectByName: vi.fn(() => null),
-        addObject: vi.fn(),
-    }
-}
-
-function makeCtx(scene: ReturnType<typeof makeScene> | null, newMol?: unknown) {
-    const view = scene ? { getScene: vi.fn(() => scene) } : null
-    return {
-        sceMgr: {
-            getView: vi.fn((id: number) => (id === 1 ? view : null)),
-            getScene: vi.fn((id: number) => (scene && id === scene.uid ? scene : null)),
-        },
-        svc: {
-            createObj: vi.fn((name: string) => (name === 'MolCoord' ? newMol : null)),
-        },
-    } as unknown as WorkerContext
-}
-
-function makeNewMol(opts: { copyOk?: boolean } = {}) {
-    const setName = vi.fn()
-    const mol = {
-        uid: 77,
-        get name() { return '' },
-        set name(v: string) { setName(v) },
-        copyAtoms: vi.fn(() => opts.copyOk ?? true),
-        xformByMat: vi.fn(),
-    }
-    return { mol, setName }
-}
-
 beforeEach(() => vi.clearAllMocks())
 
 describe('getCreateSymmMolOptions', () => {
     it('suggests a unique "<mol> <symop>" name from the shared resolver data', () => {
-        const scene = makeScene(100)
-        scene.getObject = vi.fn(() => ({}))
         // First candidate is taken -> expect the "(1)" suffix.
-        scene.getObjectByName = vi.fn((n: string) => (n === '1crn x,1/2-y,-z' ? {} : null))
-        const ctx = makeCtx(scene)
+        const objects = [fakeObject({ uid: 5, name: '1crn' }), fakeObject({ name: '1crn x,1/2-y,-z' })]
+        const { ctx } = makeWorkerCtx({ scenes: [fakeScene({ uid: 100, objects, views: [fakeView({ uid: 1 })] })] })
         vi.mocked(getNewRendererOptions).mockReturnValue({
             ok: true,
             targetObjId: 5,
@@ -128,19 +88,21 @@ describe('getCreateSymmMolOptions', () => {
 
 describe('createSymmMol', () => {
     function makeHappyPath() {
-        const scene = makeScene(100)
-        const srcMol = { __src: true }
         const matrix = { getAt: vi.fn(() => 0) }
-        const rend = { getXformMatrix: vi.fn(() => matrix) }
-        scene.getObject = vi.fn((id: number) => (id === 5 ? srcMol : null))
-        scene.getRenderer = vi.fn((id: number) => (id === 10 ? rend : null))
-        const { mol: newMol, setName } = makeNewMol()
-        const ctx = makeCtx(scene, newMol)
-        return { ctx, scene, srcMol, matrix, rend, newMol, setName }
+        const rend = fakeRenderer({ uid: 10, type: '*symm', extra: { getXformMatrix: vi.fn(() => matrix) } })
+        const srcMol = fakeObject({ uid: 5, renderers: [rend] })
+        const scene = fakeScene({ uid: 100, objects: [srcMol], views: [fakeView({ uid: 1 })] })
+        const copyAtoms = vi.fn(() => true)
+        const newMol = fakeObject({ uid: 77, extra: { copyAtoms, xformByMat: vi.fn() } })
+        const { ctx } = makeWorkerCtx({
+            scenes: [scene],
+            createObj: (name) => (name === 'MolCoord' ? newMol : null),
+        })
+        return { ctx, scene, srcMol, matrix, rend, newMol, copyAtoms }
     }
 
     it('copies, transforms, adds and sets up the renderer inside one undo txn', () => {
-        const { ctx, scene, srcMol, matrix, rend, newMol, setName } = makeHappyPath()
+        const { ctx, scene, srcMol, matrix, rend, newMol } = makeHappyPath()
 
         const res = createSymmMol(ctx, {
             viewId: 1, objId: 5, rendId: 10, symmId: 3,
@@ -148,7 +110,7 @@ describe('createSymmMol', () => {
         })
 
         expect(rend.getXformMatrix).toHaveBeenCalledWith(3)
-        expect(setName).toHaveBeenCalledWith('1crn x,1/2-y,-z')
+        expect(newMol.name).toBe('1crn x,1/2-y,-z')
         const sel = vi.mocked(makeSel).mock.results[0].value
         expect(vi.mocked(makeSel)).toHaveBeenCalledWith(ctx, '*', 100)
         expect(newMol.copyAtoms).toHaveBeenCalledWith(srcMol, sel)
@@ -163,9 +125,7 @@ describe('createSymmMol', () => {
         expect(orderOf(newMol.xformByMat)).toBeLessThan(orderOf(scene.addObject))
         expect(orderOf(scene.addObject)).toBeLessThan(orderOf(setupRenderer))
 
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Create symm mol')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
-        expect(scene.rollbackUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo).toMatchObject({ committed: ['Create symm mol'], rolledBack: [] })
         expect(res).toEqual({ ok: true, newObjId: 77, newObjName: '1crn x,1/2-y,-z' })
     })
 
@@ -194,9 +154,8 @@ describe('createSymmMol', () => {
     })
 
     it('rolls back and reports the error when copyAtoms fails', () => {
-        const { ctx, scene } = makeHappyPath()
-        const { mol: failMol } = makeNewMol({ copyOk: false })
-        ;(ctx.svc.createObj as ReturnType<typeof vi.fn>).mockReturnValue(failMol)
+        const { ctx, scene, copyAtoms } = makeHappyPath()
+        copyAtoms.mockReturnValue(false)
 
         const res = createSymmMol(ctx, {
             viewId: 1, objId: 5, rendId: 10, symmId: 3,
@@ -206,8 +165,7 @@ describe('createSymmMol', () => {
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toContain('copyAtoms failed')
         expect(scene.addObject).not.toHaveBeenCalled()
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo).toMatchObject({ committed: [], rolledBack: ['Create symm mol'] })
     })
 
     it('rolls back when setupRenderer fails after addObject', () => {
@@ -222,15 +180,14 @@ describe('createSymmMol', () => {
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toContain('renderer creation failed')
         expect(scene.addObject).toHaveBeenCalled()
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.rolledBack).toEqual(['Create symm mol'])
     })
 
     it('fails fast without a txn when the symm renderer is missing', () => {
         const { ctx, scene } = makeHappyPath()
-        scene.getRenderer = vi.fn(() => null)
 
         const res = createSymmMol(ctx, {
-            viewId: 1, objId: 5, rendId: 10, symmId: 3,
+            viewId: 1, objId: 5, rendId: 999, symmId: 3,
             objName: 'x', rendOpts: RENDER_OPTS,
         })
 

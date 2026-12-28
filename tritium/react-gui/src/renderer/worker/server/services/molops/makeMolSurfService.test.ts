@@ -16,77 +16,40 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
 }))
 
-vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    recordOp: vi.fn(),
-}))
+// Spied on, not replaced: the fake scene's transactions reach the real action log.
+vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@renderer/worker/server/actions/serviceOps')>()
+    return { ...actual, recordOp: vi.fn(actual.recordOp) }
+})
 
 import { services } from '@renderer/worker/server/services/molops/molops.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
-import { okOf, errorOf } from '@renderer/worker/testing'
+import { okOf, errorOf, fakeObject, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 const { makeMolSurf, proposeMolSurfName } = services
 const SEL = { __sel: true }
 
-interface FakeRend {
-    name?: string
-    target?: string
-    sel?: unknown
-    colormode?: unknown
-    coloring?: unknown
-}
-
-function makeSurfObj(uid: number) {
-    const rend: FakeRend = {}
-    const setBackend = vi.fn()
-    const surf = {
-        uid,
-        name: '',
-        get sesbackend(): string { return 'auto' },
-        set sesbackend(v: string) { setBackend(v) },
-        createSESFromMol: vi.fn(),
-        forceEmbed: vi.fn(),
-        createRenderer: vi.fn(() => rend),
-    }
-    return { surf, rend, setBackend }
-}
-
-function makeCtx(opts: {
-    mol?: unknown
-    surfUid?: number
-    existingObjNames?: string[]
-    existingRendNames?: string[]
-    sceneId?: number
-}) {
-    const sid = opts.sceneId ?? 100
-    const { surf, rend, setBackend } = makeSurfObj(opts.surfUid ?? 555)
-    const objNames = new Set(opts.existingObjNames ?? [])
-    const rendNames = new Set(opts.existingRendNames ?? [])
-    const scene = {
-        uid: sid,
-        startUndoTxn: vi.fn(),
-        commitUndoTxn: vi.fn(),
-        rollbackUndoTxn: vi.fn(),
-        getObject: vi.fn((id: number) => (id === 1 ? opts.mol ?? null : null)),
-        getObjectByName: vi.fn((n: string) => (objNames.has(n) ? {} : null)),
-        getRendByName: vi.fn((n: string) => (rendNames.has(n) ? {} : null)),
-        addObject: vi.fn(),
-    }
-    const createObj = vi.fn((name: string) =>
-        name === 'MolSurfObj' ? surf : { __coloring: name },
-    )
-    const ctx = {
-        sceMgr: { getScene: vi.fn((id: number) => (id === sid ? scene : null)) },
-        svc: { createObj },
-    } as unknown as WorkerContext
-    return { ctx, scene, surf, rend, createObj, setBackend }
+/** Scene 100 with molecule 1 and objects of the given names; createObj hands out surface 555. */
+function makeCtx(opts: { molName?: string; existingObjNames?: string[] } = {}) {
+    const mol = fakeObject({ uid: 1, name: opts.molName ?? 'm' })
+    const others = (opts.existingObjNames ?? []).map((name) => fakeObject({ name }))
+    const scene = fakeScene({ uid: 100, objects: [mol, ...others] })
+    const createSES = vi.fn()
+    const surf = fakeObject({
+        uid: 555, className: 'MolSurfObj',
+        extra: { createSESFromMol: createSES, forceEmbed: vi.fn() },
+    })
+    const { ctx, svc } = makeWorkerCtx({
+        scenes: [scene],
+        createObj: (name) => (name === 'MolSurfObj' ? surf : { __coloring: name }),
+    })
+    return { ctx, scene, mol, surf, createSES, createObj: svc.createObj }
 }
 
 describe('makeMolSurf', () => {
@@ -97,8 +60,7 @@ describe('makeMolSurf', () => {
     })
 
     it('builds the surface and renderer inside a Create mol surface txn', () => {
-        const mol = { name: '1crn' }
-        const { ctx, scene, surf, rend, createObj } = makeCtx({ mol })
+        const { ctx, scene, mol, surf, createSES, createObj } = makeCtx({ molName: '1crn' })
 
         const res = okOf(makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: '', surfName: 'mysurf',
@@ -109,13 +71,13 @@ describe('makeMolSurf', () => {
         expect(res.newObjId).toBe(555)
         expect(res.newObjName).toBe('mysurf')
         expect(makeSel).toHaveBeenCalledWith(ctx, '', 100)
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Create mol surface')
-        expect(scene.commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Create mol surface'])
         expect(createObj).toHaveBeenCalledWith('MolSurfObj')
-        expect(surf.createSESFromMol).toHaveBeenCalledWith(mol, SEL, 12, 1.4)
+        expect(createSES).toHaveBeenCalledWith(mol, SEL, 12, 1.4)
         expect(scene.addObject).toHaveBeenCalledWith(surf)
         expect(surf.forceEmbed).toHaveBeenCalled()
         expect(surf.name).toBe('mysurf')
+        const rend = surf.renderers[0]
         expect(rend.target).toBe('1crn')
         expect(rend.colormode).toBe('molecule')
         expect(rend.coloring).toEqual({ __coloring: 'CPKColoring' })
@@ -124,7 +86,7 @@ describe('makeMolSurf', () => {
     })
 
     it('records create_surface with the resolved name and the clamped numbers; blank selection and auto backend as null', () => {
-        const { ctx, surf } = makeCtx({ mol: { name: '1crn' }, existingObjNames: ['sf_1crn'] })
+        const { ctx, mol, surf, createSES } = makeCtx({ molName: '1crn', existingObjNames: ['sf_1crn'] })
 
         makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: ' ', surfName: '  ',
@@ -132,7 +94,7 @@ describe('makeMolSurf', () => {
         })
         // The clamped numbers (UXP: density >= 1, probe radius >= 0.1) and the
         // fallback name are what the build got too.
-        expect(surf.createSESFromMol).toHaveBeenCalledWith({ name: '1crn' }, SEL, 1, 1.4)
+        expect(createSES).toHaveBeenCalledWith(mol, SEL, 1, 1.4)
         expect(surf.name).toBe('sf_1crn(1)')
         makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: 'chain A', surfName: 'mysurf',
@@ -148,17 +110,17 @@ describe('makeMolSurf', () => {
     })
 
     it('assigns the renderer selection only when a selection string is given', () => {
-        const { ctx, rend } = makeCtx({ mol: { name: 'm' } })
+        const { ctx, surf } = makeCtx()
         makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: 'chain A', surfName: 's',
             density: 5, probeRadius: 1.4,
         })
-        expect(rend.sel).toBe(SEL)
+        expect(surf.renderers[0].sel).toBe(SEL)
     })
 
     it('rolls back the txn when the build throws', () => {
-        const { ctx, scene, surf } = makeCtx({ mol: { name: 'm' } })
-        surf.createSESFromMol.mockImplementation(() => {
+        const { ctx, scene, createSES } = makeCtx()
+        createSES.mockImplementation(() => {
             throw new Error('boom')
         })
         const res = makeMolSurf(ctx, {
@@ -167,13 +129,12 @@ describe('makeMolSurf', () => {
         })
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toMatch(/boom/)
-        expect(scene.rollbackUndoTxn).toHaveBeenCalled()
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo).toMatchObject({ committed: [], rolledBack: ['Create mol surface'] })
     })
 
     it('returns ok=false without building when the selection fails to compile', () => {
         ;(makeSel as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(null)
-        const { ctx, createObj } = makeCtx({ mol: { name: 'm' } })
+        const { ctx, createObj } = makeCtx()
         const res = makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: 'bogus(', surfName: 's',
             density: 5, probeRadius: 1.4,
@@ -184,9 +145,9 @@ describe('makeMolSurf', () => {
     })
 
     it('returns ok=false when the molecule is missing', () => {
-        const { ctx } = makeCtx({ mol: null })
+        const { ctx } = makeCtx()
         const res = makeMolSurf(ctx, {
-            sceneId: 100, objId: 1, selStr: '', surfName: 's',
+            sceneId: 100, objId: 999, selStr: '', surfName: 's',
             density: 5, probeRadius: 1.4,
         })
         expect(res.ok).toBe(false)
@@ -198,29 +159,27 @@ describe('makeMolSurf backend selection', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('sets sesbackend when an explicit backend is requested', () => {
-        const { ctx, surf, setBackend } = makeCtx({ mol: { name: 'm' } })
+        const { ctx, surf, createSES } = makeCtx()
+        // The property is set BEFORE the generation it applies to.
+        let backendAtBuild: unknown
+        createSES.mockImplementation(() => { backendAtBuild = surf.sesbackend })
         makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: '', surfName: 's',
             density: 1, probeRadius: 1.4, backend: 'ball',
         })
-        expect(setBackend).toHaveBeenCalledWith('ball')
-        // The property is set BEFORE the generation it applies to.
-        expect(setBackend.mock.invocationCallOrder[0]).toBeLessThan(
-            (surf.createSESFromMol as ReturnType<typeof vi.fn>)
-                .mock.invocationCallOrder[0],
-        )
+        expect(backendAtBuild).toBe('ball')
     })
 
     it.each([['auto'], [undefined]])(
         'leaves sesbackend untouched for backend=%s',
         (backend) => {
-            const { ctx, setBackend } = makeCtx({ mol: { name: 'm' } })
+            const { ctx, surf } = makeCtx()
             makeMolSurf(ctx, {
                 sceneId: 100, objId: 1, selStr: '', surfName: 's',
                 density: 1, probeRadius: 1.4,
                 backend: backend as 'auto' | undefined,
             })
-            expect(setBackend).not.toHaveBeenCalled()
+            expect('sesbackend' in surf).toBe(false)
         },
     )
 })
@@ -228,7 +187,7 @@ describe('makeMolSurf backend selection', () => {
 describe('proposeMolSurfName', () => {
     it('suggests a unique sf_<molname>, with a (N) suffix when the bare name is taken (UXP makeSugName)', () => {
         const { ctx } = makeCtx({
-            mol: { name: '1crn' },
+            molName: '1crn',
             existingObjNames: ['sf_1crn', 'sf_1crn(1)'],
         })
         expect(proposeMolSurfName(ctx, { sceneId: 100, objId: 1 })).toEqual({
@@ -237,8 +196,8 @@ describe('proposeMolSurfName', () => {
     })
 
     it('returns an empty name when the molecule is missing', () => {
-        const { ctx } = makeCtx({ mol: null })
-        expect(proposeMolSurfName(ctx, { sceneId: 100, objId: 1 })).toEqual({
+        const { ctx } = makeCtx()
+        expect(proposeMolSurfName(ctx, { sceneId: 100, objId: 999 })).toEqual({
             name: '',
         })
     })
