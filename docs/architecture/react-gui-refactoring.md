@@ -625,3 +625,13 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
   原子名は SDF に置き場所が無いので、読むときに元素から付け直される。
 - `MmcifMolReader` が読み込みの後で `load_multi_model` と `auto_topogen` を既定値に戻していたのを消した
   (読み込みは済んでいるので効果が無く、次に同じ reader を使うときの設定だけを壊した)。
+
+### テスト suite の整理 (umbreon、ndarray)
+
+- `test_umbreon_export.cpp` は 45 件 / 2,697 行を 32 件 / 約 1,700 行にした。視点・平面・frame の組み立ては file の先頭の helper に
+  ある。render の引数が umbreon に届くことは、1 つずつ変えて絵が変わることを見る表 1 つ
+  (`EachRenderParameterReachesTheRenderer`) にまとめた。新しい引数はここに 1 行足す。
+- まとめて変えて比べていた引数を 1 つずつにしたところ、`aoBentNormal` は CueMol からは何も変えないと分かった
+  (umbreon の空と地面の色が既定の白のままで、設定する口が無い)。扱いは
+  [計画](../plans/261229-react-gui-refactoring-4-plan.md) の判断待ちに置いた。
+- Python の ndarray 変換のテストは 4 file / 33 件を 2 file / 16 件 (うち 8 件は要素の型 4 種と複製の有無の組) にした。

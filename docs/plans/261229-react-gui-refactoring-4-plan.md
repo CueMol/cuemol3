@@ -47,7 +47,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 |
 |---|---|---|---|
-| e | N4 umbreon と ndarray の suite を畳む | M | 不変 |
 | f | N5 ビルドされていないコードの削除 | S (削除は多い) | 不変 |
 
 P2 と P3 は利用者に影響するので先に出す。T1 と T2 は P7 以降の構造変更が触る境界を先に固定するので、その前に置く。
@@ -93,13 +92,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ## 7. C++・node addon・Python
 
 どの不具合も、再現するテストを先に書く。
-
-### N4. 残った suite を畳む
-
-- `src/tests/modules/rendering/test_umbreon_export.cpp` (45 件): 同じ経路の繰り返しと smoke が約 10 件、scene の組み立ての
-  コピーが約 1,000 行ある。`ENABLE_UMBREON` は既定 OFF なので、ON でビルドして畳む。
-- Python の ndarray 変換の 4 file (33 件 -> 12 件程度): 同じ参照カウントの経路の繰り返しがある。`task build_pytest` で
-  ローカルで回してから畳む。
 
 ### N5. ビルドされていないコードの削除
 
