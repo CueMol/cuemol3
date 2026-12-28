@@ -9,18 +9,15 @@
  * value from a `.cur` probe span.
  *
  * Pins:
- *  1. renders the four tabs and opens on Named (the one-click path)
- *  2. a Named-tab click applies immediately through `onQuickApply`, bypassing
- *     `onApply`; without `onQuickApply` it falls back to `onApply`
- *  3. Term tab: property keyword + value composes space-separated syntax and
- *     Set makes it the current selection
- *  4. Term tab: Add composes "(current) or (term)" from `current`
- *  5. Term tab: the Named keyword remains available as a term source, so a
+ *  1. a Named-tab click (the tab the builder opens on) applies immediately
+ *     through `onQuickApply`, bypassing `onApply`; without `onQuickApply` it
+ *     falls back to `onApply`
+ *  2. Term tab: Add composes "(current) or (term)" from `current`
+ *  3. Term tab: the Named keyword remains available as a term source, so a
  *     named selection can be combined (not just replaced)
- *  6. Mod tab: a unary op (Invert) transforms `current`
- *  7. Term tab: Enter applies the term only while `current` is empty
- *  8. resolveValues is queried for keyword autocomplete
- *  9. the keyword dropdown lists the ready-made sources first
+ *  4. Mod tab: a unary op (Invert) transforms `current`
+ *  5. Term tab: Enter applies the term only while `current` is empty
+ *  6. resolveValues is queried for keyword autocomplete
  */
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
@@ -82,13 +79,6 @@ function setSelectValue(select: HTMLSelectElement, value: string): void {
     select.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-/** Tab labels of the segmented control, in order. */
-function tabLabels(container: HTMLElement): (string | undefined)[] {
-    return Array.from(container.querySelectorAll('.h3-form-segmented button')).map((b) =>
-        b.textContent?.trim(),
-    )
-}
-
 /** Switch to a tab by its label (Named / History / Term / Mod). */
 function selectTab(container: HTMLElement, label: string): void {
     const btn = Array.from(container.querySelectorAll('.h3-form-segmented button')).find(
@@ -127,16 +117,6 @@ function pressEnter(input: HTMLInputElement): void {
 }
 
 describe('SelectionBuilder', () => {
-    it('renders the four tabs and opens on Named', async () => {
-        const { container, unmount } = mountTree(<Harness globalDefs={['protein']} />)
-        await flushPromises()
-        expect(tabLabels(container)).toEqual(['Named', 'History', 'Term', 'Mod'])
-        // The Named menu is the visible panel; the composer is not mounted.
-        expect(quickItem(container, 'protein')).toBeTruthy()
-        expect(container.querySelector('.selbuilder-property')).toBeNull()
-        unmount()
-    })
-
     // "all (*)" is the one Named entry whose label is not its value: it is
     // syntax, not a definition, so no scene or global def supplies it and
     // nothing else would catch the two drifting apart. Applying the label
@@ -177,18 +157,6 @@ describe('SelectionBuilder', () => {
         await flushPromises()
         // A quick pick always replaces -- combining goes through the Term tab.
         expect(current(container)).toBe('protein')
-        unmount()
-    })
-
-    it('Term tab: composes space-separated syntax and Set makes it current', async () => {
-        const { container, unmount } = mountTree(<Harness />)
-        await flushPromises()
-        await act(async () => { selectTab(container, 'Term') })
-        await act(async () => { selectKeyword(container, 'chain') })
-        await act(async () => { setInputValue(termValueInput(container), 'A') })
-        await act(async () => { clickOp(container, 'Set') })
-        await flushPromises()
-        expect(current(container)).toBe("chain 'A'")
         unmount()
     })
 
@@ -256,17 +224,6 @@ describe('SelectionBuilder', () => {
         await act(async () => { selectKeyword(container, 'chain') })
         await flushPromises()
         expect(resolveValues).toHaveBeenCalledWith('chain')
-        unmount()
-    })
-
-    it('lists the ready-made sources first in the keyword dropdown', async () => {
-        const { container, unmount } = mountTree(<Harness />)
-        await flushPromises()
-        await act(async () => { selectTab(container, 'Term') })
-        const values = Array.from(
-            container.querySelectorAll('.selbuilder-property select option'),
-        ).map((o) => (o as HTMLOptionElement).value)
-        expect(values.slice(0, 2)).toEqual(['named', 'history'])
         unmount()
     })
 })

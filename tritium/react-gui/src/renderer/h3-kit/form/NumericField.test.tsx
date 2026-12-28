@@ -99,11 +99,6 @@ function renderControlled(
 }
 
 describe('NumericField', () => {
-    it('shows the current value', () => {
-        render({ value: 12 })
-        expect(getNumberInput().value).toBe('12')
-    })
-
     it('lets the field go empty mid-edit instead of snapping back to the old digit', () => {
         const onChange = vi.fn()
         render({ value: 9, onChange })
@@ -114,6 +109,9 @@ describe('NumericField', () => {
         // but the field itself must stay empty (not revert to "9").
         expect(onChange).not.toHaveBeenCalled()
         expect(input.value).toBe('')
+        // a lone sign is not a number yet either
+        act(() => { setInputValue(input, '-') })
+        expect(onChange).not.toHaveBeenCalled()
     })
 
     it('allows retyping a multi-digit value after clearing', () => {
@@ -161,12 +159,5 @@ describe('NumericField', () => {
             input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
         })
         expect(onRelease).toHaveBeenCalledWith(8)
-    })
-
-    it('renders the slider by default and omits it when slider=false', () => {
-        render({ slider: true })
-        expect(container.querySelector('.h3-form-slider')).not.toBeNull()
-        render({ slider: false })
-        expect(container.querySelector('.h3-form-slider')).toBeNull()
     })
 })

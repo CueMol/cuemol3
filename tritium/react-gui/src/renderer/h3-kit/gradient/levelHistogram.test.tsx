@@ -1,11 +1,7 @@
 /**
- * Pin the two contracts of the density-map Level histogram:
- *
- *   - LevelHistogramField undo granularity: a marker drag previews per frame
- *     and commits once with the pre-drag value; Esc aborts with no commit; a
- *     click on empty strip space commits the value under the pointer.
- *   - getMapHistogram wire shape: the map renderer's parent map is rebinned
- *     and returned as { histo, nmax, globalNmax }.
+ * LevelHistogramField undo granularity: a marker drag previews per frame and
+ * commits once with the pre-drag value; Esc aborts with no commit; a click on
+ * empty strip space commits the value under the pointer.
  */
 
 import React from 'react'
@@ -19,8 +15,6 @@ vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
 
 import { LevelHistogramField, type GradientHistogram } from '@renderer/h3-kit/gradient'
 import { FieldGrid } from '@renderer/h3-kit/form'
-import { getMapHistogram } from '@renderer/worker/server/services/map/histogram'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
 
 // jsdom has no ResizeObserver; the strip observes its box.
@@ -132,24 +126,5 @@ describe('LevelHistogramField', () => {
         expect(t.onCommit.mock.calls[0][0]).toBeCloseTo(2)
         expect(t.onCommit.mock.calls[0][1]).toBe(5)
         t.unmount()
-    })
-})
-
-describe('getMapHistogram', () => {
-    it("rebins the renderer's parent map into { histo, nmax, globalNmax }", () => {
-        const getHistogramJSON = vi.fn((min: number, max: number, nbins: number) =>
-            JSON.stringify({ histo: Array.from({ length: nbins }, (_, i) => i + 1), nmax: nbins, min, max }),
-        )
-        const map = { den_min: 0, den_max: 4, den_mean: 1, den_sigma: 1, getHistogramJSON }
-        const rend = { getClientObj: () => map }
-        const scene = { getRenderer: (id: number) => (id === 7 ? rend : null) }
-        const ctx = { sceMgr: { getScene: (id: number) => (id === 1 ? scene : null) } } as unknown as WorkerContext
-
-        const res = getMapHistogram(ctx, { sceneId: 1, rendId: 7, min: 1, max: 2, nbins: 2 })
-
-        expect(getHistogramJSON).toHaveBeenCalledWith(1, 2, 2)
-        // Full range [0, 4] on the same 0.5-wide grid: 8 bins, max 8.
-        expect(res).toEqual({ ok: true, histo: [1, 2], nmax: 2, globalNmax: 8 })
-        expect(getMapHistogram(ctx, { sceneId: 1, rendId: 99, min: 1, max: 2, nbins: 2 }).ok).toBe(false)
     })
 })

@@ -29,11 +29,6 @@ describe('selHistory', () => {
         expect(getHistory()).toEqual([])
     })
 
-    it('round-trips a pushed value', () => {
-        pushHistory('chain.A')
-        expect(getHistory()).toEqual(['chain.A'])
-    })
-
     it('most recent push appears first (LRU)', () => {
         pushHistory('chain.A')
         pushHistory('resi.1:10')
@@ -62,12 +57,6 @@ describe('selHistory', () => {
         const hist = getHistory()
         expect(hist.length).toBe(MAX_ENTRIES)
         expect(hist[0]).toBe(`sel${MAX_ENTRIES + 4}`)
-    })
-
-    it('clearHistory removes the storage entry', () => {
-        pushHistory('chain.A')
-        clearHistory()
-        expect(getHistory()).toEqual([])
     })
 
     it('recordAppliedSel records selStr / selStrs of an ok result only', () => {

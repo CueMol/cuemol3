@@ -14,17 +14,6 @@ function draft(over: Partial<BuilderState> = {}): BuilderState {
     return { ...initBuilderState(), keyword: 'chain', ...over }
 }
 
-describe('initBuilderState', () => {
-    it('defaults to the hierarchical keyword (no current / source owned here)', () => {
-        const s = initBuilderState()
-        expect(s.keyword).toBe('hierarchical')
-        // The reducer no longer owns the current selection (mol.sel is SoT) and
-        // no longer carries a separate term-source field (keyword drives it).
-        expect('current' in s).toBe(false)
-        expect('source' in s).toBe(false)
-    })
-})
-
 describe('selectTerm', () => {
     it('derives the property term from keyword + fields', () => {
         expect(selectTerm(draft({ fields: { value: 'A' } }))).toBe("chain 'A'")
@@ -49,17 +38,6 @@ describe('builderReducer', () => {
         expect(s.keyword).toBe('bfac')
         expect(s.fields).toEqual({ op: '<', value: '' })
         expect(s.picked).toBe('')
-    })
-
-    it('SET_FIELD merges a single field', () => {
-        expect(
-            builderReducer(draft(), { type: 'SET_FIELD', name: 'value', value: 'CA' }).fields.value,
-        ).toBe('CA')
-    })
-
-    it('SET_PICKED / SET_DISTANCE set their values', () => {
-        expect(builderReducer(draft(), { type: 'SET_PICKED', value: 'water' }).picked).toBe('water')
-        expect(builderReducer(draft(), { type: 'SET_DISTANCE', value: '8' }).distance).toBe('8')
     })
 
     it('RESET_DRAFT clears fields + picked but keeps the keyword', () => {

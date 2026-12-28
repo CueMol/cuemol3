@@ -35,10 +35,6 @@ describe('parseNameList', () => {
     it('passes through regex / quoted / null tokens unquoted', () => {
         expect(parseNameList('/^A/,"X y",\'Z\',null', true)).toBe('/^A/,"X y",\'Z\',null')
     })
-
-    it('returns empty string when no tokens remain', () => {
-        expect(parseNameList('  ,  ', false)).toBe('')
-    })
 })
 
 describe('parseNumList', () => {

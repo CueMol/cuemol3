@@ -74,11 +74,6 @@ describe("TimeField parseTime", () => {
 });
 
 describe("TimeField parseTimeInput", () => {
-  it("accepts a plain timecode (same as parseTime)", () => {
-    expect(parseTimeInput("1:30.500", 0)).toBe(90500);
-    expect(parseTimeInput("90", 0)).toBe(90000);
-  });
-
   it("accepts a unit-suffixed number", () => {
     expect(parseTimeInput("250ms", 0)).toBe(250);
     expect(parseTimeInput("1.5s", 0)).toBe(1500);

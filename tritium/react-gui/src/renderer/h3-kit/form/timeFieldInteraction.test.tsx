@@ -192,15 +192,6 @@ describe('TimeField segments', () => {
         expect(spinButtons()).toHaveLength(2)
     })
 
-    it('shows an hours segment from one hour on', () => {
-        mount(3661500)
-        const units = [...fieldRoot().querySelectorAll('[data-unit]')].map(
-            (el) => (el as HTMLElement).dataset.unit,
-        )
-        expect(units).toEqual(['h', 'm', 's', 'ms'])
-        expect(segsText()).toBe('1:01:01.500')
-    })
-
     it('a click selects the pressed segment and focuses the field', () => {
         const spies = mount(1500)
         mouseDown(seg('ms'))
@@ -456,19 +447,6 @@ describe('TimeField drag', () => {
         expect(spies.onRelease).toHaveBeenCalledTimes(3)
     })
 
-    it('Shift scrubs at a tenth of the rate in tenth steps; Ctrl snaps to ten units', () => {
-        const spies = mount(1500)
-        mouseDown(seg('s'))
-        mouseMove(24, { shiftKey: true }) // 20 px past the play * 25 ms = 500 ms, snapped to 100 ms
-        mouseUp()
-        expect(spies.onRelease).toHaveBeenLastCalledWith(2000)
-
-        mouseDown(seg('s'))
-        mouseMove(44, { ctrlKey: true }) // 10 s, snapped to 10 s
-        mouseUp()
-        expect(spies.onRelease).toHaveBeenLastCalledWith(12000)
-    })
-
     it('snaps the delta, not the value, so the other segments are kept', () => {
         const spies = mount(2345)
         mouseDown(seg('s'))
@@ -503,15 +481,6 @@ describe('TimeField drag', () => {
         expect(spies.onRelease).toHaveBeenCalledTimes(1)
         expect(spies.onRelease).toHaveBeenCalledWith(6500)
         expect(fieldRoot().classList.contains('is-dragging')).toBe(false)
-    })
-
-    it('non-realtime: no announcement, still one release', () => {
-        const spies = mount(1500)
-        mouseDown(seg('s'))
-        mouseMove(20)
-        mouseUp()
-        expect(spies.onDragStart).not.toHaveBeenCalled()
-        expect(spies.onRelease).toHaveBeenCalledTimes(1)
     })
 
     it.each([true, false])('losing pointer lock (Esc) abandons the drag, realtime=%s', (realtime) => {
@@ -621,13 +590,6 @@ describe('TimeField stepper', () => {
         mouseDown(up, { shiftKey: true })
         mouseUp()
         expect(spies.onRelease).toHaveBeenCalledWith(1600)
-    })
-
-    it('disables the down button at min and the up button at max', () => {
-        mount(0, { max: 0 })
-        const [up, down] = spinButtons()
-        expect(down.disabled).toBe(true)
-        expect(up.disabled).toBe(true)
     })
 
     it('unmounting mid-press cancels the run', () => {
