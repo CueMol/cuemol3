@@ -333,8 +333,6 @@ IPC 数も、アニメーションを持つ scene を headless で用意する�
 
 ## 残課題
 
-- **Phase 5-A Tier 2**: 残り ~85 の flat service を calls slice と 1:1 の
-  ~16 フォルダへ (機械的な `git mv` + `Result` 採用)
 - **B89**: `createDefPaintColoring` の `sceneUid = 0` 既定。呼び出し元は全て
   値を渡しているので実害はないが、型で再発防止するなら既定を外す
 - **`cancelled` flag の one-shot fetch** 13 箇所と component 内 fetch guard

@@ -4,7 +4,7 @@
  *
  * Owns the `Worker` instance, allocates per-call sequence numbers, routes
  * replies back to their callers, and exposes typed `invokeService<K>` /
- * `invokeMethod<K>` / `invokeRpc<K>` helpers built on top of the low-level
+ * `invokeMethod<K>` helpers built on top of the low-level
  * `invokeWorker` array-tail protocol. Also fans out `event-notify`,
  * `stream-progress`, `render-progress` and `anim-progress` push messages to
  * subscribers, plus the generic plugin push channels.
@@ -13,9 +13,6 @@ import type {
     MethodArgs,
     MethodKey,
     MethodResult,
-    RpcArgs,
-    RpcKey,
-    RpcResult,
     ServiceArgs,
     ServiceKey,
     ServiceResult,
@@ -618,7 +615,7 @@ export class WorkerTransport {
      * @param args - Positional arguments.
      * @returns The trailing args of the worker's reply message.
      * @remarks Tracked by the busy counter. Prefer the typed helpers
-     *   ({@link invokeService}, {@link invokeMethod}, {@link invokeRpc})
+     *   ({@link invokeService}, {@link invokeMethod})
      *   for any new call site.
      */
     async invokeWorker(method: string, ...args: any[]): Promise<any[]> {
@@ -731,18 +728,6 @@ export class WorkerTransport {
     async invokeMethod<K extends MethodKey>(name: K, ...args: MethodArgs<K>): Promise<MethodResult<K>> {
         const result = await this.invokeWorker(name, ...args);
         return result[0] as MethodResult<K>;
-    }
-
-    /**
-     * Call a worker RPC handler (`RpcMap` entry -- class-registry queries
-     * `hasClass` / `getAllClassNamesJSON`).
-     *
-     * @param name - RPC key.
-     * @param args - Variadic argument tuple.
-     */
-    async invokeRpc<K extends RpcKey>(name: K, ...args: RpcArgs<K>): Promise<RpcResult<K>> {
-        const result = await this.invokeWorker(name, ...args);
-        return result[0] as RpcResult<K>;
     }
 
     /**

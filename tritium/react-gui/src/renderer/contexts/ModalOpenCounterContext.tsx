@@ -72,13 +72,3 @@ export const ModalOpenCounterProvider: React.FC<{ children: React.ReactNode }> =
 export function useModalOpenCounterIfAny(): ModalOpenCounter | null {
   return useContext(ModalOpenCounterContext)
 }
-
-/** Test-only: lets tests inject a custom counter (typically with vi.fn spies). */
-export const ModalOpenCounterTestProvider: React.FC<{
-  value: ModalOpenCounter
-  children: React.ReactNode
-}> = ({ value, children }) => (
-  <ModalOpenCounterContext.Provider value={value}>
-    {children}
-  </ModalOpenCounterContext.Provider>
-)

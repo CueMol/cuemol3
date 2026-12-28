@@ -20,7 +20,6 @@ import type { RenderTargetViewWire, RenderWindowStateUpdate } from '@shared/type
 import type { RenderUpdate, RenderStartResult } from '@renderer/worker/shared/renderTypes';
 import { DEFAULT_RENDER_BINARIES } from '@renderer/worker/shared/renderTypes';
 import type { RenderSettingsSnapshot } from '@renderer/data/renderResult';
-import type { TabData } from '@renderer/types';
 
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }));
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }));
@@ -30,14 +29,6 @@ const snapshot: RenderSettingsSnapshot = {
     backend: 'povray',
     commonProps: [],
     backendProps: [],
-};
-
-const molviewTab: TabData = {
-    id: 'molview-1',
-    title: 'Scene1:0',
-    icon: 'file.molview',
-    type: 'molview',
-    viewId: 7,
 };
 
 const views: RenderTargetViewWire[] = [
@@ -95,14 +86,12 @@ function setupApi() {
     };
 }
 
-function mountBridge(cm: unknown, setActiveTab = vi.fn()) {
+function mountBridge(cm: unknown) {
     const h = makeRenderHook(() =>
         useRenderWindowBridge({
             cm: cm as never,
             views,
             activeViewId: 7,
-            tabs: [molviewTab],
-            setActiveTab,
             binaries: DEFAULT_RENDER_BINARIES,
             umbreonAvailable: true,
         }),
@@ -250,26 +239,6 @@ describe('useRenderWindowBridge', () => {
         expect(last).toMatchObject({ kind: 'history', entries: [] });
         // ... and the files behind it are dropped too.
         expect(harness.api.invoke).toHaveBeenCalledWith(IPC.RENDER_HISTORY_CLEAR);
-        h.unmount();
-    });
-
-    it('EXEC show-source activates the source molview tab of the latest result', async () => {
-        const { cm, emit } = makeCm();
-        const setActiveTab = vi.fn();
-        const h = mountBridge(cm, setActiveTab);
-        await act(async () => {
-            harness.exec({ type: 'start', snapshot });
-            await flushPromises();
-        });
-        act(() => emit({
-            type: 'complete', jobId: 'job-1',
-            imagePath: '/tmp/a.png', width: 8, height: 6, elapsedSec: 1,
-        }));
-        await flushPromises();
-
-        act(() => { harness.exec({ type: 'show-source' }); });
-
-        expect(setActiveTab).toHaveBeenCalledWith('molview-1');
         h.unmount();
     });
 

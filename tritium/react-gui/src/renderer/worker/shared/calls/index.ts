@@ -2,9 +2,9 @@
  * @file worker/shared/calls/index.ts
  * @description Typed contract for the renderer <-> Web Worker boundary.
  *
- * Three categories of calls flow over the same wire (`postMessage` with
+ * Two categories of calls flow over the same wire (`postMessage` with
  * `[method, seqno, ...args]`) but have distinct dispatch semantics on the
- * worker side; we mirror that split with three maps:
+ * worker side; we mirror that split with two maps:
  *
  *   - ServiceMap  -> business-logic services registered via `register(name, fn)`.
  *                   Wire form: `invokeService(name, args)`. Worker side:
@@ -13,9 +13,6 @@
  *                   `WorkerService._methods`. Wire form:
  *                   `invokeMethod(name, ...positional)`. Worker side:
  *                   `fn.apply(this, args)` (variadic).
- *   - RpcMap      -> class-registry query handlers (hasClass,
- *                   getAllClassNamesJSON). Same variadic dispatch as
- *                   MethodMap, kept separate to document the query intent.
  *
  * `ServiceMap` is assembled from one slice per domain (`./scene`, `./anim`,
  * ...) so that adding a service touches only its own domain's file instead of

@@ -37,7 +37,6 @@ function mount(props: Partial<React.ComponentProps<typeof RenderPanel>>): void {
         renderable={true}
         onStart={noop}
         onCancel={noop}
-        onOpenSettings={noop}
         {...props}
       />,
     );
@@ -79,7 +78,6 @@ describe('RenderPanel -- Start button gating', () => {
     act(() => start!.click());
     expect(onStart).not.toHaveBeenCalled();
     // The Render Settings shortcut is gated too.
-    expect(button('Render Settings')!.disabled).toBe(true);
   });
 
   it('enables every render control and fires onStart when renderable', () => {
@@ -90,7 +88,6 @@ describe('RenderPanel -- Start button gating', () => {
     expect(start!.disabled).toBe(false);
     act(() => start!.click());
     expect(onStart).toHaveBeenCalledTimes(1);
-    expect(button('Render Settings')!.disabled).toBe(false);
   });
 
   it('shows Stop (never gated by renderable) while a job is active', () => {

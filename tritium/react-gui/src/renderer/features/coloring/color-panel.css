@@ -16,10 +16,6 @@
   padding: 0 var(--space-4) var(--space-4);
 }
 
-.color-mol-row {
-  flex-shrink: 0;
-}
-
 /* The Paint list: full pane width, no frame (Camera pane parity). */
 .color-paint-list {
   flex: 1;

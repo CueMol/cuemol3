@@ -9,10 +9,6 @@ function split(styleNames: string): string[] {
     return styleNames.split(/[,\s]/);
 }
 
-export function contains(styleNames: string, name: string): boolean {
-    return split(styleNames).some((e) => e === name);
-}
-
 /** Remove every entry matching `re`. */
 export function remove(styleNames: string, re: RegExp): string {
     return split(styleNames).filter((e) => !re.test(e)).join(',');

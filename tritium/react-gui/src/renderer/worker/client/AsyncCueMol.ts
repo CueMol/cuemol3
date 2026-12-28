@@ -1,7 +1,6 @@
 /**
  * @file worker/client/AsyncCueMol.ts
- * @description Renderer-thread facade over `WorkerTransport` + `ObjectFactory`
- * + `EventSlots`. Exposes one async method per worker entry point used by
+ * @description Renderer-thread facade over `WorkerTransport` + `EventSlots`. Exposes one async method per worker entry point used by
  * the renderer.
  *
  * All public methods are `async` (each call is one IPC round-trip). To
@@ -25,7 +24,6 @@ import { type InvokeOptions,
     type PluginChannelListener,
 } from './WorkerTransport';
 import { EventSlots } from './EventSlots';
-import { ObjectFactory } from './ObjectFactory';
 import * as lifecycleApi from '@renderer/worker/client/apis/lifecycleApi';
 import * as viewApi from '@renderer/worker/client/apis/viewApi';
 import * as inputApi from '@renderer/worker/client/apis/inputApi';
@@ -37,12 +35,6 @@ import type { GetReaderDefaultOptionsResult } from '@renderer/worker/server/serv
 import type { LoadObjectResult } from '@renderer/worker/server/services/file/loadObject';
 import type { LoadSceneResult } from '@renderer/worker/server/services/file/loadScene';
 import type {
-    MethodArgs,
-    MethodKey,
-    MethodResult,
-    RpcArgs,
-    RpcKey,
-    RpcResult,
     ServiceArgs,
     ServiceKey,
     ServiceResult,
@@ -57,21 +49,16 @@ const log = console;
 export class AsyncCueMol {
     private _transport: WorkerTransport;
     private _slots: EventSlots;
-    private _factory: ObjectFactory;
 
-    /** Construct the transport, slot table, and object factory. */
+    /** Construct the transport and the slot table. */
     constructor() {
         this._slots = new EventSlots();
         this._transport = new WorkerTransport({
             onEventNotify: (args) => this._slots.notify(...args),
         });
-        this._factory = new ObjectFactory(this._transport);
     }
 
     // --- Transport facade ---
-
-    /** Whether the worker has been launched and not yet terminated. */
-    isReady(): boolean { return this._transport.isReady(); }
 
     /** Whether at least one tracked call is currently in flight. */
     isBusy(): boolean { return this._transport.isBusy(); }
@@ -125,21 +112,6 @@ export class AsyncCueMol {
         return this._transport.subscribePluginChannel(channel, cb);
     }
 
-    /** Low-level raw worker call. Prefer the typed helpers below. */
-    invokeWorker(method: string, ...args: any[]): Promise<any[]> {
-        return this._transport.invokeWorker(method, ...args);
-    }
-
-    /**
-     * Low-level raw worker call carrying a `Transferable`.
-     *
-     * @remarks Used only by `bindCanvas` to transfer the
-     *   `OffscreenCanvas`; not tracked by the busy counter.
-     */
-    invokeWorkerWithTransfer(method: string, transfer: any, ...args: any[]): Promise<any[]> {
-        return this._transport.invokeWorkerWithTransfer(method, transfer, ...args);
-    }
-
     /** Call a worker service (`ServiceMap` entry). */
     invokeService<K extends ServiceKey>(
         name: K,
@@ -163,37 +135,6 @@ export class AsyncCueMol {
     ): Promise<unknown> {
         return this._transport.invokePluginService(pluginId, name, args, opts);
     }
-
-    /** Call a worker variadic method (`MethodMap` entry). */
-    invokeMethodTyped<K extends MethodKey>(name: K, ...args: MethodArgs<K>): Promise<MethodResult<K>> {
-        return this._transport.invokeMethod(name, ...args);
-    }
-
-    /** Call a worker RPC handler (`RpcMap` entry -- class-registry queries). */
-    invokeRpc<K extends RpcKey>(name: K, ...args: RpcArgs<K>): Promise<RpcResult<K>> {
-        return this._transport.invokeRpc(name, ...args);
-    }
-
-    /** Fire-and-forget `postMessage`. */
-    postMessage(method: string, seq: number, args: any[], xfer: any = null): void {
-        this._transport.postMessage(method, seq, args, xfer);
-    }
-
-    /** Allocate the next call sequence number. */
-    getSeqNo(): number { return this._transport.getSeqNo(); }
-
-    /** Register a one-shot reply handler keyed by `method.seqno`. */
-    addListener(method: string, seqno: number, handler: any): void {
-        this._transport.addListener(method, seqno, handler);
-    }
-
-    // --- Class-registry query facade ---
-
-    /** Check whether `className` is registered with the C++ class registry. */
-    hasClass(className: string): Promise<boolean | null> { return this._factory.hasClass(className); }
-
-    /** Return a JSON document listing every class known to the registry. */
-    getAllClassNamesJSON(): Promise<string | null> { return this._factory.getAllClassNamesJSON(); }
 
     // --- Event subscription ---
 
@@ -234,18 +175,6 @@ export class AsyncCueMol {
         await this._transport.invokeWorker('removeEventListener', nID);
         this._slots.unregister(nID);
         log.info("EventManager, unload slot: " + nID);
-    }
-
-    /**
-     * Dispatch an `event-notify` payload received from the worker.
-     *
-     * @remarks Wired internally by the constructor; not normally called
-     *   from outside.
-     */
-    eventNotify(
-        slot: number, category: string, srcCat: number, evtType: number, srcUID: number, evtStr: string,
-    ): any {
-        return this._slots.notify(slot, category, srcCat, evtType, srcUID, evtStr);
     }
 
     // --- Lifecycle ---

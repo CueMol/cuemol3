@@ -63,8 +63,3 @@ export function failFrom(e: unknown, code: FailCode = 'native'): Fail {
     const reason = e instanceof Error ? e.message : String(e);
     return fail(reason !== '' ? reason : 'the operation failed', code);
 }
-
-/** Narrow a result to its success branch. */
-export function isOk<T extends object>(r: Result<T>): r is Ok<T> {
-    return r.ok;
-}

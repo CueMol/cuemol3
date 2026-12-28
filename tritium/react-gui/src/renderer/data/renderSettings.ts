@@ -162,13 +162,6 @@ export function stepPatch(axis: RenderQualityAxis, stepId: string): RenderPropPa
   return axis.steps.find((s) => s.id === stepId)?.patch ?? {};
 }
 
-/** Every axis at its default step. */
-export function defaultQualitySteps(cfg: RenderQualityConfig): RenderQualitySteps {
-  const steps: RenderQualitySteps = {};
-  for (const axis of cfg.axes) steps[axis.key] = axis.defaultStep;
-  return steps;
-}
-
 /**
  * Full patch for a method plus the axes that apply to it, at the given steps.
  * Used when the backend is selected and when the method changes: the axes that

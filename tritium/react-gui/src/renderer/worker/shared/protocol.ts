@@ -22,9 +22,3 @@
  * collide with a real call.
  */
 export const NO_REPLY_SEQ = 0;
-
-/** `[method, seqno, ...args]` -- what the renderer posts to the worker. */
-export type WireRequest = [string, number, ...unknown[]];
-
-/** `[method, seqno, ok, ...result]` -- what the worker posts back. */
-export type WireReply = [string, number, boolean, ...unknown[]];

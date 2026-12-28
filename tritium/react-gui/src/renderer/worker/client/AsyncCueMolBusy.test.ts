@@ -34,7 +34,7 @@ describe("AsyncCueMol - busy tracking", () => {
     });
 
     it("isBusy() returns false after worker responds with failure", async () => {
-        const promise = cm.invokeWorker("testMethod").catch(() => {});
+        const promise = cm.invokeService("testMethod" as any, {} as any).catch(() => {});
         worker.respond(worker.lastSent(), false, "error message");
         await promise;
         expect(cm.isBusy()).toBe(false);
@@ -44,8 +44,8 @@ describe("AsyncCueMol - busy tracking", () => {
         expect(cm.isBusy()).toBe(false);
         const listener = vi.fn();
         cm.subscribeBusy(listener);
-        const p1 = cm.invokeWorker("method1");
-        const p2 = cm.invokeWorker("method2");
+        const p1 = cm.invokeService("method1" as any, {} as any);
+        const p2 = cm.invokeService("method2" as any, {} as any);
         const [sent1, sent2] = worker.sent();
 
         expect(cm.isBusy()).toBe(true);
@@ -66,7 +66,7 @@ describe("AsyncCueMol - busy tracking", () => {
         const unsubscribe = cm.subscribeBusy(listener);
         unsubscribe();
 
-        cm.invokeWorker("testMethod");
+        void cm.invokeService("testMethod" as any, {} as any);
         expect(listener).not.toHaveBeenCalled();
     });
 });

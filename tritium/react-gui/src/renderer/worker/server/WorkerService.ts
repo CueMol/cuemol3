@@ -38,7 +38,6 @@ import {
 
 import type {
     MethodKey,
-    RpcKey,
     ServiceFn,
     ServiceKey,
 } from '@renderer/worker/shared/calls';
@@ -71,7 +70,7 @@ type AnyServiceFn = (ctx: WorkerContext, args: any) => any | Promise<any>;
  */
 export class WorkerService {
 
-    private _methods: { [K in MethodKey | RpcKey]: AnyMethodFn };
+    private _methods: { [K in MethodKey]: AnyMethodFn };
     private _registered: { [K in ServiceKey]?: AnyServiceFn } = {};
     private _internal: CueMolInternal;
     private _cm: CueMol;
@@ -110,8 +109,6 @@ export class WorkerService {
             'saveUserStyle': this.saveUserStyle,
             'setViewInputConfigStyle': this.setViewInputConfigStyle,
             'terminateWorker': this.terminateWorker,
-            'hasClass': this._rpcHasClass,
-            'getAllClassNamesJSON': this._rpcGetAllClassNamesJSON,
             //
             'addEventListener': this.addEventListener,
             'removeEventListener': this.removeEventListener,
@@ -301,19 +298,6 @@ export class WorkerService {
             log.error(`Worker> unknown method: ${method}`);
             reply([method, seqno, false]);
         }
-    }
-
-    //////////
-    // Class-registry RPC handlers. Forward straight to the CueMol facade
-    // (no slot table / ObjProxy involved). Kept as methods so the
-    // `_methods` dispatch table binds stable references at construction.
-
-    private _rpcHasClass(className: string): boolean {
-        return this._cm.hasClass(className);
-    }
-
-    private _rpcGetAllClassNamesJSON(): string {
-        return this._cm.getAllClassNamesJSON();
     }
 
     //////////

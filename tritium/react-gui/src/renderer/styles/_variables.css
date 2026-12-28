@@ -44,10 +44,6 @@
   --text-muted: #939ba6;
   --text-disabled: #6f7684;
   --text-strong: #f6f7f9;
-  /* Fixed dark text drawn on top of an arbitrary colour swatch (color cells).
-     Theme-independent: the swatch background is user data, not the theme, so
-     this must stay dark for contrast against typically light colours. */
-  --swatch-text: #1a1a2e;
   /* Fixed dark surface for the atom-label typography preview. Theme-independent:
      it represents the 3D viewport (dark by default), not the settings pane, so
      label colours preview against the same background they render on. */
@@ -82,7 +78,6 @@
   --statusbar-text: rgba(255, 255, 255, 0.75);
 
   /* Accent glow / highlight variants (keyframe, placeholder, slider) */
-  --accent-hover: #7cc4e4;
   --accent-glow: rgba(95, 175, 215, 0.5);
   /* Translucent accent track for value-fill bars (DragNumericField). */
   --accent-track: rgba(95, 175, 215, 0.35);
@@ -154,8 +149,6 @@
    * tokens forward-compatible so the feature is a one-line change later.
    */
   --ui-scale: 1;
-
-  --fs-xs:      calc(9px    * var(--ui-scale));
   --fs-sm:      calc(10px   * var(--ui-scale));
   --fs-sm2:     calc(10.5px * var(--ui-scale));
   --fs-base:    calc(11px   * var(--ui-scale));
@@ -164,7 +157,6 @@
   --fs-xl:      calc(13px   * var(--ui-scale));
   --fs-2xl:     calc(14px   * var(--ui-scale));
   --fs-3xl:     calc(15px   * var(--ui-scale));
-  --fs-icon:    calc(18px   * var(--ui-scale));
   --fs-hero:    calc(20px   * var(--ui-scale));
   --fs-display: calc(48px   * var(--ui-scale));
 
@@ -181,7 +173,6 @@
   --ls-tight:  0.3px;
   --ls-normal: 0.4px;
   --ls-wide:   0.5px;
-  --ls-wider:  0.6px;
   --ls-widest: 0.8px;
   --ls-spaced: 1px;
 
@@ -384,7 +375,7 @@
 
   /* ── Animation timeline (Blender-style strip model) ──
      Structural sizes are theme-independent. Per-type strip colors are a fixed
-     palette (like --statusbar-bg / --swatch-text) so a strip reads the same in
+     palette (like --statusbar-bg) so a strip reads the same in
      both themes; strip label text is a fixed light tone. Only
      styles/_animation-panel.css references these. */
   --anim-ruler-h: var(--ctrl-h-md);       /* time ruler height */
@@ -479,7 +470,6 @@
   --statusbar-text: rgba(255, 255, 255, 0.9);
 
   /* Accent glow variants */
-  --accent-hover: #3d9fd8;
   --accent-glow: rgba(41, 121, 181, 0.35);
   /* Translucent accent track for value-fill bars (DragNumericField). */
   --accent-track: rgba(41, 121, 181, 0.30);

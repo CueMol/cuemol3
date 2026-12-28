@@ -10,8 +10,7 @@
  * that is the log, which fills the rest of the pane.
  *
  * The settings themselves live in the adjacent Render Settings pane (Render /
- * Image tabs). The optional `onOpenSettings` shortcut is for hosts where that
- * pane is not permanently visible.
+ * Image tabs).
  */
 
 import React, { useCallback, useRef } from "react";
@@ -58,11 +57,6 @@ interface RenderPanelProps {
   onCleanup?: () => void;
   /** Whether there are frames / a movie on disk to delete. */
   canCleanup?: boolean;
-  /**
-   * Open the Render Settings editor. Omit when the settings editor is
-   * permanently visible next to this panel -- the button is then hidden.
-   */
-  onOpenSettings?: () => void;
   /**
    * Selected rendering backend. Shown next to the target because the pair
    * answers "render what, with what"; the backend's own settings stay in the
@@ -113,7 +107,6 @@ export const RenderPanel: React.FC<RenderPanelProps> = ({
   canEncode = false,
   onCleanup,
   canCleanup = false,
-  onOpenSettings,
   backend,
   backendIds,
   onBackendChange,
@@ -250,16 +243,6 @@ export const RenderPanel: React.FC<RenderPanelProps> = ({
               </SelectField>
             </span>
           </span>
-        )}
-
-        {onOpenSettings && (
-          <FormButton
-            minimal
-            icon={<AppIcon name="ui.settings" aria-hidden />}
-            text="Render Settings"
-            onClick={onOpenSettings}
-            disabled={!renderable}
-          />
         )}
 
         {job && (

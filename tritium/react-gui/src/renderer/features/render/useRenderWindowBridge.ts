@@ -37,7 +37,6 @@ import type {
 } from "@renderer/data/renderResult";
 import { useRenderJob, type RenderJob } from "./useRenderJob";
 import { useWindowRelayResponder } from "./useWindowRelayResponder";
-import type { TabData } from "@renderer/types";
 import { MOLVIEW_CANVAS_SELECTOR } from '@renderer/features/molview/molViewCanvas';
 
 /**
@@ -60,9 +59,6 @@ interface UseRenderWindowBridgeArgs {
   views: RenderTargetViewWire[];
   /** Active molview tab's view id (undefined when a non-molview tab is active). */
   activeViewId: number | undefined;
-  /** Open tabs -- used to locate the source molview tab for 'show-source'. */
-  tabs: TabData[];
-  setActiveTab: (id: string) => void;
   /** Render binary paths (from useRenderConfig; main window is the source). */
   binaries: RenderBinaries;
   /** Whether the umbreon backend is compiled in (forwarded to the render window). */
@@ -231,16 +227,6 @@ export function useRenderWindowBridge(args: UseRenderWindowBridgeArgs): void {
         pushState({ kind: "history", entries: [] });
         window.electronAPI?.invoke(IPC.RENDER_HISTORY_CLEAR).catch(() => {});
         break;
-      case "show-source": {
-        // The newest render is the one whose scene "Show source" means.
-        const result = historyRef.current[historyRef.current.length - 1] ?? null;
-        if (!result || result.sourceViewId === undefined) return;
-        const tab = a.tabs.find(
-          (t) => t.type === "molview" && t.viewId === result.sourceViewId,
-        );
-        if (tab) a.setActiveTab(tab.id);
-        break;
-      }
       case "sync":
         pushState({
           kind: "context",

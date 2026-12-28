@@ -19,5 +19,4 @@ const trajStore = createStringPref({ key: TRAJ_PATH_KEY });
 
 export const getLastTopologyPath = topoStore.get;
 export const setLastTopologyPath = topoStore.set;
-export const getLastTrajPath = trajStore.get;
 export const setLastTrajPath = trajStore.set;

@@ -228,8 +228,6 @@ export type RenderWindowCommand =
   | { type: 'write-settings'; sceneId: number; values: RenderSettingsValues }
   /** Undo / redo the target scene's last edit (Cmd+Z in the render window). */
   | { type: 'edit'; action: 'undo' | 'redo'; sceneId: number }
-  /** Switch the main window to the latest result's source molview tab. */
-  | { type: 'show-source' }
   /** Request a full state re-push (sent by the render window on mount). */
   | { type: 'sync' }
   /**

@@ -37,10 +37,6 @@
   white-space: nowrap;
 }
 
-.status-branch {
-  font-weight: var(--fw-semibold);
-}
-
 .status-ok {
   color: var(--accent-green);
 }

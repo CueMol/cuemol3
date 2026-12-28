@@ -173,12 +173,6 @@
   color: inherit;
 }
 
-.bottom-tab .tab-badge {
-  font-size: var(--fs-sm) !important;
-  min-width: 20px;
-  text-align: center;
-}
-
 .bottom-panel-content {
   flex: 1;
   overflow: hidden;
