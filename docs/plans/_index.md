@@ -19,7 +19,7 @@
 
 | ファイル | 内容 | 状態 |
 |---|---|---|
-| [261229-react-gui-refactoring-4-plan.md](261229-react-gui-refactoring-4-plan.md) | react-gui のリファクタリングの次の回の候補、まだ直していない不具合、方針を決めてから着手するもの (console / agent の実行中の GUI の編集、`LogReplDraft.tsx`、libcuemol2 の 6 件) | **未着手**。第 4 期で行った分は `../architecture/react-gui-refactoring.md` |
+| [261229-react-gui-refactoring-4-plan.md](261229-react-gui-refactoring-4-plan.md) | react-gui のリファクタリングの次の回の候補、まだ直していない不具合、方針を決めてから着手するもの (console / agent の実行中の GUI の編集、libcuemol2 の 6 件) | **未着手**。第 4 期で行った分は `../architecture/react-gui-refactoring.md` |
 | [261227-webgpu-ready-gfx-refactoring-plan.md](261227-webgpu-ready-gfx-refactoring-plan.md) | 3D 表示の backend を WebGL2 から WebGPU に載せ替えられる形にする refactoring の残り: 座標の規約 (depth の範囲、target の上下) を WGSL への変換と peer で吸収する項目の一覧、`gpu_mapmesh` の lookup table、このあとの plan (WebGPU backend の実装、compute の利用)、未確認のこと | **libcuemol2・addon・worker の interface の refactoring は済み** (仕様は `../architecture/gfx-*.md`)。残りは WebGPU backend の実装と一緒に行うもの。WebGPU backend の plan は未作成 |
 | [261226-map-gaussian-filter-plan.md](261226-map-gaussian-filter-plan.md) | density map の Gaussian blur / sharpen の残り: float の標本を必要になったときに source の file から読む形 (`.qsc` には float32 を保存)、速度 (等値面の作り直し、FFTW の thread 版)、cache の解放、量子化の範囲、GPU (compute shader) | **一部が未実装**。float の標本、`filter_bfactor` / `filter_dmin`、Density map pane の Filter section、op `set_map_filter`、ChX の `volume gaussian` / `volume sharpen` は実装済み (`../architecture/map-gaussian-filter.md`) |
 | [261120-renderer-material-plan.md](261120-renderer-material-plan.md) | renderer の material の残り: material の検索のキャッシュ、色ごとの material | **未着手 / 必要になったら**。material を光に掛ける仕組み・金属度・環境の映り込み・toon・陶器は実装済み (`../architecture/renderer-material.md`) |
