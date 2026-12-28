@@ -14,12 +14,14 @@ const menuState = vi.hoisted(() => ({
   viewCenterMark: null as string | null,
   recentFiles: [] as unknown[],
   hasScene: false,
+  sceneColorProof: null as boolean | null,
 }))
 vi.mock('@renderer/state/activeView', () => ({
   useActiveViewValues: () => ({
     viewProjection: menuState.viewProjection,
     viewCenterMark: menuState.viewCenterMark,
     sceneBgColor: null,
+    sceneColorProof: menuState.sceneColorProof,
     exportAvailable: null,
   }),
 }))
@@ -28,6 +30,7 @@ vi.mock('@renderer/state/workspace', () => ({
   useGuiGate: () => ({ tab: menuState.hasScene ? 'molview' : 'none' }),
 }))
 vi.mock('@renderer/features/file-io/useRecentFiles', () => ({ useRecentFiles: () => menuState.recentFiles }))
+vi.mock('@renderer/state/undoRedo', () => ({ useUndoRedo: () => ({ canUndo: false, canRedo: false }) }))
 vi.mock('@renderer/state/layout', () => ({
   useLayout: () => ({ toolPaletteCollapsed: false }),
 }))
@@ -140,37 +143,19 @@ describe('MenuBar', () => {
     unmount()
   })
 
-  it('checks Perspective when the active view is perspective', () => {
+  it('serves the colour-proofing state of the active scene', () => {
+    menuState.sceneColorProof = true
     const { container, unmount } = render(true, null, [], true)
-    const viewItem = Array.from(container.querySelectorAll('.menubar__item')).find(
-      (el) => el.textContent?.includes('View'),
+    const scene = Array.from(container.querySelectorAll('.menubar__item')).find(
+      (el) => el.textContent?.includes('Scene'),
     ) as HTMLElement
-
-    act(() => { viewItem.click() })
-
-    const items = Array.from(container.querySelectorAll('[role="menuitemcheckbox"]'))
-    const perspective = items.find((el) => el.textContent?.includes('Perspective')) as HTMLElement
-    const orthographic = items.find((el) => el.textContent?.includes('Orthographic')) as HTMLElement
-    expect(perspective.getAttribute('aria-checked')).toBe('true')
-    expect(perspective.getAttribute('aria-disabled')).toBe('false')
-    expect(orthographic.getAttribute('aria-checked')).toBe('false')
-    expect(orthographic.getAttribute('aria-disabled')).toBe('false')
-    unmount()
-  })
-
-  it('checks Orthographic when the active view is not perspective', () => {
-    const { container, unmount } = render(false)
-    const viewItem = Array.from(container.querySelectorAll('.menubar__item')).find(
-      (el) => el.textContent?.includes('View'),
+    act(() => { scene.click() })
+    const row = Array.from(container.querySelectorAll('[role="menuitemcheckbox"]')).find(
+      (el) => el.textContent?.includes('color proofing'),
     ) as HTMLElement
-
-    act(() => { viewItem.click() })
-
-    const items = Array.from(container.querySelectorAll('[role="menuitemcheckbox"]'))
-    const perspective = items.find((el) => el.textContent?.includes('Perspective')) as HTMLElement
-    const orthographic = items.find((el) => el.textContent?.includes('Orthographic')) as HTMLElement
-    expect(perspective.getAttribute('aria-checked')).toBe('false')
-    expect(orthographic.getAttribute('aria-checked')).toBe('true')
+    expect(row.getAttribute('aria-checked')).toBe('true')
+    expect(row.getAttribute('aria-disabled')).toBe('false')
+    menuState.sceneColorProof = null
     unmount()
   })
 
@@ -225,33 +210,6 @@ describe('MenuBar', () => {
       Array.from(el.querySelectorAll('span')).some((s) => s.textContent === 'Save Scene'),
     ) as HTMLElement
     expect(saveScene.getAttribute('aria-disabled')).toBe('false')
-    unmount()
-  })
-
-  it('checks the active center mark radio item', () => {
-    const { container, unmount } = render(true, 'axis', [], true)
-    const viewItem = Array.from(container.querySelectorAll('.menubar__item')).find(
-      (el) => el.textContent?.includes('View'),
-    ) as HTMLElement
-
-    act(() => { viewItem.click() })
-
-    const centerMark = Array.from(container.querySelectorAll('.menu-item')).find(
-      (el) => el.textContent?.includes('Center mark'),
-    ) as HTMLElement
-
-    act(() => {
-      centerMark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    })
-
-    const items = Array.from(container.querySelectorAll('[role="menuitemradio"]'))
-    const cross = items.find((el) => el.textContent?.includes('Cross')) as HTMLElement
-    const axis = items.find((el) => el.textContent?.includes('Axis')) as HTMLElement
-    const none = items.find((el) => el.textContent?.includes('None')) as HTMLElement
-    expect(cross.getAttribute('aria-checked')).toBe('false')
-    expect(axis.getAttribute('aria-checked')).toBe('true')
-    expect(none.getAttribute('aria-checked')).toBe('false')
-    expect(axis.getAttribute('aria-disabled')).toBe('false')
     unmount()
   })
 

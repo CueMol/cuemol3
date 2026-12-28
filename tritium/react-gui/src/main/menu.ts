@@ -22,7 +22,7 @@ import {
 import type { RecentFileEntry } from '@shared/types/recent'
 import type { MenuState } from '@shared/types/menuState'
 import { applyMenuStateTo, mergeMenuState } from '@shared/menuStateApply'
-import type { GatedMenuItem } from '@shared/menuStateApply'
+import type { GatedMenuItem } from '@shared/menuItemState'
 import { recentAvailability } from '@shared/guiGate'
 import { getExistingRecents, refreshRecentsExistence } from './recentFiles'
 import { getRenderWindow } from './windows/renderWindow'

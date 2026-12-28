@@ -26,15 +26,16 @@ import { makeRenderHook, setupElectronAPI, teardownElectronAPI } from '@renderer
 
 // The dispatcher resolves the template against live state; stub the
 // providers it reads, with the scene gate switchable per test.
-const live = vi.hoisted(() => ({ hasScene: true }))
+const live = vi.hoisted(() => ({ hasScene: true, canUndo: true }))
 vi.mock('@renderer/state/activeView', () => ({
-  useActiveViewValues: () => ({ viewProjection: null, viewCenterMark: null, sceneBgColor: null, exportAvailable: null }),
+  useActiveViewValues: () => ({ viewProjection: null, viewCenterMark: null, sceneBgColor: null, sceneColorProof: null, exportAvailable: null }),
 }))
 vi.mock('@renderer/state/workspace', () => ({
   useActiveScene: () => ({ activeSceneId: undefined, activeMolViewId: undefined, hasScene: live.hasScene }),
   useGuiGate: () => ({ tab: live.hasScene ? 'molview' : 'none' }),
 }))
 vi.mock('@renderer/features/file-io/useRecentFiles', () => ({ useRecentFiles: () => [] }))
+vi.mock('@renderer/state/undoRedo', () => ({ useUndoRedo: () => ({ canUndo: live.canUndo, canRedo: live.canUndo }) }))
 vi.mock('@renderer/state/layout', () => ({
   useLayout: () => ({ toolPaletteCollapsed: false }),
 }))
@@ -74,6 +75,7 @@ let input: HTMLInputElement
 
 beforeEach(() => {
   live.hasScene = true
+  live.canUndo = true
   _resetClipboardScopesForTest()
   host = document.createElement('div')
   host.tabIndex = -1
@@ -115,6 +117,15 @@ describe('useMenuKeyBindings on Windows', () => {
     const { h, dispatched } = mount('win32')
     unmount = h.unmount
     expect(press(host, 's', { ctrlKey: true })).toBe(false)
+    expect(dispatched).toEqual([])
+  })
+
+  it('leaves Ctrl+Z to the text field when the scene has nothing to undo', () => {
+    // Not consumed, so Blink undoes the typing.
+    live.canUndo = false
+    const { h, dispatched } = mount('win32')
+    unmount = h.unmount
+    expect(press(input, 'z', { ctrlKey: true })).toBe(false)
     expect(dispatched).toEqual([])
   })
 

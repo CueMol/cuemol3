@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 13 | P11 メニューの状態の一本化 | M | Win/Linux だけ変わる | 要 (Win/Linux) |
 | 14 | P12a 数値入力の編集処理の統一 | M | 変わる | 要 |
 | 15 | P12b colour picker の数値入力 | S | 変わる | 要 |
 | 16 | P13 drag の preview / commit の統一 | M | 一部変わる | 要 |
@@ -90,31 +89,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 5. 食い違った規則を 1 つにする
-
-### P11. メニューの enabled / checked
-
-**問題**: native メニューは `shared/menuStateApply.ts`、Windows / Linux の React メニューは
-`renderer/shell/menu/resolveAppMenu.ts` が、同じ id の規則を別々に持つ。React 側には次が無い。
-
-- `sceneColorProof`: Scene > Use color proofing が常に無効で、印も付かない (値は `useActiveViewState` が取得済み)
-- `undo` / `redo`: 履歴が空でも有効に見える
-
-**変更**:
-
-1. `shared/menuItemState.ts` に純関数 `menuItemState(id, state: MenuState) -> { enabled?, checked?, visible? }` を置く。
-   GUI gate と exporter の有無による表示もここで決める。
-2. `applyMenuStateTo` は、その結果を native の item に書くだけにする。
-3. `useMenuBarState` は `MenuState` を返す形にし、`resolveAppMenu` の 4 つの `getXxxState` を消す。undo / redo は
-   `state/undoRedo` から読む。
-
-ショートカットも `useMenuBarState` を読むので、無効な項目のキーは効かなくなる。履歴が空のときの Undo は元から何もしない
-command だが、**text 入力中の Undo を止めないこと**を確かめる (`../architecture/focus-aware-edit-shortcuts.md`)。
-`UndoRedoLockContext` との組み合わせも同じ。
-
-main に送る経路 (`MENU_UPDATE_STATE` を 5 か所から送っている) と、`deliver` の 3 方式はこの PR では変えない。
-
-**テスト**: 規則は `menuItemState` の 1 か所に置き、`menuStateApply.test.ts` の規則の部分を移す。`MenuBar.test.tsx` には
-「color proofing の状態が届く」の 1 件を足す。先に、`useActiveViewState` の取得中に tab が切り替わったときの guard を 1 件で固定する。macOS では React メニューが出ないので、Windows か Linux での目視が要る。
 
 ### P12a / P12b. 数値入力の編集処理
 

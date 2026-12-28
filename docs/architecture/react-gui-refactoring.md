@@ -541,3 +541,13 @@ main が window に送るものは `main/ipc/sendPush.ts` の `sendPush(window, 
 (`shared/ipcContract.ts`) と型で照合する。window が無いか破棄済みなら何もしない。黙って捨ててはいけない所
 (`localApi/relay.ts`、`ipc/windowRelay.ts`) は、送る前に自分で確かめて失敗を返す。生の `webContents.send` は ESLint が
 error にする。
+
+### メニュー項目の状態は `menuItemState` が決める
+
+項目の enabled / checked / visible は `shared/menuItemState.ts` の `menuItemState(id, state, gated)` が 1 か所で決める。
+native メニュー (`menuStateApply.ts`) と Windows / Linux の React メニュー (`shell/menu/resolveAppMenu.ts`) は、その結果を
+描くだけにする。React 側の `useMenuBarState` も、native に送るものと同じ `MenuState` を作る。状態を持つ項目を足すときは、
+`MenuState` に slice を、`ITEM_RULES` に 1 行を足す。
+
+これで、React メニューにも Scene > Use color proofing の状態が届き、履歴が空の Undo / Redo は無効になった。無効な項目の
+key は消費しないので、text 入力中の Ctrl+Z は Blink の取り消しとして働く (`menuKeyBindings.test.tsx` で固定)。
