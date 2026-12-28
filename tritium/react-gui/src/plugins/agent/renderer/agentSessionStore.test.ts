@@ -34,9 +34,8 @@ describe('clearing the chat', () => {
     // just cleared.
     expect(state.history).toEqual([])
     expect(state.runner).toBe(runner)
-  })
 
-  it('is switching the plugin off that drops the runner, not clearing', () => {
+    // It is switching the plugin off that drops the runner, not clearing.
     agentSession.reset()
     expect(getAgentSession().runner).toBeNull()
   })

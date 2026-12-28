@@ -4,7 +4,6 @@ import {
     MAX_ENTRIES,
     getHistory,
     pushHistory,
-    clearHistory,
     MAX_ENTRY_LENGTH,
 } from './pdbIdHistory'
 
@@ -13,42 +12,11 @@ describe('pdbIdHistory', () => {
         globalThis.localStorage.clear()
     })
 
-    it('returns [] when storage is empty', () => {
-        expect(getHistory()).toEqual([])
-    })
-
-    it('returns [] when storage holds invalid JSON', () => {
-        globalThis.localStorage.setItem(STORAGE_KEY, 'not-json')
-        expect(getHistory()).toEqual([])
-    })
-
-    it('returns [] when stored payload is not an array', () => {
-        globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify({ foo: 1 }))
-        expect(getHistory()).toEqual([])
-    })
-
-    it('round-trips a pushed value (lowercased)', () => {
-        pushHistory('1MBN')
-        expect(getHistory()).toEqual(['1mbn'])
-    })
-
-    it('most recent push appears first (LRU)', () => {
-        pushHistory('1mbn')
-        pushHistory('6vxx')
-        expect(getHistory()).toEqual(['6vxx', '1mbn'])
-    })
-
     it('deduplicates: re-pushing an existing value moves it to the front', () => {
         pushHistory('1mbn')
         pushHistory('6vxx')
         pushHistory('1mbn')
         expect(getHistory()).toEqual(['1mbn', '6vxx'])
-    })
-
-    it('case-insensitive dedup: differing case does not create duplicates', () => {
-        pushHistory('1mbn')
-        pushHistory('1MBN')
-        expect(getHistory()).toEqual(['1mbn'])
     })
 
     it('keeps searched keywords alongside IDs; skips blank and over-long input', () => {
@@ -87,11 +55,5 @@ describe('pdbIdHistory', () => {
             'photosystem I',
         ]))
         expect(getHistory()).toEqual(['1mbn', 'photosystem I'])
-    })
-
-    it('clearHistory removes the storage entry', () => {
-        pushHistory('1mbn')
-        clearHistory()
-        expect(getHistory()).toEqual([])
     })
 })

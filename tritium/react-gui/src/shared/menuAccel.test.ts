@@ -65,12 +65,16 @@ describe('APP_MENU text-edit items', () => {
 
   // The renderer owns these keys on Windows / Linux by reading the template,
   // so an item that lost its accelerator would silently lose its shortcut.
+  // A role item would run natively before the renderer saw the keystroke,
+  // which the scene-tree / paint-deck routing needs to intercept; and
+  // Electron only supplies an accelerator for roles.
   it('every TEXT_EDIT_MENU_IDS item declares an accelerator and a channel', () => {
     for (const id of TEXT_EDIT_MENU_IDS) {
       const item = APP_MENU.map((g) => findById(g.submenu, id)).find(Boolean)
       expect(item, id).toBeDefined()
       expect(item!.accelerator, id).toMatch(/^CmdOrCtrl\+/)
       expect(item!.ipcChannel, id).toBeTruthy()
+      expect(item!.role, id).toBeUndefined()
     }
   })
 })

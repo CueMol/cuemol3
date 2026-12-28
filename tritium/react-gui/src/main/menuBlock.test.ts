@@ -252,16 +252,6 @@ describe('menu block machinery (main side)', () => {
     expect(fresh.getMenuItemById('view-perspective')!.checked).toBe(true)
   })
 
-  it('(c) updateMenuState does not touch the live menu while blocked', () => {
-    const menu = installEnabledMenu()
-
-    setMenuBlocked('blueprint', true)
-    // Writing here would fight the block snapshot, which restores the
-    // pre-block enabled values on unblock.
-    updateMenuState({ viewProjection: { enabled: true, perspective: true } })
-    expect(menu.getMenuItemById('view-perspective')!.enabled).toBe(false)
-  })
-
   /**
    * State pushed during a block must not be dropped. Nothing prompts the
    * renderer to re-emit: useUndoRedoState only pushes on a scene undo event or
@@ -274,6 +264,9 @@ describe('menu block machinery (main side)', () => {
 
     setMenuBlocked('blueprint', true)
     updateMenuState({ viewProjection: { enabled: true, perspective: true } })
+    // Not written to the live menu yet: that would fight the block snapshot,
+    // which restores the pre-block enabled values on unblock.
+    expect(menu.getMenuItemById('view-perspective')!.enabled).toBe(false)
     setMenuBlocked('blueprint', false)
 
     expect(menu.getMenuItemById('view-perspective')!.enabled).toBe(true)

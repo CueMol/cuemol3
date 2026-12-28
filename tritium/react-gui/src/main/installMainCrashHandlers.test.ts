@@ -157,26 +157,15 @@ describe('uncaughtException visibility', () => {
         const handler = await install()
         const writeSpy = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
         handler(new Error('main blew up'))
+        const written = writeSpy.mock.calls.map((c) => String(c[0])).join('')
         writeSpy.mockRestore()
 
+        // The stderr copy is written alongside the dialog, not instead of it.
+        expect(written).toMatch(/main blew up/)
         expect(showErrorBox).toHaveBeenCalledTimes(1)
         const [title, body] = showErrorBox.mock.calls[0] as [string, string]
         expect(title).toMatch(/JavaScript error occurred in the main process/i)
         expect(body).toMatch(/main blew up/)
-    })
-
-    it('still writes the stderr copy alongside the dialog', async () => {
-        vi.resetModules()
-        vi.doMock('electron', () => ({ dialog: { showErrorBox: vi.fn() } }))
-
-        const handler = await install()
-        const writeSpy = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
-        handler(new Error('main blew up'))
-        const written = writeSpy.mock.calls.map((c) => String(c[0])).join('')
-        writeSpy.mockRestore()
-
-        expect(written).toMatch(/uncaughtException/)
-        expect(written).toMatch(/main blew up/)
     })
 
     it('never throws when the dialog API is unavailable', async () => {

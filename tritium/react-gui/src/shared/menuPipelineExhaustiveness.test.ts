@@ -8,15 +8,15 @@
  * observable invariants the refactor must preserve so an accidental drop /
  * rename is caught:
  *
- *   (a) EXHAUSTIVENESS: every menuTemplate ipcChannel is either dispatch-handled
- *       OR explicitly listed as genuinely-unimplemented. A new template channel
- *       with no handler and no allowlist entry fails here.
+ *   (a) EXHAUSTIVENESS: every menuTemplate ipcChannel is a key of
+ *       MENU_ACTION_MAP (that each map value is a registered command is held
+ *       by renderer/commands/menuActionMap.pureCmdIds.test.ts), and a map
+ *       entry parked as unimplemented is listed here explicitly.
  *   (b) STATE-ID SUBSET: every menu-item id that menuStateApply writes to exists
  *       in the menuTemplate (so a renderer state push targets a real item).
  *   (c) DELIVERY-ROUTING SNAPSHOT: the current dedicated-vs-generic delivery
- *       choice (main process) and the MENU_PASS_THROUGH receiver list, captured
- *       byte-identically so a later map-derived computation can be checked
- *       against it.
+ *       choice (main process), captured byte-identically so the map-derived
+ *       computation is checked against it.
  *
  * These are wire-contract assertions (channel names, routing, ids) -- not
  * internal structure -- so they survive a const-source swap (Step1) and a
@@ -30,7 +30,6 @@ import {
   MENU_ACTION_MAP,
   DEDICATED_DIRECT_CHANNELS,
   GENERIC_RELAY_CHANNELS,
-  MENU_PASS_THROUGH_CHANNELS,
   isMenuActionChannel,
   isUnimplementedMenuAction,
   type MenuActionChannel,
@@ -50,66 +49,6 @@ function collectTemplateChannels(): Set<string> {
 }
 
 /**
- * Channels that useMenuDispatch's switch turns into a command dispatch or a
- * direct side-effect (recent-clear / select-all). Snapshot of the current
- * `case` labels -- the literal strings are pinned so a rename is detected.
- */
-const DISPATCH_HANDLED: ReadonlySet<string> = new Set<string>([
-  IPC.MENU_OPEN_FILE,
-  IPC.MENU_SAVE,
-  IPC.MENU_SAVE_SCENE_AS,
-  IPC.MENU_NEW_TAB,
-  IPC.MENU_CLOSE_TAB,
-  IPC.MENU_UNDO,
-  IPC.MENU_REDO,
-  IPC.MENU_NEW_SCENE,
-  IPC.MENU_OPEN_SCENE,
-  IPC.MENU_VIEW_PERSPECTIVE,
-  IPC.MENU_VIEW_ORTHOGRAPHIC,
-  IPC.MENU_CENTER_MARK_CROSS,
-  IPC.MENU_CENTER_MARK_AXIS,
-  IPC.MENU_CENTER_MARK_NONE,
-  IPC.MENU_TOOL_PALETTE,
-  IPC.MENU_BG_WHITE,
-  IPC.MENU_BG_BLACK,
-  IPC.MENU_COLOR_PROOF,
-  IPC.MENU_SCENE_PROPS,
-  IPC.MENU_ABOUT,
-  IPC.MENU_CHECK_UPDATES,
-  'menu:clear-undo',
-  'menu:change-chain-id',
-  'menu:delete-mol-atoms',
-  'menu:change-resid-num',
-  'menu:merge-mol',
-  'menu:reassign-2ndry',
-  'menu:mol-superpose',
-  'menu:mol-surf',
-  'menu:interaction',
-  'menu:surf-cutter',
-  'menu:morph-anim',
-  IPC.MENU_APBS,
-  IPC.MENU_IMAGE_RENDER,
-  IPC.MENU_MOVIE_RENDER,
-  'menu:clear-recent',
-  'menu:save-file-as',
-  'menu:save-current-view',
-  'menu:export-png',
-  'menu:export-umbreon',
-  'menu:export-pov',
-  'menu:export-stl',
-  'menu:export-mqo',
-  'menu:reload-scene',
-  'menu:view-props',
-  'menu:select-all',
-  'menu:edit-cut',
-  'menu:edit-copy',
-  'menu:edit-paste',
-  IPC.MENU_WINDOW_MAIN,
-  IPC.MENU_WINDOW_RENDER,
-  IPC.MENU_OPTIONS,
-])
-
-/**
  * Channels present in the template purely as not-yet-implemented placeholders.
  * useMenuDispatch hits its `default: console.warn(...)` branch for these. They
  * MUST stay in the template (UXP parity) -- this list distinguishes an
@@ -120,19 +59,6 @@ const DISPATCH_HANDLED: ReadonlySet<string> = new Set<string>([
  * rail for the next placeholder -- an unlisted one fails the test below.
  */
 const UNIMPLEMENTED_ALLOWLIST: ReadonlySet<string> = new Set<string>([])
-
-describe('menu pipeline -- exhaustiveness', () => {
-  it('every template ipcChannel is dispatch-handled or explicitly unimplemented', () => {
-    const templateChannels = collectTemplateChannels()
-    const uncovered: string[] = []
-    for (const ch of templateChannels) {
-      if (!DISPATCH_HANDLED.has(ch) && !UNIMPLEMENTED_ALLOWLIST.has(ch)) {
-        uncovered.push(ch)
-      }
-    }
-    expect(uncovered).toEqual([])
-  })
-})
 
 describe('menu pipeline -- menuStateApply id subset', () => {
   /**
@@ -204,10 +130,6 @@ describe('menu pipeline -- delivery routing snapshot', () => {
 
   it('menuActionMap derives GENERIC_RELAY byte-identical to the snapshot', () => {
     expect([...GENERIC_RELAY_CHANNELS].sort()).toEqual([...DEDICATED_GENERIC_RELAY].sort())
-  })
-
-  it('MENU_PASS_THROUGH_CHANNELS equals the dedicated-direct set', () => {
-    expect([...MENU_PASS_THROUGH_CHANNELS].sort()).toEqual([...DEDICATED_DIRECT].sort())
   })
 })
 

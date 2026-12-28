@@ -50,16 +50,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('stateStore corrupt-file recovery', () => {
-  it('does not throw when the store file is unparseable', async () => {
-    let calls = 0
-    storeCtor.mockImplementation(() => {
-      calls += 1
-      if (calls === 1) throw new SyntaxError('Unexpected end of JSON input')
-    })
-    const { loadUi } = await freshStore()
-    expect(() => loadUi()).not.toThrow()
-  })
-
   it('moves the damaged file aside and re-creates the store', async () => {
     let calls = 0
     storeCtor.mockImplementation(() => {

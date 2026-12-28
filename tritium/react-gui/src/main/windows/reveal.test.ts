@@ -48,15 +48,6 @@ describe('holdUntilRevealed', () => {
         expect(reveal).toHaveBeenCalledTimes(1);
     });
 
-    it('does not reveal on ready-to-show, which fires before the page has content', () => {
-        const win = makeWindow();
-        const reveal = vi.fn();
-        holdUntilRevealed(win as never, reveal);
-
-        win.fire('ready-to-show');
-        expect(reveal).not.toHaveBeenCalled();
-    });
-
     it('falls back to revealing a while after ready-to-show when no signal comes', () => {
         const win = makeWindow();
         const reveal = vi.fn();

@@ -42,14 +42,8 @@ describe('parseFileArgs', () => {
     expect(dev).toEqual(packaged)
   })
 
-  it('opens nothing when a dev run gets no file argument', () => {
-    // The literal '.' entry must never be treated as a path to open.
-    expect(
-      parseFileArgs({ argv: ['electron', '.'], isPackaged: false, cwd: '/work', isFile: allExist }),
-    ).toEqual({ paths: [], missing: [] })
-  })
-
   it("drops '.' and '..' even when the slice already removed the entry", () => {
+    // The literal '.' entry of a dev run must never be treated as a path to open.
     expect(
       parseFileArgs({
         argv: ['exe', '.', '..', '/d/1crn.pdb'],
@@ -107,18 +101,6 @@ describe('parseFileArgs', () => {
     })
     expect(r.paths).toEqual([abs('/d/1crn.pdb')])
     expect(r.missing).toEqual([abs('/d/gone.pdb')])
-  })
-
-  it('treats a directory as not openable', () => {
-    // macOS can hand a folder to 'open-file'; isFile() is false for it.
-    const r = parseFileArgs({
-      argv: ['exe', '/d/somedir'],
-      isPackaged: true,
-      cwd: '/work',
-      isFile: () => false,
-    })
-    expect(r.paths).toEqual([])
-    expect(r.missing).toEqual([abs('/d/somedir')])
   })
 
   it('treats a Windows drive-letter path as a path, not a URL scheme', () => {

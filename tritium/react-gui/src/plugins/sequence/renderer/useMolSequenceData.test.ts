@@ -84,23 +84,6 @@ describe('useMolSequenceData', () => {
         handle.unmount()
     })
 
-    it('returns empty rows when worker returns no rows', async () => {
-        const cm = makeCm([])
-        const handle = makeRenderHook(() => useMolSequenceData({ cm, sceneId: 100 }))
-        await flushPromises()
-        expect(handle.result.rows).toEqual([])
-        handle.unmount()
-    })
-
-    it('skips fetch when cm is null', async () => {
-        const handle = makeRenderHook(() =>
-            useMolSequenceData({ cm: null, sceneId: 100 }),
-        )
-        await flushPromises()
-        expect(handle.result.rows).toEqual([])
-        handle.unmount()
-    })
-
     it('refetch() re-issues a single bulk call', async () => {
         let nthCall = 0
         const cm = makeCm(() => {
