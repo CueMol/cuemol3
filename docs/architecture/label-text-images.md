@@ -122,8 +122,6 @@ JS の Canvas 2D で描いた画像を、画面に向いた板として描く。
 ## 使われていない経路
 
 - `GUIDisplayContext::drawString` は `TextRenderManager` で文字を描いて `drawPixels` するが、実際には呼ばれない
-  (`UnitCellRenderer` は display list や file 系の context に描くので基底の何もしない `drawString` に行き、
-  surface の呼び出しは `SURF_BUILDER_TEST` の中)。使うなら、RGBA の画像には色を掛けないので、
-  pdc の色を `setupStyle` に渡す必要がある。
+  (`UnitCellRenderer` は display list や file 系の context に描くので基底の何もしない `drawString` に行く)。
+  使うなら、RGBA の画像には色を掛けないので、pdc の色を `setupStyle` に渡す必要がある。
 - UXP の `ThebesTextRender.cpp` / `NullTextRender.cpp` は `moz.build` に入っていない。
-- lwview (`QdfLWObjWriter` / `Reader`) はビルドされない。

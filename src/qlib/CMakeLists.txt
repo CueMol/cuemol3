@@ -155,7 +155,6 @@ SingletonBase.hpp
 SmartPtr.hpp
 StringStream.hpp
 TagName.hpp
-TestClass.hpp
 TimerEvent.hpp
 Utils.hpp
 Vector2D.hpp

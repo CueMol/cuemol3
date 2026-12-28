@@ -13,10 +13,6 @@
 #include "ByteArray.qif"
 #include "ProcessManager.qif"
 
-// #include "ClassA.qif"
-// #include "ClassB.qif"
-// #include "ClassS.qif"
-
 module qlib
 {
   init qlib::init();
@@ -33,9 +29,5 @@ module qlib
   ByteArray;
   TimeValue;
   ProcessManager;
-
-  // ClassA uuid 34114043-a617-49bd-a718-65fb5fdad1c6;
-  // ClassB uuid ae9712eb-9bc3-4ffd-ad9d-b516df94d121;
-  // ClassS uuid d785dc26-24f8-456b-a139-5d8a1cffa0fe;
 };
 

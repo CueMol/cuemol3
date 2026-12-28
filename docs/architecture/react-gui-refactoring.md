@@ -447,7 +447,7 @@ component のテストから、純関数のテストと重なる 5 件を消し�
 
 ## 第 4 期 (2026-12 -)
 
-同じ規則が複数の場所にあって食い違っていたものと、型検査が効いていなかった境界を対象にした。残りの項目は
+同じ規則が複数の場所にあって食い違っていたものと、型検査が効いていなかった境界を対象にした。行わなかった候補と判断待ちは
 [計画](../plans/261229-react-gui-refactoring-4-plan.md) にある。
 
 ### op の省略引数は `null` に揃える
@@ -635,3 +635,11 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
   (umbreon の空と地面の色が既定の白のままで、設定する口が無い)。扱いは
   [計画](../plans/261229-react-gui-refactoring-4-plan.md) の判断待ちに置いた。
 - Python の ndarray 変換のテストは 4 file / 33 件を 2 file / 16 件 (うち 8 件は要素の型 4 種と複製の有無の組) にした。
+
+### ビルドされていないコードを消した (C++)
+
+`src/modules/lwview/`、使われていない volume renderer と MTZ 読み取り (`xtal`)、`SURF_BUILDER_TEST` の中にあった分子表面の試作
+(`surface`)、`TestRenderer` と中身の無い `EditInfo.cpp` (`qsys`)、手書きのテスト基盤と古い XPCOM の登録 (`qlib`、
+`src/make_runtest.sh`) を消した。CMake・moddef・UXP の `moz.build`・script のどこからも参照されていないことを確かめてある。必要になったら
+git の履歴から戻す (volume renderer は `git log -- src/modules/xtal/GLSLMapVolRenderer.cpp`)。
+`molstr/CnsParFile.cpp` は、XML の toppar が読めないときに通るので残した。

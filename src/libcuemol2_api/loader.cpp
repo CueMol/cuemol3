@@ -83,11 +83,6 @@ extern bool init();
 extern void fini();
 }  // namespace anim
 
-// namespace lwview {
-// extern bool init();
-// extern void fini();
-// }  // namespace lwview
-
 #ifdef ENABLE_PYTHON_EMBED
 namespace pybr {
 extern bool init(const char *confpath /* = nullptr */);
@@ -125,9 +120,8 @@ int init(const LString &confpath, bool reg_view, bool use_pybr) noexcept
 
         LOG_DPRINTLN("main> confpath=%s", confpath.c_str());
 
-        // load molstr/lwview module
+        // load molstr module
         molstr::init();
-        // lwview::init();
         anim::init();
 
         // load other modules
@@ -186,7 +180,6 @@ int fini() noexcept
         molanl::fini();
 
         anim::fini();
-        // lwview::fini();
         molstr::fini();
         MB_DPRINTLN("=== molstr::fini() OK ===");
 

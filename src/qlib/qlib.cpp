@@ -13,25 +13,12 @@
 #include "EventManager.hpp"
 #include "LPerfMeas.hpp"
 #include "parallel.hpp"
-// #include "TestClass.hpp"
 
 #include <boost/filesystem/path.hpp>
 #if (BOOST_FILESYSTEM_VERSION>2)
 #  include <boost/filesystem/detail/utf8_codecvt_facet.hpp>
 #  include <locale>
 #endif
-
-/*
-//static
-ClassA *ClassA::fromStringS(const LString &aStr)
-{
-  MB_DPRINTLN("!!!! ClassA::fromStringS(%s) called.", aStr.c_str());
-  if (aStr.equals("B"))
-    return MB_NEW ClassB();
-  else
-    return MB_NEW ClassA();
-}
-*/
 
 void qlib_regClasses();
 void qlib_unregClasses();
@@ -94,8 +81,6 @@ void qlib::fini()
 
   return;
 }
-
-// ClassS *ClassS::s_pInst = NULL;
 
 ////////////////////////////////////////////////////////////////////////////////
 // LOG functions

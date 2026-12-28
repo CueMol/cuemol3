@@ -147,3 +147,16 @@ AO を切ると、view が止まらずに描き続けていた。`FrameRenderPip
 「baked」が残り、`GUIView` が毎 frame jitter の積算をやり直していた。絵が jitter の分だけ揺れ続け、
 GPU も休まなかった。`render()` の最初で毎 frame 戻すようにした。画像の比較で `lines` が
 「落ち着かない」と出たことで分かった。
+
+## ほかの refactoring で変えないもの
+
+gfx の refactoring ([計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md)) と CI が、場所や名前で頼っているもの。
+
+- 場所と呼び出し方: `src/tests/qsys/test_frame_pipeline_trace.cpp`、`src/tests/gfx/test_uniformblock.cpp`、
+  `tritium/react-gui/e2e/gfxShots.mjs`・`gfxCases.mjs`、`build_scripts/gfx_shots_uxp.py`・`check_shader_wgsl.py`、
+  task の `run_gtest` (`FILTER=`)・`gfx_shots_tritium`・`gfx_shots_uxp`・`check_shader_wgsl`
+- `worker/server/gfxManagerContract.test.ts` と `gfxManagerDrawState.test.ts` は gfx 側に任せる
+- `src/tests/modules/xtal/test_mapsurf_pin.cpp` の suite 名とテスト名。`test_xtal_mc_serial` が
+  `--gtest_filter=MapSurfPin.*` で別に走らせ、並列と直列の出力の一致を見ている
+- `src/tests/modules/importers/test_load_object_command_guess.cpp` の `"mmcif" || "mmcifmap"` は片方に絞らない
+  (候補の順が Itanium ABI と MSVC ABI で入れ替わる)

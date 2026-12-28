@@ -115,7 +115,6 @@ GUIView.hpp
 FrameRenderPipeline.hpp
 OffScreenView.hpp
 GUIDisplayContext.hpp
-TestRenderer.hpp
 UndoManager.hpp
 View.hpp
 ViewCap.hpp

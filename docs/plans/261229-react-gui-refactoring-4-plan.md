@@ -1,123 +1,18 @@
-# react-gui リファクタリング 第 4 期と、テスト整理の残りの計画
+# react-gui リファクタリングの、次の回の候補と判断待ち
 
 作成日: 2026-12-29
 
-`tritium/react-gui` を 8 領域に分けて調査した結果から、効果の大きいものを選んだ計画。第 1-3 期の記録と
-採らなかった案は [../architecture/react-gui-refactoring.md](../architecture/react-gui-refactoring.md)、
-層の規則は [../architecture/react-gui-layering.md](../architecture/react-gui-layering.md) にある。
+第 4 期の調査で見つかり、行わなかったもの。済んだ項目の結果は
+[../architecture/react-gui-refactoring.md](../architecture/react-gui-refactoring.md) の「第 4 期」、層の規則は
+[../architecture/react-gui-layering.md](../architecture/react-gui-layering.md) にある。
 
-先にあったテストの refactoring の plan (`261227-test-refactoring-plan.md`、削除済み) の残りも本書に含む:
-テストの無い契約 (T1-T4) と、C++・node addon・Python に残った不具合とテストの整理 (N1-N5)。
-経緯はその [review 1](../reviews/261227-test-refactoring-plan-review.md)・
-[review 2](../reviews/261227-test-refactoring-plan-review-2.md) と、react-gui の
-[監査の記録](../reviews/261228-react-gui-vitest-audit/) にある。本書の
-[レビュー](../reviews/261229-react-gui-refactoring-4-plan-review.md) の指摘は P1・P3・P7・N5 に反映した。
-
-react-gui の層の分け方は保たれていて、全体の作り直しは要らない。P1-P13 の対象は次の 2 種類である。
-
-- **同じ規則が複数の場所にあり、もう食い違っているもの** (メニューの状態、数値入力、drag の preview、op の省略引数)
-- **型検査が効いていない境界** (service の登録、push channel、不要な cast)
-
-パスは断りがなければ `tritium/react-gui/src/` から。`S/` は `renderer/worker/server/services/`。
-不具合は、特記したものを除きコードを読んで確かめただけで、アプリでの再現はしていない。
+パスは断りがなければ `tritium/react-gui/src/` から。不具合は、コードを読んで確かめただけで、アプリでの再現はしていない。
 
 ---
 
-## 1. 進め方
+## 1. 次の回の候補
 
-- **1 項目 1 PR。前の PR を develop にマージしてから次を始める** (積み上げない)。
-- 不具合の修正は、再現するテストを先に書く。テストが失敗しなければ見立てが誤りなので、直さずに記録を改める。
-- 挙動を変えない PR と変える PR を混ぜない。変える点は各項目の「挙動の変化」に書いたものだけにする。
-- UI が変わる PR は、build -> 起動 -> `task inspect_tritium_ui` -> ユーザーの目視 -> テスト整備の順。
-- テストは `CLAUDE.md` の「テスト方針」に従い、各項目の「テスト」に書いた分だけ足す。
-- テストを消すのは、同じ契約を持つテストを名指しできるときだけ。持ち主の層に足してから、上の層の重複を消す。
-- テストを書いていて不具合を見つけたら、誤った挙動を期待値にしない。小さければ同じ PR で直し、そうでなければ §9 に書く。
-- 毎回の確認 (`build_scripts/` で): `task typecheck_tritium`、`task lint_tritium`、`task test_tritium_react_gui`。
-  worker を触る PR は `task test_tritium_integration`、CSS を触る PR は `task lint_tritium_style` も。
-  C++ を触る PR は `task build_libcuemol2`、`task run_gtest`、addon を触る PR は `task test_tritium_core`。
-- **着手の前に libcuemol2 と addon をビルドし直す。** 生成 wrapper が古いと型検査が落ちる (2026-12-29 の手元では `GUIView.ts` に
-  `hitTestRequest` / `hitTestResult` が無く、`S/helpers/pickAt.ts` で 2 件)。型検査が 0 件の状態から始める。
-
-**react-gui**
-
-| 順 | PR | 規模 | 挙動 | 目視 |
-|---|---|---|---|---|
-
-**C++・addon・Python** (react-gui の PR とは独立。間に挟んでよいが、同時に開く PR は 1 本にする)
-
-| 順 | PR | 規模 | 挙動 |
-|---|---|---|---|
-| f | N5 ビルドされていないコードの削除 | S (削除は多い) | 不変 |
-
-P2 と P3 は利用者に影響するので先に出す。T1 と T2 は P7 以降の構造変更が触る境界を先に固定するので、その前に置く。
-P4 と P6 で対象を減らしてから P7-P10 に進む。P7 は service の戻り値を変えるので、戻り値を型で照合する P8 より先。
-P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替えられる。
-
-**変えないもの** (gfx の refactoring [261227-webgpu-ready-gfx-refactoring-plan.md](261227-webgpu-ready-gfx-refactoring-plan.md) と CI が使う):
-
-- 場所と呼び出し方: `src/tests/qsys/test_frame_pipeline_trace.cpp`、`src/tests/gfx/test_uniformblock.cpp`、
-  `tritium/react-gui/e2e/gfxShots.mjs`・`gfxCases.mjs`、`build_scripts/gfx_shots_uxp.py`・`check_shader_wgsl.py`、
-  task の `run_gtest` (`FILTER=`)・`gfx_shots_tritium`・`gfx_shots_uxp`・`check_shader_wgsl`
-- `worker/server/gfxManagerContract.test.ts` と `gfxManagerDrawState.test.ts` は gfx 側に任せる
-- `src/tests/modules/xtal/test_mapsurf_pin.cpp` の suite 名とテスト名。`test_xtal_mc_serial` が
-  `--gtest_filter=MapSurfPin.*` で別に走らせ、並列と直列の出力の一致を見ている
-- `src/tests/modules/importers/test_load_object_command_guess.cpp` の `"mmcif" || "mmcifmap"` は片方に絞らない
-  (候補の順が Itanium ABI と MSVC ABI で入れ替わる)
-
----
-
-## 2. 不具合の修正
-
----
-
-## 3. 掃除
-
----
-
-## 4. 型と失敗処理の抜け道を塞ぐ
-
----
-
-## 5. 食い違った規則を 1 つにする
-
----
-
-## 6. テストの無い契約 (react-gui)
-
-監査で見つかった、壊れても今は気付けないもの。**1 項目 1 件**で足し、規則ごとに値を変えて並べない。どの項目も、
-足した後に本体の該当行を一時的に壊し、テストが落ちることを見る。P5・P9・P11・P13 が触るものは各 PR に書いた。
-
----
-
-## 7. C++・node addon・Python
-
-どの不具合も、再現するテストを先に書く。
-
-### N5. ビルドされていないコードの削除
-
-消す前に、CMake・moddef・UXP の build・script での参照を確かめる。
-
-- `src/modules/lwview/` (丸ごと)
-- `src/modules/xtal/` の `GLSLMapVolRenderer.cpp`、`MTZFileIO.cpp`
-- `src/modules/surface/` の `RSCompBuilder.cpp`、`RSComponent.cpp`、`SESArc.cpp`、`SESTgBuilder.cpp`、`TgConcSphere.cpp`、
-  `TgSphere.cpp`、`TgTorus.cpp`、`MS2TestRenderer.cpp`。これらを参照する無効なコードも一緒に消す (残すと header が消せない):
-  `MolSurfBuilder.cpp` の `#ifdef SURF_BUILDER_TEST` の部分 (396-561 行。file の残りは使われている)、全体がその中にある
-  `MolSurfBuilder.hpp`、`surface.hpp` のコメントアウトされた `#define`、`surface.cpp` と `surface.moddef` の
-  コメントアウトされた `MS2TestRenderer` の行
-- `src/qsys/` の `EditInfo.cpp`、`TestRenderer.cpp`。`CMakeLists.txt` の header の一覧の `TestRenderer.hpp` の行も消す。
-  `EditInfo.hpp` は `UndoManager.hpp` などが使うので残す
-- `src/qlib/` の旧い手書きのテスト基盤 (`TestClass.hpp`、`test_main.cpp`、`run_test.sh`)。`CMakeLists.txt` の header の一覧の
-  `TestClass.hpp` の行も消す。`TestClass.hpp` を参照する `ClassA.qif`、`ClassB.qif`、`ClassS.qif`、`TestClass_mcinfo.cpp` も
-  消す候補だが、`qlib.moddef` と `qlib_xpcom.cpp` にも名前が出るので、そこが使われていないことを確かめてから
-
-対になる header と `.qif` は、ほかから include されていなければ一緒に消す。`molstr/CnsParFile.cpp` は XML の toppar が
-読めないときに通るので消さない。Windows の UXP は macOS では確かめられないので、develop の build CI の結果まで見る。
-
----
-
-## 8. 今回行わないもの
-
-次の回の候補。その領域を触るときに見直す。
+その領域を触るときに見直す。
 
 | 候補 | 根拠 |
 |---|---|
@@ -127,14 +22,14 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 | render window の型の複製 | `shared/types/renderWindow.ts` が renderer の型を写していて、食い違いを cast で通している |
 | 設定の保存と読み込み | 7 つの context が load / save を個別に実装。`SettingsPane` は読みと書きで別の振り分けを持つ |
 | scene tree の置き場所 | `features/scene` と `state/sceneTree` が循環している |
-| render と APBS の job hook の共通化 | 同じ状態遷移が 2 つ (P3 は両方を直すだけ) |
+| render と APBS の job hook の共通化 | 同じ状態遷移が 2 つ |
 | file-open dialog を形式ごとの記述に | 形式を足すと 4 種類の場所を触る |
 | 分子の選択を設定する処理 | `*selection` renderer を作る処理が 6 か所にある |
 | dialect の「無視する引数」の宣言、読み取り helper の共有 | 宣言と警告が別々で、食い違っている |
 | PyMOL console で op の失敗の理由を見せる | 約 26 か所が固定の文に置き換えている |
 | 記録の node 引数を catalog から導く | `recordOp` の 81 か所が引数名を手書きしている |
 
-調査で見つかり、この計画で扱わない不具合:
+調査で見つかり、まだ直していない不具合:
 
 - scene を切り替えた直後に、前の scene の undo 履歴が表示されうる (`state/undoRedo/useUndoRedoState.ts`)
 - 動画の結果と Morph の dialog で、対象を速く切り替えると古い応答が残りうる
@@ -148,7 +43,7 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 
 ---
 
-## 9. 決めてから着手するもの
+## 2. 決めてから着手するもの
 
 **console / agent の実行中の GUI の編集**: console の行、MCP、agent、マクロは `txnBusy()` を見て重なりを断るが、GUI の
 service は見ない。そのため `fetch` の待ち時間などに GUI で編集すると、console 側の txn に入りうる。その行が失敗して rollback
@@ -162,12 +57,10 @@ service は見ない。そのため `fetch` の待ち時間などに GUI で編�
 
 着手する前に、`fetch` 中に色を変えて失敗させ、実際に起きることを確かめる。
 
-**`features/log/LogReplDraft.tsx` (225 行)**: どこからも使われていないが、意図して残した下書きと書いてある。消してよければ
-P4 に加える。
+**`features/log/LogReplDraft.tsx` (225 行)**: どこからも使われていないが、意図して残した下書きと書いてある。消してよいかを
+決める。
 
----
-
-**libcuemol2 の、意図を確かめないと直せないもの**: 決まったものは N3 と同じ形の PR にする。
+**libcuemol2 の、意図を確かめないと直せないもの**: 決まったものは、再現するテストを先に書いて直す。
 
 | 対象 | 今の挙動 | 決めること |
 |---|---|---|
@@ -176,13 +69,4 @@ P4 に加える。
 | `RainbowColoring` の `incr_mode=resid` | 色相の幅を残基数 N で割り、最後の残基が `end_hue` に届かない | N - 1 で割るか。既存の scene の色が変わる |
 | `LScrTime` の文字列 | 小数部がゼロ詰めされないミリ秒 (`"1.5"` は 1 秒 5 ミリ秒) | 読みの互換を保って書式を変えるか、今のまま文書にするか |
 | 辞書の disulfide の link | `TopoDB::findLink` が `poly="true"` の無い link を飛ばすので、`data/prot_top.xml` の `disulfide` / `CYS-MPR` / `MPR-CYS` は使われない。SG-SG は file の record からだけできる | 機能として実装するか、データを消すか |
-
----
-
-## 10. 終わったら
-
-各 PR で、済んだ項目を本書から消し、結果と計画から変えた点を `../architecture/react-gui-refactoring.md` の「第 4 期」に書く。
-規則が変わるもの (P4、P8、P9、P10、P12a、P12b) は `react-gui-layering.md`、`tritium/CLAUDE.md`、`ui-style-guide.md` の該当箇所も直す。
-T と N の結果は `react-gui-layering.md` の「テストの配置」か、対象の機能の architecture のページに書く。
-§1 の「変えないもの」は、webgpu の plan が終わるまでに `../architecture/gfx-picture-check.md` に移す。
-P・T・N が済んだら、§8 と §9 の残りだけの plan に書き直す。
+| umbreon の `aoBentNormal` | 設定と配線はあるが、umbreon の `aoSkyColor` / `aoGroundColor` を渡す口が無く既定の白のままなので、入れても絵が変わらない | 色の設定を足すか、設定の項目を消すか |
