@@ -19,6 +19,8 @@ import { startEngine, TEST_DATA, type Engine } from './startEngine'
 
 const FILE = resolve(__dirname, '../../features/inspector/__fixtures__/rendererProps.json')
 const MAP_TYPES = ['contour', 'gpu_mapmesh', 'isosurf']
+/** Registered only when libcuemol2 is built with OpenGL (the Linux CI build is not). */
+const OPENGL_ONLY = 'gpu_mapmesh'
 
 let e: Engine
 beforeAll(() => { e = startEngine() })
@@ -30,7 +32,9 @@ function capture(ctx: WorkerContext, sceneId: number, types: string[]): Record<s
   const mol = scene.getObjectByName('1CRN')
   const map = ctx.svc.createObj('DensityMap') as unknown as typeof mol
   scene.addObject(map)
-  return Object.fromEntries(types.map((type) => {
+  const drawable = map.searchCompatibleRendererNames().split(',')
+  const built = types.filter((type) => type !== OPENGL_ONLY || drawable.includes(type))
+  return Object.fromEntries(built.map((type) => {
     const json = (MAP_TYPES.includes(type) ? map : mol).createRenderer(type).getPropsJSON()
     // An empty map has no statistics, and inf / nan are not JSON.
     const finite = json.replace(/:\s*-?inf\b/g, ': 1.0').replace(/:\s*-?nan\b/g, ': 0.0')
@@ -42,7 +46,8 @@ it('the fixture lists the properties C++ reports now', async () => {
   const s = await e.newScene()
   await e.op(s, 'load_file', { path: join(TEST_DATA, '1CRN.pdb'), rendererType: 'simple', rendererName: 'lines' })
   const fixture = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, GenericPropEntry[]>
-  const now = await e.inWorker((ctx) => capture(ctx, s.sceneId, Object.keys(fixture)))
+  const reported = await e.inWorker((ctx) => capture(ctx, s.sceneId, Object.keys(fixture)))
+  const now = { ...fixture, ...reported }
   if (process.env.CAPTURE_PROPS) writeFileSync(FILE, `${JSON.stringify(now, null, 1)}\n`)
   const declared = (all: Record<string, GenericPropEntry[]>) =>
     Object.entries(all).flatMap(([type, list]) =>
