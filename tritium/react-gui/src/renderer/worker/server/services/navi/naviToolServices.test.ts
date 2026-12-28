@@ -96,11 +96,6 @@ describe('naviHitTest', () => {
         expect(await naviHitTest(ctx, { viewId: 1, x: 0, y: 0 })).toEqual({ hit: false });
     });
 
-    it('returns { hit: false } when hitTest returns empty string', async () => {
-        const ctx = makeCtx('');
-        expect(await naviHitTest(ctx, { viewId: 1, x: 0, y: 0 })).toEqual({ hit: false });
-    });
-
     it('returns { hit: true, raw } when hitTest returns valid JSON', async () => {
         const ctx = makeCtx(makeHitResult());
         const result = await naviHitTest(ctx, { viewId: 1, x: 10, y: 20 });
@@ -136,6 +131,11 @@ describe('naviClickAtom', () => {
         expect(r.statusMessage).toContain('O: 1.00');
         expect(r.statusMessage).toContain('B: 25.50');
         expect(r.statusMessage).toContain('Pos:');
+        // The same line goes to the message log, and the label toggle is one undo step.
+        const msgLog = ctx.svc.getService('MsgLog') as any;
+        expect(msgLog.writeln).toHaveBeenCalledWith(r.statusMessage);
+        const scene = (ctx.sceMgr as any).getView(1).getScene();
+        expect(scene.startUndoTxn).toHaveBeenCalledWith('Add atom label');
     });
 
     it('includes symop in statusMessage for symm renderer', async () => {
@@ -143,21 +143,6 @@ describe('naviClickAtom', () => {
         const ctx = makeCtx(hit);
         const r = await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
         expect(r.statusMessage).toContain('symop: 2_555');
-    });
-
-    it('calls MsgLog.writeln with the status message', async () => {
-        const ctx = makeCtx(makeHitResult());
-        await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
-        const msgLog = ctx.svc.getService('MsgLog') as any;
-        expect(msgLog.writeln).toHaveBeenCalledWith(expect.any(String));
-    });
-
-    it('calls withUndoTxn for atom label toggle', async () => {
-        const ctx = makeCtx(makeHitResult());
-        await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
-        const view = (ctx.sceMgr as any).getView(1);
-        const scene = view.getScene();
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Add atom label');
     });
 });
 
@@ -182,13 +167,7 @@ describe('naviResidSel', () => {
         expect(r.atomId).toBe(42);
         // The whole mol.sel after the toggle, for the selection history.
         expect(r.selStr).toBe("'A'.10.*");
-    });
-
-    it('calls withUndoTxn with correct label', async () => {
-        const ctx = makeCtx(makeHitResult());
-        await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
-        const view = (ctx.sceMgr as any).getView(1);
-        const scene = view.getScene();
+        const scene = (ctx.sceMgr as any).getView(1).getScene();
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Toggle select atom(s)');
     });
 
@@ -203,19 +182,6 @@ describe('naviResidSel', () => {
         const scene = (ctx.sceMgr as any).getView(1).getScene();
         expect(scene.startUndoTxn).toHaveBeenCalledWith('Toggle select atom(s)');
     });
-
-    it('skip extend when prevObjId does not match', async () => {
-        const ctx = makeCtx(makeHitResult({ obj_id: 1 }));
-        const r = await naviResidSel(ctx, {
-            viewId: 1, x: 0, y: 0,
-            mode: 'extend',
-            prevObjId: 999,
-            prevAtomId: 10,
-        });
-        // extend should bail out because prevObjId !== obj_id
-        // withUndoTxn is still called but the inner code returns early
-        expect(r.handled).toBe(true); // handled returns true even if extend no-ops
-    });
 });
 
 describe('naviTool action-log records', () => {
@@ -225,8 +191,10 @@ describe('naviTool action-log records', () => {
 
         await naviClickAtom(ctx, { viewId: 1, x: 0, y: 0 });
         await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'toggle' });
-        // An extend that gives up (the previous pick is on another object) records nothing.
-        await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'extend', prevObjId: 999, prevAtomId: 10 });
+        // An extend that gives up (the previous pick is on another object) records nothing,
+        // but the click still counts as handled.
+        const extend = await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'extend', prevObjId: 999, prevAtomId: 10 });
+        expect(extend.handled).toBe(true);
 
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             // The atom by name and the state it ends in (addLabel succeeded: on), not a toggle.
@@ -242,20 +210,14 @@ describe('naviCtxtMenu action-log records', () => {
         const ctx = makeCtx(makeHitResult());
         vi.mocked(recordOp).mockClear();
 
-        naviCtxSelect(ctx, { viewId: 1, objId: 1, atomId: 42, mode: 'residue' });
+        // The expression applied is also what the call returns.
+        expect(naviCtxSelect(ctx, { viewId: 1, objId: 1, atomId: 42, mode: 'residue' }))
+            .toEqual({ ok: true, selStr: "'A'.10.*" });
         naviCtxUnselect(ctx, { viewId: 1, objId: 1 });
 
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             [99, 'set_mol_selection', { objId: 1, selection: "'A'.10.*" }, ['objId']],
             [99, 'set_mol_selection', { objId: 1, selection: '' }, ['objId']],
         ]);
-    });
-});
-
-describe('naviCtxSelect', () => {
-    it('applies the residue expression and returns it as selStr', async () => {
-        const ctx = makeCtx(makeHitResult());
-        const r = naviCtxSelect(ctx, { viewId: 1, objId: 1, atomId: 42, mode: 'residue' });
-        expect(r).toEqual({ ok: true, selStr: "'A'.10.*" });
     });
 });

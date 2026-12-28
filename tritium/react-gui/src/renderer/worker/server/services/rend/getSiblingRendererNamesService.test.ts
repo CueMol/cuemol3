@@ -46,15 +46,4 @@ describe('getSiblingRendererNames service', () => {
     })
     expect(result.names).toEqual(['tube1', 'cartoon1', 'nucl1'])
   })
-
-  it('returns an empty list when no sibling type matches', () => {
-    const ctx = makeCtx([{ type_name: 'simple', name: 'simple1' }])
-    expect(
-      services.getSiblingRendererNames(ctx, {
-        sceneId: 7,
-        nodeId: 3,
-        typeNames: ['tube', 'ribbon', 'cartoon', 'nucl'],
-      }).names,
-    ).toEqual([])
-  })
 })

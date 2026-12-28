@@ -124,12 +124,16 @@ describe('makeMolSurf', () => {
     })
 
     it('records create_surface with the resolved name and the clamped numbers; blank selection and auto backend as null', () => {
-        const { ctx } = makeCtx({ mol: { name: '1crn' }, existingObjNames: ['sf_1crn'] })
+        const { ctx, surf } = makeCtx({ mol: { name: '1crn' }, existingObjNames: ['sf_1crn'] })
 
         makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: ' ', surfName: '  ',
             density: 0, probeRadius: 0, backend: 'auto',
         })
+        // The clamped numbers (UXP: density >= 1, probe radius >= 0.1) and the
+        // fallback name are what the build got too.
+        expect(surf.createSESFromMol).toHaveBeenCalledWith({ name: '1crn' }, SEL, 1, 1.4)
+        expect(surf.name).toBe('sf_1crn(1)')
         makeMolSurf(ctx, {
             sceneId: 100, objId: 1, selStr: 'chain A', surfName: 'mysurf',
             density: 12, probeRadius: 1.2, backend: 'ball',
@@ -150,28 +154,6 @@ describe('makeMolSurf', () => {
             density: 5, probeRadius: 1.4,
         })
         expect(rend.sel).toBe(SEL)
-    })
-
-    it('clamps density (>=1) and probe radius (>=0.1) like UXP', () => {
-        const { ctx, surf } = makeCtx({ mol: { name: 'm' } })
-        makeMolSurf(ctx, {
-            sceneId: 100, objId: 1, selStr: '', surfName: 's',
-            density: 0, probeRadius: 0,
-        })
-        expect(surf.createSESFromMol).toHaveBeenCalledWith({ name: 'm' }, SEL, 1, 1.4)
-    })
-
-    it('falls back to a unique sf_<molname> when the name is blank', () => {
-        const { ctx, surf } = makeCtx({
-            mol: { name: '1crn' },
-            existingObjNames: ['sf_1crn'],
-        })
-        const res = okOf(makeMolSurf(ctx, {
-            sceneId: 100, objId: 1, selStr: '', surfName: '   ',
-            density: 5, probeRadius: 1.4,
-        }))
-        expect(res.newObjName).toBe('sf_1crn(1)')
-        expect(surf.name).toBe('sf_1crn(1)')
     })
 
     it('rolls back the txn when the build throws', () => {
@@ -244,14 +226,7 @@ describe('makeMolSurf backend selection', () => {
 })
 
 describe('proposeMolSurfName', () => {
-    it('suggests sf_<molname> for the target molecule (UXP makeSugName)', () => {
-        const { ctx } = makeCtx({ mol: { name: '1crn' } })
-        expect(proposeMolSurfName(ctx, { sceneId: 100, objId: 1 })).toEqual({
-            name: 'sf_1crn',
-        })
-    })
-
-    it('appends a (N) suffix when the bare name is taken', () => {
+    it('suggests a unique sf_<molname>, with a (N) suffix when the bare name is taken (UXP makeSugName)', () => {
         const { ctx } = makeCtx({
             mol: { name: '1crn' },
             existingObjNames: ['sf_1crn', 'sf_1crn(1)'],

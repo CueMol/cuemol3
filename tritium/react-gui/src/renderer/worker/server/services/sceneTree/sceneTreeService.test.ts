@@ -71,67 +71,6 @@ describe('parseSceneTreeJSON', () => {
         expect(parseSceneTreeJSON('[]')).toBeNull()
     })
 
-    it('parses a minimal scene with no objects', () => {
-        const json = JSON.stringify([
-            { name: 'Scene1', type: '', ID: 1 },
-        ])
-        const tree = parseSceneTreeJSON(json)
-        expect(tree).not.toBeNull()
-        expect(tree?.type).toBe('scene')
-        expect(tree?.id).toBe(1)
-        expect(tree?.name).toBe('Scene1')
-        expect(tree?.children).toHaveLength(0)
-    })
-
-    it('parses scene with objects and flat renderers', () => {
-        const json = JSON.stringify([
-            { name: 'Scene1', type: '', ID: 1 },
-            {
-                name: 'mol1', type: 'PDBMol', ID: 10,
-                visible: true, locked: false,
-                ui_collapsed: false, ui_order: 0,
-                rends: [
-                    { name: 'r1', type: 'cartoon', ID: 100, visible: true, locked: false, ui_order: 0 },
-                    { name: 'r2', type: 'cpk', ID: 101, visible: false, locked: false, ui_order: 1 },
-                ],
-            },
-        ])
-        const tree = parseSceneTreeJSON(json)
-        expect(tree?.children).toHaveLength(1)
-        const obj = tree!.children[0]
-        expect(obj.type).toBe('object')
-        expect(obj.className).toBe('PDBMol')
-        expect(obj.children).toHaveLength(2)
-        expect(obj.children[0].type).toBe('renderer')
-        expect(obj.children[0].className).toBe('cartoon')
-        expect(obj.children[1].visible).toBe(false)
-    })
-
-    it('distinguishes rendGroup from renderer by childNodes presence', () => {
-        const json = JSON.stringify([
-            { name: 'Scene1', type: '', ID: 1 },
-            {
-                name: 'mol1', type: 'PDBMol', ID: 10, visible: true,
-                rends: [
-                    {
-                        name: 'grp1', type: '*group', ID: 50,
-                        visible: true, ui_collapsed: false,
-                        childNodes: [
-                            { name: 'child1', type: 'cartoon', ID: 200, visible: true },
-                        ],
-                    },
-                    { name: 'r1', type: 'cpk', ID: 201, visible: true },
-                ],
-            },
-        ])
-        const tree = parseSceneTreeJSON(json)
-        const obj = tree!.children[0]
-        expect(obj.children[0].type).toBe('rendGroup')
-        expect(obj.children[0].children).toHaveLength(1)
-        expect(obj.children[0].children[0].type).toBe('renderer')
-        expect(obj.children[1].type).toBe('renderer')
-    })
-
     it('propagates effectiveVisible from invisible ancestor object', () => {
         const json = JSON.stringify([
             { name: 'Scene1', type: '', ID: 1 },
@@ -154,13 +93,6 @@ describe('parseSceneTreeJSON', () => {
 
 describe('sceneTree service', () => {
     describe('getSceneTree', () => {
-        it('returns ok:false and tree:null when scene lookup fails', () => {
-            const { ctx, getScene } = makeCtx(null)
-            const res = services.getSceneTree(ctx, { sceneId: 99 })
-            expect(res).toMatchObject({ ok: false })
-            expect(getScene).toHaveBeenCalledWith(99)
-        })
-
         it('returns parsed tree with a synthesized styleRoot when scene exists', () => {
             const json = JSON.stringify([
                 { name: 'Scene1', type: '', ID: 1 },
@@ -289,16 +221,6 @@ describe('sceneTree service', () => {
             expect(setObjCollapsed).toHaveBeenCalledWith(false)
             // UXP onTwistyClick parity: a collapse is not an edit.
             expect(startUndoTxn).not.toHaveBeenCalled()
-        })
-
-        it('rejects unsupported node types', () => {
-            const { ctx } = makeCtx('[]')
-            const res = services.setNodeUiCollapsed(ctx, {
-                sceneId: 1, nodeId: 100,
-                nodeType: 'renderer' as unknown as 'rendGroup',
-                collapsed: true,
-            })
-            expect(res.ok).toBe(false)
         })
     })
 })

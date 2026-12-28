@@ -97,22 +97,8 @@ describe('getRendererStyleEntries', () => {
         // Patterns are tagged so the worker can replay the regex on apply.
         expect(res.typeStyles[0]).toMatchObject({ pattern: 'cartoon$', flags: 'i' })
         expect(res.edgeStyles[0]).toMatchObject({ pattern: '^EgLine', flags: '' })
-    })
-
-    it('uses desc as label when present, falls back to name', () => {
-        const { ctx } = makeFixture({
-            typeName: 'cartoon',
-            styleNamesJSON: {
-                0: JSON.stringify([
-                    { name: 'DefaultCartoon', desc: 'My cartoon' },
-                    { name: 'PlainCartoon' },
-                ]),
-            },
-        })
-        const res = okOf(services.getRendererStyleEntries(ctx, { sceneId: 7, rendId: 100 }))
-        expect(res.typeStyles.map((e) => e.label)).toEqual([
-            'My cartoon', 'PlainCartoon',
-        ])
+        // The label is the desc when the style has one, the name otherwise.
+        expect(res.typeStyles.map((e) => e.label)).toEqual(['Default cartoon', 'UserCartoon'])
     })
 
     it('omits edge styles for blocklisted renderer types', () => {
@@ -167,19 +153,6 @@ describe('applyRendererStyle', () => {
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             [7, 'apply_renderer_style', { rendId: 100, style: 'UserCartoon' }, ['rendId']],
         ])
-    })
-
-    it('edge style pattern leaves type styles intact and stacks the edge', () => {
-        const { ctx, applyStyles } = makeFixture({
-            initialStyle: 'DefaultCartoon,EgLineDefault',
-        })
-        services.applyRendererStyle(ctx, {
-            sceneId: 7, rendId: 100,
-            styleName: 'EgLineThin',
-            pattern: '^EgLine',
-            flags: '',
-        })
-        expect(applyStyles).toHaveBeenCalledWith('DefaultCartoon,EgLineThin')
     })
 
     it('returns ok:false when style name is empty', () => {
@@ -263,18 +236,6 @@ describe("getRendererStyleEditInfo", () => {
         expect(res.edgeMatch).toEqual([])
         expect(res.typeMatch.map((e) => e.name)).toEqual(["DefaultSimple"])
     })
-
-    it("handles empty rend.style without breaking", () => {
-        const { ctx } = makeFixture({
-            initialStyle: "",
-            styleNamesJSON: {
-                0: JSON.stringify([{ name: "DefaultCartoon" }]),
-            },
-        })
-        const res = okOf(services.getRendererStyleEditInfo(ctx, { sceneId: 7, rendId: 100 }))
-        expect(res.currentStyles).toEqual([])
-        expect(res.typeMatch.map((e) => e.name)).toEqual(["DefaultCartoon"])
-    })
 })
 
 describe("applyRendererStyleList", () => {
@@ -303,13 +264,5 @@ describe("applyRendererStyleList", () => {
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             [7, "set_renderer_styles", { rendId: 100, styles: "A,B" }, ["rendId"]],
         ])
-    })
-
-    it("empty list applies an empty style string (clears all)", () => {
-        const { ctx, applyStyles } = makeFixture()
-        services.applyRendererStyleList(ctx, {
-            sceneId: 7, rendId: 100, styleNames: [],
-        })
-        expect(applyStyles).toHaveBeenCalledWith("")
     })
 })

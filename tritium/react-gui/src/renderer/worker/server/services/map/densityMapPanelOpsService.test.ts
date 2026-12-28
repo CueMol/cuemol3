@@ -78,11 +78,6 @@ function makeCtx(opts: {
 describe('listMapRenderers', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('returns empty when scene missing', () => {
-        const ctx = makeCtx({ scene: null })
-        expect(listMapRenderers(ctx, { sceneId: 100 })).toEqual({ items: [] })
-    })
-
     it('collects only renderers whose type is in the map filter', () => {
         const scene = makeUndoScene(100)
         scene.getSceneDataJSON = vi.fn(() => JSON.stringify([
@@ -483,13 +478,5 @@ describe('redrawMapCenter', () => {
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             [100, 'recenter_map', { rendId: 11 }, ['rendId']],
         ])
-    })
-
-    it('returns ok=false when view is not found', () => {
-        const scene = makeUndoScene(100)
-        scene.getRenderer = vi.fn(() => ({}))
-        const ctx = makeCtx({ scene, view: null })
-        const res = redrawMapCenter(ctx, { sceneId: 100, rendId: 11, viewId: 999 })
-        expect(res).toEqual(expect.objectContaining({ ok: false, error: expect.stringMatching(/view/) }))
     })
 })

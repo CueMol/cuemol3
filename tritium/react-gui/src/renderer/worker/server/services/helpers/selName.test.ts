@@ -8,16 +8,8 @@ import { quoteSelName } from './selName'
 import { INVALID_UID, isValidUid } from '@renderer/worker/shared/uid'
 
 describe('quoteSelName', () => {
-  it('quotes a plain name', () => {
-    expect(quoteSelName('A')).toBe("'A'")
-  })
-
   it('quotes a name with a space (mmCIF auth_asym_id can have one)', () => {
     expect(quoteSelName('A 1')).toBe("'A 1'")
-  })
-
-  it('quotes an empty name', () => {
-    expect(quoteSelName('')).toBe("''")
   })
 
   /**

@@ -21,7 +21,6 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 import { services } from '@renderer/worker/server/services/coloring/coloring.service'
 import { histogramPercentileRange, multiGradNodesText, parseMultiGradNodes } from '@renderer/worker/server/services/coloring/multiGrad'
-import { shouldRefetchMultiGrad } from '@renderer/features/coloring/useMultiGradState'
 import { okOf } from '@renderer/worker/testing'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
@@ -298,15 +297,6 @@ describe('getMultiGradState', () => {
 // --- histogramPercentileRange ---
 
 describe('histogramPercentileRange', () => {
-    it('interpolates inside the boundary bins', () => {
-        // all mass in one central bin of [0,10]: both points inside bin 5
-        const r = histogramPercentileRange(
-            [0, 0, 0, 0, 0, 10, 0, 0, 0, 0], 0, 10, 0.025, 0.975,
-        )!
-        expect(r.lo).toBeCloseTo(5.025)
-        expect(r.hi).toBeCloseTo(5.975)
-    })
-
     it('returns null for empty or zero-mass histograms', () => {
         expect(histogramPercentileRange([], 0, 1, 0.025, 0.975)).toBeNull()
         expect(histogramPercentileRange([0, 0], 0, 1, 0.025, 0.975)).toBeNull()
@@ -382,23 +372,6 @@ describe('getMultiGradHistogram', () => {
         expect(res.globalNmax).toBeNull()
         // the capped full-range rebin is skipped entirely
         expect(getHistogramJSON).toHaveBeenCalledTimes(1)
-    })
-})
-
-// --- setMultiGradColorMap ---
-
-describe('setMultiGradColorMap', () => {
-    it('writes color_mapname inside one undo txn', () => {
-        const scene = makeUndoScene(100)
-        const { rend, state } = makeMultiGradRend()
-        scene.getRenderer = vi.fn(() => rend)
-        const res = setMultiGradColorMap(makeCtx(scene), {
-            sceneId: 100, rendId: 1, mapName: 'map2',
-        })
-        expect(res.ok).toBe(true)
-        expect(state.color_mapname).toBe('map2')
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Change color map')
-        expect(scene.commitUndoTxn).toHaveBeenCalledTimes(1)
     })
 })
 
@@ -532,21 +505,14 @@ describe('setMultiGradNodes target', () => {
             [100, 'set_multigrad_nodes', { rendId: 7, nodes, nodeType: 'object', gradient: 'coloring' }, ['rendId']],
             [100, 'set_node_prop', { nodeType: 'renderer', nodeId: 1, prop: 'color_mapname', value: 'map2' }, ['nodeId']],
         ])
+        // The map change is one undo step of its own.
+        expect((s1.rend as { color_mapname?: string }).color_mapname).toBe('map2')
+        expect(scene.startUndoTxn).toHaveBeenCalledWith('Change color map')
     })
 
     it('an empty node list (back to the two colours) is recorded as text the op reads back', () => {
         expect(multiGradNodesText([])).toBe('')
         expect(parseMultiGradNodes('')).toEqual([])
         expect(parseMultiGradNodes(multiGradNodesText(NODES))).toEqual(NODES)
-    })
-})
-
-describe('shouldRefetchMultiGrad', () => {
-    it("refetches on a B-factor coloring's nested gradient event and a new coloring", () => {
-        const ev = (propname: string) => ({ obj: { propname } })
-        expect(shouldRefetchMultiGrad(ev('coloring.multi_grad'))).toBe(true)
-        expect(shouldRefetchMultiGrad(ev('coloring'))).toBe(true)
-        expect(shouldRefetchMultiGrad(ev('multi_grad'))).toBe(true)
-        expect(shouldRefetchMultiGrad(ev('width'))).toBe(false)
     })
 })

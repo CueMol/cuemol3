@@ -28,23 +28,14 @@ function makeCtx(opts: {
 }
 
 describe('getRendererChangeTypes', () => {
-    it('returns the comma-separated list filtered to non-current, non-synthetic types', () => {
+    it('returns the comma-separated list filtered to non-current, non-synthetic, non-legacy types', () => {
         const ctx = makeCtx({
             rendType: 'simple',
-            compatList: 'simple,ballstick,trace,*selection,atomintr,disorder, ',
+            // gpu_mapmesh is the legacy type this service hides by hand.
+            compatList: 'simple,ballstick,gpu_mapmesh,trace,*selection,atomintr,disorder, ',
         })
         expect(getRendererChangeTypes(ctx, { sceneId: 1, rendId: 2 })).toEqual({
             typeNames: ['ballstick', 'trace'],
-        })
-    })
-
-    it('hides legacy renderer types (gpu_mapmesh) from the conversion targets', () => {
-        const ctx = makeCtx({
-            rendType: 'contour',
-            compatList: 'contour,isosurf,gpu_mapmesh,gpu_mapvol,*unitcell',
-        })
-        expect(getRendererChangeTypes(ctx, { sceneId: 1, rendId: 2 })).toEqual({
-            typeNames: ['isosurf', 'gpu_mapvol'],
         })
     })
 

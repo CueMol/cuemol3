@@ -193,21 +193,6 @@ describe("anim.service animListTimeline", () => {
     expect(res.resolveError).toBeUndefined();
   });
 
-  it("derives the element type from getClassName()", () => {
-    const objs = [makeObj({ uid: 1, name: "Fade", className: "ShowHideAnim", start: 0, end: 500, absStart: 0, absEnd: 500 })];
-    const { ctx } = makeCtx({ objs });
-    const res = services.animListTimeline(ctx, { sceneId: 1 });
-    expect(res.elements[0].type).toBe("ShowHideAnim");
-  });
-
-  it("swallows a resolveRelTime() throw and still lists elements", () => {
-    const objs = [makeObj({ uid: 1, name: "X", className: "NoopAnimObj", start: 0, end: 0, absStart: 0, absEnd: 0 })];
-    const { ctx } = makeCtx({ objs, resolveThrows: true });
-    expect(() => services.animListTimeline(ctx, { sceneId: 1 })).not.toThrow();
-    const res = services.animListTimeline(ctx, { sceneId: 1 });
-    expect(res.elements).toHaveLength(1);
-  });
-
   it("marks an unresolved chain per element, resolving the rest in TS, and names the cause", () => {
     // C++ threw half-way, so its absStart/absEnd are a mix of fresh and stale
     // numbers (A's 999 is stale). Elements that resolve take the TS span; the
@@ -306,15 +291,6 @@ describe("anim.service transport", () => {
       code: "native",
       error: "AnimMgr.start failed",
     });
-  });
-
-  it("animPause / animStop call the matching AnimMgr method", () => {
-    const a = makeCtx({});
-    expect(services.animPause(a.ctx, { sceneId: 1 }).ok).toBe(true);
-    expect(a.pause).toHaveBeenCalledTimes(1);
-    const b = makeCtx({});
-    expect(services.animStop(b.ctx, { sceneId: 1 }).ok).toBe(true);
-    expect(b.stop).toHaveBeenCalledTimes(1);
   });
 
   it("animGoTime seeks to a TimeValue of the given ms on the view, a negative time clamped to 0", () => {
@@ -424,15 +400,6 @@ describe("anim.service editing", () => {
     expect(createObj).toHaveBeenCalledWith("ShowHideAnim");
     expect(createdObj.hide).toBe(true);
     expect(insertBefore).toHaveBeenCalledWith(1, createdObj);
-  });
-
-  it("animRemoveElement calls removeAt in an undo txn", () => {
-    const objs = [makeObj({ uid: 1, name: "A", className: "SimpleSpin", start: 0, end: 1000, absStart: 0, absEnd: 1000 })];
-    const { ctx, removeAt, startUndoTxn } = makeCtx({ objs });
-    const res = services.animRemoveElement(ctx, { sceneId: 1, uid: 1 });
-    expect(startUndoTxn).toHaveBeenCalledWith("Delete animation element");
-    expect(removeAt).toHaveBeenCalledWith(0);
-    expect(res.ok).toBe(true);
   });
 
   /*

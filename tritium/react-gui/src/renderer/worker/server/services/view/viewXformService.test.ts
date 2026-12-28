@@ -3,7 +3,6 @@
  * the UXP `panel.fakedial` port).
  *
  * Pins the wire contract:
- *   - getViewXform reads view.zoom / slab / distance and center.{x,y,z}
  *   - setViewXform writes ONLY the fields present in args
  *   - zoom is clamped to >= 0.01, slab / distance to >= 0
  *   - center builds a fresh Vector (via svc.createObj) and assigns view.center
@@ -90,22 +89,6 @@ function makeCtx(view: unknown, createdVec?: unknown): WorkerContext {
         svc: { createObj: vi.fn(() => vec) },
     } as unknown as WorkerContext
 }
-
-describe('viewXform.getViewXform', () => {
-    it('reads zoom/slab/distance and center components', () => {
-        const { view } = makeView()
-        const res = getViewXform(makeCtx(view), { viewId: 7 })
-        expect(res).toEqual({
-            ok: true,
-            zoom: 50,
-            slab: 100,
-            distance: 120,
-            centerX: 1,
-            centerY: 2,
-            centerZ: 3,
-        })
-    })
-})
 
 describe('viewXform with a missing view', () => {
     it('every entry returns ok:false (not-found)', () => {

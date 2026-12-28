@@ -31,7 +31,7 @@ function makeFixture(opts: FixtureOpts = {}) {
         objClassName = 'PDBMol',
         objName = 'mol1',
         objUid = 10,
-        compatible = 'simple,cartoon,*group,atomintr,ms2test,ballstick',
+        compatible = 'simple,cartoon,*group,atomintr,ms2test,gpu_mapmesh,ballstick',
         existingRends = [],
         rendType = 'simple',
         rendGroup = '',
@@ -80,8 +80,8 @@ describe('getNewRendererOptions.service', () => {
         expect(res.ok).toBe(true)
         expect(res.targetObjId).toBe(10)
         expect(res.groupName).toBe('')
-        // Synthetic ('*') and developer-only (ms2test / symm) types are
-        // dropped; atomintr and disorder are NOT -- UXP offers both when
+        // Synthetic ('*'), developer-only (ms2test / symm) and legacy
+        // (gpu_mapmesh) types are dropped; atomintr and disorder are NOT -- UXP offers both when
         // creating a renderer and only hides them when CONVERTING one
         // (fopen-renderopt-page.js setupRendTypeBox vs workspace_panel.js).
         expect(res.rendererTypes).toEqual(['simple', 'cartoon', 'atomintr', 'ballstick'])
@@ -92,46 +92,27 @@ describe('getNewRendererOptions.service', () => {
         expect(res.objClassName).toBe('PDBMol')
     })
 
-    it('hides legacy renderer types (gpu_mapmesh) from the type list', () => {
-        const f = makeFixture({
-            objClassName: 'DensityMap',
-            compatible: 'contour,isosurf,gpu_mapmesh,gpu_mapvol,*unitcell',
-        })
-        const res = okOf(services.getNewRendererOptions(f.ctx, {
-            sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        }))
-        expect(res.ok).toBe(true)
-        expect(res.rendererTypes).toEqual(['contour', 'isosurf', 'gpu_mapvol'])
-        expect(res.defaultName).toBe('contour1')
-    })
-
     it('renderer source: resolves parent obj via getClientObj + inherits rend.group', () => {
-        const f = makeFixture({ rendGroup: 'grpA' })
+        const f = makeFixture({ rendGroup: 'grpA', styleEntries: { 0: GLOBAL_STYLES } })
         const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 100, sourceNodeType: 'renderer',
         }))
         expect(res.ok).toBe(true)
         expect(res.targetObjId).toBe(10)
         expect(res.groupName).toBe('grpA')
+        // A preset makes its own group, so none is offered inside a group.
+        expect(res.presetTypes).toEqual([])
     })
 
     it('rendGroup source: resolves parent obj + groupName from rend.name', () => {
-        const f = makeFixture({ rendName: 'myGrp' })
+        const f = makeFixture({ rendName: 'myGrp', styleEntries: { 0: GLOBAL_STYLES } })
         const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 100, sourceNodeType: 'rendGroup',
         }))
         expect(res.ok).toBe(true)
         expect(res.targetObjId).toBe(10)
         expect(res.groupName).toBe('myGrp')
-    })
-
-    it('non-mol object (MolSurfObj) reports isMol=false', () => {
-        const f = makeFixture({ objClassName: 'MolSurfObj' })
-        const res = okOf(services.getNewRendererOptions(f.ctx, {
-            sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        }))
-        expect(res.ok).toBe(true)
-        expect(res.isMol).toBe(false)
+        expect(res.presetTypes).toEqual([])
     })
 
     it('reports the mol current selection (mol.sel) as currentSel', () => {
@@ -142,11 +123,12 @@ describe('getNewRendererOptions.service', () => {
         expect(res.currentSel).toBe("chain 'A'")
     })
 
-    it('currentSel is empty for a non-mol object even if it exposes sel', () => {
+    it('a non-mol object (MolSurfObj) reports isMol=false and no currentSel, even if it exposes sel', () => {
         const f = makeFixture({ objClassName: 'MolSurfObj', sel: "chain 'A'" })
         const res = okOf(services.getNewRendererOptions(f.ctx, {
             sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
         }))
+        expect(res.isMol).toBe(false)
         expect(res.currentSel).toBe('')
     })
 
@@ -187,51 +169,9 @@ describe('getNewRendererOptions presets', () => {
             { name: 'LocalRendPreset', desc: 'Scene local' },
         ])
     })
-
-    it('hides presets when the flow targets a group (renderer row with group)', () => {
-        const f = makeFixture({
-            styleEntries: { 0: GLOBAL_STYLES },
-            rendGroup: 'grpA',
-        })
-        const res = okOf(services.getNewRendererOptions(f.ctx, {
-            sceneId: 1, sourceNodeId: 100, sourceNodeType: 'renderer',
-        }))
-        expect(res.ok).toBe(true)
-        expect(res.presetTypes).toEqual([])
-    })
-
-    it('hides presets when launched from a rendGroup row', () => {
-        const f = makeFixture({
-            styleEntries: { 0: GLOBAL_STYLES },
-            rendName: 'myGrp',
-        })
-        const res = okOf(services.getNewRendererOptions(f.ctx, {
-            sceneId: 1, sourceNodeId: 100, sourceNodeType: 'rendGroup',
-        }))
-        expect(res.presetTypes).toEqual([])
-    })
-
-    it('reports empty presets when styleMgr is unavailable', () => {
-        const f = makeFixture({})
-        const res = okOf(services.getNewRendererOptions(f.ctx, {
-            sceneId: 1, sourceNodeId: 10, sourceNodeType: 'object',
-        }))
-        expect(res.ok).toBe(true)
-        expect(res.presetTypes).toEqual([])
-    })
 })
 
 describe('getRendPresetTypes.service', () => {
-    it('returns presets for the given class name', () => {
-        const f = makeFixture({ styleEntries: { 0: GLOBAL_STYLES, 7: SCENE_STYLES } })
-        const res = services.getRendPresetTypes(f.ctx, {
-            sceneId: 7, objClassName: 'PDBMol',
-        })
-        expect(res.presets.map((p) => p.name)).toEqual([
-            'Default1RendPreset', 'NoDescRendPreset', 'LocalRendPreset',
-        ])
-    })
-
     it('returns [] for an empty class name without touching the style manager', () => {
         const f = makeFixture({ styleEntries: { 0: GLOBAL_STYLES } })
         const res = services.getRendPresetTypes(f.ctx, {

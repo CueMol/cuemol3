@@ -96,12 +96,14 @@ describe('getSceneDataJSON / getCameraInfoJSON', () => {
         expect('childNodes' in rends[1]).toBe(false);
 
         expect(JSON.parse(scene.getCameraInfoJSON())).toEqual([{ name: 'cam', vis_size: 2, src: '' }]);
-    });
 
-    it('is accepted by the production parser', () => {
-        const mol = fakeObject({ uid: 3, name: 'mol', renderers: [fakeRenderer({ uid: 31, type: 'cartoon', name: 'c' })] });
-        const tree = parseSceneTreeJSON(fakeScene({ uid: 100, objects: [mol] }).getSceneDataJSON());
-        expect(tree?.children[0].children[0]).toMatchObject({ id: 31, type: 'renderer', className: 'cartoon' });
+        // The production parser accepts it: an entry with childNodes is a group.
+        const tree = parseSceneTreeJSON(scene.getSceneDataJSON());
+        expect(tree?.children[0]).toMatchObject({ id: 3, type: 'object', className: 'MolCoord' });
+        expect(tree?.children[0].children).toMatchObject([
+            { id: 30, type: 'rendGroup', children: [{ id: 31, type: 'renderer', className: 'cartoon' }] },
+            { id: 32, type: 'renderer', className: 'simple', children: [] },
+        ]);
     });
 });
 

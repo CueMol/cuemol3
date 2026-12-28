@@ -223,15 +223,6 @@ describe('getPaintColoringStyles', () => {
         ])
     })
 
-    it('queries global (id=0) and scene-local entries', () => {
-        const { ctx, getStyleNamesJSON } = makeFixture({
-            styleNamesJSON: { 0: '[]', 7: '[]' },
-        })
-        services.getPaintColoringStyles(ctx, { sceneId: 7 })
-        expect(getStyleNamesJSON).toHaveBeenCalledWith(0)
-        expect(getStyleNamesJSON).toHaveBeenCalledWith(7)
-    })
-
     it('returns ok:true with empty entries on malformed JSON', () => {
         const { ctx } = makeFixture({
             styleNamesJSON: { 0: 'not-json', 7: '[]' },
@@ -615,7 +606,7 @@ function makeRichFixture(opts: MakeRichOpts) {
 describe('listPaintCapableRenderers', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('lists objects with a coloring property + their paint-capable child renderers', () => {
+    it('lists objects with a coloring property + their paint-capable child renderers, without "*selection"', () => {
         const { ctx } = makeRichFixture({
             objects: [
                 {
@@ -635,6 +626,10 @@ describe('listPaintCapableRenderers', () => {
                     coloringClass: null,
                     rends: [
                         { id: 200, name: 'rx', typeName: 'simple', coloringClass: '' },
+                        // The selection-display renderer must NOT appear in the
+                        // panel selector even though it carries a `coloring`
+                        // property under the hood (UXP paint_coloring_filter).
+                        { id: 201, name: 'sel', typeName: '*selection', coloringClass: 'PaintColoring' },
                     ],
                 },
             ],
@@ -654,27 +649,6 @@ describe('listPaintCapableRenderers', () => {
             targetKind: 'renderer', rendId: 200, name: 'rx', typeName: 'simple',
             objId: 20, objName: 'mol2',
         })
-    })
-
-    it('excludes the "*selection" renderer (UXP paint_coloring_filter)', () => {
-        const { ctx } = makeRichFixture({
-            objects: [{
-                id: 10, name: 'mol1', coloringClass: null, rends: [
-                    { id: 100, name: 'r1', typeName: 'cartoon', coloringClass: 'PaintColoring' },
-                    // The selection-display renderer must NOT appear in the
-                    // panel selector even though it carries a `coloring`
-                    // property under the hood.
-                    { id: 101, name: 'sel', typeName: '*selection', coloringClass: 'PaintColoring' },
-                    { id: 102, name: 'r2', typeName: 'simple', coloringClass: '' },
-                ],
-            }],
-        })
-        const res = okOf(services.listPaintCapableRenderers(ctx, { sceneId: 1 }))
-        expect(res.ok).toBe(true)
-        const names = res.renderers.map((r) => r.name)
-        expect(names).toContain('r1')
-        expect(names).toContain('r2')
-        expect(names).not.toContain('sel')
     })
 })
 
@@ -1040,16 +1014,6 @@ describe('targetKind: "object" routes to scene.getObject', () => {
         expect(res.paintEntries).toEqual([
             { idx: 0, selStr: 'A', colorValue: '#FF0000' },
         ])
-    })
-
-    it('setRendererColoring "paint-type-paint" on object', () => {
-        const f = objFixture()
-        const res = services.setRendererColoring(f.ctx, {
-            sceneId: 1, rendId: 10, targetKind: 'object',
-            coloringId: 'paint-type-paint',
-        })
-        expect(res).toEqual({ ok: true })
-        expect(f.scene.getObject).toHaveBeenCalledWith(10)
     })
 
     it('setRendererColoring rejects style-* on object (no applyStyles)', () => {

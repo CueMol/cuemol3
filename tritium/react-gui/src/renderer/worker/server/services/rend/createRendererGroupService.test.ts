@@ -80,27 +80,16 @@ describe('createRendererGroup.service', () => {
         expect(f.startUndoTxn).toHaveBeenCalledWith('Create renderer group: group3')
     })
 
-    it('accepts a user-supplied name and uses it verbatim', () => {
+    it('accepts a user-supplied name and uses it, trimmed', () => {
         const f = makeFixture({ existingRends: ['group1'] })
         const res = okOf(services.createRendererGroup(f.ctx, {
-            sceneId: 1, objId: 2, name: 'myGroup',
+            sceneId: 1, objId: 2, name: '  myGroup  ',
         }))
 
         expect(res.ok).toBe(true)
         expect(res.newName).toBe('myGroup')
         expect(f.setRendName).toHaveBeenCalledWith('myGroup')
         expect(f.startUndoTxn).toHaveBeenCalledWith('Create renderer group: myGroup')
-    })
-
-    it('trims whitespace from a user-supplied name before checking uniqueness', () => {
-        const f = makeFixture()
-        const res = okOf(services.createRendererGroup(f.ctx, {
-            sceneId: 1, objId: 2, name: '  spaced  ',
-        }))
-
-        expect(res.ok).toBe(true)
-        expect(res.newName).toBe('spaced')
-        expect(f.setRendName).toHaveBeenCalledWith('spaced')
     })
 
     it('rejects a user-supplied name that is already taken scene-wide', () => {

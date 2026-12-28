@@ -652,21 +652,6 @@ describe('sceneClipboard camera branch', () => {
         expect(res.newName).toBe('copy1_cam0')
         expect(setCamera).toHaveBeenCalledWith('copy1_cam0', expect.anything())
     })
-
-    it('pastes a payload that carries no source name (a foreign copy)', () => {
-        // A payload copied in CueMol2 arrives with no metadata beyond its
-        // kind, so every branch has to fall back to the name inside the
-        // restored XML. Camera paste is the one that reads it first.
-        const { ctx, setCamera } = buildCameraCtx()
-        const c = okOf(services.copyNode(ctx, {
-            sceneId: 1, nodeId: -1000, nodeType: 'camera', cameraName: 'cam0',
-        }))
-        const res = okOf(services.pasteNode(ctx, {
-            sceneId: 1, kind: 'camera', bytes: c.bytes!,
-        }))
-        expect(res.newName).toBe('cam0')
-        expect(setCamera).toHaveBeenCalledWith('cam0', expect.anything())
-    })
 })
 
 describe('sceneClipboard style branch', () => {

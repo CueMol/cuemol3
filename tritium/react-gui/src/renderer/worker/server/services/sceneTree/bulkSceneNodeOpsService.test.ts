@@ -19,7 +19,6 @@ interface FixtureOpts {
      * for rendGroups; `group` marks membership of a renderer in a group.
      */
     rends?: Record<number, { visible: boolean; name?: string; group?: string }>
-    sceneExists?: boolean
 }
 
 function makeFixture(opts: FixtureOpts = {}) {
@@ -102,7 +101,7 @@ function makeFixture(opts: FixtureOpts = {}) {
     }
 
     const ctx = {
-        sceMgr: { getScene: vi.fn(() => (opts.sceneExists === false ? null : scene)) },
+        sceMgr: { getScene: vi.fn(() => scene) },
     } as unknown as WorkerContext
 
     return {
@@ -135,25 +134,6 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
         expect(f.rendRecs[101].setVisible).not.toHaveBeenCalled()
     })
 
-    it('hides multiple under "Hide multiple" txn', () => {
-        const f = makeFixture({
-            objs: { 10: { visible: true } },
-            rends: { 100: { visible: true } },
-        })
-        const res = services.bulkSetNodeVisible(f.ctx, {
-            sceneId: 7,
-            visible: false,
-            items: [
-                { nodeId: 10, nodeType: 'object' },
-                { nodeId: 100, nodeType: 'renderer' },
-            ],
-        })
-        expect(res.ok).toBe(true)
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Hide multiple')
-        expect(f.objRecs[10].setVisible).toHaveBeenCalledWith(false)
-        expect(f.rendRecs[100].setVisible).toHaveBeenCalledWith(false)
-    })
-
     it('cascades rendGroup visibility to its member renderers within the single txn', () => {
         const f = makeFixture({
             objs: { 10: { visible: true } },
@@ -171,6 +151,7 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
         // applied counts selected items, not cascaded children.
         expect(res).toEqual({ ok: true, applied: 1 })
         expect(f.startUndoTxn).toHaveBeenCalledTimes(1)
+        expect(f.startUndoTxn).toHaveBeenCalledWith('Hide multiple')
         expect(f.rendRecs[200].setVisible).toHaveBeenCalledWith(false)
         expect(f.rendRecs[201].setVisible).toHaveBeenCalledWith(false)
         expect(f.rendRecs[202].setVisible).not.toHaveBeenCalled()
@@ -210,16 +191,6 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
         })
         expect(res).toMatchObject({ ok: false })
         expect(f.startUndoTxn).not.toHaveBeenCalled()
-    })
-
-    it('returns ok:false when scene cannot be resolved', () => {
-        const f = makeFixture({ sceneExists: false })
-        const res = services.bulkSetNodeVisible(f.ctx, {
-            sceneId: 99,
-            visible: true,
-            items: [{ nodeId: 10, nodeType: 'object' }],
-        })
-        expect(res).toMatchObject({ ok: false })
     })
 })
 

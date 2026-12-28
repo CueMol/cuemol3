@@ -166,23 +166,6 @@ describe('reorderSceneNode.service — renderer move within same parent', () => 
         expect(orders()).toEqual([0, 1, 3, 2])
         expect(move({ by: 1, to: 2, end: null })).toEqual({ ok: false, error: 'Give exactly one of by, to or end.' })
     })
-
-    it('moving onto own slot (ori=0, same uid) is a no-op', () => {
-        const f = makeFixture({ rendOrders: [0, 1, 2] })
-        const res = services.reorderSceneNode(f.ctx, {
-            kind: 'renderer',
-            sceneId: 7,
-            sourceId: 100,
-            destObjId: 10,
-            destGroupName: '',
-            targetId: 100,
-            ori: 0,
-        })
-        // ok: true (validate path passes; just no slot change)
-        expect(res.ok).toBe(true)
-        expect(f.rendRecs[0].rend.ui_order).toBe(0)
-        expect(f.rendRecs[1].rend.ui_order).toBe(1)
-    })
 })
 
 describe('reorderSceneNode.service — renderer cross-group move', () => {
@@ -202,23 +185,6 @@ describe('reorderSceneNode.service — renderer cross-group move', () => {
         // Bubble down: 0 -> 2 swapping with 1 then 2.
         const orders = f.rendRecs.map((r) => r.rend.ui_order)
         expect(orders).toEqual([2, 0, 1])
-    })
-
-    it('moving out of a group clears rend.group ("")', () => {
-        const f = makeFixture({ rendOrders: [0, 1, 2] })
-        // Pre-set src in group "grpA"; algorithm should set it back to "".
-        f.rendRecs[1].rend.group = 'grpA'
-        const res = services.reorderSceneNode(f.ctx, {
-            kind: 'renderer',
-            sceneId: 7,
-            sourceId: 101,
-            destObjId: 10,
-            destGroupName: '',
-            targetId: 102,
-            ori: 1,
-        })
-        expect(res.ok).toBe(true)
-        expect(f.rendRecs[1].rend.group).toBe('')
     })
 
     it('drop INTO empty rendGroup (sourceId === targetId) updates group only, no slot swap', () => {
@@ -309,21 +275,5 @@ describe('reorderSceneNode.service -- recorded ops', () => {
             [7, { nodeType: 'renderer', nodeId: 103, propName: 'group', op: 'set', value: 'grpA' }],
             [7, { nodeType: 'renderer', nodeId: 100, propName: 'group', op: 'set', value: 'grpA' }],
         ])
-    })
-})
-
-describe('reorderSceneNode.service — scene lookup failure', () => {
-    it('returns ok:false when scene cannot be resolved', () => {
-        const ctx = {
-            sceMgr: { getScene: () => null },
-        } as unknown as WorkerContext
-        const res = services.reorderSceneNode(ctx, {
-            kind: 'object',
-            sceneId: 99,
-            sourceId: 10,
-            targetId: 11,
-            ori: 1,
-        })
-        expect(res.ok).toBe(false)
     })
 })

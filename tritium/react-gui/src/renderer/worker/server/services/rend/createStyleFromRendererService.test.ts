@@ -72,6 +72,9 @@ describe('getCreateRendStyleInfo', () => {
         expect(res.styleSets.map((s) => s.uid)).toEqual([3, 11])
         // Scene-local entry (uid 11) is the default-selected.
         expect(res.defaultSelectedUid).toBe(11)
+        // The dialog header shows the renderer's name and type.
+        expect(res.rendName).toBe('rend1')
+        expect(res.rendTypeName).toBe('cartoon')
     })
 
     it('falls back to first entry when no scene-local writable set exists', () => {
@@ -99,38 +102,20 @@ describe('getCreateRendStyleInfo', () => {
         expect(res.styleSets).toEqual([])
         expect(res.defaultSelectedUid).toBe(-1)
     })
-
-    it('surfaces renderer name + type_name for the dialog header', () => {
-        const { ctx } = makeFixture({
-            rendName: 'mol1.cart', typeName: 'cartoon',
-        })
-        const res = okOf(services.getCreateRendStyleInfo(ctx, { sceneId: 7, rendId: 100 }))
-        expect(res.rendName).toBe('mol1.cart')
-        expect(res.rendTypeName).toBe('cartoon')
-    })
 })
 
 describe('createStyleFromRenderer', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('appends type_name to baseName and calls StyleManager.createStyleFromObj', () => {
+    it('appends type_name to the trimmed baseName and calls StyleManager.createStyleFromObj', () => {
         const { ctx, createStyleFromObj, rend } = makeFixture({
             typeName: 'cartoon',
         })
         const res = services.createStyleFromRenderer(ctx, {
-            sceneId: 7, rendId: 100, setUid: 11, baseName: 'My',
+            sceneId: 7, rendId: 100, setUid: 11, baseName: '  My ',
         })
         expect(res).toEqual({ ok: true, styleName: 'Mycartoon' })
         expect(createStyleFromObj).toHaveBeenCalledWith(7, 11, 'Mycartoon', rend)
-    })
-
-    it('trims whitespace from baseName before appending', () => {
-        const { ctx, createStyleFromObj } = makeFixture({ typeName: 'cartoon' })
-        const res = okOf(services.createStyleFromRenderer(ctx, {
-            sceneId: 7, rendId: 100, setUid: 11, baseName: '  Fancy ',
-        }))
-        expect(res.styleName).toBe('Fancycartoon')
-        expect(createStyleFromObj).toHaveBeenCalledWith(7, 11, 'Fancycartoon', expect.anything())
     })
 
     it('returns ok:false when baseName is empty / whitespace', () => {

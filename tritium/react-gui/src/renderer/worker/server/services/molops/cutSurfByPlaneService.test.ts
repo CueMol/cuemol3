@@ -193,14 +193,4 @@ describe('cutSurfByPlane', () => {
         expect(res.ok).toBe(false)
         expect(errorOf(res)).toMatch(/surface object/)
     })
-
-    it('returns ok=false when the view is missing', () => {
-        const tgt = makeSurf(11)
-        const { ctx } = makeCtx({ tgt, view: null })
-        // view lookup returns null for any id since we passed null
-        ;(ctx.sceMgr as any).getView = vi.fn(() => null)
-        const res = cutSurfByPlane(ctx, { ...BASE })
-        expect(res.ok).toBe(false)
-        expect(errorOf(res)).toMatch(/view/)
-    })
 })

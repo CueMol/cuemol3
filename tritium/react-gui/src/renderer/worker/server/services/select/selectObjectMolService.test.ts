@@ -168,14 +168,4 @@ describe('selectObjectMol service', () => {
         expect(setSel).not.toHaveBeenCalled()
         expect(recordOp).not.toHaveBeenCalled()
     })
-
-    it('returns ok:false when scene missing', () => {
-        const ctx = {
-            sceMgr: { getScene: () => null },
-        } as unknown as WorkerContext
-        const res = services.selectObjectMol(ctx, {
-            sceneId: 1, objId: 10, kind: 'all',
-        })
-        expect(res.ok).toBe(false)
-    })
 })

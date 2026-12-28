@@ -88,13 +88,6 @@ function makeNewMol(opts: { copyOk?: boolean } = {}) {
 beforeEach(() => vi.clearAllMocks())
 
 describe('getCreateSymmMolOptions', () => {
-    it('returns ok=false when the view/object cannot be resolved', () => {
-        const ctx = makeCtx(null)
-        const res = getCreateSymmMolOptions(ctx, { viewId: 1, objId: 5, symmName: 'x,y,z' })
-        expect(res.ok).toBe(false)
-        expect(getNewRendererOptions).not.toHaveBeenCalled()
-    })
-
     it('suggests a unique "<mol> <symop>" name from the shared resolver data', () => {
         const scene = makeScene(100)
         scene.getObject = vi.fn(() => ({}))

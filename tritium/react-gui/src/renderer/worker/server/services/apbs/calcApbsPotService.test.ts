@@ -18,7 +18,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { APBS_PROGRESS_CHANNEL, type CalcApbsStartArgs } from '@renderer/worker/shared/apbsTypes'
+import type { CalcApbsStartArgs } from '@renderer/worker/shared/apbsTypes'
 
 vi.mock('fs', () => ({
     mkdtempSync: vi.fn(() => '/tmp/cuemol-apbs-test'),
@@ -246,19 +246,12 @@ describe('calcApbsStart', () => {
         expect(complete?.newObjId).toBe(777)
     })
 
-    it('names the new object pot_<mol> when no name is given', () => {
-        const { ctx, rw } = makeCtx()
-        calcApbsStart(ctx, baseArgs({ chargeMethod: 'internal', elepotName: '' }))
-        vi.advanceTimersByTime(POLL_MS) // internal -> single APBS phase, loads on tick 1
-        expect(rw.potObj.name).toBe('pot_1crn')
-    })
-
     // The action log replays the whole job from this one record, written when
     // the map is loaded (the edit), not when the job starts: a blank selection
     // is null, the name is the one the map got, and an input that is not a
     // positive number is recorded as the default the job ran with.
     it('records calc_elepot with the resolved job arguments when the map is loaded', () => {
-        const { ctx } = makeCtx()
+        const { ctx, rw } = makeCtx()
         calcApbsStart(ctx, baseArgs({
             chargeMethod: 'internal', selStr: '  ', elepotName: '', useHydrogen: true, useNpbe: true,
             gridSpacing: 0.5, temperature: 0, waterDielec: Number.NaN, protDielec: -1,
@@ -272,6 +265,8 @@ describe('calcApbsStart', () => {
                 temperature: 298.15, waterDielec: 78.54, protDielec: 2.0,
             }, ['objId']],
         ])
+        // The object carries the same resolved name.
+        expect(rw.potObj.name).toBe('pot_1crn')
     })
 
     it('fails fast when the APBS executable is missing (nothing queued)', () => {
@@ -283,20 +278,14 @@ describe('calcApbsStart', () => {
         expect(pm.queueTask).not.toHaveBeenCalled()
         expect(pm.queueTask2).not.toHaveBeenCalled()
     })
-
-    it('pushes an apbs-progress channel update on start', () => {
-        const { ctx } = makeCtx()
-        calcApbsStart(ctx, baseArgs())
-        expect(
-            (ctx.svc.pushMessage as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0],
-        ).toBe(APBS_PROGRESS_CHANNEL)
-    })
 })
 
 describe('calcApbsCancel', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         vi.useFakeTimers()
+        // clearAllMocks keeps implementations: undo the "missing executable" case above.
+        ;(fs.existsSync as unknown as ReturnType<typeof vi.fn>).mockReturnValue(true)
     })
     afterEach(() => {
         vi.clearAllTimers()

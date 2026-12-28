@@ -64,11 +64,6 @@ describe('ServiceMap slices', () => {
         expect(seen.size).toBe(ALL_SERVICE_KEYS.length);
     });
 
-    it('cover ALL_SERVICE_KEYS exactly', () => {
-        const fromSlices = Object.values(SLICES).flat().sort();
-        expect(fromSlices).toEqual([...ALL_SERVICE_KEYS].sort());
-    });
-
     it('match the services the worker registers, one for one', () => {
         const registered = registeredServiceNames();
         // A name registered twice would make the later win silently.

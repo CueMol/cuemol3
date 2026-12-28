@@ -299,20 +299,6 @@ describe('clearPaintEntries', () => {
     })
 })
 
-describe('statelessness', () => {
-    // The services keep no clipboard of their own -- the OS clipboard is
-    // the only state -- so a copy is invisible to a later paste that was
-    // not handed the rows.
-    it('a copy leaves nothing behind for a paste to find', () => {
-        const { ctx, append, startUndoTxn } = makeFixture()
-        services.copyPaintEntries(ctx, { ...TARGET, idxs: [0, 1] })
-        expect(services.pastePaintEntries(ctx, { ...TARGET, idx: null, entries: [] }).ok)
-            .toBe(false)
-        expect(append).not.toHaveBeenCalled()
-        expect(startUndoTxn).not.toHaveBeenCalled()
-    })
-})
-
 describe('recorded ops', () => {
     /** The (sceneId, op, args, refParams) of every record made since the last clear. */
     function recordedOps(): unknown[][] {

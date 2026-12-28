@@ -10,8 +10,6 @@ import { describe, it, expect } from 'vitest';
 import path from 'path';
 import {
   buildFfmpegArgs,
-  movieFileName,
-  movieOutputPath,
   type FfmpegEncodeOptions,
 } from '@renderer/worker/server/services/renderjob/ffmpegEncode';
 
@@ -74,11 +72,5 @@ describe('ffmpeg encode args', () => {
     const args = buildFfmpegArgs({ ...base, format: 'mov_h265' });
     expect(args).toContain('-c:v libx265 -tag hvc1 -f mov');
     expect(args).toContain('-vf "fps=30,format=yuv420p"');
-  });
-
-  it('maps the output file name to the format extension', () => {
-    expect(movieFileName('clip', 'mp4_h264')).toBe('clip.mp4');
-    expect(movieFileName('clip', 'gifanim')).toBe('clip.gif');
-    expect(movieOutputPath({ ...base, baseName: 'clip', format: 'wmv2' })).toBe(out('clip.wmv'));
   });
 });

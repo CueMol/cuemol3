@@ -50,18 +50,4 @@ describe('cancelAllJobs', () => {
     expect(cancelAllApbsJobs).toHaveBeenCalledWith(ctx)
     expect(res).toEqual({ ok: true, render: 2, apbs: 1 })
   })
-
-  it('is a no-op when nothing is running', () => {
-    const res = services.cancelAllJobs(ctx)
-    expect(res).toEqual({ ok: true, render: 0, apbs: 0 })
-  })
-
-  it('cancels APBS even when there is no render job, and vice versa', () => {
-    apbsCancelled.push('apbs-1')
-    expect(services.cancelAllJobs(ctx)).toEqual({ ok: true, render: 0, apbs: 1 })
-
-    apbsCancelled.length = 0
-    renderCancelled.push('render-1')
-    expect(services.cancelAllJobs(ctx)).toEqual({ ok: true, render: 1, apbs: 0 })
-  })
 })

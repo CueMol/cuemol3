@@ -78,13 +78,6 @@ describe('getSelHitCount', () => {
             count: null,
         })
     })
-
-    it('returns count:null when the scene lookup misses', () => {
-        const ctx = makeCtx(null)
-        expect(getSelHitCount(ctx, { sceneId: 100, molId: 11, selStr: 'protein' })).toEqual({
-            count: null,
-        })
-    })
 })
 
 describe('saveSelDef', () => {

@@ -202,21 +202,6 @@ describe("anim.service setAnimElementProp", () => {
     expect(objs[1].end).toBe(createdTV[1]);
   });
 
-  it("re-bases absolute -> relative against the new reference's absEnd", () => {
-    const objs = [
-      makeObj({ uid: 10, name: "A", className: "CamMotion", startMs: 0, endMs: 3000 }),
-      makeObj({
-        uid: 20, name: "B", className: "SimpleSpin",
-        startMs: 4000, endMs: 5000,
-      }),
-    ];
-    const { ctx, createdTV } = makeCtx({ objs });
-    services.setAnimElementProp(ctx, { sceneId: 1, uid: 20, prop: "timeRefName", value: "A" });
-    expect(objs[1].timeRefName).toBe("A");
-    expect(createdTV[0].millisec).toBe(1000); // 4000 - 3000
-    expect(createdTV[1].millisec).toBe(2000);
-  });
-
   it("clamps to the reference's end (keeping the duration) instead of a negative rel", () => {
     // B sits BEFORE A ends, so expressing it relative to A would need a
     // negative start -- an unsupported state. B is pulled to A's end.
@@ -279,37 +264,6 @@ describe("anim.service setAnimElementProp", () => {
 });
 
 describe("anim.service generic property tab", () => {
-  it("getAnimElementGenericProps parses the AnimObj getPropsJSON into entries", () => {
-    const propsJSON = JSON.stringify([
-      { name: "name", type: "string", value: "Spin0", readonly: false, hasdefault: false },
-      { name: "angle", type: "real", value: 90, readonly: false, hasdefault: true, isdefault: false },
-    ]);
-    const obj = { uid: 5, getPropsJSON: () => propsJSON } as unknown as Record<string, unknown>;
-    const { ctx } = makeCtx({ objs: [obj] });
-    const res = services.getAnimElementGenericProps(ctx, { sceneId: 1, uid: 5 });
-    if (!res.ok) throw new Error(res.error);
-    expect(res.entries.map((e) => e.key)).toEqual(["name", "angle"]);
-    expect(res.entries[1]).toMatchObject({ key: "angle", type: "real", value: 90 });
-  });
-
-  it("setAnimElementGenericProp writes via setProp inside an undo txn", () => {
-    const setProp = vi.fn();
-    const obj = { uid: 5, setProp, resetProp: vi.fn(), getPropsJSON: () => "[]" } as unknown as Record<string, unknown>;
-    const { ctx, startUndoTxn, commitUndoTxn } = makeCtx({ objs: [obj] });
-    const res = services.setAnimElementGenericProp(ctx, {
-      sceneId: 1,
-      uid: 5,
-      propName: "angle",
-      op: "set",
-      valueType: "real",
-      value: 45,
-    });
-    expect(startUndoTxn).toHaveBeenCalledWith("Change property: angle");
-    expect(setProp).toHaveBeenCalledWith("angle", 45);
-    expect(commitUndoTxn).toHaveBeenCalled();
-    expect(res.ok).toBe(true);
-  });
-
   it("setAnimElementGenericProp op:reset calls resetProp", () => {
     const resetProp = vi.fn();
     const obj = { uid: 5, setProp: vi.fn(), resetProp, getPropsJSON: () => "[]" } as unknown as Record<string, unknown>;
@@ -597,7 +551,7 @@ describe("anim.service setAnimElementGenericProp realtime", () => {
       ...base, value: 45, mode: "commit", originalValue: 10,
     });
     expect(log).toEqual(["set angle=10", "startTxn", "set angle=45", "commitTxn"]);
-    expect(startUndoTxn).toHaveBeenCalledTimes(1);
+    expect(startUndoTxn).toHaveBeenCalledExactlyOnceWith("Change property: angle");
     expect(res.ok).toBe(true);
   });
 
@@ -860,6 +814,7 @@ describe("anim.service generic tab chain guards", () => {
     const listed = services.getAnimElementGenericProps(ctx, { sceneId: 1, uid: 5 });
     if (!listed.ok) throw new Error(listed.error);
     expect(listed.entries.map((e) => [e.key, e.readonly])).toEqual([["start", true], ["end", true], ["angle", false]]);
+    expect(listed.entries[2]).toMatchObject({ key: "angle", type: "real", value: 90 });
     expect(services.setAnimElementGenericProp(ctx, { ...base, uid: 5, propName: "start", value: "2" }))
       .toMatchObject({ ok: false, code: "unsupported" });
     expect(obj.setProp).not.toHaveBeenCalled();

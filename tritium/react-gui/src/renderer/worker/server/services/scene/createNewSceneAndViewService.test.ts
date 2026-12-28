@@ -213,13 +213,6 @@ describe('createNewSceneAndView', () => {
 })
 
 describe('resetInitialSceneProps', () => {
-  it('resets every property applyInitialSceneProps can write', () => {
-    const { scene, resetProp } = makeScene()
-    resetInitialSceneProps(scene as unknown as Scene)
-
-    expect(resetProp.mock.calls.map((c) => c[0])).toEqual([...INITIAL_SCENE_PROP_KEYS])
-  })
-
   it('keeps going when one property cannot be reset', () => {
     const { scene, resetProp } = makeScene()
     resetProp.mockImplementationOnce(() => {

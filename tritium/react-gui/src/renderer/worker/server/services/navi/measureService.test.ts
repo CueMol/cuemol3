@@ -120,12 +120,17 @@ describe('measurePick - distance', () => {
         const r1 = await pick(h.ctx, vid, 'distance');
         expect(r1).toMatchObject({ handled: true, picked: 1 });
         expect(r1.done).toBeFalsy();
+        // Each pick shows a crosshair through the view's draw object.
+        expect(h.view.getDrawObj).toHaveBeenCalledWith('DistPickDrawObj');
+        expect(h.s.enabled).toHaveBeenCalledWith(true);
         expect(h.s.dappend).toHaveBeenCalledWith(10, 1);
 
         const r2 = await pick(h.ctx, vid, 'distance');
         expect(r2).toMatchObject({ handled: true, done: true, picked: 0 });
 
         // create -> name -> applyStyles -> appendById, all inside the txn.
+        // An empty target means the renderer named "measure".
+        expect(h.mol.getRendererByNameType).toHaveBeenCalledWith('measure', 'atomintr');
         expect(h.mol.createRenderer).toHaveBeenCalledWith('atomintr');
         expect(h.s.setName).toHaveBeenCalledWith('measure');
         expect(h.s.applyStyles).toHaveBeenCalledWith('DefaultLabel,DefaultAtomIntr');
@@ -156,15 +161,6 @@ describe('measurePick - distance', () => {
         expect(h.mol.createRenderer).not.toHaveBeenCalled();
         expect(h.s.applyStyles).not.toHaveBeenCalled();
         expect(h.s.appendById).toHaveBeenCalledWith(1, 10, 2, true);
-    });
-
-    it('uses "measure" as the default name when target is empty', async () => {
-        const h = makeHarness({ existing: false });
-        h.setHits([makeHit(10, 1), makeHit(10, 2)]);
-        await pick(h.ctx, vid, 'distance', '');
-        await pick(h.ctx, vid, 'distance', '');
-        expect(h.mol.getRendererByNameType).toHaveBeenCalledWith('measure', 'atomintr');
-        expect(h.s.setName).toHaveBeenCalledWith('measure');
     });
 
     it('cancels a same-atom pick without starting a transaction', async () => {
@@ -207,15 +203,6 @@ describe('measurePick - angle / torsion', () => {
 });
 
 describe('measurePick - feedback / non-hits', () => {
-    it('enables the draw object and appends a crosshair on each pick', async () => {
-        const h = makeHarness();
-        h.setHits([makeHit(10, 1)]);
-        await pick(h.ctx, vid, 'distance');
-        expect(h.view.getDrawObj).toHaveBeenCalledWith('DistPickDrawObj');
-        expect(h.s.enabled).toHaveBeenCalledWith(true);
-        expect(h.s.dappend).toHaveBeenCalledWith(10, 1);
-    });
-
     it('ignores a click that does not hit a molecule', async () => {
         const h = makeHarness();
         h.setHits([null]);

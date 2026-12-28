@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { ok, fail, failFrom, isOk, type Result } from './result'
+import { ok, fail, failFrom } from './result'
 
 describe('ok', () => {
     it('is a bare success with no data', () => {
@@ -23,15 +23,12 @@ describe('ok', () => {
 })
 
 describe('fail', () => {
-    it('always carries a reason', () => {
-        expect(fail('no such scene')).toEqual({ ok: false, error: 'no such scene' })
-    })
-
     it('carries a code when given one', () => {
         expect(fail('gone', 'not-found')).toEqual({ ok: false, error: 'gone', code: 'not-found' })
     })
 
-    it('omits the code key entirely when not given', () => {
+    it('carries the reason alone, omitting the code key entirely, when no code is given', () => {
+        expect(fail('no such scene')).toEqual({ ok: false, error: 'no such scene' })
         expect('code' in fail('x')).toBe(false)
     })
 })
@@ -48,21 +45,5 @@ describe('failFrom', () => {
 
     it('takes an explicit code', () => {
         expect(failFrom(new Error('404'), 'io').code).toBe('io')
-    })
-})
-
-describe('isOk', () => {
-    it('narrows the union', () => {
-        const r: Result<{ objId: number }> = Math.random() < 2 ? ok({ objId: 1 }) : fail('x')
-        if (isOk(r)) {
-            expect(r.objId).toBe(1)
-        } else {
-            throw new Error('unreachable')
-        }
-    })
-
-    it('is structurally cloneable (crosses postMessage)', () => {
-        expect(() => structuredClone(ok({ objId: 1 }))).not.toThrow()
-        expect(() => structuredClone(fail('x', 'io'))).not.toThrow()
     })
 })

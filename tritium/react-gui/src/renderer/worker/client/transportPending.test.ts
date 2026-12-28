@@ -43,32 +43,23 @@ describe('WorkerTransport pending calls', () => {
     });
     afterEach(() => { vi.unstubAllGlobals(); });
 
-    it('routes a reply to the call that is waiting for it', () => {
-        const handler = vi.fn();
-        tr.addListener('someCall', 7, handler);
-        capturedWorker!.onmessage?.({ data: ['someCall', 7, true, 'v'] } as MessageEvent);
-
-        expect(handler).toHaveBeenCalledWith(true, 'v');
-        expect(tr.getStats().replies).toBe(1);
-        expect(tr.getStats().orphanReplies).toBe(0);
-    });
-
-    it('delivers a reply once, then treats a repeat as an orphan', () => {
+    it('delivers a reply once; a repeat or a reply nobody asked for is counted as an orphan', () => {
         const handler = vi.fn();
         tr.addListener('someCall', 7, handler);
         const msg = { data: ['someCall', 7, true, 'v'] } as MessageEvent;
         capturedWorker!.onmessage?.(msg);
-        capturedWorker!.onmessage?.(msg);
+        expect(handler).toHaveBeenCalledWith(true, 'v');
+        expect(tr.getStats().replies).toBe(1);
+        expect(tr.getStats().orphanReplies).toBe(0);
 
+        capturedWorker!.onmessage?.(msg);
         expect(handler).toHaveBeenCalledTimes(1);
         expect(tr.getStats().orphanReplies).toBe(1);
-    });
 
-    it('counts a reply nobody asked for rather than throwing on it', () => {
         expect(() =>
             capturedWorker!.onmessage?.({ data: ['ghost', 99, true] } as MessageEvent),
         ).not.toThrow();
-        expect(tr.getStats().orphanReplies).toBe(1);
+        expect(tr.getStats().orphanReplies).toBe(2);
     });
 
     it('settles every in-flight call when the worker is terminated', () => {
@@ -86,15 +77,10 @@ describe('WorkerTransport pending calls', () => {
             expect(err).toBeInstanceOf(Error);
             expect(err.message).toMatch(/terminated/i);
         }
-    });
 
-    it('does not settle the same call twice after a terminate', () => {
-        const handler = vi.fn();
-        tr.addListener('callA', 1, handler);
-        tr.terminate();
+        // A reply that arrives afterwards does not settle the call again.
         capturedWorker!.onmessage?.({ data: ['callA', 1, true] } as MessageEvent);
-
-        expect(handler).toHaveBeenCalledTimes(1);
+        expect(a).toHaveBeenCalledTimes(1);
         expect(tr.getStats().orphanReplies).toBe(1);
     });
 });
@@ -122,14 +108,7 @@ describe('input forwarders', () => {
         for (const p of posts) expect(p[1]).toBe(NO_REPLY_SEQ);
         expect(posts[0][0]).toBe('mouseMove');
         expect(posts[1][0]).toBe('wheel');
-    });
-
-    it('leaves the sequence counter alone, so real calls keep counting from 1', () => {
-        onMouseEvent(tr, 3, 'mouseMove', {
-            clientX: 0, clientY: 0, screenX: 0, screenY: 0,
-            offsetX: 0, offsetY: 0, buttons: 0, button: 0,
-            ctrlKey: false, shiftKey: false,
-        });
+        // The sequence counter is left alone, so real calls keep counting from 1.
         expect(tr.getSeqNo()).toBe(1);
     });
 });

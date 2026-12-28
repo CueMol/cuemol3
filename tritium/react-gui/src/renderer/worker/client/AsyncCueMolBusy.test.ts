@@ -43,10 +43,6 @@ describe("AsyncCueMol - busy tracking", () => {
         vi.unstubAllGlobals();
     });
 
-    it("isBusy() returns false initially", () => {
-        expect(cm.isBusy()).toBe(false);
-    });
-
     it("invokeService with { quiet: true } is not counted as busy and still resolves", async () => {
         const promise = cm.invokeService("naviHover" as any, { viewId: 1, x: 0, y: 0 } as any, { quiet: true });
         expect(cm.isBusy()).toBe(false);
@@ -54,19 +50,6 @@ describe("AsyncCueMol - busy tracking", () => {
         expect(method).toBe("naviHover");
         capturedWorker!.respond(method, seqno, true, { hit: true, message: "M" });
         await expect(promise).resolves.toEqual({ hit: true, message: "M" });
-        expect(cm.isBusy()).toBe(false);
-    });
-
-    it("isBusy() returns true while invokeWorker is pending", () => {
-        cm.invokeWorker("testMethod");
-        expect(cm.isBusy()).toBe(true);
-    });
-
-    it("isBusy() returns false after worker responds with success", async () => {
-        const promise = cm.invokeWorker("testMethod");
-        const [method, seqno] = getSentSeq();
-        capturedWorker!.respond(method, seqno, true, "ok");
-        await promise;
         expect(cm.isBusy()).toBe(false);
     });
 
@@ -78,7 +61,10 @@ describe("AsyncCueMol - busy tracking", () => {
         expect(cm.isBusy()).toBe(false);
     });
 
-    it("stays busy until the last of multiple concurrent requests completes", async () => {
+    it("stays busy until the last of multiple concurrent requests completes, telling subscribers only at the two edges", async () => {
+        expect(cm.isBusy()).toBe(false);
+        const listener = vi.fn();
+        cm.subscribeBusy(listener);
         const p1 = cm.invokeWorker("method1");
         const p2 = cm.invokeWorker("method2");
         const [m1, s1] = getSentSeq(0);
@@ -93,40 +79,8 @@ describe("AsyncCueMol - busy tracking", () => {
         capturedWorker!.respond(m2, s2, true);
         await p2;
         expect(cm.isBusy()).toBe(false);
-    });
-
-    it("subscribeBusy callback is called with true when first request starts", () => {
-        const listener = vi.fn();
-        cm.subscribeBusy(listener);
-
-        cm.invokeWorker("testMethod");
-
-        expect(listener).toHaveBeenCalledTimes(1);
-        expect(listener).toHaveBeenCalledWith(true);
-    });
-
-    it("subscribeBusy callback is called with false when last pending request completes", async () => {
-        const listener = vi.fn();
-        cm.subscribeBusy(listener);
-
-        const promise = cm.invokeWorker("testMethod");
-        const [method, seqno] = getSentSeq();
-        capturedWorker!.respond(method, seqno, true);
-        await promise;
-
-        expect(listener).toHaveBeenCalledWith(false);
-    });
-
-    it("subscribeBusy fires true only once for multiple concurrent requests", () => {
-        const listener = vi.fn();
-        cm.subscribeBusy(listener);
-
-        cm.invokeWorker("method1");
-        cm.invokeWorker("method2");
-
-        // true should fire only on the first request (0->1 transition)
-        const trueCalls = listener.mock.calls.filter(([v]) => v === true);
-        expect(trueCalls).toHaveLength(1);
+        // true on the first request only (0 -> 1), false when the last one ends.
+        expect(listener.mock.calls).toEqual([[true], [false]]);
     });
 
     it("unsubscribe stops the callback from being called", () => {

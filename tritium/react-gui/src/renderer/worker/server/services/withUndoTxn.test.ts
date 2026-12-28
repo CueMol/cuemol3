@@ -37,6 +37,7 @@ describe('undoTxnResult', () => {
         const { scene, calls } = makeScene()
         const r = undoTxnResult(scene, 'Edit', () => fail('bad selection', 'invalid-args'))
         expect(r).toEqual({ ok: false, error: 'bad selection', code: 'invalid-args' })
+        // No commit: committing an empty transaction would clear the redo stack.
         expect(calls).toEqual(['start:Edit', 'rollback'])
     })
 
@@ -47,12 +48,6 @@ describe('undoTxnResult', () => {
         })
         expect(r).toEqual({ ok: false, error: 'native blew up', code: 'native' })
         expect(calls).toEqual(['start:Edit', 'rollback'])
-    })
-
-    it('never commits an empty transaction (which would clear the redo stack)', () => {
-        const { scene } = makeScene()
-        undoTxnResult(scene, 'No-op', () => fail('nothing to do'))
-        expect(scene.commitUndoTxn).not.toHaveBeenCalled()
     })
 })
 

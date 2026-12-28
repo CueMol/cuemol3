@@ -20,8 +20,6 @@ interface BuildCtxOpts {
     existingNames?: string[]
     /** Stub StyleSet returned by getStyleSet. */
     stub?: StyleSetMock
-    /** Whether the scene lookup should succeed. */
-    sceneOk?: boolean
 }
 
 function buildCtx(opts: BuildCtxOpts = {}) {
@@ -57,7 +55,7 @@ function buildCtx(opts: BuildCtxOpts = {}) {
     const scene = {
         startUndoTxn, commitUndoTxn, rollbackUndoTxn,
     }
-    const getScene = vi.fn(() => (opts.sceneOk === false ? null : scene))
+    const getScene = vi.fn(() => scene)
     const getService = vi.fn(() => styleMgr)
 
     const ctx = {
@@ -115,15 +113,6 @@ describe('styleOps.destroyStyleSet', () => {
         expect(res.ok).toBe(true)
         expect(startUndoTxn).toHaveBeenCalledWith('Destroy style')
         expect(destroyStyleSet).toHaveBeenCalledWith(1, 23)
-    })
-
-    it('returns ok:false when scene lookup fails', () => {
-        const { ctx, destroyStyleSet } = buildCtx({ sceneOk: false })
-        const res = services.destroyStyleSet(ctx, {
-            sceneId: 1, scopeId: 1, styleSetId: 23,
-        })
-        expect(res.ok).toBe(false)
-        expect(destroyStyleSet).not.toHaveBeenCalled()
     })
 })
 

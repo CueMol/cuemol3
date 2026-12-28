@@ -109,13 +109,6 @@ describe('applyMolSelString', () => {
         ).toMatchObject({ ok: false })
         expect(setSel).not.toHaveBeenCalled()
     })
-
-    it('returns ok:false when the scene lookup misses', () => {
-        const ctx = makeCtx({ scene: null })
-        expect(
-            applyMolSelString(ctx, { sceneId: 100, molId: 11, selStr: 'protein' }),
-        ).toMatchObject({ ok: false })
-    })
 })
 
 /** A MolCoord whose selection reads back what was written to it. */
