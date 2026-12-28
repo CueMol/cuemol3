@@ -11,6 +11,7 @@
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { mountTree, pressStepArrow } from '@renderer/__test__/helpers/testHarness'
+import { entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -22,21 +23,6 @@ vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { NUCL_SECTIONS } from '@renderer/features/inspector/schema/nucl'
-
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
 
 /** The six nucl-specific base-rendering properties. */
 function baseEntries(over?: Partial<Record<string, unknown>>): GenericPropEntry[] {
@@ -55,14 +41,6 @@ function baseEntries(over?: Partial<Record<string, unknown>>): GenericPropEntry[
     entry({ key: 'base_size', type: 'real', value: v('base_size', 0.5) as number }),
     entry({ key: 'base_thick', type: 'real', value: v('base_thick', 0.5) as number }),
   ]
-}
-
-/** Find the property row (.h3-form-prop-row) whose label text matches. */
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
 }
 
 describe('the nucl base page', () => {

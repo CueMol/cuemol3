@@ -13,6 +13,7 @@ import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act } from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { entry, typeInto } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -37,31 +38,6 @@ vi.mock('@renderer/h3-kit/colorpicker/CueColorField', () => ({
 
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { ATOMINTR_SECTIONS } from '@renderer/features/inspector/schema/atomintr'
-
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
-
-/** Set a controlled input's value via the native setter, then fire `input`. */
-function typeInto(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value',
-  )!.set!
-  setter.call(input, value)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-}
 
 /** Full atomintr property list at C++ defaults. */
 function fullEntries(over: Record<string, GenericPropEntry> = {}): GenericPropEntry[] {

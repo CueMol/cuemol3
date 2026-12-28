@@ -16,6 +16,7 @@
 import React, { act } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { accordionTitles, entry } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -27,20 +28,6 @@ vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({
 }))
 
 import { PropertiesTab } from '@renderer/features/inspector/PropertiesTab'
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
 
 function mount(rendererType: string, entries: GenericPropEntry[]) {
   return mountTree(
@@ -58,12 +45,6 @@ function mount(rendererType: string, entries: GenericPropEntry[]) {
 function labels(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll('.h3-form-field-label')).map(
     (l) => l.textContent ?? '',
-  )
-}
-
-function accordionTitles(container: HTMLElement): string[] {
-  return Array.from(container.querySelectorAll('.insp-accordion-title')).map(
-    (t) => t.textContent ?? '',
   )
 }
 

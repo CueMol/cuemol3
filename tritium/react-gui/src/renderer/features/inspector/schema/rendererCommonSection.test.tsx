@@ -14,6 +14,7 @@ import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act } from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -53,28 +54,6 @@ vi.mock('@renderer/h3-kit/colorpicker/CueColorField', () => ({
 // Imported after the mocks so they take effect.
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { RENDERER_COMMON_SECTIONS } from '@renderer/features/inspector/schema/common'
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
-
-/** Find the property row (.h3-form-prop-row) whose label text matches. */
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
-}
 
 function render(
   entries: GenericPropEntry[],

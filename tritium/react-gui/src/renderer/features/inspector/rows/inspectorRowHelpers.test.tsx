@@ -9,26 +9,12 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
 
 import { writeMany } from '@renderer/features/inspector/rows'
-
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
+import { entry } from '@renderer/__test__/helpers/inspectorRows'
 
 describe('writeMany', () => {
   it('routes a single target through onSet (not onSetMany)', () => {

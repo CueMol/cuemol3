@@ -24,6 +24,7 @@ import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act } from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
+import { entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -50,20 +51,6 @@ function sceneSection(key: string) {
   return section
 }
 
-function entry(over: Partial<GenericPropEntry>): GenericPropEntry {
-  return {
-    key: '',
-    type: 'string',
-    value: '',
-    readonly: false,
-    hasdefault: false,
-    isdefault: false,
-    isContainer: false,
-    depth: 0,
-    ...over,
-  } as GenericPropEntry
-}
-
 /**
  * Open the section's accordion if it starts collapsed. Half of the Scene pages
  * do -- only Ambient occlusion is expanded on arrival -- and a collapsed
@@ -74,13 +61,6 @@ function expandSection(container: HTMLElement): void {
   if (!section || section.classList.contains('expanded')) return
   const header = section.querySelector('.insp-accordion-header') as HTMLElement | null
   if (header) act(() => header.click())
-}
-
-function rowByLabel(container: HTMLElement, label: string): HTMLElement | null {
-  const lab = Array.from(container.querySelectorAll('.h3-form-field-label')).find(
-    (l) => l.textContent === label,
-  )
-  return lab ? (lab.closest('.h3-form-prop-row') as HTMLElement) : null
 }
 
 /** All AO/AA/background/proofing scene properties (C++ defaults), AO on. */
