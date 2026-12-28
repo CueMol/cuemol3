@@ -598,8 +598,9 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
 ### 構造因子から作る地図 (C++ `src/modules/xtal/`)
 
 - `MapFFT` は単位格子の体積で割る (`CrystalInfo::getVolume`)。以前は `a*b*c` で割っていたので、直交でない cell では密度の
-  絶対値が低かった (gamma = 120 度で約 13%)。**絶対値の level を保存した scene は、直交でない cell の MTZ / mmCIF の地図では
-  contour の位置が変わる**。sigma 単位の level は変わらない。
+  絶対値が低かった (gamma = 120 度で約 13%)。scene に保存する level は
+  `siglevel` (σ の倍数) だけで、絶対値の `level` は `nopersist` なので、保存済みの scene の等高線は変わらない。変わるのは、
+  密度の値の表示、script や console で絶対値の level を渡した結果、地図の値による gradient の配色。
 - MTZ は DCELL が無ければ `CELL` の cell を使い、どちらも無ければ断る。RESO が無ければ分解能の範囲は 0 (不明) で、grid は
   指数の最大値から決まる。
 - mmCIF の構造因子は、空間群の番号が無ければ名前から引く。
