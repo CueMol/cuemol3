@@ -42,11 +42,7 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 2 | P2 数値入力の範囲の既定値 | S | 不具合の修正 | 要 |
-| 3 | P3 単独の不具合 4 件 | S | 不具合の修正 | 要 |
-| 4 | T1 worker の契約のテスト | S-M | 不変 | 不要 |
 | 5 | T2 画面側と main の契約のテスト | S-M | sequence の不具合 1 件を修正 | sequence だけ |
-| 6 | P4 未使用のコードと依存の削除 | S | 不変 | slider だけ |
 | 7 | P5 main の循環 import | S | 不変 | 終了操作だけ |
 | 8 | P6 不要な cast の除去 | M | 不変 (型だけ) | 不要 |
 | 9 | P7 `undoTxnResult` への統一 | M | 失敗時だけ変わる | 要 |
@@ -90,77 +86,9 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 
 ## 2. 不具合の修正
 
-### P2. 数値入力の範囲の既定値
-
-**問題**: `renderer/h3-kit/form/NumericField.tsx` は `min = 0`、`max = 100` が既定で、1 打鍵ごとに clamp する。
-範囲を渡さない呼び出しでは、範囲外の値を入力できない。
-
-| 呼び出し | 影響 |
-|---|---|
-| `features/inspector/GenericTab.tsx` | 数値 property 全般。`-5` は 0、`500` は 100 として C++ に書かれる |
-| `dialogs/fopen-opt-dlgs/panes/Ccp4MapOptionsPane.tsx` (2 か所) | map の Truncate minimum / maximum。負の密度を指定できない |
-| `dialogs/fopen-opt-dlgs/panes/MtzOptionsPane.tsx` | 分解能の範囲が不明なとき |
-
-**変更**: 既定を「制限なし」にする。`slider` を出すときは `min` / `max` を必須にする (props を union にして tsc で守る)。
-`<input>` の `min` / `max` 属性は有限のときだけ付ける。
-
-**先に確認**: `NumericField` を直接使う dialog に、暗黙の 0-100 に頼っている呼び出しが無いかを調べ、あれば明示する (schema の行と
-`SettingRow` は、型で `min` / `max` が必須なので対象外)。逆に `features/inspector/PropEditors.tsx` は `prop.min ?? 0` /
-`prop.max ?? 100` と自分で補っていて、新しい既定値が届かない。slider の無い行では補うのをやめる。
-
-**テスト**: `NumericField.test.tsx` に「範囲を渡さなければ負の値と 100 超がそのまま届く」を 1 件。
-
-### P3. 単独の不具合 4 件
-
-| 不具合 | 場所 | 直し方 |
-|---|---|---|
-| render / APBS の開始直後の Stop が効かない。`renderStart` の返事の前は `pendingRef` が null なので取り消しが送られず、返事の後に job が登録されて続く | `features/render/useRenderJob.ts`、`dialogs/useCalcApbsJob.ts` | 開始ごとに番号を振る。返事が届いたとき、その開始が取り消し済み (または `reset` 済み) なら登録せずに cancel を送る |
-| gradient の drag を Esc で取り消した後、溜めていた preview が送られる | `features/coloring/MultiGradSection.tsx` の `sendPreview` | commit / abort のときに `pending` を捨てる。P13 でこの部分ごと置き換える |
-| 分子を切り替えた後、前の分子の残基・原子が cache に入る | `features/selection/useMolStructure.ts` の `loadResidues` / `loadAtoms` | 遅延取得用に別の guard を置き、cache を消したときより前の応答を捨てる (下記) |
-| PyMOL の `load <url>.gz` が展開されない | `pymol-console/worker/commands/fileCommands.ts` の `loadUrl`、`modelStates.ts` | URL の末尾が `.gz` なら `gzip: true` を渡す。`modelStates.ts` の `ModelSource` にも持たせる |
-
-`useMolStructure` の guard の置き方:
-
-- 既存の `guard` は共用しない。`fetchChains` が object のイベントのたびに `next()` で進めるので、選択や表示を変えただけで
-  取得中の正しい応答まで捨てられる。
-- 取得ごとに `next()` を呼ぶ形にもしない。複数の chain を並行して取得するので、後の取得が先の取得を無効にする。
-- 遅延取得用の `useStaleGuard` をもう 1 つ置き、`clearLazyCaches` のときだけ `next()` で進めて、戻り値の token を ref に
-  持つ。取得の開始時にその token を控え、応答が届いたときに古ければ cache に入れない。
-- 古い取得の `finally` は in-flight の表に触らない (同じ key の新しい取得を消してしまうため)。
-
-render と APBS の hook の共通化は今回行わない (§8)。
-
-**テスト**: 1 不具合につき 1 件。`useRenderJob.test.ts`、`gradientStopBar` か `MultiGradSection` の wire テスト、
-`useMolStructure` (分子を切り替えた後に届いた応答を捨て、イベントでは捨てない)、PyMOL の file 系。APBS は同じ直し方なので
-足さない。
-
 ---
 
 ## 3. 掃除
-
-### P4. 未使用のコードと依存の削除
-
-消す前に、文字列での参照 (template literal、class 名の組み立て) も含めてもう一度 grep する。
-
-- file: `renderer/utils/fileIcon.ts`、`renderer/utils/time.ts`、`renderer/App.module.css`
-- npm: `react-complex-tree`、`react-tabs`
-- transport: `AsyncCueMol` の、`worker/` の外から呼ばれない口 (`invokeWorkerWithTransfer`、`invokeMethodTyped`、
-  `invokeRpc`、`getSeqNo`、`hasClass`、`getAllClassNamesJSON` など 11 個) と、それで不要になる `ObjectFactory.ts`、
-  `RpcMap`。`WorkerService` の `_rpcHasClass`・`_rpcGetAllClassNamesJSON` とその登録、`WorkerTransport.invokeRpc` も消す。
-  `WorkerTransport` の `invokeWorkerWithTransfer` は `client/apis/viewApi.ts` が使うので残す (消すのは `AsyncCueMol` の口だけ)。
-  テスト 4 本の `invokeWorker` は `invokeService` にし、`asyncCueMolInvoke.test.ts` の `invokeWorkerWithTransfer` の 1 件は消す。
-  `WorkerService._methods` の型 (`RpcKey` を使う) と、`tritium/CLAUDE.md` の `RpcMap`・`invokeRpc`・`invokeMethodTyped` の
-  説明も直す
-- render window: `show-source` 一式、`RenderPanel` の `onOpenSettings`
-- export: `CATEGORY_LABELS`、`defaultQualitySteps`、`ModalOpenCounterTestProvider`、`styleutil.contains`、`isOk`、
-  `isPluginServiceName`、`WireRequest`、`WireReply`、`isMovieArtifact`、`getLastTrajPath`
-- CSS 約 164 行: `inspector-panel.css` の `.insp-prop-row` 系・`.insp-numeric-row`・`.insp-slider`・
-  `.insp-render-backend-bar`・`.inspector-placeholder*`、`_content-area.css` の `.editor-content`・`.code-*`・`.line-*`、
-  `.color-mol-row`、`.tab-badge`、`.status-branch`
-- token: `--swatch-text`、`--accent-hover`、`--fs-xs`、`--fs-icon`、`--ls-wider` (`ui-style-guide.md` の該当行も)
-- 文書: `react-gui-refactoring.md` の「残課題」から、済んでいる「残り ~85 の flat service」を消す
-
-**消さないもの**: `features/log/LogReplDraft.tsx` (意図して残した下書き。§9)、`GES_*` / `SEM_LOG` (C++ の定数の写し)。
 
 ### P5. main の循環 import
 
@@ -409,25 +337,6 @@ P12a は `useNumericDraft` と form-kit の部品、P12b は colour picker。確
 
 監査で見つかった、壊れても今は気付けないもの。**1 項目 1 件**で足し、規則ごとに値を変えて並べない。どの項目も、
 足した後に本体の該当行を一時的に壊し、テストが落ちることを見る。P5・P9・P11・P13 が触るものは各 PR に書いた。
-
-### T1. worker の契約
-
-P7 が触る service を先に固定する。
-
-| 対象 | 固定すること |
-|---|---|
-| `S/clipboard/copy.ts` | group とその member を両方選んだときの重複の除去 (過去に壊れた) |
-| `S/apbs/grid.ts` | `mol.sel` の復元 |
-| `S/navi/naviTool.ts` の `naviResidSel` | extend の範囲の文字列 |
-| `S/navi/naviCtxtMenu.ts` の `buildSelStr` | 選択され、記録にも残る文字列 |
-| `S/scene/saveScene.ts` | `compat = '3.0'` の既定と、`write()` が投げたときの `detach()` |
-| `S/sceneTree/reorderSceneNode.ts` | group を group の中に入れない。自分自身への移動の拒否は object の分が既にあるので、renderer の分だけ足す |
-| `S/sceneTree` の `recordDeleteNode`、`S/map/props.ts` の `recordPropWrite` | preview と abort では呼ばれないこと。記録の内容は `actions/actionLog.test.ts` が持っているので足さない |
-| `S/coloring` の `pastePaintEntries` | N 行を 1 つの txn に入れる |
-| `S/file` の `loadObject` と `getCompatibleRendererNames` | `contentFirst` を `pickReaderName` に渡す (内容優先と拡張子優先で結果が変わる file を使う) |
-| `pymol-console` の `fitCommands.ts` | 動く側の分子 (`align` / `super` / `pair_fit` は `mobile, target`、`cealign` は `target, mobile`) |
-| console の `undo` / `redo` | 単独では txn なしで走り、長い行の中では拒否する |
-| `plugins/console/worker/runtime` の `qaxLog.ts`・`commandLog.ts` | 読み取りだけの行は記録しない、二重に記録しない、追記は既存の file を読む、書き込みに失敗したら閉じる |
 
 ### T2. 画面側と main の契約
 

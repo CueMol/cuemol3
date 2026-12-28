@@ -459,3 +459,31 @@ op の `run` は「指定なし」を `null` だけで判定するが、呼び�
   command は、要らない引数を書かない (`null` を書くのは「外す」の意味があるときだけ。ラベルの `format` など)。
 - GUI の service が使う `recordOp` は `invokeOp` を通らず args をそのまま記録するので、**`null` を省けない**。op の `describe` は
   `null` とだけ比べる。
+
+### 範囲の無い数値入力は制限しない
+
+`NumericField` は `min = 0`、`max = 100` が既定で、範囲を渡さない呼び出し (Generic タブ、CCP4 map の Truncate) では
+負の値や 100 を超える値を入力できなかった。既定を無制限にし、`slider` を出すときだけ `min` / `max` を型で必須にした。
+下限が要る呼び出しは自分で書く (`MtzOptionsPane` の分解能は 0 以上)。
+
+### 取り消した後に届いた応答を捨てる
+
+- **render と APBS** (`useRenderJob`、`useCalcApbsJob`): 開始ごとに番号を振る。返事が届いたときにその開始が取り消し済みなら、
+  job を登録せずに cancel を送る。返事の前の Stop が効かなかった。
+- **Mol Struct の遅延取得** (`useMolStructure`): 残基と原子の取得は、chain の取得とは別の `useStaleGuard` で守る。cache を
+  消したときだけ進める。取得ごとに進めると、並行する取得が互いを無効にする。
+- **gradient の drag** (`MultiGradSection`): commit と abort のときに、溜めていた preview を捨てる。
+- PyMOL の `load` は、URL の末尾が `.gz` なら展開する。
+
+### 未使用のコードを消した
+
+worker の class registry の RPC と `AsyncCueMol` の生の transport の口を消した。renderer から worker を呼ぶ口は `invokeService` と
+plugin 用の `invokePluginService` だけで、`invokeMethod` / `invokeWorker` は `worker/client/` の中でだけ使う。
+
+### worker の契約のテスト
+
+戻り値や構造を変える前に、テストの無かった契約を固定した (clipboard の重複の除去、APBS の選択の復元、navi の選択式、
+`saveScene` の `compat` と `detach`、group の入れ子の拒否、preview では記録しないこと、`contentFirst`、fit で動く側の分子、
+console の `undo` / `redo` と log)。各テストは、該当する行を壊すと落ちることを確かめてある。
+
+renderer を自分自身に落とす操作は**拒否しない**。空の group への drop がこの形で届き、`group` だけを変える。
