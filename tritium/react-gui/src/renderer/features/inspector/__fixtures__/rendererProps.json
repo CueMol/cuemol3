@@ -22,6 +22,17 @@
    "depth": 0
   },
   {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -59,6 +70,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -125,16 +147,15 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -146,8 +167,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -174,7 +195,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 33,
+   "value": 42,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -184,7 +205,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 33,
+   "value": 42,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -280,6 +301,17 @@
    "depth": 0
   },
   {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -317,6 +349,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -398,9 +441,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -418,7 +460,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -430,8 +472,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -458,7 +500,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 34,
+   "value": 43,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -468,7 +510,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 34,
+   "value": 43,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -542,6 +584,17 @@
    "depth": 0
   },
   {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -579,6 +632,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -687,9 +751,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -707,7 +770,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -730,8 +793,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -796,7 +859,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 35,
+   "value": 44,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -806,7 +869,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 35,
+   "value": 44,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -869,6 +932,43 @@
    "depth": 0
   },
   {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#FFFFFF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "surface",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "surface",
+   "enumdef": [
+    "off",
+    "solid",
+    "surface"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -917,6 +1017,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -1000,9 +1111,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -1030,7 +1140,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -1042,8 +1152,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -1092,7 +1202,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 36,
+   "value": 45,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -1102,7 +1212,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 36,
+   "value": 45,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -1169,6 +1279,43 @@
    "depth": 0
   },
   {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#FFFFFF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "surface",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "surface",
+   "enumdef": [
+    "off",
+    "solid",
+    "surface"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -1217,6 +1364,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -1300,16 +1458,15 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -1321,8 +1478,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -1349,7 +1506,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 37,
+   "value": 46,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -1359,7 +1516,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 37,
+   "value": 46,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -1499,6 +1656,43 @@
    "depth": 0
   },
   {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#FFFFFF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "surface",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "surface",
+   "enumdef": [
+    "off",
+    "solid",
+    "surface"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -1580,6 +1774,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -1674,9 +1879,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -1704,7 +1908,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -1716,8 +1920,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -1766,7 +1970,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 38,
+   "value": 47,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -1776,7 +1980,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 38,
+   "value": 47,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -1855,6 +2059,60 @@
    "depth": 0
   },
   {
+   "key": "bg",
+   "type": "boolean",
+   "value": false,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "bg_alpha",
+   "type": "real",
+   "value": 0.7,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 0.7,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "bg_color",
+   "type": "object<AbstractColor>",
+   "value": "#000000",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "bg_padding",
+   "type": "real",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "bg_radius",
+   "type": "real",
+   "value": 3,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 3,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "captype_end",
    "type": "enum",
    "value": "sphere",
@@ -1897,6 +2155,17 @@
    "depth": 0
   },
   {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "color",
    "type": "object<AbstractColor>",
    "value": "#FFFF00",
@@ -1918,6 +2187,17 @@
    "depth": 0
   },
   {
+   "key": "digits",
+   "type": "integer",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "egcolor",
    "type": "object<AbstractColor>",
    "value": "#000000",
@@ -1935,6 +2215,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -2030,6 +2321,16 @@
    "depth": 0
   },
   {
+   "key": "labelcolor",
+   "type": "object<AbstractColor>",
+   "value": "#FFFF00",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "locked",
    "type": "boolean",
    "value": false,
@@ -2071,19 +2372,104 @@
    "type": "string",
    "value": "",
    "readonly": false,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "outline_color",
+   "type": "object<AbstractColor>",
+   "value": "#000000",
+   "readonly": false,
    "hasdefault": true,
    "isdefault": true,
-   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "outline_width",
+   "type": "real",
+   "value": 0,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 0,
    "isContainer": false,
    "depth": 0
   },
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow",
+   "type": "boolean",
+   "value": false,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_alpha",
+   "type": "real",
+   "value": 0.5,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 0.5,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_blur",
+   "type": "real",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_color",
+   "type": "object<AbstractColor>",
+   "value": "#000000",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_offset_x",
+   "type": "real",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_offset_y",
+   "type": "real",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
    "isContainer": false,
    "depth": 0
   },
@@ -2187,7 +2573,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 39,
+   "value": 48,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -2197,7 +2583,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 39,
+   "value": 48,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -2288,6 +2674,42 @@
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#FFFFFF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "solid",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "solid",
+   "enumdef": [
+    "off",
+    "solid"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -2422,6 +2844,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -2682,9 +3115,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -2891,7 +3323,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -2914,8 +3346,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -3121,7 +3553,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 40,
+   "value": 49,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -3131,7 +3563,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 40,
+   "value": 49,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -3194,6 +3626,42 @@
    "depth": 0
   },
   {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#FFFFFF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "solid",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "solid",
+   "enumdef": [
+    "off",
+    "solid"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -3231,6 +3699,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -3339,9 +3818,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -3412,7 +3890,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -3506,8 +3984,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -3572,7 +4050,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 41,
+   "value": 50,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -3582,7 +4060,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 41,
+   "value": 50,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -3641,6 +4119,42 @@
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#FFFFFF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "solid",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "solid",
+   "enumdef": [
+    "off",
+    "solid"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -3764,6 +4278,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -4093,9 +4618,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -4113,7 +4637,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -4136,8 +4660,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -4423,7 +4947,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 42,
+   "value": 51,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -4433,7 +4957,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 42,
+   "value": 51,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -4546,6 +5070,42 @@
    "depth": 0
   },
   {
+   "key": "clip_cap_color",
+   "type": "object<AbstractColor>",
+   "value": "#FFFFFF",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_cap_mode",
+   "type": "enum",
+   "value": "solid",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "solid",
+   "enumdef": [
+    "off",
+    "solid"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -4583,6 +5143,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -4691,9 +5262,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -4764,7 +5334,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -4858,8 +5428,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -4946,7 +5516,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 43,
+   "value": 52,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -4956,7 +5526,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 43,
+   "value": 52,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -5020,11 +5590,11 @@
   {
    "key": "clip_cap_grid",
    "type": "real",
-   "value": 1.0,
+   "value": 1,
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
-   "defaultValue": 1.0,
+   "defaultValue": 1,
    "isContainer": false,
    "depth": 0
   },
@@ -5041,6 +5611,17 @@
     "solid",
     "surface"
    ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -5137,6 +5718,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -5297,9 +5889,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -5328,7 +5919,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -5340,8 +5931,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -5389,7 +5980,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 45,
+   "value": 54,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -5399,7 +5990,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 45,
+   "value": 54,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -5474,11 +6065,11 @@
   {
    "key": "clip_cap_grid",
    "type": "real",
-   "value": 1.0,
+   "value": 1,
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
-   "defaultValue": 1.0,
+   "defaultValue": 1,
    "isContainer": false,
    "depth": 0
   },
@@ -5495,6 +6086,28 @@
     "solid",
     "surface"
    ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "color_mapname",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -5590,6 +6203,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -5726,13 +6350,32 @@
    "depth": 0
   },
   {
+   "key": "multi_grad",
+   "type": "object<MultiGradient>",
+   "value": "<node>",
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": true,
+   "depth": 0
+  },
+  {
+   "key": "multi_grad.size",
+   "type": "integer",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 1
+  },
+  {
    "key": "name",
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -5772,7 +6415,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -5784,8 +6427,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -5865,7 +6508,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 46,
+   "value": 55,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -5875,7 +6518,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 46,
+   "value": 55,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -6015,6 +6658,17 @@
    "depth": 0
   },
   {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "coloring",
    "type": "object<ColoringScheme>",
    "value": "<node>",
@@ -6074,6 +6728,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -6162,16 +6827,15 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -6183,8 +6847,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -6222,7 +6886,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 48,
+   "value": 56,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -6232,7 +6896,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 48,
+   "value": 56,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -6349,6 +7013,17 @@
    "depth": 0
   },
   {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "color",
    "type": "object<AbstractColor>",
    "value": "#0000FF",
@@ -6424,11 +7099,11 @@
   {
    "key": "dust_size",
    "type": "real",
-   "value": 0.0,
+   "value": 0,
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
-   "defaultValue": 0.0,
+   "defaultValue": 0,
    "isContainer": false,
    "depth": 0
   },
@@ -6450,6 +7125,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -6551,6 +7237,16 @@
    "depth": 0
   },
   {
+   "key": "map_type_resolved",
+   "type": "string",
+   "value": "xtal",
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "material",
    "type": "string",
    "value": "",
@@ -6616,9 +7312,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -6651,7 +7346,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 49,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -6666,6 +7361,16 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 1.1,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "siglevel_effective",
+   "type": "real",
+   "value": 1.1,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -6690,9 +7395,49 @@
    "depth": 0
   },
   {
+   "key": "ui_abslevel_max",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_abslevel_min",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_level_max",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_level_min",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "ui_order",
    "type": "integer",
-   "value": 52,
+   "value": 57,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -6702,7 +7447,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 52,
+   "value": 57,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -6852,6 +7597,17 @@
    "depth": 0
   },
   {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "color",
    "type": "object<AbstractColor>",
    "value": "#00FF00",
@@ -6927,6 +7683,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -7028,6 +7795,16 @@
    "depth": 0
   },
   {
+   "key": "map_type_resolved",
+   "type": "string",
+   "value": "xtal",
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "material",
    "type": "string",
    "value": "",
@@ -7093,9 +7870,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -7128,7 +7904,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 49,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -7143,6 +7919,16 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 1.1,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "siglevel_effective",
+   "type": "real",
+   "value": 1.1,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -7167,9 +7953,49 @@
    "depth": 0
   },
   {
+   "key": "ui_abslevel_max",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_abslevel_min",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_level_max",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_level_min",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "ui_order",
    "type": "integer",
-   "value": 53,
+   "value": 58,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -7179,7 +8005,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 53,
+   "value": 58,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -7319,6 +8145,22 @@
    "depth": 0
   },
   {
+   "key": "cap_mode",
+   "type": "enum",
+   "value": "auto",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "auto",
+   "enumdef": [
+    "auto",
+    "off",
+    "on"
+   ],
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "center",
    "type": "object<Vector>",
    "value": "(0,0,0)",
@@ -7331,7 +8173,7 @@
   {
    "key": "clip_cap_color",
    "type": "object<AbstractColor>",
-   "value": "#0000FF",
+   "value": "#D9D9D9",
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
@@ -7341,11 +8183,11 @@
   {
    "key": "clip_cap_grid",
    "type": "real",
-   "value": 1.0,
+   "value": 1,
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
-   "defaultValue": 1.0,
+   "defaultValue": 1,
    "isContainer": false,
    "depth": 0
   },
@@ -7366,9 +8208,20 @@
    "depth": 0
   },
   {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "color",
    "type": "object<AbstractColor>",
-   "value": "#0000FF",
+   "value": "#D9D9D9",
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
@@ -7426,7 +8279,7 @@
   {
    "key": "defaultcolor",
    "type": "object<AbstractColor>",
-   "value": "#0000FF",
+   "value": "#D9D9D9",
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -7482,11 +8335,11 @@
   {
    "key": "dust_size",
    "type": "real",
-   "value": 0.0,
+   "value": 0,
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
-   "defaultValue": 0.0,
+   "defaultValue": 0,
    "isContainer": false,
    "depth": 0
   },
@@ -7508,6 +8361,17 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 0.01,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "egroup",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -7609,6 +8473,16 @@
    "depth": 0
   },
   {
+   "key": "map_type_resolved",
+   "type": "string",
+   "value": "xtal",
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "material",
    "type": "string",
    "value": "",
@@ -7685,9 +8559,8 @@
    "type": "string",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
-   "defaultValue": "",
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -7720,7 +8593,7 @@
   {
    "key": "scene_uid",
    "type": "integer",
-   "value": 49,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -7732,8 +8605,8 @@
    "type": "object<MolSelection>",
    "value": "",
    "readonly": false,
-   "hasdefault": true,
-   "isdefault": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -7745,6 +8618,16 @@
    "hasdefault": true,
    "isdefault": true,
    "defaultValue": 1.1,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "siglevel_effective",
+   "type": "real",
+   "value": 1.1,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
    "isContainer": false,
    "depth": 0
   },
@@ -7780,9 +8663,49 @@
    "depth": 0
   },
   {
+   "key": "ui_abslevel_max",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_abslevel_min",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_level_max",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "ui_level_min",
+   "type": "real",
+   "value": 0,
+   "readonly": true,
+   "hasdefault": false,
+   "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "ui_order",
    "type": "integer",
-   "value": 54,
+   "value": 59,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -7792,7 +8715,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 54,
+   "value": 59,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
@@ -7878,12 +8801,77 @@
    "depth": 0
   },
   {
+   "key": "bg",
+   "type": "boolean",
+   "value": false,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "bg_alpha",
+   "type": "real",
+   "value": 0.7,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 0.7,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "bg_color",
+   "type": "object<AbstractColor>",
+   "value": "#000000",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "bg_padding",
+   "type": "real",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "bg_radius",
+   "type": "real",
+   "value": 3,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 3,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "center",
    "type": "object<Vector>",
    "value": "(0,0,0)",
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "clip_planes",
+   "type": "string",
+   "value": "",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": "",
    "isContainer": false,
    "depth": 0
   },
@@ -8014,11 +9002,11 @@
   {
    "key": "format",
    "type": "string",
-   "value": "",
+   "value": "{chain} {resn}{resi} {name}{altsfx}",
    "readonly": false,
    "hasdefault": true,
    "isdefault": true,
-   "defaultValue": "",
+   "defaultValue": "{chain} {resn}{resi} {name}{altsfx}",
    "isContainer": false,
    "depth": 0
   },
@@ -8113,12 +9101,98 @@
    "depth": 0
   },
   {
+   "key": "outline_color",
+   "type": "object<AbstractColor>",
+   "value": "#000000",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "outline_width",
+   "type": "real",
+   "value": 0,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 0,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "scene_uid",
    "type": "integer",
-   "value": 30,
+   "value": 31,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow",
+   "type": "boolean",
+   "value": false,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": false,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_alpha",
+   "type": "real",
+   "value": 0.5,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 0.5,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_blur",
+   "type": "real",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_color",
+   "type": "object<AbstractColor>",
+   "value": "#000000",
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_offset_x",
+   "type": "real",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "shadow_offset_y",
+   "type": "real",
+   "value": 2,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 2,
    "isContainer": false,
    "depth": 0
   },
@@ -8145,7 +9219,7 @@
   {
    "key": "ui_order",
    "type": "integer",
-   "value": 34,
+   "value": 60,
    "readonly": false,
    "hasdefault": false,
    "isdefault": false,
@@ -8155,7 +9229,7 @@
   {
    "key": "uid",
    "type": "integer",
-   "value": 34,
+   "value": 60,
    "readonly": true,
    "hasdefault": false,
    "isdefault": false,

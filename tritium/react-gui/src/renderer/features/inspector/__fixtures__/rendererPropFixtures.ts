@@ -6,8 +6,8 @@
  * type was created on 1CRN (the map renderers on a DensityMap) and its
  * `getPropsJSON()` run through `parseGenericProps`, so the rows -- including
  * the dot-path children of nested objects like `helix.type` -- are exactly
- * what the Properties tab receives at runtime. Captured once and frozen; it is
- * data, not something the tests derive.
+ * what the Properties tab receives at runtime. `inspectorFixture.itest.ts`
+ * captures it, and fails when C++ declares something it does not list.
  *
  * The captured lists are one state per type: whatever a freshly created
  * renderer reports. Half of what the sections do is gate rows on a value
@@ -19,8 +19,8 @@
  *
  * Two captured values were not finite: an empty DensityMap has no statistics,
  * so a map renderer's level / min / max came back as `inf` / `nan`, which is
- * not JSON. They were replaced with plausible finite numbers; every other
- * value is verbatim.
+ * not JSON. They were replaced with finite numbers; every other value is
+ * verbatim.
  */
 
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
@@ -118,7 +118,11 @@ const VARIANTS: Partial<Record<FixtureRendererType, Record<string, Record<string
   isosurf: {
     'region-full': { region_mode: 'full', region_mode_resolved: 'full' },
     'level-absolute': { use_abslevel: true },
+    'draw-lines': { drawmode: 'line' },
   },
+  // "Line/Point size" applies to the line and point drawing modes only.
+  molsurf: { 'draw-lines': { drawmode: 'line' } },
+  dsurface: { 'draw-lines': { drawmode: 'line' } },
   gpu_mapmesh: {
     'region-full': { region_mode: 'full', region_mode_resolved: 'full' },
   },

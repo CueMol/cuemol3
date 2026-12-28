@@ -43,6 +43,8 @@ export interface Engine {
   svc: WorkerService
   /** Call a core service; rejects when the service throws. */
   call<K extends ServiceKey>(name: K, args: ServiceArgs<K>): Promise<ServiceResult<K>>
+  /** Run `fn` as a service runs, with the worker's own context. */
+  inWorker<T>(fn: (ctx: WorkerContext) => T): Promise<T>
   /** Size a view, which the window does in the app; an unsized one hits nothing. */
   resizeView(scene: TestScene, width: number, height: number): Promise<void>
   /** Call a service a plugin registers (`plugin.<id>.<name>`). */
@@ -116,11 +118,10 @@ export function startEngine(): Engine {
   })
   registerAllServices(svc, SERVICE_MODULES)
   // Two entries that are here for the tests only. No caller in the app runs
-  // every op (MCP and the agent leave some out, a console others), and the
-  // app sizes a view through its canvas.
+  // every op (MCP and the agent leave some out, a console others), and
+  // no caller hands the worker a function.
   ;(svc.register as (name: string, fn: (ctx: WorkerContext, args: OpCall) => Promise<OpOutcome>) => void)('itest.op', runOpCall)
-  ;(svc.register as (name: string, fn: (ctx: WorkerContext, args: { viewId: number; size: [number, number] }) => void) => void)(
-    'itest.resize', (ctx, args) => ctx.sceMgr.getView(args.viewId).sizeChanged(...args.size))
+  ;(svc.register as (name: string, fn: (ctx: WorkerContext, fn: (ctx: WorkerContext) => unknown) => unknown) => void)('itest.run', (ctx, fn) => fn(ctx))
   svc.initCueMol()
 
   const invoke = (name: string, args: unknown): Promise<unknown> =>
@@ -190,9 +191,11 @@ export function startEngine(): Engine {
   }
 
   const tmp = mkdtempSync(join(tmpdir(), 'cuemol-itest-'))
+  const inWorker = <T>(fn: (ctx: WorkerContext) => T) => invoke('itest.run', fn) as Promise<T>
   return {
     svc,
-    resizeView: (scene, width, height) => invoke('itest.resize', { viewId: scene.viewId, size: [width, height] }) as Promise<void>,
+    resizeView: (scene, width, height) => inWorker((ctx) => ctx.sceMgr.getView(scene.viewId).sizeChanged(width, height)),
+    inWorker,
     plugin: (name, args) => invoke(`plugin.${name}`, args),
     tabs,
     activeScene,

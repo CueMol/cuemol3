@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 18 | T4 inspector の parity の fixture | S-M | 不変 | 不要 |
 
 **C++・addon・Python** (react-gui の PR とは独立。間に挟んでよいが、同時に開く PR は 1 本にする)
 
@@ -92,21 +91,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 
 監査で見つかった、壊れても今は気付けないもの。**1 項目 1 件**で足し、規則ごとに値を変えて並べない。どの項目も、
 足した後に本体の該当行を一時的に壊し、テストが落ちることを見る。P5・P9・P11・P13 が触るものは各 PR に書いた。
-
-### T4. inspector の parity の fixture
-
-`features/inspector/__fixtures__/rendererProps.json` を取り直す。
-
-1. `cap_mode`、`map_type_resolved`、ballstick の `clip_cap_mode` を含める。今は Seal boundary と Map kind の行が
-   `rendererSectionParity.test.tsx` の snapshot に一度も現れない。
-2. 書き込みが記録されない行 (`-> (nothing)`、260 行) を分ける。半分強は disabled の行で、何も書かないのが正しい。
-   有効な行のうち数値の行 ("Opacity"、nucl の "Base thick"、"Arrow height" の %) は、値が上限にあって step が clamp されている
-   ので、書き込みが見える値に変える。数値でない行 (Selection、Color、Anchor selection など) は値を変えても直らない。テストの
-   操作で動かせない行として、snapshot の中で区別する。
-3. drawmode の gate 3 件を fixture の variant に移し、`schema/dsurfaceRendererSection.test.tsx` と、`isosurfRendererSection.test.tsx`・
-   `molsurfRendererSection.test.tsx` の中の同じテストを消す。
-
-snapshot の差分は、意図した変更だけであることを読んで確かめる。
 
 ---
 

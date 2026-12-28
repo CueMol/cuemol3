@@ -586,3 +586,11 @@ property の書き込みの option (preview / commit / abort、元の値に戻�
 空間群と material の名前、trajectory の状態、scene の quality preset の既定値を足した。preset の既定値は、以前はテストに
 手で写した C++ の値と比べていた。GPU の無い結合テストでも、view に大きさを与えれば CPU の hit test が実際に当たる。
 生成側のテストが無かった `getSgNamesJSON` と `getMaterialNamesJSON` には gtest を足した。
+
+### inspector の fixture は C++ との差をテストが知らせる
+
+`features/inspector/__fixtures__/rendererProps.json` は手順書を見て取り直すもので、C++ より約 100 項目古くなっていた
+(`clip_cap_mode`・`cap_mode`・`map_type_resolved`・label の装飾など、page に出る行が snapshot に無かった)。
+`worker/integration/inspectorFixture.itest.ts` が C++ の宣言と比べ、違えば失敗する。`CAPTURE_PROPS=1` を付けると同じテストが
+書き直す。snapshot の「何も書かない行」は `(disabled)` と `(not driven)` に分け、上限にある数値は 1 段下げて書き込みを見る。
+drawmode の gate は fixture の variant (`draw-lines`) が持つ。

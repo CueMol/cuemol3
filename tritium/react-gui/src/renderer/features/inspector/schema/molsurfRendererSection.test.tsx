@@ -3,7 +3,6 @@
  *
  * The rows, options, default gates and plain writes of every renderer page are
  * frozen by rendererSectionParity.test.tsx. This file adds:
- *   - "Drawing mode" gates Line/Point size;
  *   - "Selection mol" keeps the current value selectable (no "(none)" entry);
  *   - the Selection picker is handed the reference molecule, which is what lets
  *     it report how many atoms the expression matches.
@@ -48,9 +47,9 @@ afterEach(() => {
   state.cm = null
 })
 
-function molsurfEntries(over?: { drawmode?: string; target?: string }): GenericPropEntry[] {
+function molsurfEntries(over?: { target?: string }): GenericPropEntry[] {
   return [
-    entry({ key: 'drawmode', type: 'enum', value: over?.drawmode ?? 'fill', enumdef: ['fill', 'line', 'point'] }),
+    entry({ key: 'drawmode', type: 'enum', value: 'fill', enumdef: ['fill', 'line', 'point'] }),
     entry({ key: 'width', type: 'real', value: 1.2 }),
     entry({ key: 'target', type: 'string', value: over?.target ?? '' }),
     entry({ key: 'showsel', type: 'object<MolSelection>', value: '' }),
@@ -59,40 +58,6 @@ function molsurfEntries(over?: { drawmode?: string; target?: string }): GenericP
 }
 
 describe('the molsurf page', () => {
-
-  it('writes drawmode and gates Line/Point size by mode', () => {
-    const onSet = vi.fn()
-    const fill = mountTree(
-      <SchemaSection
-        section={MOLSURF_SECTIONS[0]}
-        entries={molsurfEntries({ drawmode: 'fill' })}
-        rendererType="molsurf"
-        sceneId={1}
-        nodeId={2}
-        onSet={onSet}
-        onReset={vi.fn()}
-      />,
-    )
-    expect(rowByLabel(fill.container, 'Line/Point size')!.querySelector('.h3-form-drag-disabled')).not.toBeNull()
-    const select = rowByLabel(fill.container, 'Drawing mode')!.querySelector('select') as HTMLSelectElement
-    selectValue(select, 'line')
-    expect(onSet).toHaveBeenCalledWith('drawmode', 'enum', 'line')
-    fill.unmount()
-
-    const line = mountTree(
-      <SchemaSection
-        section={MOLSURF_SECTIONS[0]}
-        entries={molsurfEntries({ drawmode: 'line' })}
-        rendererType="molsurf"
-        sceneId={1}
-        nodeId={2}
-        onSet={vi.fn()}
-        onReset={vi.fn()}
-      />,
-    )
-    expect(rowByLabel(line.container, 'Line/Point size')!.querySelector('.h3-form-drag-disabled')).toBeNull()
-    line.unmount()
-  })
 
   it('commits the Selection mol target and keeps the current value selectable (no "(none)")', () => {
     const onSet = vi.fn()
