@@ -207,7 +207,7 @@ export function listAttachTargets(
     ctx: WorkerContext,
     args: ListAttachTargetsArgs,
 ): ListAttachTargetsResult {
-    const scene = ctx.sceMgr.getScene(args.sceneId) as unknown as SceneHandle | null;
+    const scene = ctx.sceMgr.getScene(args.sceneId) as SceneHandle | null;
     if (!scene) return { targets: [], mismatched: 0 };
     const fileAtoms = commonFileAtoms(ctx, args.paths);
     let mismatched = 0;
@@ -291,7 +291,7 @@ export function attachTrajectory(
     if (!args.trajPaths.length) return fail('no trajectory files given', 'invalid-args');
     const unsupported = unsupportedTrajFormat(args.trajPaths, args.reader);
     if (unsupported) return fail(unsupported, 'unsupported');
-    const scene = ctx.sceMgr.getScene(args.sceneId) as unknown as SceneHandle | null;
+    const scene = ctx.sceMgr.getScene(args.sceneId) as SceneHandle | null;
     if (!scene) return fail(`scene ${args.sceneId} not found`, 'not-found');
     const mol = scene.getObject(args.objId) as MolHandle | null;
     if (!mol) return fail('molecule not found', 'not-found');
@@ -317,7 +317,7 @@ export function attachTrajectory(
     log.info(`[worker] attaching ${args.trajPaths.length} trajectory file(s) to ${mol.name}`);
     // A throw (atom-count mismatch, missing reader) rolls the conversion and
     // every block back and comes out as a Fail.
-    const res = undoTxnResult(scene as unknown as Parameters<typeof undoTxnResult>[0], 'Attach MD trajectory', () => {
+    const res = undoTxnResult(scene as Parameters<typeof undoTxnResult>[0], 'Attach MD trajectory', () => {
         // While objId still names the molecule (a conversion replaces it).
         recordAddTrajBlock(ctx, scene.uid, {
             objId: args.objId,

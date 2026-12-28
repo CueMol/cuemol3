@@ -177,7 +177,7 @@ function defaultColorMapName(scene: SceneW, rend: Renderer): string {
         if (client) {
             const cls = client.getClassName();
             if (cls === 'DensityMap' || cls === 'ElePotMap') {
-                return (client as unknown as { name: string }).name ?? '';
+                return client.name ?? '';
             }
         }
     } catch {
@@ -577,8 +577,7 @@ export function setRendererColoringTarget(
         }
         // `target` lives directly on the renderer's native wrapper; use the
         // setProp escape hatch (same shape as setRendererElepotProp).
-        (rend as unknown as { setProp: (n: string, v: unknown) => void })
-            .setProp('target', args.targetName);
+        rend.setProp('target', args.targetName);
     });
     return { ok: true };
 }

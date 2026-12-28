@@ -76,7 +76,7 @@ export async function streamFetchToReader(
 
     let obj: CObject | null = null;
     try {
-        obj = ctx.strMgr.waitLoadAsync(tid) as unknown as CObject;
+        obj = ctx.strMgr.waitLoadAsync(tid);
     } catch (e) {
         log.warn('[worker] waitLoadAsync threw during cleanup:', e);
     }

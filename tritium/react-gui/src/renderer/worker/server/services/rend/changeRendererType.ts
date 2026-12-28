@@ -38,7 +38,7 @@ export type ChangeRendererTypeResult = Result<{
 
 function getTypeName(rend: Renderer): string {
     try {
-        return (rend as unknown as { type_name: string }).type_name ?? '';
+        return rend.type_name ?? '';
     } catch {
         return '';
     }
@@ -46,7 +46,7 @@ function getTypeName(rend: Renderer): string {
 
 function getUiOrder(rend: Renderer): number | null {
     try {
-        const v = (rend as unknown as { ui_order: number }).ui_order;
+        const v = rend.ui_order;
         return typeof v === 'number' ? v : null;
     } catch {
         return null;
@@ -81,7 +81,7 @@ export function changeRendererType(
 
     // Serialize the existing renderer under the new type tag so its
     // common renderer state (sel, group, etc.) is carried over.
-    const xml = ctx.strMgr.toXML2(rend as unknown as LScrObject, args.newType) as
+    const xml = ctx.strMgr.toXML2(rend, args.newType) as
         | ByteArray | null;
     if (!xml) return fail('the node could not be serialized', 'native');
     const restored = ctx.strMgr.fromXML(xml, args.sceneId) as LScrObject | null;
@@ -94,7 +94,7 @@ export function changeRendererType(
     // list and visibly jump position on a type change.
     if (savedUiOrder !== null) {
         try {
-            (newRend as unknown as { ui_order: number }).ui_order = savedUiOrder;
+            newRend.ui_order = savedUiOrder;
         } catch (e) {
             console.warn('copying ui_order to new renderer failed:', e);
         }
@@ -115,7 +115,7 @@ export function changeRendererType(
         recordChangeRendererType(ctx, scene.uid, args.rendId, args.newType);
         obj.destroyRenderer(args.rendId);
         obj.attachRenderer(newRend);
-        newRendId = (newRend as unknown as { uid: number }).uid ?? -1;
+        newRendId = newRend.uid ?? -1;
         try {
             newName = newRend.name ?? '';
         } catch {

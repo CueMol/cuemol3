@@ -398,7 +398,7 @@ export const getModels = defineOp({
   group: 'molecule',
   run(ctx, args, oc): OpOutcome {
     const mol = asMolCoordOrNull(getSceneOrNull(ctx, oc.sceneId)?.getObject(args.objId))
-    if (!mol || typeof (mol as unknown as { getChainsJSON?: unknown }).getChainsJSON !== 'function') {
+    if (!mol || typeof mol.getChainsJSON !== 'function') {
       return { ok: false, error: NO_OBJECT }
     }
     const byModel = new Map<number, MoleculeModel>()

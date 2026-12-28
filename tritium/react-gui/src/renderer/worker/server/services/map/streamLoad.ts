@@ -194,7 +194,7 @@ export async function streamLoadDensityMap(
             setMapRenderersCenterToView(obj, view);
         }
 
-        return ok({ objId: (obj as unknown as { uid: number }).uid });
+        return ok({ objId: obj.uid });
     });
 }
 

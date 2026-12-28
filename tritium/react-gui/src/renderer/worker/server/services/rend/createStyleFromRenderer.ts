@@ -81,8 +81,7 @@ function fetchStyleSets(
 }
 
 function getRendererInfo(rend: Renderer): { name: string; typeName: string } {
-    const r = rend as unknown as { name?: string; type_name?: string };
-    return { name: r.name ?? '', typeName: r.type_name ?? '' };
+    return { name: rend.name ?? '', typeName: rend.type_name ?? '' };
 }
 
 export function getCreateRendStyleInfo(
@@ -183,7 +182,7 @@ export function createStyleFromRenderer(
             args.sceneId,
             args.setUid,
             styleName,
-            rend as unknown as LScrObject,
+            rend,
         );
     } catch (e) {
         return failFrom(e);

@@ -65,15 +65,14 @@ interface AppDataScene {
 }
 
 function appDataApi(scene: Scene): AppDataScene | null {
-    const s = scene as unknown as AppDataScene;
     if (
-        typeof s.hasAppData !== 'function' ||
-        typeof s.getAppData !== 'function' ||
-        typeof s.getCreateAppData !== 'function'
+        typeof scene.hasAppData !== 'function' ||
+        typeof scene.getAppData !== 'function' ||
+        typeof scene.getCreateAppData !== 'function'
     ) {
         return null;
     }
-    return s;
+    return scene;
 }
 
 type Value = string | number | boolean;

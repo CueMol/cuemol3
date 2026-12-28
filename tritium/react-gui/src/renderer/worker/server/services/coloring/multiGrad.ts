@@ -197,7 +197,7 @@ function readAtomValues(ctx: WorkerContext, host: Renderer, targetKind: 'object'
         if (mode !== 'bfac' && mode !== 'occ') return null;
         const mol = targetKind === 'object'
             ? (host as unknown)
-            : (host as unknown as { getClientObj: () => unknown }).getClientObj();
+            : host.getClientObj();
         const ba = (mol as { getPropArray?: (p: string) => unknown } | null)?.getPropArray?.(mode);
         if (!ba) return null;
         const bytes = ctx.svc.copyToTypedArray(ba) as Uint8Array;

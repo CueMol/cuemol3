@@ -47,7 +47,7 @@ export function copyNode(ctx: WorkerContext, args: CopyNodeArgs): CopyNodeResult
     if (args.nodeType === 'object') {
         const obj = scene.getObject(args.nodeId) as CueMolObject | null;
         if (!obj) return fail('object not found', 'not-found');
-        target = obj as unknown as LScrObject;
+        target = obj;
         kind = 'object';
     } else if (args.nodeType === 'camera') {
         if (!args.cameraName) return fail('no camera name given', 'invalid-args');
@@ -61,7 +61,7 @@ export function copyNode(ctx: WorkerContext, args: CopyNodeArgs): CopyNodeResult
         const mgr = getAnimMgrOrNull(scene);
         const found = mgr ? findByUid(mgr, args.nodeId) : null;
         if (!found) return fail('animation element not found', 'not-found');
-        target = found.obj as unknown as LScrObject;
+        target = found.obj;
         kind = 'anim';
     } else if (args.nodeType === 'style') {
         // UXP `onCopyStyle` rejects global (scope==0) styles before
@@ -89,7 +89,7 @@ export function copyNode(ctx: WorkerContext, args: CopyNodeArgs): CopyNodeResult
         const grpName = safeRead(() => grp.name) ?? '';
         const children = listGroupChildRenderers(scene, grp);
         const natives = children.map(
-            (r) => (r as unknown as { wrapped: unknown }).wrapped,
+            (r) => r.wrapped,
         );
         const xml = ctx.strMgr.rendGrpToXML(natives, grpName);
         if (!xml) return fail('the node could not be serialized', 'native');
@@ -100,7 +100,7 @@ export function copyNode(ctx: WorkerContext, args: CopyNodeArgs): CopyNodeResult
         // single renderer
         const rend = scene.getRenderer(args.nodeId) as Renderer | null;
         if (!rend) return fail('renderer not found', 'not-found');
-        target = rend as unknown as LScrObject;
+        target = rend;
         kind = 'renderer';
     }
 
@@ -161,7 +161,7 @@ export function copyNodes(ctx: WorkerContext, args: CopyNodesArgs): CopyNodesRes
             if (seen.has(uid)) return;
             seen.add(uid);
         }
-        natives.push((rend as unknown as { wrapped: unknown }).wrapped);
+        natives.push(rend.wrapped);
     };
     // nodeTypes is read positionally; a short array would silently reclassify
     // the tail as plain renderers.

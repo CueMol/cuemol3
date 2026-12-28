@@ -150,7 +150,7 @@ export async function streamLoadFromUrl(
         // ChimeraX: on the molecule, which the default renderers colour from.
         // Part of the fetch: replaying fetch_entry colours it again.
         if (args.entry?.source === 'alphafold') setPlddtMolColoring(ctx, obj);
-        return ok({ objId: (obj as unknown as { uid: number }).uid });
+        return ok({ objId: obj.uid });
     });
 }
 

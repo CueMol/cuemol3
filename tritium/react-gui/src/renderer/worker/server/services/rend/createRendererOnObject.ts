@@ -85,7 +85,7 @@ export function createRendererOnObject(
                 applyMapCenterPolicy(ctx, scene, obj, rend, args.mapCenterPolicy)
                     ? args.mapCenterPolicy
                     : undefined;
-            newRendId = (rend as unknown as { uid: number }).uid ?? -1;
+            newRendId = rend.uid ?? -1;
             try { newName = rend.name ?? ''; } catch { newName = ''; }
             recordCreateRenderer(ctx, scene.uid, args.objId, { ...args.rendOpts, rendererName: newName || args.rendOpts.rendererName }, {
                 rendId: newRendId,

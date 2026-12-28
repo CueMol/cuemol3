@@ -27,7 +27,6 @@ import type {
   SetAnimElementGenericPropArgs,
 } from "./types";
 import { parseGenericProps, type GenericPropEntry } from "@renderer/worker/server/services/helpers/parseGenericProps";
-import type { BaseWrapper } from "@cuemol/core/src/BaseWrapper";
 // --- detail shapes ---
 
 /** Rows written through the validated chain plans, not raw `setProp`. */
@@ -60,7 +59,7 @@ function recordGenericWrite(ctx: WorkerContext, sceneId: number, mgr: AnimMgr, u
 /** Read + parse the AnimObj's full property list (generic tab). */
 function readAnimGenericEntries(obj: AnimObj): GenericPropEntry[] {
   try {
-    const entries = parseGenericProps(JSON.parse((obj as unknown as BaseWrapper).getPropsJSON()));
+    const entries = parseGenericProps(JSON.parse(obj.getPropsJSON()));
     return entries.map((e) => (TIMING_ROWS.has(e.key) ? { ...e, readonly: true } : e));
   } catch {
     return [];
@@ -101,7 +100,7 @@ export function setAnimElementGenericProp(
   const { scene, mgr } = sm;
   const found = findByUid(mgr, args.uid);
   if (!found) return goneFail();
-  const obj = found.obj as unknown as BaseWrapper;
+  const obj = found.obj;
   const mode = args.mode ?? "commit";
   const key = args.propName;
 
@@ -188,7 +187,7 @@ export function resetAnimElementGenericProps(
   const { scene, mgr } = sm;
   const found = findByUid(mgr, args.uid);
   if (!found) return goneFail();
-  const obj = found.obj as unknown as BaseWrapper;
+  const obj = found.obj;
   const label =
     args.propNames.length === 1
       ? `Reset property: ${args.propNames[0]}`

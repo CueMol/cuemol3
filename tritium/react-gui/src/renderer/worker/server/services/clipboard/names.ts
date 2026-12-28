@@ -60,7 +60,7 @@ export function uniqueGroupName(scene: Scene, prefix: string): string {
 
 /** A name no renderer of this object has. */
 export function uniqueRendererName(obj: CueMolObject, prefix: string): string {
-    const byName = (obj as unknown as { getRendererByName: (s: string) => unknown });
+    const byName = obj;
     return pickName(prefix, (n) => !!byName.getRendererByName(n), suffixed(prefix));
 }
 

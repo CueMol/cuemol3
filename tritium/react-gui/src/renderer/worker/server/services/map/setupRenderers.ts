@@ -67,9 +67,9 @@ export function setupDensityMapRenderers(
             createRenderer: (type: string) => MapRenderer | null;
         }).createRenderer('contour');
         if (!rend) continue;
-        (rend as unknown as { name: string }).name = spec.name;
+        rend.name = spec.name;
         if (styleName) {
-            (rend as unknown as { applyStyles: (n: string) => void }).applyStyles(styleName);
+            rend.applyStyles(styleName);
         }
         rend.color = makeColor(ctx, spec.color, scene.uid);
         rend.siglevel = spec.sigma;
@@ -90,12 +90,12 @@ function setupEmMapRenderer(obj: CObject, contourLevel: number | null): void {
         createRenderer: (type: string) => MapRenderer | null;
     }).createRenderer('isosurf');
     if (!rend) return;
-    (rend as unknown as { name: string }).name = 'isosurf';
+    rend.name = 'isosurf';
     const styleName = getDefaultStyleName('isosurf', 'em');
     if (styleName) {
-        (rend as unknown as { applyStyles: (n: string) => void }).applyStyles(styleName);
+        rend.applyStyles(styleName);
     }
     if (contourLevel !== null && Number.isFinite(contourLevel)) {
-        (rend as unknown as { level: number }).level = contourLevel;
+        rend.level = contourLevel;
     }
 }

@@ -30,12 +30,6 @@ export function computeGrid(
   sel: MolSelection | null,
   spacing: number,
 ): Grid {
-  const anyMol = mol as unknown as {
-    sel: MolSelection;
-    getBoundBoxMin: (b: boolean) => { x: number; y: number; z: number };
-    getBoundBoxMax: (b: boolean) => { x: number; y: number; z: number };
-  };
-
   let min: { x: number; y: number; z: number };
   let max: { x: number; y: number; z: number };
   // Sizing the grid to a selection means borrowing mol.sel for two getter
@@ -47,31 +41,31 @@ export function computeGrid(
   let canRestore = false;
   if (sel) {
     try {
-      oldSel = anyMol.sel;
+      oldSel = mol.sel;
       canRestore = true;
     } catch {
       canRestore = false;
     }
   }
   if (sel && canRestore) {
-    anyMol.sel = sel;
+    mol.sel = sel;
     try {
-      const vmin = anyMol.getBoundBoxMin(true);
-      const vmax = anyMol.getBoundBoxMax(true);
+      const vmin = mol.getBoundBoxMin(true);
+      const vmax = mol.getBoundBoxMax(true);
       min = { x: vmin.x, y: vmin.y, z: vmin.z };
       max = { x: vmax.x, y: vmax.y, z: vmax.z };
     } finally {
       try {
         // Assign back exactly what was read, null included -- the point is to
         // leave mol.sel as it was found.
-        (anyMol as { sel: MolSelection | null }).sel = oldSel;
+        (mol as { sel: MolSelection | null }).sel = oldSel;
       } catch (e) {
         console.warn('APBS grid: could not restore the molecule selection:', e);
       }
     }
   } else {
-    const vmin = anyMol.getBoundBoxMin(false);
-    const vmax = anyMol.getBoundBoxMax(false);
+    const vmin = mol.getBoundBoxMin(false);
+    const vmax = mol.getBoundBoxMax(false);
     min = { x: vmin.x, y: vmin.y, z: vmin.z };
     max = { x: vmax.x, y: vmax.y, z: vmax.z };
   }

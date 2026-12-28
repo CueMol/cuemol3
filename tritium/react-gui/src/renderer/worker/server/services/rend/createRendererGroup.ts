@@ -69,7 +69,7 @@ export function createRendererGroup(
         if (!rend) return;
         recordOp(ctx, scene.uid, 'create_group', { objId: args.objId, name: finalName }, ['objId']);
         try { rend.name = finalName; } catch { /* '*group' should accept name set */ }
-        newRendId = (rend as unknown as { uid: number }).uid;
+        newRendId = rend.uid;
     });
 
     if (newRendId < 0) return fail('the renderer could not be created', 'native');

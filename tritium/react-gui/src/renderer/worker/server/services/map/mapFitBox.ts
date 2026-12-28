@@ -20,7 +20,6 @@ export interface MapFitBox {
 const FIT_MARGIN = 0.2;
 
 type LevelBoxSource = { getLevelFitBoxJSON?: (view: unknown, level: number) => string };
-type MapRend = { visible?: boolean; level?: number; siglevel?: number };
 
 /**
  * The box of what a map draws: the union, over its shown contour renderers,
@@ -37,11 +36,10 @@ export function displayedMapFitBox(scene: Scene, obj: unknown, view: unknown, ma
     const hi = [-Infinity, -Infinity, -Infinity];
     const rends = enumerateObjectRenderers(obj as Parameters<typeof enumerateObjectRenderers>[0], scene);
     for (const r of rends) {
-        const rend = r as unknown as MapRend;
         // A contour renderer: one with a level (in absolute density) and a sigma level.
-        if (!('level' in rend) || !('siglevel' in rend)) continue;
-        if (!(safeRead(() => rend.visible) ?? false)) continue;
-        const level = safeRead(() => Number(rend.level));
+        if (!('level' in r) || !('siglevel' in r)) continue;
+        if (!(safeRead(() => r.visible) ?? false)) continue;
+        const level = safeRead(() => Number(r.level));
         if (level === undefined || !Number.isFinite(level)) continue;
         const json = safeRead(() => src.getLevelFitBoxJSON!(view, level)) ?? '';
         if (!json) continue;

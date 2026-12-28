@@ -70,7 +70,7 @@ function entriesMatching(
 /** Read a renderer's `type_name`, or `''` if it cannot be read. */
 function getRendererTypeName(rend: Renderer): string {
     try {
-        return (rend as unknown as { type_name: string }).type_name ?? '';
+        return rend.type_name ?? '';
     } catch {
         return '';
     }
@@ -244,9 +244,9 @@ export function getRendererStyleEditInfo(
     if (!typeName) return fail('the renderer type could not be read', 'native');
 
     const rendName =
-        (rend as unknown as { name?: string }).name ?? '';
+        rend.name ?? '';
 
-    const cur = (rend as unknown as { style?: string }).style ?? '';
+    const cur = rend.style ?? '';
     const currentStyles = parseStyleList(cur);
     const exclude = new Set<string>(currentStyles);
 

@@ -37,7 +37,7 @@ export type GenerateRendererSurfObjResult = Result<{
 
 function getTypeName(rend: Renderer): string {
     try {
-        return (rend as unknown as { type_name: string }).type_name ?? '';
+        return rend.type_name ?? '';
     } catch {
         return '';
     }
@@ -67,11 +67,11 @@ function getColormode(rend: Renderer): string {
 }
 
 function transferColorSetup(src: Renderer, dst: Renderer): void {
-    const srcAny = src as unknown as MapSurfRenderer;
-    const dstAny = dst as unknown as MolSurfRenderer;
+    const srcAny = src as MapSurfRenderer;
+    const dstAny = dst as MolSurfRenderer;
     if (getColormode(src) === 'multigrad') {
         // multigrad: copy the gradient + the elepot/color map name.
-        (dstAny as unknown as { colormode: unknown }).colormode =
+        dstAny.colormode =
             'multigrad' as unknown as number;
         try {
             dstAny.multi_grad.copyFrom(srcAny.multi_grad);
@@ -112,7 +112,7 @@ export function generateRendererSurfObj(
     let newRendId = -1;
 
     withUndoTxn(scene, 'Generate surfobj', () => {
-        const newObj = (rend as unknown as MapSurfRenderer)
+        const newObj = (rend as MapSurfRenderer)
             .generateSurfObj() as CueMolObject;
         if (!newObj) return;
         recordOp(ctx, scene.uid, 'create_surface_from_map', { rendId: args.rendId }, ['rendId']);
@@ -123,7 +123,7 @@ export function generateRendererSurfObj(
         );
         newObj.name = newObjName;
         scene.addObject(newObj);
-        newObjId = (newObj as unknown as { uid: number }).uid;
+        newObjId = newObj.uid;
 
         const newRend = asRenderer(newObj.createRenderer('molsurf'));
         newRendName = uniqName(
@@ -131,7 +131,7 @@ export function generateRendererSurfObj(
             (n) => !!scene.getRendByName(n),
         );
         newRend.name = newRendName;
-        newRendId = (newRend as unknown as { uid: number }).uid;
+        newRendId = newRend.uid;
 
         transferColorSetup(rend, newRend);
     });

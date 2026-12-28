@@ -47,9 +47,6 @@ interface TrajObj {
     moveBlock(from: number, to: number): void;
 }
 
-interface SceneHandle {
-    getObject(uid: number): unknown;
-}
 
 export interface TrajBlockInfo {
     /** Block object uid. */
@@ -151,7 +148,7 @@ function safeStr(fn: () => string, dflt = ''): string {
 function resolveTraj(ctx: WorkerContext, sceneId: number, objId: number): TrajObj | null {
     const scene = ctx.sceMgr.getScene(sceneId);
     if (!scene) return null;
-    const obj = (scene as unknown as SceneHandle).getObject(objId);
+    const obj = scene.getObject(objId);
     if (!obj) return null;
     return obj as unknown as TrajObj;
 }

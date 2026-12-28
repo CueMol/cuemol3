@@ -82,7 +82,7 @@ export function proposeMolSurfName(
     if (!scene) return { name: '' };
     const mol = scene.getObject(args.objId) as CueMolObject | null;
     if (!mol) return { name: '' };
-    const molName = (mol as unknown as { name: string }).name ?? 'mol';
+    const molName = mol.name ?? 'mol';
     return { name: uniqName(`sf_${molName}`, (n) => !!scene.getObjectByName(n)) };
 }
 
@@ -105,7 +105,7 @@ export function makeMolSurf(
     let probeRadius = args.probeRadius;
     if (!Number.isFinite(probeRadius) || probeRadius < 0.1) probeRadius = 1.4;
 
-    const molName = (mol as unknown as { name: string }).name ?? 'mol';
+    const molName = mol.name ?? 'mol';
     const surfName =
         args.surfName.trim() !== ''
             ? args.surfName.trim()
@@ -143,16 +143,16 @@ export function makeMolSurf(
                 probeRadius,
             );
 
-            (surf as unknown as { name: string }).name = surfName;
-            scene.addObject(surf as unknown as CueMolObject);
-            (surf as unknown as { forceEmbed: () => void }).forceEmbed();
-            newObjId = (surf as unknown as { uid: number }).uid;
+            surf.name = surfName;
+            scene.addObject(surf);
+            surf.forceEmbed();
+            newObjId = surf.uid;
             newObjName = surfName;
 
-            const rend = (surf as unknown as CueMolObject).createRenderer(
+            const rend = surf.createRenderer(
                 'molsurf',
-            ) as unknown as MolSurfRenderer;
-            (rend as unknown as { name: string }).name = rendName;
+            ) as MolSurfRenderer;
+            rend.name = rendName;
             rend.target = molName;
             if (args.selStr.trim() !== '') {
                 rend.sel = asMolSelection(sel);

@@ -105,7 +105,7 @@ function selText(read: () => unknown): string {
 function displayedSel(ctx: WorkerContext, scene: Scene, obj: CueMolObject): MolSelection | null {
     const parts: string[] = [];
     for (const r of enumerateObjectRenderers(obj, scene)) {
-        if (!(safeRead(() => (r as unknown as { visible: boolean }).visible) ?? false)) continue;
+        if (!(safeRead(() => r.visible) ?? false)) continue;
         if (!hasProp(r, 'sel')) continue;
         const sel = selText(() => (r as unknown as { sel: MolSelection | null }).sel?.toString());
         if (!hasProp(r, 'showsel')) {
@@ -194,7 +194,7 @@ function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: Fo
             asMolCoord(obj).fitView2(view, shown);
             return { ok: true };
         }
-        if (!hasMethod(obj, 'fitView2') && fitViewToMap(ctx, scene, obj, view as unknown as Parameters<typeof fitViewToMap>[3])) {
+        if (!hasMethod(obj, 'fitView2') && fitViewToMap(ctx, scene, obj, view)) {
             return { ok: true };
         }
         if (hasMethod(obj, 'fitView')) {
@@ -224,10 +224,10 @@ function fitViewToNode(ctx: WorkerContext, scene: Scene, view: GUIView, args: Fo
         }
         // Scalar object / density map renderers: use renderer.getCenter.
         const hasCenter = safeRead(
-            () => (rend as unknown as { has_center: boolean }).has_center,
+            () => rend.has_center,
         );
         if (hasCenter && hasMethod(rend, 'getCenter')) {
-            const pos = (rend as unknown as { getCenter: () => Vector }).getCenter();
+            const pos = rend.getCenter();
             view.setViewCenter(pos);
             return { ok: true };
         }
@@ -248,10 +248,6 @@ interface FitBoxSource {
     getFitBoxJSON(view: unknown, sel?: unknown): string;
 }
 
-/** What fitting several nodes needs of the view. */
-interface FitView {
-    fitToBox(vmin: unknown, vmax: unknown): void;
-}
 
 /**
  * The fit box of the atoms `sel` matches in a MolCoord (all of them when
@@ -355,14 +351,14 @@ function fitViewToNodes(
     }
     if (!Number.isFinite(lo[0])) return fail('those nodes have nothing to focus on', 'unsupported');
 
-    const toVec = (v: number[]) => {
-        const vec = ctx.svc.createObj('Vector') as unknown as { x: number; y: number; z: number };
+    const toVec = (v: number[]): Vector => {
+        const vec = ctx.svc.createObj('Vector') as Vector;
         vec.x = v[0];
         vec.y = v[1];
         vec.z = v[2];
         return vec;
     };
-    (view as unknown as FitView).fitToBox(toVec(lo), toVec(hi));
+    view.fitToBox(toVec(lo), toVec(hi));
     return { ok: true };
 }
 
@@ -464,7 +460,7 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
         // Scene itself.
         withUndoTxn(scene, `Rename to ${trimmed}`, () => {
             recordRenameNode(ctx, scene.uid, 'scene', args.nodeId, trimmed);
-            (scene as unknown as { setName: (n: string) => void }).setName(trimmed);
+            scene.setName(trimmed);
         });
         return { ok: true };
     }
@@ -495,9 +491,9 @@ export function renameNode(ctx: WorkerContext, args: RenameNodeArgs): RenameNode
 
     let target: { name: string } | null = null;
     if (args.nodeType === 'object') {
-        target = scene.getObject(args.nodeId) as unknown as { name: string } | null;
+        target = scene.getObject(args.nodeId) as { name: string } | null;
     } else {
-        target = scene.getRenderer(args.nodeId) as unknown as { name: string } | null;
+        target = scene.getRenderer(args.nodeId) as { name: string } | null;
     }
     if (!target) return fail('node not found', 'not-found');
 

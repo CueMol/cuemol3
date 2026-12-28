@@ -475,7 +475,7 @@ export class WorkerService {
         if (!this._sceMgr) return;
         let activeSceneUid: number | undefined;
         try {
-            const view = this._sceMgr.getView(view_id) as unknown as { getScene: () => Scene | null } | null;
+            const view = this._sceMgr.getView(view_id) as { getScene: () => Scene | null } | null;
             activeSceneUid = view?.getScene()?.uid;
         } catch (e) {
             console.warn(`activateView: view ${view_id} not found:`, e);
@@ -516,7 +516,7 @@ export class WorkerService {
         let scene: Scene | null = null;
         if (sceMgr) {
             try {
-                const view = sceMgr.getView(view_id) as unknown as { getScene: () => Scene | null } | null;
+                const view = sceMgr.getView(view_id) as { getScene: () => Scene | null } | null;
                 scene = view?.getScene() ?? null;
             } catch (e) {
                 console.warn(`removeView: view ${view_id} not found:`, e);

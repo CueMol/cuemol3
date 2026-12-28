@@ -85,7 +85,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
         });
         if (!res.ok) return fail(res.error, res.code);
         const name = safeRead(() => {
-            const mgr = scene.getAnimMgr() as unknown as { getAt: (i: number) => { name: string } };
+            const mgr = scene.getAnimMgr();
             return mgr.getAt(res.index).name;
         }) ?? '';
         return { ok: true, newId: res.uid, newName: name };
@@ -172,12 +172,12 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
                 | LScrObject
                 | null;
             if (!restored) return;
-            const obj = restored as unknown as CueMolObject;
+            const obj = restored as CueMolObject;
             // The restored XML carries the name; uniquify it against the scene.
             const wanted = (safeRead(() => obj.name) ?? '') || 'obj';
             const finalName = uniqueObjectName(scene, wanted);
             try { obj.name = finalName; } catch { /* not all classes have writable name */ }
-            newId = scene.addObject(obj as unknown as CueMolObject);
+            newId = scene.addObject(obj);
             newName = finalName;
         });
         if (newId < 0) return fail('the object could not be pasted', 'native');
@@ -225,13 +225,12 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
                 // we uniquify scene-wide because the group name is the
                 // membership key -- matches createRendererGroup / rename).
                 const finalGrp = uniqueGroupName(scene, grpFromXml);
-                const grp = target!.createRenderer('*group') as unknown as
-                    | Renderer
+                const grp = target!.createRenderer('*group') as Renderer
                     | null;
                 if (!grp) return;
                 try { grp.name = finalGrp; } catch { /* ignore */ }
                 destGrp = finalGrp;
-                newId = safeRead(() => (grp as unknown as { uid: number }).uid) ?? -1;
+                newId = safeRead(() => grp.uid) ?? -1;
                 newName = finalGrp;
                 ok = true;
             }
@@ -241,9 +240,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
                 // Incompatible renderer -> skip, keep pasting the rest
                 // (UXP pasteRendImpl shows an alert per item; we warn).
                 const compat = safeRead(() =>
-                    (rend as unknown as {
-                        isCompatibleObj: (o: CueMolObject) => boolean;
-                    }).isCompatibleObj(target!));
+                    rend.isCompatibleObj(target!));
                 if (compat === false) {
                     console.warn('pasteNode: skipped incompatible renderer');
                     continue;
@@ -283,7 +280,7 @@ export function pasteNode(ctx: WorkerContext, args: PasteNodeArgs): PasteNodeRes
         try { rend.group = destGroupName; } catch { /* ignore */ }
         target!.attachRenderer(rend);
         newName = finalName;
-        newId = safeRead(() => (rend as unknown as { uid: number }).uid) ?? -1;
+        newId = safeRead(() => rend.uid) ?? -1;
     });
     if (newName === '') return fail('the renderer could not be pasted', 'native');
     return { ok: true, newId, newName };

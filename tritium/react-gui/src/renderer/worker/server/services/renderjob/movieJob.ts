@@ -43,10 +43,9 @@ const CURRENT_CAM_NAME = CURRENT_CAMERA_NAME;
 
 /** Whether the scene has a camera by this name; null when it cannot be told. */
 function sceneHasCamera(scene: Scene, name: string): boolean | null {
-  const s = scene as unknown as { hasCamera?: (n: string) => boolean };
-  if (typeof s.hasCamera !== "function") return null;
+  if (typeof scene.hasCamera !== "function") return null;
   try {
-    return s.hasCamera(name);
+    return scene.hasCamera(name);
   } catch {
     return null;
   }

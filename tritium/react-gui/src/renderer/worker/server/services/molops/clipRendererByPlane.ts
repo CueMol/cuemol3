@@ -122,7 +122,6 @@ export function clipPlanesValue(plane: ClipPlaneSpec): string {
     return [...plane.normal, ...plane.point].map((v) => Number(v.toPrecision(10)).toString()).join(' ');
 }
 
-interface MatrixLike { getAt: (i: number, j: number) => number }
 interface VectorLike { x: number; y: number; z: number }
 
 function vec3Of(v: VectorLike): Vec3 {
@@ -131,22 +130,16 @@ function vec3Of(v: VectorLike): Vec3 {
 
 /** The front slab plane of `view` in world coordinates. */
 function viewSlabPlane(ctx: WorkerContext, view: GUIView): ClipPlaneSpec {
-    const v = view as unknown as {
-        slab: number;
-        distance: number;
-        center: VectorLike;
-        rotation: { conjugate: () => { toMatrix: () => { mulvec: (v: Vector) => Vector } } };
-    };
     // +Z of the view, in world coordinates, points from the centre to the eye.
     const z = ctx.svc.createObj('Vector') as Vector;
-    (z as unknown as { set4: (a: number, b: number, c: number, d: number) => void }).set4(0, 0, 1, 0);
-    const toEye = v.rotation.conjugate().toMatrix().mulvec(z) as unknown as VectorLike;
-    return slabFrontPlane(vec3Of(v.center), vec3Of(toEye), v.slab, v.distance);
+    z.set4(0, 0, 1, 0);
+    const toEye = view.rotation.conjugate().toMatrix().mulvec(z);
+    return slabFrontPlane(vec3Of(view.center), vec3Of(toEye), view.slab, view.distance);
 }
 
 /** A renderer's `xformMat` as `m[r][c]` (3 rows, 4 columns). */
 function xformRows(rend: Renderer): number[][] {
-    const mat = (rend as unknown as { xformMat: MatrixLike }).xformMat;
+    const mat = rend.xformMat;
     const rows: number[][] = [];
     for (let r = 1; r <= 3; r++) {
         rows.push([mat.getAt(r, 1), mat.getAt(r, 2), mat.getAt(r, 3), mat.getAt(r, 4)]);

@@ -268,7 +268,7 @@ export function setGenericProp(
             // helpers/mapRendererStyles.ts); re-derive it in the same txn so
             // one undo reverts the kind and the styles together.
             if (args.nodeType === 'object' && args.propName === 'map_type') {
-                syncMapRendererStyles(target as unknown as CueObject);
+                syncMapRendererStyles(target as CueObject);
             }
             // Inside the txn: if the calculation refuses the value, the
             // throw rolls the write back instead of leaving an undo step

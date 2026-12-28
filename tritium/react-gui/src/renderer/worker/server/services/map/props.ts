@@ -123,7 +123,7 @@ export function redrawMapCenter(
 
     const r = rend as unknown as { center: Vector };
     const distance = safeRead<number>(() => {
-        const cur = r.center as unknown as { sub: (v: Vector) => { length: () => number } };
+        const cur = r.center;
         return cur.sub(viewCenter as Vector).length();
     }, Number.POSITIVE_INFINITY);
     if (distance < 0.1) {

@@ -12,7 +12,6 @@ import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolSelection } from '@cuemol/core/src/wrappers/MolSelection';
 import type { PQRFileWriter } from '@cuemol/core/src/wrappers/PQRFileWriter';
 import type { PDBFileWriter } from '@cuemol/core/src/wrappers/PDBFileWriter';
-import type { Object as CueMolObject } from '@cuemol/core/src/wrappers/Object';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { Grid } from './types';
 /** Expand a leading `~` to the home directory (settings may store `~/...`). */
@@ -95,11 +94,11 @@ export function writePqr(
   pqrPath: string,
   useH: boolean,
 ): void {
-  const w = ctx.strMgr.createHandler('pqr', 1) as unknown as PQRFileWriter;
+  const w = ctx.strMgr.createHandler('pqr', 1) as PQRFileWriter;
   w.use_H = useH;
   if (sel) w.sel = sel;
   w.setPath(pqrPath);
-  w.attach(mol as unknown as CueMolObject);
+  w.attach(mol);
   w.write();
   w.detach();
 }
@@ -111,10 +110,10 @@ export function writePdb(
   sel: MolSelection | null,
   pdbPath: string,
 ): void {
-  const w = ctx.strMgr.createHandler('pdb', 1) as unknown as PDBFileWriter;
+  const w = ctx.strMgr.createHandler('pdb', 1) as PDBFileWriter;
   if (sel) w.sel = sel;
   w.setPath(pdbPath);
-  w.attach(mol as unknown as CueMolObject);
+  w.attach(mol);
   w.write();
   w.detach();
 }

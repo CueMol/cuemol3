@@ -145,9 +145,7 @@ export function analyzeInteractions(
 
     // Atom pairs reference molecule 2's uid when a second molecule is used,
     // otherwise molecule 1's uid (UXP `appendById(aid1, mol.uid, aid2, false)`).
-    const pairObjUid = (mol2 ?? mol as unknown as { uid: number }) as unknown as {
-        uid: number;
-    };
+    const pairObjUid = mol2 ?? mol;
     const name = args.rendName.trim() || ATOMINTR_DEFAULT_TARGET_NAME;
 
     let count = 0;
@@ -169,10 +167,10 @@ export function analyzeInteractions(
                 name, ATOMINTR_TYPE,
             ) as AtomIntrRenderer | null;
             if (!rend) {
-                rend = (mol as unknown as CueMolObject).createRenderer(
+                rend = mol.createRenderer(
                     ATOMINTR_TYPE,
-                ) as unknown as AtomIntrRenderer;
-                (rend as unknown as { name: string }).name = name;
+                ) as AtomIntrRenderer;
+                rend.name = name;
                 rend.applyStyles(ATOMINTR_STYLES);
             }
             for (const pair of pairs) {

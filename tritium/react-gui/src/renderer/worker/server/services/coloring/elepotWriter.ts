@@ -121,8 +121,7 @@ export function setRendererElepotProp(
         // Surface props live directly on the renderer's native wrapper;
         // use the wrapper's setProp escape hatch (mirrors UXP
         // `rend._wrapped.setProp(propname, val)`).
-        (rend as unknown as { setProp: (n: string, v: unknown) => void })
-            .setProp(args.propName, value);
+        rend.setProp(args.propName, value);
     });
     return { ok: true };
 }

@@ -116,7 +116,7 @@ export function framingOf(
   maps: readonly number[] = [],
   isVisible: VisibleTest = isObjectShown,
 ): Framing | null {
-  const view = ctx.sceMgr.getView(viewId) as unknown as ViewAxes | null
+  const view = ctx.sceMgr.getView(viewId) as ViewAxes | null
   const scene = getSceneOrNull(ctx, sceneId)
   if (!view || !scene) return null
   const axes = [view.right_vec, view.up_vec, view.forward_vec]
@@ -175,7 +175,7 @@ export function framingOf(
  */
 export function fitDistanceForSlab(ctx: WorkerContext, viewId: number, slab: number | null): number | null {
   if (slab === null) return null
-  const view = ctx.sceMgr.getView(viewId) as unknown as { distance: number } | null
+  const view = ctx.sceMgr.getView(viewId) as { distance: number } | null
   if (!view) return null
   return slab > view.distance * 2 ? slab / 2 : null
 }

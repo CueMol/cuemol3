@@ -83,7 +83,7 @@ function readStats(mgr: MolAnlManager): SuperposeStats | undefined {
  * rather than crashing the worker (matches UXP `'fitView2' in target`).
  */
 function tryFitView2(mol: MolCoord, view: View, sel: MolSelection): void {
-    const fn = (mol as unknown as { fitView2?: unknown }).fitView2;
+    const fn = mol.fitView2;
     if (typeof fn !== 'function') return;
     try {
         mol.fitView2(view, sel);
@@ -151,7 +151,7 @@ export function superposeMol(
 
     if (args.autoRecenter) {
         const view = getViewOrNull(ctx, args.viewId);
-        if (view) tryFitView2(mov, view as unknown as View, msel);
+        if (view) tryFitView2(mov, view, msel);
     }
 
     return stats ? { ok: true, stats } : { ok: true };

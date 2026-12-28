@@ -46,7 +46,7 @@ export const coloringHost = (target: unknown): { coloring: ColoringScheme } => t
 
 export function isMolSurf(rend: Renderer): boolean {
     try {
-        return (rend as unknown as { type_name: string }).type_name === 'molsurf';
+        return rend.type_name === 'molsurf';
     } catch {
         return false;
     }
@@ -122,7 +122,7 @@ export function findFirstMolCoordName(scene: Scene): string {
  */
 export function readTypeName(rend: Renderer): string {
     try {
-        const t = (rend as unknown as { type_name?: unknown }).type_name;
+        const t = rend.type_name;
         return typeof t === 'string' ? t : '';
     } catch {
         return '';
@@ -165,8 +165,7 @@ export function needsMolFancTarget(rend: Renderer): boolean {
  */
 export function readColormodeValues(rend: Renderer): readonly string[] {
     try {
-        const json = (rend as unknown as { getPropsJSON?: () => string })
-            .getPropsJSON?.();
+        const json = rend.getPropsJSON?.();
         if (!json) return [];
         const raw: unknown = JSON.parse(json);
         if (!Array.isArray(raw)) return [];
@@ -290,7 +289,7 @@ export function getColoringClassName(rend: Renderer): string {
 
 export function getObjectColoringClassName(mol: MolCoord): string {
     try {
-        const c = (mol as unknown as { coloring: ColoringScheme | null }).coloring;
+        const c = mol.coloring;
         if (!c) return '';
         return c.getClassName();
     } catch {
@@ -318,7 +317,7 @@ export function getMolSel(mol: MolCoord): MolSelection | null {
 export function isSelEmpty(sel: MolSelection): boolean {
     try {
         // `MolSelection.isEmpty()` matches UXP's `sel.isEmpty()` gate.
-        const isEmpty = (sel as unknown as { isEmpty?: () => boolean }).isEmpty;
+        const isEmpty = sel.isEmpty;
         return typeof isEmpty === 'function' ? isEmpty.call(sel) : false;
     } catch {
         return false;

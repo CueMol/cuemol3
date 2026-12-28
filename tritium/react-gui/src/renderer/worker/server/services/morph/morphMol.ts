@@ -71,7 +71,7 @@ function resolveMorph(
     const obj = scene.getObject(objId) as CueMolObject | null;
     if (!obj) return null;
     if (getClassNameOf(obj) !== 'MorphMol') return null;
-    return { scene, morph: obj as unknown as MorphMol };
+    return { scene, morph: obj as MorphMol };
 }
 
 // ---- convertToMorphMol ----
@@ -107,11 +107,11 @@ export function convertToMorphMol(
     try {
         withUndoTxn(scene, 'Conv Mol to MorphMol', () => {
             recordOp(ctx, scene.uid, 'convert_to_morph', { objId: args.objId }, ['objId']);
-            const molName = (mol as unknown as { name: string }).name ?? '';
+            const molName = mol.name ?? '';
             // Serialize with the type overwritten to MorphMol; renderers are
             // part of the object XML, so the new object keeps them.
             const xml = ctx.strMgr.toXML2(
-                mol as unknown as Parameters<typeof ctx.strMgr.toXML2>[0],
+                mol,
                 'MorphMol',
             );
             const morph = ctx.strMgr.fromXML(xml, args.sceneId) as unknown as MorphMol | null;
@@ -119,10 +119,10 @@ export function convertToMorphMol(
             // Register the current coordinates as frame 0; this also fixes
             // the atom-index map the interpolation needs.
             morph.appendThisFrame();
-            (morph as unknown as { name: string }).name = molName;
+            morph.name = molName;
             scene.destroyObject(args.objId);
-            scene.addObject(morph as unknown as CueMolObject);
-            morphObjId = (morph as unknown as { uid: number }).uid ?? -1;
+            scene.addObject(morph);
+            morphObjId = morph.uid ?? -1;
             morphObjName = molName;
         });
     } catch (e) {
@@ -172,7 +172,7 @@ export function getMorphFrames(
 
     let raw = '';
     try {
-        raw = (obj as unknown as MorphMol).getFrameInfoJSON() ?? '';
+        raw = (obj as MorphMol).getFrameInfoJSON() ?? '';
     } catch (e) {
         log.warn('[worker] getFrameInfoJSON failed:', e);
         return failFrom(e);
@@ -296,7 +296,7 @@ export function addMorphFrameFromMol(
             // Deep copy so later edits to the source molecule do not mutate
             // the captured frame (UXP addMolCoord toXML/fromXML round trip).
             const xml = ctx.strMgr.toXML(
-                src as unknown as Parameters<typeof ctx.strMgr.toXML>[0],
+                src,
             );
             const copy = asMolCoordOrNull(ctx.strMgr.fromXML(xml, args.sceneId));
             if (!copy) throw new Error('molecule copy failed');

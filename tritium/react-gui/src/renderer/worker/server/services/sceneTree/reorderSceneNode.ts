@@ -184,13 +184,13 @@ export function moveNodeTo(ctx: WorkerContext, args: MoveNodeToArgs): { ok: true
     let siblings: OrderedItem[];
     let src: OrderedItem | null;
     if (args.nodeType === 'object') {
-        siblings = enumerateObjects(scene) as unknown as OrderedItem[];
-        src = scene.getObject(args.nodeId) as unknown as OrderedItem | null;
+        siblings = enumerateObjects(scene);
+        src = scene.getObject(args.nodeId) as OrderedItem | null;
     } else {
         const rend = scene.getRenderer(args.nodeId) as Renderer | null;
         const obj = rend ? (rend.getClientObj() as CueMolObject | null) : null;
-        siblings = obj ? (enumerateObjectRenderers(obj, scene) as unknown as OrderedItem[]) : [];
-        src = rend as unknown as OrderedItem | null;
+        siblings = obj ? enumerateObjectRenderers(obj, scene) : [];
+        src = rend;
     }
     if (!src) return fail(`no ${args.nodeType} with that uid`);
     const items = sortByUiOrder(siblings);
@@ -222,15 +222,15 @@ export function reorderSceneNode(
         const items = sortByUiOrder(enumerateObjects(scene));
         if (items.length === 0) return fail('no node to change', 'invalid-args');
 
-        const from = positionOf(items as unknown as OrderedItem[], args.sourceId);
+        const from = positionOf(items, args.sourceId);
         withUndoTxn(scene, 'Reorder objects', () => {
             bubbleSwapOrder(
-                items as unknown as OrderedItem[],
-                src as unknown as OrderedItem,
-                dst as unknown as OrderedItem,
+                items,
+                src,
+                dst,
                 args.ori,
             );
-            recordMove(ctx, scene, args.sourceId, 'object', items as unknown as OrderedItem[], from);
+            recordMove(ctx, scene, args.sourceId, 'object', items, from);
         });
         return { ok: true };
     }
@@ -276,15 +276,15 @@ export function reorderSceneNode(
 
         const items = sortByUiOrder(enumerateObjectRenderers(destObj, scene));
         if (items.length === 0) return;
-        const from = positionOf(items as unknown as OrderedItem[], args.sourceId);
+        const from = positionOf(items, args.sourceId);
 
         bubbleSwapOrder(
-            items as unknown as OrderedItem[],
-            src as unknown as OrderedItem,
-            dst as unknown as OrderedItem,
+            items,
+            src,
+            dst,
             args.ori,
         );
-        recordMove(ctx, scene, args.sourceId, 'renderer', items as unknown as OrderedItem[], from);
+        recordMove(ctx, scene, args.sourceId, 'renderer', items, from);
     });
     return { ok: true };
 }

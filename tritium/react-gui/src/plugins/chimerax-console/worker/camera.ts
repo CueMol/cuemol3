@@ -72,7 +72,7 @@ interface CameraView extends ViewAxes {
 
 /** The active view's camera, or null when there is no view. */
 export function readCamera(ctx: WorkerContext, viewId: number): CameraState | null {
-  const v = ctx.sceMgr.getView(viewId) as unknown as CameraView | null
+  const v = ctx.sceMgr.getView(viewId) as CameraView | null
   if (!v) return null
   const r = v.rotation
   const c = v.center

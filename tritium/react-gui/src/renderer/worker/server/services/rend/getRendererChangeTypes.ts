@@ -23,7 +23,7 @@ export interface GetRendererChangeTypesResult {
 
 function getTypeName(rend: Renderer): string {
     try {
-        return (rend as unknown as { type_name: string }).type_name ?? '';
+        return rend.type_name ?? '';
     } catch {
         return '';
     }
