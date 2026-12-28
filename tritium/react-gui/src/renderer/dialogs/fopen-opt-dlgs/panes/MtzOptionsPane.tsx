@@ -128,7 +128,7 @@ export const MtzOptionsPane: React.FC<MtzOptionsPaneProps> = ({ options, onChang
           <NumericField
             slider={false}
             value={options.resolutionLimit}
-            min={resoMin > 0 ? resoMin : undefined}
+            min={resoMin > 0 ? resoMin : 0}
             max={resoMax > 0 ? resoMax : undefined}
             step={0.1}
             onChange={(v) => onChange({ ...options, resolutionLimit: round1(v) })}

@@ -139,6 +139,16 @@ describe('NumericField', () => {
         expect(input.value).toBe('7')
     })
 
+    it('takes a value outside 0-100 when no range is given', () => {
+        const onChange = vi.fn()
+        act(() => { root.render(<NumericField value={5} onChange={onChange} slider={false} />) })
+        const input = getNumberInput()
+        act(() => { input.focus() })
+        act(() => { setInputValue(input, '-5') })
+        act(() => { setInputValue(input, '500') })
+        expect(onChange.mock.calls).toEqual([[-5], [500]])
+    })
+
     it('commits the latest typed value via onRelease on blur', () => {
         const onRelease = vi.fn()
         renderControlled({ value: 5, onRelease })
