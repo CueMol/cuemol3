@@ -63,7 +63,8 @@ function expandSection(container: HTMLElement): void {
   if (header) act(() => header.click())
 }
 
-/** All AO/AA/background/proofing scene properties (C++ defaults), AO on. */
+/** All AO/AA/background/proofing scene properties on a step of each
+ *  preset (that a fresh scene is on one is checked in joins.itest.ts), AO on. */
 function fullEntries(aoOn = true): GenericPropEntry[] {
   return [
     entry({ key: 'aoEnabled', type: 'boolean', value: aoOn }),
@@ -142,11 +143,6 @@ describe('Scene quality presets', () => {
         expect(Object.keys(step.patch).sort()).toEqual(keys)
       }
     }
-  })
-
-  it('the default steps match the C++ defaults (a fresh scene is not Custom)', () => {
-    expect(sceneStepOf(SCENE_AO_PRESET_AXIS, read(fullEntries()))).toBe('medium')
-    expect(sceneStepOf(SCENE_AA_QUALITY_AXIS, read(fullEntries()))).toBe('standard')
   })
 
   it('sceneStepOf tolerates float round-trip noise (epsilon compare)', () => {

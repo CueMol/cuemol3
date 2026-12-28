@@ -24,6 +24,7 @@ import { findOp, invokeOp, readToolArgs, runExclusive, runInTxn, windowHost } fr
 import type { OpContext, OpOutcome } from '@renderer/worker/server/catalog'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { isPushChannel } from '@renderer/worker/shared/pushChannels'
 import { answerWindowRequest } from '@renderer/worker/shared/answerWindowRequest'
 import type { SceneTabs } from '@renderer/worker/shared/sceneTabOps'
 import { WINDOW_REQUEST_CHANNEL, type WindowRequest } from '@renderer/worker/shared/windowTypes'
@@ -42,6 +43,10 @@ export interface Engine {
   svc: WorkerService
   /** Call a core service; rejects when the service throws. */
   call<K extends ServiceKey>(name: K, args: ServiceArgs<K>): Promise<ServiceResult<K>>
+  /** Size a view, which the window does in the app; an unsized one hits nothing. */
+  resizeView(scene: TestScene, width: number, height: number): Promise<void>
+  /** Call a service a plugin registers (`plugin.<id>.<name>`). */
+  plugin(name: string, args: unknown): Promise<unknown>
   /** Submit console text in a dialect; throws with the transcript when a command fails. */
   console(dialect: string, scene: TestScene, text: string): Promise<string>
   /** What Tab does with `line` typed at the console (the caret at its end). */
@@ -103,15 +108,19 @@ export function startEngine(): Engine {
   const waiting = new Map<number, (ok: boolean, result: unknown) => void>()
   const svc = new WorkerService((msg) => {
     if (msg[0] === WINDOW_REQUEST_CHANNEL) return void answerWindow(msg[1] as WindowRequest)
-    const settle = waiting.get(msg[1])
-    if (settle === undefined) return // another push, not a reply
+    // A push also carries a number second, so its name tells it from a reply.
+    const settle = isPushChannel(msg[0]) ? undefined : waiting.get(msg[1])
+    if (settle === undefined) return
     waiting.delete(msg[1])
     settle(msg[2], msg[3])
   })
   registerAllServices(svc, SERVICE_MODULES)
-  // The one entry that is here for the tests only: no caller in the app runs
-  // every op (MCP and the agent leave some out, a console others).
+  // Two entries that are here for the tests only. No caller in the app runs
+  // every op (MCP and the agent leave some out, a console others), and the
+  // app sizes a view through its canvas.
   ;(svc.register as (name: string, fn: (ctx: WorkerContext, args: OpCall) => Promise<OpOutcome>) => void)('itest.op', runOpCall)
+  ;(svc.register as (name: string, fn: (ctx: WorkerContext, args: { viewId: number; size: [number, number] }) => void) => void)(
+    'itest.resize', (ctx, args) => ctx.sceMgr.getView(args.viewId).sizeChanged(...args.size))
   svc.initCueMol()
 
   const invoke = (name: string, args: unknown): Promise<unknown> =>
@@ -183,6 +192,8 @@ export function startEngine(): Engine {
   const tmp = mkdtempSync(join(tmpdir(), 'cuemol-itest-'))
   return {
     svc,
+    resizeView: (scene, width, height) => invoke('itest.resize', { viewId: scene.viewId, size: [width, height] }) as Promise<void>,
+    plugin: (name, args) => invoke(`plugin.${name}`, args),
     tabs,
     activeScene,
     async complete(dialect, scene, line) {

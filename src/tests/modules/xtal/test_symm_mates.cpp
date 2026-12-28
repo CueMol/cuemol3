@@ -185,6 +185,15 @@ const char *const kAtomLine =
 
 }  // namespace
 
+// getSgNamesJSON(): the space groups of one crystal system, by number.
+TEST(SymOpDB, ListsTheSpaceGroupsOfACrystalSystem)
+{
+    SymOpDB *pdb = SymOpDB::getInstance();
+    EXPECT_STREQ(pdb->getSgNamesJSON("TRICLINIC").c_str(),
+                 "[{\"cname\":\"P 1\",\"id\":1},{\"cname\":\"P -1\",\"id\":2}]");
+    EXPECT_THROW(pdb->getSgNamesJSON("NOSUCH"), qlib::IllegalArgumentException);
+}
+
 // findMatesJSON(): the copies with an atom within the cutoff of a selected
 // atom, as [{"op":index,"t":[a,b,c],"mat":[16 numbers row by row]}].
 // Cell 40 x 50 x 6. Atom 1 lies 2 A off the 21 axis along c, so that

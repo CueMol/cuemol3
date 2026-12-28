@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 17 | T3 C++ の JSON と TS の読み取りの突き合わせ | M | 不変 | 不要 |
 | 18 | T4 inspector の parity の fixture | S-M | 不変 | 不要 |
 
 **C++・addon・Python** (react-gui の PR とは独立。間に挟んでよいが、同時に開く PR は 1 本にする)
@@ -93,18 +92,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 
 監査で見つかった、壊れても今は気付けないもの。**1 項目 1 件**で足し、規則ごとに値を変えて並べない。どの項目も、
 足した後に本体の該当行を一時的に壊し、テストが落ちることを見る。P5・P9・P11・P13 が触るものは各 PR に書いた。
-
-### T3. C++ の JSON と TS の読み取りの突き合わせ
-
-生成側の gtest と、`worker/integration/joins.itest.ts` の結合テストを 1 件ずつ。gtest が既にあれば結合テストだけ。
-
-- hit test の JSON (gfx の計画の非同期化は済んでいる)。GPU が使えないときは CPU の経路に落ちるが、描画の host の無い結合テストで
-  実際に当たるかを先に確かめる。当たらなければ、形の突き合わせは「何も無い」の応答だけにする
-- 重ね合わせの統計 (`superposeMol.ts` の `readStats`)、空間群の名前 (`symmetryPanelOps.ts` の `getSpaceGroupNames`)
-- material の名前、gradient の node
-- `getMapHistogram` (手書きの fake のテストは `S/map/histogram.test.ts` にある)
-- `plugins/sequence` の `getSeqPanelData`、`plugins/mdtools` の `getTrajectoryState`
-- scene の preset の既定値。テストに手で写した C++ の値を、実物の engine から読む形にする
 
 ### T4. inspector の parity の fixture
 

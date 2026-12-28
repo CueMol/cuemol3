@@ -579,3 +579,10 @@ property の書き込みの option (preview / commit / abort、元の値に戻�
 対象にしない。
 
 先に固定したテストで、`useRebinnedHistogram` が、対象が無くなった後に届いた古い応答を表示することが分かり、直した。
+
+### C++ の JSON と TS の読み取りを突き合わせる範囲
+
+`worker/integration/joins.itest.ts` に、hit test、sequence panel の行、重ね合わせの統計、gradient の node と map の histogram、
+空間群と material の名前、trajectory の状態、scene の quality preset の既定値を足した。preset の既定値は、以前はテストに
+手で写した C++ の値と比べていた。GPU の無い結合テストでも、view に大きさを与えれば CPU の hit test が実際に当たる。
+生成側のテストが無かった `getSgNamesJSON` と `getMaterialNamesJSON` には gtest を足した。

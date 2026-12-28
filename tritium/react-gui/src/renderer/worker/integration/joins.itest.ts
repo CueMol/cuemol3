@@ -10,8 +10,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { SCENE_AA_QUALITY_AXIS, SCENE_AO_PRESET_AXIS, sceneStepOf } from '@renderer/data/sceneQualityPresets'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { okOf } from '@renderer/worker/testing'
+import type { GetSeqPanelDataResult } from '@plugins/sequence/worker/getSeqPanelData'
+import type { TrajectoryState } from '@plugins/mdtools/worker/trajectory'
+import { writeCcp4 } from './opMatrix'
 import { startEngine, TEST_DATA, type Engine, type TestScene } from './startEngine'
 
 const CRAMBIN = join(TEST_DATA, '1CRN.pdb')
@@ -87,7 +91,80 @@ describe('a molecule', () => {
   })
 })
 
+describe('a molecule on the screen', () => {
+  it('answers a click with the atom under it, and nothing beside the molecule', async () => {
+    const s = await sceneOf(CRAMBIN, 'cpk')
+    // No window sized this view, and without a GPU the CPU hit test answers.
+    await e.resizeView(s, 400, 400)
+    await run(s, 'orient_view', { objId: s.molId, selection: '*' })
+    const hits = []
+    for (let i = 0; i < 64; i++) {
+      hits.push((await e.call('naviHover', { viewId: s.viewId, x: 100 + 30 * (i % 8), y: 100 + 30 * (i >> 3) })).raw)
+    }
+    const hit = hits.find((h) => h !== undefined)!
+    const { info } = okOf(await e.call('getMolStructInfo', {
+      ...s, target: { kind: 'atom', chain: 'A', index: hit.message.split(' ')[2], atomId: hit.atom_id },
+    }))
+    expect(hit).toMatchObject({
+      objtype: 'MolCoord', obj_id: s.molId, obj_name: '1CRN', rend_id: s.rendId, rend_name: 'rend', rendtype: 'cpk',
+      sel: `aid ${hit.atom_id}`,
+    })
+    // The hit rounds to two decimals.
+    expect(info).toMatchObject({ pos: [hit.x, hit.y, hit.z].map((v) => expect.closeTo(v, 1)) })
+    expect(await e.call('naviHover', { viewId: s.viewId, x: 1, y: 1 })).toEqual({ hit: false })
+  })
+
+  it('is listed by the sequence panel, a row per chain', async () => {
+    const s = await sceneOf(CRAMBIN)
+    const { rows } = await e.plugin('sequence.getSeqPanelData', { sceneId: s.sceneId }) as GetSeqPanelDataResult
+    expect(rows).toMatchObject([{ molUid: s.molId, molName: '1CRN', chainName: 'A' }])
+    expect(rows[0].residues).toHaveLength(46)
+    expect(rows[0].residues[0]).toEqual({ index: '1', name: 'THR', single: 'T', sel: false })
+  })
+
+  it('reports how well another one was laid on it', async () => {
+    const s = await sceneOf(CRAMBIN)
+    await run(s, 'load_file', { path: join(TEST_DATA, '1crn_af2_1.pdb'), rendererType: 'simple', rendererName: 'moving' })
+    const { stats } = okOf(await e.call('superposeMol', {
+      ...s, algo: 'LSQ', refObjId: s.molId, refSel: 'name CA', movObjId: (await objects(s))[1].id, movSel: 'name CA', useprop: false, autoRecenter: false,
+    }))
+    expect(stats).toMatchObject({ algo: 'LSQ', nalgn: 46 })
+    expect(stats!.rmsd).toBeCloseTo(0.91, 2)
+  })
+})
+
+describe('a map', () => {
+  it('gives its gradient and its histogram', async () => {
+    const s = await sceneOf(writeCcp4(join(e.tmp, 'blob.ccp4')), 'contour')
+    okOf(await e.call('setMultiGradNodes', {
+      ...s, mode: 'commit', nodes: [{ value: 0, color: '#ff0000' }, { value: 0.5, color: '#0000ff' }],
+    }))
+    const state = okOf(await e.call('getMultiGradState', s))
+    expect(state.nodes).toMatchObject([{ value: 0, hex: '#FF0000' }, { value: 0.5, hex: '#0000FF' }])
+    // Every one of the 8^3 voxels lies between 0 and 1.
+    const h = okOf(await e.call('getMapHistogram', { ...s, min: 0, max: 1, nbins: 4 }))
+    expect(h.histo).toHaveLength(4)
+    expect(h.histo.reduce((a, b) => a + b)).toBe(512)
+    expect(h.nmax).toBe(Math.max(...h.histo))
+  })
+})
+
+describe('what every scene can choose from', () => {
+  it('the space groups of a crystal system and the materials', async () => {
+    expect((await e.call('getSpaceGroupNames', { lattice: 'TRICLINIC' })).items).toEqual([{ id: 1, cname: 'P 1' }, { id: 2, cname: 'P -1' }])
+    expect((await e.call('getMaterialNames', { sceneId: 0 })).names).toEqual(expect.arrayContaining(['default', 'matte']))
+  })
+})
+
 describe('a scene', () => {
+  it('starts on a step of each quality preset', async () => {
+    const { sceneId } = await e.newScene()
+    const { entries } = okOf(await e.call('getGenericProps', { sceneId, nodeId: sceneId, nodeType: 'scene' }))
+    const read = (key: string) => entries.find((p) => p.key === key)?.value
+    expect(sceneStepOf(SCENE_AO_PRESET_AXIS, read)).toBe('medium')
+    expect(sceneStepOf(SCENE_AA_QUALITY_AXIS, read)).toBe('standard')
+  })
+
   it('has a tree with the grouped renderers under their group', async () => {
     const { sceneId, viewId, molId, rendId } = await sceneOf(CRAMBIN)
     await run({ sceneId, viewId }, 'create_renderer', { objId: molId, rendererType: 'ballstick', name: 'sticks' })
@@ -232,6 +309,12 @@ describe('files', () => {
     expect(await run(s, 'list_traj_blocks', { objId: (await objects(s))[0].id })).toMatchObject({
       nframe: 3,
       blocks: [{ src: dcd, nframe: 2, start: 0 }, { src: rst, nframe: 1, start: 2 }],
+    })
+    const objId = (await objects(s))[0].id
+    const state = await e.plugin('mdtools.getTrajectoryState', { sceneId: s.sceneId, objId }) as TrajectoryState
+    expect(okOf(state)).toMatchObject({
+      nframe: 3, frame: 0,
+      blocks: [{ src: dcd, nframe: 2, startIndex: 0, format: 'DCD' }, { src: rst, nframe: 1, startIndex: 2 }],
     })
   })
 })
