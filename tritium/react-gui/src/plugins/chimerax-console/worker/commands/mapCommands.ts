@@ -138,7 +138,7 @@ export async function applyXrayMapDefaults(ctx: WorkerContext, cc: CmdContext, o
       const lv = await setProp(ctx, cc, r.id, 'level', String(level))
       if (!lv.ok) return lv
     }
-    const colored = await runOp(ctx, cc, 'set_map_contour', { rendId: r.id, level: null, extent: null, color: XRAY_MAP_COLOR, alpha: null })
+    const colored = await runOp(ctx, cc, 'set_map_contour', { rendId: r.id, color: XRAY_MAP_COLOR })
     if (!colored.ok) return colored
   }
   return { ok: true }
@@ -275,7 +275,7 @@ const volume = chxCommand({
         }
         if (color || args.transparency !== '') {
           const res = await runOp(ctx, cc, 'set_map_contour', {
-            rendId: id, level: null, extent: null,
+            rendId: id,
             color: color ? color.hex : null,
             alpha: args.transparency === '' ? null : 1 - Number(args.transparency),
           })
@@ -365,7 +365,7 @@ export async function unzoneMaps(ctx: WorkerContext, cc: CmdContext, maps: reado
 export async function colorMaps(ctx: WorkerContext, cc: CmdContext, maps: readonly NumberedObject[], color: string | null, alpha: number | null): Promise<CmdOutcome> {
   for (const m of maps) {
     for (const r of mapRenderers(ctx, cc.sceneId, m.uid)) {
-      const res = await runOp(ctx, cc, 'set_map_contour', { rendId: r.id, level: null, extent: null, color, alpha })
+      const res = await runOp(ctx, cc, 'set_map_contour', { rendId: r.id, color, alpha })
       if (!res.ok) return res
     }
   }
@@ -490,7 +490,7 @@ function filterCommand(op: 'gaussian' | 'sharpen'): ChxCommand {
       const found = mapsOf(ctx, cc.sceneId, args.volumes)
       if (!found.ok) return found
       for (const m of found.maps) {
-        const res = await runOp(ctx, cc, 'set_map_filter', { objId: m.obj.uid, bfactor, sdev: null, dmin: null })
+        const res = await runOp(ctx, cc, 'set_map_filter', { objId: m.obj.uid, bfactor })
         if (!res.ok) return res
       }
       return { ok: true }

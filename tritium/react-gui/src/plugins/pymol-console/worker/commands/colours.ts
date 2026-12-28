@@ -22,7 +22,7 @@ export const MOLCOL = '$molcol'
 export async function showMolColour(ctx: WorkerContext, cc: CmdContext, rendId: number): Promise<boolean> {
   const target = { nodeId: rendId, nodeType: 'renderer' } as const
   // A renderer with no colouring (labels, measurements) fails here and is left as it is.
-  if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint', styleName: null })).ok) return false
+  if (!(await runOp(ctx, cc, 'set_renderer_coloring', { ...target, mode: 'paint-type-paint' })).ok) return false
   await runOp(ctx, cc, 'clear_paint', target)
   if (!(await runOp(ctx, cc, 'add_paint', { ...target, selection: '*', color: MOLCOL })).ok) return false
   // The rungs of the nucleic-acid ladder take their phosphate's colour (the

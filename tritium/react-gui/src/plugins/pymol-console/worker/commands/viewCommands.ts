@@ -161,8 +161,6 @@ async function moveCamera(ctx: WorkerContext, cc: CmdContext, change: ViewChange
     distance: change.distance ?? null,
     center: change.center ?? null,
     rotation: change.rotation ?? null,
-    fitSlab: null,
-    objId: null,
   })
   return res.ok ? { ok: true } : { ok: false, error: 'Error: no active view' }
 }
@@ -363,14 +361,14 @@ const view: PymCommand = {
     switch (action) {
       case 'store':
       case 'update': {
-        const res = await runOp(ctx, cc, 'save_camera', { name: key, withVisibility: null })
+        const res = await runOp(ctx, cc, 'save_camera', { name: key })
         if (!res.ok) return { ok: false, error: `Error: could not store view "${key}"` }
         cc.print(` view: "${key}" stored.`)
         return { ok: true }
       }
       case 'recall': {
         if (!storedCameraNames(ctx, cc.sceneId).includes(key)) return { ok: false, error: `Error: no view named "${key}"` }
-        const res = await runOp(ctx, cc, 'apply_camera', { name: key, withVisibility: null })
+        const res = await runOp(ctx, cc, 'apply_camera', { name: key })
         if (!res.ok) return { ok: false, error: `Error: no view named "${key}"` }
         cc.print(` view: "${key}" recalled.`)
         return { ok: true }

@@ -53,7 +53,6 @@ vi.mock('./fileCommands', async (importOriginal) => ({
 }))
 
 import { VIEW_COMMANDS, keepingSilhouettes } from './viewCommands'
-import { MISC_COMMANDS } from './miscCommands'
 import { cameraMatrix, readCamera } from '../camera'
 import type { Quat } from '../camera'
 
@@ -99,17 +98,6 @@ describe('camera commands', () => {
     const w = ops.find((o) => o.name === 'set_node_prop' && o.args.prop === 'eglinew')
     expect(w?.args.nodeId).toBe(5)
     expect(Number(w?.args.value)).toBeCloseTo(0.01)
-  })
-
-  it('view <spec> gives set_view every argument (one left out reaches the op as undefined)', async () => {
-    const cmd = MISC_COMMANDS.view
-    const args = Object.fromEntries(cmd.args.map((a) => [a.name, a.default ?? '']))
-    const res = await cmd.run(ctx, { ...args, objects: ':5' }, cc)
-    expect(res.ok).toBe(true)
-    const set = ops.find((o) => o.name === 'set_view')
-    expect(set).toBeDefined()
-    expect(Object.values(set!.args).some((v) => v === undefined)).toBe(false)
-    expect(set!.args).toHaveProperty('rotation', null)
   })
 
   it('turn turns the way ChimeraX does', async () => {

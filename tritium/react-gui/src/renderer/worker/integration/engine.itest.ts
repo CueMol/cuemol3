@@ -256,7 +256,10 @@ describe('files through a dialect', () => {
       const first = e.activeScene()!
       await e.submit(c.dialect, `${c.load} ${CRAMBIN}\n${c.load} ${gz}\n${c.savePart(part)}`)
       // Saving the scene resets its undo history, so it is a submission of its own.
+      // The scene remembers the format it was last written in; a console names none.
+      await e.op(first, 'save_scene', { path: join(e.tmp, `${c.dialect}-qdf0.qsc`), version: 'QDF0' })
       await e.submit(c.dialect, `save ${qsc}`)
+      expect(readFileSync(qsc, 'latin1')).toMatch(/<qsc_opts[^>]*version="QDF0"/)
       const names = flatten(await tree(first)).filter((n) => n.type === 'object').map((n) => n.name)
       expect(names).toHaveLength(2)
       expect(await atoms(first, names[1])).toBe(327)

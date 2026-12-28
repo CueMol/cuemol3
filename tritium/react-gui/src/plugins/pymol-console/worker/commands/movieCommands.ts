@@ -128,7 +128,7 @@ const mplay: PymCommand = {
   mutates: false,
   summary: 'Play the scene animation (the Animation panel timeline).',
   async run(ctx, _args, cc) {
-    const res = await runOp(ctx, cc, 'animate', { action: 'play', timeMs: null })
+    const res = await runOp(ctx, cc, 'animate', { action: 'play' })
     if (res.ok) return { ok: true }
     const traj = framedObjects(ctx, cc.sceneId, 'all').length > 0
     return {
@@ -152,7 +152,7 @@ const mstop: PymCommand = {
     if (!ended.ok) return ended
     // PyMOL's mstop leaves the movie on the current frame; stop would
     // rewind it, pause does not.
-    const res = await runOp(ctx, cc, 'animate', { action: 'pause', timeMs: null })
+    const res = await runOp(ctx, cc, 'animate', { action: 'pause' })
     return res.ok ? { ok: true } : { ok: false, error: `Error: cannot stop the animation: ${res.error.replace(/^Error: /, '')}` }
   },
 }

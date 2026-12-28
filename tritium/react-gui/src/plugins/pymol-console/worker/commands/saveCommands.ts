@@ -92,11 +92,6 @@ const save: PymCommand = {
       const res = await runOp(ctx, cc, 'export_scene', {
         path: filePath,
         format: exporter,
-        width: null,
-        height: null,
-        transparent: null,
-        dpi: null,
-        selection: null,
       })
       if (!res.ok) return { ok: false, error: `Error: cannot write ${filePath}` }
       cc.print(` Save: wrote "${filePath}".`)

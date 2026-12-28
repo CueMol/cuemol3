@@ -175,7 +175,6 @@ async function superpose(
     movSel: mob.selStr,
     refSel: ref.selStr,
     algo,
-    pivot: null,
     keepAsProperty: false,
   })
   if (!res.ok) return { ok: false, error: `Error: superposition failed: ${res.error.replace(/^Error: /, '')}` }

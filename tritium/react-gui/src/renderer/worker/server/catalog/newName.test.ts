@@ -17,7 +17,7 @@ vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
 
 import { invokeOp } from '@renderer/worker/server/catalog/opRuntime'
-import { newName, optional } from '@renderer/worker/server/catalog/params'
+import { newName, optional, string } from '@renderer/worker/server/catalog/params'
 import { invalidNameReason } from '@renderer/worker/shared/nodeName'
 import { makeWorkerCtx } from '@renderer/worker/testing'
 
@@ -50,5 +50,15 @@ describe('invokeOp', () => {
     await invokeOp(op as never, ctx, { name: 'lig "A"' }, oc)
     await invokeOp(op as never, ctx, { name: null }, oc)
     expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it('hands run a null for an optional argument that was left out', async () => {
+    const { ctx } = makeWorkerCtx({})
+    const run = vi.fn(async () => ({ ok: true }))
+    const op = { name: 'test_op', params: { path: string('A path.'), version: optional(string('A version.')) }, mutates: false, run }
+    const oc = { sceneId: 0, viewId: 0, callId: 'c', markMutated: () => undefined } as never
+
+    await invokeOp(op as never, ctx, { path: 'x' }, oc)
+    expect(run).toHaveBeenCalledWith(expect.anything(), { path: 'x', version: null }, expect.anything())
   })
 })

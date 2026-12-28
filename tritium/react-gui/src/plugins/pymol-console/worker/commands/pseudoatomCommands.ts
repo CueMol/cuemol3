@@ -156,7 +156,7 @@ const pseudoatom: PymCommand = {
     if (existing) {
       const tmp = molecules(ctx, cc.sceneId).find((m) => m.name === `${object}__pseudoatom`)
       if (!tmp) return { ok: false, error: `Error: pseudoatom: could not add an atom to "${object}"` }
-      const moved = await runOp(ctx, cc, 'merge_molecules', { fromId: tmp.uid, toId: existing.uid, selection: null, copy: false })
+      const moved = await runOp(ctx, cc, 'merge_molecules', { fromId: tmp.uid, toId: existing.uid, copy: false })
       await runOp(ctx, cc, 'delete_node', { nodeId: tmp.uid, nodeType: 'object' })
       if (!moved.ok) return { ok: false, error: `Error: pseudoatom: could not add an atom to "${object}"` }
     }

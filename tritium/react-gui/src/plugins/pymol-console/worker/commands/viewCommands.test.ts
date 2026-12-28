@@ -111,8 +111,6 @@ describe('view commands', () => {
       distance: want.distance,
       slab: want.slab,
       zoom: want.zoom,
-      fitSlab: null,
-      objId: null,
     })
     expect(ops[1].args).toEqual({ perspective: false })
   })

@@ -44,9 +44,6 @@ export async function duplicateObject(
     kind: 'object',
     form: data.form ?? 'single',
     xml: data.xml,
-    target: null,
-    targetType: null,
-    before: null,
   })
   const copy = molecules(ctx, cc.sceneId).find((m) => !before.has(m.uid))
   if (!pasted.ok || !copy) return null

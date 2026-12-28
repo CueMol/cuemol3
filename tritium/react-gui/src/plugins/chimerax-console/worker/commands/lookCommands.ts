@@ -53,7 +53,7 @@ const LIGHTING_IGNORED = [
 
 /** Turn the scene's ambient occlusion on or off. */
 function setAo(ctx: WorkerContext, cc: CmdContext, on: boolean) {
-  return runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', nodeId: null, prop: 'aoEnabled', value: on ? 'true' : 'false' })
+  return runOp(ctx, cc, 'set_node_prop', { nodeType: 'scene', prop: 'aoEnabled', value: on ? 'true' : 'false' })
 }
 
 const lighting = chxCommand({
@@ -127,9 +127,9 @@ async function setFieldOfView(ctx: WorkerContext, cc: CmdContext, deg: number): 
   if (!cam) return { ok: false, error: 'Error: camera: no view' }
   const aspect = cam.width / Math.max(1, cam.height)
   const distance = (cam.zoom * aspect) / (2 * Math.tan((deg * Math.PI) / 360))
-  const res = await runOp(ctx, cc, 'set_view', { zoom: null, slab: null, distance, center: null, rotation: null, fitSlab: null, objId: null })
+  const res = await runOp(ctx, cc, 'set_view', { distance })
   if (!res.ok) return res
-  const proj = await runOp(ctx, cc, 'set_projection', { perspective: null })
+  const proj = await runOp(ctx, cc, 'set_projection', {})
   if (proj.ok && (proj.data as { perspective?: boolean } | undefined)?.perspective === false) {
     cc.warn('camera: the field of view is used in perspective (camera mono); the view is orthographic now')
   }
@@ -155,7 +155,7 @@ const camera = chxCommand({
       if (!fov.ok || args.type === '') return fov
     }
     if (args.type === '') {
-      const res = await runOp(ctx, cc, 'set_projection', { perspective: null })
+      const res = await runOp(ctx, cc, 'set_projection', {})
       if (!res.ok) return res
       const persp = (res.data as { perspective?: boolean } | undefined)?.perspective
       cc.print(`Camera parameters: type ${persp === false ? 'ortho' : 'mono'}`)
@@ -254,7 +254,7 @@ const unitcell = chxCommand({
     let done = 0
     for (const o of found.objs.filter(isMolecule)) {
       // Only structures with crystal information have a cell; the others are skipped, as in ChimeraX.
-      const res = await runOp(ctx, cc, 'show_symmetry', { objId: o.uid, extent: null, unitCell: args.outline === 'true' })
+      const res = await runOp(ctx, cc, 'show_symmetry', { objId: o.uid, unitCell: args.outline === 'true' })
       if (res.ok) done++
     }
     if (done === 0) return { ok: false, error: 'Error: unitcell: no structure with crystal information (a unit cell)' }

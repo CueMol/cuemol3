@@ -191,9 +191,6 @@ async function loadUrl(ctx: WorkerContext, args: Record<string, string>, cc: Cmd
     url,
     reader: readerName,
     name: objectName,
-    rendererType: null,
-    selection: null,
-    preset: null,
     ...rend,
   })
   if (!res.ok) return res
@@ -294,12 +291,8 @@ const load: PymCommand = {
     // than sniffing again.
     const res = await runOp(ctx, cc, 'load_file', {
       path: filePath,
-      rendererType: null,
-      selection: null,
       name: objectName,
       reader: compat.readerName,
-      preset: null,
-      mapCenterPolicy: null,
       ...rend,
     })
     if (!res.ok) return { ok: false, error: `Error: could not load ${filePath}: ${res.error.replace(/^Error: /, '')}` }
@@ -363,7 +356,7 @@ async function fetchEmdbCode(ctx: WorkerContext, cc: CmdContext, code: string, n
   const num = prefixed ?? (/^\d{4,}$/.test(code) ? code : null)
   if (num === null) return { ok: false, error: `Error: "${code}" is not an EMDB code` }
   const objectName = name !== '' ? name : prefixed !== null ? code : `emd_${num}`
-  const res = await runOp(ctx, cc, 'fetch_emdb', { id: `EMD-${num}`, name: objectName, source: 'WWPDB', level: null })
+  const res = await runOp(ctx, cc, 'fetch_emdb', { id: `EMD-${num}`, name: objectName, source: 'WWPDB' })
   if (!res.ok) {
     if (/\b404\b|not found/.test(res.error)) return { ok: false, error: `Error: EMDB has no entry EMD-${num}` }
     return res

@@ -57,9 +57,7 @@ const view = chxCommand({
     if (args.frames !== '') cc.warn('view: frames is not supported (the view changes at once); ignored')
     warnIgnored(cc, 'view', args, ['pad'])
     if (args.orient === 'true') {
-      const res = await runOp(ctx, cc, 'set_view', {
-        zoom: null, slab: null, distance: null, center: null, rotation: [1, 0, 0, 0], fitSlab: null, objId: null,
-      })
+      const res = await runOp(ctx, cc, 'set_view', { rotation: [1, 0, 0, 0] })
       if (!res.ok) return res
     }
     const found = targetsOf(ctx, cc.sceneId, args.objects)
@@ -68,10 +66,9 @@ const view = chxCommand({
     const maps = wholeMapsOf(ctx, cc.sceneId, args.objects).map((o) => o.uid)
     const framing = framingOf(ctx, cc.sceneId, cc.viewId, found.targets, maps)
     if (!framing) return { ok: false, error: 'Error: view: nothing to show' }
-    // Every argument of set_view is given: one left out reaches the op as undefined, not null.
     const slab = args.clip === 'false' ? null : framing.slab
     const res = await runOp(ctx, cc, 'set_view', {
-      zoom: framing.zoom, slab, distance: fitDistanceForSlab(ctx, cc.viewId, slab), center: framing.center, rotation: null, fitSlab: null, objId: null,
+      zoom: framing.zoom, slab, distance: fitDistanceForSlab(ctx, cc.viewId, slab), center: framing.center,
     })
     return res.ok ? { ok: true } : res
   },
