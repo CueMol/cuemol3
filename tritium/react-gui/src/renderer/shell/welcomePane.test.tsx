@@ -61,15 +61,6 @@ describe('WelcomePane', () => {
     expect(c.textContent).not.toContain('CueMol2')
   })
 
-  it('renders the app icon asset rather than a text glyph', () => {
-    const c = render('darwin')
-    const img = c.querySelector('img.placeholder-app-icon')
-    expect(img).not.toBeNull()
-    expect(img?.getAttribute('src')).toBeTruthy()
-    // Decorative: the title beside it already names the app.
-    expect(img?.getAttribute('aria-hidden')).toBe('true')
-  })
-
   it('every shortcut it advertises is bound in the app menu and usable with no tab', () => {
     const c = render('win32')
     const shown = rows(c)

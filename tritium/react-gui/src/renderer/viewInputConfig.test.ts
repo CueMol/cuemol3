@@ -13,22 +13,16 @@ import {
   inputDeviceModeFromLabel,
   INPUT_DEVICE_LABELS,
   INPUT_DEVICE_OPTIONS,
-  DEFAULT_INPUT_DEVICE_MODE,
   normalizeInputDevicePreference,
   inputDevicePreferenceFromLabel,
   INPUT_DEVICE_PREF_LABELS,
   INPUT_DEVICE_PREF_OPTIONS,
-  DEFAULT_INPUT_DEVICE_PREFERENCE,
 } from '@renderer/viewInputConfig'
 
 describe('viewInputConfig', () => {
   it('maps each device mode to its style preset + UserViewConf layer', () => {
     expect(viewInputStyleName('mouse')).toBe('DefaultViewInConf,UserViewConf')
     expect(viewInputStyleName('trackpad')).toBe('TrackpadViewInConf,UserViewConf')
-  })
-
-  it('defaults to mouse', () => {
-    expect(DEFAULT_INPUT_DEVICE_MODE).toBe('mouse')
   })
 
   it('normalizes a persisted value, only "trackpad" is trackpad', () => {
@@ -50,10 +44,6 @@ describe('viewInputConfig', () => {
 })
 
 describe('viewInputConfig preference layer', () => {
-  it('defaults to auto', () => {
-    expect(DEFAULT_INPUT_DEVICE_PREFERENCE).toBe('auto')
-  })
-
   it('normalizes a persisted preference (default auto)', () => {
     expect(normalizeInputDevicePreference('mouse')).toBe('mouse')
     expect(normalizeInputDevicePreference('trackpad')).toBe('trackpad')

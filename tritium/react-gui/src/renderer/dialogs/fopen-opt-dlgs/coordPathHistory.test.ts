@@ -14,17 +14,11 @@ describe('coordPathHistory (AMBER)', () => {
         localStorage.removeItem(COORD_STORAGE_KEY)
     })
 
-    it('returns undefined when nothing stored', () => {
+    it('round-trips the last path and ignores an empty set', () => {
         expect(getLastCoordPath()).toBeUndefined()
-    })
-
-    it('round-trips a stored coord path', () => {
         setLastCoordPath('/data/system.rst7')
         expect(getLastCoordPath()).toBe('/data/system.rst7')
-    })
-
-    it('ignores an empty set', () => {
         setLastCoordPath('')
-        expect(getLastCoordPath()).toBeUndefined()
+        expect(getLastCoordPath()).toBe('/data/system.rst7')
     })
 })

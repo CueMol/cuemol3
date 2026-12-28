@@ -8,8 +8,8 @@
  *     empty string -- pinned as-is.
  *   - The surface name is prefilled via proposeMolSurfName when the molecule
  *     resolves, and that prefilled value flows into the commit payload.
- *   - On {ok:true} it resolves onConfirm({ ok: true }); on {ok:false} it shows
- *     .h3-dialog-error and does NOT resolve success.
+ *   - On {ok:true} it resolves onConfirm({ ok: true }). The error outcomes are
+ *     useMolEditCommit's (hooks/cuemol/useMolEditCommit.test.tsx).
  *   - Reset-on-open clears the error (transient state) while the molecule id
  *     persists.
  *
@@ -122,30 +122,6 @@ describe('MakeMolSurfDialog commit wire', () => {
             backend: 'auto',
         })
         expect(handle.captured).toEqual({ ok: true })
-        handle.unmount()
-    })
-
-    it('on {ok:false} surfaces the error and does NOT resolve success', async () => {
-        routeInvoke(() => ({ ok: false, error: 'surf failed' }))
-        const handle = mount()
-        await flushPromises()
-
-        await act(async () => { okButton().click() })
-        await flushPromises()
-
-        expect(commitCalls()).toHaveLength(1)
-        expect(handle.captured).toBeNull()
-        expect(document.body.querySelector('.h3-dialog-error')?.textContent)
-            .toBe('surf failed')
-        handle.unmount()
-    })
-
-    it('default-path OK writes no selection history', async () => {
-        routeInvoke(() => ({ ok: true }))
-        const handle = mount()
-        await flushPromises()
-        await act(async () => { okButton().click() })
-        await flushPromises()
         // selStr === '' on the default path, so pushHistory is not called.
         expect(globalThis.localStorage.getItem('cuemol.molSelList.history')).toBeNull()
         handle.unmount()
@@ -164,24 +140,6 @@ describe('MakeMolSurfDialog commit wire', () => {
         if (!row) throw new Error('density slider row not found')
         return row as HTMLElement
     }
-
-    it('density is a slider+stepper field; stepping up updates the commit payload', async () => {
-        routeInvoke(() => ({ ok: true }))
-        const handle = mount()
-        await flushPromises()
-
-        const up = densityRow().querySelector('[aria-label="Increment"]') as HTMLButtonElement
-        expect(up).toBeTruthy()
-        await act(async () => { up.click() })
-        await act(async () => { up.click() })
-
-        await act(async () => { okButton().click() })
-        await flushPromises()
-
-        // Default 2 stepped up twice.
-        expect((commitCalls()[0][1] as Record<string, unknown>).density).toBe(4)
-        handle.unmount()
-    })
 
     it('a typed density commits on blur and is clamped into 1-10', async () => {
         routeInvoke(() => ({ ok: true }))

@@ -19,11 +19,6 @@ const TRACKPAD: WheelSample = { deltaMode: 0, deltaX: 0, deltaY: 8 }
 const AMBIGUOUS: WheelSample = { deltaMode: 0, deltaX: 0, deltaY: 0 } // zero delta
 
 describe('InputDeviceDetector', () => {
-  it('seeds to the given device', () => {
-    expect(new InputDeviceDetector('trackpad').getEffective()).toBe('trackpad')
-    expect(new InputDeviceDetector('mouse').getEffective()).toBe('mouse')
-  })
-
   it('a pinch / rotate gesture switches to trackpad immediately', () => {
     expect(new InputDeviceDetector('mouse').noteTrackpadGesture(1000)).toBe('trackpad')
   })

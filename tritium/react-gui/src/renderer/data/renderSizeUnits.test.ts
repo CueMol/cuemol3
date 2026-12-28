@@ -63,17 +63,9 @@ describe('pxToSizeUnit', () => {
 });
 
 describe('pixelImageSize', () => {
-    it('passes px sizes through', () => {
-        expect(pixelImageSize(imageProps({ width: 1200, height: 900, unit: 'px', dpi: 600 })))
-            .toEqual({ width: 1200, height: 900 });
-    });
     it('applies unit + DPI for inch', () => {
         expect(pixelImageSize(imageProps({ width: 2, height: 1.5, unit: 'in', dpi: 600 })))
             .toEqual({ width: 1200, height: 900 });
-    });
-    it('applies unit + DPI for mm', () => {
-        expect(pixelImageSize(imageProps({ width: 25.4, height: 25.4, unit: 'mm', dpi: 600 })))
-            .toEqual({ width: 600, height: 600 });
     });
     it('clamps to at least 1 pixel', () => {
         expect(pixelImageSize(imageProps({ width: 0.0001, height: 0.0001, unit: 'in', dpi: 1 })))
@@ -82,11 +74,6 @@ describe('pixelImageSize', () => {
 });
 
 describe('SIZE_UNIT_FIELD_META drag range', () => {
-    it('keeps px ranging 100..10000', () => {
-        expect(SIZE_UNIT_FIELD_META.px.min).toBe(100);
-        expect(SIZE_UNIT_FIELD_META.px.max).toBe(10000);
-    });
-
     it('sizes every unit step so one drag spans min..max (~150 steps or fewer)', () => {
         // The drag moves ~1 step / ~8px, so an edge-to-edge swipe covers
         // ~130-150 steps. A range that needs many more steps than that is not

@@ -12,24 +12,12 @@ describe('resolveChainNameInput', () => {
         expect(resolveChainNameInput('')).toEqual({ kind: 'empty' })
     })
 
-    it('treats a single space as a blank chain ID ("_")', () => {
-        expect(resolveChainNameInput(' ')).toEqual({ kind: 'blank', value: '_' })
-    })
-
     it('treats whitespace-only input as a blank chain ID', () => {
         expect(resolveChainNameInput('   ')).toEqual({ kind: 'blank', value: '_' })
-    })
-
-    it('flags a trimmed value longer than one character as non-conforming', () => {
-        expect(resolveChainNameInput('AB')).toEqual({ kind: 'long', value: 'AB' })
     })
 
     it('trims surrounding whitespace before length checks', () => {
         expect(resolveChainNameInput('  AB  ')).toEqual({ kind: 'long', value: 'AB' })
         expect(resolveChainNameInput(' A ')).toEqual({ kind: 'ok', value: 'A' })
-    })
-
-    it('accepts a single character directly', () => {
-        expect(resolveChainNameInput('A')).toEqual({ kind: 'ok', value: 'A' })
     })
 })

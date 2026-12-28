@@ -9,7 +9,8 @@
  *     hbondOnly, rendName }) with the default field values built by the dialog.
  *   - On {ok:true, count} it resolves onConfirm({ ok: true, count }) -- the
  *     success result forwards the worker's label count.
- *   - On {ok:false} it shows .h3-dialog-error and does NOT resolve success.
+ *   - The error outcomes are useMolEditCommit's
+ *     (hooks/cuemol/useMolEditCommit.test.tsx).
  *   - Reset-on-open clears the error while the molecule id persists.
  *
  * objId is populated by the embedded ObjectSelect auto-selecting the first
@@ -124,21 +125,6 @@ describe('InteractionAnalysisDialog commit wire', () => {
         })
         // Success forwards the worker's label count.
         expect(handle.captured).toEqual({ ok: true, count: 4 })
-        handle.unmount()
-    })
-
-    it('on {ok:false} surfaces the error and does NOT resolve success', async () => {
-        routeInvoke(() => ({ ok: false, error: 'no contacts' }))
-        const handle = mount()
-        await flushPromises()
-
-        await act(async () => { okButton().click() })
-        await flushPromises()
-
-        expect(commitCalls()).toHaveLength(1)
-        expect(handle.captured).toBeNull()
-        expect(document.body.querySelector('.h3-dialog-error')?.textContent)
-            .toBe('no contacts')
         handle.unmount()
     })
 

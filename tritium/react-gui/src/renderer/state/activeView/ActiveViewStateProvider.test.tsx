@@ -161,17 +161,9 @@ describe('ActiveViewStateProvider - changes made elsewhere', () => {
     expect(fire(SEM_SCENE, { propname: 'use_colproof' })).toBe(true)
     await flushPromises()
     expect(cm.invokeService).toHaveBeenCalledWith('getSceneColorProofing', { sceneId: 100 })
-    h.unmount()
-  })
 
-  it('ignores scene properties it does not mirror', async () => {
-    scene.activeMolViewId = 7
-    scene.activeSceneId = 100
-    const h = mount()
-    await flushPromises()
-    await flushPromises()
+    // A scene property it does not mirror is ignored.
     cm.invokeService.mockClear()
-
     expect(fire(SEM_SCENE, { propname: 'name' })).toBe(false)
     await flushPromises()
     expect(cm.invokeService).not.toHaveBeenCalled()

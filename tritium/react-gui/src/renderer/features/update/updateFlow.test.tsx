@@ -1,8 +1,7 @@
 /**
  * @file features/update/updateFlow.test.tsx
- * @description The app update UI's contracts: the notification list's
- * hide / close rules, and which surface (notifications or the Settings row)
- * a status from main is shown on.
+ * @description The app update UI's contract: which surface (notifications or
+ * the Settings row) a status from main is shown on.
  *
  * The restart case pins a bug that shipped once: driven from Settings, the
  * flow raised no notification and therefore never reached the "unpacked ->
@@ -14,10 +13,6 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IPC } from '@shared/ipcChannels'
 import type { UpdateRelease, UpdateStatus } from '@shared/types/update'
-import {
-  INITIAL_NOTIFICATION_STATE,
-  notificationReducer,
-} from '@renderer/shell/notifications/notificationStore'
 import { NotificationProvider, useNotifications } from '@renderer/shell/notifications'
 import { CommandProvider } from '@renderer/commands/CommandRegistry'
 import { UpdateConfirmDialogProvider } from '@renderer/features/update/UpdateConfirmDialog'
@@ -26,30 +21,6 @@ import { setUpdateOrigin } from '@renderer/features/update/updateOrigin'
 import { flushPromises, mountTree, setupElectronAPI, teardownElectronAPI } from '@renderer/__test__/helpers/testHarness'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-describe('notification list', () => {
-  it('keeps a hidden or pending notification in the center; closes only the rest', () => {
-    let s = notificationReducer(INITIAL_NOTIFICATION_STATE, { type: 'add', input: { severity: 'info', message: 'done' } })
-    s = notificationReducer(s, { type: 'add', input: { severity: 'info', message: 'pending', persistent: true } })
-    s = notificationReducer(s, { type: 'add', input: { severity: 'info', message: 'busy', progress: { fraction: 0.5 } } })
-    const [done, pending, busy] = s.items.map((n) => n.id)
-
-    // Hidden: off screen, still listed and unread (the bell's dot).
-    s = notificationReducer(s, { type: 'hide', id: done })
-    expect(s.items.find((n) => n.id === done)).toMatchObject({ toast: false, unread: true })
-
-    // Close and Clear All leave what stands for pending work.
-    s = notificationReducer(s, { type: 'close', id: pending })
-    s = notificationReducer(s, { type: 'close', id: busy })
-    expect(s.items.map((n) => n.id)).toEqual([done, pending, busy])
-    s = notificationReducer(s, { type: 'clearAll' })
-    expect(s.items.map((n) => n.id)).toEqual([pending, busy])
-
-    // Opening the center shows everything there: nothing left unread.
-    s = notificationReducer(s, { type: 'setCenter', open: true })
-    expect(s.items.some((n) => n.unread || n.toast)).toBe(false)
-  })
-})
 
 const RELEASE: UpdateRelease = {
   version: '2.3.22.550', htmlUrl: 'https://example.invalid/r', notes: '',

@@ -64,12 +64,6 @@ describe("useCueMolBusy", () => {
         };
     });
 
-    it("is false initially when cm.isBusy() is false", () => {
-        const { result, unmount } = makeRenderHook(() => useCueMolBusy());
-        expect(result).toBe(false);
-        unmount();
-    });
-
     it("schedules a 150ms rising-edge timer when subscribeBusy notifies busy", () => {
         const { result, unmount } = makeRenderHook(() => useCueMolBusy());
 
@@ -82,19 +76,8 @@ describe("useCueMolBusy", () => {
         expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 150);
         expect(result).toBe(false); // busy state has not changed yet (delay pending)
 
-        setTimeoutSpy.mockRestore();
-        unmount();
-    });
-
-    it("does not schedule another timer if one is already pending", () => {
-        const { result: _result, unmount } = makeRenderHook(() => useCueMolBusy());
-
-        const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
-
-        mockIsBusy = true;
-        act(() => { registeredCallback!(true); }); // first call -- schedules
-        act(() => { registeredCallback!(true); }); // second call -- should be ignored
-
+        // A second notification while the timer is pending schedules nothing.
+        act(() => { registeredCallback!(true); });
         expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
 
         setTimeoutSpy.mockRestore();

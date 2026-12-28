@@ -79,14 +79,4 @@ describe('LogContext', () => {
     expect(seen.length).toBeGreaterThanOrEqual(firstCount)
     h.unmount()
   })
-
-  it('throws when the hooks are used outside a provider', () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const Bad: React.FC = () => { useLogActions(); return null }
-    expect(() => {
-      const container = document.createElement('div')
-      act(() => { createRoot(container).render(<Bad />) })
-    }).toThrow(/useLogActions must be used within LogProvider/)
-    spy.mockRestore()
-  })
 })

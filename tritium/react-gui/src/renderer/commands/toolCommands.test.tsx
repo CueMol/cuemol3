@@ -137,14 +137,10 @@ describe('useToolCommands', () => {
         info = { scene_uid: 2, view_id: 9 }
         await h.result.dispatch(CmdId.UiMergeMolDialog)
         expect(shown.map((s) => s.args)).toEqual([{ sceneId: 1 }, { sceneId: 2 }])
-        h.unmount()
-    })
-
-    it('does nothing when no scene is active', async () => {
-        shown.length = 0
-        const h = mount(() => undefined)
-        await h.result.dispatch(CmdId.UiMakeMolSurfDialog)
-        expect(shown).toEqual([])
+        // With no active scene the command does nothing.
+        info = undefined
+        await h.result.dispatch(CmdId.UiMergeMolDialog)
+        expect(shown).toHaveLength(2)
         h.unmount()
     })
 })

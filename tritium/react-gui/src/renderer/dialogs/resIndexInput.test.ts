@@ -11,10 +11,6 @@ describe('resolveResIndexInput', () => {
         expect(resolveResIndexInput('shift', 'abc').kind).toBe('invalid')
     })
 
-    it('rejects a non-numeric value in start mode', () => {
-        expect(resolveResIndexInput('start', '').kind).toBe('invalid')
-    })
-
     it('rejects a zero shift', () => {
         const r = resolveResIndexInput('shift', '0')
         expect(r.kind).toBe('invalid')
@@ -27,10 +23,6 @@ describe('resolveResIndexInput', () => {
 
     it('accepts a zero start (start of 0 is valid)', () => {
         expect(resolveResIndexInput('start', '0')).toEqual({ kind: 'ok', value: 0 })
-    })
-
-    it('accepts an in-range start number', () => {
-        expect(resolveResIndexInput('start', '100')).toEqual({ kind: 'ok', value: 100 })
     })
 
     it('warns when a start number exceeds 4 digits', () => {

@@ -19,7 +19,7 @@
  *     `useStaleGuard` token; a result whose token is no longer current is
  *     dropped. This fixes the race where an in-flight fetch for an OLD
  *     selection resolves after the user switches to a NEW one and clobbers
- *     the newer state (see `useRendererColoringState.race.test.tsx` and
+ *     the newer state (see `useRendererColoringState.test.tsx` and
  *     `useSceneTree.staleFetch.test.tsx`).
  *   - **Cancelled-flag + debounce** are delegated to
  *     `useCueMolEventListener`; this engine composes it rather than

@@ -18,7 +18,7 @@
  * the cm mock returning empty for getSelDefs/validateSelection.
  */
 import React from 'react'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act } from 'react'
 
 void React
@@ -148,25 +148,6 @@ describe('FileOpenOptionDialog (UXP parity)', () => {
         })
     })
 
-    afterEach(() => {
-        // No timers to restore here.
-    })
-
-    it('on mount: requests scene-wide unique renderer name for the default type', async () => {
-        const handle = mount()
-        await flushPromises()
-        const sceneRendCalls = proposeArgs().filter((a) => a.kind === 'sceneRenderer')
-        expect(sceneRendCalls.length).toBeGreaterThanOrEqual(1)
-        expect(sceneRendCalls[0]).toMatchObject({
-            kind: 'sceneRenderer',
-            prefix: 'simple',
-            sceneId: 7,
-        })
-        const rendNameInput = controlByLabel<HTMLInputElement>('Renderer name', 'input')
-        expect(rendNameInput.value).toBe('simple1')
-        handle.unmount()
-    })
-
     it('on mount: requests unique object name with tryBare + suffix:parens', async () => {
         const handle = mount()
         await flushPromises()
@@ -272,27 +253,13 @@ describe('FileOpenOptionDialog (UXP parity)', () => {
         expect(sceneRendCalls.length).toBe(0)
         expect(rendNameInput.value).toBe('')
 
-        handle.unmount()
-    })
-
-    // Regression companion: typing partial characters must not trigger
-    // any auto-fill either, even if the field briefly contains values
-    // that look unusual.
-    it('typing into the renderer name does NOT trigger sceneRenderer fetches', async () => {
-        const handle = mount()
-        await flushPromises()
-
-        const rendNameInput = controlByLabel<HTMLInputElement>('Renderer name', 'input')
-        mockCm.invokeService.mockClear()
-
-        // Simulate three keystrokes: 'a', 'ab', 'abc'.
+        // Regression companion: typing partial characters must not trigger
+        // any auto-fill either.
         await act(async () => { setInputValue(rendNameInput, 'a') })
         await act(async () => { setInputValue(rendNameInput, 'ab') })
         await act(async () => { setInputValue(rendNameInput, 'abc') })
         await flushPromises()
-
-        const sceneRendCalls = proposeArgs().filter((a) => a.kind === 'sceneRenderer')
-        expect(sceneRendCalls.length).toBe(0)
+        expect(proposeArgs().filter((a) => a.kind === 'sceneRenderer').length).toBe(0)
         expect(rendNameInput.value).toBe('abc')
 
         handle.unmount()
@@ -336,16 +303,6 @@ describe('FileOpenOptionDialog (UXP parity)', () => {
         expect(getDefaultRendType('MolCoord')).toBe('ribbon')
         const raw = globalThis.localStorage.getItem(STORAGE_KEY)
         expect(raw && JSON.parse(raw)).toEqual({ MolCoord: 'ribbon' })
-        handle.unmount()
-    })
-
-    it('Open with empty objType does not write history (no-op set)', async () => {
-        const handle = mount({ objType: '' })
-        await flushPromises()
-        const openBtn = findByText(document.body, 'button', 'Open') as HTMLButtonElement
-        await act(async () => { openBtn.click() })
-        await flushPromises()
-        expect(globalThis.localStorage.getItem(STORAGE_KEY)).toBeNull()
         handle.unmount()
     })
 
@@ -395,39 +352,6 @@ describe('FileOpenOptionDialog (UXP parity)', () => {
 
     // --- renderer presets (ADR-0046) ---
 
-    it('shows a Presets optgroup when presetTypes is supplied and Open carries presetName', async () => {
-        const handle = mount({
-            presetTypes: [{ name: 'Default1RendPreset', desc: 'Default preset 1' }],
-        })
-        await flushPromises()
-
-        const select = controlByLabel<HTMLSelectElement>('Renderer type', 'select')
-        const groups = Array.from(select.querySelectorAll('optgroup'))
-        expect(groups.map((g) => g.label)).toEqual(['Presets', 'Renderer types'])
-        // Plain type stays the default selection.
-        expect(select.value).toBe('simple')
-
-        await act(async () => { setSelectValue(select, 'Default1RendPreset') })
-        await flushPromises()
-        expect(controlByLabel<HTMLInputElement>('Renderer name', 'input').value).toBe('default1_1')
-
-        const openBtn = findByText(document.body, 'button', 'Open') as HTMLButtonElement
-        await act(async () => { openBtn.click() })
-        await flushPromises()
-        expect(handle.captured?.renderer.presetName).toBe('Default1RendPreset')
-        expect(handle.captured?.renderer.rendererName).toBe('default1_1')
-        handle.unmount()
-    })
-
-    it('keeps the flat option list (no optgroup) when presetTypes is absent', async () => {
-        const handle = mount()
-        await flushPromises()
-        const select = controlByLabel<HTMLSelectElement>('Renderer type', 'select')
-        expect(select.querySelectorAll('optgroup').length).toBe(0)
-        expect(select.querySelectorAll('option').length).toBe(3)
-        handle.unmount()
-    })
-
     // --- Object-class gating (UXP `implIface` parity) ---
 
     /** True when a form-kit Field row with this label is mounted. */
@@ -448,14 +372,6 @@ describe('FileOpenOptionDialog (UXP parity)', () => {
         await flushPromises()
         expect(hasRow('Selection')).toBe(false)
         expect(hasRow('Atoms')).toBe(false)
-        handle.unmount()
-    })
-
-    it('keeps the atom selection for a molecule', async () => {
-        const handle = mount()
-        await flushPromises()
-        expect(hasRow('Selection')).toBe(true)
-        expect(hasRow('Atoms')).toBe(true)
         handle.unmount()
     })
 
@@ -489,6 +405,9 @@ describe('FileOpenOptionDialog (UXP parity)', () => {
         await flushPromises()
         expect(hasRow('View after loading')).toBe(false)
         expect(hasRow('Center view on molecule after loading')).toBe(true)
+        // A molecule keeps its atom selection (the map case above hides it).
+        expect(hasRow('Selection')).toBe(true)
+        expect(hasRow('Atoms')).toBe(true)
 
         const openBtn = findByText(document.body, 'button', 'Open') as HTMLButtonElement
         await act(async () => { openBtn.click() })

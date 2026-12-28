@@ -211,6 +211,8 @@ describe('InspectorProvider - animation elements', () => {
     expect(h.state.target).toEqual({ kind: 'animElement', sceneId: 1, uid: 42 })
     expect(h.state.category).toBe('Animation')
     expect(cm.invokeService).not.toHaveBeenCalledWith('getGenericProps', expect.anything())
+    // No generic live-sync subscription either: it owns its SEM_ANIM listener.
+    expect(listener.opts).toMatchObject({ enabled: false })
     act(() => h.actions.setAnimHeader('fade1', 'Fade'))
     expect(h.state.header).toEqual({ name: 'fade1', type: 'Fade' })
     h.unmount()
@@ -255,14 +257,6 @@ describe('InspectorProvider - live sync subscription', () => {
       category: '',
       scopeId: 1,
     })
-    h.unmount()
-  })
-
-  it('does not subscribe for an animation element (it owns its SEM_ANIM listener)', async () => {
-    const h = mount()
-    act(() => h.actions.showAnimElement(1, 42))
-    await settle()
-    expect(listener.opts).toMatchObject({ enabled: false })
     h.unmount()
   })
 })

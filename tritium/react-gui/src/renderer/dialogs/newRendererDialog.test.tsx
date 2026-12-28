@@ -1,12 +1,9 @@
 /**
- * Pins that the "New Renderer" (Renderer Add) path gets the same UXP-parity
- * renderer-options behaviour the file-open path has, now that both share
- * the `useRendererOptions` hook:
- *
- *   1. Initial renderer type is restored from per-objClassName history.
- *   2. Renderer name follows the selected type while it is still default.
- *   3. Once the user edits the name, a type change does NOT overwrite it.
- *   4. Create writes the chosen renderer type back to history.
+ * Pins what only the "New Renderer" (Renderer Add) path has: its confirm
+ * result (Create writes the chosen renderer type to history under the
+ * object's class name), the Selection checkbox seeding, and the presets.
+ * The type / name / history rules of the shared `useRendererOptions` hook are
+ * pinned in fopen-opt-dlgs/fileOpenOptionDialog.test.tsx.
  *
  * `isMol: false` keeps MolSelList out of the tree so the test isolates the
  * renderer type / name wiring.
@@ -55,15 +52,6 @@ import { getHistory } from '@renderer/h3-kit/MolSelList'
 function findByText(root: ParentNode, tag: string, text: string): HTMLElement | null {
     const els = Array.from(root.querySelectorAll(tag)) as HTMLElement[]
     return els.find((b) => (b.textContent ?? '').trim() === text) ?? null
-}
-
-function setInputValue(input: HTMLInputElement, value: string): void {
-    const setter = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype, 'value',
-    )!.set!
-    setter.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    input.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
 function setSelectValue(select: HTMLSelectElement, value: string): void {
@@ -119,59 +107,6 @@ describe('NewRendererDialog (renderer-add parity)', () => {
         )
     })
 
-    it('initial renderer type is rendererTypes[0] without history', async () => {
-        const handle = mount()
-        await flushPromises()
-        expect(controlByLabel<HTMLSelectElement>('Renderer type', 'select').value).toBe('simple')
-        handle.unmount()
-    })
-
-    it('initial renderer type comes from per-objClassName history', async () => {
-        setDefaultRendType('MolCoord', 'ribbon')
-        const handle = mount()
-        await flushPromises()
-        expect(controlByLabel<HTMLSelectElement>('Renderer type', 'select').value).toBe('ribbon')
-        handle.unmount()
-    })
-
-    it('renderer name follows the selected type while still default', async () => {
-        const handle = mount()
-        await flushPromises()
-        expect(controlByLabel<HTMLInputElement>('Renderer name', 'input').value).toBe('simple1')
-
-        mockCm.invokeService.mockClear()
-        await act(async () => {
-            setSelectValue(controlByLabel<HTMLSelectElement>('Renderer type', 'select'), 'cartoon')
-        })
-        await flushPromises()
-
-        const calls = proposeArgs().filter((a) => a.kind === 'sceneRenderer')
-        expect(calls[calls.length - 1]).toMatchObject({
-            kind: 'sceneRenderer', prefix: 'cartoon', sceneId: 7,
-        })
-        expect(controlByLabel<HTMLInputElement>('Renderer name', 'input').value).toBe('cartoon1')
-        handle.unmount()
-    })
-
-    it('renderer name does NOT follow after the user edits it', async () => {
-        const handle = mount()
-        await flushPromises()
-
-        const nameInput = controlByLabel<HTMLInputElement>('Renderer name', 'input')
-        await act(async () => { setInputValue(nameInput, 'myrend') })
-        await flushPromises()
-
-        mockCm.invokeService.mockClear()
-        await act(async () => {
-            setSelectValue(controlByLabel<HTMLSelectElement>('Renderer type', 'select'), 'ribbon')
-        })
-        await flushPromises()
-
-        expect(proposeArgs().length).toBe(0)
-        expect(nameInput.value).toBe('myrend')
-        handle.unmount()
-    })
-
     it('Create writes the selected renderer type to history', async () => {
         const handle = mount()
         await flushPromises()
@@ -193,28 +128,11 @@ describe('NewRendererDialog (renderer-add parity)', () => {
         handle.unmount()
     })
 
-    it('Create with empty objClassName does not write history', async () => {
-        const handle = mount({ objClassName: '' })
-        await flushPromises()
-        const createBtn = findByText(document.body, 'button', 'Create') as HTMLButtonElement
-        await act(async () => { createBtn.click() })
-        await flushPromises()
-        expect(globalThis.localStorage.getItem(STORAGE_KEY)).toBeNull()
-        handle.unmount()
-    })
-
     // The Selection checkbox (Blueprint Checkbox) is distinct from the
     // "Center view" Switch (.bp5-switch); scope to .bp5-checkbox.
     function selectionCheckbox(): HTMLInputElement {
         return document.body.querySelector('.bp5-checkbox input') as HTMLInputElement
     }
-
-    it('Selection checkbox defaults ON when the mol has a current selection', async () => {
-        const handle = mount({ isMol: true, molID: 10, currentSel: "chain 'A'" })
-        await flushPromises()
-        expect(selectionCheckbox().checked).toBe(true)
-        handle.unmount()
-    })
 
     it('Selection checkbox defaults OFF when the mol has no selection', async () => {
         const handle = mount({ isMol: true, molID: 10, currentSel: '' })

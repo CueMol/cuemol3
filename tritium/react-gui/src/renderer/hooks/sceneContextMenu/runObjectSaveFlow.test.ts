@@ -76,14 +76,6 @@ describe('runObjectSaveFlow', () => {
         vi.restoreAllMocks()
     })
 
-    it('forwards the remembered writer as preferredWriter', async () => {
-        const { cm, invokeService } = makeFixture()
-        await runObjectSaveFlow(cm, 1, 10)
-        expect(invokeService).toHaveBeenCalledWith('getObjectSaveInfo', {
-            sceneId: 1, objId: 10, preferredWriter: 'xyz',
-        })
-    })
-
     it('falls back to the UXP default writer when nothing is persisted', async () => {
         const { cm, invokeService } = makeFixture({ uiState: {} })
         await runObjectSaveFlow(cm, 1, 10)
@@ -99,6 +91,10 @@ describe('runObjectSaveFlow', () => {
         })
         const res = await runObjectSaveFlow(cm, 1, 10)
         expect(res).toEqual({ status: 'saved', path: '/data/mol1.pdb' })
+        // The remembered writer is offered as the preferred one.
+        expect(invokeService).toHaveBeenCalledWith('getObjectSaveInfo', {
+            sceneId: 1, objId: 10, preferredWriter: 'xyz',
+        })
         expect(invokeService).toHaveBeenCalledWith('saveObjectToFile', {
             sceneId: 1, objId: 10, path: '/data/mol1.pdb', writerName: 'pdb',
         })

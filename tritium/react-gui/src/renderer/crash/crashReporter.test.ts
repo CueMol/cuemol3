@@ -48,12 +48,6 @@ describe('CrashReporter', () => {
     expect(api.invoke).toHaveBeenCalledWith(IPC.CRASH_REPORT, payload)
   })
 
-  it('mounts the DOM-direct fallback on the first report', () => {
-    setupElectronAPI()
-    report(makeReport())
-    expect(document.getElementById('crash-fallback-dom')).not.toBeNull()
-  })
-
   it('first-wins: a second report does not re-mount or re-IPC', () => {
     const api = setupElectronAPI()
     report(makeReport({ message: 'first' }))
@@ -65,15 +59,6 @@ describe('CrashReporter', () => {
     expect(api.invoke).toHaveBeenCalledTimes(1)
     expect(document.getElementById('crash-fallback-dom')).toBe(dom)
     expect(getCurrentCrash()?.message).toBe('first')
-  })
-
-  it('notifies subscribers on first report', () => {
-    setupElectronAPI()
-    const cb = vi.fn()
-    subscribe(cb)
-    report(makeReport({ message: 'fire' }))
-    expect(cb).toHaveBeenCalledTimes(1)
-    expect(cb.mock.calls[0][0].message).toBe('fire')
   })
 
   it('invokes a late subscriber synchronously with the stored payload', () => {

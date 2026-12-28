@@ -13,10 +13,6 @@ describe('localStorageJSON', () => {
         globalThis.localStorage.clear()
     })
 
-    it('returns the fallback when the key is unset', () => {
-        expect(loadJSON(KEY, asStringArray, [])).toEqual([])
-    })
-
     it('round-trips a typed value via saveJSON', () => {
         saveJSON(KEY, ['a', 'b'])
         expect(loadJSON(KEY, asStringArray, [])).toEqual(['a', 'b'])
@@ -24,12 +20,10 @@ describe('localStorageJSON', () => {
 
     it('returns the fallback when the stored payload is malformed JSON', () => {
         globalThis.localStorage.setItem(KEY, '{not-json')
-        expect(loadJSON(KEY, asStringArray, [])).toEqual([])
-    })
-
-    it('returns the fallback when the guard rejects the parsed value', () => {
+        expect(loadJSON(KEY, asStringArray, ['fb'])).toEqual(['fb'])
+        // ... and when it parses but the guard rejects it.
         globalThis.localStorage.setItem(KEY, JSON.stringify({ not: 'an array' }))
-        expect(loadJSON(KEY, asStringArray, [])).toEqual([])
+        expect(loadJSON(KEY, asStringArray, ['fb'])).toEqual(['fb'])
     })
 
     it('lets the guard return a sanitised value (e.g. filtered array)', () => {

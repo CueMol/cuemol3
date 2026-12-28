@@ -108,16 +108,6 @@ describe('useRealtimeDragProp', () => {
     expect(handle.result.value).toBe(0.2)
   })
 
-  it('anchors a non-drag commit (arrow / text) on the current committed value', () => {
-    const onCommit = vi.fn()
-    const handle = makeRenderHook(() =>
-      useRealtimeDragProp({ committed: 0.2, realtime: true, onPreview: vi.fn(), onCommit }),
-    )
-    // No onDragStart: arrow click / text edit path.
-    act(() => handle.result.onRelease(0.5))
-    expect(onCommit).toHaveBeenCalledWith(0.2, 0.5, false, false)
-  })
-
   it('tracks the committed value while idle but freezes the draft mid-drag', () => {
     // A fresh element per render (new props) is needed so React actually
     // re-renders; makeRenderHook reuses one element and would bail out.

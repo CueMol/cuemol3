@@ -1,19 +1,18 @@
 /**
  * @file state/sceneTree/SceneTreeProvider.test.tsx
- * @description What the scene-tree provider hands out, and what it mounts.
+ * @description What the scene-tree provider mounts.
  *
- * Two contexts -- the state the rows render from and an actions bundle that
- * keeps its identity so they can be memoized -- plus the command handlers,
- * which need both the tree operations and the active scene and so can only
- * be mounted here.
+ * The command handlers need both the tree operations and the active scene
+ * and so can only be mounted here. The state it publishes is a copy of
+ * useSceneTree's, and the actions bundle (and its stable identity) is the
+ * controller's, pinned in useSceneTreeController.test.tsx.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import React, { act } from 'react'
+import React from 'react'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
-import { SceneTreeProvider, useSceneTreeActions, useSceneTreeState, type SceneTreeState } from './SceneTreeProvider'
-import type { SceneTreeActions } from './useSceneTreeController'
+import { SceneTreeProvider } from './SceneTreeProvider'
 
 void React
 
@@ -55,21 +54,7 @@ vi.mock('./commands', () => ({
 }))
 
 function mount() {
-  let state!: SceneTreeState
-  let actions!: SceneTreeActions
-  const Probe: React.FC = () => {
-    state = useSceneTreeState()
-    actions = useSceneTreeActions()
-    return null
-  }
-  const tree = () => <SceneTreeProvider><Probe /></SceneTreeProvider>
-  const { root, unmount } = mountTree(tree())
-  return {
-    get state() { return state },
-    get actions() { return actions },
-    rerender: () => act(() => root.render(tree())),
-    unmount,
-  }
+  return mountTree(<SceneTreeProvider><div /></SceneTreeProvider>)
 }
 
 beforeEach(() => {
@@ -82,29 +67,6 @@ beforeEach(() => {
 })
 
 describe('SceneTreeProvider', () => {
-  it('publishes the tree and the selection as state', () => {
-    fake.selectedId = '11'
-    const h = mount()
-    expect(h.state.tree).toBe(fake.tree)
-    expect(h.state.selectedId).toBe('11')
-    expect(h.state.selectedIds).toEqual(new Set(['11']))
-    expect(h.state.editingNodeId).toBeNull()
-    h.unmount()
-  })
-
-  it('the actions keep their identity across a selection and a tree change', () => {
-    const h = mount()
-    const first = h.actions
-    fake.selectedId = '11'
-    h.rerender()
-    expect(h.state.selectedId).toBe('11')
-    expect(h.actions).toBe(first)
-    fake.tree = node({ id: 1, type: 'scene', name: 'S' })
-    h.rerender()
-    expect(h.actions).toBe(first)
-    h.unmount()
-  })
-
   it('mounts the command handlers with the live tree and the active scene', () => {
     const h = mount()
     expect(mounted.props).toMatchObject({

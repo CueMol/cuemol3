@@ -51,7 +51,7 @@ const node = (partial: Partial<SceneTreeNode>): SceneTreeNode =>
 
 function makeScene(overrides: Record<string, unknown> = {}) {
   return {
-    tree: null,
+    tree: null as SceneTreeNode | null,
     selectedId: '',
     selectedIds: new Set<string>(),
     selectedNode: null,
@@ -92,23 +92,6 @@ beforeEach(() => {
 });
 
 describe('useSceneTreeController bundle', () => {
-  it('routes the selection gestures straight to useSceneTree', () => {
-    const scene = makeScene({ tree: node({ id: 1, type: 'scene', name: 'S' }) });
-    const h = renderController(scene);
-    const a = h.result.actions;
-    a.select('1');
-    expect(scene.setSelectedId).toHaveBeenCalledWith('1');
-    a.toggleSelect('2');
-    expect(scene.toggleInSelection).toHaveBeenCalledWith('2');
-    a.selectRange('3', ['1', '2', '3'], true);
-    expect(scene.selectRangeTo).toHaveBeenCalledWith('3', ['1', '2', '3'], true);
-    const move = { kind: 'object', sourceId: 1, targetId: 2, ori: 1 };
-    a.moveNode(move as never);
-    expect(scene.moveSceneNode).toHaveBeenCalledWith(move);
-    expect(h.result.editingNodeId).toBeNull();
-    h.unmount();
-  });
-
   it('keeps the bundle identity while the selection changes', () => {
     // The actions context must not re-render every row on a click: the
     // handlers read the selection through a ref instead of capturing it.
@@ -117,6 +100,10 @@ describe('useSceneTreeController bundle', () => {
     const first = h.result.actions;
     scene.selectedId = '1';
     scene.selectedIds = new Set(['1']);
+    h.rerender();
+    expect(h.result.actions).toBe(first);
+    // Nor on a tree change.
+    scene.tree = node({ id: 1, type: 'scene', name: 'S2' });
     h.rerender();
     expect(h.result.actions).toBe(first);
     h.unmount();
@@ -142,6 +129,10 @@ describe('useSceneTreeController gestures dispatch commands', () => {
     expect(dispatch).toHaveBeenCalledWith(CmdId.SceneNodeSetVisible, { ids: ['42'] });
     act(() => h.result.actions.showProperty('42'));
     expect(dispatch).toHaveBeenCalledWith(CmdId.SceneNodeProperty, { id: '42' });
+    // A double-click opens the inspector too.
+    dispatch.mockClear();
+    act(() => h.result.actions.nodeDoubleClick(node({ id: 43, type: 'object', name: 'mol1' })));
+    expect(dispatch).toHaveBeenCalledWith(CmdId.SceneNodeProperty, { id: '43' });
     h.unmount();
   });
 
@@ -175,13 +166,6 @@ describe('useSceneTreeController gestures dispatch commands', () => {
     h3.unmount();
   });
 
-  it('a double-click opens the inspector', () => {
-    const h = renderController(makeScene());
-    act(() => h.result.actions.nodeDoubleClick(node({ id: 42, type: 'object', name: 'mol1' })));
-    expect(dispatch).toHaveBeenCalledWith(CmdId.SceneNodeProperty, { id: '42' });
-    h.unmount();
-  });
-
   it('focus needs an active molview', () => {
     const scene = makeScene();
     const h = renderController(scene, 9);
@@ -209,18 +193,12 @@ describe('useSceneTreeController inline-rename commit', () => {
   it('routes a row through renameNode (keyed by node id)', () => {
     const scene = makeScene();
     const h = renderController(scene);
+    act(() => h.result.actions.beginInlineRename('42'));
+    expect(h.result.editingNodeId).toBe('42');
     act(() => {
       h.result.actions.commitInlineRename(node({ id: 42, type: 'object', name: 'mol1' }), 'mol-new');
     });
     expect(scene.renameNode).toHaveBeenCalledWith('42', 'mol-new');
-    h.unmount();
-  });
-
-  it('opens and closes the editor', () => {
-    const h = renderController(makeScene());
-    act(() => h.result.actions.beginInlineRename('42'));
-    expect(h.result.editingNodeId).toBe('42');
-    act(() => h.result.actions.cancelInlineRename());
     expect(h.result.editingNodeId).toBeNull();
     h.unmount();
   });
@@ -238,12 +216,9 @@ describe('useSceneTreeController expand/collapse persistence', () => {
       h.result.actions.nodeExpandChange(node({ id: 10, type: 'object', name: 'mol1' }), false);
     });
     expect(scene.setNodeUiCollapsed).toHaveBeenCalledWith('10', false);
-    h.unmount();
-  });
 
-  it('ignores synthesised rows and non-persistable node types', () => {
-    const scene = makeScene();
-    const h = renderController(scene);
+    // Synthesised rows and non-persistable node types are ignored.
+    scene.setNodeUiCollapsed.mockClear();
     act(() => {
       // Negative-id guard also applies to otherwise-persistable types.
       h.result.actions.nodeExpandChange(node({ id: -5, type: 'object', name: 'x' }), true);
@@ -264,12 +239,6 @@ describe('useSceneTreeController clipboard scope', () => {
     if (!handlers) throw new Error('scene-tree scope was not registered');
     return { h, handlers };
   }
-
-  it('registers under the id ScenePane tags its wrapper with', () => {
-    const { h } = mountScope(makeScene());
-    expect(scope.has('scene-tree')).toBe(true);
-    h.unmount();
-  });
 
   it('copies the selection -- one row, or the whole multi-selection', async () => {
     const { h, handlers } = mountScope(makeScene({ selectedId: '42' }));

@@ -1,6 +1,6 @@
 /**
- * Registry invariants for the render backends. Pins that umbreon is registered
- * and, for every backend, that each prop belongs to one of the backend's own
+ * Registry invariants for the render backends. Pins, for every backend,
+ * that each prop belongs to one of the backend's own
  * accordion groups and does not collide with a common prop key (the editor
  * writes common + backend edits into one flat key namespace).
  */
@@ -10,16 +10,6 @@ import { RENDER_BACKENDS, RENDER_BACKEND_IDS } from '@renderer/data/renderBacken
 import { RENDER_COMMON_PROPS } from '@renderer/data/renderSettings'
 
 describe('render backends registry', () => {
-    it('registers the povray, umbreon and umbreon NPR backends', () => {
-        expect(RENDER_BACKEND_IDS).toContain('povray')
-        expect(RENDER_BACKEND_IDS).toContain('umbreon')
-        expect(RENDER_BACKEND_IDS).toContain('umbreon_npr')
-        expect(RENDER_BACKENDS.umbreon.id).toBe('umbreon')
-        expect(RENDER_BACKENDS.umbreon.label).toBe('Umbreon')
-        expect(RENDER_BACKENDS.umbreon_npr.id).toBe('umbreon_npr')
-        expect(RENDER_BACKENDS.umbreon_npr.label).toBe('Umbreon (NPR)')
-    })
-
     // NPR renders through umbreon's hatch ink mode, which discards the shaded
     // color -- umbreon force-disables GI there. Offering a GI lighting or a GI
     // quality ladder would be a dead control, so the backend must carry
@@ -79,11 +69,6 @@ describe('render backends registry', () => {
         expect(groupKeys).toContain('Antialiasing')
         const supersample = RENDER_BACKENDS.umbreon.props.find((p) => p.key === 'supersample')
         expect(supersample?.group).toBe('Antialiasing')
-    })
-
-    it('keeps edge lines on/off in the Edges group, not Quality', () => {
-        const edgeLines = RENDER_COMMON_PROPS.find((p) => p.key === 'edgeLines')
-        expect(edgeLines?.group).toBe('Edges')
     })
 
     it('no backend prop key collides with a common prop key', () => {

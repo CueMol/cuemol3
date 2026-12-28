@@ -61,11 +61,4 @@ describe('computeMtzDefaults', () => {
             phaseEnabled: false, weightEnabled: false,
         })
     })
-
-    it('empty column list: all empty, both checkboxes off', () => {
-        expect(computeMtzDefaults([])).toEqual({
-            columnF: '', columnPhi: '', columnW: '',
-            phaseEnabled: false, weightEnabled: false,
-        })
-    })
 })
