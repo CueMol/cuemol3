@@ -140,24 +140,38 @@ describe('useNaviContextMenu', () => {
         expect(callsFor('naviCenterAt')).toHaveLength(0);
     });
 
-    it('dispatches centerAt', async () => {
-        mockShowMenu.mockResolvedValue('centerAt');
-        const hit = makeHit();
+    // The action ids are what main's native menu returns over NAVI_CTX_SHOW;
+    // no main-side test pins them, so the whole id -> service table is held here.
+    const SEL = { viewId: 1, objId: 1, atomId: 42 };
+    const OBJ = { viewId: 1, objId: 1 };
+    it.each([
+        ['centerAt', 'naviCenterAt', { viewId: 1, x: 1.0, y: 2.0, z: 3.0, animate: true }],
+        ['centerAtSymm', 'naviCenterAtSymm', { viewId: 1, objId: 1, rendId: 10, atomId: 42, symmId: 3, animate: true }],
+        ['selectAtom', 'naviCtxSelect', { ...SEL, mode: 'atom' }],
+        ['selectResid', 'naviCtxSelect', { ...SEL, mode: 'residue' }],
+        ['selectChain', 'naviCtxSelect', { ...SEL, mode: 'chain' }],
+        ['selectMol', 'naviCtxSelect', { ...SEL, mode: 'mol' }],
+        ['addSelectAtom', 'naviCtxAddSelect', { ...SEL, mode: 'atom' }],
+        ['addSelectResid', 'naviCtxAddSelect', { ...SEL, mode: 'residue' }],
+        ['addSelectChain', 'naviCtxAddSelect', { ...SEL, mode: 'chain' }],
+        ['unselect', 'naviCtxUnselect', OBJ],
+        ['invertSel', 'naviCtxInvertSel', OBJ],
+        ['toggleSidechain', 'naviCtxToggleSidechain', OBJ],
+        ['arByres3', 'naviCtxAround', { ...OBJ, distance: 3, byres: true }],
+        ['arByres5', 'naviCtxAround', { ...OBJ, distance: 5, byres: true }],
+        ['arByres7', 'naviCtxAround', { ...OBJ, distance: 7, byres: true }],
+        ['arByres10', 'naviCtxAround', { ...OBJ, distance: 10, byres: true }],
+        ['around3', 'naviCtxAround', { ...OBJ, distance: 3, byres: false }],
+        ['around5', 'naviCtxAround', { ...OBJ, distance: 5, byres: false }],
+        ['around7', 'naviCtxAround', { ...OBJ, distance: 7, byres: false }],
+        ['around10', 'naviCtxAround', { ...OBJ, distance: 10, byres: false }],
+    ] as const)('action %s dispatches %s', async (action, service, args) => {
+        mockShowMenu.mockResolvedValue(action);
+        const hit = makeHit({ rendtype: '*symm', symm_id: 3 });
         await act(async () => {
             await hookHandle.result.openContextMenu(hit, 1, 0, 0);
         });
-        expect(callsFor('naviCenterAt')).toContainEqual({ viewId: 1, x: hit.x, y: hit.y, z: hit.z, animate: true });
-    });
-
-    it('dispatches centerAtSymm', async () => {
-        mockShowMenu.mockResolvedValue('centerAtSymm');
-        const hit = makeHit({ rendtype: '*symm', symm_id: 3, rend_id: 10 });
-        await act(async () => {
-            await hookHandle.result.openContextMenu(hit, 1, 0, 0);
-        });
-        expect(callsFor('naviCenterAtSymm')).toContainEqual({
-            viewId: 1, objId: hit.obj_id, rendId: hit.rend_id, atomId: hit.atom_id, symmId: 3, animate: true,
-        });
+        expect(callsFor(service)).toEqual([args]);
     });
 
     it('skips centerAtSymm when symm_id is missing', async () => {
@@ -166,60 +180,6 @@ describe('useNaviContextMenu', () => {
             await hookHandle.result.openContextMenu(makeHit(), 1, 0, 0);
         });
         expect(callsFor('naviCenterAtSymm')).toHaveLength(0);
-    });
-
-    it.each([
-        ['selectAtom', 'atom'],
-        ['selectResid', 'residue'],
-        ['selectChain', 'chain'],
-        ['selectMol', 'mol'],
-    ] as const)('dispatches %s with mode=%s', async (action, mode) => {
-        mockShowMenu.mockResolvedValue(action);
-        const hit = makeHit();
-        await act(async () => {
-            await hookHandle.result.openContextMenu(hit, 1, 0, 0);
-        });
-        expect(callsFor('naviCtxSelect')).toContainEqual({ viewId: 1, objId: hit.obj_id, atomId: hit.atom_id, mode });
-    });
-
-    it.each([
-        ['addSelectAtom', 'atom'],
-        ['addSelectResid', 'residue'],
-        ['addSelectChain', 'chain'],
-    ] as const)('dispatches %s with mode=%s', async (action, mode) => {
-        mockShowMenu.mockResolvedValue(action);
-        const hit = makeHit();
-        await act(async () => {
-            await hookHandle.result.openContextMenu(hit, 1, 0, 0);
-        });
-        expect(callsFor('naviCtxAddSelect')).toContainEqual({ viewId: 1, objId: hit.obj_id, atomId: hit.atom_id, mode });
-    });
-
-    it('dispatches unselect', async () => {
-        mockShowMenu.mockResolvedValue('unselect');
-        const hit = makeHit();
-        await act(async () => {
-            await hookHandle.result.openContextMenu(hit, 1, 0, 0);
-        });
-        expect(callsFor('naviCtxUnselect')).toContainEqual({ viewId: 1, objId: hit.obj_id });
-    });
-
-    it('dispatches invertSel', async () => {
-        mockShowMenu.mockResolvedValue('invertSel');
-        const hit = makeHit();
-        await act(async () => {
-            await hookHandle.result.openContextMenu(hit, 1, 0, 0);
-        });
-        expect(callsFor('naviCtxInvertSel')).toContainEqual({ viewId: 1, objId: hit.obj_id });
-    });
-
-    it('dispatches toggleSidechain', async () => {
-        mockShowMenu.mockResolvedValue('toggleSidechain');
-        const hit = makeHit();
-        await act(async () => {
-            await hookHandle.result.openContextMenu(hit, 1, 0, 0);
-        });
-        expect(callsFor('naviCtxToggleSidechain')).toContainEqual({ viewId: 1, objId: hit.obj_id });
     });
 
     describe('createSymmMol', () => {
@@ -316,24 +276,6 @@ describe('useNaviContextMenu', () => {
                 message: 'Create symm mol failed: copyAtoms failed',
             });
         });
-    });
-
-    it.each([
-        ['arByres3', 3, true],
-        ['arByres5', 5, true],
-        ['arByres7', 7, true],
-        ['arByres10', 10, true],
-        ['around3', 3, false],
-        ['around5', 5, false],
-        ['around7', 7, false],
-        ['around10', 10, false],
-    ] as const)('dispatches %s with distance=%d byres=%s', async (action, distance, byres) => {
-        mockShowMenu.mockResolvedValue(action);
-        const hit = makeHit();
-        await act(async () => {
-            await hookHandle.result.openContextMenu(hit, 1, 0, 0);
-        });
-        expect(callsFor('naviCtxAround')).toContainEqual({ viewId: 1, objId: hit.obj_id, distance, byres });
     });
 });
 

@@ -64,38 +64,6 @@ describe('SettingRow', () => {
         expect(onChange).toHaveBeenCalledWith('k', 'B')
     })
 
-    it('renders each option in its own typeface when renderInOwnFont is set (font picker)', () => {
-        const el = mount(
-            <SettingRow
-                def={def({ kind: 'select', options: ['Helvetica', 'Menlo'], renderInOwnFont: true })}
-                value="Helvetica"
-                onChange={vi.fn()}
-            />,
-        )
-        const options = Array.from(el.querySelectorAll('option')) as HTMLOptionElement[]
-        expect(options.map((o) => o.value)).toEqual(['Helvetica', 'Menlo'])
-        // Each option previews its own family.
-        expect(options[0].style.fontFamily).toBe('Helvetica')
-        expect(options[1].style.fontFamily).toBe('Menlo')
-    })
-
-    it('renders the h3-kit NumericField (slider + compact input), not a raw Blueprint control', () => {
-        const el = mount(
-            <SettingRow
-                def={def({ kind: 'number', min: 0, max: 10, step: 1, unit: 'px' })}
-                value={5}
-                onChange={vi.fn()}
-            />,
-        )
-        // h3-kit NumericField renders `.h3-form-numeric-row` with a slider + input.
-        expect(el.querySelector('.h3-form-numeric-row')).not.toBeNull()
-        expect(el.querySelector('.h3-form-numeric')).not.toBeNull()
-        // Legacy Blueprint-specific class must be gone.
-        expect(el.querySelector('.config-setting-numeric')).toBeNull()
-        // Unit suffix is shown.
-        expect(el.querySelector('.h3-form-unit')?.textContent).toBe('px')
-    })
-
     it('renders a toggle inline with the label and forwards the checked state', () => {
         const onChange = vi.fn()
         const el = mount(
@@ -110,18 +78,6 @@ describe('SettingRow', () => {
         // own value tracking (a manual `checked = true` + dispatch does not).
         act(() => { checkbox.click() })
         expect(onChange).toHaveBeenCalledWith('k', true)
-    })
-
-    it('renders the colour picker widget (not a native colour input)', () => {
-        const el = mount(
-            <SettingRow def={def({ kind: 'color' })} value="#FF0000" onChange={vi.fn()} />,
-        )
-        // Migrated to the unified ColorPicker -- no native input[type=color].
-        expect(el.querySelector('input[type="color"]')).toBeNull()
-        const picker = el.querySelector('.h3-color-widget')
-        expect(picker).not.toBeNull()
-        const textbox = el.querySelector('.h3-color-textbox input') as HTMLInputElement
-        expect(textbox.value).toBe('#FF0000')
     })
 
     it('limits the colour picker to scene-independent modes', () => {

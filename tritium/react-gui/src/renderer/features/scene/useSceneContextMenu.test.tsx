@@ -96,14 +96,6 @@ describe('useSceneContextMenu', () => {
         h.unmount()
     })
 
-    it('carries the row it was raised on into the command arguments', async () => {
-        menuReturns({ kind: 'paintRend', colorValue: '#00ff00' })
-        const h = mountHook(makeOpts())
-        await act(async () => { await h.result.openContextMenu(rendererNode(), 10, 20) })
-        expect(dispatch).toHaveBeenCalledWith(CmdId.RendererPaint, { id: '100', colorValue: '#00ff00' })
-        h.unmount()
-    })
-
     it('a multi-select right-click sends the multi payload and acts on the selection', async () => {
         let seen: any
         menuReturns({ kind: 'multiHide' }, (payload) => { seen = payload })

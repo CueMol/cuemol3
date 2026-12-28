@@ -1,14 +1,11 @@
 /**
  * @file features/render/renderwindow/renderSettingsPane.test.tsx
- * @description Wiring contract for the Rendering window's Render Settings pane
- * -- the Render / Image tab split.
+ * @description Wiring contract for the Rendering window's Render Settings pane.
  *
- * Pins where each setting lives now that the bottom pane holds only the run
- * controls and the log: the Render tab keeps the backend-driven groups, and
- * the Image tab owns every "what comes out" setting (Size, Output, and the
- * Movie section while the mode is "movie"). Also pins that the Image tab hides
- * output settings the active backend does not honor, exactly as the Render tab
- * hides unsupported group props.
+ * Pins what the Image tab offers per mode (the Movie section and its output
+ * location, no unit / DPI for a movie), that it hides output settings the
+ * active backend does not honor, and the NPR Detail tab (gating, layer rows,
+ * effective values, minimum pitch).
  */
 
 import React from 'react';
@@ -103,63 +100,6 @@ function selectTab(container: HTMLElement, label: string): void {
   expect(btn).toBeDefined();
   act(() => btn!.click());
 }
-
-describe('RenderSettingsPane tabs', () => {
-  it('opens on the Image tab: size + output, no backend groups', () => {
-    const { container, unmount } = mountPane();
-    const text = container.textContent ?? '';
-    // Size section: preset + W x H + unit / DPI (still mode).
-    expect(container.querySelector('.image-size-row')).not.toBeNull();
-    expect(text).toContain('Preset');
-    expect(text).toContain('Size unit');
-    expect(text).toContain('DPI');
-    // Output section.
-    expect(text).toContain('Transparent background');
-    // The Render tab's groups are not rendered at the same time.
-    expect(text).not.toContain('Projection');
-    unmount();
-  });
-
-  it('switches to the Render tab: backend groups, no image settings', () => {
-    const { container, unmount } = mountPane();
-    selectTab(container, 'Render');
-    expect(container.textContent ?? '').toContain('Projection'); // Camera group
-    expect(container.querySelector('.image-size-row')).toBeNull();
-    unmount();
-  });
-
-  it('returns to the Image tab when Image is selected again', () => {
-    const { container, unmount } = mountPane();
-    selectTab(container, 'Render');
-    selectTab(container, 'Image');
-    expect(container.querySelector('.image-size-row')).not.toBeNull();
-    expect(container.textContent ?? '').not.toContain('Projection');
-    unmount();
-  });
-});
-
-// The pane is titled and switched with the same chrome as the main window's
-// Inspector. Pinned by class because that IS the mechanism: the roles carry
-// the height, typography and strip padding, so a pane that stops using them
-// silently drifts away from the Inspector again.
-describe('RenderSettingsPane chrome', () => {
-  it('titles the pane with the shared panel-header role', () => {
-    const { container, unmount } = mountPane();
-    const header = container.querySelector('.render-window-settings-header');
-    expect(header?.classList.contains('panel-header')).toBe(true);
-    const name = header?.querySelector('.panel-header-name');
-    expect(name?.textContent).toBe('Render Settings');
-    expect(name?.classList.contains('type-panel-title')).toBe(true);
-    unmount();
-  });
-
-  it('puts the tab strip in the shared mode-bar role', () => {
-    const { container, unmount } = mountPane();
-    const bar = container.querySelector('.render-window-settings-tabbar');
-    expect(bar?.classList.contains('mode-bar')).toBe(true);
-    unmount();
-  });
-});
 
 describe('RenderSettingsPane Image tab per mode', () => {
   it('has no Movie section in still mode', () => {

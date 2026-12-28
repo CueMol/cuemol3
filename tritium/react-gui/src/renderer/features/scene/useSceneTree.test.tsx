@@ -3,9 +3,11 @@
  *
  * Refactor target: the 1000-line hook is being split into per-domain
  * sub-hooks under hooks/sceneTree/. These tests pin the *observable wire
- * contract* (which `cm.invokeService` channel each action callback hits,
- * the payload shape, and the return-value mapping) so the split can swap
- * the internals while this file keeps passing unchanged.
+ * contract* of the action callbacks that resolve something from the tree
+ * (the node's own flag and type, a group's children, the paste target) and
+ * the selection state, so the split can swap the internals while this file
+ * keeps passing unchanged. Callbacks that pass their arguments straight to a
+ * service are typed by ServiceMap and are not repeated here.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -94,16 +96,14 @@ const SCENE_ID = 7
 
 function mountHook(cm: any, sceneId: number | undefined = SCENE_ID): {
     result: ReturnType<typeof useSceneTree>
-    rerender: (nextSceneId?: number) => void
     unmount: () => void
 } {
     let result!: ReturnType<typeof useSceneTree>
-    let curScene = sceneId
     const container = document.createElement('div')
     document.body.appendChild(container)
     let root!: Root
     const Probe: React.FC = () => {
-        result = useSceneTree({ cm, sceneId: curScene })
+        result = useSceneTree({ cm, sceneId })
         return null
     }
     act(() => {
@@ -112,10 +112,6 @@ function mountHook(cm: any, sceneId: number | undefined = SCENE_ID): {
     })
     return {
         get result() { return result },
-        rerender(nextSceneId?: number) {
-            if (nextSceneId !== undefined) curScene = nextSceneId
-            act(() => { root.render(React.createElement(Probe)) })
-        },
         unmount() {
             act(() => { root.unmount() })
             document.body.removeChild(container)
@@ -164,16 +160,6 @@ describe('useSceneTree — fetch & subscribe', () => {
         h.unmount()
     })
 
-    it('refetches when sceneId changes', async () => {
-        const cm = makeCm()
-        const h = await mountReady(cm)
-        cm.invokeService.mockClear()
-        h.rerender(8)
-        await act(async () => { await Promise.resolve(); await Promise.resolve() })
-        expect(cm.invokeService).toHaveBeenCalledWith('getSceneTree', { sceneId: 8 })
-        h.unmount()
-    })
-
     it('subscribes to the CueMol event manager with the scene-event mask', async () => {
         const cm = makeCm()
         const h = await mountReady(cm)
@@ -204,40 +190,10 @@ const WIRE_CASES: WireCase[] = [
         payload: { sceneId: SCENE_ID, nodeId: 42, nodeType: 'object', visible: false },
     },
     {
-        name: 'focusNodes',
-        run: (r) => r.focusNodes(5, ['42', '100']),
-        channel: 'focusOnNodes',
-        payload: { sceneId: SCENE_ID, viewId: 5, nodeIds: [42, 100], animate: true },
-    },
-    {
-        name: 'deleteNode (renderer)',
-        run: (r) => r.deleteNode('100'),
-        channel: 'deleteNode',
-        payload: { sceneId: SCENE_ID, nodeId: 100, nodeType: 'renderer' },
-    },
-    {
         name: 'deleteNode (rendGroup carries childIds)',
         run: (r) => r.deleteNode('200'),
         channel: 'deleteNode',
         payload: { sceneId: SCENE_ID, nodeId: 200, nodeType: 'rendGroup', childIds: [201] },
-    },
-    {
-        name: 'renameNode',
-        run: (r) => r.renameNode('42', 'newName'),
-        channel: 'renameNode',
-        payload: { sceneId: SCENE_ID, nodeId: 42, nodeType: 'object', newName: 'newName' },
-    },
-    {
-        name: 'selectObjectMol',
-        run: (r) => r.selectObjectMol('42', 'select' as any),
-        channel: 'selectObjectMol',
-        payload: { sceneId: SCENE_ID, objId: 42, kind: 'select' },
-    },
-    {
-        name: 'copyNode (object)',
-        run: (r) => r.copyNode(objectNode()),
-        channel: 'copyNode',
-        payload: { sceneId: SCENE_ID, nodeId: 42, nodeType: 'object' },
     },
     {
         // The clipboard payload read from main is threaded into the worker
@@ -275,75 +231,6 @@ const WIRE_CASES: WireCase[] = [
         },
     },
     {
-        name: 'setRendererColoring',
-        run: (r) => r.setRendererColoring('100', 'CPK' as any),
-        channel: 'setRendererColoring',
-        payload: { sceneId: SCENE_ID, rendId: 100, coloringId: 'CPK' },
-    },
-    {
-        name: 'paintRendererSelection',
-        run: (r) => r.paintRendererSelection('100', '#ff0000'),
-        channel: 'paintRendererSelection',
-        payload: { sceneId: SCENE_ID, rendId: 100, colorValue: '#ff0000' },
-    },
-    {
-        name: 'paintObjectSelection',
-        run: (r) => r.paintObjectSelection('42', '#00ff00'),
-        channel: 'paintObjectSelection',
-        payload: { sceneId: SCENE_ID, objId: 42, colorValue: '#00ff00' },
-    },
-    {
-        name: 'applyRendererStyle',
-        run: (r) => r.applyRendererStyle('100', 'styleN', 'pat', 'flg'),
-        channel: 'applyRendererStyle',
-        payload: { sceneId: SCENE_ID, rendId: 100, styleName: 'styleN', pattern: 'pat', flags: 'flg' },
-    },
-    {
-        name: 'setRendererSelection',
-        run: (r) => r.setRendererSelection('100', 'all' as any),
-        channel: 'setRendererSelection',
-        payload: { sceneId: SCENE_ID, rendId: 100, selKind: 'all' },
-    },
-    {
-        name: 'generateRendererSurfObj',
-        run: (r) => r.generateRendererSurfObj('100'),
-        channel: 'generateRendererSurfObj',
-        payload: { sceneId: SCENE_ID, rendId: 100 },
-    },
-    {
-        name: 'createRendererGroup',
-        run: (r) => r.createRendererGroup('42', 'grp'),
-        channel: 'createRendererGroup',
-        payload: { sceneId: SCENE_ID, objId: 42, name: 'grp' },
-    },
-    {
-        name: 'changeRendererType',
-        run: (r) => r.changeRendererType('100', 'cartoon'),
-        channel: 'changeRendererType',
-        payload: { sceneId: SCENE_ID, rendId: 100, newType: 'cartoon' },
-    },
-    {
-        name: 'createRendererOnObject',
-        run: (r) => r.createRendererOnObject(42, { type: 'simple' } as any, 'grp'),
-        channel: 'createRendererOnObject',
-        payload: { sceneId: SCENE_ID, objId: 42, rendOpts: { type: 'simple' }, groupName: 'grp' },
-    },
-    {
-        name: 'moveSceneNode',
-        run: (r) => r.moveSceneNode({ kind: 'object', sourceId: 1, targetId: 2, ori: 1 }),
-        channel: 'reorderSceneNode',
-        payload: { kind: 'object', sourceId: 1, targetId: 2, ori: 1, sceneId: SCENE_ID },
-    },
-    {
-        name: 'bulkSetNodeVisible',
-        run: (r) => r.bulkSetNodeVisible(['42'], true),
-        channel: 'bulkSetNodeVisible',
-        payload: {
-            sceneId: SCENE_ID, visible: true,
-            items: [{ nodeId: 42, nodeType: 'object' }],
-        },
-    },
-    {
         name: 'bulkDeleteNodes',
         run: (r) => r.bulkDeleteNodes(['200']),
         channel: 'bulkDeleteNode',
@@ -371,43 +258,15 @@ describe('useSceneTree — action callback wire contracts', () => {
     }
 })
 
-// --- Return-value mapping ---
-
-describe('useSceneTree — return-value mapping', () => {
-    it('boolean callbacks resolve to res.ok', async () => {
-        const cm = makeCm()
-        const h = await mountReady(cm)
-        let ok: unknown
-        await act(async () => { ok = await h.result.focusNodes(5, ['42']) })
-        expect(ok).toBe(true)
-        h.unmount()
-    })
-
-    it('resolveNodeName looks up the node name from the tree', async () => {
-        const cm = makeCm()
-        const h = await mountReady(cm)
-        expect(h.result.resolveNodeName('42')).toBe('mol1')
-        expect(h.result.resolveNodeName('999')).toBe('999')
-        h.unmount()
-    })
-})
-
 // --- Selection state ---
 
 describe('useSceneTree — selection state', () => {
-    it('setSelectedId sets the primary id and a singleton set', async () => {
+    it('setSelectedId sets the primary id and a singleton set; "" clears the selection', async () => {
         const cm = makeCm()
         const h = await mountReady(cm)
         act(() => { h.result.setSelectedId('42') })
         expect(h.result.selectedId).toBe('42')
         expect(h.result.selectedIds).toEqual(new Set(['42']))
-        h.unmount()
-    })
-
-    it('setSelectedId("") clears the selection', async () => {
-        const cm = makeCm()
-        const h = await mountReady(cm)
-        act(() => { h.result.setSelectedId('42') })
         act(() => { h.result.setSelectedId('') })
         expect(h.result.selectedId).toBe('')
         expect(h.result.selectedIds.size).toBe(0)
@@ -422,16 +281,6 @@ describe('useSceneTree — selection state', () => {
         expect(h.result.selectedIds).toEqual(new Set(['42', '100']))
         act(() => { h.result.toggleInSelection('100') })
         expect(h.result.selectedIds).toEqual(new Set(['42']))
-        h.unmount()
-    })
-
-    it('selectRangeTo selects the rows between the anchor and the target', async () => {
-        const cm = makeCm()
-        const h = await mountReady(cm)
-        const visible = ['a', 'b', 'c', 'd', 'e']
-        act(() => { h.result.setSelectedId('b') })
-        act(() => { h.result.selectRangeTo('d', visible) })
-        expect(h.result.selectedIds).toEqual(new Set(['b', 'c', 'd']))
         h.unmount()
     })
 

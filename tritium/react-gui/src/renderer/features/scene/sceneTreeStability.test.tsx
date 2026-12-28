@@ -52,19 +52,13 @@ function mount() {
 beforeEach(() => vi.clearAllMocks())
 
 describe('useSceneTree result identity', () => {
-  it('hands back the same bundle when nothing changed', () => {
+  it('hands back the same bundle until the selection changes', () => {
     const h = mount()
     const first = h.result
     const firstOps = h.result.selectedHasOps
     h.rerender()
     expect(h.result).toBe(first)
     expect(h.result.selectedHasOps).toBe(firstOps)
-    h.unmount()
-  })
-
-  it('hands back a new bundle when the selection changes', () => {
-    const h = mount()
-    const first = h.result
     act(() => h.result.setSelectedId('10'))
     expect(h.result).not.toBe(first)
     expect(h.result.selectedId).toBe('10')

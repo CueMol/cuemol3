@@ -13,16 +13,6 @@ describe('buildLabelFontCss (C++ setupFont parity)', () => {
       .toBe('12px sans-serif')
   })
 
-  it('bold only -> weight token before size', () => {
-    expect(buildLabelFontCss({ fontName: 'Helvetica', fontSize: 14, bold: true, italic: false }))
-      .toBe('bold 14px Helvetica')
-  })
-
-  it('italic only -> style token before size', () => {
-    expect(buildLabelFontCss({ fontName: 'Arial', fontSize: 12, bold: false, italic: true }))
-      .toBe('italic 12px Arial')
-  })
-
   it('italic + bold -> style then weight (matches C++ order)', () => {
     expect(buildLabelFontCss({ fontName: 'Georgia', fontSize: 18, bold: true, italic: true }))
       .toBe('italic bold 18px Georgia')

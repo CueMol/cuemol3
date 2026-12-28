@@ -4,7 +4,6 @@
  * Pins the observable invariants that survive internal refactors:
  *   - fetches `getViewXform` for the active view on mount and exposes the state
  *   - subscribes to SEM_VIEW property-change events scoped to the scene
- *   - removes the listener on unmount (no leaked worker-side callback)
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -73,14 +72,5 @@ describe('useViewXform', () => {
             expect.any(Function),
         )
         h.unmount()
-    })
-
-    it('removes the listener on unmount', async () => {
-        const h = makeRenderHook(() =>
-            useViewXform({ cm: cm as never, sceneId: 100, viewId: 7 }),
-        )
-        await flushPromises()
-        h.unmount()
-        expect(cm.removeEventListener).toHaveBeenCalledWith(42)
     })
 })

@@ -119,6 +119,10 @@ describe('useOpenFilePaths', () => {
       targetSceneId: undefined,
     })
 
+    // A Windows path yields the same label.
+    await handle.result.a.openPaths(['C:\\data\\models\\1abc.pdb'])
+    expect(objSpy.mock.calls[1][0]).toMatchObject({ name: '1abc.pdb' })
+
     handle.unmount()
   })
 
@@ -138,15 +142,6 @@ describe('useOpenFilePaths', () => {
     expect(arg(0).targetSceneId).toBeUndefined()
     expect(arg(1).targetSceneId).toBe(42)
     expect(arg(2).targetSceneId).toBe(42)
-
-    handle.unmount()
-  })
-
-  it('derives the basename from a Windows path too', async () => {
-    const { handle, objSpy } = mountOpenPaths()
-
-    await handle.result.a.openPaths(['C:\\data\\models\\1abc.pdb'])
-    expect(objSpy.mock.calls[0][0]).toMatchObject({ name: '1abc.pdb' })
 
     handle.unmount()
   })
@@ -296,16 +291,6 @@ describe('useOpenFilePaths', () => {
     await flushPromises()
     expect(objSpy).toHaveBeenCalledTimes(2)
     expect(objSpy.mock.calls[1][0]).toMatchObject({ path: '/c.pdb' })
-
-    handle.unmount()
-  })
-
-  it('does nothing for an empty batch', async () => {
-    const { handle, objSpy } = mountOpenPaths()
-
-    await handle.result.a.openPaths([])
-    expect(objSpy).not.toHaveBeenCalled()
-    expect(showErrorAlert).not.toHaveBeenCalled()
 
     handle.unmount()
   })

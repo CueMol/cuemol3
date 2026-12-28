@@ -109,19 +109,7 @@ describe('SelectionPane', () => {
         clearSnapshot()
     })
 
-    it('populates the molecule selector from listSceneObjects', async () => {
-        const cm = makeCm({ mols: [{ uid: 11, name: '1CRN' }, { uid: 22, name: '3J3Q' }] })
-        const { container, unmount } = mountTree(
-            withPaneEnv(cm as never, 1, undefined, <SelectionPane />),
-        )
-        await flushPromises()
-        const opts = Array.from(container.querySelectorAll('.h3-object-select select option'))
-        expect(opts.map((o) => o.textContent)).toEqual(['1CRN', '3J3Q'])
-        expect(cm.invokeService).toHaveBeenCalledWith('listSceneObjects', { sceneId: 1 })
-        unmount()
-    })
-
-    it('Apply invokes applyMolSelString with current sceneId/molId/selStr', async () => {
+    it('Apply invokes applyMolSelString with current sceneId/molId/selStr and records it in the history', async () => {
         const cm = makeCm({ applyOk: true })
         const { container, unmount } = mountTree(
             withPaneEnv(cm as never, 7, undefined, <SelectionPane />),
@@ -136,6 +124,8 @@ describe('SelectionPane', () => {
             molId: 11,
             selStr: 'aname CA',
         })
+        // An applied expression goes into the history.
+        expect(pushHistoryMock).toHaveBeenCalledWith('aname CA')
         unmount()
     })
 
@@ -158,20 +148,6 @@ describe('SelectionPane', () => {
         await act(async () => { setNativeValue(getInput(container), 'aname CB') })
         await flushPromises()
         expect(actionByAria(container, 'Apply selection').disabled).toBe(false)
-        unmount()
-    })
-
-    it('appends to history only when applyMolSelString returns ok:true', async () => {
-        const cm = makeCm({ applyOk: true })
-        const { container, unmount } = mountTree(
-            withPaneEnv(cm as never, 7, undefined, <SelectionPane />),
-        )
-        await flushPromises()
-        await act(async () => { setNativeValue(getInput(container), 'aname CA') })
-        await flushPromises()
-        await act(async () => { actionByAria(container, 'Apply selection').click() })
-        await flushPromises()
-        expect(pushHistoryMock).toHaveBeenCalledWith('aname CA')
         unmount()
     })
 

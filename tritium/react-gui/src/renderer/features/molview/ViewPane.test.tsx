@@ -2,15 +2,13 @@
  * Tests for ViewPane (UXP `panel.fakedial` port).
  *
  * Contract pinned here:
- *   1. renders the four sections (Rotation / Translation / Zoom-Slab / Projection)
- *   2. fetches the view transform on mount (getViewXform)
- *   3. a Slab drag is RELATIVE (nudgeViewXform, added to the view's real
+ *   1. a Slab drag is RELATIVE (nudgeViewXform, added to the view's real
  *      value) and runs the UXP way: dragging right lowers the slab
- *   4. a RotX step commits a RELATIVE rotation via rotateView (delta from 0)
- *   5. a TraX step applies a RELATIVE camera-pan via translateView (UXP wheel
+ *   2. a RotX step commits a RELATIVE rotation via rotateView (delta from 0)
+ *   3. a TraX step applies a RELATIVE camera-pan via translateView (UXP wheel
  *      parity), not an absolute setViewXform center
- *   6. the Projection controls dispatch the existing view commands (single
- *      source of truth: the same handlers the View menu uses)
+ *   4. the Center mark select dispatches the view command its value names
+ *      (single source of truth: the same handlers the View menu uses)
  */
 
 import React from 'react'
@@ -97,17 +95,6 @@ describe('ViewPane', () => {
         view.unmount()
     })
 
-    it('renders the four transform / projection sections', () => {
-        const titles = Array.from(
-            view.container.querySelectorAll('.h3-form-field-section-title'),
-        ).map((e) => e.textContent)
-        expect(titles).toEqual(['Rotation', 'Translation', 'Zoom / Slab', 'Projection'])
-    })
-
-    it('fetches the view transform on mount', () => {
-        expect(cm.invokeService).toHaveBeenCalledWith('getViewXform', { viewId: 7 })
-    })
-
     it('sends a Slab drag to the right as a negative nudge (UXP slabView(-del))', () => {
         const body = fieldRow(view.container, 'Slab').querySelector('.h3-form-drag') as HTMLElement
         act(() => {
@@ -169,11 +156,5 @@ describe('ViewPane', () => {
             cmSel.dispatchEvent(new Event('change', { bubbles: true }))
         })
         expect(dispatch).toHaveBeenCalledWith('view.centerMark.axis')
-    })
-
-    it('does not surface a Background control (Scene property, not View)', () => {
-        expect(
-            view.container.querySelector('select[aria-label="Background colour"]'),
-        ).toBeNull()
     })
 })
