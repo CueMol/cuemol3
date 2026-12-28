@@ -196,6 +196,16 @@ react-gui の Vitest の監査 ([261228-react-gui-vitest-audit/](../reviews/2612
 - `plugins/sequence` の `getSeqPanelData`、`plugins/mdtools` の `getTrajectoryState`
 - scene の preset の既定値 (テストに手で写してある C++ の既定値)
 
+**テストを減らすときに、本体を壊しても落ちるテストが無いと分かったもの**
+
+- `S/sceneTree/reorderSceneNode.ts` の、自分自身の位置への移動を無視する early return
+- `features/inspector/PropertiesTab.tsx` が `isObject` のとき object 用の共通ページを選ぶこと
+- `main` の `parseFileArgs` の、dev 起動での `argv.slice(2)` (`'.'` を捨てる処理が誤りを隠す)
+- `S/file` の `loadObject` と `getCompatibleRendererNames` が `contentFirst` を `pickReaderName` に
+  渡すこと (内容優先と拡張子優先で結果が変わる file を fixture に使う)
+- `hooks/sceneTree/sceneClipIo.ts` の `writeSceneClip` (`CLIPBOARD_CUEMOL_WRITE` の payload と、
+  書き込みに失敗したとき false を返すこと)
+
 **inspector の parity の fixture** (`features/inspector/__fixtures__/rendererProps.json`)
 
 - `cap_mode` と `map_type_resolved` が無く、`schema/map.ts` と `densitymap.ts` の該当行
