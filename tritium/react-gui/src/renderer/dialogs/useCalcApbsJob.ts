@@ -10,6 +10,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol';
+import { fireService } from '@renderer/utils/fireService';
 import type {
   ApbsUpdate,
   ApbsUpdatePhase,
@@ -67,6 +68,8 @@ export function useCalcApbsJob(opts: {
   const [job, setJob] = useState<ApbsJob | null>(null);
 
   const pendingRef = useRef<{ jobId: string } | null>(null);
+  // Bumped by each start, Stop and reset (see useRenderJob).
+  const runRef = useRef(0);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
@@ -122,6 +125,7 @@ export function useCalcApbsJob(opts: {
   const start = useCallback(
     async (args: CalcApbsStartArgs) => {
       if (!cm) return;
+      const run = ++runRef.current;
       setJob({
         status: 'running',
         statusText: 'Starting...',
@@ -131,9 +135,14 @@ export function useCalcApbsJob(opts: {
       try {
         res = await cm.invokeService('calcApbsStart', args);
       } catch (e) {
+        if (run !== runRef.current) return;
         setJob((prev) =>
           prev ? { ...prev, status: 'error', statusText: 'Error', error: String(e) } : prev,
         );
+        return;
+      }
+      if (run !== runRef.current) {
+        if (res?.ok) fireService(cm, 'calcApbsCancel', { jobId: res.jobId });
         return;
       }
       if (res?.ok) {
@@ -157,6 +166,7 @@ export function useCalcApbsJob(opts: {
   );
 
   const cancel = useCallback(async () => {
+    runRef.current++;
     const pending = pendingRef.current;
     pendingRef.current = null;
     setJob((prev) =>
@@ -175,6 +185,7 @@ export function useCalcApbsJob(opts: {
 
   /** Clear job state (called when the dialog reopens). */
   const reset = useCallback(() => {
+    runRef.current++;
     pendingRef.current = null;
     setJob(null);
   }, []);

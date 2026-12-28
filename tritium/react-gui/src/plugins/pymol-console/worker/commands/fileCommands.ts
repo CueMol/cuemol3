@@ -179,7 +179,8 @@ async function loadUrl(ctx: WorkerContext, args: Record<string, string>, cc: Cmd
     return { ok: false, error: `Error: no reader for ${leaf}; give format=<reader>` }
   }
   const objectName = args.object !== '' ? args.object : pymolFileStem(leaf)
-  if (isMultiplexed(args.multiplex)) return loadMultiplexed(ctx, cc, { url, reader: readerName }, objectName, args.zoom)
+  const source = { url, reader: readerName, gzip: /\.gz$/i.test(leaf) }
+  if (isMultiplexed(args.multiplex)) return loadMultiplexed(ctx, cc, source, objectName, args.zoom)
   const rend = consoleRendererArgs(buildHeadlessFileOpenOptions(ctx, {
     readerName,
     objectName,
@@ -188,13 +189,12 @@ async function loadUrl(ctx: WorkerContext, args: Record<string, string>, cc: Cmd
   }), args.zoom)
   // fetch_url registers the download with the run, so Stop cancels it.
   const res = await runOp(ctx, cc, 'fetch_url', {
-    url,
-    reader: readerName,
+    ...source,
     name: objectName,
     ...rend,
   })
   if (!res.ok) return res
-  noteSource(cc.sceneId, objectName, { url, reader: readerName })
+  noteSource(cc.sceneId, objectName, source)
   await adoptPresetRenderers(ctx, cc, objectName)
   await applyRememberedToObject(ctx, cc, objectName)
   cc.print(` load: "${url}" loaded as "${objectName}".`)

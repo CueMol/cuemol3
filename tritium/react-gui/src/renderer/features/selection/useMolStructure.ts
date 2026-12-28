@@ -80,12 +80,18 @@ export function useMolStructure(
     const inflightResiduesRef = useRef<Map<string, Promise<MolResidueEntry[]>>>(new Map());
     const inflightAtomsRef = useRef<Map<string, Promise<MolAtomEntry[]>>>(new Map());
 
+    // Moves only when the caches are cleared, unlike `guard`, which moves with
+    // every object event: a reply for the molecule still shown is wanted.
+    const lazyGuard = useStaleGuard();
+    const lazyTokenRef = useRef(0);
+
     const clearLazyCaches = useCallback(() => {
+        lazyTokenRef.current = lazyGuard.next();
         setResiduesByChain((prev) => (prev.size === 0 ? prev : new Map()));
         setAtomsByResidue((prev) => (prev.size === 0 ? prev : new Map()));
         inflightResiduesRef.current.clear();
         inflightAtomsRef.current.clear();
-    }, []);
+    }, [lazyGuard]);
 
     const guard = useStaleGuard();
     const fetchChains = useCallback(() => {
@@ -152,10 +158,12 @@ export function useMolStructure(
             if (cached) return Promise.resolve(cached);
             const inflight = inflightResiduesRef.current.get(chainName);
             if (inflight) return inflight;
+            const token = lazyTokenRef.current;
             const promise = cm
                 .invokeService('getMolResidues', { sceneId: sid, molId: mid, chainName })
                 .then((res) => {
                     const list = res?.ok ? res.residues : [];
+                    if (!lazyGuard.isCurrent(token)) return list;
                     setResiduesByChain((prev) => {
                         const next = new Map(prev);
                         next.set(chainName, list);
@@ -168,12 +176,12 @@ export function useMolStructure(
                     return [] as MolResidueEntry[];
                 })
                 .finally(() => {
-                    inflightResiduesRef.current.delete(chainName);
+                    if (lazyGuard.isCurrent(token)) inflightResiduesRef.current.delete(chainName);
                 });
             inflightResiduesRef.current.set(chainName, promise);
             return promise;
         },
-        [cm, residuesByChain],
+        [cm, residuesByChain, lazyGuard],
     );
 
     const loadAtoms = useCallback(
@@ -186,6 +194,7 @@ export function useMolStructure(
             if (cached) return Promise.resolve(cached);
             const inflight = inflightAtomsRef.current.get(key);
             if (inflight) return inflight;
+            const token = lazyTokenRef.current;
             const promise = cm
                 .invokeService('getMolAtoms', {
                     sceneId: sid,
@@ -195,6 +204,7 @@ export function useMolStructure(
                 })
                 .then((res) => {
                     const list = res?.ok ? res.atoms : [];
+                    if (!lazyGuard.isCurrent(token)) return list;
                     setAtomsByResidue((prev) => {
                         const next = new Map(prev);
                         next.set(key, list);
@@ -207,12 +217,12 @@ export function useMolStructure(
                     return [] as MolAtomEntry[];
                 })
                 .finally(() => {
-                    inflightAtomsRef.current.delete(key);
+                    if (lazyGuard.isCurrent(token)) inflightAtomsRef.current.delete(key);
                 });
             inflightAtomsRef.current.set(key, promise);
             return promise;
         },
-        [cm, atomsByResidue],
+        [cm, atomsByResidue, lazyGuard],
     );
 
     return {
