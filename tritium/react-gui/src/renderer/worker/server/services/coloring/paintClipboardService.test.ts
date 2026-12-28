@@ -258,14 +258,16 @@ describe('pastePaintEntries', () => {
         expect(f.list).toHaveLength(5)
     })
 
-    it('inserts before the selected row, keeping clipboard order', () => {
-        const { ctx, list, insertBefore } = makeFixture()
+    it('inserts before the selected row, keeping clipboard order, under a single undo txn', () => {
+        const { ctx, list, insertBefore, startUndoTxn, commitUndoTxn } = makeFixture()
         const entries = okOf(services.copyPaintEntries(ctx, { ...TARGET, idxs: [0, 1] })).entries
         expect(services.pastePaintEntries(ctx, { ...TARGET, idx: 2, entries }))
             .toEqual({ ok: true, count: 2, startIdx: 2 })
         // Inserted at a fixed index in reverse, so A precedes B on the list.
         expect(insertBefore.mock.calls.map((c) => c[0])).toEqual([2, 2])
         expect(list.map(selOf)).toEqual(['A', 'B', 'A', 'B', 'C'])
+        expect(startUndoTxn).toHaveBeenCalledExactlyOnceWith('Paste paint entry')
+        expect(commitUndoTxn).toHaveBeenCalledTimes(1)
     })
 
     it('skips rows whose selection no longer compiles', () => {

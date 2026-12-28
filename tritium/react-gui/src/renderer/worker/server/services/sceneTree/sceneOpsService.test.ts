@@ -14,7 +14,7 @@ vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
 }))
 
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
-import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { recordDeleteNode, recordOp } from '@renderer/worker/server/actions/serviceOps'
 import { fakeObject, fakeRenderer, fakeScene, fakeView, makeWorkerCtx, type FakeObject } from '@renderer/worker/testing'
 
 function makeCtx(...objects: FakeObject[]) {
@@ -158,6 +158,15 @@ describe('sceneOps service', () => {
             expect(services.deleteNode(ctx, {
                 sceneId: 1, nodeId: 1, nodeType: 'scene',
             }).ok).toBe(false)
+        })
+
+        it('records a delete once, and nothing for one it refuses', () => {
+            const { ctx } = makeCtx(fakeObject({ uid: 10 }))
+            vi.mocked(recordDeleteNode).mockClear()
+            expect(services.deleteNode(ctx, { sceneId: 1, nodeId: 999, nodeType: 'object' }).ok).toBe(false)
+            expect(recordDeleteNode).not.toHaveBeenCalled()
+            expect(services.deleteNode(ctx, { sceneId: 1, nodeId: 10, nodeType: 'object' }).ok).toBe(true)
+            expect(recordDeleteNode).toHaveBeenCalledTimes(1)
         })
     })
 

@@ -132,7 +132,18 @@ const sceneCmd: PymCommand = {
     cc.requestScene({ op: 'new', name: '' }) ? { ok: true } : { ok: false, error: 'Error: not in a script' },
 }
 
-const STUBS = [mutating, readOnly, failing, unsupportedCmd, downloading, outside, saveAtEnd, chdir, sceneCmd]
+/** `undo` / `redo` as a dialect declares them; the runtime never runs the body. */
+const undoStackCmd = (name: 'undo' | 'redo'): PymCommand => ({
+  name,
+  undoStack: name,
+  params: [],
+  mode: 'strict',
+  mutates: false,
+  summary: 'stub',
+  run: () => ({ ok: false, error: 'Error: body ran' }),
+})
+
+const STUBS = [mutating, readOnly, failing, unsupportedCmd, downloading, outside, saveAtEnd, chdir, sceneCmd, undoStackCmd('undo'), undoStackCmd('redo')]
 
 vi.mock('@renderer/worker/server/services/helpers/streamFetchToReader', () => ({
   cancelStream: vi.fn(() => true),
@@ -346,6 +357,27 @@ describe('runCommand', () => {
     expect(errors.map((e) => e.text).join()).toContain('must be the only command on the line')
     // What ran before it is kept, as with any other failure.
     expect(scene.undo.committed).toHaveLength(1)
+  })
+
+  it.each(['undo', 'redo'] as const)('runs a lone %s with no transaction, and refuses it in a longer line', async (name) => {
+    const step = vi.fn(() => true)
+    const scene = fakeScene({
+      uid: 1,
+      extra: {
+        [name]: step,
+        getUndoSize: () => 1, getUndoDesc: () => 'edit', getRedoSize: () => 1, getRedoDesc: () => 'edit',
+      },
+    })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    const alone = await runCommand(ctx, { dialect: 'pymol', sceneId: 1, viewId: 7, runId: 'u1', text: name })
+    expect(alone.ok && !alone.aborted).toBe(true)
+    expect(step).toHaveBeenCalledTimes(1)
+    expect(scene.startUndoTxn).not.toHaveBeenCalled()
+
+    const mixed = await runCommand(ctx, { dialect: 'pymol', sceneId: 1, viewId: 7, runId: 'u2', text: `mutate; ${name}` })
+    const errors = mixed.ok ? mixed.entries.filter((e) => e.kind === 'error') : []
+    expect(errors.map((e) => e.text)).toEqual([`Error: ${name} must be the only command on the line`])
+    expect(step).toHaveBeenCalledTimes(1)
   })
 
   it('runs a command a script ends with once its transaction has committed', async () => {

@@ -10,9 +10,16 @@ vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => 
 
 const { naviHitTest, naviClickAtom, naviResidSel, naviCtxSelect, naviCtxUnselect } = services;
 
-/** Every hit test of view 1 answers `hitStr`; the hit atom is A.10.CA of molecule 1. */
+/** A selection that keeps the expression it was compiled from. */
+function fakeSel() {
+    const sel = { text: '', compile: (str: string) => { sel.text = str; return true; } };
+    return sel;
+}
+
+/** Every hit test of view 1 answers `hitStr`; the hit atom is A.10.CA of molecule 1, and atom 41 is in A.7. */
 function makeCtx(hitStr: string | null = null) {
     const atom = { id: 42, chainName: 'A', residIndex: '10', name: 'CA' };
+    const atomOfResid7 = { ...atom, id: 41, residIndex: '7' };
     const rrs = {
         fromSel: vi.fn(),
         contains: vi.fn(() => false),
@@ -22,7 +29,7 @@ function makeCtx(hitStr: string | null = null) {
     };
     const mol = fakeObject({
         uid: 1,
-        extra: { getAtomByID: () => atom, getAtom: () => atom, getResidue: () => ({}) },
+        extra: { getAtomByID: (id: number) => (id === 41 ? atomOfResid7 : atom), getAtom: () => atom, getResidue: () => ({}) },
         rendererDefaults: { extra: { addLabel: vi.fn(() => true), removeLabel: vi.fn() } },
     });
     const view = fakePickView({ uid: 1, extra: { hitTestResult: () => hitStr } });
@@ -31,9 +38,9 @@ function makeCtx(hitStr: string | null = null) {
     const { ctx } = makeWorkerCtx({
         scenes: [scene],
         getService: () => msgLog,
-        createObj: (cls) => (cls === 'ResidRangeSet' ? rrs : { compile: () => true }),
+        createObj: (cls) => (cls === 'ResidRangeSet' ? rrs : fakeSel()),
     });
-    return { ctx, scene, msgLog, rrs };
+    return { ctx, scene, mol, msgLog, rrs };
 }
 
 describe('naviHitTest', () => {
@@ -122,6 +129,12 @@ describe('naviResidSel', () => {
         expect(rrs.append).not.toHaveBeenCalled();
         expect(scene.undo.committed).toEqual(['Toggle select atom(s)']);
     });
+
+    it('extend adds the residues from the previous pick to this one', async () => {
+        const { ctx, mol, rrs } = makeCtx(pickHit());
+        await naviResidSel(ctx, { viewId: 1, x: 0, y: 0, mode: 'extend', prevObjId: 1, prevAtomId: 41 });
+        expect(rrs.append).toHaveBeenCalledExactlyOnceWith(mol, expect.objectContaining({ text: "'A'.7:10.*" }));
+    });
 });
 
 describe('naviTool action-log records', () => {
@@ -159,5 +172,17 @@ describe('naviCtxtMenu action-log records', () => {
             [99, 'set_mol_selection', { objId: 1, selection: "'A'.10.*" }, ['objId']],
             [99, 'set_mol_selection', { objId: 1, selection: '' }, ['objId']],
         ]);
+    });
+
+    it('selects, returns and records the same expression for an atom, a chain and the whole molecule', () => {
+        const expected = { atom: 'aid 42', chain: "c;'A'", mol: '*' } as const;
+        for (const mode of ['atom', 'chain', 'mol'] as const) {
+            const { ctx, mol } = makeCtx();
+            vi.mocked(recordOp).mockClear();
+            const selStr = expected[mode];
+            expect(naviCtxSelect(ctx, { viewId: 1, objId: 1, atomId: 42, mode })).toEqual({ ok: true, selStr });
+            expect(mol.sel).toMatchObject({ text: selStr });
+            expect(vi.mocked(recordOp).mock.calls.map((c) => c[3])).toEqual([{ objId: 1, selection: selStr }]);
+        }
     });
 });

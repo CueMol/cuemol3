@@ -22,7 +22,7 @@ import type {
     PasteNodeResult,
 } from '@renderer/worker/server/services/clipboard/clipboard.service'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { okOf } from '@renderer/worker/testing'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx, okOf } from '@renderer/worker/testing'
 
 /**
  * Round-trip a copy result into a paste call, as the renderer does via the
@@ -307,6 +307,29 @@ describe('sceneClipboard.copyNodes (multi-selection copy)', () => {
         expect(res.ok).toBe(true)
     })
 
+    it('copies a member once when its group is selected with it', () => {
+        // The member is reached twice: through the group and by itself. It
+        // was serialized twice once, and the paste made two copies.
+        const mol = fakeObject({
+            renderers: [
+                fakeRenderer({ uid: 50, type: '*group', name: 'grpA' }),
+                fakeRenderer({ uid: 100, group: 'grpA', extra: { wrapped: 'native100' } }),
+                fakeRenderer({ uid: 101, group: 'grpA', extra: { wrapped: 'native101' } }),
+            ],
+        })
+        const arrayToXML = vi.fn(() => ({}))
+        const { ctx } = makeWorkerCtx({
+            scenes: [fakeScene({ uid: 7, objects: [mol] })],
+            extra: { strMgr: { arrayToXML }, svc: { copyToTypedArray: () => new Uint8Array([1]) } },
+        })
+        const res = services.copyNodes(ctx, {
+            sceneId: 7,
+            nodeIds: [50, 100],
+            nodeTypes: ['rendGroup', 'renderer'],
+        })
+        expect(res.ok).toBe(true)
+        expect(arrayToXML).toHaveBeenCalledExactlyOnceWith(['native100', 'native101'])
+    })
 })
 
 describe('sceneClipboard.pasteNode', () => {
