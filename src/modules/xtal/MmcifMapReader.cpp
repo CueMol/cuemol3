@@ -251,11 +251,17 @@ void MmcifMapReader::readSymmLine(CifParser &parser)
 
     if (!parser.tokenizeLine()) return;
 
-    LString sgname = parser.getToken(nSgNameID);
-    int nSG;
-    if (!parser.getToken(nSgID).toInt(&nSG)) {
-        warning("Int_Tables_number not found");
-        return;
+    LString sgname;
+    if (nSgNameID >= 0) sgname = parser.getToken(nSgNameID);
+    int nSG = -1;
+    if (nSgID < 0 || !parser.getToken(nSgID).toInt(&nSG)) {
+        // The number is optional; the name identifies the group as well.
+        auto *pDB = symm::SymOpDB::getInstance();
+        if (nSgNameID >= 0) nSG = pDB->getSgIDByCName(sgname);
+        if (nSG < 1) {
+            warning("no Int_Tables_number, and unknown space group name <" + sgname + ">");
+            return;
+        }
     }
 
     // symm::CrystalInfoPtr pci = m_pMol->getCreateExtData("CrystalInfo");

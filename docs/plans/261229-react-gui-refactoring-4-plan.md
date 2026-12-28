@@ -47,7 +47,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 |
 |---|---|---|---|
-| a | N1 地図と結晶の読み込みの不具合 | S-M | 密度の絶対値が変わる |
 | b | N2a addon が配列と dict の値を黙って落とす | S | 誤った引数が例外になる |
 | c | N2b qlib と binding の、誤りを知らせない経路 | S-M | 誤った引数が例外になる (UXP も) |
 | d | N3 分子の読み書きの小さな不具合 | S | 一部変わる |
@@ -97,19 +96,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ## 7. C++・node addon・Python
 
 どの不具合も、再現するテストを先に書く。
-
-### N1. 地図と結晶の読み込み (`src/modules/xtal/`)
-
-ソースを読んで見つけたもので、再現はしていない。
-
-- `MapFFT.cpp` の `doFFT`: 体積の代わりに `a*b*c` で割る。直交でない cell で密度の絶対値がずれる (gamma = 120 度で
-  約 13% 低い)。sigma 単位の contour には影響しない。**直すと、絶対値の level を保存した既存の scene の見た目が変わる**ので
-  リリースノートに書く。
-- `MTZ2MapReader.cpp`: DCELL だけを読み `CELL` を無視する。DCELL の無い file では cell が、RESO の無い file では分解能の
-  範囲が未初期化のまま使われる。`CELL` を代わりに使い、どちらも無ければ理由の付いた例外にする。
-- 同じ PR で `opMatrix.ts` の `load_mtz` (今は `NOT_RUN` の `fixture`) を `ROWS` に移す。`test_sf_to_map.cpp` がメモリ上で
-  組み立てている MTZ と同じ形の fixture を、結合テストの中で作る。
-- `MmcifMapReader.cpp`: `_symmetry.Int_Tables_number` が無いと例外になる。読んでいる空間群の名前から引く。
 
 ### N2a. addon が配列と dict の値を黙って落とす (`tritium/core/cxx_src/wrapper.cpp`)
 

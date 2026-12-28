@@ -55,8 +55,6 @@ export type Reason =
   | 'gl'
   /** It runs another program (APBS, a ray tracer in its own process). */
   | 'external'
-  /** Its input format has no sample file in the repository. */
-  | 'fixture'
 
 export const NOT_RUN: Record<string, Reason> = {
   fetch_pdb: 'network',
@@ -69,7 +67,6 @@ export const NOT_RUN: Record<string, Reason> = {
   export_image: 'gl',
   render_image: 'external',
   calc_elepot: 'external',
-  load_mtz: 'fixture',
 }
 
 const MOL = (f: Fixture) => ({ objId: f.id('1CRN') })
@@ -129,6 +126,7 @@ export const ROWS: Row[] = [
   { op: 'load_mmcif', base: 'empty', args: (f) => ({ path: f.data('1crn.cif') }) },
   { op: 'load_ccp4', base: 'empty', args: (f) => ({ path: writeCcp4(f.tmp('synth.ccp4')) }) },
   { op: 'load_psf', base: 'empty', args: (f) => ({ path: f.data('water.psf'), coordFile: f.data('water.coor') }) },
+  { op: 'load_mtz', base: 'empty', args: (f) => ({ path: writeMtz(f.tmp('coeffs.mtz')) }) },
   { op: 'load_amber', base: 'empty', args: (f) => ({ path: f.data('water.prmtop'), coordFile: f.data('water.inpcrd') }) },
   { op: 'load_msms', base: 'empty', args: (f) => ({ path: f.data('tetrahedron.face') }) },
   { op: 'save_scene', base: 'mol', args: (f) => ({ path: f.tmp('saved.qsc'), embedAll: true }) },
@@ -348,5 +346,28 @@ export function writeCcp4(path: string): string {
   buf.writeUInt8(0x41, 53 * 4 + 1)
   real(55, Math.sqrt(sq / n ** 3 - mean * mean))
   writeFileSync(path, buf)
+  return path
+}
+
+/** Write an MTZ file with one reflection of a P 1 crystal, and return its path. */
+export function writeMtz(path: string): string {
+  const refl = [1, 2, 3, 100, 40] // H K L FWT PHWT
+  const head = Buffer.alloc(80)
+  head.write('MTZ ', 'ascii')
+  head.writeInt32LE(20 + refl.length + 1, 4) // word the records start at
+  head.writeUInt8(0x44, 8)
+  head.writeUInt8(0x41, 9)
+  const body = Buffer.alloc(refl.length * 4)
+  refl.forEach((v, i) => body.writeFloatLE(v, i * 4))
+  const records = [
+    'VERS MTZ:V1.1',
+    'NCOL 5 1 0',
+    "SYMINF 1 1 P 1 'P 1' PG1",
+    `RESO ${1 / 400} ${1 / 9}`,
+    ...['H H', 'K H', 'L H', 'FWT F', 'PHWT P'].map((c) => `COLUMN ${c} 0 1 1`),
+    'DCELL 1 13 11 17 90 90 90',
+    'END',
+  ]
+  writeFileSync(path, Buffer.concat([head, body, Buffer.from(records.map((r) => r.padEnd(80)).join(''), 'ascii')]))
   return path
 }

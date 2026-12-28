@@ -148,6 +148,12 @@ namespace symm {
       return qlib::LScrMatrix4D(qlib::Matrix4D(getOrthMat()));
     }
 
+    /// Volume of the unit cell (the matrix is triangular)
+    double getVolume() const {
+      const Matrix3D &m = getOrthMat();
+      return m.aij(1,1)*m.aij(2,2)*m.aij(3,3);
+    }
+
     // get fractionalization matrix
     const Matrix3D &getFracMat() const;
 

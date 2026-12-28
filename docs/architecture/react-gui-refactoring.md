@@ -594,3 +594,12 @@ property の書き込みの option (preview / commit / abort、元の値に戻�
 `worker/integration/inspectorFixture.itest.ts` が C++ の宣言と比べ、違えば失敗する。`CAPTURE_PROPS=1` を付けると同じテストが
 書き直す。snapshot の「何も書かない行」は `(disabled)` と `(not driven)` に分け、上限にある数値は 1 段下げて書き込みを見る。
 drawmode の gate は fixture の variant (`draw-lines`) が持つ。
+
+### 構造因子から作る地図 (C++ `src/modules/xtal/`)
+
+- `MapFFT` は単位格子の体積で割る (`CrystalInfo::getVolume`)。以前は `a*b*c` で割っていたので、直交でない cell では密度の
+  絶対値が低かった (gamma = 120 度で約 13%)。**絶対値の level を保存した scene は、直交でない cell の MTZ / mmCIF の地図では
+  contour の位置が変わる**。sigma 単位の level は変わらない。
+- MTZ は DCELL が無ければ `CELL` の cell を使い、どちらも無ければ断る。RESO が無ければ分解能の範囲は 0 (不明) で、grid は
+  指数の最大値から決まる。
+- mmCIF の構造因子は、空間群の番号が無ければ名前から引く。
