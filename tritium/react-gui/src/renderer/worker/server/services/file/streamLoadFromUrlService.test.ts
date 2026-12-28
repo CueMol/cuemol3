@@ -165,8 +165,8 @@ describe('streamLoadFromUrl service', () => {
         // stream-progress: cumulative bytes
         const progressCalls = env.postMessageMock.mock.calls.filter((c) => c[0]?.[0] === 'stream-progress')
         expect(progressCalls).toHaveLength(2)
-        expect(progressCalls[0][0]).toEqual(['stream-progress', 'req-1', 4])
-        expect(progressCalls[1][0]).toEqual(['stream-progress', 'req-1', 9])
+        expect(progressCalls[0][0]).toEqual(['stream-progress', { reqId: 'req-1', bytes: 4 }])
+        expect(progressCalls[1][0]).toEqual(['stream-progress', { reqId: 'req-1', bytes: 9 }])
 
         expect(env.waitLoadAsync).toHaveBeenCalledWith(42)
         expect(env.scene.addObject).toHaveBeenCalledWith(env.obj)

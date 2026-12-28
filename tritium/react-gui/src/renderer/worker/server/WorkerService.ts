@@ -44,6 +44,8 @@ import type {
 import { forgetAnimProgress, pauseInactivePlayback, pumpAnimProgress } from '@renderer/worker/server/services/anim/anim.service';
 import { isSceneBeingRendered } from '@renderer/worker/server/services/renderjob/renderJob.service';
 import { onActionsChanged } from '@renderer/worker/server/actions/actionLog';
+import type { PushKey, PushMap } from '@renderer/worker/shared/pushChannels';
+import type { PluginChannelName } from '@renderer/worker/shared/pluginCalls';
 import { ACTIONS_CHANGED_CHANNEL } from '@renderer/worker/shared/actionTypes';
 
 // import { createLogger } from '@cuemol/core/src/logger';
@@ -168,9 +170,13 @@ export class WorkerService {
     /**
      * Push a message to the renderer on an out-of-band channel (no reply).
      * Used by long-running services (e.g. render jobs) to stream updates.
+     * Built-in channels are the rows of `PushMap`; a plugin pushes on its own
+     * (`pluginChannelName`).
      */
-    pushMessage(channel: string, ...args: unknown[]): void {
-        this._postMessage([channel, ...args]);
+    pushMessage<K extends PushKey>(channel: K, payload: PushMap[K]): void;
+    pushMessage(channel: PluginChannelName, payload: unknown): void;
+    pushMessage(channel: string, payload: unknown): void {
+        this._postMessage([channel, payload]);
     }
 
     /**

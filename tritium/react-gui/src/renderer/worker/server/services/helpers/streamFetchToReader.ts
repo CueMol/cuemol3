@@ -3,6 +3,7 @@
 // density maps). Mirrors the UXP `StreamListener` + `forceCancel` flow in
 // uxp_gui/cuemol2/base/content/tools/netpdbopen.js.
 
+import { STREAM_PROGRESS_CHANNEL } from '@renderer/worker/shared/pushChannels';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import type { ObjReader } from '@cuemol/core/src/wrappers/ObjReader';
 import type { ByteArray } from '@cuemol/core/src/wrappers/ByteArray';
@@ -62,7 +63,7 @@ export async function streamFetchToReader(
             const ba = ctx.svc.fromTypedArray(value) as ByteArray;
             ctx.strMgr.supplyDataAsync(tid, ba, value.byteLength);
             bytes += value.byteLength;
-            ctx.svc.pushMessage('stream-progress', args.reqId, bytes);
+            ctx.svc.pushMessage(STREAM_PROGRESS_CHANNEL, { reqId: args.reqId, bytes });
         }
     } catch (e) {
         if (ac.signal.aborted) {

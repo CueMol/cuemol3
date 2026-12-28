@@ -8,7 +8,13 @@
  * does the work in one round-trip rather than calling many methods here
  * in sequence.
  */
-import type { WindowRequest } from '@renderer/worker/shared/windowTypes';
+import { ACTIONS_CHANGED_CHANNEL } from '@renderer/worker/shared/actionTypes';
+import { ANIM_PROGRESS_CHANNEL } from '@renderer/worker/shared/animTypes';
+import { APBS_PROGRESS_CHANNEL } from '@renderer/worker/shared/apbsTypes';
+import type { PluginChannelName } from '@renderer/worker/shared/pluginCalls';
+import { STREAM_PROGRESS_CHANNEL, type PushKey, type PushMap } from '@renderer/worker/shared/pushChannels';
+import { RENDER_PROGRESS_CHANNEL } from '@renderer/worker/shared/renderTypes';
+import { WINDOW_REQUEST_CHANNEL } from '@renderer/worker/shared/windowTypes';
 import type { ElectronFileFilter } from '@shared/types/fileDialog';
 import type { FileOpenOptions } from '@renderer/worker/shared/fileOpenTypes';
 import type { HistoryStepResult } from '@renderer/worker/server/services/undo/historyStep';
@@ -17,10 +23,6 @@ import { type InvokeOptions,
     WorkerTransport,
     type LongTasksListener,
     type LongTasksSnapshot,
-    type StreamProgressListener,
-    type RenderProgressListener,
-    type AnimProgressListener,
-    type ApbsProgressListener,
     type PluginChannelListener,
 } from './WorkerTransport';
 import { EventSlots } from './EventSlots';
@@ -41,6 +43,8 @@ import type {
 } from '@renderer/worker/shared/calls';
 
 const log = console;
+
+type PushListener<K extends PushKey> = (payload: PushMap[K]) => void;
 
 /**
  * Renderer-thread facade. One instance per renderer process; constructed
@@ -73,33 +77,33 @@ export class AsyncCueMol {
     subscribeLongTasks(cb: LongTasksListener): () => void { return this._transport.subscribeLongTasks(cb); }
 
     /** Subscribe to `stream-progress` push messages. */
-    subscribeStreamProgress(cb: StreamProgressListener): () => void {
-        return this._transport.subscribeStreamProgress(cb);
+    subscribeStreamProgress(cb: PushListener<typeof STREAM_PROGRESS_CHANNEL>): () => void {
+        return this._transport.subscribe(STREAM_PROGRESS_CHANNEL, cb);
     }
 
     /** Subscribe to `render-progress` push messages from `renderJob`. */
-    subscribeRenderProgress(cb: RenderProgressListener): () => void {
-        return this._transport.subscribeRenderProgress(cb);
+    subscribeRenderProgress(cb: PushListener<typeof RENDER_PROGRESS_CHANNEL>): () => void {
+        return this._transport.subscribe(RENDER_PROGRESS_CHANNEL, cb);
     }
 
     /** Subscribe to `anim-progress` push messages during playback. */
-    subscribeAnimProgress(cb: AnimProgressListener): () => void {
-        return this._transport.subscribeAnimProgress(cb);
+    subscribeAnimProgress(cb: PushListener<typeof ANIM_PROGRESS_CHANNEL>): () => void {
+        return this._transport.subscribe(ANIM_PROGRESS_CHANNEL, cb);
     }
 
     /** Subscribe to `actions-changed`: a scene's undo steps changed (payload: its uid). */
-    subscribeActionsChanged(cb: (sceneId: number) => void): () => void {
-        return this._transport.subscribeActionsChanged(cb);
+    subscribeActionsChanged(cb: PushListener<typeof ACTIONS_CHANGED_CHANNEL>): () => void {
+        return this._transport.subscribe(ACTIONS_CHANGED_CHANNEL, cb);
     }
 
     /** Subscribe to `window-request`: an op asking the window for a scene tab action. */
-    subscribeWindowRequests(cb: (req: WindowRequest) => void): () => void {
-        return this._transport.subscribeWindowRequests(cb);
+    subscribeWindowRequests(cb: PushListener<typeof WINDOW_REQUEST_CHANNEL>): () => void {
+        return this._transport.subscribe(WINDOW_REQUEST_CHANNEL, cb);
     }
 
     /** Subscribe to `apbs-progress` push messages from `calcApbsPot`. */
-    subscribeApbsProgress(cb: ApbsProgressListener): () => void {
-        return this._transport.subscribeApbsProgress(cb);
+    subscribeApbsProgress(cb: PushListener<typeof APBS_PROGRESS_CHANNEL>): () => void {
+        return this._transport.subscribe(APBS_PROGRESS_CHANNEL, cb);
     }
 
     /**
@@ -108,8 +112,8 @@ export class AsyncCueMol {
      * Prefer the plugin's own `definePluginChannel` client, which types the
      * payload against that plugin's contract.
      */
-    subscribePluginChannel(channel: string, cb: PluginChannelListener): () => void {
-        return this._transport.subscribePluginChannel(channel, cb);
+    subscribePluginChannel(channel: PluginChannelName, cb: PluginChannelListener): () => void {
+        return this._transport.subscribe(channel, cb);
     }
 
     /** Call a worker service (`ServiceMap` entry). */

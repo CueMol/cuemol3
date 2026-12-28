@@ -5,9 +5,9 @@
  * Owns the `Worker` instance, allocates per-call sequence numbers, routes
  * replies back to their callers, and exposes typed `invokeService<K>` /
  * `invokeMethod<K>` helpers built on top of the low-level
- * `invokeWorker` array-tail protocol. Also fans out `event-notify`,
- * `stream-progress`, `render-progress` and `anim-progress` push messages to
- * subscribers, plus the generic plugin push channels.
+ * `invokeWorker` array-tail protocol. Also hands `event-notify` to its owner and
+ * fans the push channels (`worker/shared/pushChannels.ts`, plus the plugins'
+ * own) out to subscribers.
  */
 import type {
     MethodArgs,
@@ -17,16 +17,8 @@ import type {
     ServiceKey,
     ServiceResult,
 } from '@renderer/worker/shared/calls';
-import type { RenderUpdate } from '@renderer/worker/shared/renderTypes';
-import { RENDER_PROGRESS_CHANNEL } from '@renderer/worker/shared/renderTypes';
-import { ACTIONS_CHANGED_CHANNEL } from '@renderer/worker/shared/actionTypes';
-import { WINDOW_REQUEST_CHANNEL } from '@renderer/worker/shared/windowTypes';
-import type { WindowRequest } from '@renderer/worker/shared/windowTypes';
-import type { ApbsUpdate } from '@renderer/worker/shared/apbsTypes';
-import { APBS_PROGRESS_CHANNEL } from '@renderer/worker/shared/apbsTypes';
-import type { AnimProgressUpdate } from '@renderer/worker/shared/animTypes';
-import { ANIM_PROGRESS_CHANNEL } from '@renderer/worker/shared/animTypes';
-import { isPluginChannel, pluginServiceName } from '@renderer/worker/shared/pluginCalls';
+import { isPushChannel, type PushKey, type PushMap } from '@renderer/worker/shared/pushChannels';
+import { isPluginChannel, pluginServiceName, type PluginChannelName } from '@renderer/worker/shared/pluginCalls';
 import {
     TASK_PROGRESS_CHANNEL,
     type TaskProgressMessage,
@@ -47,23 +39,6 @@ function makeMethodSeq(method: string, seqno: number): string {
  * `[slot, category, srcCat, evtType, srcUID, evtStr]`.
  */
 export type EventNotifyArgs = [number, string, number, number, number, string];
-
-/**
- * Listener for `stream-progress` push messages.
- *
- * @param reqId - Stream-request identifier issued by the worker.
- * @param bytes - Cumulative bytes transferred so far.
- */
-export type StreamProgressListener = (reqId: string, bytes: number) => void;
-
-/** Listener for `anim-progress` push messages during playback. */
-export type AnimProgressListener = (update: AnimProgressUpdate) => void;
-
-/** Listener for `render-progress` push messages from `renderJob`. */
-export type RenderProgressListener = (update: RenderUpdate) => void;
-
-/** Listener for `apbs-progress` push messages from `calcApbsPot`. */
-export type ApbsProgressListener = (update: ApbsUpdate) => void;
 
 /**
  * Listener for a plugin push channel.
@@ -168,14 +143,8 @@ export class WorkerTransport {
     private _tracked = new Map<number, { seq: number; name: string; startedAt: number; state: TaskState | null }>();
     private _longTasksListeners: Set<LongTasksListener> = new Set();
     private _onEventNotify: (args: EventNotifyArgs) => void;
-    private _streamProgressListeners: Set<StreamProgressListener> = new Set();
-    private _animProgressListeners = new Set<AnimProgressListener>();
-    private _renderProgressListeners: Set<RenderProgressListener> = new Set();
-    private _actionsChangedListeners: Set<(sceneId: number) => void> = new Set();
-    private _windowRequestListeners: Set<(req: WindowRequest) => void> = new Set();
-    private _apbsProgressListeners: Set<ApbsProgressListener> = new Set();
-    /** Plugin push channels, by wire name. Created on first subscribe. */
-    private _pluginChannelListeners = new Map<string, Set<PluginChannelListener>>();
+    /** Push listeners by channel, built-in and plugin. */
+    private _pushListeners = new Map<string, Set<PluginChannelListener>>();
 
     /**
      * Spawn the Web Worker (entry: `../server/worker_launcher.ts`) and
@@ -247,60 +216,6 @@ export class WorkerTransport {
                 return;
             }
 
-            if (method === 'stream-progress') {
-                // event.data shape: ['stream-progress', reqId, bytes]
-                const [reqId, bytes] = event.data.slice(1) as [string, number];
-                for (const cb of this._streamProgressListeners) {
-                    try { cb(reqId, bytes); } catch (e) { log.warn('stream-progress listener:', e); }
-                }
-                return;
-            }
-
-            if (method === ANIM_PROGRESS_CHANNEL) {
-                // event.data shape: ['anim-progress', AnimProgressUpdate]
-                const [update] = event.data.slice(1) as [AnimProgressUpdate];
-                for (const cb of this._animProgressListeners) {
-                    try { cb(update); } catch (e) { log.warn('anim-progress listener:', e); }
-                }
-                return;
-            }
-
-            if (method === RENDER_PROGRESS_CHANNEL) {
-                // event.data shape: ['render-progress', RenderUpdate]
-                const [update] = event.data.slice(1) as [RenderUpdate];
-                for (const cb of this._renderProgressListeners) {
-                    try { cb(update); } catch (e) { log.warn('render-progress listener:', e); }
-                }
-                return;
-            }
-
-            if (method === WINDOW_REQUEST_CHANNEL) {
-                // event.data shape: ['window-request', WindowRequest]
-                const [req] = event.data.slice(1) as [WindowRequest];
-                for (const cb of this._windowRequestListeners) {
-                    try { cb(req); } catch (e) { log.warn('window-request listener:', e); }
-                }
-                return;
-            }
-
-            if (method === ACTIONS_CHANGED_CHANNEL) {
-                // event.data shape: ['actions-changed', sceneId]
-                const [sceneId] = event.data.slice(1) as [number];
-                for (const cb of this._actionsChangedListeners) {
-                    try { cb(sceneId); } catch (e) { log.warn('actions-changed listener:', e); }
-                }
-                return;
-            }
-
-            if (method === APBS_PROGRESS_CHANNEL) {
-                // event.data shape: ['apbs-progress', ApbsUpdate]
-                const [update] = event.data.slice(1) as [ApbsUpdate];
-                for (const cb of this._apbsProgressListeners) {
-                    try { cb(update); } catch (e) { log.warn('apbs-progress listener:', e); }
-                }
-                return;
-            }
-
             if (method === TASK_PROGRESS_CHANNEL) {
                 // event.data shape: ['task-progress', TaskProgressMessage]
                 const [msg] = event.data.slice(1) as [TaskProgressMessage];
@@ -308,17 +223,13 @@ export class WorkerTransport {
                 return;
             }
 
-            if (isPluginChannel(method)) {
-                // event.data shape: ['plugin-channel.<id>.<name>', payload].
-                // Checked before the reply path below, which a push would
-                // otherwise reach and be dropped as an orphan reply: a plugin
-                // service REPLY uses the `plugin.` prefix and still lands there.
-                const [payload] = event.data.slice(1) as [unknown];
-                const listeners = this._pluginChannelListeners.get(method);
-                if (listeners) {
-                    for (const cb of listeners) {
-                        try { cb(payload); } catch (e) { log.warn(method + ' listener:', e); }
-                    }
+            // A push has no seqno: ['<channel>', payload]. Checked before the
+            // reply path below, which would count one nobody listens to as an
+            // orphan reply. A plugin service REPLY has the `plugin.` prefix,
+            // not `plugin-channel.`, and goes on to that path.
+            if (isPushChannel(method) || isPluginChannel(method)) {
+                for (const cb of this._pushListeners.get(method) ?? []) {
+                    try { cb(seqno); } catch (e) { log.warn(method + ' listener:', e); }
                 }
                 return;
             }
@@ -342,90 +253,22 @@ export class WorkerTransport {
     }
 
     /**
-     * Subscribe to `stream-progress` push messages.
+     * Listen on a push channel of the worker.
+     *
+     * A plugin's channel carries an opaque payload: the plugin puts its own
+     * type back on with `definePluginChannel`, which is what it subscribes
+     * through.
      *
      * @returns An unsubscribe function.
      */
-    subscribeStreamProgress(cb: StreamProgressListener): () => void {
-        this._streamProgressListeners.add(cb);
-        return () => { this._streamProgressListeners.delete(cb); };
-    }
-
-    /**
-     * Subscribe to `anim-progress` push messages during playback.
-     *
-     * @returns An unsubscribe function.
-     */
-    subscribeAnimProgress(cb: AnimProgressListener): () => void {
-        this._animProgressListeners.add(cb);
-        return () => { this._animProgressListeners.delete(cb); };
-    }
-
-    /**
-     * Subscribe to `render-progress` push messages from `renderJob`.
-     *
-     * @returns An unsubscribe function.
-     */
-    subscribeRenderProgress(cb: RenderProgressListener): () => void {
-        this._renderProgressListeners.add(cb);
-        return () => { this._renderProgressListeners.delete(cb); };
-    }
-
-    /**
-     * Subscribe to `actions-changed`: a scene's undo steps changed.
-     *
-     * @returns An unsubscribe function.
-     */
-    subscribeActionsChanged(cb: (sceneId: number) => void): () => void {
-        this._actionsChangedListeners.add(cb);
-        return () => { this._actionsChangedListeners.delete(cb); };
-    }
-
-    /**
-     * Subscribe to `window-request` push messages: an op asking the window to
-     * manage the scene tabs or open a scene file.
-     *
-     * @returns An unsubscribe function.
-     */
-    subscribeWindowRequests(cb: (req: WindowRequest) => void): () => void {
-        this._windowRequestListeners.add(cb);
-        return () => { this._windowRequestListeners.delete(cb); };
-    }
-
-    /**
-     * Subscribe to `apbs-progress` push messages from `calcApbsPot`.
-     *
-     * @returns An unsubscribe function.
-     */
-    subscribeApbsProgress(cb: ApbsProgressListener): () => void {
-        this._apbsProgressListeners.add(cb);
-        return () => { this._apbsProgressListeners.delete(cb); };
-    }
-
-    /**
-     * Subscribe to a plugin push channel.
-     *
-     * The generic half of the four channels above: a plugin cannot add a
-     * branch here, so its worker service pushes on a namespaced channel name
-     * and this routes by that name. Plugins go through
-     * `definePluginChannel` rather than calling this directly.
-     *
-     * @param channel - wire name, `plugin-channel.<pluginId>.<name>`.
-     * @returns An unsubscribe function.
-     */
-    subscribePluginChannel(channel: string, cb: PluginChannelListener): () => void {
-        let listeners = this._pluginChannelListeners.get(channel);
-        if (!listeners) {
-            listeners = new Set();
-            this._pluginChannelListeners.set(channel, listeners);
-        }
-        listeners.add(cb);
-        return () => {
-            const set = this._pluginChannelListeners.get(channel);
-            if (!set) return;
-            set.delete(cb);
-            if (set.size === 0) this._pluginChannelListeners.delete(channel);
-        };
+    subscribe<K extends PushKey>(channel: K, cb: (payload: PushMap[K]) => void): () => void;
+    subscribe(channel: PluginChannelName, cb: PluginChannelListener): () => void;
+    subscribe(channel: string, cb: (payload: never) => void): () => void {
+        const listener = cb as PluginChannelListener;
+        const listeners = this._pushListeners.get(channel) ?? new Set();
+        this._pushListeners.set(channel, listeners);
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
     }
 
     /** Whether the worker has been launched and not yet terminated. */

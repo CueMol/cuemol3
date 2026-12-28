@@ -291,8 +291,8 @@ describe('streamLoadDensityMap — post-load behavior', () => {
         // stream-progress posts cumulative bytes per chunk
         const progressCalls = env.postMessageMock.mock.calls.filter((c) => c[0]?.[0] === 'stream-progress')
         expect(progressCalls).toHaveLength(2)
-        expect(progressCalls[0][0]).toEqual(['stream-progress', 'r-ok', 4])
-        expect(progressCalls[1][0]).toEqual(['stream-progress', 'r-ok', 7])
+        expect(progressCalls[0][0]).toEqual(['stream-progress', { reqId: 'r-ok', bytes: 4 }])
+        expect(progressCalls[1][0]).toEqual(['stream-progress', { reqId: 'r-ok', bytes: 7 }])
 
         expect(env.waitLoadAsync).toHaveBeenCalledWith(99)
         expect(env.scene.addObject).toHaveBeenCalledWith(env.obj)

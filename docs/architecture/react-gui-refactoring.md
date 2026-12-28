@@ -526,3 +526,11 @@ bond の編集など) にだけ残る。結果を捨てる書き方 (式文と�
 照合する。宣言したのにどの module も登録していない service は、`worker/server/services/serviceContract.ts` の型検査が
 その名前を挙げて落とす。値としての key の一覧 (`*_KEYS`、`ALL_SERVICE_KEYS`) と、それを照合するテストは消した。同じ名前を
 2 つの module が登録する誤りは型では見えないので、`services/index.test.ts` が見る。
+
+### worker からの push は `PushMap` に行を足す
+
+worker が返信でなく自分から送るものは、`worker/shared/pushChannels.ts` の `PushMap` (channel -> payload) に 1 行ずつある。
+送る側の `ctx.svc.pushMessage` と受ける側の `WorkerTransport.subscribe` はこの表で型を検査し、payload は常に 1 つ。
+transport が自分で処理する `event-notify`・crash の報告・`task-progress` は表に入れない。plugin の channel も入れず、
+`plugin-channel.` で始まる名前の型 (`PluginChannelName`) だけを受ける口を別に持つ。built-in の名前を書き誤ると、
+どちらの口にも合わず型エラーになる。

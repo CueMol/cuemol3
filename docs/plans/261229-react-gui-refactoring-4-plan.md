@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 11 | P9 worker からの push の型付け | S-M | 不変 | 不要 |
 | 12 | P10 main からの push の型付け | S | 不変 | 不要 |
 | 13 | P11 メニューの状態の一本化 | M | Win/Linux だけ変わる | 要 (Win/Linux) |
 | 14 | P12a 数値入力の編集処理の統一 | M | 変わる | 要 |
@@ -88,26 +87,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 4. 型と失敗処理の抜け道を塞ぐ
-
-### P9. worker からの push に型を付ける
-
-**問題**: `WorkerService.pushMessage(channel: string, ...args: unknown[])` は channel も payload も検査しない。受け側の
-`renderer/worker/client/WorkerTransport.ts` には、同じ形の配信ブロックと listener の Set が 6 組ある。
-
-**変更**: `worker/shared/pushChannels.ts` に `PushMap` (channel -> payload) を置き、`pushMessage<K>` と `subscribe<K>`、
-listener の Map 1 つにする。`'stream-progress'` は定数にし、payload を `{ reqId, bytes }` 1 つにまとめる。
-`event-notify`、crash の報告、`task-progress` は transport 自身が処理するので、配信の Map には入れない。
-plugin の channel は `PushMap` に入れない (型の map は built-in だけのもの、という規則のため)。ただし `string` を受ける口を
-残すと、built-in の名前の誤りがそこを通ってしまう。`worker/shared/pluginCalls.ts` の `pluginChannelName()` の戻り値を
-`` `plugin-channel.${string}` `` 型にし、plugin 用の overload はその型だけを受ける。
-受け側の `plugin-host/pluginChannels.ts` の `PluginChannel.channel` (今は `string`)、`subscribePluginChannel`、`isPluginChannel` も
-同じ型にする。
-`AsyncCueMol` の `subscribeXxx` は残し、中身だけを `subscribe<K>` にする。
-
-**テスト**: 既存の `workerTransportStreamProgress.test.ts`、`streamLoadDensityMapService.test.ts`、
-`streamLoadFromUrlService.test.ts` を新しい payload に合わせる。先に
-`WorkerTransport._handleWorkerCrash` が実行中の呼び出しを reject し、busy の counter を戻すことを 1 件で固定する
-(今は `terminate()` の経路だけ)。
 
 ### P10. main からの push に型を付ける
 
