@@ -47,8 +47,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 |
 |---|---|---|---|
-| b | N2a addon が配列と dict の値を黙って落とす | S | 誤った引数が例外になる |
-| c | N2b qlib と binding の、誤りを知らせない経路 | S-M | 誤った引数が例外になる (UXP も) |
 | d | N3 分子の読み書きの小さな不具合 | S | 一部変わる |
 | e | N4 umbreon と ndarray の suite を畳む | M | 不変 |
 | f | N5 ビルドされていないコードの削除 | S (削除は多い) | 不変 |
@@ -96,45 +94,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ## 7. C++・node addon・Python
 
 どの不具合も、再現するテストを先に書く。
-
-### N2a. addon が配列と dict の値を黙って落とす (`tritium/core/cxx_src/wrapper.cpp`)
-
-- 配列の引数の中に TS の wrapper をそのまま入れると、黙って落ちる (単独の引数なら例外)。理由の付いた例外にする。
-- dict の値も同じ形で落ちる。同じように直す。
-
-テストは `tritium/core/src/tests/binding-contracts.test.ts` に 2 件。
-
-### N2b. qlib と binding の、誤りを知らせない経路
-
-`src/libcuemol2_api/binding.cpp` と `src/qlib/` は **UXP の GUI と Python も使う**。直した後は、結合テスト (全 op) と tritium の
-起動に加えて、develop の build CI で UXP のビルドまで見る。落ちるようになった呼び出しは同じ PR で直す。
-
-| 問題 | 場所 | 直し方 |
-|---|---|---|
-| 未知の property の `getProp` / `setProp` と、読み取り専用 property への書き込みの例外にメッセージが無い | `binding.cpp` の `getProp` / `setProp` が `false` を理由なしで返す | `errmsg` に理由を入れる。文の形は今の例外と同じ `Exception occured in setProp for <name>: <理由>` にする (`S/props/write.ts` の `propSetterReason` がこの形を読んで、理由だけを画面に出す) |
-| 未知の名前の `resetProp` が成功する | `binding.cpp` の `resetProp` が `resetNestedProperty` の戻り値を捨てている | **未知の名前のときだけ**、理由を付けて失敗にする (下記) |
-| 未知の名前の `hasPropDefault` が Vector で true を返す | `qlib/LScrObjects.cpp` の `hasPropDefault` と、Vector の property の spec | 原因を確かめてから |
-| 整数に NaN や範囲外の実数を渡すと、0 や 2147483647 になる | `qlib/LWrapper.cpp` の `convToIntValue` | 例外にする |
-| `is not founnd` の綴り | `qlib/ClassRegistry.cpp` (2 か所) | 直す |
-
-`resetNestedProperty` は、読み取り専用のときと既定値が無いときも `false` を返す。戻り値をそのまま失敗にすると、今動いている reset まで
-例外になるので、これらは今のまま成功として扱う。未知の名前でも、頼っている呼び出しを先に直す。
-
-- tritium: `S/coloring/applyColoring.ts` の `applyStyleColoring` は `coloring` と `defaultcolor` を無条件に reset し、その後で
-  `applyStyles` を呼ぶ。`coloring` を持たない renderer (`MapRenderer` など) では例外で止まりうるので、持つときだけ reset する。
-  `S/props/write.ts`、`S/map/props.ts`、`S/anim/genericProps.ts` も見る
-- UXP (`uxp_gui/cuemol2/base/content/`): `cuemol2.js` の coloring style の適用 (同じ形。例外になると rollback される)、
-  `coloring-panel.js`、`propeditor-generic-page.js`
-- Python: `src/python/cuemol/cmd.py` の reset は、未知の名前で例外になってよい
-
-範囲外の整数は、丸めずに例外にするところまでにする。UINT32 の全域を往復させるには `LByteArray::getAt` の戻り値 (`int`。INT_MAX を
-超えると今も例外) の型から変える必要があり、使う場面が無い。符号なしの形 (`0xC8FF8040`) で色の code を渡す呼び出しが残っていないかを
-先に調べ、あれば符号つきの形にする。
-
-**dict の未知の key** と **`'2.5'` のような文字列が数値として通ること**は、頼っている呼び出しがあるかを先に調べ、あれば変えない。
-
-**テスト**: 変換と property の規則は gtest に置く。`binding-contracts.test.ts` には未知・読み取り専用の property で投げるテストが
-既にあるので、件数を増やさず、メッセージに理由が入ることの検査を加える。
 
 ### N3. 分子の読み書きの小さな不具合
 

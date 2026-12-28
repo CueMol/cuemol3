@@ -163,6 +163,26 @@ namespace cuemol2 {
     return false;
   }
 
+  namespace {
+    const char *const NO_SUCH_PROP = "no such property";
+
+    /// The message an exception of the same call would get
+    LString propErrMsg(const char *func, const LString &propname, const LString &reason)
+    {
+      return LString::format("Exception occured in %s for %s: %s", func,
+                             propname.c_str(), reason.c_str());
+    }
+
+    /// Why an access that returned false, without an exception, failed
+    LString whyPropFailed(qlib::LScriptable *pthis, const LString &propname, bool bWrite)
+    {
+      if (!pthis->hasNestedProperty(propname)) return NO_SUCH_PROP;
+      if (bWrite && !pthis->hasNestedWritableProperty(propname))
+        return "the property is read-only";
+      return bWrite ? "the value was not accepted" : "the property could not be read";
+    }
+  }
+
   bool getProp(qlib::LScriptable *pthis,
                const qlib::LString &propname,
                qlib::LVariant &lvar,
@@ -171,7 +191,9 @@ namespace cuemol2 {
     errmsg = "";
 
     try {
-      return pthis->getNestedProperty(propname, lvar);
+      if (pthis->getNestedProperty(propname, lvar)) return true;
+      errmsg = propErrMsg("getProp", propname, whyPropFailed(pthis, propname, false));
+      return false;
     }
     catch (qlib::LException &e) {
       errmsg = 
@@ -228,7 +250,9 @@ namespace cuemol2 {
     errmsg = "";
     
     try {
-      return pthis->setNestedProperty(propname, lvar);
+      if (pthis->setNestedProperty(propname, lvar)) return true;
+      errmsg = propErrMsg("setProp", propname, whyPropFailed(pthis, propname, true));
+      return false;
     }
     catch (qlib::LException &e) {
       errmsg = 
@@ -302,6 +326,11 @@ namespace cuemol2 {
                  qlib::LString &errmsg) noexcept
   {
     try {
+      if (!pthis->hasNestedProperty(propname)) {
+        errmsg = propErrMsg("resetProp", propname, NO_SUCH_PROP);
+        return false;
+      }
+      // A read-only property, or one without a default value, stays as it is.
       pthis->resetNestedProperty(propname);
       return true;
     }

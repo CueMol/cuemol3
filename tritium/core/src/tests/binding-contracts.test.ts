@@ -51,16 +51,26 @@ describe('unknown and read-only names', () => {
         const v = cm.createObj('Vector') as Vector;
 
         expect(v.hasProp('noSuchProp')).toBe(false);
-        expect(() => v.getProp('noSuchProp')).toThrow();
-        expect(() => v.setProp('noSuchProp', 1)).toThrow();
+        expect(() => v.getProp('noSuchProp')).toThrow('Exception occured in getProp for noSuchProp: no such property');
+        expect(() => v.setProp('noSuchProp', 1)).toThrow('Exception occured in setProp for noSuchProp: no such property');
     });
 
     it('writing a read-only property throws and leaves it unchanged', () => {
         const ba = cm.createObj('ByteArray') as ByteArray;
         ba.init(ba.UINT8, 4);
 
-        expect(() => ba.setProp('length', 99)).toThrow();
+        expect(() => ba.setProp('length', 99)).toThrow('Exception occured in setProp for length: the property is read-only');
         expect(ba.length).toBe(4);
+    });
+
+    it('resetting a property throws only when the class does not have it', () => {
+        const cam = cm.createObj('Camera') as Camera;
+
+        expect(() => cam.resetProp('noSuchProp')).toThrow('Exception occured in resetProp for noSuchProp: no such property');
+        expect(cam.hasPropDefault('noSuchProp')).toBe(false);
+        // one without a default value stays as it is
+        cam.name = 'mine';
+        expect(() => cam.resetProp('name')).not.toThrow();
     });
 
     it('createObj and getService throw for a name that is not registered', () => {
@@ -172,6 +182,16 @@ describe('value kinds', () => {
         expect(back[0]).toBe('grp');
         const names = back.slice(1).map((native) => (cm.createWrapper(native) as any).name);
         expect(names).toEqual(['first', 'second']);
+    });
+
+    it('an element of an array or a dict that cannot be converted fails the call', () => {
+        const strMgr = cm.getService('StreamManager') as StreamManager;
+        const cmdMgr = cm.getService('CmdMgr') as CmdMgr;
+        const rend = (cm.createObj('MolCoord') as MolCoord);
+
+        // wrappers where the native objects belong
+        expect(() => strMgr.rendGrpToXML([rend] as never, 'grp')).toThrow('call method rendGrpToXML: cannot convert arg 1');
+        expect(() => cmdMgr.runCmdArgs('new_scene', { scene_name: rend })).toThrow('call method runCmdArgs: cannot convert arg 2');
     });
 });
 

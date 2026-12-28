@@ -231,6 +231,11 @@ bool LScrObjBase::resetProperty(const LString &propnm)
 
   //////////
 
+  // An unknown name must leave nothing in the table of the default flags,
+  // where it would read as a property with a default value.
+  if (!hasProperty(propnm))
+    return false;
+
   if (isPropDefault(propnm)) {
     // we do not have to do anything
     return true;

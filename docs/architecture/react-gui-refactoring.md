@@ -603,3 +603,17 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
 - MTZ は DCELL が無ければ `CELL` の cell を使い、どちらも無ければ断る。RESO が無ければ分解能の範囲は 0 (不明) で、grid は
   指数の最大値から決まる。
 - mmCIF の構造因子は、空間群の番号が無ければ名前から引く。
+
+### binding と qlib は、誤った呼び出しを黙って通さない
+
+- 未知の property の `getProp` / `setProp`、読み取り専用 property への書き込みは、理由の付いた例外になる
+  (`Exception occured in setProp for <name>: no such property` など。`propSetterReason` が理由だけを画面に出せる)。
+- `resetProp` は**未知の名前のときだけ**例外になる。読み取り専用と、既定値の無い property は今までどおり何もしない。
+  未知の名前を reset すると既定値の表に残り、以後 `hasPropDefault` が true を返していた (`LScrObjBase::resetProperty` で直した)。
+- 整数に NaN や範囲外の実数を渡すと例外になる。小数は今までどおり切り捨てる。`0xC8FF8040` のような符号なしの色の code は
+  範囲外なので、符号つきの形で渡す。
+- 配列と dict の中に変換できない値 (TS の wrapper をそのまま入れたものなど) があると、呼び出し全体が失敗する。以前はその要素が
+  黙って落ちた。
+- `coloring` を持たない renderer がある呼び出し (coloring の style の適用と「既定に戻す」。tritium と UXP の両方) は、持つときだけ
+  reset する。
+- dict の未知の key と、`'2.5'` のような文字列が整数として通ることは変えていない。

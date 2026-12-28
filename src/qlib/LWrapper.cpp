@@ -159,7 +159,15 @@ void LWrapperImpl::convToIntValue(LInt &aDest, const LVariant &aSrc, const LStri
     return;
   }
   else if (aSrc.isReal()) {
-    aDest = LInt( aSrc.getRealValue() );
+    // The fraction is dropped. Converting a value outside the range (or NaN)
+    // is undefined, so it is refused.
+    const LReal val = aSrc.getRealValue();
+    if (!(val > -2147483649.0 && val < 2147483648.0)) {
+      LString msg = LString::format("%s: %g is out of the range of an integer",
+                                    propname.c_str(), val);
+      MB_THROW(InvalidCastException, msg);
+    }
+    aDest = LInt(val);
   }
   else {
     aDest = aSrc.getIntValue();

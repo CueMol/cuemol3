@@ -635,7 +635,8 @@ panel.onChgColoring = function (aEvent)
       let scene = rend.getScene();
       scene.startUndoTxn("Reset coloring style");
       try {
-        cuemol.resetProp(rend, "coloring");
+        if (cuemol.hasProp(rend, "coloring"))
+          cuemol.resetProp(rend, "coloring");
       }
       catch (e) {
         debug.exception(e);

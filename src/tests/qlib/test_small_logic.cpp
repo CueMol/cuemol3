@@ -6,8 +6,12 @@
 #include "qlib/Vector4D.hpp"
 #include "qlib/LScrVector4D.hpp"
 #include "qlib/LUnicode.hpp"
+#include "qlib/LVariant.hpp"
+#include "qlib/LWrapper.hpp"
+#include "qlib/LExceptions.hpp"
 
 #include <cmath>
+#include <limits>
 
 using qlib::LString;
 using qlib::LScrRangeSet;
@@ -105,4 +109,22 @@ TEST(LScrVector4DString, WritesWithoutSpacesAndReadsWithThem)
     v.setStrValue("(-5.5,-10,-15.25,-20.5)");
     EXPECT_DOUBLE_EQ(v.w(), -20.5);
     EXPECT_STREQ(v.toString().c_str(), "(-5.5,-10,-15.25,-20.5)");
+}
+
+// Scripts pass every number as a real. One that no integer can hold became 0
+// or the largest integer without a word.
+TEST(LWrapperIntConversion, RefusesRealsOutsideTheIntegerRange)
+{
+    auto conv = [](double v) {
+        qlib::LVariant var;
+        var.setRealValue(v);
+        qlib::LInt n = 0;
+        qlib::LWrapperImpl::convToIntValue(n, var, "prop");
+        return n;
+    };
+    EXPECT_EQ(conv(-2.7), -2);
+    EXPECT_EQ(conv(2147483647.0), std::numeric_limits<qlib::LInt>::max());
+    EXPECT_EQ(conv(-2147483648.0), std::numeric_limits<qlib::LInt>::min());
+    EXPECT_THROW(conv(2147483648.0), qlib::InvalidCastException);
+    EXPECT_THROW(conv(std::numeric_limits<double>::quiet_NaN()), qlib::InvalidCastException);
 }
