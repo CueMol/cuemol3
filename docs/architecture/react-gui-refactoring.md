@@ -617,3 +617,11 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
 - `coloring` を持たない renderer がある呼び出し (coloring の style の適用と「既定に戻す」。tritium と UXP の両方) は、持つときだけ
   reset する。
 - dict の未知の key と、`'2.5'` のような文字列が整数として通ることは変えていない。
+
+### 分子の読み書き
+
+- `MOL2MolReader` の `load_as_chain` を script から切り替えられる。既定値は今までの動作と同じ true (SDF は false)。
+- `SDFMolWriter` は title の行に残基名を書く。`SDFMolReader` は title を残基名として読むので、残基名が往復で残る。
+  原子名は SDF に置き場所が無いので、読むときに元素から付け直される。
+- `MmcifMolReader` が読み込みの後で `load_multi_model` と `auto_topogen` を既定値に戻していたのを消した
+  (読み込みは済んでいるので効果が無く、次に同じ reader を使うときの設定だけを壊した)。

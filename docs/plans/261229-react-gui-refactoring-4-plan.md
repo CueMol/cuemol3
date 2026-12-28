@@ -47,7 +47,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 |
 |---|---|---|---|
-| d | N3 分子の読み書きの小さな不具合 | S | 一部変わる |
 | e | N4 umbreon と ndarray の suite を畳む | M | 不変 |
 | f | N5 ビルドされていないコードの削除 | S (削除は多い) | 不変 |
 
@@ -94,17 +93,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ## 7. C++・node addon・Python
 
 どの不具合も、再現するテストを先に書く。
-
-### N3. 分子の読み書きの小さな不具合
-
-- `MOL2MolReader.qif` に `load_as_chain` が無く、app から切り替えられない (`SDFMolReader.qif` にはある)。
-  同じ形で足すが、既定値は今の挙動に合わせて `true` にする (SDF は `false`)。
-- `SDFMolWriter` が title を固定の文字列で書く。残基名を title に書く。読む側は既に title を残基名にしているので、直すのは
-  writer だけ。`test_sdfmolreader.cpp` の `ReadsBackWhatTheWriterWrote` に残基名の検査を足す。原子名は SDF に置き場所が
-  無いので対象にしない。
-- `MmcifMolReader.cpp` の 100 万原子超の分岐で、`m_bLoadMultiModel` と `m_bAutoTopoGen` に既定値を入れ直している。
-  読み込みの後なので効果は無い。git の履歴で意図を確かめ、無ければ消す。
-- `test_trajio.cpp` の一時 file が消されない。lazy な reader が後で開き直すので、テストの寿命で消す。
 
 ### N4. 残った suite を畳む
 

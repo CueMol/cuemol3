@@ -19,6 +19,9 @@ runtime_class MOL2MolReader extends ObjReader
   property integer load_cmpd_id => m_iLoadCmpd;
   default load_cmpd_id = -1;
 
+  property boolean load_as_chain => m_bLoadAsChain;
+  default load_as_chain = true;
+
   property string chain_name => m_chainName;
   default chain_name = "_";
 

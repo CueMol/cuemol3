@@ -1045,12 +1045,28 @@ void appendAmberNC(const TrajectoryPtr &pTraj, const std::string &nc)
 // unlike the append*() helpers above, whose stack reader over a StrInStream
 // is exactly the shape that falls back to an eager read.
 
+/// Scratch files, deleted when the test process ends: a lazy reader reopens
+/// its file for as long as the trajectory lives.
+struct ScratchFiles
+{
+    std::vector<std::string> paths;
+    ~ScratchFiles()
+    {
+        std::error_code ec;
+        for (const auto &p : paths) std::filesystem::remove(p, ec);
+    }
+};
+
 /// Write trajectory bytes to a scratch file and return its path.
 LString writeTempTraj(const std::string &bytes, const char *suffix)
 {
-    static int s_counter = 0;
-    const std::string path =
-        ::testing::TempDir() + "/traj_" + std::to_string(++s_counter) + suffix;
+    static ScratchFiles s_files;
+    // Named after the test: ctest runs the tests as processes side by side.
+    const std::string test =
+        ::testing::UnitTest::GetInstance()->current_test_info()->name();
+    const std::string path = ::testing::TempDir() + "/traj_" + test + "_" +
+                             std::to_string(s_files.paths.size()) + suffix;
+    s_files.paths.push_back(path);
     std::ofstream out(path, std::ios::binary);
     out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     out.close();

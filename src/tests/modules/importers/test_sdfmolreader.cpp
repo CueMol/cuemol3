@@ -304,9 +304,8 @@ void addBond(const MolCoordPtr &pMol, int aid1, int aid2, int type)
 
 // What SDFMolWriter writes, SDFMolReader reads back: one block per residue
 // (also a lone ion), with the elements, positions to 4 decimals, bond
-// orders and formal charges. Atom and residue names are not part of the
-// round trip: the writer puts a fixed title and the reader names atoms by
-// element.
+// orders, formal charges and residue names (the title line). Atom names are
+// not part of the round trip: the reader names atoms by element.
 TEST(SDFMolReaderTest, ReadsBackWhatTheWriterWrote)
 {
     MolCoordPtr pSrc(MB_NEW MolCoord());
@@ -354,6 +353,7 @@ TEST(SDFMolReaderTest, ReadsBackWhatTheWriterWrote)
     MolAtomPtr pN = atom(1, "N1");
     ASSERT_FALSE(pO.isnull());
     ASSERT_FALSE(pN.isnull());
+    EXPECT_STREQ(pO->getResName().c_str(), "LIG");
     EXPECT_NEAR(pO->getPos().x(), 1.2345, 1e-4);
     EXPECT_NEAR(pO->getPos().y(), -2.5, 1e-4);
     EXPECT_NEAR(pN->getPos().z(), 3.25, 1e-4);
