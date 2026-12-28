@@ -46,6 +46,15 @@ MTZ2MapReader::MTZ2MapReader()
   m_nwgt = -1.0;
 
   m_bChkResGrid = false;
+
+  resetFooterValues();
+}
+
+void MTZ2MapReader::resetFooterValues()
+{
+  m_cella = m_cellb = m_cellc = -1.0;
+  m_alpha = m_beta = m_gamma = -1.0;
+  m_dResMin = m_dResMax = 0.0;
 }
 
 // destructor
@@ -161,6 +170,12 @@ void MTZ2MapReader::readData(qlib::InStream &arg)
   if (size_t(m_nrefl)*size_t(m_ncol)*sizeof(float) > size_t(m_nrawdat)) {
     MB_THROW(qlib::FileFormatException,
              "MTZ body is shorter than NCOL*NREFL reflections");
+    return;
+  }
+
+  if (m_cella<=0.0 || m_cellb<=0.0 || m_cellc<=0.0 ||
+      m_alpha<=0.0 || m_beta<=0.0 || m_gamma<=0.0) {
+    MB_THROW(qlib::FileFormatException, "MTZ file has no unit cell (DCELL or CELL record)");
     return;
   }
 
@@ -303,38 +318,24 @@ void MTZ2MapReader::readColumn(const char *sbuf)
   m_columns.set(col.name, col);
 }
 
-void MTZ2MapReader::readDcell(const char *sbuf)
+void MTZ2MapReader::readCell(const char *sbuf, int nskip)
 {
   LString stmp(sbuf);
   stmp = stmp.chomp();
   std::list<LString> sls;
   stmp.split(' ', sls);
 
-  MB_DPRINTLN("[%s]", stmp.c_str());
-  MB_DPRINTLN("size=%d", (int)sls.size());
-  
-  MB_DPRINTLN("%s", LString::join(",",sls).c_str());
-
-  if (sls.size()<8) {
-    MB_THROW(qlib::FileFormatException, "Invalid DCELL");
+  if (int(sls.size())<nskip+6) {
+    MB_THROW(qlib::FileFormatException, "Invalid CELL/DCELL");
     return;
   }
-
-  sls.pop_front();
-
-  // data ID
-  int nid;
-  if (!sls.front().toInt(&nid)) {
-    MB_THROW(qlib::FileFormatException, "Invalid DCELL");
-    return;
-  }
-  sls.pop_front();
-  // if (nid!=1) return;
+  for (int i=0; i<nskip; ++i)
+    sls.pop_front();
 
   double tmp[6];
   for (int i=0; i<6; ++i) {
     if (!sls.front().toDouble(&tmp[i])) {
-      MB_THROW(qlib::FileFormatException, "Invalid DCELL");
+      MB_THROW(qlib::FileFormatException, "Invalid CELL/DCELL");
       return;
     }
     sls.pop_front();
@@ -441,7 +442,10 @@ void MTZ2MapReader::readResoln(const char *sbuf)
 void MTZ2MapReader::readFooter(qlib::LineStream &ins)
 {
   char sbuf[256];
-  
+
+  resetFooterValues();
+  bool bDcell = false;
+
   while (ins.ready()) {
     ins.readFully(sbuf, 0, 80);
     sbuf[80] = '\0';
@@ -454,7 +458,13 @@ void MTZ2MapReader::readFooter(qlib::LineStream &ins)
       readColumn(sbuf);
     }
     else if (strncmp(sbuf, "DCEL", 4)==0) {
-      readDcell(sbuf);
+      // record name, data ID
+      readCell(sbuf, 2);
+      bDcell = true;
+    }
+    else if (strncmp(sbuf, "CELL", 4)==0) {
+      // The cell of the whole file; the one of a dataset is preferred.
+      if (!bDcell) readCell(sbuf, 1);
     }
     else if (strncmp(sbuf, "SYMINF", 6)==0) {
       readSyminf(sbuf);

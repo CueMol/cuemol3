@@ -1075,7 +1075,8 @@ Qm2Main.prototype.setRendColoring = function (aType, aRend)
     try {
       if (bChgColMode)
 	aRend.colormode = "molecule";
-      cuemol.resetProp(aRend, "coloring");
+      if (cuemol.hasProp(aRend, "coloring"))
+        cuemol.resetProp(aRend, "coloring");
       aRend.applyStyles(style);
     }
     catch (e) {

@@ -70,6 +70,7 @@ function makeFixture(opts: MakeFixtureOpts = {}) {
         getClientObjID: () => 10,
         applyStyles,
         resetProp,
+        hasProp: () => true,
         setProp,
         // How the service learns which colormodes this renderer accepts.
         getPropsJSON: () =>
@@ -535,6 +536,7 @@ function makeRichFixture(opts: MakeRichOpts) {
                 setDefaultColor(v)
             },
             resetProp,
+            hasProp: () => true,
             applyStyles,
             hasPropDefault,
         }

@@ -62,7 +62,7 @@ LClass *ClassRegistry::getClassObjByAbiName(const LString &name)
   LClass *p = getClassObjByAbiNameNx(name);
   if (p==NULL) {
     MB_THROW(ClassNotFoundException,
-		 LString::format("class \"%s\" is not founnd.", name.c_str()));
+		 LString::format("class \"%s\" is not found.", name.c_str()));
   }
   return p;
 }
@@ -150,7 +150,7 @@ LClass *ClassRegistry::getClassObj(const LString &name)
 {
   ClassTable::const_iterator iter = m_nametab.find(name);
   if (iter==m_nametab.end()) {
-    LString msg = LString::format("class \"%s\" is not founnd.", name.c_str());
+    LString msg = LString::format("class \"%s\" is not found.", name.c_str());
     MB_DPRINTLN("ClassRegistry::getClassObj(): %s ", msg.c_str());
     MB_THROW(ClassNotFoundException, msg);
     return NULL;

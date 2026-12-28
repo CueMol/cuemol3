@@ -100,6 +100,14 @@ function controlKind(row: Element): string {
   return 'none'
 }
 
+/**
+ * Whether a row is gated off. Each control marks itself differently: a drag
+ * field takes a class, the rest take the attribute.
+ */
+function isDisabled(row: Element): boolean {
+  return row.querySelector('.h3-form-drag-disabled, select[disabled], input[disabled]') !== null
+}
+
 /** What each row in the open section displays, in layout order. */
 function rowManifest(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll('.insp-accordion.expanded .h3-form-prop-row')).map(
@@ -109,13 +117,7 @@ function rowManifest(container: HTMLElement): string[] {
       const flags: string[] = []
       if (row.classList.contains('is-modified')) flags.push('modified')
       if (row.querySelector('.h3-form-prop-reset')) flags.push('resettable')
-      // Each control marks itself differently: a drag field takes a class,
-      // the rest take the attribute. Gating is the main thing these snapshots
-      // watch, so it has to be read off whichever the row renders.
-      const disabled =
-        row.querySelector('.h3-form-drag-disabled') !== null ||
-        row.querySelector('select[disabled], input[disabled]') !== null
-      if (disabled) flags.push('disabled')
+      if (isDisabled(row)) flags.push('disabled')
       const sel = row.querySelector('select')
       const options = sel
         ? ` options=[${Array.from(sel.options).map((o) => (o.text === o.value ? o.value : `${o.value}:${o.text}`)).join('|')}] selected=${sel.value}`
@@ -143,6 +145,11 @@ function rowManifest(container: HTMLElement): string[] {
  * Each kind is nudged the way a user would: a select moves to its next
  * option, a switch is clicked, a drag-numeric takes one step. What matters is
  * not the value but that the same gesture reaches the same worker call.
+ *
+ * A row that writes nothing is logged as `(disabled)`, which is what a gated
+ * row should do, or as `(not driven)`: a colour or selection commits through
+ * a picker these gestures do not open, and "Limit display by" only writes once
+ * the worker has listed a molecule.
  */
 function interactionLog(container: HTMLElement): string[] {
   const out: string[] = []
@@ -201,13 +208,17 @@ function interactionLog(container: HTMLElement): string[] {
       out.push(`${label} -> (not driven)`)
       continue
     }
-    const wrote = [
+    const wrote = () => [
       ...calls.set.slice(before.set).map(
         (c) => `set ${c.key}:${c.type}=${JSON.stringify(c.value)}${c.mode ? ` (${c.mode})` : ''}`,
       ),
       ...calls.setMany.slice(before.many).map((w) => `setMany ${JSON.stringify(w)}`),
     ]
-    out.push(`${label} -> ${wrote.length ? wrote.join(' + ') : '(nothing)'}`)
+    const disabled = isDisabled(row)
+    // A value at its maximum has nowhere to go but down.
+    const down = row.querySelector('.h3-form-drag-arrow-left') as HTMLElement | null
+    if (!disabled && down && wrote().length === 0) pressStepArrow(down)
+    out.push(`${label} -> ${wrote().join(' + ') || (disabled ? '(disabled)' : '(not driven)')}`)
   }
   return out
 }

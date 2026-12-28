@@ -20,8 +20,7 @@ is reported as `isdefault: true` -- the inspector shows a locked "default" name
 -- and, because `writeTo2` stamps the default flag on the XML node and
 `LDom2OutStream` omits default-flagged nodes, **the name is dropped when the
 scene is saved**. Every direct `setName()` call is exposed to this:
-`src/modules/importers/PSEFileReader.cpp`, `src/modules/lwview/LWViewerManager.cpp`,
-`src/modules/anim/MorphMol.cpp` among others; commit `80e7e7f4` patched one
+`src/modules/importers/PSEFileReader.cpp`, `src/modules/anim/MorphMol.cpp` among others; commit `80e7e7f4` patched one
 instance (a pasted preset group) locally.
 
 A name has no meaningful default. The fix is either to drop the `default name`

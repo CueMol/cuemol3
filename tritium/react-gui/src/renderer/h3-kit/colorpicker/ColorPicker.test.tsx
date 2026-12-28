@@ -235,4 +235,54 @@ describe('ColorPicker', () => {
         expect(onChange).toHaveBeenCalledWith('$molcol', true)
         unmount()
     })
+
+    /** Open the picker and return the number box of one channel. */
+    async function openChannel(container: HTMLElement, index: number): Promise<HTMLInputElement> {
+        await act(async () => {
+            (container.querySelector('button.h3-color-caret-btn') as HTMLButtonElement).click()
+            await flushPromises()
+        })
+        await act(async () => {
+            const seg = [...document.querySelectorAll('.h3-color-modebar button')].find((b) => b.textContent === 'RGB')
+            ;(seg as HTMLButtonElement).click()
+        })
+        const box = document.querySelectorAll<HTMLInputElement>('.h3-color-slider-spinner input')[index]
+        act(() => box.focus())
+        return box
+    }
+
+    it('commits a typed number once, though closing the popover ends the edit', async () => {
+        const onChange = vi.fn()
+        const { container, unmount } = mountTree(
+            <ColorPicker value="#0000FF" sceneId={0} cm={makeCm() as never} onChange={onChange} />,
+        )
+        await act(async () => { await flushPromises() })
+        const box = await openChannel(container, 0)
+        for (const text of ['1', '12', '999']) act(() => setInputValue(box, text))
+        expect(onChange.mock.calls.map((c) => c[1])).toEqual([false, false])
+        await act(async () => {
+            (container.querySelector('button.h3-color-caret-btn') as HTMLButtonElement).click()
+            await flushPromises()
+        })
+        expect(onChange.mock.calls.filter((c) => c[1])).toEqual([['#ff00ff', true]])
+        unmount()
+    })
+
+    it('Escape in a number box keeps a colour reference: nothing is committed on close', async () => {
+        const onChange = vi.fn()
+        const { container, unmount } = mountTree(
+            <ColorPicker value="red" sceneId={0} cm={makeCm() as never} onChange={onChange} />,
+        )
+        await act(async () => { await flushPromises() })
+        const box = await openChannel(container, 0)
+        act(() => setInputValue(box, '12'))
+        act(() => { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+        expect(onChange).toHaveBeenLastCalledWith('red', false)
+        await act(async () => {
+            (container.querySelector('button.h3-color-caret-btn') as HTMLButtonElement).click()
+            await flushPromises()
+        })
+        expect(onChange.mock.calls.filter((c) => c[1])).toEqual([])
+        unmount()
+    })
 })

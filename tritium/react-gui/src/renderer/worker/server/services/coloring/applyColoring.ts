@@ -122,8 +122,8 @@ function applyStyleColoring(scene: Scene, rend: Renderer, styleName: string): vo
     const newStyle = stylePush(stripped, styleName);
 
     forceMoleculeColormode(scene, rend);
-    rend.resetProp('coloring');
-    rend.resetProp('defaultcolor');
+    // A map renderer has no molecule coloring to reset.
+    for (const key of ['coloring', 'defaultcolor']) if (rend.hasProp(key)) rend.resetProp(key);
     rend.applyStyles(newStyle);
 }
 
@@ -391,7 +391,7 @@ export function setRendererColoring(
             // ("solid") so the renderer returns to its true default state.
             return undoTxnResult(scene, 'Reset coloring', () => {
                 recordColoringChoice(ctx, scene.uid, args);
-                rend.resetProp('coloring');
+                if (rend.hasProp('coloring')) rend.resetProp('coloring');
                 // Back to the renderer's own default mode -- "solid" for
                 // molsurf and the map renderers, "molecule" for the
                 // direct-surface pair. C++ decides which; this only has to

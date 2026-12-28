@@ -181,12 +181,6 @@ export const DragNumericField = forwardRef<DragNumericFieldHandle, DragNumericFi
         fineDrag ? decimalsOf(fineStep) : (decimals ?? decimalsOf(fineStep));
     const format = useCallback((v: number) => v.toFixed(dispDecimals), [dispDecimals]);
 
-    /** Read a typed draft, or null when it is empty / malformed. */
-    const parseDraft = useCallback((text: string): number | null => {
-        const n = Number(text);
-        return text.trim() !== '' && Number.isFinite(n) ? n : null;
-    }, []);
-
     // The global mousemove closure must see the latest committed value (for the
     // onRelease commit) without re-subscribing the listener.
     const valueRef = useRef(value);
@@ -215,7 +209,7 @@ export const DragNumericField = forwardRef<DragNumericFieldHandle, DragNumericFi
     const core: FieldCore = {
         mode, setMode, draft, setDraft,
         rootRef, inputRef, valueRef, formatRef, cbRef,
-        parseDraft, format, disabled, min, max, fineStep,
+        format, disabled, min, max, fineStep,
     };
 
     const { onMouseDown } = useDragValue(core, value, {

@@ -34,6 +34,7 @@ import {
 import { AppIcon } from "@renderer/h3-kit/primitives";
 import type { GenericPropEntry, PropWriteOpts } from '@renderer/worker/shared/genericProps';
 import { useRealtimeDragProp } from "@renderer/hooks/react/useRealtimeDragProp";
+import { dragWrites } from "@renderer/utils/dragWrites";
 import { isResettable } from "./propModel";
 import { useColumnResize } from "@renderer/features/coloring/colorPane/useColumnResize";
 
@@ -159,22 +160,13 @@ const TimeValueEditor: React.FC<{
     committed: ms,
     committedIsDefault: atDefault,
     realtime: true,
-    onPreview: (v) => onSet(msToCppTime(v), { mode: "preview" }),
-    onCommit: (original, v, wasDefault, previewed) => {
-      if (v === original) {
-        // Back on the starting value: nothing to commit, but a previewed
-        // object may still sit on an earlier frame.
-        if (previewed) onSet(msToCppTime(original), { mode: "abort", originalWasDefault: wasDefault });
-        return;
-      }
+    ...dragWrites(true, (v, opts) => {
+      const { originalValue, ...rest } = opts ?? {};
       onSet(msToCppTime(v), {
-        mode: "commit",
-        originalValue: msToCppTime(original),
-        originalWasDefault: wasDefault,
+        ...rest,
+        ...(originalValue !== undefined ? { originalValue: msToCppTime(originalValue) } : {}),
       });
-    },
-    onAbort: (original, wasDefault) =>
-      onSet(msToCppTime(original), { mode: "abort", originalWasDefault: wasDefault }),
+    }),
   });
   return <TimeField {...dragProps} disabled={disabled} />;
 };

@@ -122,6 +122,18 @@ std::string makeMtz(const MtzSpec &sp)
     return buf;
 }
 
+/// Put `with` in place of the 80-character record that starts with `key`
+void replaceRecord(std::string &image, const std::string &key, std::string with)
+{
+    for (size_t pos = 80; pos + 80 <= image.size(); pos += 4) {
+        if (image.compare(pos, key.size(), key) != 0) continue;
+        with.resize(80, ' ');
+        image.replace(pos, 80, with);
+        return;
+    }
+    FAIL() << "no record " << key;
+}
+
 /// FWT / PHWT columns of the reflections
 std::vector<Column> mapCoeffColumns(const std::vector<Refl> &refls)
 {
@@ -297,10 +309,9 @@ TEST(StructureFactorMap, SpaceGroupSymmetryIsExpanded)
         ASSERT_EQ(n[1], 12);
         ASSERT_EQ(n[2], 18);
 
-        // compared relative to the largest value: the absolute scale is
-        // checked in P1
-        std::vector<double> got, expected;
-        double gmax = 0.0, emax = 0.0;
+        const double cosg = std::cos(row.cell.gamma * M_PI / 180.0);
+        const double vol =
+            row.cell.a * row.cell.b * row.cell.c * std::sqrt(1.0 - cosg * cosg);
         for (int k = 0; k < n[2]; ++k)
             for (int j = 0; j < n[1]; ++j)
                 for (int i = 0; i < n[0]; ++i) {
@@ -323,14 +334,50 @@ TEST(StructureFactorMap, SpaceGroupSymmetryIsExpanded)
                         ASSERT_NEAR(sample(pMap, ig[0], ig[1], ig[2]), rho, 1e-5)
                             << "at " << i << "," << j << "," << k;
                     }
-                    got.push_back(rho);
-                    expected.push_back(sum);
-                    gmax = std::max(gmax, std::abs(rho));
-                    emax = std::max(emax, std::abs(sum));
+                    ASSERT_NEAR(rho, sum / vol, 1e-5)
+                        << "at " << i << "," << j << "," << k;
                 }
-        ASSERT_GT(gmax, 0.0);
-        for (size_t i = 0; i < got.size(); ++i)
-            ASSERT_NEAR(got[i] / gmax, expected[i] / emax, 1e-4) << "sample " << i;
+    }
+}
+
+// The cell of the CELL record serves a file without DCELL, and a file with
+// neither is refused. Without RESO the range is reported as 0 and the grid
+// follows the largest indices.
+TEST(StructureFactorMap, MtzWithoutTheUsualRecords)
+{
+    const std::string full =
+        makeMtz({kCell, 1, kSyminfP1, 3.0, kRefls, mapCoeffColumns(kRefls)});
+    {
+        std::string image = full;
+        replaceRecord(image, "DCELL", "CELL    14.0000   11.0000   17.0000   90.0000   90.0000   90.0000");
+        MapHolder m;
+        MTZ2MapReader reader;
+        readMap(reader, image, m);
+        EXPECT_NEAR(m.pMap->getXtalInfo().a(), 14.0, 1e-4);
+        EXPECT_NEAR(m.pMap->getXtalInfo().gamma(), 90.0, 1e-4);
+    }
+    {
+        std::string image = full;
+        replaceRecord(image, "DCELL", "");
+        MapHolder m;
+        MTZ2MapReader reader;
+        reader.attach(m.pObj);
+        StrInStream ins(image.data(), int(image.size()));
+        EXPECT_THROW(reader.read(ins), qlib::FileFormatException);
+        reader.detach();
+    }
+    {
+        std::string image = full;
+        replaceRecord(image, "RESO", "");
+        MapHolder m;
+        MTZ2MapReader reader;
+        readMap(reader, image, m);
+        double v = -1.0;
+        ASSERT_TRUE(reader.getPropReal("min_res", v));
+        EXPECT_EQ(v, 0.0);
+        ASSERT_TRUE(reader.getPropReal("max_res", v));
+        EXPECT_EQ(v, 0.0);
+        EXPECT_EQ(m.pMap->getRowNo(), 9);  // as in the mmCIF test below
     }
 }
 
@@ -475,6 +522,15 @@ TEST(StructureFactorMap, MmcifGivesTheMapOfTheEquivalentMtz)
             for (int i = 0; i < na; ++i)
                 ASSERT_NEAR(sample(mm.pMap, i, j, k), sample(mtz.pMap, i, j, k), 1e-6)
                     << "at " << i << "," << j << "," << k;
+
+    // The number of the space group is optional: its name says the same.
+    std::string named = cif;
+    const std::string number = "_symmetry.Int_Tables_number        19\n";
+    named.erase(named.find(number), number.size());
+    MapHolder mmNamed;
+    MmcifMapReader namedReader;
+    readMap(namedReader, named, mmNamed);
+    EXPECT_EQ(mmNamed.pMap->getXtalInfo().getSG(), 19);
 
     // mmCIF has no resolution record: by default the spacing is a third of
     // the finest index period, here b/3 / 3 = 1.222 A (10.6, 9, 13.9 points)

@@ -27,6 +27,27 @@ size_t posOf(qlib::uid_t ctxt, const char *name)
 
 }  // namespace
 
+// getMaterialNamesJSON(): the names defined in one scope, as an array.
+TEST(StyleMgr, ListsTheMaterialNamesOfAScope)
+{
+    qsys::ScenePtr scene = qsys::SceneManager::getInstance()->createScene();
+    const qlib::uid_t ctxt = scene->getUID();
+    StyleMgr *pSM = StyleMgr::getInstance();
+    EXPECT_STREQ(pSM->getMaterialNamesJSON(ctxt).c_str(), "[]");
+
+    const auto path = std::filesystem::temp_directory_path() / "cuemol_test_matnames.xml";
+    {
+        std::ofstream out(path);
+        out << "<styles id=\"mats\">"
+               "<material id=\"m1\"><def ambient=\"0.5\"/></material>"
+               "<material id=\"m2\"><def ambient=\"0.2\"/></material></styles>\n";
+    }
+    pSM->loadStyleSetFromFileAt(ctxt, path.string().c_str(), true, true);
+    std::filesystem::remove(path);
+    EXPECT_STREQ(pSM->getMaterialNamesJSON(ctxt).c_str(), "[\"m1\",\"m2\"]");
+    qsys::SceneManager::getInstance()->destroyScene(ctxt);
+}
+
 // A created set goes to the front (the highest priority) and a set loaded with
 // bAppend to the end (the lowest); undo/redo puts each back where it was.
 TEST(StyleCreateEditInfo, RedoRestoresListPosition)

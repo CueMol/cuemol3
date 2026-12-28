@@ -21,14 +21,14 @@
  * scripts -- sync in). While dragging, the committed value is ignored so a
  * debounced refetch that reflects an in-flight preview cannot reset the draft.
  *
- * Previews are coalesced: at most one is in flight; if newer drag frames arrive
- * while one is pending, only the latest is sent when it resolves. This bounds
- * worker traffic to the worker's own throughput regardless of mouse rate.
+ * The frozen starting state and the pacing of the previews are
+ * `useDragTransaction`'s.
  *
  * @module hooks/useRealtimeDragProp
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDragTransaction } from './useDragTransaction'
 
 export interface UseRealtimeDragPropOptions {
     /** Committed object value in display units; the field resyncs to it when idle. */
@@ -85,97 +85,46 @@ export function useRealtimeDragProp(
 
     const [draft, setDraft] = useState(committed)
 
-    // Latest committed value and callbacks, kept in refs so the returned
-    // handlers stay stable and always reach current behavior.
-    const committedRef = useRef(committed)
-    committedRef.current = committed
-    const committedIsDefaultRef = useRef(opts.committedIsDefault ?? false)
-    committedIsDefaultRef.current = opts.committedIsDefault ?? false
-    const realtimeRef = useRef(realtime)
-    realtimeRef.current = realtime
-    const cbRef = useRef(opts)
-    cbRef.current = opts
-
-    const draggingRef = useRef(false)
-    /** Pre-drag value, frozen on drag start; rollback / commit anchor. */
-    const originalRef = useRef(committed)
-    /** Pre-drag default flag, frozen on drag start; paired with `originalRef`. */
-    const originalIsDefaultRef = useRef(committedIsDefaultRef.current)
-
-    // Preview coalescing state.
-    const inFlightRef = useRef(false)
-    const pendingRef = useRef<number | null>(null)
-    /** A preview was sent during the current drag (the object left `original`). */
-    const previewedRef = useRef(false)
-
-    const sendPreview = useCallback((value: number) => {
-        if (inFlightRef.current) {
-            pendingRef.current = value
-            return
-        }
-        inFlightRef.current = true
-        pendingRef.current = null
-        void Promise.resolve(cbRef.current.onPreview(value)).finally(() => {
-            inFlightRef.current = false
-            const next = pendingRef.current
-            pendingRef.current = null
-            // Only chain the next frame while still dragging, so a coalesced
-            // value can never land after the release commit.
-            if (draggingRef.current && next !== null) sendPreview(next)
-        })
-    }, [])
+    // Latest values and callbacks, so the returned handlers stay stable and
+    // always reach current behavior.
+    const latest = useRef(opts)
+    latest.current = opts
+    const drag = useDragTransaction<{ value: number; wasDefault: boolean }>()
+    /** The object's state now, which a drag starting here has to restore. */
+    const current = useCallback(
+        () => ({ value: latest.current.committed, wasDefault: latest.current.committedIsDefault ?? false }),
+        [],
+    )
 
     // While idle, mirror the committed value into the draft. While dragging,
     // leave the draft alone (a debounced refetch may reflect a preview).
     useEffect(() => {
-        if (!draggingRef.current) setDraft(committed)
-    }, [committed, resyncKey])
+        if (!drag.active) setDraft(committed)
+    }, [committed, resyncKey, drag])
 
     const onChange = useCallback((v: number) => {
         setDraft(v)
-        if (realtimeRef.current && draggingRef.current) {
-            previewedRef.current = true
-            sendPreview(v)
-        }
-    }, [sendPreview])
+        const { realtime: live, onPreview } = latest.current
+        if (live) drag.preview(() => onPreview(v))
+    }, [drag])
 
-    const onDragStart = useCallback(() => {
-        draggingRef.current = true
-        originalRef.current = committedRef.current
-        originalIsDefaultRef.current = committedIsDefaultRef.current
-        pendingRef.current = null
-        previewedRef.current = false
-    }, [])
+    const onDragStart = useCallback(() => drag.begin(current()), [drag, current])
 
     const onRelease = useCallback((v: number) => {
-        const wasDrag = draggingRef.current
-        draggingRef.current = false
-        pendingRef.current = null
-        // For a drag, anchor on the frozen pre-drag value / flag; for an arrow /
-        // text commit (no drag), the object is still at the committed value.
-        const original = wasDrag ? originalRef.current : committedRef.current
-        const wasDefault = wasDrag
-            ? originalIsDefaultRef.current
-            : committedIsDefaultRef.current
-        const previewed = wasDrag && previewedRef.current
-        previewedRef.current = false
-        cbRef.current.onCommit(original, v, wasDefault, previewed)
-    }, [])
+        // An arrow / text commit has no drag: the object is still at the
+        // committed value.
+        const { original, previewed } = drag.end() ?? { original: current(), previewed: false }
+        latest.current.onCommit(original.value, v, original.wasDefault, previewed)
+    }, [drag, current])
 
     const onDragCancel = useCallback(() => {
-        const wasDrag = draggingRef.current
-        const wasRealtime = realtimeRef.current
-        draggingRef.current = false
-        pendingRef.current = null
-        // A run that was never announced (a single-shot step abandoned by an
-        // unmount) previewed nothing, so the object is still at the committed
-        // value and `originalRef` belongs to an earlier gesture.
-        const original = wasDrag ? originalRef.current : committedRef.current
-        setDraft(original)
+        const ended = drag.end()
+        const original = ended?.original ?? current()
+        setDraft(original.value)
         // Only an announced realtime drag moved the object; anything else never
         // left `original`, so there is nothing to restore.
-        if (wasRealtime && wasDrag) cbRef.current.onAbort?.(original, originalIsDefaultRef.current)
-    }, [])
+        if (ended && latest.current.realtime) latest.current.onAbort?.(original.value, original.wasDefault)
+    }, [drag, current])
 
     return { value: draft, realtime, onChange, onDragStart, onRelease, onDragCancel }
 }

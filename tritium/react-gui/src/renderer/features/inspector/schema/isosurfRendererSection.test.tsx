@@ -4,15 +4,13 @@
  * The rows, options, default gates and plain writes of every renderer page are
  * frozen by rendererSectionParity.test.tsx. This file adds:
  *   - the region rows fall back to the raw `region_mode`;
- *   - "Drawing mode" gates Line/Point size;
- *   - `cap_mode` is written as raw enum ids;
  *   - "Map kind" is read-only text, dropped when it resolves to nothing.
  */
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mountTree } from '@renderer/__test__/helpers/testHarness'
-import { entry, rowByLabel, selectValue } from '@renderer/__test__/helpers/inspectorRows'
+import { entry, rowByLabel } from '@renderer/__test__/helpers/inspectorRows'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -44,12 +42,10 @@ afterEach(() => {
 })
 
 function isosurfEntries(over?: {
-  drawmode?: string
   bndryMol?: string
   regionMode?: string
   regionResolved?: string
   mapKind?: string
-  capMode?: string
 }): GenericPropEntry[] {
   return [
     entry({ key: 'map_type_resolved', type: 'string', value: over?.mapKind ?? 'xtal', readonly: true }),
@@ -60,10 +56,10 @@ function isosurfEntries(over?: {
     entry({ key: 'lod', type: 'enum', value: 'auto', enumdef: ['auto', 'step1', 'step2', 'step4', 'step8'] }),
     entry({ key: 'lod_budget', type: 'integer', value: 16 }),
     entry({ key: 'zoom_refine', type: 'boolean', value: true }),
-    entry({ key: 'drawmode', type: 'enum', value: over?.drawmode ?? 'fill', enumdef: ['fill', 'line', 'point'] }),
+    entry({ key: 'drawmode', type: 'enum', value: 'fill', enumdef: ['fill', 'line', 'point'] }),
     entry({ key: 'width', type: 'real', value: 1.2 }),
     entry({ key: 'max_grids', type: 'real', value: 100 }),
-    entry({ key: 'cap_mode', type: 'enum', value: over?.capMode ?? 'auto', enumdef: ['auto', 'off', 'on'] }),
+    entry({ key: 'cap_mode', type: 'enum', value: 'auto', enumdef: ['auto', 'off', 'on'] }),
     entry({ key: 'cullface', type: 'boolean', value: false }),
     entry({ key: 'use_pbc', type: 'boolean', value: true }),
     entry({ key: 'bndry_molname', type: 'string', value: over?.bndryMol ?? '' }),
@@ -81,46 +77,6 @@ describe('the isosurf page', () => {
     )
     expect(rowByLabel(container, 'Max grid size')).toBeNull()
     expect(rowByLabel(container, 'LoD budget')).not.toBeNull()
-    unmount()
-  })
-
-  it('writes drawmode and gates Line/Point size by mode', () => {
-    const onSet = vi.fn()
-    const fill = mountTree(
-      <SchemaSection section={ISOSURF_SECTIONS[0]} rendererType="isosurf" entries={isosurfEntries({ drawmode: 'fill' })} onSet={onSet} onReset={vi.fn()} sceneId={1} nodeId={2} />,
-    )
-    // fill -> Line/Point size disabled.
-    expect(rowByLabel(fill.container, 'Line/Point size')!.querySelector('.h3-form-drag-disabled')).not.toBeNull()
-    const select = rowByLabel(fill.container, 'Drawing mode')!.querySelector('select') as HTMLSelectElement
-    selectValue(select, 'line')
-    expect(onSet).toHaveBeenCalledWith('drawmode', 'enum', 'line')
-    fill.unmount()
-
-    const line = mountTree(
-      <SchemaSection section={ISOSURF_SECTIONS[0]} rendererType="isosurf" entries={isosurfEntries({ drawmode: 'line' })} onSet={vi.fn()} onReset={vi.fn()} sceneId={1} nodeId={2} />,
-    )
-    // line -> Line/Point size enabled.
-    expect(rowByLabel(line.container, 'Line/Point size')!.querySelector('.h3-form-drag-disabled')).toBeNull()
-    line.unmount()
-  })
-
-  // The cap faces close the surface at the edge of the displayed region.
-  // Auto keeps the historical coupling to the region policy (full closes, box
-  // does not); On is the useful one for figures in the box region, where an
-  // open edge shows the surface's back face through the hole.
-  it('writes cap_mode as raw enum ids in Auto / On / Off order', () => {
-    const onSet = vi.fn()
-    const { container, unmount } = mountTree(
-      <SchemaSection section={ISOSURF_SECTIONS[0]} rendererType="isosurf" entries={isosurfEntries()} onSet={onSet} onReset={vi.fn()} sceneId={1} nodeId={2} />,
-    )
-    const sel = rowByLabel(container, 'Seal boundary')!.querySelector('select') as HTMLSelectElement
-    // The C++ enumdef is alphabetical (auto/off/on); the row fixes the order.
-    expect(Array.from(sel.options).map((o) => o.value)).toEqual(['auto', 'on', 'off'])
-    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['Auto', 'On', 'Off'])
-    expect(sel.value).toBe('auto')
-
-    selectValue(sel, 'on')
-    expect(onSet).toHaveBeenCalledWith('cap_mode', 'enum', 'on')
     unmount()
   })
 

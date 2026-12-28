@@ -28,119 +28,95 @@ using qlib::Vector4D;
 using render::UmbreonDisplayContext;
 using render::UmbreonRenderParams;
 
-// Drives the umbreon DisplayContext with a few primitives (a triangle, a
-// sphere and a cylinder), renders the accumulated scene with umbreon, and
-// checks that the result is a non-empty 64x64 frame. This pins the
-// RendIntData -> umbreon::Scene translation and the in-process render path; it
-// is not a rendering-correctness test. qsys is initialized by the test
-// Environment (test_main.cpp), so StyleMgr already holds a global context.
-TEST(UmbreonExport, RendersPrimitivesIntoNonEmptyFrame)
+namespace {
+
+/// Offset of the red channel of the center pixel of a 64x64 RGB frame.
+const std::size_t kCenterPx = (static_cast<std::size_t>(32) * 64 + 32) * 3;
+
+/// Orthographic eye-space camera at (0, 0, dist) looking down -Z, with a view
+/// height of `zoom`.
+void initView(UmbreonDisplayContext &ctx, double zoom, double dist = 100.0)
 {
-    UmbreonDisplayContext ctx;
     ctx.init();
-
-    // Orthographic eye-space camera at (0,0,dist) looking down -Z, view height
-    // = zoom, so geometry within ~[-3,3] around the origin is visible.
     ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
+    ctx.setViewDist(dist);
+    ctx.setZoom(zoom);
     ctx.loadIdent();
+}
 
-    ctx.startRender();
-    ctx.startSection("test");
-
-    // a front-facing triangle (normal toward the +Z camera)
-    ctx.color(gfx::SolidColor::createRGB(1.0, 0.2, 0.2));
+/// Triangle (-r, -r) (r, -r) (0, r) at eye z, facing the camera.
+void faceTriangle(UmbreonDisplayContext &ctx, double r, double z)
+{
     ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-1.5, -1.5, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(1.5, -1.5, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 1.5, 0.0));
+    for (const Vector4D &v : {Vector4D(-r, -r, z), Vector4D(r, -r, z), Vector4D(0.0, r, z)}) {
+        ctx.normal(Vector4D(0.0, 0.0, 1.0));
+        ctx.vertex(v);
+    }
     ctx.end();
-
-    // a sphere and a cylinder
-    ctx.color(gfx::SolidColor::createRGB(0.2, 0.6, 1.0));
-    ctx.sphere(0.8, Vector4D(-1.0, 1.0, 0.5));
-
-    ctx.color(gfx::SolidColor::createRGB(0.2, 1.0, 0.2));
-    ctx.cylinder(0.3, Vector4D(1.0, 1.0, 0.0), Vector4D(1.8, -1.0, 0.0));
-
-    ctx.endSection();
-
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-
-    EXPECT_EQ(ow, 64);
-    EXPECT_EQ(oh, 64);
-    EXPECT_EQ(ncomp, 3);
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-
-    // Background is black; count pixels that received geometry.
-    std::size_t nNonBg = 0;
-    for (std::size_t i = 0; i + 2 < pix.size(); i += 3) {
-        if (pix[i] > 8 || pix[i + 1] > 8 || pix[i + 2] > 8)
-            ++nNonBg;
-    }
-    EXPECT_GT(nNonBg, 200u);
 }
 
-// Exercises the silhouette/edge path: with edge lines enabled, a sphere is
-// folded into a tessellated mesh, its silhouette is extracted (convSpheres +
-// calcSilEdgeLines + AABB-tree visibility), and outline cylinders/corner
-// spheres are emitted via writeEdgeLineImpl/writePointImpl. Pins that this
-// pipeline runs without crashing and yields a non-empty frame.
-TEST(UmbreonExport, RendersSilhouetteEdgesWithoutCrashing)
+/// Rectangle x0..x1, -r..r at eye z, facing the camera.
+void faceRect(UmbreonDisplayContext &ctx, double x0, double x1, double r, double z)
 {
-    UmbreonDisplayContext ctx;
-    ctx.init();
+    const Vector4D a(x0, -r, z), b(x1, -r, z), c(x1, r, z), d(x0, r, z);
+    ctx.startTriangles();
+    for (const Vector4D &v : {a, b, c, a, c, d}) {
+        ctx.normal(Vector4D(0.0, 0.0, 1.0));
+        ctx.vertex(v);
+    }
+    ctx.end();
+}
 
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
-    ctx.loadIdent();
+void faceSquare(UmbreonDisplayContext &ctx, double r, double z)
+{
+    faceRect(ctx, -r, r, r, z);
+}
 
-    ctx.enableEdgeLines(true);
-    ctx.setEdgeLineType(gfx::DisplayContext::ELT_SILHOUETTE);
-    ctx.setEdgeLineWidth(0.06);
-    ctx.setEdgeLineColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
-
-    ctx.startRender();
-    ctx.startSection("edges");
-
-    // a sphere: folded into a tessellated mesh, then silhouette-outlined
-    ctx.color(gfx::SolidColor::createRGB(0.8, 0.8, 0.8));
-    ctx.sphere(1.6, Vector4D(0.0, 0.0, 0.0));
-
-    ctx.endSection();
-
+/// Parameters of a square frame with one sample per pixel.
+UmbreonRenderParams frameParams(int dim)
+{
     UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
+    prm.width = dim;
+    prm.height = dim;
     prm.supersample = 1;
+    return prm;
+}
 
+/// Render the accumulated scene into an RGB frame.
+std::vector<unsigned char> renderFrame(UmbreonDisplayContext &ctx,
+                                       const UmbreonRenderParams &prm)
+{
     int ow = 0, oh = 0, ncomp = 0;
     std::vector<unsigned char> pix;
     ctx.render(prm, ow, oh, ncomp, pix);
-
-    EXPECT_EQ(ow, 64);
-    EXPECT_EQ(oh, 64);
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-
-    std::size_t nNonBg = 0;
-    for (std::size_t i = 0; i + 2 < pix.size(); i += 3) {
-        if (pix[i] > 8 || pix[i + 1] > 8 || pix[i + 2] > 8)
-            ++nNonBg;
-    }
-    EXPECT_GT(nNonBg, 200u);
+    EXPECT_EQ(ow, prm.width);
+    EXPECT_EQ(oh, prm.height);
+    EXPECT_EQ(ncomp, 3);
+    const std::size_t size = static_cast<std::size_t>(prm.width) * prm.height * 3;
+    EXPECT_EQ(pix.size(), size);
+    pix.resize(size);  // a wrong size is reported above; keep the reads valid
+    return pix;
 }
+
+/// Near-black pixels: every channel is below `level`.
+std::size_t countInk(const std::vector<unsigned char> &pix, int level = 60)
+{
+    std::size_t n = 0;
+    for (std::size_t i = 0; i + 2 < pix.size(); i += 3)
+        if (pix[i] < level && pix[i + 1] < level && pix[i + 2] < level) ++n;
+    return n;
+}
+
+/// Strongly red pixels (a renderer's own red edge color).
+std::size_t countRedInk(const std::vector<unsigned char> &pix)
+{
+    std::size_t n = 0;
+    for (std::size_t i = 0; i + 2 < pix.size(); i += 3)
+        if (pix[i] > 150 && pix[i + 1] < 90 && pix[i + 2] < 90) ++n;
+    return n;
+}
+
+}  // namespace
 
 // Pins the edge-width unit conversion: getEdgeLineWidth() is a world-space
 // length (A) and umbreon's stroke width is the FULL band width in FINAL pixels,
@@ -160,14 +136,9 @@ TEST(UmbreonExport, EdgeWidthConvertsAngstromToFinalPixels)
     const int kExpectPx = int(kEdgeWidthA / kLineScale + 0.5);  // 8
 
     UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.4);  // 64 px over 6.4 A == kLineScale
+    initView(ctx, 6.4);  // 64 px over 6.4 A == kLineScale
     ctx.setLineScale(kLineScale);
     ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.loadIdent();
 
     ctx.enableEdgeLines(true);
     ctx.setEdgeLineType(gfx::DisplayContext::ELT_EDGES);
@@ -180,30 +151,11 @@ TEST(UmbreonExport, EdgeWidthConvertsAngstromToFinalPixels)
     // A white quad facing the camera: no silhouette (it is flat-on), so the
     // only inked feature is its open border.
     ctx.color(gfx::SolidColor::createRGB(1.0, 1.0, 1.0));
-    ctx.startTriangles();
-    const double kQuad = 2.0;
-    const Vector4D nz(0.0, 0.0, 1.0);
-    const Vector4D c0(-kQuad, -kQuad, 0.0), c1(kQuad, -kQuad, 0.0);
-    const Vector4D c2(kQuad, kQuad, 0.0), c3(-kQuad, kQuad, 0.0);
-    const Vector4D tri[6] = {c0, c1, c2, c0, c2, c3};
-    for (int i = 0; i < 6; ++i) {
-        ctx.normal(nz);
-        ctx.vertex(tri[i]);
-    }
-    ctx.end();
+    faceSquare(ctx, 2.0, 0.0);
 
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
+    const std::vector<unsigned char> pix = renderFrame(ctx, frameParams(64));
 
     // Longest run of BLACK (all channels dark) in the center row: neither the
     // white quad nor the blue background is dark in every channel.
@@ -219,129 +171,42 @@ TEST(UmbreonExport, EdgeWidthConvertsAngstromToFinalPixels)
     EXPECT_NEAR(best, kExpectPx, 2);
 }
 
-// Pins the section-alpha (setAlpha) transparency path: an opaque RED triangle
-// sits at z=0, and a translucent BLUE triangle (its section drawn with
-// alpha 0.5) covers it at z=1, closer to the camera. With the section default
-// alpha applied to the front's opacity, umbreon composites front-over-back, so
-// the center pixel carries BOTH the back's red and the front's blue. If the
-// section alpha were dropped (the bug this guards), the opaque blue front would
-// hide the red entirely (center red ~ 0).
-TEST(UmbreonExport, BlendsTranslucentSectionOverOpaqueGeometry)
-{
-    UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
-    ctx.loadIdent();
-
-    ctx.startRender();
-
-    // back: opaque RED triangle (default section alpha 1.0) at z=0
-    ctx.startSection("back");
-    ctx.color(gfx::SolidColor::createRGB(1.0, 0.0, 0.0));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 0.0));
-    ctx.end();
-    ctx.endSection();
-
-    // front: translucent BLUE triangle (section alpha 0.5) at z=1
-    ctx.setAlpha(0.5);
-    ctx.startSection("front");
-    ctx.color(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 1.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 1.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 1.0));
-    ctx.end();
-    ctx.endSection();
-
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-
-    // Center pixel (both triangles cover it): translucent blue over opaque red.
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-    EXPECT_GT(pix[c + 0], 30);  // red shows through the translucent front
-    EXPECT_GT(pix[c + 2], 30);  // blue from the front
-}
-
-// Pins the slab near-clip path (setClipZ): with the slab depth set so the clip
-// plane is z = 1, a GREEN triangle at z=0 is inside the slab and a RED triangle
-// at z=2 is in front of the clip plane (closer to the camera). The clipping is
-// umbreon's (Scene::clipNear = viewDist - slab/2); the mesh is handed over
-// uncut, and the red triangle is removed by the plane, so the center pixel
-// shows the green behind it. Without clipping the closer red would occlude it.
+// Pins the slab near-clip path (setClipZ): with the clip plane at z = 1, a GREEN
+// triangle at z=0 is inside the slab and a RED one at z=2 is in front of the
+// plane. The clipping is umbreon's; the mesh is handed over uncut, and the red
+// triangle is removed by the plane. The second round adds the stroke edge pass
+// and supersampling, what the app renders with: umbreon captures the clip-cut
+// G-buffer only when clip planes AND stroke edges are both on.
 TEST(UmbreonExport, ClipsGeometryInFrontOfSlabPlane)
 {
-    UmbreonDisplayContext ctx;
-    ctx.init();
+    for (const bool edges : {false, true}) {
+        SCOPED_TRACE(edges);
+        UmbreonDisplayContext ctx;
+        initView(ctx, 6.0);
+        ctx.setSlabDepth(2.0);  // near clip plane at z = slab/2 = 1.0
+        ctx.setClipZ(true);
+        if (edges) {
+            ctx.setLineScale(6.0 / 64.0);
+            ctx.enableEdgeLines(true);
+            ctx.setEdgeLineType(gfx::DisplayContext::ELT_EDGES);
+            ctx.setEdgeLineWidth(0.06);
+            ctx.setEdgeLineColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
+        }
 
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
-    ctx.setSlabDepth(2.0);  // near clip plane at z = slab/2 = 1.0
-    ctx.setClipZ(true);
-    ctx.loadIdent();
+        ctx.startRender();
+        ctx.startSection("clip");
+        ctx.color(gfx::SolidColor::createRGB(0.0, 1.0, 0.0));
+        faceTriangle(ctx, 2.0, 0.0);
+        ctx.color(gfx::SolidColor::createRGB(1.0, 0.0, 0.0));
+        faceTriangle(ctx, 2.0, 2.0);
+        ctx.endSection();
 
-    ctx.startRender();
-    ctx.startSection("clip");
-
-    // GREEN triangle at z=0 (inside the slab, z < 1) -- kept
-    ctx.color(gfx::SolidColor::createRGB(0.0, 1.0, 0.0));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 0.0));
-    ctx.end();
-
-    // RED triangle at z=2 (in front of the near clip plane, z >= 1) -- clipped
-    ctx.color(gfx::SolidColor::createRGB(1.0, 0.0, 0.0));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 2.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 2.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 2.0));
-    ctx.end();
-
-    ctx.endSection();
-
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-
-    // Center pixel: the closer red triangle was clipped, so green shows.
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-    EXPECT_GT(pix[c + 1], 30);  // green (inside the slab) is visible
-    EXPECT_LT(pix[c + 0], 30);  // red (in front of the clip plane) is gone
+        UmbreonRenderParams prm = frameParams(64);
+        if (edges) prm.supersample = 3;
+        const std::vector<unsigned char> pix = renderFrame(ctx, prm);
+        EXPECT_GT(pix[kCenterPx + 1], 30);  // green (inside the slab) is visible
+        EXPECT_LT(pix[kCenterPx], 30);      // red (in front of the plane) is gone
+    }
 }
 
 // Slab cap (DisplayContext::drawClipCapSolid / setClipCapColor /
@@ -366,14 +231,10 @@ void drawCapCube(UmbreonDisplayContext &ctx)
 std::vector<unsigned char> renderCap(const std::function<void(UmbreonDisplayContext &)> &paint)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
+    initView(ctx, 6.0);
     ctx.setSlabDepth(2.0);
     ctx.setClipZ(true);
     ctx.setLineScale(6.0 / 64.0);
-    ctx.loadIdent();
     ctx.translate(Vector4D(1.0, 0.0, 0.0));
     EXPECT_TRUE(ctx.hasClipCapSolid());
 
@@ -383,28 +244,18 @@ std::vector<unsigned char> renderCap(const std::function<void(UmbreonDisplayCont
     paint(ctx);
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    return pix;
+    return renderFrame(ctx, frameParams(64));
 }
 }  // namespace
 
 TEST(UmbreonExport, ClipCapPaintsTheCutOfTheSolid)
 {
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-
     // one colour: the solid itself is not drawn, its cut is
     std::vector<unsigned char> pix = renderCap([](UmbreonDisplayContext &ctx) {
         ctx.setClipCapColor(gfx::makeRGBACode(0, 0, 255, 255));
     });
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-    EXPECT_GT(pix[c + 2], 60);
-    EXPECT_LT(pix[c + 0], 10);
+    EXPECT_GT(pix[kCenterPx + 2], 60);
+    EXPECT_LT(pix[kCenterPx], 10);
     EXPECT_LT(pix[0 + 2], 10);  // the corner is beside the solid
 
     // the grid: points on the plane, in model coordinates
@@ -422,8 +273,8 @@ TEST(UmbreonExport, ClipCapPaintsTheCutOfTheSolid)
     });
     EXPECT_TRUE(bOnPlane);
     EXPECT_NEAR(xmin, -2.0, 0.5);  // eye x >= -1 (the solid), minus the shift
-    EXPECT_GT(pix[c + 0], 60);
-    EXPECT_LT(pix[c + 2], 10);
+    EXPECT_GT(pix[kCenterPx], 60);
+    EXPECT_LT(pix[kCenterPx + 2], 10);
 }
 
 // Clip plane of a renderer (DisplayContext::setClipPlanes): the section's
@@ -434,14 +285,10 @@ TEST(UmbreonExport, ClipPlaneCapNeedsNoSlab)
 {
     auto render = [](bool bCap) {
         UmbreonDisplayContext ctx;
-        ctx.init();
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0);
-        ctx.setZoom(6.0);
+        initView(ctx, 6.0);
         ctx.setSlabDepth(200.0);
         ctx.setClipZ(false);
         ctx.setLineScale(6.0 / 64.0);
-        ctx.loadIdent();
         EXPECT_FALSE(ctx.hasClipCapSolid());
         EXPECT_FALSE(ctx.hasClipPlaneCap());
 
@@ -459,26 +306,17 @@ TEST(UmbreonExport, ClipPlaneCapNeedsNoSlab)
         ctx.endSection();
         ctx.clearClipPlanes();
 
-        UmbreonRenderParams prm;
-        prm.width = 64;
-        prm.height = 64;
-        prm.supersample = 1;
-        int ow = 0, oh = 0, ncomp = 0;
-        std::vector<unsigned char> pix;
-        ctx.render(prm, ow, oh, ncomp, pix);
-        return pix;
+        return renderFrame(ctx, frameParams(64));
     };
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
 
     std::vector<unsigned char> pix = render(true);
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-    EXPECT_GT(pix[c + 2], 60);  // the blue cap
-    EXPECT_LT(pix[c + 0], 10);
+    EXPECT_GT(pix[kCenterPx + 2], 60);  // the blue cap
+    EXPECT_LT(pix[kCenterPx], 10);
     EXPECT_LT(pix[0 + 2], 10);  // beside the solid: nothing
 
     // no cap described: the plane alone paints nothing
     pix = render(false);
-    EXPECT_LT(pix[c + 2], 10);
+    EXPECT_LT(pix[kCenterPx + 2], 10);
 }
 
 // The triangles of a section marked with setClipCapSection are its cap
@@ -488,13 +326,9 @@ TEST(UmbreonExport, ClipPlaneCapNeedsNoSlab)
 TEST(UmbreonExport, ClipCapSectionCapsTheUnionOfItsTriangles)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
+    initView(ctx, 6.0);
     ctx.setSlabDepth(2.0);  // near clip plane at z = 1
     ctx.setClipZ(true);
-    ctx.loadIdent();
     ASSERT_TRUE(ctx.hasClipCapSolid());
 
     ctx.startRender();
@@ -515,17 +349,9 @@ TEST(UmbreonExport, ClipCapSectionCapsTheUnionOfItsTriangles)
     }
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-    EXPECT_GT(pix[c + 2], 60);
-    EXPECT_LT(pix[c + 1], 10);
+    const std::vector<unsigned char> pix = renderFrame(ctx, frameParams(64));
+    EXPECT_GT(pix[kCenterPx + 2], 60);
+    EXPECT_LT(pix[kCenterPx + 1], 10);
 }
 
 // The spheres of a section marked with setClipCapPrims cap their cut: a red
@@ -534,13 +360,9 @@ TEST(UmbreonExport, ClipCapSectionCapsTheUnionOfItsTriangles)
 TEST(UmbreonExport, ClipCapPrimsPaintTheCutOfTheSphere)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(4.0);
+    initView(ctx, 4.0);
     ctx.setSlabDepth(2.0);  // near clip plane at z = 1
     ctx.setClipZ(true);
-    ctx.loadIdent();
     ASSERT_TRUE(ctx.hasClipCapSolid());
 
     ctx.startRender();
@@ -550,17 +372,9 @@ TEST(UmbreonExport, ClipCapPrimsPaintTheCutOfTheSphere)
     ctx.sphere(0.6, Vector4D(0.0, 0.0, 1.5));
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-    EXPECT_GT(pix[c + 2], 60);
-    EXPECT_LT(pix[c + 0], 10);
+    const std::vector<unsigned char> pix = renderFrame(ctx, frameParams(64));
+    EXPECT_GT(pix[kCenterPx + 2], 60);
+    EXPECT_LT(pix[kCenterPx], 10);
 }
 
 // Pins that the slab plane cuts the ANALYTIC primitives too: spheres and
@@ -583,28 +397,16 @@ TEST(UmbreonExport, ClipPlaneCutsAnalyticSphere)
     auto renderProbe = [kProbeX, kProbeY](bool useClipZ, unsigned char &red,
                                           unsigned char &green) {
         UmbreonDisplayContext ctx;
-        ctx.init();
-
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0);
-        ctx.setZoom(4.0);
+        initView(ctx, 4.0);
         ctx.setSlabDepth(2.0);  // near clip plane at z = slab/2 = 1.0
         ctx.setClipZ(useClipZ);
-        ctx.loadIdent();
 
         ctx.startRender();
         ctx.startSection("clipsph");
 
         // GREEN backdrop at z=0 (inside the slab)
         ctx.color(gfx::SolidColor::createRGB(0.0, 1.0, 0.0));
-        ctx.startTriangles();
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-2.0, -2.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(2.0, -2.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(0.0, 2.0, 0.0));
-        ctx.end();
+        faceTriangle(ctx, 2.0, 0.0);
 
         // RED sphere straddling the clip plane (spans z = 0.9 .. 2.1)
         ctx.color(gfx::SolidColor::createRGB(1.0, 0.0, 0.0));
@@ -612,15 +414,7 @@ TEST(UmbreonExport, ClipPlaneCutsAnalyticSphere)
 
         ctx.endSection();
 
-        UmbreonRenderParams prm;
-        prm.width = 64;
-        prm.height = 64;
-        prm.supersample = 1;
-
-        int ow = 0, oh = 0, ncomp = 0;
-        std::vector<unsigned char> pix;
-        ctx.render(prm, ow, oh, ncomp, pix);
-        ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
+        const std::vector<unsigned char> pix = renderFrame(ctx, frameParams(64));
 
         const std::size_t c =
             (static_cast<std::size_t>(kProbeY) * 64 + kProbeX) * 3;
@@ -650,136 +444,64 @@ TEST(UmbreonExport, OutputIsDirectLinearMap)
 {
     auto renderGray = [](double gray) {
         UmbreonDisplayContext ctx;
-        ctx.init();
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0);
-        ctx.setZoom(6.0);
+        initView(ctx, 6.0);
         ctx.setSlabDepth(1.0e6);  // push depth fog far away (negligible)
-        ctx.loadIdent();
 
         ctx.startRender();
         ctx.startSection("gray");
         ctx.setMaterial("nolighting");  // flat ambient: out = k * pigment
         ctx.color(gfx::SolidColor::createRGB(gray, gray, gray));
-        ctx.startTriangles();
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-2.0, -2.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(2.0, -2.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(0.0, 2.0, 0.0));
-        ctx.end();
+        faceTriangle(ctx, 2.0, 0.0);
         ctx.endSection();
 
-        UmbreonRenderParams prm;
-        prm.width = 64;
-        prm.height = 64;
-        prm.supersample = 1;
-
-        int ow = 0, oh = 0, ncomp = 0;
-        std::vector<unsigned char> pix;
-        ctx.render(prm, ow, oh, ncomp, pix);
-        return pix;
+        return renderFrame(ctx, frameParams(64));
     };
 
     std::vector<unsigned char> quarter = renderGray(0.25);
     std::vector<unsigned char> half = renderGray(0.5);
 
-    ASSERT_EQ(quarter.size(), static_cast<std::size_t>(64 * 64 * 3));
-    ASSERT_EQ(quarter.size(), half.size());
-
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-    ASSERT_GT(quarter[c], 8);  // both grays are visible
-    ASSERT_GT(half[c], 8);
+    ASSERT_GT(quarter[kCenterPx], 8);  // both grays are visible
+    ASSERT_GT(half[kCenterPx], 8);
 
     // Linear map (no gamma, no sRGB): half / quarter == 2. Rounding keeps it
     // well inside [1.75, 2.25]; sRGB (~1.37) and gamma-2.2 (~4.6) are far out.
     const double ratio =
-        static_cast<double>(half[c]) / static_cast<double>(quarter[c]);
+        static_cast<double>(half[kCenterPx]) / static_cast<double>(quarter[kCenterPx]);
     EXPECT_NEAR(ratio, 2.0, 0.25);
 }
 
 // Renders one flat gray triangle (normal +Z, facing the camera) carrying
-// `matName`, at 64x64. Shared by the per-material tests below: they vary only
+// `matName`, at 64x64. The test below varies only
 // the material name, so the material resolution IS the discriminator.
 static std::vector<unsigned char> renderTriangleWithMaterial(const char *matName)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
+    initView(ctx, 6.0);
     ctx.setSlabDepth(1.0e6);  // push the depth fog far away (negligible)
-    ctx.loadIdent();
 
     ctx.startRender();
     ctx.startSection("m");
     ctx.setMaterial(matName);  // before color(): the CLUT captures the name
     ctx.color(gfx::SolidColor::createRGB(0.5, 0.5, 0.5));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 0.0));
-    ctx.end();
+    faceTriangle(ctx, 2.0, 0.0);
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    return pix;
+    return renderFrame(ctx, frameParams(64));
 }
-
-// Red channel of the center pixel of a 64x64 RGB frame (the triangle covers it).
-static const std::size_t kCenterPx = (static_cast<std::size_t>(32) * 64 + 32) * 3;
 
 // Pins per-material resolution (setMaterial -> CLUT -> lookupMaterial ->
 // umbreon::Material). "nolighting" (ambient 1.0) and "shadow" (ambient 0.75)
-// are both ambient-only flat NPR materials (diffuse 0, specular 0), so they are
-// independent of lighting/normals and differ ONLY by their ambient term. The
-// same gray triangle therefore renders brighter under nolighting than shadow.
-// If the exporter ignored per-material lookup (one shared default for
-// everything, as it once did), the two would be identical and this would fail.
-TEST(UmbreonExport, AppliesPerMaterialFinish)
+// are flat and differ ONLY by their ambient term. "metallic_chrome" is an
+// authored metal, whose diffuse lobe is zero, so it is darker than the default
+// plastic; it used to have no entry and to render exactly like "default".
+TEST(UmbreonExport, MaterialsAreLookedUpByName)
 {
-    std::vector<unsigned char> noli = renderTriangleWithMaterial("nolighting");
-    std::vector<unsigned char> shad = renderTriangleWithMaterial("shadow");
-
-    ASSERT_EQ(noli.size(), static_cast<std::size_t>(64 * 64 * 3));
-    ASSERT_EQ(noli.size(), shad.size());
-
-    EXPECT_GT(noli[kCenterPx], 8);  // the flat ambient surface is visible
-    // ambient 1.0 (nolighting) is clearly brighter than 0.75 (shadow)
-    EXPECT_GT(static_cast<int>(noli[kCenterPx]),
-              static_cast<int>(shad[kCenterPx]) + 15);
-}
-
-// Pins the authored PBR materials. "metallic_chrome" has no POV finish block in
-// the style (its def is a bare `texture{T_Chrome_4D}`), so the old POV-def path
-// fell back to the default plastic finish and chrome rendered EXACTLY like
-// "default" -- the bug the name -> material table replaced. Chrome is now an
-// authored principled metal (metallic 1), whose metal cut zeroes the diffuse
-// lobe, so it must render clearly DARKER than default plastic (diffuse 0.8)
-// under the same light. Fails if the table is bypassed or chrome loses its
-// metallic authoring.
-TEST(UmbreonExport, AuthoredMetalDiffersFromDefaultPlastic)
-{
-    std::vector<unsigned char> chrome =
-        renderTriangleWithMaterial("metallic_chrome");
-    std::vector<unsigned char> plastic = renderTriangleWithMaterial("default");
-
-    ASSERT_EQ(chrome.size(), static_cast<std::size_t>(64 * 64 * 3));
-    ASSERT_EQ(chrome.size(), plastic.size());
-
-    EXPECT_LT(static_cast<int>(chrome[kCenterPx]),
-              static_cast<int>(plastic[kCenterPx]));
+    auto level = [](const char *matName) {
+        return static_cast<int>(renderTriangleWithMaterial(matName)[kCenterPx]);
+    };
+    EXPECT_GT(level("shadow"), 8);
+    EXPECT_GT(level("nolighting"), level("shadow") + 15);
+    EXPECT_LT(level("metallic_chrome"), level("default"));
 }
 
 // Pins the transparent-background path (transparentBackground -> RGBA output
@@ -790,32 +512,16 @@ TEST(UmbreonExport, AuthoredMetalDiffersFromDefaultPlastic)
 TEST(UmbreonExport, RendersTransparentBackground)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
-    ctx.loadIdent();
+    initView(ctx, 6.0);
 
     ctx.startRender();
     ctx.startSection("t");
     ctx.color(gfx::SolidColor::createRGB(0.2, 0.8, 0.2));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 0.0));
-    ctx.end();
+    faceTriangle(ctx, 2.0, 0.0);
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
+    UmbreonRenderParams prm = frameParams(64);
     prm.transparentBackground = true;
-
     int ow = 0, oh = 0, ncomp = 0;
     std::vector<unsigned char> pix;
     ctx.render(prm, ow, oh, ncomp, pix);
@@ -836,81 +542,7 @@ TEST(UmbreonExport, RendersTransparentBackground)
     EXPECT_EQ(pix[corner + 2], 0);
 }
 
-// Pins that the ambient-occlusion and shadow options reach umbreon and change
-// the result. A mesh plane (AO applies to mesh hits) is occluded by a sphere in
-// front of it, so enabling AO + shadows darkens the plane around the sphere
-// (AO) and casts the sphere's shadow onto it. The enhanced render must differ
-// from the baseline; if the options were dropped the two would be identical.
-TEST(UmbreonExport, AmbientOcclusionAndShadowsAffectOutput)
-{
-    auto renderOccludedPlane = [](int aoSamples, bool shadows) {
-        UmbreonDisplayContext ctx;
-        ctx.init();
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0);
-        ctx.setZoom(8.0);
-        ctx.loadIdent();
-
-        ctx.startRender();
-        ctx.startSection("s");
-        ctx.color(gfx::SolidColor::createRGB(0.8, 0.8, 0.8));
-        // a mesh plane at z=0 facing the camera (two triangles)
-        ctx.startTriangles();
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0, -3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0, -3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0, 3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0, -3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0, 3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0, 3.0, 0.0));
-        ctx.end();
-        // a sphere in front of the plane (between it and the camera/lights)
-        ctx.sphere(1.2, Vector4D(0.0, 0.0, 1.5));
-        ctx.endSection();
-
-        UmbreonRenderParams prm;
-        prm.width = 64;
-        prm.height = 64;
-        prm.supersample = 1;
-        prm.aoSamples = aoSamples;
-        prm.aoDistance = 10.0;
-        prm.aoIntensity = 1.0;
-        prm.shadows = shadows;
-        prm.shadowSamples = 4;
-        prm.lightRadius = 2.0;
-
-        int ow = 0, oh = 0, ncomp = 0;
-        std::vector<unsigned char> pix;
-        ctx.render(prm, ow, oh, ncomp, pix);
-        return pix;
-    };
-
-    std::vector<unsigned char> base = renderOccludedPlane(0, false);
-    std::vector<unsigned char> enh = renderOccludedPlane(16, true);
-
-    ASSERT_EQ(base.size(), static_cast<std::size_t>(64 * 64 * 3));
-    ASSERT_EQ(base.size(), enh.size());
-
-    // the scene is lit in the baseline
-    std::size_t nNonBg = 0;
-    for (std::size_t i = 0; i + 2 < base.size(); i += 3) {
-        if (base[i] > 8 || base[i + 1] > 8 || base[i + 2] > 8)
-            ++nNonBg;
-    }
-    EXPECT_GT(nNonBg, 200u);
-    // AO + shadows change the shaded result
-    EXPECT_NE(base, enh);
-}
-
-// The AO quality recipe (UmbreonSceneExporter aoDiffuseFactor / aoMultiScale /
-// aoBentNormal / aoLowDiscrepancy / aoResDiv) must reach umbreon's RenderOptions.
-//
-// aoDiffuseFactor is the one that decides whether AO is visible at all: AO
+// aoDiffuseFactor is the parameter of the AO recipe that decides whether AO is visible at all: AO
 // darkens only the ambient term by default, and CueMol's default lighting puts
 // most of its energy in the direct lights, so AO at factor 0 barely changes the
 // image. Raising it to 1.0 must darken the occluded region measurably. This
@@ -932,40 +564,19 @@ double meanLevel(const std::vector<unsigned char> &pix)
 std::vector<unsigned char> renderAoRecipe(const UmbreonRenderParams &aoPrm)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(8.0);
-    ctx.loadIdent();
+    initView(ctx, 8.0);
 
     ctx.startRender();
     ctx.startSection("s");
     ctx.color(gfx::SolidColor::createRGB(0.8, 0.8, 0.8));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-3.0, -3.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(3.0, -3.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(3.0, 3.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-3.0, -3.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(3.0, 3.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-3.0, 3.0, 0.0));
-    ctx.end();
+    faceSquare(ctx, 3.0, 0.0);
     ctx.sphere(1.2, Vector4D(0.0, 0.0, 1.5));
     ctx.endSection();
 
     UmbreonRenderParams prm = aoPrm;
     prm.width = 64;
     prm.height = 64;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    return pix;
+    return renderFrame(ctx, prm);
 }
 
 }  // anonymous namespace
@@ -986,8 +597,6 @@ TEST(UmbreonExport, AoDiffuseFactorDarkensOccludedGeometry)
     prm.aoDiffuseFactor = 1.0;
     std::vector<unsigned char> withDiffuse = renderAoRecipe(prm);
 
-    ASSERT_EQ(ambientOnly.size(), static_cast<std::size_t>(64 * 64 * 3));
-    ASSERT_EQ(ambientOnly.size(), withDiffuse.size());
     // Strictly darker overall, not merely different: the occluded plane loses
     // direct diffuse energy it kept at factor 0.
     EXPECT_LT(meanLevel(withDiffuse), meanLevel(ambientOnly) - 1.0);
@@ -1002,45 +611,21 @@ TEST(UmbreonExport, AutoAoDistanceScalesWithTheScene)
     // a fixed radius tuned for the small one leaves the large one untouched.
     auto renderScaled = [](double scale, double aoDistance) {
         UmbreonDisplayContext ctx;
-        ctx.init();
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0 * scale);
-        ctx.setZoom(8.0 * scale);
-        ctx.loadIdent();
+        initView(ctx, 8.0 * scale, 100.0 * scale);
 
         ctx.startRender();
         ctx.startSection("s");
         ctx.color(gfx::SolidColor::createRGB(0.8, 0.8, 0.8));
-        ctx.startTriangles();
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0 * scale, -3.0 * scale, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0 * scale, -3.0 * scale, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0 * scale, 3.0 * scale, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0 * scale, -3.0 * scale, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0 * scale, 3.0 * scale, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0 * scale, 3.0 * scale, 0.0));
-        ctx.end();
+        faceSquare(ctx, 3.0 * scale, 0.0);
         ctx.sphere(1.2 * scale, Vector4D(0.0, 0.0, 1.5 * scale));
         ctx.endSection();
 
-        UmbreonRenderParams prm;
-        prm.width = 64;
-        prm.height = 64;
-        prm.supersample = 1;
+        UmbreonRenderParams prm = frameParams(64);
         prm.aoSamples = 32;
         prm.aoDistance = aoDistance;
         prm.aoIntensity = 1.0;
         prm.aoDiffuseFactor = 1.0;
-
-        int ow = 0, oh = 0, ncomp = 0;
-        std::vector<unsigned char> pix;
-        ctx.render(prm, ow, oh, ncomp, pix);
-        return pix;
+        return renderFrame(ctx, prm);
     };
 
     const double smallAo = meanLevel(renderScaled(1.0, 0.0));   // auto
@@ -1054,155 +639,69 @@ TEST(UmbreonExport, AutoAoDistanceScalesWithTheScene)
     EXPECT_LT(largeAo, largeFixed - 1.0);
 }
 
-// Adaptive AA (aaMode = 1) refines only the pixels an edge crosses. It must
-// reach the renderer and change the edges relative to a plain ss=1 grid render,
-// and it must be forced back to grid under GI (umbreon does not support the
-// combination).
-TEST(UmbreonExport, AdaptiveAaRefinesEdges)
+// Each render parameter, changed on its own, changes the picture -- so one that
+// is not wired cannot hide behind the others. A row starts from plain local
+// shading, from AO, or from GI (the lights' ambient part and the gradient sky
+// act on the picture only through the GI gather). aoBentNormal is not here:
+// it changes nothing while umbreon's sky and ground tints are both white, and
+// no setting reaches them.
+TEST(UmbreonExport, EachRenderParameterReachesTheRenderer)
 {
-    UmbreonRenderParams prm;
-    prm.supersample = 1;
-
-    std::vector<unsigned char> grid = renderAoRecipe(prm);
-
-    prm.aaMode = 1;
-    prm.aaDepth = 3;
-    std::vector<unsigned char> adaptive = renderAoRecipe(prm);
-
-    ASSERT_EQ(grid.size(), static_cast<std::size_t>(64 * 64 * 3));
-    ASSERT_EQ(grid.size(), adaptive.size());
-    // Same scene, better edges: the frames differ but stay comparably bright
-    // (adaptive AA is an edge refinement, not a shading change).
-    EXPECT_NE(grid, adaptive);
-    EXPECT_NEAR(meanLevel(adaptive), meanLevel(grid), 4.0);
-}
-
-TEST(UmbreonExport, AoRecipeFlagsReachTheRenderer)
-{
-    UmbreonRenderParams prm;
-    // aoResDiv = -1 (gather once per output pixel) only engages above ss 1.
-    prm.supersample = 2;
-    prm.aoSamples = 16;
-    prm.aoDistance = 10.0;
-    prm.aoIntensity = 1.0;
-    prm.aoDiffuseFactor = 1.0;
-    std::vector<unsigned char> inlineGather = renderAoRecipe(prm);
-
-    prm.aoMultiScale = true;
-    prm.aoBentNormal = true;
-    prm.aoLowDiscrepancy = true;
-    prm.aoResDiv = -1;
-    std::vector<unsigned char> recipe = renderAoRecipe(prm);
-
-    ASSERT_EQ(inlineGather.size(), static_cast<std::size_t>(64 * 64 * 3));
-    ASSERT_EQ(inlineGather.size(), recipe.size());
-    // The frame is still lit (the coarse-grid path did not blank it) ...
-    EXPECT_GT(meanLevel(recipe), 1.0);
-    // ... and the enhanced estimator produced a different shading than the
-    // single-scale inline gather.
-    EXPECT_NE(inlineGather, recipe);
-}
-
-// Smoke test for the pt1 path-traced GI integrator + Intel OIDN denoiser:
-// enabling GI must run without crashing, produce a lit frame, and (via the
-// radiosity lighting rebalance) differ from the local-shading render.
-// The lighting balance properties (POV _light_inten / _flash_frac / _amb_frac)
-// must reach the lights umbreon renders with: each one, changed on its own,
-// changes the picture. Compared one at a time so a single unwired property
-// cannot hide behind the other two. ambientFraction is checked under GI, the
-// only mode where it feeds the gathered ambient energy rather than merely
-// dimming the direct lights (which lightIntensity already covers).
-TEST(UmbreonExport, LightBalancePropertiesChangeTheOutput)
-{
-    UmbreonRenderParams base;
-    base.supersample = 1;
-    const std::vector<unsigned char> ref = renderAoRecipe(base);
-    ASSERT_EQ(ref.size(), static_cast<std::size_t>(64 * 64 * 3));
-
-    UmbreonRenderParams dim = base;
-    dim.lightIntensity = 0.65;
-    EXPECT_NE(ref, renderAoRecipe(dim));
-
-    UmbreonRenderParams keyOnly = base;
-    keyOnly.flashFraction = 0.0;
-    EXPECT_NE(ref, renderAoRecipe(keyOnly));
-
-    UmbreonRenderParams gi = base;
+    UmbreonRenderParams plain;
+    plain.supersample = 1;
+    UmbreonRenderParams ao = plain;
+    ao.supersample = 2;  // aoResDiv engages only above 1
+    ao.aoSamples = 16;
+    ao.aoDistance = 10.0;
+    ao.aoIntensity = 1.0;
+    ao.aoDiffuseFactor = 1.0;
+    UmbreonRenderParams gi = plain;
     gi.giEnabled = true;
     gi.giSamples = 16;
     gi.giDenoise = false;
-    const std::vector<unsigned char> giRef = renderAoRecipe(gi);
-    UmbreonRenderParams giNoAmbient = gi;
-    giNoAmbient.ambientFraction = 0.0;
-    EXPECT_NE(giRef, renderAoRecipe(giNoAmbient));
 
-    // The gradient sky is GI-only as well: the ground tint must reach the gather.
-    UmbreonRenderParams giGradient = gi;
-    giGradient.giSkyGradient = true;
-    giGradient.giGroundColorSet = true;
-    giGradient.giGroundColor[0] = giGradient.giGroundColor[1] =
-        giGradient.giGroundColor[2] = 0.2f;
-    EXPECT_NE(giRef, renderAoRecipe(giGradient));
-}
-
-TEST(UmbreonExport, GlobalIlluminationAffectsOutput)
-{
-    auto renderBox = [](bool useGi) {
-        UmbreonDisplayContext ctx;
-        ctx.init();
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0);
-        ctx.setZoom(8.0);
-        ctx.loadIdent();
-
-        ctx.startRender();
-        ctx.startSection("s");
-        ctx.color(gfx::SolidColor::createRGB(0.8, 0.8, 0.8));
-        // a backdrop plane plus a sphere in front to receive indirect bounce
-        ctx.startTriangles();
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0, -3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0, -3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0, 3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0, -3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(3.0, 3.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-3.0, 3.0, 0.0));
-        ctx.end();
-        ctx.sphere(1.2, Vector4D(0.0, 0.0, 1.5));
-        ctx.endSection();
-
-        UmbreonRenderParams prm;
-        prm.width = 48;
-        prm.height = 48;
-        prm.supersample = 1;
-        prm.giEnabled = useGi;
-        prm.giSamples = 8;  // low count -- this is a smoke test, not a quality one
-        prm.giDenoise = useGi;
-
-        int ow = 0, oh = 0, ncomp = 0;
-        std::vector<unsigned char> pix;
-        ctx.render(prm, ow, oh, ncomp, pix);
-        return pix;
+    typedef UmbreonRenderParams Prm;
+    const struct
+    {
+        const char *name;
+        const Prm &base;
+        std::function<void(Prm &)> change;
+    } rows[] = {
+        {"shadows", plain,
+         [](Prm &p) {
+             p.shadows = true;
+             p.shadowSamples = 4;
+             p.lightRadius = 2.0;
+         }},
+        {"adaptive AA", plain,
+         [](Prm &p) {
+             p.aaMode = 1;
+             p.aaDepth = 3;
+         }},
+        {"lightIntensity", plain, [](Prm &p) { p.lightIntensity = 0.65; }},
+        {"flashFraction", plain, [](Prm &p) { p.flashFraction = 0.0; }},
+        {"aoSamples", ao, [](Prm &p) { p.aoSamples = 0; }},
+        {"aoMultiScale", ao, [](Prm &p) { p.aoMultiScale = true; }},
+        {"aoLowDiscrepancy", ao, [](Prm &p) { p.aoLowDiscrepancy = true; }},
+        {"aoResDiv", ao, [](Prm &p) { p.aoResDiv = -1; }},
+        {"giEnabled", gi, [](Prm &p) { p.giEnabled = false; }},
+        {"giDenoise", gi, [](Prm &p) { p.giDenoise = true; }},
+        {"ambientFraction", gi, [](Prm &p) { p.ambientFraction = 0.0; }},
+        {"giSkyGradient", gi,
+         [](Prm &p) {
+             p.giSkyGradient = true;
+             p.giGroundColorSet = true;
+             p.giGroundColor[0] = p.giGroundColor[1] = p.giGroundColor[2] = 0.2f;
+         }},
     };
-
-    std::vector<unsigned char> base = renderBox(false);
-    std::vector<unsigned char> giFrame = renderBox(true);
-
-    ASSERT_EQ(base.size(), static_cast<std::size_t>(48 * 48 * 3));
-    ASSERT_EQ(base.size(), giFrame.size());
-
-    std::size_t nNonBg = 0;
-    for (std::size_t i = 0; i + 2 < giFrame.size(); i += 3) {
-        if (giFrame[i] > 8 || giFrame[i + 1] > 8 || giFrame[i + 2] > 8)
-            ++nNonBg;
+    for (const auto &row : rows) {
+        SCOPED_TRACE(row.name);
+        Prm changed = row.base;
+        row.change(changed);
+        const std::vector<unsigned char> pix = renderAoRecipe(changed);
+        EXPECT_NE(renderAoRecipe(row.base), pix);
+        EXPECT_GT(meanLevel(pix), 1.0);  // still a lit frame
     }
-    EXPECT_GT(nNonBg, 100u);
-    EXPECT_NE(base, giFrame);
 }
 
 // Pins the GI integrator's TRACED reflection (the pt2 behavior CueMol asks for
@@ -1228,12 +727,8 @@ TEST(UmbreonExport, GlobalIlluminationAffectsOutput)
 TEST(UmbreonExport, ReflectiveMaterialMirrorsSceneGeometryUnderGI)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
+    initView(ctx, 6.0);
     ctx.setSlabDepth(1.0e6);  // push the depth fog far away (negligible)
-    ctx.loadIdent();
 
     ctx.startRender();
     ctx.startSection("refl");
@@ -1279,19 +774,11 @@ TEST(UmbreonExport, ReflectiveMaterialMirrorsSceneGeometryUnderGI)
     ctx.end();
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 48;
-    prm.height = 48;
-    prm.supersample = 1;
+    UmbreonRenderParams prm = frameParams(48);
     prm.giEnabled = true;
     prm.giSamples = 8;
     prm.giDenoise = false;  // keep the raw gather: OIDN would blur the signal
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(48 * 48 * 3));
+    const std::vector<unsigned char> pix = renderFrame(ctx, prm);
 
     // center of the frame: on the metal panel
     const std::size_t c = (static_cast<std::size_t>(24) * 48 + 24) * 3;
@@ -1314,11 +801,7 @@ TEST(UmbreonExport, PostBlendsTranslucentSectionWithoutDoubleBlend)
 {
     auto renderStackedSpheres = [](int nSpheres) {
         UmbreonDisplayContext ctx;
-        ctx.init();
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0);
-        ctx.setZoom(6.0);
-        ctx.loadIdent();
+        initView(ctx, 6.0);
 
         ctx.startRender();
         ctx.setAlpha(0.5);  // semi-transparent section -> a post-blended group
@@ -1330,26 +813,14 @@ TEST(UmbreonExport, PostBlendsTranslucentSectionWithoutDoubleBlend)
             ctx.sphere(1.5, Vector4D(0.0, 0.0, -0.02 * i));
         ctx.endSection();
 
-        UmbreonRenderParams prm;
-        prm.width = 64;
-        prm.height = 64;
-        prm.supersample = 1;
-
-        int ow = 0, oh = 0, ncomp = 0;
-        std::vector<unsigned char> pix;
-        ctx.render(prm, ow, oh, ncomp, pix);
-        return pix;
+        return renderFrame(ctx, frameParams(64));
     };
 
     std::vector<unsigned char> one = renderStackedSpheres(1);
     std::vector<unsigned char> three = renderStackedSpheres(3);
 
-    ASSERT_EQ(one.size(), static_cast<std::size_t>(64 * 64 * 3));
-    ASSERT_EQ(one.size(), three.size());
-
     // the sphere is visible (lit, semi-transparent over the black background)
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-    EXPECT_GT(one[c + 2], 8);
+    EXPECT_GT(one[kCenterPx + 2], 8);
     // post-blend group: three coincident spheres == one (no double-blend)
     EXPECT_EQ(one, three);
 }
@@ -1369,28 +840,17 @@ TEST(UmbreonExport, OpaqueSectionSurvivesTwoTranslucentSections)
     // `transAlphas`, placed well away from it (off to the sides), so they never
     // cover the triangle. The alphas must DIFFER to sum above 1: umbreon counts
     // sections sharing an alpha as one veil (see
-    // DarkFeatureStaysDarkUnderTwoSameAlphaSections).
+    // DarkFeatureStaysDarkUnderTwoTranslucentSections).
     auto renderWith = [](const std::vector<double> &transAlphas) {
         UmbreonDisplayContext ctx;
-        ctx.init();
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0);
-        ctx.setZoom(6.0);
-        ctx.loadIdent();
+        initView(ctx, 6.0);
 
         ctx.startRender();
 
         ctx.setAlpha(1.0);  // opaque -> no blend group
         ctx.startSection("opaque");
         ctx.color(gfx::SolidColor::createRGB(0.8, 0.8, 0.8));
-        ctx.startTriangles();
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-1.0, -1.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(1.0, -1.0, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(0.0, 1.0, 0.0));
-        ctx.end();
+        faceTriangle(ctx, 1.0, 0.0);
         ctx.endSection();
 
         for (std::size_t i = 0; i < transAlphas.size(); ++i) {
@@ -1401,19 +861,12 @@ TEST(UmbreonExport, OpaqueSectionSurvivesTwoTranslucentSections)
             ctx.endSection();
         }
 
-        UmbreonRenderParams prm;
-        prm.width = 64;
-        prm.height = 64;
-        prm.supersample = 1;
+        UmbreonRenderParams prm = frameParams(64);
         // The property under test is the LayerWeights partition of unity, so
         // pin that mode: per-pixel (the default) reproduces the uncovered
         // triangle exactly and would not exercise the negative weight at all.
         prm.perPixelBlend = false;
-
-        int ow = 0, oh = 0, ncomp = 0;
-        std::vector<unsigned char> pix;
-        ctx.render(prm, ow, oh, ncomp, pix);
-        return pix;
+        return renderFrame(ctx, prm);
     };
 
     // Sample the middle of the opaque triangle (below the frame centre, since
@@ -1421,7 +874,6 @@ TEST(UmbreonExport, OpaqueSectionSurvivesTwoTranslucentSections)
     const std::size_t c = (static_cast<std::size_t>(38) * 64 + 32) * 3;
 
     const std::vector<unsigned char> none = renderWith({});
-    ASSERT_EQ(none.size(), static_cast<std::size_t>(64 * 64 * 3));
     // Baseline: lit grey, not saturated.
     ASSERT_GT(none[c], 8);
     ASSERT_LT(none[c], 250);
@@ -1444,84 +896,52 @@ namespace {
 /// Render a dark feature on an OPAQUE section under two translucent sections,
 /// both covering it: a lit grey plane with a black patch over its left half,
 /// then two veils (alpha `a1` / `a2`) spanning the frame at different depths.
-/// `perPixelBlend` selects umbreon's group-blend mode. Fills `dark` / `lit`
-/// with the offsets of a pixel over the black patch and one over the grey.
+/// `perPixelBlend` selects umbreon's group-blend mode.
 std::vector<unsigned char> renderVeiledDarkFeature(double a1, double a2,
-                                                   bool perPixelBlend,
-                                                   std::size_t &dark,
-                                                   std::size_t &lit)
+                                                   bool perPixelBlend)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
-    ctx.loadIdent();
+    initView(ctx, 6.0);
 
     ctx.startRender();
-
-    // A flat quad facing the camera, spanning x0..x1 over the full height.
-    auto quad = [&ctx](double x0, double x1, double z) {
-        ctx.startTriangles();
-        const Vector4D n(0.0, 0.0, 1.0);
-        const Vector4D v[6] = {
-            Vector4D(x0, -2.5, z), Vector4D(x1, -2.5, z), Vector4D(x1, 2.5, z),
-            Vector4D(x0, -2.5, z), Vector4D(x1, 2.5, z),  Vector4D(x0, 2.5, z),
-        };
-        for (int i = 0; i < 6; ++i) {
-            ctx.normal(n);
-            ctx.vertex(v[i]);
-        }
-        ctx.end();
-    };
 
     // Opaque section: a lit grey plane with a black patch over its left half.
     ctx.setAlpha(1.0);
     ctx.startSection("opaque");
     ctx.color(gfx::SolidColor::createRGB(0.8, 0.8, 0.8));
-    quad(-2.5, 2.5, 0.0);
+    faceSquare(ctx, 2.5, 0.0);
     ctx.color(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
-    quad(-2.5, 0.0, 0.5);
+    faceRect(ctx, -2.5, 0.0, 2.5, 0.5);
     ctx.endSection();
 
     // Two translucent sections, both covering everything.
     ctx.setAlpha(a1);
     ctx.startSection("veil1");
     ctx.color(gfx::SolidColor::createRGB(0.2, 0.3, 0.4));
-    quad(-2.5, 2.5, 1.0);
+    faceSquare(ctx, 2.5, 1.0);
     ctx.endSection();
 
     ctx.setAlpha(a2);
     ctx.startSection("veil2");
     ctx.color(gfx::SolidColor::createRGB(0.3, 0.2, 0.4));
-    quad(-2.5, 2.5, 1.5);
+    faceSquare(ctx, 2.5, 1.5);
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
+    UmbreonRenderParams prm = frameParams(64);
     prm.perPixelBlend = perPixelBlend;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-
-    // Row 32 crosses both halves: column 16 is over the black patch, column 48
-    // over the lit grey. The same veils cover both.
-    dark = (static_cast<std::size_t>(32) * 64 + 16) * 3;
-    lit = (static_cast<std::size_t>(32) * 64 + 48) * 3;
-    return pix;
+    return renderFrame(ctx, prm);
 }
 
 /// The dark feature must read darker than the lit surface beside it, in every
 /// channel. Both samples sit under the same veils, so the veil contribution
 /// cancels and only the background weight is compared -- a negative one
 /// inverts the pair.
-void expectDarkStaysDark(const std::vector<unsigned char> &pix,
-                         std::size_t dark, std::size_t lit)
+void expectDarkStaysDark(const std::vector<unsigned char> &pix)
 {
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
+    // Row 32 crosses both halves: column 16 is over the black patch, column 48
+    // over the lit grey. The same veils cover both.
+    const std::size_t dark = (static_cast<std::size_t>(32) * 64 + 16) * 3;
+    const std::size_t lit = (static_cast<std::size_t>(32) * 64 + 48) * 3;
     // Neither sample may be a clipped extreme, or the comparison is vacuous.
     ASSERT_GT(pix[lit], 8);
     ASSERT_LT(pix[lit], 250);
@@ -1535,150 +955,72 @@ void expectDarkStaysDark(const std::vector<unsigned char> &pix,
 
 }  // namespace
 
-// The reported transp_test1 defect, at the host level: two translucent sections
-// of the SAME alpha used to reach the blend table as two veils summing to 1.2,
-// leaving the background pass at -0.2, and a negative background weight INVERTS
-// whatever the veils cover -- the dark feature came out brighter than its
-// surroundings (which is how black edge lines read as white). umbreon now counts
-// equal alphas as one veil, so the sum is 0.6 and the background keeps 0.4.
-// Plain geometry, no stroke edges: the ink is only the most visible instance.
-TEST(UmbreonExport, DarkFeatureStaysDarkUnderTwoSameAlphaSections)
+// Two translucent sections over a dark feature. With the SAME alpha they are one
+// veil: counted as two, the weights summed to 1.2 and left the background pass
+// at -0.2, which INVERTED what the veils cover (black edge lines read as
+// white). DISTINCT alphas can still sum above 1 (0.6 + 0.5), which no global
+// weights survive; the per-pixel group blend computes prod(1 - a_i) instead.
+TEST(UmbreonExport, DarkFeatureStaysDarkUnderTwoTranslucentSections)
 {
-    std::size_t dark = 0, lit = 0;
-    const std::vector<unsigned char> pix =
-        renderVeiledDarkFeature(0.6, 0.6, false, dark, lit);
-    expectDarkStaysDark(pix, dark, lit);
+    {
+        SCOPED_TRACE("same alpha");
+        expectDarkStaysDark(renderVeiledDarkFeature(0.6, 0.6, false));
+    }
+    {
+        SCOPED_TRACE("distinct alphas, per-pixel blend");
+        expectDarkStaysDark(renderVeiledDarkFeature(0.6, 0.5, true));
+    }
 }
 
-// DISTINCT alphas can still sum above 1 (0.6 + 0.5 = 1.1), which no choice of
-// global weights survives: the background coefficient of an overlapped pixel is
-// 1 minus the alphas covering it. The per-pixel group blend computes exactly
-// that coefficient per sample -- prod(1 - a_i) = 0.2 here -- so the dark feature
-// stays dark. This is what the perPixelBlend render parameter is for.
-TEST(UmbreonExport, PerPixelBlendKeepsDarkFeatureUnderDistinctAlphas)
-{
-    std::size_t dark = 0, lit = 0;
-    const std::vector<unsigned char> pix =
-        renderVeiledDarkFeature(0.6, 0.5, true, dark, lit);
-    expectDarkStaysDark(pix, dark, lit);
-}
-
-// Pins the asynchronous render path (startAsyncRender -> finishAsyncRender)
-// against the synchronous render(): rendering the SAME scene on a background
-// thread must produce a byte-identical frame (umbreon guarantees deterministic
-// pixels; only the threading differs). This is the core regression guard for
-// the async split -- if buildSceneAndOptions/encodeFrame or the move-into-
-// renderAsync drops or reorders anything, the two frames diverge.
+// The asynchronous render path (startAsyncRender -> finishAsyncRender) gives the
+// frame of render(), byte for byte: umbreon's pixels are deterministic, so a
+// difference means the async split dropped or reordered something. The progress
+// it reports on the way stays within [0, 1] (the values themselves have no
+// synchronization point before the join).
 TEST(UmbreonExport, AsyncRenderMatchesSyncRender)
 {
+    // one of each primitive: a triangle, a sphere and a cylinder
     auto buildScene = [](UmbreonDisplayContext &ctx) {
-        ctx.init();
-        ctx.setPerspective(false);
-        ctx.setViewDist(100.0);
-        ctx.setZoom(6.0);
-        ctx.loadIdent();
-
+        initView(ctx, 6.0);
         ctx.startRender();
         ctx.startSection("test");
-
         ctx.color(gfx::SolidColor::createRGB(1.0, 0.2, 0.2));
-        ctx.startTriangles();
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(-1.5, -1.5, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(1.5, -1.5, 0.0));
-        ctx.normal(Vector4D(0.0, 0.0, 1.0));
-        ctx.vertex(Vector4D(0.0, 1.5, 0.0));
-        ctx.end();
-
+        faceTriangle(ctx, 1.5, 0.0);
         ctx.color(gfx::SolidColor::createRGB(0.2, 0.6, 1.0));
         ctx.sphere(0.8, Vector4D(-1.0, 1.0, 0.5));
-
         ctx.color(gfx::SolidColor::createRGB(0.2, 1.0, 0.2));
         ctx.cylinder(0.3, Vector4D(1.0, 1.0, 0.0), Vector4D(1.8, -1.0, 0.0));
-
         ctx.endSection();
     };
+    UmbreonRenderParams prm = frameParams(96);
+    prm.supersample = 2;  // a bit heavier so progress is observable
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-
-    // synchronous baseline
     UmbreonDisplayContext ctxSync;
     buildScene(ctxSync);
-    int sw = 0, sh = 0, sncomp = 0;
-    std::vector<unsigned char> syncPix;
-    ctxSync.render(prm, sw, sh, sncomp, syncPix);
+    const std::vector<unsigned char> syncPix = renderFrame(ctxSync, prm);
+    EXPECT_LT(countInk(syncPix, 9), 96u * 96u - 450u);  // not just the background
 
-    // asynchronous: same scene, background thread + finish (which joins).
     UmbreonDisplayContext ctxAsync;
     buildScene(ctxAsync);
     ctxAsync.startAsyncRender(prm);
+    // The cap is a safety net: a finite render always finishes first.
+    bool inRange = true;
+    for (long i = 0; i < 50000000L && !ctxAsync.isDone(); ++i) {
+        const double p = ctxAsync.getProgress();
+        if (p < 0.0 || p > 1.0) inRange = false;
+    }
+    ASSERT_TRUE(ctxAsync.isDone()) << "async render did not finish within the poll cap";
+    EXPECT_TRUE(inRange) << "progress went outside [0, 1]";
+
     int aw = 0, ah = 0, ancomp = 0;
     std::vector<unsigned char> asyncPix;
     bool cancelled = true;
     ctxAsync.finishAsyncRender(aw, ah, ancomp, asyncPix, cancelled);
-
     EXPECT_FALSE(cancelled);
-    EXPECT_EQ(aw, sw);
-    EXPECT_EQ(ah, sh);
-    EXPECT_EQ(ancomp, sncomp);
+    EXPECT_EQ(aw, 96);
+    EXPECT_EQ(ah, 96);
+    EXPECT_EQ(ancomp, 3);
     EXPECT_EQ(asyncPix, syncPix);
-}
-
-// Pins the progress plumbing: while an async render is in flight getProgress()
-// always returns a fraction in [0, 1], the render completes (isDone() turns
-// true), and finishAsyncRender() yields a full, non-cancelled frame. Cross-
-// thread reads of the lock-free progress atomics are only asserted for their
-// invariant range, not exact values (no synchronization point exists until the
-// join inside finishAsyncRender).
-TEST(UmbreonExport, AsyncRenderReportsProgressAndCompletes)
-{
-    UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
-    ctx.loadIdent();
-
-    ctx.startRender();
-    ctx.startSection("p");
-    ctx.color(gfx::SolidColor::createRGB(0.8, 0.8, 0.8));
-    ctx.sphere(1.6, Vector4D(0.0, 0.0, 0.0));
-    ctx.endSection();
-
-    UmbreonRenderParams prm;
-    prm.width = 96;
-    prm.height = 96;
-    prm.supersample = 2;  // a bit heavier so progress is observable
-
-    ctx.startAsyncRender(prm);
-
-    // Poll the lock-free progress; every reading must stay within [0, 1]. The
-    // cap is a safety net -- a finite render always finishes first.
-    bool inRange = true;
-    long iters = 0;
-    const long kMaxIters = 50000000L;
-    for (; iters < kMaxIters && !ctx.isDone(); ++iters) {
-        const double p = ctx.getProgress();
-        if (p < 0.0 || p > 1.0)
-            inRange = false;
-    }
-
-    ASSERT_TRUE(ctx.isDone()) << "async render did not finish within the poll cap";
-    EXPECT_TRUE(inRange) << "progress went outside [0, 1]";
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    bool cancelled = true;
-    ctx.finishAsyncRender(ow, oh, ncomp, pix, cancelled);
-
-    EXPECT_FALSE(cancelled);
-    EXPECT_EQ(ow, 96);
-    EXPECT_EQ(oh, 96);
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(96 * 96 * 3));
 }
 
 // Pins the cancellation contract: cancelRender() requests a cooperative stop and
@@ -1689,11 +1031,7 @@ TEST(UmbreonExport, AsyncRenderReportsProgressAndCompletes)
 TEST(UmbreonExport, AsyncRenderCanBeCancelled)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
-    ctx.loadIdent();
+    initView(ctx, 6.0);
 
     ctx.startRender();
     ctx.startSection("c");
@@ -1701,9 +1039,7 @@ TEST(UmbreonExport, AsyncRenderCanBeCancelled)
     ctx.sphere(1.6, Vector4D(0.0, 0.0, 0.0));
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 256;
-    prm.height = 256;
+    UmbreonRenderParams prm = frameParams(256);
     prm.supersample = 3;  // heavy enough that an immediate cancel usually lands
 
     ctx.startAsyncRender(prm);
@@ -1724,76 +1060,24 @@ TEST(UmbreonExport, AsyncRenderCanBeCancelled)
         ASSERT_EQ(pix.size(), static_cast<std::size_t>(256 * 256 * 3));
     }
 }
-// Pins the slab clip running together with the native stroke edge pass and
-// supersampling -- the combination the app actually renders with, and the one
-// that has to agree inside umbreon (the clip-cut G-buffer is captured only when
-// clip planes AND stroke edges are both on). The scene is the near-clip scene
-// above: a GREEN triangle inside the slab and a RED one in front of the plane.
-TEST(UmbreonExport, ClipsWithEdgeLinesAndSupersampling)
-{
-    UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
-    ctx.setSlabDepth(2.0);  // near clip plane at z = slab/2 = 1.0
-    ctx.setClipZ(true);
-    ctx.setLineScale(6.0 / 64.0);
-    ctx.loadIdent();
-
-    ctx.enableEdgeLines(true);
-    ctx.setEdgeLineType(gfx::DisplayContext::ELT_EDGES);
-    ctx.setEdgeLineWidth(0.06);
-    ctx.setEdgeLineColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
-
-    ctx.startRender();
-    ctx.startSection("clipedges");
-
-    // GREEN triangle at z=0 (inside the slab) -- kept
-    ctx.color(gfx::SolidColor::createRGB(0.0, 1.0, 0.0));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 0.0));
-    ctx.end();
-
-    // RED triangle at z=2 (in front of the clip plane) -- removed by the plane
-    ctx.color(gfx::SolidColor::createRGB(1.0, 0.0, 0.0));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 2.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 2.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 2.0));
-    ctx.end();
-
-    ctx.endSection();
-
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 3;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-
-    ASSERT_EQ(pix.size(), static_cast<std::size_t>(64 * 64 * 3));
-
-    // Center pixel: well inside the green triangle, away from any outline.
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-    EXPECT_GT(pix[c + 1], 30);  // green (inside the slab) is visible
-    EXPECT_LT(pix[c + 0], 30);  // red (in front of the clip plane) is gone
-}
 
 namespace {
 
 const int kEdgeModeDim = 96;
+const double kEdgeLineScale = 6.0 / kEdgeModeDim;  // view height 6 A
+
+/// The view of the edge line scenes: a blue background and black edge lines of
+/// the given type, 2 px wide.
+void initEdgeView(UmbreonDisplayContext &ctx, int edgeLineType)
+{
+    initView(ctx, 6.0);
+    ctx.setLineScale(kEdgeLineScale);
+    ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
+    ctx.enableEdgeLines(true);
+    ctx.setEdgeLineType(edgeLineType);
+    ctx.setEdgeLineWidth(2.0 * kEdgeLineScale);
+    ctx.setEdgeLineColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
+}
 
 // Report how much ink a kEdgeModeDim square frame carries: the total count of
 // BLACK pixels, and the number of separate ink runs on the center row. The
@@ -1803,21 +1087,14 @@ const int kEdgeModeDim = 96;
 void countEdgeInk(const std::vector<unsigned char> &pix, std::size_t &outInk,
                   int &outRuns)
 {
-    const auto isInk = [&pix](std::size_t i) {
-        return pix[i] < 60 && pix[i + 1] < 60 && pix[i + 2] < 60;
-    };
-
-    outInk = 0;
-    for (std::size_t i = 0; i + 2 < pix.size(); i += 3) {
-        if (isInk(i)) ++outInk;
-    }
+    outInk = countInk(pix);
 
     outRuns = 0;
     bool prev = false;
     for (int x = 0; x < kEdgeModeDim; ++x) {
         const std::size_t i =
             (static_cast<std::size_t>(kEdgeModeDim / 2) * kEdgeModeDim + x) * 3;
-        const bool ink = isInk(i);
+        const bool ink = pix[i] < 60 && pix[i + 1] < 60 && pix[i + 2] < 60;
         if (ink && !prev) ++outRuns;
         prev = ink;
     }
@@ -1835,23 +1112,8 @@ void countEdgeInk(const std::vector<unsigned char> &pix, std::size_t &outInk,
 // mode switches off.
 void renderTwoSphereEdges(int edgeLineType, std::size_t &outInk, int &outRuns)
 {
-    const double kViewH = 6.0;
-    const double kLineScale = kViewH / kEdgeModeDim;
-
     UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(kViewH);
-    ctx.setLineScale(kLineScale);
-    ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.loadIdent();
-
-    ctx.enableEdgeLines(true);
-    ctx.setEdgeLineType(edgeLineType);
-    ctx.setEdgeLineWidth(2.0 * kLineScale);  // a 2 px band
-    ctx.setEdgeLineColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
+    initEdgeView(ctx, edgeLineType);
 
     ctx.startRender();
     ctx.startSection("twosph");
@@ -1863,84 +1125,9 @@ void renderTwoSphereEdges(int edgeLineType, std::size_t &outInk, int &outRuns)
 
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = kEdgeModeDim;
-    prm.height = kEdgeModeDim;
+    UmbreonRenderParams prm = frameParams(kEdgeModeDim);
     prm.supersample = 2;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    ASSERT_EQ(pix.size(),
-              static_cast<std::size_t>(kEdgeModeDim * kEdgeModeDim * 3));
-
-    countEdgeInk(pix, outInk, outRuns);
-}
-
-// Render TWO INTERSECTING spheres in TWO DIFFERENT sections, both in CueMol's
-// silhouette edge mode, with the cross-section contact contours off or on.
-//
-// Both spheres have radius 1.5 A at eye z 0, centred at x = -0.9 and +0.9, so
-// they overlap in 3D. On the center row the visible surface swaps from the
-// left sphere to the right one exactly at x = 0, where their depths are EQUAL:
-// that boundary is the intersection contour of the two renderers -- surface
-// contact, not occlusion -- which is what contactEdges controls. Each sphere's
-// own rim inside the overlap (x = -+0.6) is buried under the other sphere and
-// never reaches the screen, so besides the contact line the row crosses only
-// the two outer contours at x = -+2.4.
-void renderTwoSectionContact(bool contactEdges, std::size_t &outInk,
-                             int &outRuns)
-{
-    const double kViewH = 6.0;
-    const double kLineScale = kViewH / kEdgeModeDim;
-
-    UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(kViewH);
-    ctx.setLineScale(kLineScale);
-    ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.loadIdent();
-
-    ctx.enableEdgeLines(true);
-    ctx.setEdgeLineType(gfx::DisplayContext::ELT_SILHOUETTE);
-    ctx.setEdgeLineWidth(2.0 * kLineScale);  // a 2 px band
-    ctx.setEdgeLineColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
-
-    ctx.startRender();
-
-    // One sphere per section, in DIFFERENT edge groups (the two renderers
-    // have identical edge settings, which the default keying would put in one
-    // group), so the boundary between them is a cross-group one -- what
-    // contactEdges controls. A contact inside one group is seamless whatever
-    // the flag says.
-    ctx.setEdgeGroup("left");
-    ctx.startSection("left");
-    ctx.setMaterial("nolighting");
-    ctx.color(gfx::SolidColor::createRGB(1.0, 1.0, 1.0));
-    ctx.sphere(1.5, Vector4D(-0.9, 0.0, 0.0));
-    ctx.endSection();
-
-    ctx.setEdgeGroup("right");
-    ctx.startSection("right");
-    ctx.setMaterial("nolighting");
-    ctx.color(gfx::SolidColor::createRGB(1.0, 1.0, 1.0));
-    ctx.sphere(1.5, Vector4D(0.9, 0.0, 0.0));
-    ctx.endSection();
-
-    UmbreonRenderParams prm;
-    prm.width = kEdgeModeDim;
-    prm.height = kEdgeModeDim;
-    prm.supersample = 2;
-    prm.contactEdges = contactEdges;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    ASSERT_EQ(pix.size(),
-              static_cast<std::size_t>(kEdgeModeDim * kEdgeModeDim * 3));
+    const std::vector<unsigned char> pix = renderFrame(ctx, prm);
 
     countEdgeInk(pix, outInk, outRuns);
 }
@@ -1978,38 +1165,15 @@ TEST(UmbreonExport, SilhouetteModeInksOnlyTheOuterContour)
     EXPECT_GT(inkEdges, inkSil + 30);
 }
 
-// Pins the contactEdges knob (UmbreonSceneExporter "contactEdges" ->
-// UmbreonRenderParams::contactEdges -> umbreon strokeEdges.contact): the
-// depth-CONTINUOUS boundary where one renderer's geometry plunges into
-// another's surface inks only when it is asked for.
-//
-// The silhouette / border classes ink across a depth STEP, so a contact
-// boundary draws nothing by default -- which is also what the interactive GL
-// view shows, its inverted hull being buried inside the other surface there --
-// and a silhouette-mode renderer's outer contour is left OPEN wherever it
-// meets another renderer. The same two intersecting spheres, one per section,
-// are rendered under both settings: the center row crosses the two outer
-// contours with the flag off and their intersection line as well with it on.
-TEST(UmbreonExport, ContactEdgesInkTheCrossSectionIntersection)
-{
-    std::size_t inkOff = 0, inkOn = 0;
-    int runsOff = 0, runsOn = 0;
-
-    renderTwoSectionContact(false, inkOff, runsOff);
-    renderTwoSectionContact(true, inkOn, runsOn);
-
-    // The outer contour of the union is drawn either way.
-    EXPECT_GT(inkOff, 40u);
-
-    EXPECT_EQ(runsOff, 2);
-    EXPECT_EQ(runsOn, 3);
-    EXPECT_GT(inkOn, inkOff + 30);
-}
-
 namespace {
 
-/// The two intersecting spheres of renderTwoSectionContact, each section
-/// given an edge group NAME through setEdgeGroup (the renderer's egroup
+/// Two INTERSECTING spheres in two sections, both in the silhouette edge mode.
+/// They have radius 1.5 A at eye z 0, centred at x = -0.9 and +0.9, so on the
+/// center row the visible surface swaps from the left to the right one at x = 0,
+/// where their depths are EQUAL: surface contact, not occlusion. Besides that
+/// line the row crosses only the two outer contours at x = -+2.4.
+///
+/// Each section is given an edge group NAME through setEdgeGroup (the renderer's egroup
 /// property, as Scene::displayRendImpl does; empty = group by the edge
 /// settings). `widthMulB` and `colorB` change the right section's edge
 /// SETTINGS (its width / its color), which the default keying separates on;
@@ -2018,24 +1182,11 @@ namespace {
 /// Returns the center-row ink count/runs and the frame.
 void renderTwoSectionGroups(const char *egA, const char *egB, double widthMulB,
                             bool colorB, std::size_t &outInk, int &outRuns,
-                            std::vector<unsigned char> &outPix)
+                            std::vector<unsigned char> &outPix,
+                            bool contactEdges = true)
 {
-    const double kViewH = 6.0;
-    const double kLineScale = kViewH / kEdgeModeDim;
-
     UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(kViewH);
-    ctx.setLineScale(kLineScale);
-    ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.loadIdent();
-
-    ctx.enableEdgeLines(true);
-    ctx.setEdgeLineType(gfx::DisplayContext::ELT_SILHOUETTE);
-    ctx.setEdgeLineWidth(2.0 * kLineScale);  // a 2 px band
+    initEdgeView(ctx, gfx::DisplayContext::ELT_SILHOUETTE);
 
     ctx.startRender();
 
@@ -2049,7 +1200,7 @@ void renderTwoSectionGroups(const char *egA, const char *egB, double widthMulB,
 
     ctx.setEdgeLineColor(colorB ? gfx::SolidColor::createRGB(1.0, 0.0, 0.0)
                                 : gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
-    ctx.setEdgeLineWidth(widthMulB * 2.0 * kLineScale);
+    ctx.setEdgeLineWidth(widthMulB * 2.0 * kEdgeLineScale);
     ctx.setEdgeGroup(egB);
     ctx.startSection("right");
     ctx.setMaterial("nolighting");
@@ -2057,27 +1208,12 @@ void renderTwoSectionGroups(const char *egA, const char *egB, double widthMulB,
     ctx.sphere(1.5, Vector4D(0.9, 0.0, 0.0));
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = kEdgeModeDim;
-    prm.height = kEdgeModeDim;
+    UmbreonRenderParams prm = frameParams(kEdgeModeDim);
     prm.supersample = 2;
-    prm.contactEdges = true;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    ctx.render(prm, ow, oh, ncomp, outPix);
-    ASSERT_EQ(outPix.size(),
-              static_cast<std::size_t>(kEdgeModeDim * kEdgeModeDim * 3));
+    prm.contactEdges = contactEdges;
+    outPix = renderFrame(ctx, prm);
 
     countEdgeInk(outPix, outInk, outRuns);
-}
-
-/// Red pixels (the right section's own edge color) in an RGB frame.
-std::size_t countRedInk(const std::vector<unsigned char> &pix)
-{
-    std::size_t n = 0;
-    for (std::size_t i = 0; i + 2 < pix.size(); i += 3)
-        if (pix[i] > 180 && pix[i + 1] < 60 && pix[i + 2] < 60) ++n;
-    return n;
 }
 
 }  // namespace
@@ -2114,6 +1250,14 @@ TEST(UmbreonExport, EdgeGroupsDecideWhereContactContoursInk)
     // Same settings, different names: two groups.
     renderTwoSectionGroups("a", "b", 1.0, false, ink, runs, pix);
     EXPECT_EQ(runs, 3);
+
+    // The contactEdges knob turned off: the line between the groups goes, the
+    // outer contour of the union stays.
+    std::size_t inkOff = 0;
+    renderTwoSectionGroups("a", "b", 1.0, false, inkOff, runs, pix, false);
+    EXPECT_EQ(runs, 2);
+    EXPECT_GT(inkOff, 40u);
+    EXPECT_GT(ink, inkOff + 30);
 }
 
 // One edge group has ONE edge style: the first member renderer with edge
@@ -2152,16 +1296,11 @@ void renderHatchedSphere(
     const double kViewH = 6.0;
 
     UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(kViewH);
+    initView(ctx, kViewH);
     ctx.setLineScale(kViewH / kHatchDim);
     // A blue scene background, so a paper-colored background is unmistakably
     // the hatch pass' doing and not the scene's.
     ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.loadIdent();
 
     ctx.enableEdgeLines(edgeLines);
     if (edgeLines) {
@@ -2176,9 +1315,7 @@ void renderHatchedSphere(
     ctx.sphere(1.8, Vector4D(0.0, 0.0, 0.0));
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = kHatchDim;
-    prm.height = kHatchDim;
+    UmbreonRenderParams prm = frameParams(kHatchDim);
     prm.supersample = 2;
     prm.hatchEnable = true;
     prm.hatchStyle = style;
@@ -2188,11 +1325,7 @@ void renderHatchedSphere(
     prm.hatchPaperColor[1] = paperG;
     prm.hatchPaperColor[2] = paperB;
     if (tweak) tweak(prm);
-
-    int ow = 0, oh = 0, ncomp = 0;
-    ctx.render(prm, ow, oh, ncomp, outPix);
-    ASSERT_EQ(outPix.size(),
-              static_cast<std::size_t>(kHatchDim * kHatchDim * 3));
+    outPix = renderFrame(ctx, prm);
 }
 
 /// Pixel at (x, y) of an RGB frame.
@@ -2200,16 +1333,6 @@ void pixelAt(const std::vector<unsigned char> &pix, int x, int y, int rgb[3])
 {
     const std::size_t i = (static_cast<std::size_t>(y) * kHatchDim + x) * 3;
     for (int k = 0; k < 3; ++k) rgb[k] = pix[i + k];
-}
-
-/// Near-black pixels (ink marks and contour) of an RGB frame.
-std::size_t countInk(const std::vector<unsigned char> &pix)
-{
-    std::size_t n = 0;
-    for (std::size_t i = 0; i + 2 < pix.size(); i += 3) {
-        if (pix[i] < 60 && pix[i + 1] < 60 && pix[i + 2] < 60) ++n;
-    }
-    return n;
 }
 
 }  // namespace
@@ -2248,29 +1371,14 @@ TEST(UmbreonExport, HatchInkModePaintsThePaperOverTheBackgroundToo)
 // -- the default must not overwrite the renderer's color or width.
 TEST(UmbreonExport, HatchDefaultEdgesRespectTheRendererEdgeStyle)
 {
-    // Count strongly-red pixels: only the renderer's own red edge color can
-    // produce them (the default contour is black, the paper white).
-    auto countRedInk = [](const std::vector<unsigned char> &pix) {
-        std::size_t n = 0;
-        for (std::size_t i = 0; i + 2 < pix.size(); i += 3) {
-            if (pix[i] > 150 && pix[i + 1] < 90 && pix[i + 2] < 90) ++n;
-        }
-        return n;
-    };
-    // ... and near-black pixels for the default contour.
-    auto countDarkInk = [](const std::vector<unsigned char> &pix) {
-        std::size_t n = 0;
-        for (std::size_t i = 0; i + 2 < pix.size(); i += 3) {
-            if (pix[i] < 60 && pix[i + 1] < 60 && pix[i + 2] < 60) ++n;
-        }
-        return n;
-    };
+    // Only the renderer's own edge color is red: the default contour is black
+    // and the paper white.
 
     // No renderer-side edges: the default contour supplies the outline.
     std::vector<unsigned char> pixDefault;
     renderHatchedSphere(false, true, "ink-cross", 1.0f, 1.0f, 1.0f, true,
                         pixDefault);
-    EXPECT_GT(countDarkInk(pixDefault), 40u);
+    EXPECT_GT(countInk(pixDefault), 40u);
     EXPECT_EQ(countRedInk(pixDefault), 0u);
 
     // Renderer-side red edges: its color survives the default-contour pass.
@@ -2284,7 +1392,7 @@ TEST(UmbreonExport, HatchDefaultEdgesRespectTheRendererEdgeStyle)
     std::vector<unsigned char> pixOff;
     renderHatchedSphere(false, false, "ink-cross", 1.0f, 1.0f, 1.0f, true,
                         pixOff);
-    EXPECT_LT(countDarkInk(pixOff), countDarkInk(pixDefault));
+    EXPECT_LT(countInk(pixOff), countInk(pixDefault));
 }
 
 // An unknown style name must not silently fall back to umbreon's built-in
@@ -2300,20 +1408,22 @@ TEST(UmbreonExport, UnknownHatchStyleFallsBackToRichardson)
     EXPECT_EQ(pixBogus, pixRichardson);
 }
 
-// Mark width reaches the dot screens too: umbreon scales a Dot layer's
-// dotScale (a dot gain) where it scales a Line layer's width, so the halftone
-// styles no longer ignore the slider.
-TEST(UmbreonExport, HatchWidthScaleChangesDotScreens)
+// The two ink sliders. The width reaches the dot screens too: umbreon scales a
+// Dot layer's dotScale where it scales a Line layer's width.
+TEST(UmbreonExport, HatchWidthAndToneScaleTheInk)
 {
-    for (const char *style : {"screentone-60", "manga"}) {
-        std::vector<unsigned char> pixOne, pixTwo;
-        renderHatchedSphere(false, false, style, 1.0f, 1.0f, 1.0f, true, pixOne,
-                            [](UmbreonRenderParams &p) { p.hatchWidthScale = 1.0; });
-        renderHatchedSphere(false, false, style, 1.0f, 1.0f, 1.0f, true, pixTwo,
-                            [](UmbreonRenderParams &p) { p.hatchWidthScale = 2.0; });
-        EXPECT_NE(pixOne, pixTwo) << style;
-        EXPECT_GT(countInk(pixTwo), countInk(pixOne)) << style;
-    }
+    auto level = [](const char *style, double width, double tone) {
+        std::vector<unsigned char> pix;
+        renderHatchedSphere(false, false, style, 1.0f, 1.0f, 1.0f, true, pix,
+                            [=](UmbreonRenderParams &p) {
+                                p.hatchWidthScale = width;
+                                p.hatchToneStrength = tone;
+                            });
+        return meanLevel(pix);
+    };
+    EXPECT_GT(level("screentone-60", 1.0, 1.0), level("screentone-60", 2.0, 1.0));
+    EXPECT_GT(level("ink-cross", 1.0, 0.5), level("ink-cross", 1.0, 1.0));
+    EXPECT_GT(level("ink-cross", 1.0, 1.0), level("ink-cross", 1.0, 2.0));
 }
 
 // A hand-edited layer spec replaces the style's layers; a malformed one is
@@ -2376,20 +1486,6 @@ TEST(UmbreonExport, HatchStyleSpecRoundTripsToTheSamePixels)
     EXPECT_EQ(pixPlain, pixTone);
 }
 
-// Ink amount: the strength multiplier darkens the drawing monotonically.
-TEST(UmbreonExport, HatchToneStrengthScalesTheInk)
-{
-    std::vector<unsigned char> pixHalf, pixOne, pixTwo;
-    renderHatchedSphere(false, false, "ink-cross", 1.0f, 1.0f, 1.0f, true, pixHalf,
-                        [](UmbreonRenderParams &p) { p.hatchToneStrength = 0.5; });
-    renderHatchedSphere(false, false, "ink-cross", 1.0f, 1.0f, 1.0f, true, pixOne,
-                        [](UmbreonRenderParams &p) { p.hatchToneStrength = 1.0; });
-    renderHatchedSphere(false, false, "ink-cross", 1.0f, 1.0f, 1.0f, true, pixTwo,
-                        [](UmbreonRenderParams &p) { p.hatchToneStrength = 2.0; });
-    EXPECT_GT(meanLevel(pixHalf), meanLevel(pixOne));
-    EXPECT_GT(meanLevel(pixOne), meanLevel(pixTwo));
-}
-
 namespace {
 
 /// One ELT_SILHOUETTE section with a NEAR sphere (eye z 0 = view-z 100,
@@ -2402,24 +1498,9 @@ namespace {
 /// runs: the two outer rims).
 void renderOutlineFarDepth(double depth, std::size_t &outInk, int &outRuns)
 {
-    const double kViewH = 6.0;
-    const double kLineScale = kViewH / kEdgeModeDim;
-
     UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(kViewH);
+    initEdgeView(ctx, gfx::DisplayContext::ELT_SILHOUETTE);
     ctx.setSlabDepth(40.0);  // fog 100..120, far clip at 120
-    ctx.setLineScale(kLineScale);
-    ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.loadIdent();
-
-    ctx.enableEdgeLines(true);
-    ctx.setEdgeLineType(gfx::DisplayContext::ELT_SILHOUETTE);
-    ctx.setEdgeLineWidth(2.0 * kLineScale);  // a 2 px band
-    ctx.setEdgeLineColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
 
     ctx.startRender();
     ctx.startSection("fogsph");
@@ -2429,17 +1510,10 @@ void renderOutlineFarDepth(double depth, std::size_t &outInk, int &outRuns)
     ctx.sphere(1.5, Vector4D(0.9, 0.0, 0.0));    // near, unfogged
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = kEdgeModeDim;
-    prm.height = kEdgeModeDim;
+    UmbreonRenderParams prm = frameParams(kEdgeModeDim);
     prm.supersample = 2;
     prm.outlineFarDepth = depth;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    ASSERT_EQ(pix.size(),
-              static_cast<std::size_t>(kEdgeModeDim * kEdgeModeDim * 3));
+    const std::vector<unsigned char> pix = renderFrame(ctx, prm);
 
     countEdgeInk(pix, outInk, outRuns);
 }
@@ -2450,53 +1524,26 @@ void renderOutlineFarDepth(double depth, std::size_t &outInk, int &outRuns)
 std::vector<unsigned char> renderTranslucentOverBack(double zBack)
 {
     UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(6.0);
+    initView(ctx, 6.0);
     ctx.setSlabDepth(2.0);
     ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
-    ctx.loadIdent();
 
     ctx.startRender();
 
     ctx.startSection("back");
     ctx.setMaterial("nolighting");
     ctx.color(gfx::SolidColor::createRGB(1.0, 0.0, 0.0));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, zBack));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, zBack));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, zBack));
-    ctx.end();
+    faceTriangle(ctx, 2.0, zBack);
     ctx.endSection();
 
     ctx.setAlpha(0.5);
     ctx.startSection("front");
     ctx.setMaterial("nolighting");
     ctx.color(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.startTriangles();
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(-2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(2.0, -2.0, 0.0));
-    ctx.normal(Vector4D(0.0, 0.0, 1.0));
-    ctx.vertex(Vector4D(0.0, 2.0, 0.0));
-    ctx.end();
+    faceTriangle(ctx, 2.0, 0.0);
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = 64;
-    prm.height = 64;
-    prm.supersample = 1;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    return pix;
+    return renderFrame(ctx, frameParams(64));
 }
 
 }  // namespace
@@ -2527,18 +1574,14 @@ TEST(UmbreonExport, OutlineFarDepthInksContoursOverFoggedSurfaces)
 // translucent front.
 TEST(UmbreonExport, FarClipRemovesGeometryBeyondTheSlab)
 {
-    const std::size_t c = (static_cast<std::size_t>(32) * 64 + 32) * 3;
-
     // Back at eye z -3 = view-z 103, beyond the far plane (102): clipped away.
     const std::vector<unsigned char> beyond = renderTranslucentOverBack(-3.0);
-    ASSERT_EQ(beyond.size(), static_cast<std::size_t>(64 * 64 * 3));
-    EXPECT_LT(beyond[c + 0], 30);  // no red blends through
-    EXPECT_GT(beyond[c + 2], 30);  // the translucent front still shows
+    EXPECT_LT(beyond[kCenterPx], 30);  // no red blends through
+    EXPECT_GT(beyond[kCenterPx + 2], 30);  // the translucent front still shows
 
     // Control: back at eye z -0.2 = view-z 100.2, inside the fog range.
     const std::vector<unsigned char> inside = renderTranslucentOverBack(-0.2);
-    ASSERT_EQ(inside.size(), static_cast<std::size_t>(64 * 64 * 3));
-    EXPECT_GT(inside[c + 0], 30);  // red blends through
+    EXPECT_GT(inside[kCenterPx], 30);  // red blends through
 }
 
 namespace {
@@ -2550,25 +1593,11 @@ namespace {
 /// limit lies below 50 deg, the ridge crease as a third run.
 void renderFoldedSheet(double creaseLimit, std::size_t &outInk, int &outRuns)
 {
-    const double kViewH = 6.0;
-    const double kLineScale = kViewH / kEdgeModeDim;
     const double t = std::tan(25.0 * M_PI / 180.0);
     const double nl = std::sqrt(1.0 + t * t);
 
     UmbreonDisplayContext ctx;
-    ctx.init();
-
-    ctx.setPerspective(false);
-    ctx.setViewDist(100.0);
-    ctx.setZoom(kViewH);
-    ctx.setLineScale(kLineScale);
-    ctx.setBgColor(gfx::SolidColor::createRGB(0.0, 0.0, 1.0));
-    ctx.loadIdent();
-
-    ctx.enableEdgeLines(true);
-    ctx.setEdgeLineType(gfx::DisplayContext::ELT_EDGES);
-    ctx.setEdgeLineWidth(2.0 * kLineScale);  // a 2 px band
-    ctx.setEdgeLineColor(gfx::SolidColor::createRGB(0.0, 0.0, 0.0));
+    initEdgeView(ctx, gfx::DisplayContext::ELT_EDGES);
     ctx.setCreaseLimit(creaseLimit);
 
     ctx.startRender();
@@ -2595,16 +1624,9 @@ void renderFoldedSheet(double creaseLimit, std::size_t &outInk, int &outRuns)
     ctx.end();
     ctx.endSection();
 
-    UmbreonRenderParams prm;
-    prm.width = kEdgeModeDim;
-    prm.height = kEdgeModeDim;
+    UmbreonRenderParams prm = frameParams(kEdgeModeDim);
     prm.supersample = 2;
-
-    int ow = 0, oh = 0, ncomp = 0;
-    std::vector<unsigned char> pix;
-    ctx.render(prm, ow, oh, ncomp, pix);
-    ASSERT_EQ(pix.size(),
-              static_cast<std::size_t>(kEdgeModeDim * kEdgeModeDim * 3));
+    const std::vector<unsigned char> pix = renderFrame(ctx, prm);
 
     countEdgeInk(pix, outInk, outRuns);
 }

@@ -1,7 +1,7 @@
 /**
  * @file hooks/react/useRealtimeDragProp.test.ts
- * @description Pins the wiring contract of `useRealtimeDragProp`: previews fire
- * only while dragging, a release commits exactly one step anchored on the
+ * @description Pins the wiring contract of `useRealtimeDragProp` (the preview
+ * rules are useDragTransaction.test.ts): a release commits exactly one step anchored on the
  * pre-drag value, a cancel rolls the draft back, and the field tracks the
  * committed value only while idle (not mid-drag).
  */
@@ -19,16 +19,6 @@ import {
 void React
 
 describe('useRealtimeDragProp', () => {
-  it('does not preview before a drag starts', () => {
-    const onPreview = vi.fn()
-    const handle = makeRenderHook(() =>
-      useRealtimeDragProp({ committed: 0.2, realtime: true, onPreview, onCommit: vi.fn() }),
-    )
-    act(() => handle.result.onChange(0.3))
-    expect(onPreview).not.toHaveBeenCalled()
-    expect(handle.result.value).toBe(0.3)
-  })
-
   it('previews each frame while dragging and commits one step anchored on the pre-drag value', () => {
     const onPreview = vi.fn()
     const onCommit = vi.fn()

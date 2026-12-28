@@ -67,7 +67,8 @@ export function getMtzColumnInfo(ctx: WorkerContext, args: GetMtzColumnInfoArgs)
             columns,
             minRes: reader.min_res,
             maxRes: reader.max_res,
-            resolution: reader.resolution,
+            // Negative (automatic) when the file gives no range; 0 says so here.
+            resolution: Math.max(0, reader.resolution),
         };
     } catch (e) {
         log.warn('[worker] getMtzColumnInfo failed:', e);

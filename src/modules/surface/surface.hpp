@@ -53,7 +53,5 @@ namespace surface {
 
 }
 
-// #define SURF_BUILDER_TEST 1
-
 #endif
 

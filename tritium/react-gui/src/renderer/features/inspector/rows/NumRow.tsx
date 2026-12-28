@@ -6,6 +6,7 @@
 import React from "react";
 import { PropertyField, DragNumericField } from "@renderer/h3-kit/form";
 import { useRealtimeDragProp } from "@renderer/hooks/react/useRealtimeDragProp";
+import { dragWrites } from "@renderer/utils/dragWrites";
 import { resetProps, type RowProps } from "./rowProps";
 
 interface NumRowProps extends RowProps {
@@ -53,30 +54,7 @@ export const NumRow: React.FC<NumRowProps> = ({
     committed,
     committedIsDefault: entry.isdefault,
     realtime,
-    onPreview: (v) => onSet(entry.key, entry.type, v, { mode: "preview" }),
-    onCommit: (original, v, wasDefault, previewed) => {
-      if (v === original) {
-        // Back on the starting value: nothing to commit, but a previewed
-        // object may still sit on an earlier frame.
-        if (previewed) onSet(entry.key, entry.type, original, { mode: "abort", originalWasDefault: wasDefault });
-        return;
-      }
-      // Realtime: the renderer was previewed, so restore `original` (and its
-      // default flag) before the single undo step. Non-realtime: plain commit
-      // (current behavior).
-      if (realtime)
-        onSet(entry.key, entry.type, v, {
-          mode: "commit",
-          originalValue: original,
-          originalWasDefault: wasDefault,
-        });
-      else onSet(entry.key, entry.type, v);
-    },
-    onAbort: (original, wasDefault) =>
-      onSet(entry.key, entry.type, original, {
-        mode: "abort",
-        originalWasDefault: wasDefault,
-      }),
+    ...dragWrites(realtime, (v, opts) => onSet(entry.key, entry.type, v, opts)),
   });
   return (
     <PropertyField label={label} {...resetProps(entry, onReset)}>

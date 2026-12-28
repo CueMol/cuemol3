@@ -91,11 +91,12 @@ export function useRebinnedHistogram({
 
     useEffect(() => {
         if (paused) return
+        // First, so that a source that went away drops the running fetch too.
+        const token = guard.next()
         if (sourceKey === null || grid === null) {
             setHistogram(null)
             return
         }
-        const token = guard.next()
         const timer = setTimeout(() => {
             fetchRef.current(grid)
                 .then((res) => {

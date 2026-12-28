@@ -21,7 +21,6 @@
 #include "QdfPotWriter.hpp"
 #include "QdfPotReader.hpp"
 
-//#include "MS2TestRenderer.hpp"
 #include "DirectSurfRenderer.hpp"
 
 #include <qsys/StreamManager.hpp>
@@ -43,7 +42,6 @@ bool init()
   qsys::RendererFactory *pRF = qsys::RendererFactory::getInstance();
   pRF->regist<MolSurfRenderer>();
 
-  //pRF->regist<MS2TestRenderer>();
   pRF->regist<DirectSurfRenderer>();
 
   // "dsurf2" was the distance-field surface before it became an algorithm of

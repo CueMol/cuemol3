@@ -5,23 +5,28 @@
  * tiny numbers sit side by side (e.g. the atomintr dash/gap stipple pattern)
  * where a full `NumericField` row would be far too wide.
  *
- * The value is a string so callers can represent an "empty"/sentinel state
- * (e.g. a disabled dash segment shown blank). It commits on blur / Enter via
- * `onCommit`, mirroring the other form-kit text inputs. Width / height / border
+ * The value is a string so callers can represent an "empty" / sentinel state
+ * (e.g. a disabled dash segment shown blank); a caller to whom an emptied cell
+ * means something says so with `allowEmpty`. Typing follows `useNumericDraft`,
+ * the rules every numeric input of the kit shares. Width / height / border
  * are owned by `.h3-form-number-cell` (see `styles/_form-kit.css`); no size prop
  * is exposed.
  *
  * @module form/NumberCell
  */
 
-import React, { useEffect, useState } from 'react';
-import { isImeKey } from './imeGuard';
+import React from 'react';
+import { useNumericDraft } from './useNumericDraft';
+
+void React; // classic JSX runtime (vitest)
 
 export interface NumberCellProps {
     /** Display string; may be empty to show a blank cell. */
     value: string;
-    /** Fired on blur / Enter with the current draft text. */
+    /** Fired on blur / Enter with the changed number ('' for an emptied cell). */
     onCommit: (value: string) => void;
+    /** Commit an emptied cell as ''. Without it, emptying puts the value back. */
+    allowEmpty?: boolean;
     disabled?: boolean;
     placeholder?: string;
     'aria-label'?: string;
@@ -30,34 +35,29 @@ export interface NumberCellProps {
 export const NumberCell: React.FC<NumberCellProps> = ({
     value,
     onCommit,
+    allowEmpty,
     disabled,
     placeholder,
     'aria-label': ariaLabel,
 }) => {
-    const [draft, setDraft] = useState(value);
-    // Re-sync the draft when the committed value changes from outside.
-    useEffect(() => {
-        setDraft(value);
-    }, [value]);
-
-    const commit = () => {
-        if (draft !== value) onCommit(draft);
+    const commit = (next: string) => {
+        if (next !== value) onCommit(next);
     };
+    const { inputProps } = useNumericDraft({
+        text: value,
+        onCommit: (v) => commit(String(v)),
+        onCommitEmpty: allowEmpty ? () => commit('') : undefined,
+    });
 
     return (
         <input
             className="h3-form-number-cell"
             type="text"
             inputMode="decimal"
-            value={draft}
             disabled={disabled}
             placeholder={placeholder}
             aria-label={ariaLabel}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter' && !isImeKey(e.nativeEvent)) commit();
-            }}
+            {...inputProps}
         />
     );
 };

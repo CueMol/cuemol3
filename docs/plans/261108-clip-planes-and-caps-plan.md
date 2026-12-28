@@ -81,7 +81,7 @@ surface cap true|false [offset d] [subdivision s] [mesh true|false]
 - app の画面と PNG の保存は **WebGL2** (`ElecView`、`gfx_manager.ts`)。デスクトップの native (`OcView`) は OpenGL core
   profile。どちらも同じ GLSL を使う。PNG の保存 (`ImgSceneExporter`) は `OffScreenView` で同じ経路を通る。
 - WebGL2 には (拡張無しでは) `gl_ClipDistance` が無い。どこでも動くのは、**フラグメントシェーダーでの `discard`**。
-- 任意の面で切る仕組みはどこにも無い (`glClipPlane` は build から外れた `GLSLMapVolRenderer.cpp` だけ)。
+- 任意の面で切る仕組みはどこにも無い。
 - ほぼ全部の renderer は GpuPrim (`TrigGpuPrim`、`LineGpuPrim`) を通り、同じシェーダー (`trig_*`、`trigedge_*`、
   `linew*`) を使う。別のシェーダーを持つのは、球・円柱の impostor (`src/modules/molvis/sphere*`、`cylinder*`) と
   地図の mesh (`src/modules/xtal/mapmesh*`、geometry shader あり)。

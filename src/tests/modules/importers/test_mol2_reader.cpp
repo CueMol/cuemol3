@@ -158,7 +158,8 @@ TEST(MOL2MolReader, ProteinResidueFieldIsSplitIntoNameAndIndex)
 // By default each compound of a file becomes a chain of its own: the first
 // keeps the plain chain name, the later ones get a number prefix. (The
 // first compound used to be passed on as model 0, which is refused, so
-// no MOL2 file could be read with the default settings.)
+// no MOL2 file could be read with the default settings.) A script turns this
+// off with load_as_chain.
 TEST(MOL2MolReader, EachCompoundBecomesItsOwnChain)
 {
     const std::string one =
@@ -179,4 +180,10 @@ TEST(MOL2MolReader, EachCompoundBecomesItsOwnChain)
     EXPECT_EQ(pMol->getChainSize(), 2);
     EXPECT_FALSE(pMol->getChain("A").isnull());
     EXPECT_FALSE(pMol->getChain("02_A").isnull());
+
+    MOL2MolReader reader;
+    qlib::LVariant var;
+    ASSERT_TRUE(reader.getProperty("load_as_chain", var));
+    EXPECT_TRUE(var.getBoolValue());
+    EXPECT_TRUE(reader.hasPropDefault("load_as_chain"));
 }

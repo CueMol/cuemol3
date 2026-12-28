@@ -532,7 +532,8 @@ bool Wrapper::napiValueToLVar(Napi::Env env, Napi::Value value, qlib::LVariant &
             qlib::LVarArray *pArray = MB_NEW qlib::LVarArray(nsize);
             rvar.setArrayPtr(pArray);
             for (int i = 0; i < nsize; ++i) {
-                napiValueToLVar(env, array.Get(i), pArray->at(i));
+                // One element that cannot be converted fails the whole value.
+                if (!napiValueToLVar(env, array.Get(i), pArray->at(i))) return false;
             }
             // printf("*** array length: %d\n", nsize);
             return true;
@@ -572,7 +573,7 @@ bool Wrapper::napiValueToLVar(Napi::Env env, Napi::Value value, qlib::LVariant &
                     // printf("dict key %d: %s\n", i, key_str.c_str());
                     auto value = obj.Get(key);
                     qlib::LVariant lvar;
-                    napiValueToLVar(env, value, lvar);
+                    if (!napiValueToLVar(env, value, lvar)) return false;
                     pDict->set(key_str, lvar);
                 }
                 return true;

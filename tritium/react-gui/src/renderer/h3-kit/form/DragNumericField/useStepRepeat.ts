@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { clampAndQuantize } from '@renderer/h3-kit/form/numericMath';
+import { readNumber } from '../useNumericDraft';
 import { STEP_REPEAT_DELAY_MS, STEP_REPEAT_INTERVAL_MS } from './dragMath';
 import type { FieldCore, PressState } from './types';
 
@@ -30,7 +31,7 @@ export interface UseStepRepeatResult {
 export function useStepRepeat(core: FieldCore): UseStepRepeatResult {
     const {
         mode, setMode, draft, rootRef, valueRef, cbRef,
-        parseDraft, disabled, min, max, fineStep,
+        disabled, min, max, fineStep,
     } = core;
     const pressRef = useRef<PressState | null>(null);
 
@@ -119,7 +120,7 @@ export function useStepRepeat(core: FieldCore): UseStepRepeatResult {
             e.preventDefault();
             e.stopPropagation();
             if (mode === 'editing') {
-                const parsed = parseDraft(draft);
+                const parsed = readNumber(draft);
                 const base =
                     parsed !== null ? clampAndQuantize(parsed, min, max, fineStep) : valueRef.current;
                 startPress(sign, base);
@@ -128,7 +129,7 @@ export function useStepRepeat(core: FieldCore): UseStepRepeatResult {
             }
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [mode, draft, min, max, fineStep, startPress, parseDraft],
+        [mode, draft, min, max, fineStep, startPress],
     );
 
     // Unmounting mid-press: clear the timers and the global listener, and in

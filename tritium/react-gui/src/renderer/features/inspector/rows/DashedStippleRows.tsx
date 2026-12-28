@@ -76,6 +76,7 @@ export const DashedStippleRows: React.FC<CustomRowProps> = ({ ctx, onSet, onSetM
               <NumberCell
                 value={stippleDisplay(value)}
                 disabled={!dashedOn}
+                allowEmpty
                 aria-label={`${caption} ${Math.floor(i / 2) + 1}`}
                 onCommit={(raw) => {
                   const next = parseStipple(raw)

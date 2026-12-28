@@ -1,14 +1,7 @@
 /**
  * @file h3-kit/form/NumericField.test.tsx
- * @description Unit tests for the h3-kit NumericField. Pins the contract for
- * the bug it had: Blueprint's `NumericInput` is fully controlled once `value`
- * is set, so an `onChange` that only fires for a parseable number left
- * `value` unmoved while the field was empty / mid-edit (e.g. "-", "1."), and
- * the field snapped back to the last digit every keystroke -- making it
- * impossible to clear and retype. Same class of bug as SliderField
- * (see SliderField.test.tsx), now fixed at the shared component so
- * every consumer (MakeMolSurfDialog density, renderer property rows, etc.)
- * gets it once.
+ * @description How NumericField is wired to the shared typing rules
+ * (useNumericDraft.test.tsx): the range it applies and the two callbacks.
  */
 
 import React, { act } from 'react'
@@ -53,92 +46,7 @@ function blurInput(el: HTMLInputElement) {
     el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
 }
 
-const base = {
-    value: 5,
-    min: 0,
-    max: 50,
-    step: 1,
-    slider: false,
-    onChange: () => {},
-}
-
-function render(props: Partial<React.ComponentProps<typeof NumericField>> = {}) {
-    act(() => {
-        root.render(<NumericField {...base} {...props} />)
-    })
-}
-
-/**
- * A controlled wrapper mirroring real consumers (MakeMolSurfDialog,
- * MultiNumInputRow, ...): `onChange` updates the state that feeds `value`
- * back in, so `onRelease`'s read of the latest `value` prop is meaningful.
- * `NumericField` itself does not manage `value` -- an inline no-op `onChange`
- * would leave `value` frozen and make a commit-on-blur/Enter assertion
- * meaningless.
- */
-function ControlledNumericField(
-    props: Partial<React.ComponentProps<typeof NumericField>> & { onRelease?: (v: number) => void },
-) {
-    const [value, setValue] = React.useState(props.value ?? base.value)
-    return (
-        <NumericField
-            {...base}
-            {...props}
-            value={value}
-            onChange={setValue}
-        />
-    )
-}
-
-function renderControlled(
-    props: Partial<React.ComponentProps<typeof NumericField>> & { onRelease?: (v: number) => void } = {},
-) {
-    act(() => {
-        root.render(<ControlledNumericField {...props} />)
-    })
-}
-
 describe('NumericField', () => {
-    it('lets the field go empty mid-edit instead of snapping back to the old digit', () => {
-        const onChange = vi.fn()
-        render({ value: 9, onChange })
-        const input = getNumberInput()
-        act(() => { input.focus() })
-        act(() => { setInputValue(input, '') })
-        // No parseable number yet -- onChange must not fire for empty text,
-        // but the field itself must stay empty (not revert to "9").
-        expect(onChange).not.toHaveBeenCalled()
-        expect(input.value).toBe('')
-        // a lone sign is not a number yet either
-        act(() => { setInputValue(input, '-') })
-        expect(onChange).not.toHaveBeenCalled()
-    })
-
-    it('allows retyping a multi-digit value after clearing', () => {
-        const onChange = vi.fn()
-        render({ value: 9, onChange })
-        const input = getNumberInput()
-        act(() => { input.focus() })
-        act(() => { setInputValue(input, '') })
-        act(() => { setInputValue(input, '2') })
-        act(() => { setInputValue(input, '25') })
-        expect(onChange).toHaveBeenLastCalledWith(25)
-        expect(input.value).toBe('25')
-    })
-
-    it('reverts the display to the current value when blurred while empty', () => {
-        const onChange = vi.fn()
-        const onRelease = vi.fn()
-        render({ value: 7, onChange, onRelease })
-        const input = getNumberInput()
-        act(() => { input.focus() })
-        act(() => { setInputValue(input, '') })
-        act(() => { blurInput(input) })
-        expect(onChange).not.toHaveBeenCalled()
-        expect(onRelease).toHaveBeenCalledWith(7)
-        expect(input.value).toBe('7')
-    })
-
     it('takes a value outside 0-100 when no range is given', () => {
         const onChange = vi.fn()
         act(() => { root.render(<NumericField value={5} onChange={onChange} slider={false} />) })
@@ -149,25 +57,20 @@ describe('NumericField', () => {
         expect(onChange.mock.calls).toEqual([[-5], [500]])
     })
 
-    it('commits the latest typed value via onRelease on blur', () => {
+    it('hands the clamped number to both onChange and onRelease', () => {
+        const onChange = vi.fn()
         const onRelease = vi.fn()
-        renderControlled({ value: 5, onRelease })
-        const input = getNumberInput()
-        act(() => { input.focus() })
-        act(() => { setInputValue(input, '30') })
-        act(() => { blurInput(input) })
-        expect(onRelease).toHaveBeenCalledWith(30)
-    })
-
-    it('commits the latest typed value via onRelease on Enter', () => {
-        const onRelease = vi.fn()
-        renderControlled({ value: 5, onRelease })
-        const input = getNumberInput()
-        act(() => { input.focus() })
-        act(() => { setInputValue(input, '8') })
         act(() => {
-            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+            root.render(
+                <NumericField value={5} min={0} max={50} slider={false} onChange={onChange} onRelease={onRelease} />,
+            )
         })
-        expect(onRelease).toHaveBeenCalledWith(8)
+        const input = getNumberInput()
+        act(() => { input.focus() })
+        act(() => { setInputValue(input, '999') })
+        expect(onChange).not.toHaveBeenCalled()
+        act(() => { blurInput(input) })
+        expect(onChange.mock.calls).toEqual([[50]])
+        expect(onRelease.mock.calls).toEqual([[50]])
     })
 })

@@ -1,194 +1,71 @@
-import pytest
-import cuemol
+"""ByteArray -> numpy array: to_ndarray shares the memory, copy_to_ndarray copies."""
+
 import gc
+
+import cuemol
 import numpy as np
-import sys
+import pytest
 
 
-def test_numpy_refcount1(ba_int32_obj):
-    """Verify deleter is called when single array is deleted."""
+@pytest.mark.parametrize("convert", [cuemol.to_ndarray, cuemol.copy_to_ndarray])
+@pytest.mark.parametrize(
+    "elem, dtype, value",
+    [
+        ("UINT8", "uint8", 123),
+        ("INT32", "int32", -123456),
+        ("FLOAT32", "float32", 1.25),
+        ("FLOAT64", "float64", 1.23),
+    ],
+)
+def test_element_type_and_values(ba_obj, convert, elem, dtype, value):
+    target = ba_obj()
+    target.init(getattr(target, elem), 100)
+    set_at = target.setAtF if elem.startswith("FLOAT") else target.setAt
+    for i in range(100):
+        set_at(i, value)
+
+    arr = convert(target)
+    assert arr.dtype == dtype
+    np.testing.assert_array_equal(arr, np.full(100, value, dtype=dtype))
+
+
+def test_each_array_shares_the_memory_and_holds_one_reference(ba_int32_obj):
     target = ba_int32_obj()
-    print(f"{cuemol.get_ref_count(target)=}")
-    assert cuemol.get_ref_count(target) == 1
+    arrays = [cuemol.to_ndarray(target) for _ in range(3)]
+    assert cuemol.get_ref_count(target) == 1 + 3
 
-    arr = cuemol.to_ndarray(target)
-    assert cuemol.get_ref_count(target) == 2
+    arrays[0][11] = 71
+    assert [arr[11] for arr in arrays] == [71, 71, 71]
 
-    del arr
+    del arrays[1]
     gc.collect()
-
-    print(f"{cuemol.get_ref_count(target)=}")
+    assert cuemol.get_ref_count(target) == 1 + 2
+    del arrays
+    gc.collect()
     assert cuemol.get_ref_count(target) == 1
 
 
-def test_numpy_refcount2(ba_int32_obj):
-    """Verify deleter is called when single array is deleted."""
-    nsize = 100_000 # 100k elements
-    target = ba_int32_obj(size=nsize)
-    print(f"{cuemol.get_ref_count(target)=}")
-    assert cuemol.get_ref_count(target) == 1
-
+def test_array_outlives_the_bytearray_wrapper(ba_int32_obj):
+    size = 100_000
+    target = ba_int32_obj(size=size)
     arr = cuemol.to_ndarray(target)
-    assert cuemol.get_ref_count(target) == 2
-    initial_refcount = sys.getrefcount(arr)
-    print(f"{initial_refcount=}")
-
     del target
     gc.collect()
 
-    # target wrapper handle is destroyed, but arr should still be alive
-    for i in range(nsize):
-        arr[i] = 123
-
-    for i in range(nsize):
-        assert arr[i] == 123
+    arr[:] = 123
+    np.testing.assert_array_equal(arr, np.full(size, 123))
 
 
-def test_numpy_shared_refcount(ba_int32_obj):
-    """Verify deleters are called for multiple arrays."""
-    target = ba_int32_obj()
-    nobjs = 5
-    arrays = [cuemol.to_ndarray(target) for _ in range(nobjs)]
-
-    arrays[0][11] = 71
-    for i in range(nobjs):
-        print(f"{arrays[i][11]=}")
-        assert arrays[i][11] == 71
-
-    assert cuemol.get_ref_count(target) == 1 + nobjs
-
-    del arrays
-    gc.collect()
-
-    print(f"{cuemol.get_ref_count(target)=}")
-    assert cuemol.get_ref_count(target) == 1
-
-
-def test_numpy_partial_deallocation(ba_int32_obj):
-    """Verify only deleted arrays have their deleter called."""
-    tgt1 = ba_int32_obj()
-    tgt2 = ba_int32_obj()
-    tgt3 = ba_int32_obj()
-
-    assert cuemol.get_ref_count(tgt1) == 1
-    assert cuemol.get_ref_count(tgt2) == 1
-    assert cuemol.get_ref_count(tgt3) == 1
-
-    tgt1_arr = cuemol.to_ndarray(tgt1)
-    tgt2_arr = cuemol.to_ndarray(tgt2)
-    tgt3_arr = cuemol.to_ndarray(tgt3)
-
-    del tgt2_arr
-    gc.collect()
-
-    assert cuemol.get_ref_count(tgt1) == 2
-    assert cuemol.get_ref_count(tgt2) == 1
-    assert cuemol.get_ref_count(tgt3) == 2
-
-    assert tgt1_arr[0] == 0
-    assert tgt3_arr[0] == 0
-
-    del tgt1_arr, tgt3_arr
-    gc.collect()
-
-    assert cuemol.get_ref_count(tgt1) == 1
-    assert cuemol.get_ref_count(tgt2) == 1
-    assert cuemol.get_ref_count(tgt3) == 1
-
-
-def test_view_keeps_memory_alive(ba_int32_obj):
-    """Verify view prevents premature deallocation."""
+def test_a_view_keeps_the_memory_alive(ba_int32_obj):
     target = ba_int32_obj()
     arr = cuemol.to_ndarray(target)
-    view = arr[10:20]  # Create a view
-
+    view = arr.reshape(10, 10)[1]
     del arr
     gc.collect()
 
-    # Memory should NOT be deallocated yet
     assert cuemol.get_ref_count(target) == 2
-
-    # View should still be valid
-    expected = np.arange(10, 20, dtype=np.int32)
-    np.testing.assert_array_equal(view, expected)
+    np.testing.assert_array_equal(view, np.arange(10, 20))
 
     del view
     gc.collect()
-
-    # Now memory should be deallocated
     assert cuemol.get_ref_count(target) == 1
-
-
-def test_multiple_views_keep_memory_alive(ba_int32_obj):
-    """Verify multiple views all keep memory alive."""
-    target = ba_int32_obj()
-
-    arr = cuemol.to_ndarray(target)
-    view1 = arr[0:10]
-    view2 = arr[10:20]
-    view3 = arr[50:60]
-
-    del arr
-    gc.collect()
-
-    assert cuemol.get_ref_count(target) == 2
-
-    del view1, view2
-    gc.collect()
-
-    assert cuemol.get_ref_count(target) == 2
-
-    # view3 should still be valid
-    assert view3.shape == (10,)
-
-    del view3
-    gc.collect()
-
-    assert cuemol.get_ref_count(target) == 1
-
-
-def test_reshape_keeps_memory_alive(ba_int32_obj):
-    """Verify reshape (which creates a view) keeps memory alive."""
-    target = ba_int32_obj()
-    arr = cuemol.to_ndarray(target)
-    reshaped = arr.reshape(10, 10)
-
-    del arr
-    gc.collect()
-
-    assert cuemol.get_ref_count(target) == 2
-
-    # Reshaped array should be valid
-    assert reshaped.shape == (10, 10)
-    assert reshaped[0, 0] == 0
-    assert reshaped[9, 9] == 99
-
-
-def test_numpy_array_ba_uint8(ba_uint8_obj):
-    target = ba_uint8_obj()
-    for i in range(100):
-        target.setAt(i, 123)
-
-    arr = cuemol.to_ndarray(target)
-    assert arr.shape == (100,)
-    assert arr.dtype == "uint8"
-    print(f"{cuemol.get_ref_count(target)=}")
-    assert cuemol.get_ref_count(target) == 2
-    print(f"{arr=}")
-    for v in arr:
-        assert 123 == v
-
-    print("pytest OK.")
-
-
-def test_numpy_array_ba_float(ba_float_obj):
-    target = ba_float_obj()
-    for i in range(100):
-        target.setAtF(i, 1.2345)
-
-    arr = cuemol.to_ndarray(target)
-    assert arr.shape == (100,)
-    assert arr.dtype == "float32"
-    assert cuemol.get_ref_count(target) == 2
-    for v in arr:
-        assert pytest.approx(1.2345) == v

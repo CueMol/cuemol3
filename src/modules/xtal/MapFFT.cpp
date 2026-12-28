@@ -10,6 +10,7 @@
 
 #include <boost/math/special_functions/fpclassify.hpp>
 #include <complex>
+#include <modules/symm/CrystalInfo.hpp>
 #include <modules/symm/SymOpDB.hpp>
 #include <qlib/LineStream.hpp>
 
@@ -377,7 +378,9 @@ void MapFFT::doFFT()
             for (h = 0; h < m_na; ++h) in[IND(h, k, l)] = std::complex<float>();
 
     const double rth = M_PI * 2.0 / 24.0;
-    const float fscale = float(1.0 / (m_cella * m_cellb * m_cellc));
+    const float fscale =
+        float(1.0 / symm::CrystalInfo(m_cella, m_cellb, m_cellc, m_alpha, m_beta, m_gamma, m_nSG)
+                        .getVolume());
     int isym, iref;
 
     // FILE *fp = fopen("f:\\proj\\fft-f0.hkl","w");

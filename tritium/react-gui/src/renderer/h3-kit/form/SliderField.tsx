@@ -24,10 +24,9 @@
  * semantics of `RejectNumberInput`; pick the slider field when clamping is the
  * desired behaviour (e.g. the coloring panel's Rainbow Start/End/Bri/Sat).
  *
- * Empty-field guard: while the numeric input is being edited it shows the user's
- * literal keystrokes (`editText`), so momentarily clearing the field does NOT
- * snap the value to 0 -- blurring an empty field reverts to the current value
- * instead of committing 0.
+ * Typing follows `useNumericDraft`, the rules every numeric input of the kit
+ * shares: an emptied box reverts, Escape gives the edit up. A stepper press
+ * starts from the typed number.
  *
  * @module form/SliderField
  */
@@ -36,8 +35,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Slider } from '@blueprintjs/core';
 import { AppIcon } from '@renderer/h3-kit/primitives';
 import { clampAndQuantize, quantize } from './numericMath';
+import { useNumericDraft } from './useNumericDraft';
 import { STEP_REPEAT_DELAY_MS, STEP_REPEAT_INTERVAL_MS } from './DragNumericField/dragMath';
-import { isImeKey } from './imeGuard';
 
 void React; // classic JSX runtime (vitest)
 
@@ -123,13 +122,6 @@ export const SliderField: React.FC<SliderFieldProps> = ({
     const [draft, setDraft] = useState<number>(shown);
     useEffect(() => setDraft(shown), [shown]);
 
-    // Raw text held while the user is editing the numeric input. When null, the
-    // input mirrors `draft` (step-quantized) so it follows the slider / stepper
-    // / external value. When non-null, the user is mid-edit and we show their
-    // literal keystrokes -- this is what lets an empty field stay empty instead
-    // of snapping to 0.
-    const [editText, setEditText] = useState<string | null>(null);
-
     // Format a value to the precision implied by `step`, stripping IEEE-754
     // noise (e.g. 0.30000000000000004 -> "0.3").
     const grid = precision ?? step;
@@ -151,7 +143,6 @@ export const SliderField: React.FC<SliderFieldProps> = ({
     const handleSliderChange = useCallback(
         (v: number) => {
             setDraft(quantize(v, step));
-            setEditText(null);
         },
         [step],
     );
@@ -162,31 +153,21 @@ export const SliderField: React.FC<SliderFieldProps> = ({
         [commit, step],
     );
 
-    // --- Numeric input handlers (typing path) ---
-    // Mid-typing stays local as a raw string; commit on blur / Enter.
-    const handleNumericChange = useCallback(
-        (e: React.ChangeEvent<HTMLInputElement>) => {
-            setEditText(e.target.value);
+    // --- Numeric input (typing path) ---
+    const { inputProps, typed, discard } = useNumericDraft({
+        text: formatNum(draft),
+        min,
+        max,
+        round: (v) => quantize(v, grid),
+        format: formatNum,
+        onCommit: (next) => {
+            setDraft(next);
+            commit(next);
         },
-        [],
-    );
-    const handleNumericBlur = useCallback(() => {
-        if (editText !== null) {
-            const parsed = Number(editText);
-            if (editText.trim() !== '' && Number.isFinite(parsed)) {
-                const next = clampAndQuantize(parsed, min, max, grid);
-                setDraft(next);
-                commit(next);
-            }
-            setEditText(null);
-        }
-    }, [editText, min, max, grid, commit]);
-    const handleNumericKeyDown = useCallback(
-        (e: React.KeyboardEvent<HTMLInputElement>) => {
-            if (e.key === 'Enter' && !isImeKey(e.nativeEvent)) e.currentTarget.blur();
-        },
-        [],
-    );
+        blurOnEnter: true,
+    });
+    /** The number in the box: the typed one while there is one. */
+    const current = typed ?? draft;
 
     // --- Stepper handlers ---
     // Custom +/- buttons (native HTML steppers are hidden via CSS). A press
@@ -195,8 +176,8 @@ export const SliderField: React.FC<SliderFieldProps> = ({
     // and one commit, and a hold runs the number in the box without the
     // consumer reacting to every step (a commit may be expensive -- a map
     // redraw, an undo step).
-    const draftRef = useRef(draft);
-    draftRef.current = draft;
+    const draftRef = useRef(current);
+    draftRef.current = current;
     const latest = useRef({ step, grid, min, max, commit });
     latest.current = { step, grid, min, max, commit };
     const pressRef = useRef<StepPress | null>(null);
@@ -208,7 +189,6 @@ export const SliderField: React.FC<SliderFieldProps> = ({
         if (next === draftRef.current) return false;
         draftRef.current = next;
         setDraft(next);
-        setEditText(null);
         return true;
     }, []);
 
@@ -228,6 +208,10 @@ export const SliderField: React.FC<SliderFieldProps> = ({
             const p: StepPress = { delayTimer: null, repeatTimer: null };
             pressRef.current = p;
             document.addEventListener('mouseup', endPress);
+            // The press takes the typed number over, so the blur it causes
+            // has no edit left to commit; the release commits once.
+            setDraft(draftRef.current);
+            discard();
             stepDraft(sign);
             p.delayTimer = setTimeout(() => {
                 p.delayTimer = null;
@@ -240,7 +224,7 @@ export const SliderField: React.FC<SliderFieldProps> = ({
                 }, STEP_REPEAT_INTERVAL_MS);
             }, STEP_REPEAT_DELAY_MS);
         },
-        [stepDraft, endPress],
+        [stepDraft, endPress, discard],
     );
 
     // A click that no press preceded (keyboard activation, a synthetic
@@ -295,17 +279,14 @@ export const SliderField: React.FC<SliderFieldProps> = ({
                 min={min}
                 max={max}
                 step={step}
-                value={editText ?? formatNum(draft)}
                 disabled={disabled}
-                onChange={handleNumericChange}
-                onBlur={handleNumericBlur}
-                onKeyDown={handleNumericKeyDown}
+                {...inputProps}
             />
             <div className="h3-form-sliderfield-stepper">
                 <button
                     type="button"
                     className="h3-form-sliderfield-stepper-btn"
-                    disabled={disabled || draft >= max}
+                    disabled={disabled || current >= max}
                     onMouseDown={(e) => { pressedByMouse.current = true; handleStepDown(e, 1); }}
                     onClick={() => handleStepClick(1)}
                     aria-label="Increment"
@@ -316,7 +297,7 @@ export const SliderField: React.FC<SliderFieldProps> = ({
                 <button
                     type="button"
                     className="h3-form-sliderfield-stepper-btn"
-                    disabled={disabled || draft <= min}
+                    disabled={disabled || current <= min}
                     onMouseDown={(e) => { pressedByMouse.current = true; handleStepDown(e, -1); }}
                     onClick={() => handleStepClick(-1)}
                     aria-label="Decrement"

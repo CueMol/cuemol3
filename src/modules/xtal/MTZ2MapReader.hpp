@@ -173,7 +173,10 @@ private:
 
   void readNcol(const char *sbuf);
   void readColumn(const char *sbuf);
-  void readDcell(const char *sbuf);
+  /// Read a CELL / DCELL record; the six numbers follow `nskip` words
+  void readCell(const char *sbuf, int nskip);
+  /// Forget the values that come from optional records
+  void resetFooterValues();
   void readSyminf(const char *sbuf);
   void readResoln(const char *sbuf);
 

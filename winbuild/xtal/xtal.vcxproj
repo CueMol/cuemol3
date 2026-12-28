@@ -148,7 +148,6 @@
     <ClCompile Include="..\..\src\modules\xtal\DensityMap_wrap.cpp" />
     <ClCompile Include="..\..\src\modules\xtal\GLSLMapMeshRenderer.cpp" />
     <ClCompile Include="..\..\src\modules\xtal\GLSLMapMeshRenderer_wrap.cpp" />
-    <ClCompile Include="..\..\src\modules\xtal\GLSLMapVolRenderer.cpp" />
     <ClCompile Include="..\..\src\modules\xtal\GLSLMapVolRenderer_wrap.cpp" />
     <ClCompile Include="..\..\src\modules\xtal\MapMeshRenderer.cpp" />
     <ClCompile Include="..\..\src\modules\xtal\MapMeshRenderer_wrap.cpp" />
@@ -174,7 +173,6 @@
     <mcwrapgen3 Include="..\..\src\modules\xtal\CCP4MapReader.qif" />
     <mcwrapgen3 Include="..\..\src\modules\xtal\DensityMap.qif" />
     <mcwrapgen3 Include="..\..\src\modules\xtal\GLSLMapMeshRenderer.qif" />
-    <mcwrapgen3 Include="..\..\src\modules\xtal\GLSLMapVolRenderer.qif" />
     <mcwrapgen3 Include="..\..\src\modules\xtal\MapMeshRenderer.qif" />
     <mcwrapgen3 Include="..\..\src\modules\xtal\MapRenderer.qif" />
     <mcwrapgen3 Include="..\..\src\modules\xtal\MapSurfRenderer.qif" />
@@ -187,8 +185,6 @@
     <glslshader Include="..\..\src\modules\xtal\mapmesh_frag.glsl" />
     <glslshader Include="..\..\src\modules\xtal\mapmesh_geom.glsl" />
     <glslshader Include="..\..\src\modules\xtal\mapmesh_vertex.glsl" />
-    <glslshader Include="..\..\src\modules\xtal\mapvol_frag.glsl" />
-    <glslshader Include="..\..\src\modules\xtal\mapvol_vertex.glsl" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\qlib\qlib.vcxproj">

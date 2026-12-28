@@ -11,6 +11,7 @@
 
 import React from 'react';
 import { useRealtimeDragProp } from '@renderer/hooks/react/useRealtimeDragProp';
+import { dragWrites } from '@renderer/utils/dragWrites';
 import { FieldGridRow, DragNumericField } from '@renderer/h3-kit/form';
 
 void React; // classic JSX runtime (vitest)
@@ -79,27 +80,10 @@ export const DragRow: React.FC<{
         committed: value * scale,
         committedIsDefault,
         realtime,
-        onPreview: (v) => onWrite(v / scale, { mode: 'preview' }),
-        onCommit: (original, v, wasDefault, previewed) => {
-            const stored = v / scale
-            if (stored === original / scale) {
-                // Back on the starting value: nothing to commit, but a
-                // previewed object may still sit on an earlier frame.
-                if (previewed) void onWrite(stored, { mode: 'abort', originalWasDefault: wasDefault })
-                return
-            }
-            // Realtime: restore the pre-drag value (and default flag) before the
-            // single undo step. Non-realtime: plain commit (current behavior).
-            if (realtime)
-                void onWrite(stored, {
-                    mode: 'commit',
-                    originalValue: original / scale,
-                    originalWasDefault: wasDefault,
-                })
-            else void onWrite(stored)
-        },
-        onAbort: (original, wasDefault) =>
-            onWrite(original / scale, { mode: 'abort', originalWasDefault: wasDefault }),
+        ...dragWrites(realtime, (v, opts) => onWrite(v / scale, opts && {
+            ...opts,
+            ...(opts.originalValue !== undefined ? { originalValue: opts.originalValue / scale } : {}),
+        })),
     })
     return (
         <FieldGridRow label={label} labelAddon={labelAddon}>

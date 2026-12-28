@@ -136,7 +136,7 @@ ChX が「CueMol に無い」として断っていた箇所を、renderer の pr
 | `coulombic` | dsurface の `colormode potential` | ChimeraX の部分電荷からの Coulomb の和 (距離依存の誘電率) を計算する部分。APBS の `calc_elepot` は別の計算 (§2) |
 | `label height` の zoom への追従 | ラベルの `font_size` | 今は今の zoom での換算。zoom や viewport の変化に合わせて直すか、Å で描くラベルが要る |
 | `log clear` | console の `clear()` | dialect から呼ぶ hook |
-| `volume style image` | `GLSLMapVolRenderer` | 近似の設計 |
+| `volume style image` | volume renderer (ビルドされていなかった `GLSLMapVolRenderer` は削除済み。git の履歴にある) | 近似の設計と renderer の実装 |
 | `cartoon style` の arrows / sides / worm、`cartoon suppressBackboneDisplay`、`label offset` | renderer の property | 対応づけの設計 |
 
 `camera` の stereo の各方式と `eyeSeparation`、配列ごとのランダムな色 (`bypolymer` / `byidentity`、medium / large

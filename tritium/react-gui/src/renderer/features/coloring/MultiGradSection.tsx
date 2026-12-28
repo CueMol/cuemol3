@@ -56,6 +56,7 @@ import {
     moveStopFree,
 } from '@renderer/h3-kit/gradient'
 import { BFAC_MULTIGRAD_PRESETS, MULTIGRAD_PRESETS, buildPresetNodes } from '@renderer/worker/shared/multiGradPresets'
+import { useDragTransaction } from '@renderer/hooks/react/useDragTransaction'
 interface MultiGradSectionProps {
     cm: AsyncCueMol | null
     sceneId: number | undefined
@@ -90,11 +91,8 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
     const [stripWidth, setStripWidth] = useState(0)
     /** Local override while a drag preview / pending commit is live. */
     const [previewStops, setPreviewStops] = useState<MultiGradStop[] | null>(null)
-    const draggingRef = useRef(false)
-    /** Pre-drag snapshot for the commit/abort restore (write shape). */
-    const originalNodesRef = useRef<MultiGradWriteNode[] | null>(null)
-    /** Pre-drag display snapshot (for the optimistic abort restore). */
-    const originalStopsRef = useRef<MultiGradStop[] | null>(null)
+    /** Holds the pre-drag stops, for the commit / abort restore. */
+    const drag = useDragTransaction<MultiGradStop[]>()
     /** Safety timer that drops a stuck optimistic override. */
     const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -121,11 +119,11 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
     // first canonical to land here is guaranteed to reflect the commit --
     // clearing never flashes the pre-edit state back.
     useEffect(() => {
-        if (!draggingRef.current) {
+        if (!drag.active) {
             clearPendingTimer()
             setPreviewStops(null)
         }
-    }, [canonicalStops, clearPendingTimer])
+    }, [canonicalStops, clearPendingTimer, drag])
 
     useEffect(() => clearPendingTimer, [clearPendingTimer])
 
@@ -147,35 +145,6 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
     })
 
     // --- write paths ---
-
-    /**
-     * Coalesced fire-and-forget preview: at most one in-flight call.
-     * `dropPending` ends a gesture: the waiting frame must not follow its
-     * commit or abort.
-     */
-    const { sendPreview, dropPending } = useMemo(() => {
-        let busy = false
-        let pending: MultiGradWriteNode[] | null = null
-        const send = (nodes: MultiGradWriteNode[]): void => {
-            if (!cm || sceneId === undefined || rendId === null) return
-            if (busy) {
-                pending = nodes
-                return
-            }
-            busy = true
-            cm.invokeService('setMultiGradNodes', {
-                sceneId, rendId, targetKind, gradient, nodes, mode: 'preview',
-            })
-                .catch(() => undefined)
-                .finally(() => {
-                    busy = false
-                    const p = pending
-                    pending = null
-                    if (p) send(p)
-                })
-        }
-        return { sendPreview: send, dropPending: () => { pending = null } }
-    }, [cm, sceneId, rendId, targetKind, gradient])
 
     /**
      * Post one committed write and keep the UI on `stops` (optimistic
@@ -208,27 +177,23 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
 
     // --- GradientStopBar wiring ---
 
-    const handleDragStart = useCallback(() => {
-        draggingRef.current = true
-        originalNodesRef.current = toWriteNodes(canonicalStops)
-        originalStopsRef.current = canonicalStops
-    }, [canonicalStops])
+    const handleDragStart = useCallback(() => drag.begin(canonicalStops), [drag, canonicalStops])
 
     const handlePreview = useCallback(
         (stops: GradientStop[]) => {
             setPreviewStops(stops as MultiGradStop[])
-            sendPreview(toWriteNodes(stops as MultiGradStop[]))
+            if (!cm || sceneId === undefined || rendId === null) return
+            const nodes = toWriteNodes(stops as MultiGradStop[])
+            drag.preview(() => cm.invokeService('setMultiGradNodes', {
+                sceneId, rendId, targetKind, gradient, nodes, mode: 'preview',
+            }))
         },
-        [sendPreview],
+        [drag, cm, sceneId, rendId, targetKind, gradient],
     )
 
     const handleCommit = useCallback(
         (stops: GradientStop[], gesture: GradientCommitGesture) => {
-            const original = originalNodesRef.current ?? undefined
-            dropPending()
-            draggingRef.current = false
-            originalNodesRef.current = null
-            originalStopsRef.current = null
+            const original = drag.end()?.original
             // A bar gesture that changed the stop min/max would make the
             // auto-fit view rescale right after the drop (the dragged
             // endpoint would jump back to the lane edge). Pin the frame
@@ -254,18 +219,13 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
                 gesture === 'add' ? 'Add gradient node'
                 : gesture === 'delete' ? 'Delete gradient node'
                 : 'Change multi gradient color'
-            commitNodes(stops as MultiGradStop[], label, original)
+            commitNodes(stops as MultiGradStop[], label, original && toWriteNodes(original))
         },
-        [commitNodes, dropPending, frozenDomainRef, setViewOverride],
+        [commitNodes, drag, frozenDomainRef, setViewOverride],
     )
 
     const handleAbort = useCallback(() => {
-        const original = originalNodesRef.current
-        const originalStops = originalStopsRef.current
-        dropPending()
-        draggingRef.current = false
-        originalNodesRef.current = null
-        originalStopsRef.current = null
+        const original = drag.end()?.original
         if (!cm || sceneId === undefined || rendId === null || !original) {
             setPreviewStops(null)
             return
@@ -273,17 +233,17 @@ export const MultiGradSection: React.FC<MultiGradSectionProps> = ({
         // Optimistically show the pre-drag stops while the abort restores
         // them; the refetch confirms and clears the override.
         clearPendingTimer()
-        setPreviewStops(originalStops)
+        setPreviewStops(original)
         pendingTimerRef.current = setTimeout(() => {
             pendingTimerRef.current = null
             setPreviewStops(null)
         }, PENDING_SAFETY_MS)
         fireService(cm, 'setMultiGradNodes', {
             sceneId, rendId, targetKind, gradient, nodes: [], mode: 'abort',
-            originalNodes: original,
+            originalNodes: toWriteNodes(original),
         })
         refetch()
-    }, [cm, sceneId, rendId, targetKind, gradient, refetch, clearPendingTimer, dropPending])
+    }, [cm, sceneId, rendId, targetKind, gradient, refetch, clearPendingTimer, drag])
 
     // --- selected stop editors ---
 

@@ -64,12 +64,10 @@ IF (BUILD_OPENGL_SYSDEP)
     MapBufTex.cpp
     MapMeshGpuPrim.cpp
     GLSLMapMeshRenderer2.cpp
-    # GLSLMapVolRenderer.cpp
   )
   list(APPEND XTAL_MCWG_QIFS
     GLSLMapMeshRenderer.qif
     GLSLMapMeshRenderer2.qif
-    # GLSLMapVolRenderer.qif
   )
 
   include_directories(
@@ -93,8 +91,6 @@ IF (BUILD_OPENGL_SYSDEP OR INSTALL_GLSL_SHADERS)
     mapmesh_vertex.glsl
     mapmesh_frag.glsl
     mapmesh2_vert.glsl
-    # mapvol_vertex.glsl
-    # mapvol_frag.glsl
   )
 
   SET(SHADER_DEPS

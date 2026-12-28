@@ -190,8 +190,6 @@ export interface FieldCore {
      */
     formatRef: React.MutableRefObject<(v: number) => string>;
     cbRef: React.MutableRefObject<DragCallbacks>;
-    /** Read a typed draft, or null when it is empty / malformed. */
-    parseDraft: (text: string) => number | null;
     format: (v: number) => string;
     disabled: boolean | undefined;
     min: number;
