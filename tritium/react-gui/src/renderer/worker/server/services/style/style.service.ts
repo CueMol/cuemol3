@@ -6,6 +6,7 @@
  * them, and move them between a scene and a file.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { loadStyleSetFromFile, saveStyleSetToCurrentSrc, saveStyleSetToFile } from './styleFile';
 import { createStyleSet, destroyStyleSet, toggleStyleSetReadOnly } from './styleOps';
 import { listStyleSets } from './styleSetList';
@@ -25,7 +26,7 @@ export const services = {
     setStyleSetSelection,
     removeStyleSetSelection,
     removeStyleSetStyle,
-};
+} satisfies ServiceTable;
 
 export type * from './styleFile';
 export type * from './styleOps';

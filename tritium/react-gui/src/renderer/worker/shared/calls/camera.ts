@@ -2,9 +2,7 @@
  * @file worker/shared/calls/camera.ts
  * @description ServiceMap slice: cameras: create, apply, save/load, visibility flags.
  *
- * One row per registered worker service. `CAMERA_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -65,21 +63,3 @@ export interface CameraCalls {
   saveCameraToCurrentSrc:     { args: SaveCameraToCurrentSrcArgs; result: SaveCameraToCurrentSrcResult }
   reloadCameraFromSrc:        { args: ReloadCameraFromSrcArgs; result: ReloadCameraFromSrcResult }
 }
-
-export const CAMERA_KEYS = [
-  'listCameras',
-  'getCameraDetail',
-  'reorderCameras',
-  'createCamera',
-  'destroyCamera',
-  'renameCamera',
-  'saveViewToCamera',
-  'applyCameraToView',
-  'clearCameraVisFlags',
-  'getCameraVisFlags',
-  'setCameraVisFlags',
-  'loadCameraFromFile',
-  'saveCameraToFile',
-  'saveCameraToCurrentSrc',
-  'reloadCameraFromSrc',
-] as const satisfies readonly (keyof CameraCalls)[]

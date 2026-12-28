@@ -2,9 +2,7 @@
  * @file worker/shared/calls/coloring.ts
  * @description ServiceMap slice: renderer / object colouring and the Paint table.
  *
- * One row per registered worker service. `COLORING_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -82,32 +80,3 @@ export interface ColoringCalls {
   setMultiGradNodes:          { args: SetMultiGradNodesArgs; result: SetMultiGradNodesResult }
   setMultiGradColorMap:       { args: SetMultiGradColorMapArgs; result: SetMultiGradColorMapResult }
 }
-
-export const COLORING_KEYS = [
-  'setRendererColoring',
-  'getPaintColoringStyles',
-  'paintRendererSelection',
-  'getRendererPaintInfo',
-  'paintObjectSelection',
-  'getObjectPaintInfo',
-  'listPaintCapableRenderers',
-  'getRendererColoringState',
-  'addPaintEntry',
-  'removePaintEntry',
-  'updatePaintEntry',
-  'movePaintEntry',
-  'copyPaintEntries',
-  'cutPaintEntries',
-  'removePaintEntries',
-  'pastePaintEntries',
-  'clearPaintEntries',
-  'setRendererDefaultColor',
-  'setColoringProp',
-  'listElePotMapObjects',
-  'setRendererElepotProp',
-  'setRendererColoringTarget',
-  'getMultiGradState',
-  'getMultiGradHistogram',
-  'setMultiGradNodes',
-  'setMultiGradColorMap',
-] as const satisfies readonly (keyof ColoringCalls)[]

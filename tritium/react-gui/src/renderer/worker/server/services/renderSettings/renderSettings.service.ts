@@ -13,6 +13,7 @@
 // to C++: NestedPropHandler falls back to the root object silently when a
 // path does not resolve (a typo would set an unknown property and fail
 // quietly instead of loudly), which is not a contract to build on.
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import type { BaseWrapper } from '@cuemol/core/src/BaseWrapper';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -287,4 +288,4 @@ export function setSceneRenderSettings(
     });
 }
 
-export const services = { getSceneRenderSettings, setSceneRenderSettings };
+export const services = { getSceneRenderSettings, setSceneRenderSettings } satisfies ServiceTable;

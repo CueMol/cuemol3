@@ -2,9 +2,7 @@
  * @file worker/shared/calls/morph.ts
  * @description ServiceMap slice: morphing between molecular states.
  *
- * One row per registered worker service. `MORPH_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  *
  * MD trajectory services used to share this slice; they moved to the MD Tools
  * plugin, whose contract is `plugins/mdtools/calls.ts`.
@@ -28,11 +26,3 @@ export interface MorphCalls {
   addMorphFrameFromMol:       { args: AddMorphFrameFromMolArgs; result: MorphFrameEditResult }
   removeMorphFrame:           { args: RemoveMorphFrameArgs; result: MorphFrameEditResult }
 }
-
-export const MORPH_KEYS = [
-  'convertToMorphMol',
-  'getMorphFrames',
-  'addMorphFrameFromFile',
-  'addMorphFrameFromMol',
-  'removeMorphFrame',
-] as const satisfies readonly (keyof MorphCalls)[]

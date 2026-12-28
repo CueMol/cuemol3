@@ -2,9 +2,7 @@
  * @file worker/shared/calls/select.ts
  * @description ServiceMap slice: atom selection: compile, apply, structure browsing.
  *
- * One row per registered worker service. `SELECT_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -65,21 +63,3 @@ export interface SelectCalls {
   rectSelect:                 { args: RectSelectArgs; result: RectSelectResult }
   lassoSelect:                { args: LassoSelectArgs; result: LassoSelectResult }
 }
-
-export const SELECT_KEYS = [
-  'getSelDefs',
-  'getSelHitCount',
-  'saveSelDef',
-  'validateSelection',
-  'simplifySelection',
-  'selectObjectMol',
-  'getMolChains',
-  'getMolResidues',
-  'getMolAtoms',
-  'getMolStructInfo',
-  'applyMolSelString',
-  'selectAndFocusMol',
-  'focusMolSelection',
-  'rectSelect',
-  'lassoSelect',
-] as const satisfies readonly (keyof SelectCalls)[]

@@ -2,9 +2,7 @@
  * @file worker/shared/calls/sceneTree.ts
  * @description ServiceMap slice: the Explorer tree: visibility, rename, delete, reorder, clipboard.
  *
- * One row per registered worker service. `SCENE_TREE_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -58,19 +56,3 @@ export interface SceneTreeCalls {
   bulkSetNodeVisible:         { args: BulkSetVisibleArgs; result: BulkOpResult }
   bulkDeleteNode:             { args: BulkDeleteArgs; result: BulkOpResult }
 }
-
-export const SCENE_TREE_KEYS = [
-  'getSceneTree',
-  'setNodeVisible',
-  'setNodeUiCollapsed',
-  'focusOnNode',
-  'focusOnNodes',
-  'deleteNode',
-  'renameNode',
-  'copyNode',
-  'copyNodes',
-  'pasteNode',
-  'reorderSceneNode',
-  'bulkSetNodeVisible',
-  'bulkDeleteNode',
-] as const satisfies readonly (keyof SceneTreeCalls)[]

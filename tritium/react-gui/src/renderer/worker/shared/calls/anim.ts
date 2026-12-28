@@ -2,9 +2,7 @@
  * @file worker/shared/calls/anim.ts
  * @description ServiceMap slice: the animation manager, its timeline and element properties.
  *
- * One row per registered worker service. `ANIM_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type { AnimMgrState, AnimTimeline } from '@renderer/worker/shared/animTypes'
@@ -58,24 +56,3 @@ export interface AnimCalls {
   setAnimElementGenericProp:  { args: SetAnimElementGenericPropArgs; result: AnimGenericPropsResult }
   resetAnimElementGenericProps: { args: ResetAnimElementGenericPropsArgs; result: AnimGenericPropsResult }
 }
-
-export const ANIM_KEYS = [
-  'animListTimeline',
-  'animGetMgrState',
-  'animPlay',
-  'animPause',
-  'animStop',
-  'animGoTime',
-  'animSetLoop',
-  'animSetStartCam',
-  'animSetElementTime',
-  'animAddElement',
-  'animRemoveElement',
-  'animMoveElement',
-  'getAnimElementDetail',
-  'setAnimElementProp',
-  'getAnimTargetOptions',
-  'getAnimElementGenericProps',
-  'setAnimElementGenericProp',
-  'resetAnimElementGenericProps',
-] as const satisfies readonly (keyof AnimCalls)[]

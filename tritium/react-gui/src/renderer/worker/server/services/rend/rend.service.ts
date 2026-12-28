@@ -8,6 +8,7 @@
  * service.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { listAtomIntrDefs, removeAtomIntrDefs } from './atomIntrEdit';
 import { changeRendererType } from './changeRendererType';
 import { createRendererGroup } from './createRendererGroup';
@@ -40,7 +41,7 @@ export const services = {
     getRendererStyleEditInfo,
     applyRendererStyleList,
     setRendererSelection,
-};
+} satisfies ServiceTable;
 
 export type * from './atomIntrEdit';
 export type * from './changeRendererType';

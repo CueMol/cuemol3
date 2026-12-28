@@ -7,6 +7,7 @@
  * sequence panel's own services live with that plugin.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { applyMolSelString, selectAndFocusMol } from './applyMolSelString';
 import { focusMolSelection } from './focusMolSelection';
 import { getMolAtoms, getMolChains, getMolResidues, getMolStructInfo } from './getMolStructure';
@@ -35,7 +36,7 @@ export const services = {
     selectObjectMol,
     simplifySelection,
     validateSelection,
-};
+} satisfies ServiceTable;
 
 export type * from './applyMolSelString';
 export type * from './focusMolSelection';

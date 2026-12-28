@@ -4,6 +4,7 @@
  * (`catalog/windowHost.ts`).
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls'
 import { ok } from '@renderer/worker/shared/result'
 import type { Result } from '@renderer/worker/shared/result'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
@@ -15,4 +16,4 @@ function windowReply(_ctx: WorkerContext, args: WindowReplyArgs): Result {
   return ok()
 }
 
-export const services = { windowReply }
+export const services = { windowReply } satisfies ServiceTable

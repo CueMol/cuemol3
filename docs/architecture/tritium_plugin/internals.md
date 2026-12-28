@@ -166,7 +166,7 @@ plugin 側はパスから id を取り、`pluginServiceName(id, name)` =
 `plugin.<id>.<name>` にして `svc.register` する。**登録側が prefix を付ける**ので、
 plugin の `services` に書く名前は素のまま。
 
-2 つを分けているのが要点で、これにより `worker/shared/calls/index.test.ts` の
+2 つを分けているのが要点で、これにより `worker/server/services/serviceContract.ts` の
 「`ServiceMap` と worker の登録が 1 対 1」という検査は built-in だけを見たままでよい。
 plugin 側は `plugins/index.test.ts` が同じ形で検査する。
 

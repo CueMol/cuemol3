@@ -3,6 +3,7 @@
 // Backs the colour-picker widget (ports UXP `colpicker.js` StyleManager
 // usage): compiling colour strings to RGB + gamut info, and listing the
 // named colours defined for a scene plus the global scope.
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -158,4 +159,4 @@ function getNamedColors(ctx: WorkerContext, args: GetNamedColorsArgs): GetNamedC
     };
 }
 
-export const services = { compileColor, getNamedColors };
+export const services = { compileColor, getNamedColors } satisfies ServiceTable;

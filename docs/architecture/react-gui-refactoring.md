@@ -519,3 +519,10 @@ bond の編集など) にだけ残る。結果を捨てる書き方 (式文と�
   無いとき、複数の node の削除・表示の切り替えで一部だけできたとき。
 - op の失敗は、もともと op の実行側 (`catalog/opRuntime.ts`) の外側の transaction が取り消す。op の中の入れ子の rollback は
   深さを戻すだけで、編集は戻さない。
+
+### service の登録は `ServiceMap` と型で照合する
+
+各 `*.service.ts` は `export const services = {...} satisfies ServiceTable` と書き、名前・引数・戻り値を `ServiceMap` の行と
+照合する。宣言したのにどの module も登録していない service は、`worker/server/services/serviceContract.ts` の型検査が
+その名前を挙げて落とす。値としての key の一覧 (`*_KEYS`、`ALL_SERVICE_KEYS`) と、それを照合するテストは消した。同じ名前を
+2 つの module が登録する誤りは型では見えないので、`services/index.test.ts` が見る。

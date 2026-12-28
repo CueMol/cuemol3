@@ -14,12 +14,13 @@
  * ByteArray reference is meaningless outside this thread.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { copyNode, copyNodes } from './copy';
 import { pasteNode } from './paste';
 export const services = {
     copyNode,
     copyNodes,
     pasteNode,
-};
+} satisfies ServiceTable;
 
 export type * from './types';

@@ -2,9 +2,7 @@
  * @file worker/shared/calls/molops.ts
  * @description ServiceMap slice: molecule editing tools (chain/residue edits, surfaces, symmetry).
  *
- * One row per registered worker service. `MOLOPS_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -98,28 +96,3 @@ export interface MolopsCalls {
   reassignProt2ndry:          { args: ReassignProt2ndryArgs; result: ReassignProt2ndryResult }
   superposeMol:               { args: SuperposeMolArgs; result: SuperposeMolResult }
 }
-
-export const MOLOPS_KEYS = [
-  'getCreateSymmMolOptions',
-  'createSymmMol',
-  'getSymmetryPanelInfo',
-  'getSpaceGroupNames',
-  'changeSymmetryInfo',
-  'showSymmRenderer',
-  'showUnitCellRenderer',
-  'changeChainName',
-  'deleteMolAtoms',
-  'changeResidueIndex',
-  'mergeMol',
-  'makeMolSurf',
-  'proposeMolSurfName',
-  'getMolSurfRegenInfo',
-  'regenMolSurf',
-  'analyzeInteractions',
-  'cutSurfByPlane',
-  'clipRendererByPlane',
-  'unclipRenderer',
-  'listClipTargets',
-  'reassignProt2ndry',
-  'superposeMol',
-] as const satisfies readonly (keyof MolopsCalls)[]

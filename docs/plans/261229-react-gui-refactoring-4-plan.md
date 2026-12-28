@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 10 | P8 service の登録の型照合 | M | 不変 (型だけ) | 不要 |
 | 11 | P9 worker からの push の型付け | S-M | 不変 | 不要 |
 | 12 | P10 main からの push の型付け | S | 不変 | 不要 |
 | 13 | P11 メニューの状態の一本化 | M | Win/Linux だけ変わる | 要 (Win/Linux) |
@@ -89,27 +88,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 4. 型と失敗処理の抜け道を塞ぐ
-
-### P8. service の登録を `ServiceMap` と型で照合
-
-**問題**: `S/index.ts` は `fn as ServiceFn<ServiceKey>` で登録するので、実装の引数・戻り値と `ServiceMap` のずれを tsc が
-見ない。`tritium/CLAUDE.md` の「`register<K>` で型検査される」は、この経路では成り立っていない。全 barrel を仮に照合した
-結果、今のずれは 0 件。
-
-**変更**:
-
-1. 各 `*.service.ts` の `services` を `satisfies` で照合する。barrel (24) と slice (22) は 1 対 1 でないので、相手は slice ではなく
-   全体の map から作った `Partial` の型にする。
-2. 全 barrel の key の和が `ServiceKey` と一致することを型で確かめる。置き場所は、worker の型検査だけが読む file
-   (`S/serviceContract.ts` など)。`worker/shared` に置くと server を import する向きになる。
-3. `shared/calls/*.ts` の `*_KEYS` (約 320 行) と `ALL_SERVICE_KEYS`、`shared/calls/index.test.ts` を消す。
-   **同じ名前を 2 度登録しないことのテストは残す** (型では見つからない)。`S/index.test.ts` が持っているが、
-   `ALL_SERVICE_KEYS` も使っているので、その部分を外す。
-4. `tritium/CLAUDE.md` の service の足し方を直す。
-
-1 と 2 は、repo に書かずに型検査だけの実験で成り立つことを確かめてある (24 barrel すべてが通り、循環は無く、全体で約 7.5 秒)。
-
-**確認**: わざと引数・戻り値・名前を誤らせ、3 つとも tsc が落ちることを見る。
 
 ### P9. worker からの push に型を付ける
 

@@ -7,6 +7,7 @@
  * plugin (`plugins/mdtools/worker/`), which registers its own services.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { addMorphFrameFromFile, addMorphFrameFromMol, convertToMorphMol, getMorphFrames, removeMorphFrame } from './morphMol';
 
 export const services = {
@@ -15,6 +16,6 @@ export const services = {
     addMorphFrameFromFile,
     addMorphFrameFromMol,
     removeMorphFrame,
-};
+} satisfies ServiceTable;
 
 export type * from './morphMol';

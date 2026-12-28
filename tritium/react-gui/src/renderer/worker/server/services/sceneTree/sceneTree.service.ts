@@ -6,6 +6,7 @@
  * bulk form of those operations for a multi-selection, and reordering.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { bulkDeleteNode, bulkSetNodeVisible } from './bulkSceneNodeOps';
 import { reorderSceneNode } from './reorderSceneNode';
 import { deleteNode, focusOnNode, focusOnNodes, renameNode } from './sceneOps';
@@ -22,7 +23,7 @@ export const services = {
     getSceneTree,
     setNodeVisible,
     setNodeUiCollapsed,
-};
+} satisfies ServiceTable;
 
 export type * from './bulkSceneNodeOps';
 export type * from './reorderSceneNode';

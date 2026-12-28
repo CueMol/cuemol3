@@ -3,9 +3,7 @@
  * @description ServiceMap slice: the action log (what each undo step ran)
  * and the Action library (presets and saved actions).
  *
- * One row per registered worker service. `ACTIONS_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -33,15 +31,3 @@ export interface ActionsCalls {
   copyMacroToLibrary:         { args: CopyMacroToLibraryArgs; result: Result<{ file: string }> }
   renameLibraryFile:          { args: RenameLibraryFileArgs; result: Result<{ file: string }> }
 }
-
-export const ACTIONS_KEYS = [
-  'getActionSteps',
-  'exportActionSteps',
-  'actionStepLines',
-  'listActionLibrary',
-  'runLibraryEntry',
-  'canSaveAsMacro',
-  'saveStepsToLibrary',
-  'copyMacroToLibrary',
-  'renameLibraryFile',
-] as const satisfies readonly (keyof ActionsCalls)[]

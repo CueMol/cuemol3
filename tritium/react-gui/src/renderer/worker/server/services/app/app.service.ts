@@ -6,6 +6,7 @@
  * it has buffered, and the orderly stop it performs on the way out.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { appInfo } from './appInfo';
 import { drainLogMessages } from './drainLogMessages';
 import { cancelAllJobs } from './shutdown';
@@ -14,7 +15,7 @@ export const services = {
     appInfo,
     drainLogMessages,
     cancelAllJobs,
-};
+} satisfies ServiceTable;
 
 export type * from './appInfo';
 export type * from './drainLogMessages';

@@ -2,9 +2,7 @@
  * @file worker/shared/calls/file.ts
  * @description ServiceMap slice: reading files and URLs into a scene, and writing objects back out.
  *
- * One row per registered worker service. `FILE_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type { ElectronFileFilter } from '@shared/types/fileDialog'
@@ -81,24 +79,3 @@ export interface FileCalls {
   saveObjectToFile:           { args: SaveObjectToFileArgs; result: SaveObjectToFileResult }
   listSavableObjects:         { args: ListSavableObjectsArgs; result: ListSavableObjectsResult }
 }
-
-export const FILE_KEYS = [
-  'getCompatibleRendererNames',
-  'getMtzColumnInfo',
-  'getReaderDefaultOptions',
-  'probeMapHeader',
-  'getOpenFilters',
-  'loadObject',
-  'loadScene',
-  'openSceneFile',
-  'streamLoadFromUrl',
-  'streamLoadDensityMap',
-  'cancelStreamLoad',
-  'fetchEntryInfo',
-  'fetchEmdbMapInfo',
-  'fetchDbEntryInfo',
-  'searchPdbEntries',
-  'getObjectSaveInfo',
-  'saveObjectToFile',
-  'listSavableObjects',
-] as const satisfies readonly (keyof FileCalls)[]

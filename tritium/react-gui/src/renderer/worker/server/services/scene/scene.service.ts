@@ -6,6 +6,7 @@
  * discard, listing what a scene holds, and exporting an image of it.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { createNewSceneAndView } from './createNewSceneAndView';
 import { createViewInScene } from './createViewInScene';
 import { exportScene, getAvailableSceneExporters, getSceneExportInfo } from './exportImage';
@@ -39,7 +40,7 @@ export const services = {
     toggleSceneColorProofing,
     getSceneLook,
     setSceneLook,
-};
+} satisfies ServiceTable;
 
 export type * from './createNewSceneAndView';
 export type * from './createViewInScene';

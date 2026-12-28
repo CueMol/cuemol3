@@ -3,9 +3,7 @@
  * @description ServiceMap slice: external render jobs (POV-Ray / umbreon), their hatch styles,
  * and the render settings a scene stores.
  *
- * One row per registered worker service. `RENDER_KEYS` lists the same keys
- * as a value, so `calls/index.test.ts` can check the slices against the
- * services the worker actually registers.
+ * One row per registered worker service.
  */
 
 import type {
@@ -32,11 +30,3 @@ export interface RenderCalls {
   getSceneRenderSettings:     { args: GetSceneRenderSettingsArgs; result: GetSceneRenderSettingsResult }
   setSceneRenderSettings:     { args: SetSceneRenderSettingsArgs; result: SetSceneRenderSettingsResult }
 }
-
-export const RENDER_KEYS = [
-  'renderStart',
-  'renderCancel',
-  'getHatchStyleSpec',
-  'getSceneRenderSettings',
-  'setSceneRenderSettings',
-] as const satisfies readonly (keyof RenderCalls)[]

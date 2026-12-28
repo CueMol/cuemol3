@@ -134,7 +134,7 @@ All service files use the **multi-service pattern**:
 ```ts
 function actionOne(ctx, args) { ... }
 function actionTwo(ctx, args) { ... }
-export const services = { actionOne, actionTwo };
+export const services = { actionOne, actionTwo } satisfies ServiceTable;
 ```
 
 A single-action file simply exports `services = { actionOne }`. `services/index.ts` registers every entry of `services` it is given. A module that adds something else (a console dialect, a plugin's ops) exports `register()` instead or as well.
@@ -158,7 +158,7 @@ A single-action file simply exports `services = { actionOne }`. `services/index.
 | `_methods` (variadic) | Infrastructure / hot-path events | `MethodMap` (`bindCanvas`, `mouseMove`, …) | `fn.apply(this, args)` (sync) |
 | `_registered` (single-arg) | Business-logic services | `ServiceMap` (`undo`, `loadObject`, `naviClickAtom`, …) | `Promise.resolve().then(() => fn(ctx, args[0]))` |
 
-Don't migrate `_methods` entries into `_registered` without a concrete benefit — the two tables have different invocation semantics on purpose. New business-logic actions go into a `*.service.ts` file under `server/services/` **and** a row in the matching `worker/shared/calls/<domain>.ts` slice (plus its key in that file's `*_KEYS` list -- `calls/index.test.ts` checks the slices against the services the worker actually registers). Adding the row drives type-checking through `register<K>` and the renderer-side `invokeService<K>` helper.
+Don't migrate `_methods` entries into `_registered` without a concrete benefit — the two tables have different invocation semantics on purpose. New business-logic actions go into a `*.service.ts` file under `server/services/` **and** a row in the matching `worker/shared/calls/<domain>.ts` slice. `export const services = {...} satisfies ServiceTable` checks the implementation's name, arguments and result against that row, and `server/services/serviceContract.ts` fails to compile when a declared service is installed by no module (a new `*.service.ts` needs its line there).
 
 ---
 
@@ -195,7 +195,7 @@ The rules that bite while editing core code:
 - **The typed maps stay closed.** `CmdId` / `CommandMap` / `ServiceMap` are for built-ins only.
   A plugin uses the string lane instead: `registerAny` / `dispatchAny` for commands, and worker
   services registered under `plugin.<id>.<name>` (the prefix is applied by the plugin glob in
-  `worker/server/services/serviceModules.ts`, so `calls/index.test.ts` still checks built-ins one-for-one).
+  `worker/server/services/serviceModules.ts`, so `serviceContract.ts` still covers the built-ins one-for-one).
 - **A contributed menu row carries its command in the channel** (`menu:plugin:<commandId>`),
   because main builds the native menu and cannot see the renderer's plugin registry. Both menu
   surfaces build from `buildAppMenu()` in `shared/pluginMenu.ts`.

@@ -7,6 +7,7 @@
  * the user's saved actions) that runs on it.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { actionStepLines, exportActionSteps, getActionSteps } from './actions';
 import {
     canSaveAsMacro,
@@ -27,7 +28,7 @@ export const services = {
     saveStepsToLibrary,
     copyMacroToLibrary,
     renameLibraryFile,
-};
+} satisfies ServiceTable;
 
 export type * from './actions';
 export type * from './library';

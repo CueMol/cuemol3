@@ -12,6 +12,7 @@
  * leave through this file too.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { listTimeline, getMgrState } from './timeline';
 import {
     play, pause, stop, goTime, setLoop, setStartCam,
@@ -46,7 +47,7 @@ export const services = {
     getAnimElementGenericProps,
     setAnimElementGenericProp,
     resetAnimElementGenericProps,
-};
+} satisfies ServiceTable;
 
 // Driven by the worker's frame loop and view activation, not by a service
 // call: playback advances on a native timer that fires no event of its own.

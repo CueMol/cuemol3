@@ -7,6 +7,7 @@
  * between a scene and a file.
  */
 
+import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { getCameraDetail } from './cameraDetail';
 import { loadCameraFromFile, reloadCameraFromSrc, saveCameraToCurrentSrc, saveCameraToFile } from './cameraFile';
 import { applyCameraToView, clearCameraVisFlags, createCamera, destroyCamera, renameCamera, saveViewToCamera } from './cameraOps';
@@ -29,7 +30,7 @@ export const services = {
     clearCameraVisFlags,
     getCameraVisFlags,
     setCameraVisFlags,
-};
+} satisfies ServiceTable;
 
 export type * from './cameraDetail';
 export type * from './cameraFile';
