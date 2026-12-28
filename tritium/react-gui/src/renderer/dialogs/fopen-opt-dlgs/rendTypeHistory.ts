@@ -9,7 +9,7 @@
  * values for a key all return `undefined` rather than throwing.
  */
 
-import { loadJSON, removeKey, saveJSON } from '@renderer/utils/localStorageJSON';
+import { loadJSON, saveJSON } from '@renderer/utils/localStorageJSON';
 
 export const STORAGE_KEY = 'cuemol.fopenOptions.rendTypeByObjType';
 
@@ -33,8 +33,4 @@ export function setDefaultRendType(objType: string, rendType: string): void {
     const map = readMap();
     map[objType] = rendType;
     saveJSON(STORAGE_KEY, map);
-}
-
-export function clearRendTypeHistory(): void {
-    removeKey(STORAGE_KEY);
 }
