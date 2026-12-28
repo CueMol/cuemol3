@@ -61,6 +61,7 @@ import { handleInvoke } from '../ipc/handleInvoke'
 import { getMainWindow } from '../windows/mainWindowRef'
 import { quitApp } from '../appQuit'
 import { loadUi } from '../stateStore'
+import { sendPush } from '../ipc/sendPush'
 
 /** Delay between the main window appearing and the startup check. */
 const STARTUP_CHECK_DELAY_MS = 10_000
@@ -209,7 +210,7 @@ export function getUpdateStatus(): UpdateStatus {
 }
 
 function push(): void {
-  getMainWindow()?.webContents.send(IPC.UPDATE_STATUS, getUpdateStatus())
+  sendPush(getMainWindow(), IPC.UPDATE_STATUS, getUpdateStatus())
 }
 
 /** The installer target of this build, or null where there is none. */

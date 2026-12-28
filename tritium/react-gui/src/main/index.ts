@@ -15,6 +15,7 @@ import { APP_ID, APP_PRODUCT_NAME } from '@shared/appInfo'
 import { installMainCrashHandlers } from './installMainCrashHandlers'
 import { noteCliLaunch, stopLocalApi } from './localApi'
 import { initUpdater, swapOnQuit } from './updater'
+import { sendPush } from './ipc/sendPush'
 
 // Before anything else, so a throw during the setup below is still reported
 // to the terminal and a closed stdout pipe cannot masquerade as a crash.
@@ -92,7 +93,7 @@ function acceptShellOpen(req: ParsedFileArgs): void {
   enqueueShellOpen(req)
   // Main window only -- the Rendering window has no CueMol worker.
   const win = getMainWindow()
-  if (win) win.webContents.send(IPC.SHELL_FILES_PENDING)
+  sendPush(win, IPC.SHELL_FILES_PENDING)
 }
 
 // macOS delivers a Finder double-click, "Open With", a Dock-tile drop and a

@@ -7,7 +7,7 @@
  *   - PushChannels:   main -> renderer, no reply
  *
  * Adding a channel: extend either map below; the preload `invoke`/`onPush`
- * helpers and the main `handleInvoke` wrapper pick up the new entry through
+ * helpers and the main `handleInvoke` / `sendPush` wrappers pick up the new entry through
  * the generic signatures.
  */
 
@@ -249,6 +249,11 @@ export type PushPayload<C extends PushChannel> = PushChannels[C]
 export type InvokeArgs<C extends InvokeChannel> = InvokeReq<C> extends void
   ? []
   : [InvokeReq<C>]
+
+/** Variadic argument list for a push: void payloads take no arg. */
+export type PushArgs<C extends PushChannel> = PushPayload<C> extends void
+  ? []
+  : [payload: PushPayload<C>]
 
 /** Callback signature for `onPush`: void payloads receive no argument. */
 export type PushCallback<C extends PushChannel> = PushPayload<C> extends void

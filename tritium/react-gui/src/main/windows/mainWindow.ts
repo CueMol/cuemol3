@@ -25,6 +25,7 @@ import { clearMainWindow, getMainWindow, setMainWindow } from './mainWindowRef'
 import { holdUntilRevealed } from './reveal'
 import { noteMainWindowRevealed } from '../updater'
 import { createOrFocusRenderWindow, getRenderWindow } from './renderWindow'
+import { sendPush } from '../ipc/sendPush'
 
 /**
  * Watch the renderer process for the states it cannot report itself.
@@ -121,7 +122,7 @@ export function createWindow(): void {
   // Select All goes to the renderer's scoped selectAllInScope (the region
   // last clicked, e.g. a log), as the Edit menu's does: the native
   // selectAll() selects every text node of the GUI.
-  registerTextContextMenu(win, () => win.webContents.send(IPC.MENU_GENERIC, IPC.MENU_SELECT_ALL))
+  registerTextContextMenu(win, () => sendPush(win, IPC.MENU_GENERIC, IPC.MENU_SELECT_ALL))
   registerIpcHandlers(win)
   registerCuemolClipboardIpc()
   registerRenderWindowIpc({
@@ -150,7 +151,7 @@ export function createWindow(): void {
   // event for this, so we capture it here and push it to the renderer via IPC.
   // On non-macOS this event never fires but attaching is harmless.
   win.on('rotate-gesture', (_event, rotation) => {
-    win.webContents.send(IPC.ROTATE_GESTURE, rotation)
+    sendPush(win, IPC.ROTATE_GESTURE, rotation)
   })
 
   // CUEMOL_E2E=1 (the UI layout inspector, e2e/inspect.mjs) turns on the

@@ -534,3 +534,10 @@ worker が返信でなく自分から送るものは、`worker/shared/pushChanne
 transport が自分で処理する `event-notify`・crash の報告・`task-progress` は表に入れない。plugin の channel も入れず、
 `plugin-channel.` で始まる名前の型 (`PluginChannelName`) だけを受ける口を別に持つ。built-in の名前を書き誤ると、
 どちらの口にも合わず型エラーになる。
+
+### main からの push は `sendPush` を通す
+
+main が window に送るものは `main/ipc/sendPush.ts` の `sendPush(window, channel, payload)` を通し、`PushChannels`
+(`shared/ipcContract.ts`) と型で照合する。window が無いか破棄済みなら何もしない。黙って捨ててはいけない所
+(`localApi/relay.ts`、`ipc/windowRelay.ts`) は、送る前に自分で確かめて失敗を返す。生の `webContents.send` は ESLint が
+error にする。

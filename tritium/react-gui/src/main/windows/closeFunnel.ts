@@ -6,6 +6,7 @@
 import type { BrowserWindow } from 'electron'
 import { IPC } from '@shared/ipcChannels'
 import { isCloseConfirmed, isCloseInFlight, setCloseInFlight } from '../quitState'
+import { sendPush } from '../ipc/sendPush'
 
 /**
  * Confirm funnel for window close. The first 'close' for a window
@@ -32,5 +33,5 @@ export function handleWindowClose(win: BrowserWindow, event: Electron.Event): vo
   // close (e.g. red-button mashing, or Cmd+Q on top of a red-button).
   if (isCloseInFlight(win)) return
   setCloseInFlight(win, true)
-  win.webContents.send(IPC.WINDOW_CLOSE_REQUEST)
+  sendPush(win, IPC.WINDOW_CLOSE_REQUEST)
 }

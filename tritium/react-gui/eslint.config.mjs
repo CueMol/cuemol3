@@ -317,6 +317,18 @@ export default tseslint.config(
     }),
   },
 
+  // --- main pushes through the typed contract ---
+  {
+    files: ['src/main/**/*.ts'],
+    ignores: ['src/main/ipc/sendPush.ts', '**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: "CallExpression[callee.property.name='send']", message: 'Push to a window with sendPush() (main/ipc/sendPush.ts), which checks channel and payload.' },
+      ],
+    },
+  },
+
   // --- Layer: the Web Worker thread has no UI and no DOM ---
   {
     files: ['src/renderer/worker/server/**/*.ts'],

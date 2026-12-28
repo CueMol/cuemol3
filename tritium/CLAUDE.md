@@ -493,7 +493,7 @@ For `req: void` channels, `invoke(IPC.X)` works with no second arg (variadic-tup
 ### Adding a new push channel
 
 1. Add the channel constant + a row to `PushChannels`.
-2. Send from main: `mainWindow.webContents.send(IPC.X, payload)`.
+2. Send from main: `sendPush(mainWindow, IPC.X, payload)` (`main/ipc/sendPush.ts`; ESLint rejects a raw `webContents.send`).
 3. Subscribe from renderer: `window.electronAPI.onPush(IPC.X, (payload) => ...)`. The callback is typed; `void`-payload channels take a `() => void` callback.
 
 ### Native context menus

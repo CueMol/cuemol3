@@ -29,6 +29,7 @@ import { mcpEndpoint } from './mcpEndpoint'
 import { makeLocalApiRelay } from './relay'
 import { createLocalApiServer } from './server'
 import type { LocalApiServer } from './server'
+import { sendPush } from '../ipc/sendPush'
 
 /**
  * Where the token is kept between runs: a plain file readable by this user
@@ -97,7 +98,7 @@ export function noteCliLaunch(argv: readonly string[]): void {
   const before = cliAccess.size
   for (const a of argv) for (const e of cliFlagEndpoints(a)) cliAccess.add(e)
   if (cliAccess.size === before) return
-  getMainWindow()?.webContents.send(IPC.LOCAL_API_CLI_ACCESS_GRANTED, [...cliAccess])
+  sendPush(getMainWindow(), IPC.LOCAL_API_CLI_ACCESS_GRANTED, [...cliAccess])
 }
 
 /** Register the local API channels; the server is created closed. */

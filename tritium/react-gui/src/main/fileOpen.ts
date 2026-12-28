@@ -14,6 +14,7 @@ import { IPC } from '@shared/ipcChannels';
 import type { FileDialogOptions } from '@shared/types/fileDialog';
 import { withMenuBlocked } from './menu';
 import { inferContentFirst } from './helpers/inferContentFirst';
+import { sendPush } from './ipc/sendPush';
 
 
 
@@ -39,13 +40,13 @@ export async function handleOpenFile(mainWindow: BrowserWindow, options: FileDia
         const contentFirst = options.dialogType === 'open-scene'
           ? false
           : inferContentFirst(filePath, options.filters)
-        mainWindow.webContents.send(channel, {
+        sendPush(mainWindow, channel, {
           name: path.basename(filePath),
           path: filePath,
           contentFirst,
         })
       } catch (err) {
-        mainWindow.webContents.send(IPC.FILE_ERROR, {
+        sendPush(mainWindow, IPC.FILE_ERROR, {
           path: filePath,
           error: (err as Error).message,
         })

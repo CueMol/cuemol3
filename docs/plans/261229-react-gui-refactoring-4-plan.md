@@ -42,7 +42,6 @@ react-gui の層の分け方は保たれていて、全体の作り直しは要�
 
 | 順 | PR | 規模 | 挙動 | 目視 |
 |---|---|---|---|---|
-| 12 | P10 main からの push の型付け | S | 不変 | 不要 |
 | 13 | P11 メニューの状態の一本化 | M | Win/Linux だけ変わる | 要 (Win/Linux) |
 | 14 | P12a 数値入力の編集処理の統一 | M | 変わる | 要 |
 | 15 | P12b colour picker の数値入力 | S | 変わる | 要 |
@@ -87,27 +86,6 @@ P12a は P2 の後、P12b は P12a の後。それ以外の順序は入れ替え
 ---
 
 ## 4. 型と失敗処理の抜け道を塞ぐ
-
-### P10. main からの push に型を付ける
-
-**問題**: `shared/ipcContract.ts` の `PushChannels` は受け側 (preload の `onPush`) だけに効いている。main には生の
-`webContents.send` が約 20 か所あり、`ipc/windowRelay.ts` は `as never` で通している。
-
-**変更**: `sendPush<C extends PushChannel>(target, channel, ...payload)` を `main/ipc/` に置いて置き換える。破棄済みの
-window の確認もここで行う。target は `BrowserWindow` と `WebContents` の両方と、
-`null` / `undefined` (何もしない) を受ける (`menu.ts` の編集の push は `WebContents`)。
-
-型検査の実験では、機械的に置き換えて型エラーになるのは 3 か所だけだった。
-
-- `menu.ts` の `DEDICATED_DIRECT_CHANNELS` を回す所: `shared/menuActionMap.ts` の型を、直接送る channel だけに狭める
-- `menu.ts` の `focusRouted`: channel の `string` を狭める
-- `ipc/windowRelay.ts`: kind と payload の対応が型で追えず、cast が 1 つ残る
-
-`localApi/relay.ts` は、window が無いときに黙って捨てずに reject する必要があるので、自前の確認を残す。
-
-生の `send` は ESLint (`no-restricted-syntax`) で禁じ、わざと違反を書いて error になることを確かめる。
-
-**テスト**: `sendPush` が破棄済みの window に送らないことを 1 件。
 
 ---
 

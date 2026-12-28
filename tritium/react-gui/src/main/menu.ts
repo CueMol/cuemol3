@@ -17,6 +17,7 @@ import {
   DEDICATED_DIRECT_CHANNELS,
   GENERIC_RELAY_CHANNELS,
   isMenuActionChannel,
+  type MenuActionChannel,
 } from '@shared/menuActionMap'
 import type { RecentFileEntry } from '@shared/types/recent'
 import type { MenuState } from '@shared/types/menuState'
@@ -31,6 +32,7 @@ import {
   setDeferredRebuild,
   _resetMenuBlockForTest as _resetMenuBlockStateForTest,
 } from './menuBlock'
+import { sendPush } from './ipc/sendPush'
 
 // Re-export the modal-aware block machinery from its dedicated module so
 // existing importers (`handlers/fileDialogs.ts`, `ipcHandlers.ts`) keep
@@ -62,7 +64,7 @@ function buildRecentSubmenu(
     id: 'clear-recent',
     label: 'Clear Menu',
     enabled: recents.length > 0,
-    click: () => mainWindow.webContents.send(IPC.MENU_GENERIC, IPC.MENU_CLEAR_RECENT),
+    click: () => sendPush(mainWindow, IPC.MENU_GENERIC, IPC.MENU_CLEAR_RECENT),
   }
   if (recents.length === 0) {
     return [
@@ -81,7 +83,7 @@ function buildRecentSubmenu(
       label: path.basename(entry.path),
       toolTip: entry.path,
       click: () =>
-        mainWindow.webContents.send(IPC.MENU_OPEN_RECENT, {
+        sendPush(mainWindow, IPC.MENU_OPEN_RECENT, {
           path: entry.path,
           ftype: entry.ftype,
           readerName: entry.readerName,
@@ -107,10 +109,10 @@ function buildSpecificHandlers(
 ): Record<string, () => void> {
   const handlers: Record<string, () => void> = {}
   for (const ch of DEDICATED_DIRECT_CHANNELS) {
-    handlers[ch] = () => mainWindow.webContents.send(ch)
+    handlers[ch] = () => sendPush(mainWindow, ch)
   }
   for (const ch of GENERIC_RELAY_CHANNELS) {
-    handlers[ch] = () => mainWindow.webContents.send(IPC.MENU_GENERIC, ch)
+    handlers[ch] = () => sendPush(mainWindow, IPC.MENU_GENERIC, ch)
   }
 
   // Edit actions whose meaning depends on focus. The main window routes them
@@ -127,7 +129,7 @@ function buildSpecificHandlers(
   // edits of the target scene, so Cmd+Z there means the scene's undo unless a
   // text field has focus -- which only that window can tell. The action is
   // pushed to it and routed by focus on its side (useRenderWindowEditKeys).
-  const focusRouted: [string, NativeEditAction][] = [
+  const focusRouted: [MenuActionChannel, NativeEditAction][] = [
     [IPC.MENU_EDIT_CUT, 'cut'],
     [IPC.MENU_EDIT_COPY, 'copy'],
     [IPC.MENU_EDIT_PASTE, 'paste'],
@@ -139,7 +141,7 @@ function buildSpecificHandlers(
     [IPC.MENU_SELECT_ALL, 'selectAll'],
   ]
   for (const [ch, native] of focusRouted) {
-    const toRenderer = handlers[ch] ?? (() => mainWindow.webContents.send(IPC.MENU_GENERIC, ch))
+    const toRenderer = handlers[ch] ?? (() => sendPush(mainWindow, IPC.MENU_GENERIC, ch))
     handlers[ch] = () => {
       const focused = webContents.getFocusedWebContents()
       if (focused && focused.id !== mainWindow.webContents.id) {
@@ -148,7 +150,7 @@ function buildSpecificHandlers(
           (native === 'undo' || native === 'redo') &&
           rw && !rw.isDestroyed() && focused.id === rw.webContents.id
         ) {
-          focused.send(IPC.RENDER_WINDOW_EDIT_PUSH, { action: native })
+          sendPush(focused, IPC.RENDER_WINDOW_EDIT_PUSH, { action: native })
           return
         }
         runNativeEdit(focused, native)
@@ -232,7 +234,7 @@ function buildItem(
       // it. Main never learns what the command does, which is what keeps the
       // native menu independent of the plugin registry.
       const ch = item.ipcChannel
-      result.click = () => mainWindow.webContents.send(IPC.MENU_GENERIC, ch)
+      result.click = () => sendPush(mainWindow, IPC.MENU_GENERIC, ch)
     } else {
       // An ipcChannel that is neither a dedicated handler nor a known menu
       // action means the template and menuActionMap drifted -- the
