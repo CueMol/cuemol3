@@ -137,6 +137,7 @@ class BrowserWindow {
   webContents = makeWebContents()
   listeners = new Map<string, Listener[]>()
   maximize = vi.fn()
+  isMinimized = vi.fn(() => false)
   show = vi.fn()
   focus = vi.fn()
   setMenuBarVisibility = vi.fn()
@@ -217,6 +218,7 @@ const indexEntry = '@main/index'
 const ipcHandlersEntry = '@main/ipcHandlers'
 const windowManagerEntry = '@main/windowManager'
 const quitStateEntry = '@main/quitState'
+const appQuitEntry = '@main/appQuit'
 
 interface IpcHandlersModule {
   registerIpcHandlers(win: unknown): void
@@ -324,6 +326,22 @@ describe('before-quit guard (main/index.ts)', () => {
 
     expect(ev.preventDefault).not.toHaveBeenCalled()
     expect(quitState.isAppQuitting()).toBe(false)
+  })
+})
+
+describe('quitApp (main/appQuit.ts)', () => {
+  // tritium_cli prints this answer, and the updater restarts only on 'quit'.
+  it.each([
+    { proceed: true, outcome: 'quit' },
+    { proceed: false, outcome: 'cancelled' },
+  ])('answers $outcome when the renderer replies proceed: $proceed', async ({ proceed, outcome }) => {
+    const wm = (await import(windowManagerEntry)) as unknown as { createWindow(): void }
+    wm.createWindow()
+    const { quitApp } = (await import(appQuitEntry)) as unknown as { quitApp(force: boolean): Promise<string> }
+
+    const answer = quitApp(false)
+    ipcHandlers.get(IPC.WINDOW_CLOSE_PROCEED)!({}, { proceed })
+    expect(await answer).toBe(outcome)
   })
 })
 

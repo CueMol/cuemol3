@@ -21,30 +21,10 @@ import { setAppQuitting, setCloseConfirmed, setForceQuit } from '../quitState'
 import { chromeWindowOptions, forwardConsoleMessages, hideMenuBar } from './windowChrome'
 import { isVisibleOnAnyDisplay, trackWindowState } from './windowState'
 import { handleWindowClose } from './closeFunnel'
+import { clearMainWindow, getMainWindow, setMainWindow } from './mainWindowRef'
 import { holdUntilRevealed } from './reveal'
 import { noteMainWindowRevealed } from '../updater'
 import { createOrFocusRenderWindow, getRenderWindow } from './renderWindow'
-
-let mainWindow: BrowserWindow | null = null
-
-/**
- * The main application window, or null before it exists / after it closed.
- *
- * Symmetric with getRenderWindow(). Use this rather than
- * BrowserWindow.getAllWindows()[0], which can return the Rendering window.
- */
-export function getMainWindow(): BrowserWindow | null {
-  return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
-}
-
-/** Bring the main window to the front, restoring it if minimized. */
-export function focusMainWindow(): void {
-  const win = getMainWindow()
-  if (!win) return
-  if (win.isMinimized()) win.restore()
-  win.show()
-  win.focus()
-}
 
 /**
  * Watch the renderer process for the states it cannot report itself.
@@ -117,7 +97,7 @@ export function createWindow(): void {
     ...chromeWindowOptions({ worker: true }),
   })
 
-  mainWindow = win
+  setMainWindow(win)
 
   hideMenuBar(win)
 
@@ -161,7 +141,7 @@ export function createWindow(): void {
   // here so all windows are gone -> 'window-all-closed' fires -> the app quits.
   win.on('closed', () => {
     renderActivity.reset()
-    if (mainWindow === win) mainWindow = null
+    clearMainWindow(win)
     const rw = getRenderWindow()
     if (rw && !rw.isDestroyed()) rw.close()
   })

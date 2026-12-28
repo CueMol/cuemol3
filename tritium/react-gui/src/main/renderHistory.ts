@@ -17,6 +17,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { RENDER_HISTORY_LIMIT, renderHistoryFileName } from '@shared/renderHistory'
+import { isPidAlive } from './helpers/isPidAlive'
 
 /** Fixed root, so a crashed run's leftovers are found on restart. */
 const HISTORY_ROOT = path.join(os.tmpdir(), 'cuemol-render-history')
@@ -72,20 +73,6 @@ function ensureDir(): boolean {
     return true
   } catch {
     return false
-  }
-}
-
-/**
- * Whether a process is still running. EPERM means it exists but belongs to
- * another user -- alive as far as this check is concerned. Mirrors the guard
- * movieOutput.ts uses for the same reason.
- */
-function isPidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
 

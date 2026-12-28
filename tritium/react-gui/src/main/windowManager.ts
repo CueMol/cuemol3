@@ -4,5 +4,6 @@
  * this is the name the rest of main asks for them by.
  */
 
-export { createWindow, focusMainWindow, getMainWindow } from './windows/mainWindow'
+export { createWindow } from './windows/mainWindow'
+export { focusMainWindow, getMainWindow } from './windows/mainWindowRef'
 export { createOrFocusRenderWindow, getRenderWindow } from './windows/renderWindow'

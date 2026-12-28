@@ -15,6 +15,7 @@ import { APP_PRODUCT_NAME } from '@shared/appInfo';
 import { handleInvoke } from '../ipc/handleInvoke';
 import { revealWindow } from '../windows/reveal';
 import { quitApp } from '../appQuit';
+import { focusMainWindow } from '../windows/mainWindowRef';
 import {
   setAppQuitting,
   setCloseConfirmed,
@@ -107,14 +108,7 @@ export function registerWindowHandlers(mainWindow: BrowserWindow): void {
    * enough to raise the main window above it. Minimized / hidden are restored
    * first so the entry always ends with the window on screen.
    */
-  // Kept local rather than delegating to windowManager.focusMainWindow():
-  // windowManager already imports this module, and the window is in hand here.
-  handleInvoke(IPC.WINDOW_FOCUS_MAIN, () => {
-    if (mainWindow.isDestroyed()) return
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.show()
-    mainWindow.focus()
-  })
+  handleInvoke(IPC.WINDOW_FOCUS_MAIN, () => focusMainWindow())
 
   // Window title: '<product> - <scene>:<view>', or the bare product name
   // when no molview tab is active. Mirrors UXP `Qm2Main.setWindowTitle`;

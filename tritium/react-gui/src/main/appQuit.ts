@@ -14,7 +14,7 @@
  */
 
 import { app } from 'electron'
-import { focusMainWindow, getMainWindow } from './windows/mainWindow'
+import { focusMainWindow, getMainWindow } from './windows/mainWindowRef'
 import {
   setAppQuitting,
   setCloseConfirmed,

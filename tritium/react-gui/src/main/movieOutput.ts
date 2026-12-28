@@ -29,6 +29,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { ANY_FRAME_FILE_RE, MOVIE_FILE_EXTENSIONS } from '@shared/movieFrames'
+import { isPidAlive } from './helpers/isPidAlive'
 
 /** Fixed parent, so a previous run's session folders are found on restart. */
 const MOVIE_ROOT = path.join(os.tmpdir(), 'cuemol-movies')
@@ -92,19 +93,6 @@ function readSessionPid(dir: string): number | null {
     return typeof pid === 'number' && Number.isInteger(pid) && pid > 0 ? pid : null
   } catch {
     return null
-  }
-}
-
-/**
- * Whether a process is still running. EPERM means it exists but belongs to
- * another user -- alive as far as this check is concerned.
- */
-function isPidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
 

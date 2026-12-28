@@ -58,7 +58,7 @@ import {
 import { IPC } from '@shared/ipcChannels'
 import type { UpdateStatus, UpdateSwapResult } from '@shared/types/update'
 import { handleInvoke } from '../ipc/handleInvoke'
-import { getMainWindow } from '../windows/mainWindow'
+import { getMainWindow } from '../windows/mainWindowRef'
 import { quitApp } from '../appQuit'
 import { loadUi } from '../stateStore'
 
