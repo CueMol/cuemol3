@@ -11,22 +11,14 @@ vi.mock('@cuemol/core/src/BaseWrapper', () => ({
     BaseWrapper: class { constructor() { } },
 }))
 
-let capturedWorker: MockWorker | null = null
-
-class MockWorker {
-    onmessage: ((ev: MessageEvent) => any) | null = null
-    postMessage = vi.fn()
-    terminate = vi.fn()
-    constructor(_url: any) { capturedWorker = this }
-}
-
 import { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
+import { stubWorker, type StubbedWorker } from '@renderer/worker/testing'
 
 describe('WorkerTransport — stream-progress push', () => {
     let cm: AsyncCueMol
+    let worker: StubbedWorker
     beforeEach(() => {
-        capturedWorker = null
-        vi.stubGlobal('Worker', MockWorker)
+        worker = stubWorker()
         cm = new AsyncCueMol()
     })
     afterEach(() => { vi.unstubAllGlobals() })
@@ -37,17 +29,13 @@ describe('WorkerTransport — stream-progress push', () => {
         const u1 = cm.subscribeStreamProgress(cb1)
         const u2 = cm.subscribeStreamProgress(cb2)
 
-        capturedWorker!.onmessage?.({
-            data: ['stream-progress', 'req-C', 512],
-        } as MessageEvent)
+        worker.receive(['stream-progress', 'req-C', 512])
 
         expect(cb1).toHaveBeenCalledWith('req-C', 512)
         expect(cb2).toHaveBeenCalledWith('req-C', 512)
 
         u1()
-        capturedWorker!.onmessage?.({
-            data: ['stream-progress', 'req-D', 2048],
-        } as MessageEvent)
+        worker.receive(['stream-progress', 'req-D', 2048])
         expect(cb1).toHaveBeenCalledTimes(1)
         expect(cb2).toHaveBeenLastCalledWith('req-D', 2048)
         u2()

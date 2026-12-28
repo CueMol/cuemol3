@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
 import { moveNodeTo } from '@renderer/worker/server/services/sceneTree/reorderSceneNode'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { recordOp, recordPropWrite } from '@renderer/worker/server/actions/serviceOps'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 // Replaced whole: the real module imports the op catalogue, which imports
 // these services back, so a partial mock would hand them the original.
@@ -11,98 +11,20 @@ vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
     recordPropWrite: vi.fn(),
 }))
 
-/**
- * Construct a parent-object whose renderer list (rend1, rend2, rend3, ...)
- * carries the given ui_order values. The returned objects record ui_order
- * mutations via `setUiOrder` so tests can verify the swap path exactly.
- */
-function makeRenderers(orders: number[]) {
-    const recs = orders.map((o, idx) => {
-        let _order = o
-        const setUiOrder = vi.fn((v: number) => { _order = v })
-        const rend = {
-            uid: 100 + idx,
-            get ui_order(): number { return _order },
-            set ui_order(v: number) { setUiOrder(v) },
-            // group is mutable; default empty.
-            __group: '',
-            get group(): string { return (this as unknown as { __group: string }).__group },
-            set group(v: string) { (this as unknown as { __group: string }).__group = v },
-        }
-        return { rend, setUiOrder }
-    })
-    return recs
-}
-
-function makeObjects(orders: number[]) {
-    const recs = orders.map((o, idx) => {
-        let _order = o
-        const setUiOrder = vi.fn((v: number) => { _order = v })
-        const obj = {
-            uid: 10 + idx,
-            get ui_order(): number { return _order },
-            set ui_order(v: number) { setUiOrder(v) },
-            rend_uids: '',
-        }
-        return { obj, setUiOrder }
-    })
-    return recs
-}
-
 interface SceneFixtureOpts {
-    /** Renderers attached to obj1 (idx 0..n with ui_order = idx). */
+    /** ui_order of the renderers (uid 100, 101, ...) of the first object. */
     rendOrders?: number[]
-    /** Objects in scene (idx 0..n with ui_order = idx). */
+    /** ui_order of the objects (uid 10, 11, ...). */
     objOrders?: number[]
-    /** uid -> entity overrides used by scene.getRenderer / scene.getObject. */
-    extraObjs?: Record<number, unknown>
 }
 
-function makeFixture(opts: SceneFixtureOpts = {}) {
-    const rendRecs = makeRenderers(opts.rendOrders ?? [])
-    // Renderer tests need a parent obj for destObjId; default to one obj if
-    // only rendOrders is provided so the renderer branch can resolve it.
-    const objOrders = opts.objOrders
-        ?? (rendRecs.length > 0 ? [0] : [])
-    const objRecs = makeObjects(objOrders)
-
-    const obj1 = objRecs[0]?.obj
-    if (obj1) {
-        obj1.rend_uids = rendRecs.map((r) => String(r.rend.uid)).join(',')
-        for (const r of rendRecs) Object.assign(r.rend, { getClientObj: () => obj1 })
-    }
-
-    const getObject = vi.fn((uid: number) => {
-        const found = objRecs.find((r) => r.obj.uid === uid)
-        return found ? found.obj : null
-    })
-    const getRenderer = vi.fn((uid: number) => {
-        const found = rendRecs.find((r) => r.rend.uid === uid)
-        return found ? found.rend : null
-    })
-
-    // Build the JSON shape getSceneDataJSON returns (scene + objects).
-    const sceneDataJSON = JSON.stringify([
-        { ID: 7, type: '', name: 'Scene' },
-        ...objRecs.map((r) => ({ ID: r.obj.uid, type: 'Mol' })),
-    ])
-
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-    const scene = {
-        uid: 7,
-        getObject, getRenderer,
-        getSceneDataJSON: () => sceneDataJSON,
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-    Object.assign(scene as unknown as Record<string, unknown>, opts.extraObjs)
-
-    const ctx = {
-        sceMgr: { getScene: vi.fn(() => scene) },
-    } as unknown as WorkerContext
-
-    return { ctx, scene, rendRecs, objRecs, startUndoTxn, commitUndoTxn }
+function makeFixture({ rendOrders = [], objOrders = [0] }: SceneFixtureOpts) {
+    const rends = rendOrders.map((ui_order, i) => fakeRenderer({ uid: 100 + i, ui_order }))
+    const objs = objOrders.map((ui_order, i) =>
+        fakeObject({ uid: 10 + i, ui_order, renderers: i === 0 ? rends : [] }))
+    const scene = fakeScene({ uid: 7, objects: objs })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene, rends, objs }
 }
 
 describe('reorderSceneNode.service — renderer move within same parent', () => {
@@ -120,10 +42,10 @@ describe('reorderSceneNode.service — renderer move within same parent', () => 
         })
         expect(res.ok).toBe(true)
         // Single swap: rend0.ui_order <-> rend1.ui_order
-        expect(f.rendRecs[0].rend.ui_order).toBe(1)
-        expect(f.rendRecs[1].rend.ui_order).toBe(0)
-        expect(f.rendRecs[2].rend.ui_order).toBe(2)
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Reorder renderers')
+        expect(f.rends[0].ui_order).toBe(1)
+        expect(f.rends[1].ui_order).toBe(0)
+        expect(f.rends[2].ui_order).toBe(2)
+        expect(f.scene.undo.committed).toEqual(['Reorder renderers'])
     })
 
     it('move up across two slots (ori=-1) bubbles ui_order all the way', () => {
@@ -140,7 +62,7 @@ describe('reorderSceneNode.service — renderer move within same parent', () => 
         })
         expect(res.ok).toBe(true)
         // After bubble: source lands at ui_order=0, others shifted down.
-        const orders = f.rendRecs.map((r) => r.rend.ui_order)
+        const orders = f.rends.map((r) => r.ui_order)
         // [3]->0, [0]->1, [1]->2, [2]->3
         expect(orders).toEqual([1, 2, 3, 0])
     })
@@ -151,14 +73,14 @@ describe('reorderSceneNode.service — renderer move within same parent', () => 
         services.reorderSceneNode(f.ctx, {
             kind: 'renderer', sceneId: 7, sourceId: 102, destObjId: 10, destGroupName: '', targetId: 100, ori: -1,
         })
-        expect(f.rendRecs.map((r) => r.rend.ui_order)).toEqual([1, 2, 0, 3])
+        expect(f.rends.map((r) => r.ui_order)).toEqual([1, 2, 0, 3])
     })
 
     it('move_node moves by places from where the node is, stopping at the ends, and takes one destination', () => {
         const f = makeFixture({ rendOrders: [0, 1, 2, 3] })
         const move = (dest: { by: number | null; to: number | null; end: 'top' | 'bottom' | null }) =>
             moveNodeTo(f.ctx, { sceneId: 7, nodeId: 102, nodeType: 'renderer', dest })
-        const orders = () => f.rendRecs.map((r) => r.rend.ui_order)
+        const orders = () => f.rends.map((r) => r.ui_order)
 
         expect(move({ by: -1, to: null, end: null })).toEqual({ ok: true })
         expect(orders()).toEqual([0, 2, 1, 3])
@@ -181,9 +103,9 @@ describe('reorderSceneNode.service — renderer cross-group move', () => {
             ori: 1,
         })
         expect(res.ok).toBe(true)
-        expect(f.rendRecs[0].rend.group).toBe('grpA')
+        expect(f.rends[0].group).toBe('grpA')
         // Bubble down: 0 -> 2 swapping with 1 then 2.
-        const orders = f.rendRecs.map((r) => r.rend.ui_order)
+        const orders = f.rends.map((r) => r.ui_order)
         expect(orders).toEqual([2, 0, 1])
     })
 
@@ -199,10 +121,10 @@ describe('reorderSceneNode.service — renderer cross-group move', () => {
             ori: 0,
         })
         expect(res.ok).toBe(true)
-        expect(f.rendRecs[0].rend.group).toBe('grpA')
+        expect(f.rends[0].group).toBe('grpA')
         // ui_order unchanged.
-        expect(f.rendRecs[0].rend.ui_order).toBe(0)
-        expect(f.rendRecs[1].rend.ui_order).toBe(1)
+        expect(f.rends[0].ui_order).toBe(0)
+        expect(f.rends[1].ui_order).toBe(1)
     })
 })
 
@@ -217,9 +139,9 @@ describe('reorderSceneNode.service — object reorder', () => {
             ori: 1,
         })
         expect(res.ok).toBe(true)
-        const orders = f.objRecs.map((r) => r.obj.ui_order)
+        const orders = f.objs.map((o) => o.ui_order)
         expect(orders).toEqual([1, 0, 2])
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Reorder objects')
+        expect(f.scene.undo.committed).toEqual(['Reorder objects'])
     })
 
     it('rejects when source equals target', () => {
@@ -232,7 +154,7 @@ describe('reorderSceneNode.service — object reorder', () => {
             ori: 1,
         })
         expect(res.ok).toBe(false)
-        expect(f.startUndoTxn).not.toHaveBeenCalled()
+        expect(f.scene.undo.started).toEqual([])
     })
 
     it('rejects when source object is missing', () => {

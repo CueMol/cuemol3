@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 import type { RendererOptions } from '@renderer/dialogs/fopen-opt-dlgs/types'
 
 // Mock setupRenderer so the test isolates createRendererOnObject's
@@ -21,20 +21,9 @@ import { setupRenderer } from '@renderer/worker/server/services/rend/setupRender
 const setupMock = setupRenderer as unknown as ReturnType<typeof vi.fn>
 
 function buildFixture() {
-    const obj = { uid: 10, name: 'mol1' }
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-    const scene = {
-        getObject: vi.fn(() => obj),
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-    const ctx = {
-        sceMgr: { getScene: vi.fn(() => scene) },
-        cmdMgr: { getCmd: vi.fn() },
-        strMgr: {},
-    } as unknown as WorkerContext
-    return { ctx, scene, obj, startUndoTxn, commitUndoTxn }
+    const scene = fakeScene({ uid: 1, objects: [fakeObject({ uid: 10, name: 'mol1' })] })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene }
 }
 
 const baseOpts: RendererOptions = {
@@ -47,19 +36,12 @@ const baseOpts: RendererOptions = {
     mapCenterPolicy: 'auto' as const,
 }
 
-function defaultMockRend(opts: RendererOptions) {
-    return {
-        uid: 444,
-        name: opts.rendererName,
-    }
-}
-
 describe('createRendererOnObject.service', () => {
     beforeEach(() => {
         setupMock.mockReset()
         applyPolicyMock.mockClear()
         setupMock.mockImplementation((_ctx, _mol, opts: RendererOptions) =>
-            defaultMockRend(opts),
+            fakeRenderer({ uid: 444, name: opts.rendererName }),
         )
     })
 
@@ -69,8 +51,7 @@ describe('createRendererOnObject.service', () => {
             sceneId: 1, objId: 10, rendOpts: baseOpts,
         })
         expect(res).toEqual({ ok: true, newRendId: 444, newName: 'cartoon1' })
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Create new cartoon renderer')
-        expect(f.commitUndoTxn).toHaveBeenCalledTimes(1)
+        expect(f.scene.undo.committed).toEqual(['Create new cartoon renderer'])
         // The object already exists: its coloring must not be reset (newObj=false).
         expect(setupMock.mock.calls[0][3]).toBe(false)
     })
@@ -94,18 +75,13 @@ describe('createRendererOnObject.service', () => {
 
     it('assigns rend.group when groupName is provided', () => {
         const f = buildFixture()
-        const groupSetter = vi.fn()
-        setupMock.mockImplementationOnce(() => ({
-            uid: 444,
-            name: 'cartoon1',
-            get group(): string { return '' },
-            set group(v: string) { groupSetter(v) },
-        }))
+        const rend = fakeRenderer({ uid: 444, name: 'cartoon1' })
+        setupMock.mockReturnValueOnce(rend)
         const res = services.createRendererOnObject(f.ctx, {
             sceneId: 1, objId: 10, rendOpts: baseOpts, groupName: 'grpA',
         })
         expect(res.ok).toBe(true)
-        expect(groupSetter).toHaveBeenCalledWith('grpA')
+        expect(rend.sets.group).toHaveBeenCalledWith('grpA')
     })
 
     it('uses a "Create preset renderer <name>" txn label for preset options', () => {
@@ -115,20 +91,13 @@ describe('createRendererOnObject.service', () => {
             rendOpts: { ...baseOpts, presetName: 'Default1RendPreset', rendererName: 'default1_1' },
         })
         expect(res.ok).toBe(true)
-        expect(f.startUndoTxn).toHaveBeenCalledWith(
-            'Create preset renderer Default1RendPreset',
-        )
+        expect(f.scene.undo.committed).toEqual(['Create preset renderer Default1RendPreset'])
     })
 
     it('never assigns rend.group for a preset even when groupName is provided', () => {
         const f = buildFixture()
-        const groupSetter = vi.fn()
-        setupMock.mockImplementationOnce(() => ({
-            uid: 444,
-            name: 'default1_1',
-            get group(): string { return '' },
-            set group(v: string) { groupSetter(v) },
-        }))
+        const rend = fakeRenderer({ uid: 444, name: 'default1_1' })
+        setupMock.mockReturnValueOnce(rend)
         const res = services.createRendererOnObject(f.ctx, {
             sceneId: 1, objId: 10,
             rendOpts: { ...baseOpts, presetName: 'Default1RendPreset' },
@@ -136,7 +105,7 @@ describe('createRendererOnObject.service', () => {
         })
         expect(res.ok).toBe(true)
         // A preset creates its own group; nesting is unsupported.
-        expect(groupSetter).not.toHaveBeenCalled()
+        expect(rend.sets.group).not.toHaveBeenCalled()
     })
 
     it('returns ok:false when setupRenderer returns null', () => {

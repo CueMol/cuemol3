@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { okOf } from '@renderer/worker/testing'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx, okOf } from '@renderer/worker/testing'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
@@ -14,8 +13,6 @@ interface FixtureOpts {
     initialStyle?: string
     /** renderer.type_name. */
     typeName?: string
-    /** renderer.name. */
-    rendName?: string
     /** Mock JSON returned by styleMgr.getStyleNamesJSON keyed by sceneId. */
     styleNamesJSON?: Record<number, string>
     /** When false, drop `coloring` from rend (suppresses Coloring section). */
@@ -23,49 +20,16 @@ interface FixtureOpts {
 }
 
 function makeFixture(opts: FixtureOpts = {}) {
-    const {
-        initialStyle = 'DefaultCartoon,DefaultHSCPaint',
-        typeName = 'cartoon',
-        rendName = 'rend1',
-        styleNamesJSON = {},
-        hasColoring = true,
-    } = opts
-
-    const applyStyles = vi.fn()
-    let styleValue = initialStyle
-
-    const rendBase: Record<string, unknown> = {
-        get style() { return styleValue },
-        set style(v: string) { styleValue = v },
-        get type_name() { return typeName },
-        get name() { return rendName },
-        applyStyles,
-    }
-    if (hasColoring) rendBase.coloring = {}
-    const rend = rendBase
-
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-
-    const scene = {
-        uid: 7,
-        getRenderer: vi.fn(() => rend),
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-
-    const getStyleNamesJSON = vi.fn((id: number) => styleNamesJSON[id] ?? '[]')
-
-    const ctx = {
-        sceMgr: { getScene: vi.fn(() => scene) },
-        styleMgr: { getStyleNamesJSON },
-    } as unknown as WorkerContext
-
-    return {
-        ctx, rend, scene, applyStyles, getStyleNamesJSON,
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-        getStyle: () => styleValue,
-    }
+    const rend = fakeRenderer({
+        uid: 100,
+        type: opts.typeName ?? 'cartoon',
+        extra: { style: opts.initialStyle ?? 'DefaultCartoon,DefaultHSCPaint' },
+    })
+    if (opts.hasColoring === false) Reflect.deleteProperty(rend, 'coloring')
+    const scene = fakeScene({ uid: 7, objects: [fakeObject({ renderers: [rend] })] })
+    const getStyleNamesJSON = (id: number) => opts.styleNamesJSON?.[id] ?? '[]'
+    const { ctx } = makeWorkerCtx({ scenes: [scene], extra: { styleMgr: { getStyleNamesJSON } } })
+    return { ctx, scene, applyStyles: rend.applyStyles }
 }
 
 describe('getRendererStyleEntries', () => {
@@ -135,7 +99,7 @@ describe('applyRendererStyle', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('strips entries matching pattern and pushes the new style under "Change style" txn', () => {
-        const { ctx, applyStyles, startUndoTxn, commitUndoTxn } = makeFixture({
+        const { ctx, applyStyles, scene } = makeFixture({
             initialStyle: 'DefaultCartoon,DefaultHSCPaint',
         })
         const res = services.applyRendererStyle(ctx, {
@@ -147,8 +111,7 @@ describe('applyRendererStyle', () => {
         expect(res).toEqual({ ok: true })
         // DefaultCartoon matches `cartoon$/i` and is removed; UserCartoon pushed last.
         expect(applyStyles).toHaveBeenCalledWith('DefaultHSCPaint,UserCartoon')
-        expect(startUndoTxn).toHaveBeenCalledWith('Change style')
-        expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+        expect(scene.undo.committed).toEqual(['Change style'])
         // The action log gets the style that was picked, not the list it resolved to.
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             [7, 'apply_renderer_style', { rendId: 100, style: 'UserCartoon' }, ['rendId']],
@@ -242,15 +205,14 @@ describe("applyRendererStyleList", () => {
     beforeEach(() => vi.clearAllMocks())
 
     it("joins the list with commas and applies under \"Change style\" undo txn", () => {
-        const { ctx, applyStyles, startUndoTxn, commitUndoTxn } = makeFixture()
+        const { ctx, applyStyles, scene } = makeFixture()
         const res = services.applyRendererStyleList(ctx, {
             sceneId: 7, rendId: 100,
             styleNames: ["A", "B", "C"],
         })
         expect(res).toEqual({ ok: true })
         expect(applyStyles).toHaveBeenCalledWith("A,B,C")
-        expect(startUndoTxn).toHaveBeenCalledWith("Change style")
-        expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+        expect(scene.undo.committed).toEqual(["Change style"])
     })
 
     it("filters whitespace / empty entries from the input list", () => {

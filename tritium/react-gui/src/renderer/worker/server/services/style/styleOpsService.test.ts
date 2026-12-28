@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/style/style.service'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
+import { fakeScene, makeWorkerCtx } from '@renderer/worker/testing'
 
 vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -23,10 +23,6 @@ interface BuildCtxOpts {
 }
 
 function buildCtx(opts: BuildCtxOpts = {}) {
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-
     const createStyleSet = vi.fn((_name: string, _scope: number) => 500)
     const destroyStyleSet = vi.fn((_scope: number, _id: number) => true)
     const hasStyleSet = vi.fn((name: string, _scope: number) =>
@@ -47,28 +43,10 @@ function buildCtx(opts: BuildCtxOpts = {}) {
             stubBase.readonly = v
         },
     }
-    const getStyleSet = vi.fn(() => stub)
-    const styleMgr = {
-        createStyleSet, destroyStyleSet, hasStyleSet, getStyleSet,
-    }
-
-    const scene = {
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-    const getScene = vi.fn(() => scene)
-    const getService = vi.fn(() => styleMgr)
-
-    const ctx = {
-        sceMgr: { getScene },
-        svc: { getService },
-    } as unknown as WorkerContext
-
-    return {
-        ctx, scene, styleMgr,
-        createStyleSet, destroyStyleSet, hasStyleSet, getStyleSet,
-        setReadonly,
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
+    const scene = fakeScene({ uid: 1 })
+    const styleMgr = { createStyleSet, destroyStyleSet, hasStyleSet, getStyleSet: () => stub }
+    const { ctx } = makeWorkerCtx({ scenes: [scene], getService: () => styleMgr })
+    return { ctx, scene, createStyleSet, destroyStyleSet, setReadonly }
 }
 
 describe('styleOps.createStyleSet', () => {
@@ -86,32 +64,31 @@ describe('styleOps.createStyleSet', () => {
     })
 
     it('runs StyleManager.createStyleSet under an undo txn on success', () => {
-        const { ctx, createStyleSet, startUndoTxn, commitUndoTxn } = buildCtx()
+        const { ctx, createStyleSet, scene } = buildCtx()
         const res = services.createStyleSet(ctx, { sceneId: 1, name: 'mine' })
         expect(res).toEqual({ ok: true, newId: 500 })
-        expect(startUndoTxn).toHaveBeenCalledWith('Create style')
         expect(createStyleSet).toHaveBeenCalledWith('mine', 1)
-        expect(commitUndoTxn).toHaveBeenCalled()
+        expect(scene.undo.committed).toEqual(['Create style'])
     })
 
     it('reports a failure when createStyleSet returns a negative uid', () => {
-        const { ctx, createStyleSet, rollbackUndoTxn } = buildCtx()
+        const { ctx, createStyleSet, scene } = buildCtx()
         createStyleSet.mockReturnValueOnce(-1)
         const res = services.createStyleSet(ctx, { sceneId: 1, name: 'mine' })
         expect(res.ok).toBe(false)
         // The txn is committed, not rolled back: nothing was recorded in it.
-        expect(rollbackUndoTxn).not.toHaveBeenCalled()
+        expect(scene.undo.rolledBack).toEqual([])
     })
 })
 
 describe('styleOps.destroyStyleSet', () => {
     it('calls destroyStyleSet under undo txn', () => {
-        const { ctx, destroyStyleSet, startUndoTxn } = buildCtx()
+        const { ctx, destroyStyleSet, scene } = buildCtx()
         const res = services.destroyStyleSet(ctx, {
             sceneId: 1, scopeId: 1, styleSetId: 23,
         })
         expect(res.ok).toBe(true)
-        expect(startUndoTxn).toHaveBeenCalledWith('Destroy style')
+        expect(scene.undo.committed).toEqual(['Destroy style'])
         expect(destroyStyleSet).toHaveBeenCalledWith(1, 23)
     })
 })
@@ -164,8 +141,7 @@ describe('styleOps recorded ops', () => {
     // A style set is recorded by name, and only the scene's own: set 23 is
     // the scene's "mine", set 24 a global one.
     it('records create_style_set (trimmed name) / set_style_readonly (the new state) / delete_style_set, nothing for a set that is not the scene\'s', () => {
-        const { ctx, scene } = buildCtx()
-        Object.assign(scene, { uid: 1 })
+        const { ctx } = buildCtx()
         Object.assign(ctx, {
             styleMgr: {
                 getStyleSetsJSON: () => JSON.stringify([

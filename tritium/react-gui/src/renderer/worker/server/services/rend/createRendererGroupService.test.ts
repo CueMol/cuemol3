@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/rend/rend.service'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { okOf } from '@renderer/worker/testing'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx, okOf } from '@renderer/worker/testing'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 vi.mock('@renderer/worker/server/actions/serviceOps', async (importOriginal) => ({
@@ -14,42 +13,13 @@ interface FixtureOpts {
     existingRends?: string[]
 }
 
-function makeFixture(opts: FixtureOpts = {}) {
-    const {
-        existingRends = [],
-    } = opts
-
-    const setRendName = vi.fn()
-    let _rendName = ''
-    const newRend: Record<string, unknown> = {
-        uid: 333,
-        get name() { return _rendName },
-        set name(v: string) { _rendName = v; setRendName(v) },
-    }
-
-    const createRenderer = vi.fn((_type: string) => newRend)
-    const obj = { createRenderer }
-
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-
-    const scene = {
-        getObject: vi.fn(() => obj),
-        getRendByName: vi.fn((n: string) =>
-            existingRends.includes(n) ? { __r: n } : null,
-        ),
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-
-    const ctx = {
-        sceMgr: { getScene: vi.fn(() => scene) },
-    } as unknown as WorkerContext
-
-    return {
-        ctx, scene, obj, newRend, createRenderer, setRendName,
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
+function makeFixture({ existingRends = [] }: FixtureOpts = {}) {
+    const obj = fakeObject({ uid: 2, rendererDefaults: { uid: 333 } })
+    // On another object: the names are taken scene-wide.
+    const other = fakeObject({ uid: 3, renderers: existingRends.map((name) => fakeRenderer({ name })) })
+    const scene = fakeScene({ uid: 1, objects: [obj, other] })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene, obj }
 }
 
 describe('createRendererGroup.service', () => {
@@ -59,11 +29,9 @@ describe('createRendererGroup.service', () => {
         const res = services.createRendererGroup(f.ctx, { sceneId: 1, objId: 2 })
 
         expect(res).toEqual({ ok: true, newRendId: 333, newName: 'group1' })
-        expect(f.createRenderer).toHaveBeenCalledWith('*group')
-        expect(f.setRendName).toHaveBeenCalledWith('group1')
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Create renderer group: group1')
-        expect(f.commitUndoTxn).toHaveBeenCalledTimes(1)
-        expect(f.rollbackUndoTxn).not.toHaveBeenCalled()
+        expect(f.obj.createRenderer).toHaveBeenCalledWith('*group')
+        expect(f.obj.renderers[0].sets.name).toHaveBeenCalledWith('group1')
+        expect(f.scene.undo.committed).toEqual(['Create renderer group: group1'])
         // The action log gets create_group with the name that was generated.
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(2))).toEqual([
             ['create_group', { objId: 2, name: 'group1' }, ['objId']],
@@ -76,8 +44,8 @@ describe('createRendererGroup.service', () => {
 
         expect(res.ok).toBe(true)
         expect(res.newName).toBe('group3')
-        expect(f.setRendName).toHaveBeenCalledWith('group3')
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Create renderer group: group3')
+        expect(f.obj.renderers[0].sets.name).toHaveBeenCalledWith('group3')
+        expect(f.scene.undo.committed).toEqual(['Create renderer group: group3'])
     })
 
     it('accepts a user-supplied name and uses it, trimmed', () => {
@@ -88,8 +56,8 @@ describe('createRendererGroup.service', () => {
 
         expect(res.ok).toBe(true)
         expect(res.newName).toBe('myGroup')
-        expect(f.setRendName).toHaveBeenCalledWith('myGroup')
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Create renderer group: myGroup')
+        expect(f.obj.renderers[0].sets.name).toHaveBeenCalledWith('myGroup')
+        expect(f.scene.undo.committed).toEqual(['Create renderer group: myGroup'])
     })
 
     it('rejects a user-supplied name that is already taken scene-wide', () => {
@@ -99,7 +67,7 @@ describe('createRendererGroup.service', () => {
         })
 
         expect(res).toMatchObject({ ok: false })
-        expect(f.createRenderer).not.toHaveBeenCalled()
-        expect(f.startUndoTxn).not.toHaveBeenCalled()
+        expect(f.obj.createRenderer).not.toHaveBeenCalled()
+        expect(f.scene.undo.started).toEqual([])
     })
 })

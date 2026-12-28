@@ -11,7 +11,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 
 vi.mock('@renderer/worker/server/services/helpers/makeSel', () => ({
     makeSel: vi.fn(() => ({ __sel: true })),
@@ -21,89 +20,47 @@ vi.mock('@renderer/worker/server/actions/serviceOps', () => ({ recordOp: vi.fn()
 import { services } from '@renderer/worker/server/services/select/select.service'
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
-import { viewAnimStubs } from '@renderer/worker/testing'
+import { fakeObject, fakeRenderer, fakeScene, fakeView, makeWorkerCtx } from '@renderer/worker/testing'
 
 const { applyMolSelString, selectAndFocusMol, focusMolSelection } = services
 
-function makeMol(opts: {
-    hasSelRend?: boolean
-    hasFitView?: boolean
-    centerThrows?: boolean
-    fitViewThrows?: boolean
-} = {}) {
-    const setSel = vi.fn()
-    const createRenderer = vi.fn()
-    const getRendererByType = vi.fn((type: string) => {
-        if (type === '*selection') return opts.hasSelRend ? {} : null
-        return null
+/** Molecule 11, selecting `current`, in view 7 of scene 100. */
+function makeFixture({ current = '', hasSelRend = true }: { current?: string; hasSelRend?: boolean } = {}) {
+    const fitView2 = vi.fn()
+    const mol = fakeObject({
+        uid: 11,
+        renderers: hasSelRend ? [fakeRenderer({ type: '*selection' })] : [],
+        extra: { getAtomSelSize: () => 5, fitView2 },
     })
-    const getCenterPos = vi.fn(() => {
-        if (opts.centerThrows) throw new Error('no atoms')
-        return { __pos: true }
-    })
-    const fitView = vi.fn((_view: unknown, _bSelOnly: boolean) => {
-        if (opts.fitViewThrows) throw new Error('cannot fit')
-    })
-    const mol: Record<string, unknown> = {
-        get sel() { return undefined },
-        set sel(v: unknown) { setSel(v) },
-        createRenderer,
-        getRendererByType,
-        getCenterPos,
-    }
-    if (opts.hasFitView !== false) mol.fitView = fitView
-    return { mol, setSel, createRenderer, getRendererByType, getCenterPos, fitView }
-}
-
-function makeUndoScene(uid: number) {
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-    return { startUndoTxn, commitUndoTxn, rollbackUndoTxn, uid }
-}
-
-function makeCtx(opts: {
-    scene?: Record<string, unknown> | null
-    view?: { setViewCenter: ReturnType<typeof vi.fn> } | null
-    sceneById?: number
-} = {}) {
-    const sid = opts.sceneById ?? 100
-    return {
-        sceMgr: {
-            getScene: vi.fn((id: number) => (id === sid ? opts.scene ?? null : null)),
-            getView: vi.fn(() => opts.view ?? null),
-        },
-    } as unknown as WorkerContext
+    mol.sel = { toString: () => current }
+    mol.sets.sel.mockClear()
+    const view = fakeView({ uid: 7 })
+    const scene = fakeScene({ uid: 100, objects: [mol], views: [view] })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, mol, setSel: mol.sets.sel, fitView2, view, scene }
 }
 
 describe('applyMolSelString', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('assigns mol.sel inside an undo txn labelled "Change mol selection"', () => {
-        const { mol, setSel } = makeMol({ hasSelRend: true })
-        const scene = { ...makeUndoScene(100), getObject: vi.fn(() => mol) }
-        const ctx = makeCtx({ scene })
+        const { ctx, scene, setSel } = makeFixture()
         const result = applyMolSelString(ctx, { sceneId: 100, molId: 11, selStr: 'protein' })
         expect(result).toEqual({ ok: true })
         expect(makeSel).toHaveBeenCalledWith(ctx, 'protein', 100)
         expect(setSel).toHaveBeenCalledWith({ __sel: true })
-        expect(scene.startUndoTxn).toHaveBeenCalledWith('Change mol selection')
-        expect(scene.commitUndoTxn).toHaveBeenCalledTimes(1)
+        expect(scene.undo.committed).toEqual(['Change mol selection'])
     })
 
     it('auto-creates the *selection renderer when missing', () => {
-        const { mol, createRenderer } = makeMol({ hasSelRend: false })
-        const scene = { ...makeUndoScene(100), getObject: vi.fn(() => mol) }
-        const ctx = makeCtx({ scene })
+        const { ctx, mol } = makeFixture({ hasSelRend: false })
         applyMolSelString(ctx, { sceneId: 100, molId: 11, selStr: 'protein' })
-        expect(createRenderer).toHaveBeenCalledWith('*selection')
+        expect(mol.createRenderer).toHaveBeenCalledWith('*selection')
     })
 
     it('returns ok:false when makeSel fails to compile', () => {
         ;(makeSel as ReturnType<typeof vi.fn>).mockReturnValueOnce(null)
-        const { mol, setSel } = makeMol({ hasSelRend: true })
-        const scene = { ...makeUndoScene(100), getObject: vi.fn(() => mol) }
-        const ctx = makeCtx({ scene })
+        const { ctx, setSel } = makeFixture()
         expect(
             applyMolSelString(ctx, { sceneId: 100, molId: 11, selStr: 'bad(syntax' }),
         ).toMatchObject({ ok: false })
@@ -111,30 +68,11 @@ describe('applyMolSelString', () => {
     })
 })
 
-/** A MolCoord whose selection reads back what was written to it. */
-function framingMol(current: string) {
-    let sel: unknown = { toString: () => current }
-    const setSel = vi.fn((v: unknown) => { sel = v })
-    const fitView2 = vi.fn()
-    const mol = {
-        get sel() { return sel },
-        set sel(v: unknown) { setSel(v) },
-        getAtomSelSize: vi.fn(() => 5),
-        fitView2,
-        getRendererByType: vi.fn(() => ({})),
-        createRenderer: vi.fn(),
-    }
-    const view = viewAnimStubs()
-    const scene = { ...makeUndoScene(100), getObject: vi.fn(() => mol) }
-    const ctx = makeCtx({ scene, view: view as never })
-    return { ctx, mol, setSel, fitView2, view, scene }
-}
-
 describe('selectAndFocusMol', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('sets the selection, fits the view to it, and records both ops on one step', () => {
-        const { ctx, setSel, fitView2, view, scene } = framingMol('')
+        const { ctx, setSel, fitView2, view, scene } = makeFixture()
         const res = selectAndFocusMol(ctx, { sceneId: 100, viewId: 7, molId: 11, selStr: 'resid 1:5', zoom: true })
         expect(res).toEqual({ ok: true })
         expect(setSel).toHaveBeenCalledWith({ __sel: true })
@@ -152,7 +90,7 @@ describe('focusMolSelection', () => {
     beforeEach(() => vi.clearAllMocks())
 
     it('frames the current selection without writing it, and refuses an empty one', () => {
-        const { ctx, mol, setSel, fitView2, view } = framingMol('resid 1:5')
+        const { ctx, mol, setSel, fitView2, view } = makeFixture({ current: 'resid 1:5' })
         const current = mol.sel
         expect(focusMolSelection(ctx, { sceneId: 100, viewId: 7, molId: 11, selStr: null, zoom: true }).ok).toBe(true)
         expect(fitView2).toHaveBeenCalledWith(view, current)
@@ -160,7 +98,7 @@ describe('focusMolSelection', () => {
 
         // C++ iterates an empty selection as every atom: that must not
         // become a fit to the whole molecule.
-        const empty = framingMol('')
+        const empty = makeFixture()
         const res = focusMolSelection(empty.ctx, { sceneId: 100, viewId: 7, molId: 11, selStr: null, zoom: true })
         expect(res.ok).toBe(false)
         expect(empty.fitView2).not.toHaveBeenCalled()

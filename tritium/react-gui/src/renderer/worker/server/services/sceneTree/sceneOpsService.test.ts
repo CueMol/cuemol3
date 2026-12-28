@@ -15,52 +15,24 @@ vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
 
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { viewAnimStubs } from '@renderer/worker/testing'
+import { fakeObject, fakeRenderer, fakeScene, fakeView, makeWorkerCtx, type FakeObject } from '@renderer/worker/testing'
 
-interface SceneOverrides {
-    getObject?: ReturnType<typeof vi.fn>
-    getRenderer?: ReturnType<typeof vi.fn>
-    getRendByName?: ReturnType<typeof vi.fn>
-    setName?: ReturnType<typeof vi.fn>
-}
-
-function makeCtx(overrides: SceneOverrides = {}) {
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-    const mockView = {
-        setViewCenter: vi.fn(),
-        ...viewAnimStubs(),
-    }
-    const setName = overrides.setName ?? vi.fn()
-    const mockScene = {
-        getObject: overrides.getObject ?? vi.fn(() => null),
-        getRenderer: overrides.getRenderer ?? vi.fn(() => null),
-        getRendByName: overrides.getRendByName ?? vi.fn(() => null),
-        destroyObject: vi.fn(() => true),
-        setName,
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-    const getScene = vi.fn(() => mockScene)
-    const getView = vi.fn(() => mockView)
-    const ctx = {
-        sceMgr: { getScene, getView },
-    } as unknown as WorkerContext
-    return { ctx, mockScene, mockView, setName, startUndoTxn, commitUndoTxn, rollbackUndoTxn }
+function makeCtx(...objects: FakeObject[]) {
+    const view = fakeView({ uid: 2 })
+    const scene = fakeScene({ uid: 1, objects, views: [view] })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    return { ctx, scene, view }
 }
 
 describe('sceneOps service', () => {
     describe('focusOnNode', () => {
         it('refuses a missing scene, an object that cannot frame itself and a node kind with no focus', () => {
-            const noScene = {
-                sceMgr: { getScene: () => null, getView: () => ({}) },
-            } as unknown as WorkerContext
-            expect(services.focusOnNode(noScene, {
+            const noScene = makeWorkerCtx({ views: [fakeView({ uid: 1 })] })
+            expect(services.focusOnNode(noScene.ctx, {
                 sceneId: 1, viewId: 1, nodeId: 10, nodeType: 'object',
             })).toMatchObject({ ok: false, code: 'not-found' })
 
-            const { ctx } = makeCtx({ getObject: vi.fn(() => ({})) })
+            const { ctx } = makeCtx(fakeObject({ uid: 10, className: 'MolSurfObj' }))
             expect(services.focusOnNode(ctx, {
                 sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object',
             })).toMatchObject({ ok: false, code: 'unsupported' })
@@ -70,75 +42,69 @@ describe('sceneOps service', () => {
         })
 
         it('calls obj.fitView(view, false) for object node when fitView exists', () => {
-            const fitView = vi.fn()
-            const mol = { fitView }
-            const { ctx, mockView } = makeCtx({ getObject: vi.fn(() => mol) })
+            const mol = fakeObject({ uid: 10 })
+            const { ctx, view } = makeCtx(mol)
             const res = services.focusOnNode(ctx, {
                 sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object',
             })
             expect(res.ok).toBe(true)
-            expect(fitView).toHaveBeenCalledWith(mockView, false)
+            expect(mol.fitView).toHaveBeenCalledWith(view, false)
         })
 
         // ChimeraX fits to what is displayed: a hidden renderer's atoms do
         // not count, and an unset selection (empty text) means every atom,
         // not none -- joining it as "()" would be a broken expression.
         it('fits a molecule to the atoms its shown renderers draw', () => {
-            const rends: Record<number, unknown> = {
-                1: { visible: true, sel: { toString: () => 'chain A' } },
-                2: { visible: false, sel: { toString: () => '' } },
-                3: { visible: true, sel: { toString: () => '' } },
+            const drawing = (sel: string, visible: boolean) => {
+                const rend = fakeRenderer({ visible })
+                rend.sel = { toString: () => sel }
+                return rend
             }
             const fitView2 = vi.fn()
-            const mol = {
-                fitView: vi.fn(), fitView2, rend_uids: '1,2',
-                getFitBoxJSON: () => '{"min":[0,0,0],"max":[1,1,1]}',
-            }
-            const { ctx, mockView, mockScene } = makeCtx({ getObject: vi.fn(() => mol) })
-            ;(mockScene as unknown as { getRenderer: (uid: number) => unknown }).getRenderer = (uid: number) => rends[uid] ?? null
+            const mol = fakeObject({
+                uid: 10,
+                renderers: [drawing('chain A', true), drawing('', false)],
+                extra: { fitView2, getFitBoxJSON: () => '{"min":[0,0,0],"max":[1,1,1]}' },
+            })
+            const { ctx, view } = makeCtx(mol)
             services.focusOnNode(ctx, { sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object' })
-            expect(fitView2).toHaveBeenLastCalledWith(mockView, { expr: '(chain A)' })
+            expect(fitView2).toHaveBeenLastCalledWith(view, { expr: '(chain A)' })
 
-            mol.rend_uids = '1,2,3'
+            mol.attachRenderer(drawing('', true))
             services.focusOnNode(ctx, { sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object' })
-            expect(fitView2).toHaveBeenLastCalledWith(mockView, { expr: '*' })
+            expect(fitView2).toHaveBeenLastCalledWith(view, { expr: '*' })
             expect(mol.fitView).not.toHaveBeenCalled()
         })
 
         it('uses fitView2(view, rend.sel) when renderer has both sel and client.fitView2', () => {
             const fitView2 = vi.fn()
-            const sel = { __sel: true }
-            const client = { fitView2 }
-            const rend = { sel, getClientObj: () => client }
-            const { ctx, mockView } = makeCtx({ getRenderer: vi.fn(() => rend) })
+            const rend = fakeRenderer({ uid: 100 })
+            rend.sel = { __sel: true }
+            const { ctx, view } = makeCtx(fakeObject({ renderers: [rend], extra: { fitView2 } }))
             const res = services.focusOnNode(ctx, {
                 sceneId: 1, viewId: 2, nodeId: 100, nodeType: 'renderer',
             })
             expect(res.ok).toBe(true)
-            expect(fitView2).toHaveBeenCalledWith(mockView, sel)
+            expect(fitView2).toHaveBeenCalledWith(view, rend.sel)
         })
 
         it('falls back to view.setViewCenter when renderer has has_center but no fitView', () => {
             const pos = { __pos: true }
-            const rend = {
-                sel: null,
-                has_center: true,
-                getCenter: () => pos,
-                getClientObj: () => ({}),  // no fitView
-            }
-            const { ctx, mockView } = makeCtx({ getRenderer: vi.fn(() => rend) })
+            const rend = fakeRenderer({ uid: 100, extra: { getCenter: () => pos } })
+            // Not a molecule: the object has no fitView.
+            const { ctx, view } = makeCtx(fakeObject({ className: 'MolSurfObj', renderers: [rend] }))
             const res = services.focusOnNode(ctx, {
                 sceneId: 1, viewId: 2, nodeId: 100, nodeType: 'renderer',
             })
             expect(res.ok).toBe(true)
-            expect(mockView.setViewCenter).toHaveBeenCalledWith(pos)
+            expect(view.setViewCenter).toHaveBeenCalledWith(pos)
         })
 
         // The action log replays this op by name, so the name and the
         // arguments are a wire format. `record: false` is how focusOnNodes
         // and focusAllViewsOnNode keep their own row to one op.
         it('records focus_node with the node and its kind, unless the caller records', () => {
-            const { ctx } = makeCtx({ getObject: vi.fn(() => ({ fitView: vi.fn() })) })
+            const { ctx } = makeCtx(fakeObject({ uid: 10 }))
             vi.mocked(recordOp).mockClear()
             services.focusOnNode(ctx, { sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object' })
             services.focusOnNode(ctx, { sceneId: 1, viewId: 2, nodeId: 10, nodeType: 'object', record: false })
@@ -150,7 +116,7 @@ describe('sceneOps service', () => {
         // One op for the whole selection, without the uids that name nothing;
         // a single node left takes the focusOnNode path but is not recorded twice.
         it('focusOnNodes records one focus_nodes with the nodes that exist, and nothing when none does', () => {
-            const { ctx } = makeCtx({ getObject: vi.fn((id: number) => (id === 10 ? { fitView: vi.fn() } : null)) })
+            const { ctx } = makeCtx(fakeObject({ uid: 10 }))
             vi.mocked(recordOp).mockClear()
             expect(services.focusOnNodes(ctx, { sceneId: 1, viewId: 2, nodeIds: [10, 999] }).ok).toBe(true)
             expect(services.focusOnNodes(ctx, { sceneId: 1, viewId: 2, nodeIds: [999] }).ok).toBe(false)
@@ -162,39 +128,29 @@ describe('sceneOps service', () => {
 
     describe('deleteNode', () => {
         it('destroys an object through the scene and a renderer through its object, each under its own label', () => {
-            const obj = { name: 'mol1' }
-            const o = makeCtx({ getObject: vi.fn(() => obj) })
-            expect(services.deleteNode(o.ctx, {
-                sceneId: 1, nodeId: 10, nodeType: 'object',
-            }).ok).toBe(true)
-            expect(o.startUndoTxn).toHaveBeenCalledWith('Destroy object mol1')
-            expect(o.mockScene.destroyObject).toHaveBeenCalledWith(10)
-
-            const destroyRenderer = vi.fn()
-            const client = { name: 'mol1', destroyRenderer }
-            const rend = { name: 'rend1', getClientObj: () => client }
-            const r = makeCtx({ getRenderer: vi.fn(() => rend) })
-            expect(services.deleteNode(r.ctx, {
+            const mol = fakeObject({ uid: 10, name: 'mol1', renderers: [fakeRenderer({ uid: 100, name: 'rend1' })] })
+            const { ctx, scene } = makeCtx(mol)
+            expect(services.deleteNode(ctx, {
                 sceneId: 1, nodeId: 100, nodeType: 'renderer',
             }).ok).toBe(true)
-            expect(r.startUndoTxn).toHaveBeenCalledWith('Delete renderer: mol1/rend1')
-            expect(destroyRenderer).toHaveBeenCalledWith(100)
+            expect(mol.destroyRenderer).toHaveBeenCalledWith(100)
+            expect(services.deleteNode(ctx, {
+                sceneId: 1, nodeId: 10, nodeType: 'object',
+            }).ok).toBe(true)
+            expect(scene.destroyObject).toHaveBeenCalledWith(10)
+            expect(scene.undo.committed).toEqual(['Delete renderer: mol1/rend1', 'Destroy object mol1'])
         })
 
         it('destroys rendGroup children then the group itself in a single txn', () => {
-            const destroyRenderer = vi.fn()
-            const client = { name: 'mol1', destroyRenderer }
-            const grp = { name: 'g1', getClientObj: () => client }
-            const { ctx, startUndoTxn, commitUndoTxn } = makeCtx({
-                getRenderer: vi.fn(() => grp),
-            })
+            const mol = fakeObject({ name: 'mol1', renderers: [fakeRenderer({ uid: 50, type: '*group', name: 'g1' })] })
+            const { ctx, scene } = makeCtx(mol)
             const res = services.deleteNode(ctx, {
                 sceneId: 1, nodeId: 50, nodeType: 'rendGroup', childIds: [101, 102],
             })
             expect(res.ok).toBe(true)
-            expect(startUndoTxn).toHaveBeenCalledTimes(1)
-            expect(destroyRenderer.mock.calls.map((c) => c[0])).toEqual([101, 102, 50])
-            expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+            expect(mol.destroyRenderer.mock.calls.map((c) => c[0])).toEqual([101, 102, 50])
+            expect(scene.undo.started).toEqual(['Delete rend group: mol1/g1'])
+            expect(scene.undo.committed).toEqual(scene.undo.started)
         })
 
         it('returns ok:false for the scene node', () => {
@@ -207,124 +163,81 @@ describe('sceneOps service', () => {
 
     describe('renameNode', () => {
         it.each(['object', 'renderer'] as const)('assigns the trimmed name to an %s in a "Rename to" txn', (nodeType) => {
-            const setName = vi.fn()
-            const node = {
-                get name() { return 'before' },
-                set name(v: string) { setName(v) },
-            }
-            const { ctx, startUndoTxn } = makeCtx(
-                nodeType === 'object' ? { getObject: vi.fn(() => node) } : { getRenderer: vi.fn(() => node) },
-            )
+            const rend = fakeRenderer({ uid: 100, name: 'before' })
+            const mol = fakeObject({ uid: 10, name: 'before', renderers: [rend] })
+            const node = nodeType === 'object' ? mol : rend
+            const { ctx, scene } = makeCtx(mol)
             const res = services.renameNode(ctx, {
-                sceneId: 1, nodeId: 10, nodeType, newName: '  spaced  ',
+                sceneId: 1, nodeId: node.uid, nodeType, newName: '  spaced  ',
             })
             expect(res.ok).toBe(true)
-            expect(startUndoTxn).toHaveBeenCalledWith('Rename to spaced')
-            expect(setName).toHaveBeenCalledWith('spaced')
+            expect(scene.undo.committed).toEqual(['Rename to spaced'])
+            expect(node.sets.name).toHaveBeenCalledWith('spaced')
         })
 
         it('rejects empty / whitespace-only names', () => {
-            const setName = vi.fn()
-            const obj = {
-                get name() { return 'old' },
-                set name(v: string) { setName(v) },
-            }
-            const { ctx, startUndoTxn } = makeCtx({ getObject: vi.fn(() => obj) })
+            const mol = fakeObject({ uid: 10, name: 'old' })
+            const { ctx, scene } = makeCtx(mol)
             const res = services.renameNode(ctx, {
                 sceneId: 1, nodeId: 10, nodeType: 'object', newName: '   ',
             })
             expect(res.ok).toBe(false)
-            expect(startUndoTxn).not.toHaveBeenCalled()
-            expect(setName).not.toHaveBeenCalled()
+            expect(scene.undo.started).toEqual([])
+            expect(mol.sets.name).not.toHaveBeenCalled()
         })
 
         it('renames rendGroup and re-assigns each member group string in one txn', () => {
-            const setGrpName = vi.fn()
-            const setChildGroup = vi.fn()
-            const setOtherGroup = vi.fn()
-            const clientObj = { rend_uids: '50,100,101' }
-            const grp = {
-                uid: 50,
-                get name() { return 'oldGrp' },
-                set name(v: string) { setGrpName(v) },
-                getClientObj: () => clientObj,
-            }
-            const child = {
-                uid: 100,
-                get group() { return 'oldGrp' },
-                set group(v: string) { setChildGroup(v) },
-            }
-            const other = {
-                uid: 101,
-                get group() { return '' },
-                set group(v: string) { setOtherGroup(v) },
-            }
-            const getRenderer = vi.fn((uid: number) =>
-                uid === 50 ? grp : uid === 100 ? child : uid === 101 ? other : null)
-            const { ctx, startUndoTxn, commitUndoTxn } = makeCtx({ getRenderer })
+            const grp = fakeRenderer({ uid: 50, type: '*group', name: 'oldGrp' })
+            const child = fakeRenderer({ uid: 100, group: 'oldGrp' })
+            const other = fakeRenderer({ uid: 101 })
+            const { ctx, scene } = makeCtx(fakeObject({ renderers: [grp, child, other] }))
             const res = services.renameNode(ctx, {
                 sceneId: 1, nodeId: 50, nodeType: 'rendGroup', newName: 'newGrp',
             })
             expect(res.ok).toBe(true)
             // Single txn, UXP onRenameRendGrp label.
-            expect(startUndoTxn).toHaveBeenCalledTimes(1)
-            expect(startUndoTxn).toHaveBeenCalledWith('Change rend group name: newGrp')
-            expect(setGrpName).toHaveBeenCalledWith('newGrp')
+            expect(scene.undo.started).toEqual(['Change rend group name: newGrp'])
+            expect(scene.undo.committed).toEqual(scene.undo.started)
+            expect(grp.sets.name).toHaveBeenCalledWith('newGrp')
             // Member matched by OLD group name follows; unrelated sibling stays.
-            expect(setChildGroup).toHaveBeenCalledWith('newGrp')
-            expect(setOtherGroup).not.toHaveBeenCalled()
-            expect(commitUndoTxn).toHaveBeenCalledTimes(1)
+            expect(child.sets.group).toHaveBeenCalledWith('newGrp')
+            expect(other.sets.group).not.toHaveBeenCalled()
         })
 
         it('rejects rendGroup rename when another renderer holds the name scene-wide', () => {
-            const setGrpName = vi.fn()
-            const grp = {
-                uid: 50,
-                get name() { return 'oldGrp' },
-                set name(v: string) { setGrpName(v) },
-                getClientObj: () => null,
-            }
-            const { ctx, startUndoTxn } = makeCtx({
-                getRenderer: vi.fn(() => grp),
-                getRendByName: vi.fn(() => ({ uid: 60 })),
-            })
+            const grp = fakeRenderer({ uid: 50, type: '*group', name: 'oldGrp' })
+            const { ctx, scene } = makeCtx(
+                fakeObject({ renderers: [grp] }),
+                fakeObject({ renderers: [fakeRenderer({ uid: 60, name: 'taken' })] }),
+            )
             const res = services.renameNode(ctx, {
                 sceneId: 1, nodeId: 50, nodeType: 'rendGroup', newName: 'taken',
             })
             expect(res.ok).toBe(false)
-            expect(startUndoTxn).not.toHaveBeenCalled()
-            expect(setGrpName).not.toHaveBeenCalled()
+            expect(scene.undo.started).toEqual([])
+            expect(grp.sets.name).not.toHaveBeenCalled()
         })
 
         it('allows rendGroup rename when getRendByName resolves to the group itself', () => {
-            const setGrpName = vi.fn()
-            const grp = {
-                uid: 50,
-                get name() { return 'oldGrp' },
-                set name(v: string) { setGrpName(v) },
-                getClientObj: () => null,
-            }
-            const { ctx } = makeCtx({
-                getRenderer: vi.fn(() => grp),
-                getRendByName: vi.fn(() => grp),
-            })
+            const grp = fakeRenderer({ uid: 50, type: '*group', name: 'oldGrp' })
+            const { ctx } = makeCtx(fakeObject({ renderers: [grp] }))
             const res = services.renameNode(ctx, {
                 sceneId: 1, nodeId: 50, nodeType: 'rendGroup', newName: 'oldGrp',
             })
             expect(res.ok).toBe(true)
-            expect(setGrpName).toHaveBeenCalledWith('oldGrp')
+            expect(grp.sets.name).toHaveBeenCalledWith('oldGrp')
         })
 
         it('renames the scene via scene.setName under undo txn', () => {
-            const { ctx, setName, startUndoTxn } = makeCtx()
+            const { ctx, scene } = makeCtx()
             const res = services.renameNode(ctx, {
                 sceneId: 1, nodeId: 1, nodeType: 'scene', newName: 'My Scene',
             })
             expect(res.ok).toBe(true)
-            expect(startUndoTxn).toHaveBeenCalledWith('Rename to My Scene')
+            expect(scene.undo.committed).toEqual(['Rename to My Scene'])
             // Scene.name is read-only at the .qif level, so the worker
             // calls setName(name) rather than assigning to .name.
-            expect(setName).toHaveBeenCalledWith('My Scene')
+            expect(scene.setName).toHaveBeenCalledWith('My Scene')
         })
     })
 })

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { services } from '@renderer/worker/server/services/sceneTree/sceneTree.service'
-import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { okOf } from '@renderer/worker/testing'
+import { fakeObject, fakeRenderer, fakeScene, makeWorkerCtx, okOf } from '@renderer/worker/testing'
 import { recordOp } from '@renderer/worker/server/actions/serviceOps'
 
 // Replaced whole: the real module imports the op catalogue, which imports
@@ -11,111 +10,25 @@ vi.mock('@renderer/worker/server/actions/serviceOps', () => ({
     recordDeleteNode: vi.fn(),
 }))
 
-interface FixtureOpts {
-    /** uid -> initial visible state for objects. */
-    objs?: Record<number, { visible: boolean }>
-    /**
-     * uid -> initial state for renderers (or rendGroups). `name` matters
-     * for rendGroups; `group` marks membership of a renderer in a group.
-     */
-    rends?: Record<number, { visible: boolean; name?: string; group?: string }>
-}
-
-function makeFixture(opts: FixtureOpts = {}) {
-    const objs = opts.objs ?? {}
-    const rends = opts.rends ?? {}
-
-    const objRecs: Record<number, {
-        visible: boolean
-        setVisible: ReturnType<typeof vi.fn>
-        destroyRenderer: ReturnType<typeof vi.fn>
-    }> = {}
-    for (const [uidStr, init] of Object.entries(objs)) {
-        const uid = Number(uidStr)
-        const setVisible = vi.fn((v: boolean) => { objRecs[uid].visible = v })
-        const destroyRenderer = vi.fn()
-        objRecs[uid] = {
-            visible: init.visible,
-            setVisible, destroyRenderer,
-        }
-    }
-    const rendRecs: Record<number, {
-        visible: boolean
-        setVisible: ReturnType<typeof vi.fn>
-        parentUid: number
-        name: string
-        group: string
-    }> = {}
-    for (const [uidStr, init] of Object.entries(rends)) {
-        const uid = Number(uidStr)
-        const setVisible = vi.fn((v: boolean) => { rendRecs[uid].visible = v })
-        rendRecs[uid] = {
-            visible: init.visible, setVisible, parentUid: 10,
-            name: init.name ?? '', group: init.group ?? '',
-        }
-    }
-
-    const startUndoTxn = vi.fn()
-    const commitUndoTxn = vi.fn()
-    const rollbackUndoTxn = vi.fn()
-    const destroyObject = vi.fn()
-
-    const scene = {
-        getObject: vi.fn((uid: number) => {
-            const rec = objRecs[uid]
-            if (!rec) return null
-            return {
-                uid,
-                get visible(): boolean { return rec.visible },
-                set visible(v: boolean) { rec.setVisible(v) },
-                destroyRenderer: rec.destroyRenderer,
-            }
-        }),
-        getRenderer: vi.fn((uid: number) => {
-            const rec = rendRecs[uid]
-            if (!rec) return null
-            const objRec = objRecs[rec.parentUid]
-            const parent = objRec
-                ? {
-                    destroyRenderer: objRec.destroyRenderer,
-                    // Sibling enumeration used by the rendGroup cascade.
-                    get rend_uids(): string {
-                        return Object.entries(rendRecs)
-                            .filter(([, r]) => r.parentUid === rec.parentUid)
-                            .map(([u]) => u)
-                            .join(',')
-                    },
-                }
-                : null
-            return {
-                uid,
-                name: rec.name,
-                group: rec.group,
-                get visible(): boolean { return rec.visible },
-                set visible(v: boolean) { rec.setVisible(v) },
-                getClientObj: () => parent,
-            }
-        }),
-        destroyObject,
-        startUndoTxn, commitUndoTxn, rollbackUndoTxn,
-    }
-
-    const ctx = {
-        sceMgr: { getScene: vi.fn(() => scene) },
-    } as unknown as WorkerContext
-
-    return {
-        ctx, scene, objRecs, rendRecs, destroyObject,
-        startUndoTxn, commitUndoTxn,
-    }
+/** Object 10 carrying `rends`: uid -> its state (`name` for a group, `group` for a member). */
+function makeFixture(
+    rends: Record<number, { visible: boolean; type?: string; name?: string; group?: string }> = {},
+    objVisible = true,
+) {
+    const obj = fakeObject({
+        uid: 10,
+        visible: objVisible,
+        renderers: Object.entries(rends).map(([uid, init]) => fakeRenderer({ uid: Number(uid), ...init })),
+    })
+    const scene = fakeScene({ uid: 7, objects: [obj] })
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    const setVisible = (uid: number) => scene.getRenderer(uid)!.sets.visible
+    return { ctx, scene, obj, setVisible }
 }
 
 describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
     it('shows multiple objects + renderers under a single "Show multiple" txn', () => {
-        const f = makeFixture({
-            objs: { 10: { visible: false } },
-            rends: { 100: { visible: false }, 101: { visible: true } },
-        })
+        const f = makeFixture({ 100: { visible: false }, 101: { visible: true } }, false)
         const res = services.bulkSetNodeVisible(f.ctx, {
             sceneId: 7,
             visible: true,
@@ -126,22 +39,18 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
             ],
         })
         expect(res).toEqual({ ok: true, applied: 3 })
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Show multiple')
-        expect(f.commitUndoTxn).toHaveBeenCalledTimes(1)
-        expect(f.objRecs[10].setVisible).toHaveBeenCalledWith(true)
-        expect(f.rendRecs[100].setVisible).toHaveBeenCalledWith(true)
+        expect(f.scene.undo.committed).toEqual(['Show multiple'])
+        expect(f.obj.sets.visible).toHaveBeenCalledWith(true)
+        expect(f.setVisible(100)).toHaveBeenCalledWith(true)
         // Already visible -> skip the property write per UXP onShowHideCmd.
-        expect(f.rendRecs[101].setVisible).not.toHaveBeenCalled()
+        expect(f.setVisible(101)).not.toHaveBeenCalled()
     })
 
     it('cascades rendGroup visibility to its member renderers within the single txn', () => {
         const f = makeFixture({
-            objs: { 10: { visible: true } },
-            rends: {
-                200: { visible: true, name: 'grp1' },   // rendGroup
-                201: { visible: true, group: 'grp1' },  // member
-                202: { visible: true, group: '' },      // unrelated sibling
-            },
+            200: { visible: true, type: '*group', name: 'grp1' },
+            201: { visible: true, group: 'grp1' },  // member
+            202: { visible: true },                 // unrelated sibling
         })
         const res = services.bulkSetNodeVisible(f.ctx, {
             sceneId: 7,
@@ -150,11 +59,10 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
         })
         // applied counts selected items, not cascaded children.
         expect(res).toEqual({ ok: true, applied: 1 })
-        expect(f.startUndoTxn).toHaveBeenCalledTimes(1)
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Hide multiple')
-        expect(f.rendRecs[200].setVisible).toHaveBeenCalledWith(false)
-        expect(f.rendRecs[201].setVisible).toHaveBeenCalledWith(false)
-        expect(f.rendRecs[202].setVisible).not.toHaveBeenCalled()
+        expect(f.scene.undo.started).toEqual(['Hide multiple'])
+        expect(f.setVisible(200)).toHaveBeenCalledWith(false)
+        expect(f.setVisible(201)).toHaveBeenCalledWith(false)
+        expect(f.setVisible(202)).not.toHaveBeenCalled()
     })
 
     // The log replays one set_visible per node it could address: a node that
@@ -162,9 +70,8 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
     // follow it), and a node that is gone or has no visibility is not.
     it('records set_visible per selected node, with the state it was set to', () => {
         const f = makeFixture({
-            objs: { 10: { visible: false } },
-            rends: { 200: { visible: true, name: 'grp1' }, 201: { visible: true, group: 'grp1' } },
-        })
+            200: { visible: true, type: '*group', name: 'grp1' }, 201: { visible: true, group: 'grp1' },
+        }, false)
         vi.mocked(recordOp).mockClear()
         services.bulkSetNodeVisible(f.ctx, {
             sceneId: 7,
@@ -183,26 +90,23 @@ describe('bulkSceneNodeOps.bulkSetNodeVisible', () => {
     })
 
     it('rejects when all items are non-operable types', () => {
-        const f = makeFixture({})
+        const f = makeFixture()
         const res = services.bulkSetNodeVisible(f.ctx, {
             sceneId: 7,
             visible: true,
             items: [{ nodeId: 7, nodeType: 'scene' }],
         })
         expect(res).toMatchObject({ ok: false })
-        expect(f.startUndoTxn).not.toHaveBeenCalled()
+        expect(f.scene.undo.started).toEqual([])
     })
 })
 
 describe('bulkSceneNodeOps.bulkDeleteNode', () => {
     it('destroys objects + renderers + rendGroups under a single "Delete multiple" txn', () => {
         const f = makeFixture({
-            objs: { 10: { visible: true } },
-            rends: {
-                100: { visible: true },
-                200: { visible: true },  // rendGroup
-                201: { visible: true },  // child of group 200
-            },
+            100: { visible: true },
+            200: { visible: true, type: '*group' },
+            201: { visible: true },  // child of group 200, by childIds only
         })
         const res = services.bulkDeleteNode(f.ctx, {
             sceneId: 7,
@@ -213,18 +117,18 @@ describe('bulkSceneNodeOps.bulkDeleteNode', () => {
             ],
         })
         expect(res).toEqual({ ok: true, applied: 3 })
-        expect(f.startUndoTxn).toHaveBeenCalledWith('Delete multiple')
+        expect(f.scene.undo.committed).toEqual(['Delete multiple'])
         // renderer 100 destroyed via parent obj.
-        expect(f.objRecs[10].destroyRenderer).toHaveBeenCalledWith(100)
+        expect(f.obj.destroyRenderer).toHaveBeenCalledWith(100)
         // rendGroup 200: child 201 first, then 200 itself.
-        expect(f.objRecs[10].destroyRenderer).toHaveBeenCalledWith(201)
-        expect(f.objRecs[10].destroyRenderer).toHaveBeenCalledWith(200)
+        expect(f.obj.destroyRenderer).toHaveBeenCalledWith(201)
+        expect(f.obj.destroyRenderer).toHaveBeenCalledWith(200)
         // object 10 destroyed via scene.destroyObject.
-        expect(f.destroyObject).toHaveBeenCalledWith(10)
+        expect(f.scene.destroyObject).toHaveBeenCalledWith(10)
     })
 
     it('skips items that cannot be resolved but still applies the rest', () => {
-        const f = makeFixture({ objs: { 10: { visible: true } } })
+        const f = makeFixture()
         const res = okOf(services.bulkDeleteNode(f.ctx, {
             sceneId: 7,
             items: [
@@ -233,7 +137,7 @@ describe('bulkSceneNodeOps.bulkDeleteNode', () => {
             ],
         }))
         expect(res.applied).toBe(1)
-        expect(f.destroyObject).toHaveBeenCalledTimes(1)
-        expect(f.destroyObject).toHaveBeenCalledWith(10)
+        expect(f.scene.destroyObject).toHaveBeenCalledTimes(1)
+        expect(f.scene.destroyObject).toHaveBeenCalledWith(10)
     })
 })

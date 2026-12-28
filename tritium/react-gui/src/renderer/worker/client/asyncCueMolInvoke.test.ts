@@ -12,32 +12,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class { constructor() {} } }))
 
-let capturedWorker: MockWorker | null = null
-
-class MockWorker {
-  onmessage: ((ev: MessageEvent) => any) | null = null
-  postMessage = vi.fn()
-  terminate = vi.fn()
-  constructor(_url: any) { capturedWorker = this }
-  respond(method: string, seqno: number, ok: boolean, ...result: any[]): void {
-    this.onmessage?.({ data: [method, seqno, ok, ...result] } as MessageEvent)
-  }
-}
-
 import { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
-
-function lastSent(): { method: string; seqno: number; args: unknown[] } {
-  const calls = capturedWorker!.postMessage.mock.calls
-  const payload = calls[calls.length - 1][0] as any[]
-  return { method: payload[0], seqno: payload[1], args: payload.slice(2) }
-}
+import { stubWorker, type StubbedWorker } from '@renderer/worker/testing'
 
 describe('AsyncCueMol.invokeWorker -- wire contract', () => {
   let cm: AsyncCueMol
+  let worker: StubbedWorker
 
   beforeEach(() => {
-    capturedWorker = null
-    vi.stubGlobal('Worker', MockWorker)
+    worker = stubWorker()
     cm = new AsyncCueMol()
   })
 
@@ -47,7 +30,7 @@ describe('AsyncCueMol.invokeWorker -- wire contract', () => {
 
   it('postMessage payload is [method, seqno, ...args]', () => {
     cm.invokeWorker('myService', { foo: 1 }, 42)
-    const sent = lastSent()
+    const sent = worker.lastSent()
     expect(sent.method).toBe('myService')
     expect(typeof sent.seqno).toBe('number')
     expect(sent.args).toEqual([{ foo: 1 }, 42])
@@ -55,42 +38,42 @@ describe('AsyncCueMol.invokeWorker -- wire contract', () => {
 
   it('invokeService sends [name, seqno, argsObject] with the args object unchanged', () => {
     void cm.invokeService('naviHitTest', { viewId: 1, x: 10, y: 20 })
-    const sent = lastSent()
+    const sent = worker.lastSent()
     expect(sent.method).toBe('naviHitTest')
     expect(sent.args).toEqual([{ viewId: 1, x: 10, y: 20 }])
   })
 
   it('successful response resolves with the full result tail array', async () => {
     const promise = cm.invokeWorker('svc')
-    const sent = lastSent()
-    capturedWorker!.respond(sent.method, sent.seqno, true, 'a', 'b', 3)
+    const sent = worker.lastSent()
+    worker.respond(sent, true, 'a', 'b', 3)
     const result = await promise
     expect(result).toEqual(['a', 'b', 3])
   })
 
   it('failed response rejects with the error message', async () => {
     const promise = cm.invokeWorker('svc')
-    const sent = lastSent()
-    capturedWorker!.respond(sent.method, sent.seqno, false, 'boom')
+    const sent = worker.lastSent()
+    worker.respond(sent, false, 'boom')
     await expect(promise).rejects.toBeDefined()
   })
 
   it('seqno increments per call', () => {
     cm.invokeWorker('a')
-    const s1 = lastSent().seqno
+    const s1 = worker.lastSent().seqno
     cm.invokeWorker('b')
-    const s2 = lastSent().seqno
+    const s2 = worker.lastSent().seqno
     expect(s2).toBeGreaterThan(s1)
   })
 
   it('concurrent calls resolve independently in any order', async () => {
     const p1 = cm.invokeWorker('first')
-    const sent1 = lastSent()
+    const sent1 = worker.lastSent()
     const p2 = cm.invokeWorker('second')
-    const sent2 = lastSent()
+    const sent2 = worker.lastSent()
 
-    capturedWorker!.respond(sent2.method, sent2.seqno, true, 'second-result')
-    capturedWorker!.respond(sent1.method, sent1.seqno, true, 'first-result')
+    worker.respond(sent2, true, 'second-result')
+    worker.respond(sent1, true, 'first-result')
 
     expect(await p1).toEqual(['first-result'])
     expect(await p2).toEqual(['second-result'])
@@ -101,13 +84,11 @@ describe('AsyncCueMol.invokeWorker -- wire contract', () => {
     // Per WorkerTransport.postMessage, the `transfer` arg is a single
     // transferable that the implementation wraps as [transfer] for postMessage.
     cm.invokeWorkerWithTransfer('bind', buf, buf, 1)
-    const calls = capturedWorker!.postMessage.mock.calls
-    const lastCall = calls[calls.length - 1]
-    const payload = lastCall[0] as any[]
-    expect(payload[0]).toBe('bind')
-    expect(typeof payload[1]).toBe('number')
-    expect(payload.slice(2)).toEqual([buf, 1])
+    const sent = worker.lastSent()
+    expect(sent.method).toBe('bind')
+    expect(typeof sent.seqno).toBe('number')
+    expect(sent.args).toEqual([buf, 1])
     // second arg to postMessage is the transfer list (always [xfer]).
-    expect(lastCall[1]).toEqual([buf])
+    expect(worker.postMessage.mock.lastCall![1]).toEqual([buf])
   })
 })
