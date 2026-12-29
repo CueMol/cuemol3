@@ -15,6 +15,7 @@ import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { withUndoTxn } from '../withUndoTxn';
+import { refuseGuiEdit } from '@renderer/worker/server/actions/guiEdit';
 import { resolvePropTarget } from './target';
 import { NON_RESETTABLE_KEYS, isMolSelectionType } from '@renderer/worker/shared/genericProps';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
@@ -108,6 +109,8 @@ export function setGenericProp(
     // redraws via the prop-change event, but nothing is recorded for undo).
     // Restricted to plain `set` writes; selection / reset never preview.
     if (args.mode === 'preview' && args.op === 'set') {
+        const refused = args.nodeType === 'view' ? null : refuseGuiEdit(scene);
+        if (refused) return refused;
         try {
             target.setProp(args.propName, args.value);
         } catch (e) {

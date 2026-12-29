@@ -12,6 +12,7 @@
 import React from 'react'
 import { PluginRoots, WindowHostResponder } from '@renderer/plugin-host'
 import { AppBoot, AppCommands, AppShell, E2eBridge, RenderWindowBridge } from './shell'
+import { EditRefusedNotice } from './shell/EditRefusedNotice'
 import { UpdateBridge } from './features/update/UpdateBridge'
 
 const App: React.FC = () => (
@@ -28,6 +29,8 @@ const App: React.FC = () => (
         a scene, open a scene file), for the agent and MCP alike. */}
     <WindowHostResponder />
     <RenderWindowBridge />
+    {/* Says why an edit did nothing while a command or an agent turn runs. */}
+    <EditRefusedNotice />
     {/* The app update status from main, as notifications and dialogs. */}
     <UpdateBridge />
     {/* Dev-only surface for the UI layout inspector; inert unless ?e2e=1. */}

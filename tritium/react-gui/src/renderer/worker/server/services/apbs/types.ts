@@ -41,6 +41,8 @@ export interface ApbsJobEntry {
   startedAt: number;
   timer: ReturnType<typeof setInterval> | null;
   cancelled: boolean;
+  /** Started from the window, not by an op whose own transaction is open meanwhile. */
+  fromGui: boolean;
 }
 
 export interface Grid {

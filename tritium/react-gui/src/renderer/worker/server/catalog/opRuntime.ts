@@ -27,7 +27,9 @@
  * transaction would have its edits committed or undone with the first's. So
  * each caller checks `txnBusy()` before it starts and refuses rather than
  * waits: an agent turn can sit on its transaction for minutes while the
- * model thinks, longer than any remote caller should hang.
+ * model thinks, longer than any remote caller should hang. An edit made in the
+ * GUI meanwhile is refused too, on the scene whose transaction is open
+ * (`actions/guiEdit.ts`).
  */
 
 import type { Scene } from '@cuemol/core/src/wrappers/Scene'
@@ -35,6 +37,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { validateSelection } from '@renderer/worker/server/services/select/validateSelection'
 import { asOneOp, insideOp, noteEntry, txnBegin, txnEnd, txnOpen } from '@renderer/worker/server/actions/actionLog'
 import type { ActionSource } from '@renderer/worker/server/actions/actionLog'
+import { asAction } from '@renderer/worker/server/actions/guiEdit'
 import type { AnyOp, OpContext, OpOutcome } from './op'
 import { withoutTaskReport } from '@renderer/worker/server/services/helpers/taskReport'
 import { invalidNameReason } from '@renderer/worker/shared/nodeName'
@@ -206,7 +209,7 @@ export async function runInTxn<T>(
   txnBegin(scene, label, source)
   openTxns++
   try {
-    return await body()
+    return await asAction(body)
   } finally {
     openTxns--
     const commit = mutated()
@@ -224,7 +227,7 @@ export async function runInTxn<T>(
 export async function runExclusive<T>(body: () => Promise<T>): Promise<T> {
   openTxns++
   try {
-    return await body()
+    return await asAction(body)
   } finally {
     openTxns--
   }

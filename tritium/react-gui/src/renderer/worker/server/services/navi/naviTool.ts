@@ -9,6 +9,7 @@ import type { ResidRangeSet } from '@cuemol/core/src/wrappers/ResidRangeSet';
 import type { MolResidue } from '@cuemol/core/src/wrappers/MolResidue';
 import type { HitTestResult } from '@renderer/types';
 import { withUndoTxn } from '../withUndoTxn';
+import { refuseGuiEdit } from '@renderer/worker/server/actions/guiEdit';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { quoteSelName } from '@renderer/worker/server/services/helpers/selName';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
@@ -120,7 +121,8 @@ export async function naviClickAtom(ctx: WorkerContext, args: NaviClickAtomArgs)
     const view = ctx.sceMgr.getView(args.viewId) as GUIView;
     const scene = view.getScene();
     const mol = scene.getObject(raw.obj_id) as MolCoord;
-    if (mol) {
+    // Only the window calls this, and the hit test has been waited for.
+    if (mol && !refuseGuiEdit(scene, true)) {
         withUndoTxn(scene, 'Add atom label', () => {
             const on = toggleAtomLabel(mol, raw.atom_id);
             // Recorded as the state it leaves, so running it again does not undo it.
@@ -320,6 +322,8 @@ export async function naviResidSel(ctx: WorkerContext, args: NaviResidSelArgs): 
     const residIndex: string = atom.residIndex;
     const chain = quoteSelName(chainName);
     if (!chain) return { handled: false };
+
+    if (refuseGuiEdit(scene, true)) return { handled: false };
 
     let selStr: string | undefined;
     withUndoTxn(scene, 'Toggle select atom(s)', () => {

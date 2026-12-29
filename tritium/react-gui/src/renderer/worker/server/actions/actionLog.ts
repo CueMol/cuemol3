@@ -110,6 +110,8 @@ interface SceneLog {
   frames: Frame[]
   /** Ops running now; a service they call must not record itself again. */
   opDepth: number
+  /** Called once each when the last open transaction ends. */
+  waiters: (() => void)[]
 }
 
 /** Whether old runs of the same edit are merged (off: every commit stays its own step, as before). */
@@ -154,7 +156,7 @@ const listeners = new Set<(sceneId: number) => void>()
 function logOf(sceneId: number): SceneLog {
   let log = logs.get(sceneId)
   if (!log) {
-    log = { rows: [], frames: [], opDepth: 0 }
+    log = { rows: [], frames: [], opDepth: 0, waiters: [] }
     logs.set(sceneId, log)
   }
   return log
@@ -255,6 +257,7 @@ export function txnEnd(scene: Scene, committed: boolean): void {
   const log = logOf(sceneId)
   const frame = log.frames.pop()
   if (!frame) return
+  if (log.frames.length === 0) for (const done of log.waiters.splice(0)) done()
   if (!committed) return
   const parent = log.frames[log.frames.length - 1]
   if (parent) {
@@ -405,6 +408,20 @@ export function insideOp(sceneId: number): boolean {
 /** Whether a transaction is open on the scene. */
 export function txnOpen(sceneId: number): boolean {
   return (logs.get(sceneId)?.frames.length ?? 0) > 0
+}
+
+/**
+ * Whether an action (anything but a GUI edit) holds the outermost transaction
+ * open on the scene. The services its ops call open theirs inside it.
+ */
+export function actionHolds(sceneId: number): boolean {
+  const outer = logs.get(sceneId)?.frames[0]
+  return outer !== undefined && outer.source !== 'gui'
+}
+
+/** Resolves when the outermost transaction open on the scene ends. */
+export function whenTxnsEnd(sceneId: number): Promise<void> {
+  return new Promise((done) => { logOf(sceneId).waiters.push(done) })
 }
 
 /**

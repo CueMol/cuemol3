@@ -12,7 +12,7 @@ import { ACTIONS_CHANGED_CHANNEL } from '@renderer/worker/shared/actionTypes';
 import { ANIM_PROGRESS_CHANNEL } from '@renderer/worker/shared/animTypes';
 import { APBS_PROGRESS_CHANNEL } from '@renderer/worker/shared/apbsTypes';
 import type { PluginChannelName } from '@renderer/worker/shared/pluginCalls';
-import { STREAM_PROGRESS_CHANNEL, type PushKey, type PushMap } from '@renderer/worker/shared/pushChannels';
+import { EDIT_REFUSED_CHANNEL, STREAM_PROGRESS_CHANNEL, type PushKey, type PushMap } from '@renderer/worker/shared/pushChannels';
 import { RENDER_PROGRESS_CHANNEL } from '@renderer/worker/shared/renderTypes';
 import { WINDOW_REQUEST_CHANNEL } from '@renderer/worker/shared/windowTypes';
 import type { ElectronFileFilter } from '@shared/types/fileDialog';
@@ -94,6 +94,11 @@ export class AsyncCueMol {
     /** Subscribe to `actions-changed`: a scene's undo steps changed (payload: its uid). */
     subscribeActionsChanged(cb: PushListener<typeof ACTIONS_CHANGED_CHANNEL>): () => void {
         return this._transport.subscribe(ACTIONS_CHANGED_CHANNEL, cb);
+    }
+
+    /** Subscribe to `edit-refused`: a GUI edit was not made because an action holds the scene (payload: its uid). */
+    subscribeEditRefused(cb: PushListener<typeof EDIT_REFUSED_CHANNEL>): () => void {
+        return this._transport.subscribe(EDIT_REFUSED_CHANNEL, cb);
     }
 
     /** Subscribe to `window-request`: an op asking the window for a scene tab action. */

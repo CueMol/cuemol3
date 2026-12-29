@@ -57,6 +57,7 @@ const Probe: React.FC = () => {
 
 function makeCm() {
     return {
+        subscribeEditRefused: () => () => undefined,
         invokeService: vi.fn((name: string) =>
             Promise.resolve(name === 'listCameras' ? { ok: true, cameras: CAMERAS } : { ok: true, entries: [] }),
         ),

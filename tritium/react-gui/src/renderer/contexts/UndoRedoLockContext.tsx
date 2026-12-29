@@ -13,10 +13,8 @@
  * toolbar buttons and re-push the native menu's enabled flags, which a ref
  * would not make it do.
  *
- * This suppresses the *running* of undo / redo, not editing: the user can
- * still change the scene while a lock is held, and those edits land in the
- * open transaction. Preventing that is a separate problem (see
- * docs/architecture/ai-agent-plugin.md).
+ * This suppresses the *running* of undo / redo. An edit made meanwhile is
+ * refused in the worker (`worker/server/actions/guiEdit.ts`).
  */
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'

@@ -15,6 +15,7 @@ vi.mock('@cuemol/core/src/wrappers/wrapper-loader', () => ({ wrapper_map: {} }))
 vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
 
 const mockCm = vi.hoisted(() => ({
+  subscribeEditRefused: () => () => undefined,
   invokeService: vi.fn(),
 }))
 vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({

@@ -29,6 +29,7 @@ vi.mock('@renderer/hooks/cuemol/useCueMolEventListener', () => ({
 
 function makeCm() {
   return {
+    subscribeEditRefused: () => () => undefined,
     invokeService: vi.fn((name: string) => {
       if (name === 'getGenericProps') {
         return Promise.resolve({ ok: true, entries: [], displayName: 'ribbon1', typeLabel: 'ribbon' })
@@ -104,6 +105,7 @@ describe('InspectorProvider', () => {
   it('ignores the answer for a node that is no longer the target, a failure included', async () => {
     const calls = new Map<number, { reply: () => void; fail: () => void }>()
     env.cm = {
+      subscribeEditRefused: () => () => undefined,
       invokeService: vi.fn((_name: string, args: { nodeId: number }) => new Promise((resolve, reject) => {
         calls.set(args.nodeId, {
           reply: () => resolve({ ok: true, entries: [{ key: 'name' }], displayName: `node${args.nodeId}`, typeLabel: 'ribbon' }),

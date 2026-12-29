@@ -190,7 +190,7 @@ const DetailEditor: React.FC<DetailEditorProps> = ({ entry, atDefault, onSetValu
   useEffect(() => {
     setDraft(String(entry.value));
     setNumDraft(Number(entry.value));
-  }, [entry.value]);
+  }, [entry.value, entry.refusals]);
 
   const commitText = () => {
     if (draft !== String(entry.value)) {

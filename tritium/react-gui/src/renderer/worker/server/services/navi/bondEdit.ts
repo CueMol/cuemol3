@@ -33,6 +33,7 @@ import type { MolCoord } from '@cuemol/core/src/wrappers/MolCoord';
 import type { MolAnlManager } from '@cuemol/core/src/wrappers/MolAnlManager';
 import type { AtomSpec } from '@renderer/worker/server/catalog/params';
 import { withUndoTxn } from '../withUndoTxn';
+import { EDIT_REFUSED_MESSAGE, refuseGuiEdit } from '@renderer/worker/server/actions/guiEdit';
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { atomSpecOf } from '@renderer/worker/server/services/helpers/atomintr';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
@@ -191,6 +192,9 @@ export async function bondEditPick(ctx: WorkerContext, args: BondEditPickArgs): 
         resetBuffer(args.viewId, view);
         return { handled: true, picked: 0, done: true, statusMessage: 'Bond edit: molecule not found.' };
     }
+
+    // The first pick stays, so the second click can be repeated later.
+    if (refuseGuiEdit(scene, true)) return { handled: true, picked: 1, statusMessage: EDIT_REFUSED_MESSAGE };
 
     let message: string;
     try {

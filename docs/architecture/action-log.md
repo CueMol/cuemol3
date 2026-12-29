@@ -198,6 +198,21 @@ console に出す (記録の漏れを見つけるため)。
 - **view の property**: C++ は View の property の undo を持たないので、Inspector の view の property
   は txn を開かずに書く (空の commit が Redo を消すため)。記録もしない (§2.3)。
 
+**実行中の GUI の編集**: console の行、MCP の call、agent の turn、マクロは、待ち時間 (download、描画、
+モデルの応答) の間も txn を開いたままにする。その間の GUI の編集は、その txn に混ざらないように断る
+(`actions/guiEdit.ts`)。
+
+- 断るのは、その txn が開いている scene だけ (`actionHolds`)。別の scene と、undo の無い view の操作はできる。
+- op も GUI も同じ service を呼ぶので、`WorkerService.invoke` が window からの呼び出しに印を付け (`asGuiCall`)、
+  `runInTxn` / `runExclusive` がその印を外す (`asAction`)。判定は `withUndoTxn` / `undoTxnResult` の入口と、
+  txn を使わない drag の preview にある。
+- 印は同期で走る間だけ有効。`await` の後に編集する service は自分で扱う: click の選択は `refuseGuiEdit(scene, true)`
+  で断り、GUI で始めた download と APBS の結果は、捨てずに txn が閉じるのを待ってから入れる。**`await` の後に
+  編集する service を足すときは、どちらかを選ぶ**。
+- 断ったことは返事とは別に `edit-refused` で window に送り、`shell/EditRefusedNotice.tsx` が通知を 1 つ出す
+  (失敗を log に書くだけの呼び出し元が多いため)。Inspector の文字と数値の欄は今の値に戻る。
+- 保存 (`saveScene`) と「Clear undo data」は断らない。
+
 ### 2.3 記録できていないもの (既知)
 
 - 視点・frame・再生だけの入力 (PyMOL の `zoom` / `orient` / `set_view` / `frame` など、native の
