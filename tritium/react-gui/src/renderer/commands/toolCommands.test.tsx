@@ -27,6 +27,12 @@ vi.mock('@cuemol/core/src/BaseWrapper', () => ({ BaseWrapper: class {} }))
  */
 const shown = vi.hoisted(() => [] as Array<{ dialog: string; args: unknown }>)
 
+/** The scene tree selection the commands read (the real provider is not mounted). */
+const treeSelection = vi.hoisted(() => ({ node: null as { id: number; type: string } | null }))
+vi.mock('@renderer/state/sceneTree', () => ({
+    useSceneTreeSelectionIfAny: () => treeSelection.node,
+}))
+
 vi.mock('@renderer/dialogs/ChangeChainIdDialogProvider', () => ({
     useShowChangeChainIdDialog: () => (args: unknown) => {
         shown.push({ dialog: 'changeChainId', args })
@@ -125,6 +131,26 @@ describe('useToolCommands', () => {
             { dialog: 'changeChainId', args: { sceneId: 7 } },
             { dialog: 'cutSurfByPlane', args: { sceneId: 7, viewId: 3 } },
             { dialog: 'molSuperpose', args: { sceneId: 7, viewId: 3 } },
+        ])
+        h.unmount()
+    })
+
+    // The cutter dialog is drawn above the tree's provider and cannot read the
+    // selection itself (it once did, and always started on the first renderer).
+    it('passes the renderer selected in the scene tree to the plane cutter only', async () => {
+        shown.length = 0
+        treeSelection.node = { id: 55, type: 'renderer' }
+        const h = mount(() => ({ scene_uid: 7, view_id: 3 }))
+        await h.result.dispatch(CmdId.UiCutSurfByPlaneDialog)
+        await h.result.dispatch(CmdId.UiMolSuperpose)
+        treeSelection.node = { id: 9, type: 'object' }
+        h.rerender()
+        await h.result.dispatch(CmdId.UiCutSurfByPlaneDialog)
+        treeSelection.node = null
+        expect(shown.map((x) => x.args)).toEqual([
+            { sceneId: 7, viewId: 3, initialTargetId: 55 },
+            { sceneId: 7, viewId: 3 },
+            { sceneId: 7, viewId: 3 },
         ])
         h.unmount()
     })

@@ -129,6 +129,26 @@ describe('CutSurfByPlaneDialog clip methods', () => {
         handle.unmount()
     })
 
+    // The list kept from the last open does not have the renderer yet; the
+    // pick must wait for the fresh list instead of falling to the first entry.
+    it('starts on initialTargetId, also when the renderer is new since the last open', async () => {
+        const props = { sceneId: 7, viewId: 3, onConfirm: () => {}, onCancel: () => {} }
+        const el = (extra: object) => React.createElement(CutSurfByPlaneDialog, { ...props, ...extra } as never)
+        invokeService.mockImplementation((name: string) =>
+            Promise.resolve(name === 'listClipTargets' ? { ok: true, targets: [TARGETS[0]] } : { ok: true }))
+        const handle = mountTree(el({ visible: true }))
+        await flushPromises()
+        handle.rerender(el({ visible: false }))
+        route()
+        handle.rerender(el({ visible: true, initialTargetId: 60 }))
+        await flushPromises()
+
+        await act(async () => { okButton().click() })
+        await flushPromises()
+        expect(callsOf('clipRendererByPlane')[0][1]).toEqual({ sceneId: 7, viewId: 3, rendIds: [61, 62] })
+        handle.unmount()
+    })
+
     it('Remove clip offers the clipped targets only and unclips every member of a group', async () => {
         route()
         const handle = mount()

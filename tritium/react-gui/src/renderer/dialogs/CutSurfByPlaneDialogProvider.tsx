@@ -11,6 +11,8 @@ void React
 export interface CutSurfByPlaneDialogArgs {
     sceneId: number
     viewId: number
+    /** The renderer or group selected in the scene tree, when there is one. */
+    initialTargetId?: number
 }
 
 export const {
