@@ -57,7 +57,6 @@ const UMBREON: Record<string, Value> = {
     aoIntensity: 1,
     aoDiffuseFactor: 1,
     aoMultiScale: true,
-    aoBentNormal: true,
     aoLowDiscrepancy: true,
     aoGather: 'Per output pixel',
     shadows: false,

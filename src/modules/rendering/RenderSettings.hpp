@@ -58,7 +58,6 @@ namespace render {
     double m_aoIntensity;
     double m_aoDiffuseFactor;
     bool m_aoMultiScale;
-    bool m_aoBentNormal;
     bool m_aoLowDiscrepancy;
     LString m_aoGather;
     bool m_shadows;

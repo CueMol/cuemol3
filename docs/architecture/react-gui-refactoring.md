@@ -598,8 +598,9 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
 ### 構造因子から作る地図 (C++ `src/modules/xtal/`)
 
 - `MapFFT` は単位格子の体積で割る (`CrystalInfo::getVolume`)。以前は `a*b*c` で割っていたので、直交でない cell では密度の
-  絶対値が低かった (gamma = 120 度で約 13%)。**絶対値の level を保存した scene は、直交でない cell の MTZ / mmCIF の地図では
-  contour の位置が変わる**。sigma 単位の level は変わらない。
+  絶対値が低かった (gamma = 120 度で約 13%)。scene に保存する level は
+  `siglevel` (σ の倍数) だけで、絶対値の `level` は `nopersist` なので、保存済みの scene の等高線は変わらない。変わるのは、
+  密度の値の表示、script や console で絶対値の level を渡した結果、地図の値による gradient の配色。
 - MTZ は DCELL が無ければ `CELL` の cell を使い、どちらも無ければ断る。RESO が無ければ分解能の範囲は 0 (不明) で、grid は
   指数の最大値から決まる。
 - mmCIF の構造因子は、空間群の番号が無ければ名前から引く。
@@ -631,9 +632,9 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
 - `test_umbreon_export.cpp` は 45 件 / 2,697 行を 32 件 / 約 1,700 行にした。視点・平面・frame の組み立ては file の先頭の helper に
   ある。render の引数が umbreon に届くことは、1 つずつ変えて絵が変わることを見る表 1 つ
   (`EachRenderParameterReachesTheRenderer`) にまとめた。新しい引数はここに 1 行足す。
-- まとめて変えて比べていた引数を 1 つずつにしたところ、`aoBentNormal` は CueMol からは何も変えないと分かった
-  (umbreon の空と地面の色が既定の白のままで、設定する口が無い)。扱いは
-  [計画](../plans/261229-react-gui-refactoring-4-plan.md) の判断待ちに置いた。
+- まとめて変えて比べていた引数を 1 つずつにしたところ、`aoBentNormal` は CueMol からは絵を変えないと分かった
+  (umbreon の空と地面の色が既定の白のままで、設定する口が無い) ので、設定ごと消した。古い scene に残っている値は
+  読み込みで無視する。
 - Python の ndarray 変換のテストは 4 file / 33 件を 2 file / 16 件 (うち 8 件は要素の型 4 種と複製の有無の組) にした。
 
 ### ビルドされていないコードを消した (C++)
@@ -641,5 +642,9 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
 `src/modules/lwview/`、使われていない volume renderer と MTZ 読み取り (`xtal`)、`SURF_BUILDER_TEST` の中にあった分子表面の試作
 (`surface`)、`TestRenderer` と中身の無い `EditInfo.cpp` (`qsys`)、手書きのテスト基盤と古い XPCOM の登録 (`qlib`、
 `src/make_runtest.sh`) を消した。CMake・moddef・UXP の `moz.build`・script のどこからも参照されていないことを確かめてある。必要になったら
-git の履歴から戻す (volume renderer は `git log -- src/modules/xtal/GLSLMapVolRenderer.cpp`)。
+git の履歴から戻す。volume renderer は `51e53c264` で消したので、WebGPU で作り直すときは
+`git show 51e53c264^:src/modules/xtal/GLSLMapVolRenderer.cpp` (ほかに `.hpp`、`.qif`、`mapvol_vertex.glsl`、`mapvol_frag.glsl`) を参照する。
+OpenGL を直接呼ぶ古い GLSL なので、そのままでは動かない。
+`data/prot_top.xml` の disulfide の link (`disulfide`、`CYS-MPR`、`MPR-CYS`) は、`TopoDB::findLink` が `poly="true"` の無い link を
+飛ばすので今は使われないが、意図して残している。消さない。
 `molstr/CnsParFile.cpp` は、XML の toppar が読めないときに通るので残した。

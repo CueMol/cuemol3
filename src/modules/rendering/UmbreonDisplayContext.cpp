@@ -1519,7 +1519,6 @@ void UmbreonDisplayContext::buildSceneAndOptions(const UmbreonRenderParams &prm)
   // ambient-only AO term never touches.
   opt.aoDiffuseFactor = float(prm.aoDiffuseFactor);
   opt.aoMultiScale = prm.aoMultiScale;
-  opt.aoBentNormal = prm.aoBentNormal;
   opt.aoLowDiscrepancy = prm.aoLowDiscrepancy;
   opt.aoResDiv = prm.aoResDiv;
   opt.shadows = prm.shadows;

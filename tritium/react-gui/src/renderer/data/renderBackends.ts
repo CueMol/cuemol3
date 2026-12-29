@@ -85,7 +85,6 @@ const UMBREON_PROPS: RenderPropSpec[] = [
   // so it would be all but invisible.
   { key: "aoDiffuseFactor", label: "AO on direct light", type: "real",  group: "Ambient Occlusion", min: 0, max: 1, step: 0.1, slider: true },
   { key: "aoMultiScale",  label: "Multi-scale AO",     type: "boolean", group: "Ambient Occlusion" },
-  { key: "aoBentNormal",  label: "Bent normal",        type: "boolean", group: "Ambient Occlusion" },
   { key: "aoLowDiscrepancy", label: "Low-discrepancy sampling", type: "boolean", group: "Ambient Occlusion" },
   // Gather resolution: "Per output pixel" is the coarse-grid fast path (needs
   // supersampling > 1), "Per shading hit" the exact inline gather. Mapped to
@@ -262,7 +261,7 @@ const UMBREON_QUALITY: RenderQualityConfig = {
           label: "Low",
           patch: {
             aoSamples: 16, aoGather: "Per output pixel", aoLowDiscrepancy: true,
-            aoMultiScale: false, aoBentNormal: false, aoDiffuseFactor: 1.0,
+            aoMultiScale: false, aoDiffuseFactor: 1.0,
           },
         },
         {
@@ -270,7 +269,7 @@ const UMBREON_QUALITY: RenderQualityConfig = {
           label: "Medium",
           patch: {
             aoSamples: 64, aoGather: "Per output pixel", aoLowDiscrepancy: true,
-            aoMultiScale: true, aoBentNormal: true, aoDiffuseFactor: 1.0,
+            aoMultiScale: true, aoDiffuseFactor: 1.0,
           },
         },
         {
@@ -278,7 +277,7 @@ const UMBREON_QUALITY: RenderQualityConfig = {
           label: "High",
           patch: {
             aoSamples: 256, aoGather: "Per shading hit", aoLowDiscrepancy: true,
-            aoMultiScale: true, aoBentNormal: true, aoDiffuseFactor: 1.0,
+            aoMultiScale: true, aoDiffuseFactor: 1.0,
           },
         },
       ],

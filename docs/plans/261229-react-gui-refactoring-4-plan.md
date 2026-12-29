@@ -57,9 +57,6 @@ service は見ない。そのため `fetch` の待ち時間などに GUI で編�
 
 着手する前に、`fetch` 中に色を変えて失敗させ、実際に起きることを確かめる。
 
-**`features/log/LogReplDraft.tsx` (225 行)**: どこからも使われていないが、意図して残した下書きと書いてある。消してよいかを
-決める。
-
 **libcuemol2 の、意図を確かめないと直せないもの**: 決まったものは、再現するテストを先に書いて直す。
 
 | 対象 | 今の挙動 | 決めること |
@@ -68,5 +65,3 @@ service は見ない。そのため `fetch` の待ち時間などに GUI で編�
 | `View::getForwardVector` (`forward_vec`) | 回転なしで (0, 0, +1)。camera が -z を見るなら符号が逆 | 符号を直すか、「手前向き」と文書にするか。script から使える property |
 | `RainbowColoring` の `incr_mode=resid` | 色相の幅を残基数 N で割り、最後の残基が `end_hue` に届かない | N - 1 で割るか。既存の scene の色が変わる |
 | `LScrTime` の文字列 | 小数部がゼロ詰めされないミリ秒 (`"1.5"` は 1 秒 5 ミリ秒) | 読みの互換を保って書式を変えるか、今のまま文書にするか |
-| 辞書の disulfide の link | `TopoDB::findLink` が `poly="true"` の無い link を飛ばすので、`data/prot_top.xml` の `disulfide` / `CYS-MPR` / `MPR-CYS` は使われない。SG-SG は file の record からだけできる | 機能として実装するか、データを消すか |
-| umbreon の `aoBentNormal` | 設定と配線はあるが、umbreon の `aoSkyColor` / `aoGroundColor` を渡す口が無く既定の白のままなので、入れても絵が変わらない | 色の設定を足すか、設定の項目を消すか |

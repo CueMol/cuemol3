@@ -34,8 +34,6 @@ runtime_class UmbreonRenderSettings
   default aoDiffuseFactor = 1.0;
   property boolean aoMultiScale => m_aoMultiScale;
   default aoMultiScale = true;
-  property boolean aoBentNormal => m_aoBentNormal;
-  default aoBentNormal = true;
   property boolean aoLowDiscrepancy => m_aoLowDiscrepancy;
   default aoLowDiscrepancy = true;
   /// "Per output pixel" | "Per shading hit"
