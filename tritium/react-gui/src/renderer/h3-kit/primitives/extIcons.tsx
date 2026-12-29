@@ -5,6 +5,8 @@
  * and joins, whose stroke follows the Phosphor weight (`regular` is 1.5 px at
  * 24 px, the width of a Phosphor regular stroke).
  *
+ * `FitRange` is drawn here and carries no third-party licence.
+ *
  * Tabler Icons (https://tabler.io/icons), `file-import` and `file-export`:
  *
  *   MIT License
@@ -92,4 +94,13 @@ export const TablerFileImport = outlineIcon([
 export const TablerFileExport = outlineIcon([
   "M14 3v4a1 1 0 0 0 1 1h4",
   "M11.5 21h-4.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v5m-5 6h7m-3 -3l3 3l-3 3",
+]);
+
+/** A double arrow between two end bars: show a whole range (fit a view to it). */
+export const FitRange = outlineIcon([
+  "M4 6v12",
+  "M20 6v12",
+  "M7.5 12h9",
+  "M10.5 9l-3 3l3 3",
+  "M13.5 9l3 3l-3 3",
 ]);

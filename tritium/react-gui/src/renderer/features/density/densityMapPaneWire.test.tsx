@@ -3,9 +3,9 @@
  *
  * Pins the gates the pane itself decides, and one full write payload:
  *
- *   - "Use absolute contour level" menu -> setMapRendererProp
- *       { propName: 'use_abslevel', value: true } (and the no-op guard:
- *       picking the already-active mode fires NOTHING);
+ *   - the Level unit menu -> setMapRendererProp
+ *       { propName: 'use_abslevel', value: true } for sigma / absolute, and
+ *       no write at all for the mass unit (a display choice of the pane);
  *   - coloring scope: the pane edits the solid color only. No gradient editor
  *     is embedded (it lives in the Coloring panel), and the swatch is disabled
  *     outside solid colormode.
@@ -58,14 +58,14 @@ vi.mock('@renderer/h3-kit/colorpicker/ColorPickerContext', () => ({
 // Level strip seam: jsdom lays nothing out, so its callbacks are called here.
 type LevelProps = Pick<
     React.ComponentProps<typeof import('@renderer/h3-kit/gradient').LevelHistogramField>,
-    'onDragStart' | 'onPreview' | 'onCommit' | 'onAbort'
+    'onDragStart' | 'onPreview' | 'onCommit' | 'onAbort' | 'valueField'
 >
 const level = vi.hoisted(() => ({ props: null as unknown }))
 vi.mock('@renderer/h3-kit/gradient', async (original) => ({
     ...(await original<object>()),
     LevelHistogramField: (props: LevelProps) => {
         level.props = props
-        return null
+        return <>{props.valueField}</>
     },
 }))
 
@@ -96,7 +96,7 @@ interface MockCm {
  * getMapRendererState returns a full state with the chosen useAbsLevel /
  * colormode. The multigrad reads keep the inline MultiGradSection happy.
  */
-function makeCm(useAbsLevel: boolean, colormode = 'solid'): MockCm {
+function makeCm(useAbsLevel: boolean, colormode = 'solid', over: Record<string, unknown> = {}): MockCm {
     return {
         invokeService: vi.fn((name: string) => {
             if (name === 'listMapRenderers') {
@@ -115,11 +115,12 @@ function makeCm(useAbsLevel: boolean, colormode = 'solid'): MockCm {
                 return Promise.resolve({
                     state: {
                         alpha: 1, color: '#ffffff', colormode, extent: 10,
-                        siglevel: 1.5, useAbsLevel,
+                        siglevel: 1.5, useAbsLevel, level: 0.3, levelUnit: 'sigma', enclosedVolume: null,
                         maxLevel: 5, minLevel: -5, uiLevelRange: [-5, 5], uiAbsLevelRange: [-5, 5], maxExtent: 100, denSigma: 1,
                         regionResolved: 'box', mapType: 'xtal',
                         dust: null,
                         defaults: { alpha: false, siglevel: true, extent: false, dust_size: false },
+                        ...over,
                     },
                 })
             }
@@ -147,8 +148,8 @@ function makeCm(useAbsLevel: boolean, colormode = 'solid'): MockCm {
     }
 }
 
-async function mountPane(useAbsLevel = false, colormode = 'solid') {
-    const cm = makeCm(useAbsLevel, colormode)
+async function mountPane(useAbsLevel = false, colormode = 'solid', over: Record<string, unknown> = {}) {
+    const cm = makeCm(useAbsLevel, colormode, over)
     const handle = mountTree(
         withPaneEnv(cm as never, SCENE_ID, VIEW_ID, <DensityMapPane />),
     )
@@ -157,7 +158,7 @@ async function mountPane(useAbsLevel = false, colormode = 'solid') {
 }
 
 function mutationCalls(cm: MockCm): Array<[string, unknown]> {
-    const reads = new Set(['listMapRenderers', 'getMapRendererState', 'getMapHistogramInfo', 'getMapHistogram'])
+    const reads = new Set(['listMapRenderers', 'getMapRendererState', 'getMapHistogramInfo', 'getMapHistogram', 'getMapLevelUnits'])
     return cm.invokeService.mock.calls.filter(
         (c) => !reads.has(c[0] as string),
     ) as Array<[string, unknown]>
@@ -168,60 +169,33 @@ describe('DensityMapPane wire', () => {
         vi.clearAllMocks()
     })
 
-    it('"Use absolute contour level" menu fires setMapRendererProp use_abslevel=true', async () => {
-        // Current mode is sigma (useAbsLevel false); switching to absolute commits.
-        const { cm, container, unmount } = await mountPane(false)
-        const caret = container.querySelector(
-            'button[aria-label="Level mode"]',
-        ) as HTMLButtonElement
-        await act(async () => { caret.click() })
-        await flushPromises()
-        const items = Array.from(
-            document.querySelectorAll('.bp5-menu-item'),
-        ) as HTMLElement[]
-        const absItem = items.find((el) =>
-            el.textContent?.includes('Use absolute contour level'),
-        )
-        expect(absItem).toBeTruthy()
-        await act(async () => { absItem!.click() })
-        await flushPromises()
-        // Full payload pinned with toEqual (not objectContaining) so a stray
-        // extra field would also fail. The level-mode toggle carries no write
-        // opts, so mode/originalValue/originalWasDefault are explicitly
-        // undefined.
-        expect(cm.invokeService).toHaveBeenCalledWith(
-            'setMapRendererProp',
-            {
-                sceneId: SCENE_ID,
-                rendId: REND_ID,
-                propName: 'use_abslevel',
-                value: true,
-                mode: undefined,
-                originalValue: undefined,
-                originalWasDefault: undefined,
-            },
-        )
-        unmount()
-    })
+    it('the unit menu writes use_abslevel for sigma / absolute, and nothing for the mass unit', async () => {
+        const pick = async (container: HTMLElement, unit: string): Promise<void> => {
+            const select = container.querySelector('select[aria-label="Level unit"]') as HTMLSelectElement
+            expect(Array.from(select.options).map((o) => o.value)).toContain(unit)
+            select.value = unit
+            await act(async () => { select.dispatchEvent(new Event('change', { bubbles: true })) })
+            await flushPromises()
+        }
+        const xtal = await mountPane(false)
+        await pick(xtal.container, 'abs')
+        // Full payload pinned with toEqual so a stray extra field would also fail.
+        expect(mutationCalls(xtal.cm)).toEqual([['setMapRendererProp', {
+            sceneId: SCENE_ID,
+            rendId: REND_ID,
+            propName: 'use_abslevel',
+            value: true,
+            mode: undefined,
+            originalValue: undefined,
+            originalWasDefault: undefined,
+        }]])
+        xtal.unmount()
 
-    it('no-op guard: picking the already-active level mode fires no service', async () => {
-        // Already in sigma mode; picking "Use sigma contour level" is a no-op.
-        const { cm, container, unmount } = await mountPane(false)
-        const caret = container.querySelector(
-            'button[aria-label="Level mode"]',
-        ) as HTMLButtonElement
-        await act(async () => { caret.click() })
-        await flushPromises()
-        const items = Array.from(
-            document.querySelectorAll('.bp5-menu-item'),
-        ) as HTMLElement[]
-        const sigmaItem = items.find((el) =>
-            el.textContent?.includes('Use sigma contour level'),
-        )
-        await act(async () => { sigmaItem!.click() })
-        await flushPromises()
-        expect(mutationCalls(cm)).toEqual([])
-        unmount()
+        // Mass is the pane's own choice of display: the renderer is not written.
+        const em = await mountPane(true, 'solid', { levelUnit: 'percent', enclosedVolume: 2.42e5 })
+        await pick(em.container, 'mass')
+        expect(mutationCalls(em.cm)).toEqual([])
+        em.unmount()
     })
 
     // The swatch stays mounted outside solid colormode but goes inactive --

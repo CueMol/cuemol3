@@ -147,6 +147,20 @@ describe('a map', () => {
     expect(h.histo.reduce((a, b) => a + b)).toBe(512)
     expect(h.nmax).toBe(Math.max(...h.histo))
   })
+
+  it('takes its level from a volume to enclose, and says what a level encloses', async () => {
+    const s = await sceneOf(writeCcp4(join(e.tmp, 'vol.ccp4')), 'contour')
+    okOf(await e.call('setGenericProp', { sceneId: s.sceneId, nodeId: s.molId, nodeType: 'object', propName: 'map_type', op: 'set', valueType: 'enum', value: 'em' }))
+    const total = okOf(await e.call('getMapLevelUnits', { ...s, levels: [-1e9] })).volume[0]
+    okOf(await e.call('setMapLevelByVolume', { ...s, volume: total / 4 }))
+    const state = (await e.call('getMapRendererState', s)).state!
+    // The contour encloses at least the volume asked for, and not the whole map.
+    expect(state.enclosedVolume).toBeGreaterThanOrEqual(total / 4)
+    expect(state.enclosedVolume).toBeLessThan(total)
+    const units = okOf(await e.call('getMapLevelUnits', { ...s, levels: [state.level] }))
+    expect(units.volume[0]).toBeCloseTo(state.enclosedVolume!, 6)
+    expect(units.percent[0]).toBeCloseTo(100 * state.enclosedVolume! / total, 6)
+  })
 })
 
 describe('what every scene can choose from', () => {

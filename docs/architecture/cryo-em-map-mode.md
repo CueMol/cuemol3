@@ -51,7 +51,11 @@ UXP には無かった機能なので migration ADR ではなくここに置く�
   範囲は Density map pane の Level フィールドだけが使い、Inspector は `minLevel` / `maxLevel` (実際の範囲) で制限する。
   描画は 8 bit の bin で閾値を取る (`floor((level - base) / step)`) ので、level は bin の左端のままにして、
   level と描画される割合を一致させている
-  `map_type` を後から変えたときは generic prop 書込 (`props/write.ts`) が同じ undo txn 内で
+- **囲む体積から level を求める**: `DensityMap::getLevelForEnclosedVolume(V)` は、V (Å³) 以上を囲む最も高い level を返す。
+  体積は「level 以上の格子点の数 × 1 格子点の体積」で、map 全体の格子点を 8 bit の histogram で数える
+  (`getLevelAtTopFraction` に割合を渡す)。逆は `getEnclosedVolumeAtLevel(level)`、1 格子点の体積は `getVoxelVolume()`
+  (単位胞の体積 ÷ 格子間隔の数の積)。level は 8 bit の 1 段より細かくは決まらない
+- `map_type` を後から変えたときは generic prop 書込 (`props/write.ts`) が同じ undo txn 内で
   `Default*` ↔ `CryoEM*` を入れ替える (`syncMapRendererStyles`; ユーザーが別 style にした renderer は触らない)。
   mode の source of truth は object の `map_type_resolved` 1 つで、style は数値を供給するだけ
   (style と data の kind が食い違っても、解釈は data に従う)
@@ -253,13 +257,24 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
   合う object を uid 順に返す `getObjectsByName` から、`T` に変換できる最初のもの) を使う。分子を期待する
   `MapRenderer` / `MapSurfRenderer` / `MolSurfRenderer` / `MolSurfBuilder` / `AtomIntrRenderer` / 選択の `around`、
   地図を期待する色付けの参照がこれで引く。型を問わない `Camera` / `RendPropAnim` / `MolAnim` は `getObjectByName` のまま。
-- **Density map pane の level 単位 (2026-09)**: `MapRendererState.levelUnit` (`sigma` / `percent`、map kind から) と
-  `level` (絶対値) を追加。native 表示では `siglevel` を σ または % で書き、`use_abslevel` (メニュー
-  "Use absolute contour level") では `level` を絶対値で書く (C++ が map kind で逆変換し `siglevel` を
-  modified にする。以前の pane 側 `× denSigma` 換算は廃止)。EM は `CryoEM*` style の `use_abslevel=true`
-  で既定が絶対値表示。ドラッグ範囲は renderer の UI 範囲 (`ui_level_*` / `ui_abslevel_*`、上記): `DragNumericField`
-  の感度は範囲比例 (幅の 3/4 で min→max) なので、背景や外れ値まで含めると実用域がごく一部になる。Level 行の下に
-  反対単位の値を caption で出す (`DragRow.hint`)。abort / realtime commit の default flag 復元は `level`
+- **Density map pane の level 単位** (`features/density/levelControl.ts`): Level 行は「数値 + ステッパー、単位のメニュー」の
+  並びで、単位のメニューが数値の単位の表示を兼ねる。ヒストグラムの拡大・縮小・Fit のボタンは帯の右に縦に
+  並べる (帯を操作するボタンなので帯の側に置き、Level 行の幅を数値に使う)。pane の中身は縦にスクロールする
+  (ウィンドウが低いと Filter の行が隠れていた)。選べる単位は map kind で決まる:
+  結晶の map は σ (`siglevel` を書く) と絶対値 (`level` を書く)、EM の map は上位 % (`siglevel` を書く)、絶対値、
+  σ (絶対値 ÷ map の標準偏差 `den_sigma`。平均は足さない。`level` を書く)、
+  囲む質量 kDa (`setMapLevelByVolume` service: 体積 = kDa × 1210 Å³ から level を求めて `level` を書く。1 undo)。
+  メニューが変えるのは表示の単位だけで、level は変わらない。ヒストグラムの帯はいつも絶対値で、その両端の値を
+  選んだ単位で単位つきで出す (`formatLevel`。σ は比、% と kDa は `getMapLevelUnits` service で map に聞く)。
+  σ / % と絶対値の別は renderer の `use_abslevel` (scene に保存され、undo できる。EM は `CryoEM*` style で既定が絶対値)。
+  EM の σ と kDa は renderer に対応する設定がないので (`isPaneOnlyUnit`)、pane が renderer ごとに持つ表示の選択で、
+  scene には保存しない (アプリを開き直すと `use_abslevel` の単位に戻る)。
+  kDa の値は `MapRendererState.enclosedVolume` (EM の map だけ。それ以外は null で、メニューに kDa は出ない)。
+  kDa は目安として使う: 推奨 level が囲む体積はモデルの体積の 0.27〜0.48 倍 (EMD-5995、EMD-21375、EMD-24223) で、
+  分子量どおりの値では level が低めになる。level は 8 bit の 1 段ごとにしか動かないので、入れた値より大きい側の
+  段に丸められる。右上のメニューには "Solid color" だけが残る。
+  `level` を書くと C++ が map kind で逆変換し `siglevel` を modified にする。ドラッグ範囲は renderer の UI 範囲 (`ui_level_*` / `ui_abslevel_*`、上記): `DragNumericField`
+  の感度は範囲比例 (幅の 3/4 で min→max) なので、背景や外れ値まで含めると実用域がごく一部になる。abort / realtime commit の default flag 復元は `level`
   書込でも `siglevel` の flag を使う (`map/props.ts`)。renderer の Style サブメニューには "Default" /
   "Cryo-EM" が並び、手動でも切り替えられる
 
@@ -371,7 +386,7 @@ signature 不一致で明示的に拒否する。`QdfDenMapWriter::setChunkLimit
 - `src/tests/modules/xtal/test_mapkind_detect.cpp` — 判定表
 - `test_maplod.cpp` — `lodStepForBudget` / `lodAlignRange`
 - `test_maprenderer_region.cpp` — map_type / region_mode の解決、PBC 適格、`getCenter()`、origin の座標変換、
-  `siglevel` の map kind 解決 (σ / top %) と `setLevel` の逆変換 + modified 化、`CryoEMIsoSurf` style が
+  囲む体積から level を求めること (直交でない単位胞)、`siglevel` の map kind 解決 (σ / top %) と `setLevel` の逆変換 + modified 化、`CryoEMIsoSurf` style が
   reset 先になること (gtest 環境では `%%CONFDIR%%/data/` が解決できず style file が読めないので
   `CUEMOL2_DEFAULT_STYLE_PATH` から明示的に読む)
 - `test_ccp4_origin.cpp` — 合成 MRC (1024 byte header + float) で ORIGIN / 判定 / label 読込

@@ -52,7 +52,11 @@ export function getMapRendererState(
         region_mode_resolved: string;
         dust_size: number;
         dust_metric: string;
-        getClientObj: () => { den_sigma: number; map_type_resolved?: string } | null;
+        getClientObj: () => {
+            den_sigma: number;
+            map_type_resolved?: string;
+            getEnclosedVolumeAtLevel: (level: number) => number;
+        } | null;
     };
 
     const filter = safeRead(() => readFilterState(r.getClientObj()), null);
@@ -89,6 +93,13 @@ export function getMapRendererState(
         return { size, metric };
     }, null);
 
+    // A mass is only meant for a cryo-EM map: a crystal's cell holds many
+    // molecules and its solvent.
+    const enclosedVolume = mapType !== 'em' ? null : safeRead<number | null>(() => {
+        const v = r.getClientObj()?.getEnclosedVolumeAtLevel(r.level);
+        return v !== undefined && Number.isFinite(v) ? v : null;
+    }, null);
+
     return {
         state: {
             alpha: safeRead(() => r.alpha, 1),
@@ -112,6 +123,7 @@ export function getMapRendererState(
             denSigma,
             regionResolved,
             mapType,
+            enclosedVolume,
             dust,
             filter,
             defaults,

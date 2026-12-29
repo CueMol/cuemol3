@@ -2,13 +2,15 @@
  * @file h3-kit/gradient/LevelHistogramField.tsx
  * @description A threshold picked on a histogram (ChimeraX volume viewer
  * style). Rows of a `FieldGrid`, so it must be placed inside one:
- *   - a labelled row with the caller's value input (`valueField`, typed
- *     entry in whatever unit the caller shows) and the view-range buttons:
- *     zoom out / zoom in / Fit,
+ *   - a labelled row with the caller's value input (`valueField`: typed
+ *     entry in whatever unit the caller shows, with its unit control),
  *   - the value distribution as a log-scaled strip with the current value as
- *     a vertical marker on it (full width),
- *   - the view range's min / max with an optional caption between them
- *     (`hint`, e.g. the value in the strip's own unit) (full width).
+ *     a vertical marker on it,
+ *   - the view range's min / max under it (`format` puts them in the
+ *     caller's unit),
+ *   - the view-range buttons stacked on the strip's right: zoom out /
+ *     zoom in / Fit. They act on the strip, so they sit beside it and leave
+ *     the row above to the value.
  *
  * Zoom keeps the value where it is on the strip (anchored at the value when
  * it is in view, else at the centre), so zooming in closes in on the marker.
@@ -51,8 +53,6 @@ interface LevelHistogramFieldProps {
     label: string
     /** Typed-entry control for the value, in the caller's display unit. */
     valueField: React.ReactNode
-    /** Caption between the min / max labels (e.g. the value in another unit). */
-    hint?: string
     /** Committed value, in the histogram's value units. */
     value: number
     /** Strip data; null draws an empty strip (still pickable). */
@@ -74,7 +74,7 @@ interface LevelHistogramFieldProps {
     onWidthChange?: (widthPx: number) => void
     /** The Fit button: reset the view range. */
     onFit: () => void
-    /** Number format for the min / max labels. */
+    /** Text of the min / max labels (the value in the caller's unit, with the unit). */
     format?: (v: number) => string
 }
 
@@ -88,7 +88,6 @@ const defaultFormat = (v: number): string =>
 export const LevelHistogramField: React.FC<LevelHistogramFieldProps> = ({
     label,
     valueField,
-    hint,
     value,
     histogram,
     domain,
@@ -222,27 +221,6 @@ export const LevelHistogramField: React.FC<LevelHistogramFieldProps> = ({
                 <div className="mg-level-head">
                     <label className="h3-form-grid-label mg-level-label">{label}</label>
                     {valueField}
-                    <FormButton
-                        icon={<AppIcon name="ui.zoomOut" aria-hidden />}
-                        aria-label="Zoom out"
-                        title="Zoom out the histogram (widen its range)"
-                        onClick={() => handleZoom(ZOOM_STEP)}
-                        disabled={disabled}
-                    />
-                    <FormButton
-                        icon={<AppIcon name="ui.zoomIn" aria-hidden />}
-                        aria-label="Zoom in"
-                        title="Zoom in the histogram (narrow its range)"
-                        onClick={() => handleZoom(1 / ZOOM_STEP)}
-                        disabled={disabled}
-                    />
-                    <FormButton
-                        text="Fit"
-                        aria-label="Fit view range"
-                        title="Fit the histogram to its initial range"
-                        onClick={onFit}
-                        disabled={disabled}
-                    />
                 </div>
             </FieldGridSpan>
             <FieldGridSpan>
@@ -250,36 +228,60 @@ export const LevelHistogramField: React.FC<LevelHistogramFieldProps> = ({
                     ref={rootRef}
                     className={`mg-level${disabled ? ' is-disabled' : ''}`}
                 >
-                    <div ref={stripBoxRef} className="mg-level-strip">
-                        <HistogramStrip
-                            histogram={strip}
-                            domain={domain}
-                            disabled={disabled}
-                            onDomainChange={onDomainChange}
-                            onClickValue={handleClickValue}
-                        >
-                            <div
-                                className={
-                                    'mg-level-marker' +
-                                    (dragValue !== null ? ' is-dragging' : '') +
-                                    (outside ? ' is-outside' : '')
-                                }
-                                style={{ left: `${pct}%` }}
-                                onMouseDown={handleMarkerMouseDown}
-                                role="slider"
-                                aria-label={label}
-                                aria-valuenow={shown}
-                                aria-valuemin={domain.min}
-                                aria-valuemax={domain.max}
+                    <div className="mg-level-main">
+                        <div ref={stripBoxRef} className="mg-level-strip">
+                            <HistogramStrip
+                                histogram={strip}
+                                domain={domain}
+                                disabled={disabled}
+                                onDomainChange={onDomainChange}
+                                onClickValue={handleClickValue}
                             >
-                                <div className="mg-level-marker-line" />
-                            </div>
-                        </HistogramStrip>
+                                <div
+                                    className={
+                                        'mg-level-marker' +
+                                        (dragValue !== null ? ' is-dragging' : '') +
+                                        (outside ? ' is-outside' : '')
+                                    }
+                                    style={{ left: `${pct}%` }}
+                                    onMouseDown={handleMarkerMouseDown}
+                                    role="slider"
+                                    aria-label={label}
+                                    aria-valuenow={shown}
+                                    aria-valuemin={domain.min}
+                                    aria-valuemax={domain.max}
+                                >
+                                    <div className="mg-level-marker-line" />
+                                </div>
+                            </HistogramStrip>
+                        </div>
+                        <div className="mg-minmax-row type-caption">
+                            <span>{format(domain.min)}</span>
+                            <span>{format(domain.max)}</span>
+                        </div>
                     </div>
-                    <div className="mg-minmax-row type-caption">
-                        <span>{format(domain.min)}</span>
-                        {hint ? <span className="mg-level-hint">{hint}</span> : null}
-                        <span>{format(domain.max)}</span>
+                    <div className="mg-level-tools">
+                        <FormButton
+                            icon={<AppIcon name="ui.zoomOut" aria-hidden />}
+                            aria-label="Zoom out"
+                            title="Zoom out the histogram (widen its range)"
+                            onClick={() => handleZoom(ZOOM_STEP)}
+                            disabled={disabled}
+                        />
+                        <FormButton
+                            icon={<AppIcon name="ui.zoomIn" aria-hidden />}
+                            aria-label="Zoom in"
+                            title="Zoom in the histogram (narrow its range)"
+                            onClick={() => handleZoom(1 / ZOOM_STEP)}
+                            disabled={disabled}
+                        />
+                        <FormButton
+                            icon={<AppIcon name="ui.fitRange" aria-hidden />}
+                            aria-label="Fit view range"
+                            title="Return the histogram to its initial range"
+                            onClick={onFit}
+                            disabled={disabled}
+                        />
                     </div>
                 </div>
             </FieldGridSpan>

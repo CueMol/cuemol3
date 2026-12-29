@@ -153,6 +153,7 @@ describe('getMapRendererState', () => {
             level: 0.63,
             // no map kind exposed -> the native unit falls back to sigma
             levelUnit: 'sigma',
+            enclosedVolume: null,
             maxLevel: 5,
             minLevel: -5,
             uiLevelRange: [-3, 12],

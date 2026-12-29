@@ -14,6 +14,11 @@
  *   CueMol's `siglevel` is not used, since on a cryo-EM map it is a top
  *   fraction, not sigmas. The statistics are the whole map's, ChimeraX's
  *   the region drawn at the current step (the same for a whole map).
+ * - `encloseVolume V` / `fastEncloseVolume V` (A^3): the level that encloses
+ *   the volume, counted in grid points over the whole map
+ *   (`DensityMap::getLevelForEnclosedVolume`). That is ChimeraX's
+ *   `fastEncloseVolume`; its `encloseVolume` measures the volume inside the
+ *   surface, so here it is an approximation and says so.
  * - `capFaces`: the surface renderer's `cap_mode` (on / off).
  * - `style mesh|surface`: `set_renderer_type` between `contour` and
  *   `isosurf` (it keeps the renderer's settings). `image` is refused.
@@ -156,8 +161,6 @@ const VOLUME_REFUSED: Readonly<Record<string, string>> = {
   surfaceLevels: 'a CueMol map renderer draws one level; give level once',
   meshLevels: 'a CueMol map renderer draws one level; give level once',
   imageLevels: 'image style is not supported',
-  encloseVolume: 'a level from an enclosed volume is not supported',
-  fastEncloseVolume: 'a level from an enclosed volume is not supported',
   showOutlineBox: 'not supported yet',
 }
 
@@ -192,6 +195,37 @@ function levelFromStats(ctx: WorkerContext, sceneId: number, objUid: number, l: 
   return Number.isFinite(v) ? String(v) : null
 }
 
+/**
+ * Read `encloseVolume` / `fastEncloseVolume` (a volume in A^3; of several,
+ * the first): null when neither is given. A renderer draws one level, so
+ * they do not go with another way of giving it.
+ */
+function readEncloseVolume(args: Record<string, string>, cc: CmdContext): { ok: true; volume: number | null } | { ok: false; error: string } {
+  const given = (['encloseVolume', 'fastEncloseVolume'] as const).filter((k) => args[k] !== '')
+  if (given.length === 0) return { ok: true, volume: null }
+  if (given.length > 1 || args.level !== '' || args.sdLevel !== '' || args.rmsLevel !== '') {
+    return { ok: false, error: 'Error: volume: give one of level, sdLevel, rmsLevel, encloseVolume and fastEncloseVolume (a CueMol map renderer draws one level)' }
+  }
+  const key = given[0]
+  const parts = args[key].split(',')
+  const volume = Number(parts[0])
+  if (!(Number.isFinite(volume) && volume > 0)) return { ok: false, error: `Error: volume: ${key} is a volume in cubic angstroms, greater than 0` }
+  if (parts.length > 1) cc.warn(`volume: a CueMol map renderer draws one level; only the first ${key} is used`)
+  if (key === 'encloseVolume') cc.warn('volume: encloseVolume counts grid points, as fastEncloseVolume does, instead of measuring the surface')
+  return { ok: true, volume }
+}
+
+/** The map's level that encloses a volume (A^3), or null when it cannot be found. */
+function levelForVolume(ctx: WorkerContext, sceneId: number, objUid: number, volume: number): string | null {
+  const map = getSceneOrNull(ctx, sceneId)?.getObject(objUid) as unknown as { getLevelForEnclosedVolume?: (v: number) => number } | null
+  try {
+    const v = map?.getLevelForEnclosedVolume?.(volume)
+    return typeof v === 'number' && Number.isFinite(v) ? String(v) : null
+  } catch {
+    return null
+  }
+}
+
 /** `volume [spec] level / style / color / transparency / step / region / show / hide`. */
 const volume = chxCommand({
   words: ['volume'],
@@ -200,6 +234,8 @@ const volume = chxCommand({
     { name: 'level', type: FloatArg, role: 'keyword' },
     { name: 'sdLevel', type: StringArg, role: 'keyword' },
     { name: 'rmsLevel', type: StringArg, role: 'keyword' },
+    { name: 'encloseVolume', type: StringArg, role: 'keyword' },
+    { name: 'fastEncloseVolume', type: StringArg, role: 'keyword' },
     { name: 'capFaces', type: BoolArg, role: 'keyword' },
     { name: 'style', type: EnumOf(['mesh', 'surface', 'image']), role: 'keyword' },
     { name: 'color', type: ColorArg, role: 'keyword' },
@@ -212,7 +248,7 @@ const volume = chxCommand({
     ...VOLUME_IGNORED.map((name) => ({ name, type: StringArg, role: 'keyword' as const, ignored: true })),
   ],
   mutates: true,
-  summary: 'Set how density maps are drawn: level (or sdLevel / rmsLevel), style mesh/surface, color, transparency, step, region all, show / hide.',
+  summary: 'Set how density maps are drawn: level (or sdLevel / rmsLevel / encloseVolume), style mesh/surface, color, transparency, step, region all, show / hide.',
   async run(ctx, args, cc): Promise<CmdOutcome> {
     warnIgnored(cc, 'volume', args, VOLUME_IGNORED)
     for (const k of Object.keys(VOLUME_REFUSED)) {
@@ -235,6 +271,8 @@ const volume = chxCommand({
     }
     const statLevel = readStatLevel(args)
     if (!statLevel.ok) return statLevel
+    const enclose = readEncloseVolume(args, cc)
+    if (!enclose.ok) return enclose
     const color = args.color === '' ? null : splitColorArg(args.color)
     if (color && color.alpha !== null && color.alpha < 1) cc.warn('volume: transparency in a colour is not supported; give transparency')
     const found = mapsOf(ctx, cc.sceneId, args.volumes)
@@ -259,8 +297,11 @@ const volume = chxCommand({
           const res = await setProp(ctx, cc, id, 'region_mode', 'full')
           if (!res.ok) return res
         }
-        const level = args.level !== '' ? args.level : statLevel.level ? levelFromStats(ctx, cc.sceneId, m.obj.uid, statLevel.level) : null
+        let level = args.level !== '' ? args.level : null
+        if (statLevel.level) level = levelFromStats(ctx, cc.sceneId, m.obj.uid, statLevel.level)
+        if (enclose.volume !== null) level = levelForVolume(ctx, cc.sceneId, m.obj.uid, enclose.volume)
         if (statLevel.level && level === null) return { ok: false, error: `Error: volume: the statistics of "${m.obj.name}" could not be read` }
+        if (enclose.volume !== null && level === null) return { ok: false, error: `Error: volume: no level of "${m.obj.name}" for that volume was found` }
         if (level !== null) {
           const res = await setProp(ctx, cc, id, 'level', level)
           if (!res.ok) return res

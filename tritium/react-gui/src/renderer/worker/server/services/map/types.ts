@@ -98,6 +98,11 @@ export interface MapRendererState {
      */
     mapType: string;
     /**
+     * Volume (A^3) the contour encloses at `level`, counted in grid points
+     * over the whole map; null unless the map is a cryo-EM map.
+     */
+    enclosedVolume: number | null;
+    /**
      * Dust filtering of an isosurface or contour renderer (`dust_size` and
      * the `dust_metric` enum id, e.g. "size" or "size_rank"); null for the
      * renderer that has no such props (gpu_mapmesh).
@@ -182,6 +187,26 @@ export interface SetMapRendererPropArgs {
 }
 
 export type SetMapRendererPropResult = Result;
+
+export interface GetMapLevelUnitsArgs {
+    sceneId: number;
+    rendId: number;
+    /** Absolute density levels to convert. */
+    levels: number[];
+}
+
+/**
+ * Each of `levels` in the units that depend on the map's distribution: the
+ * top percent of grid points at or above it, and the volume (A^3) it encloses.
+ */
+export type GetMapLevelUnitsResult = Result<{ percent: number[]; volume: number[] }>;
+
+export interface SetMapLevelByVolumeArgs {
+    sceneId: number;
+    rendId: number;
+    /** The volume (A^3) the contour is to enclose. */
+    volume: number;
+}
 
 export interface RedrawMapCenterArgs {
     sceneId: number;

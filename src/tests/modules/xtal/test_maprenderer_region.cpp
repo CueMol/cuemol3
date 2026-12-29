@@ -201,6 +201,21 @@ TEST_F(MapRegionTest, SigLevelResolvesByMapKind)
     EXPECT_FALSE(m_pRend->isPropDefault("siglevel"));
 }
 
+// A level given as a volume counts grid points times the voxel volume. On a
+// 4-point grid the sheared cell below has voxels of 8 * sin(30 deg) = 4 A^3.
+// The top two values (3 and 2) hold 9 points each, so 15 points' worth of
+// volume lands on the level that encloses both groups.
+TEST_F(MapRegionTest, LevelForEnclosedVolumeCountsGridPoints)
+{
+    m_pMap->setXtalParams(8.0, 8.0, 8.0, 90.0, 30.0, 90.0);
+    EXPECT_NEAR(m_pMap->getVoxelVolume(), 4.0, 1e-9);
+
+    const double lv = m_pMap->getLevelForEnclosedVolume(15 * 4.0);
+    EXPECT_GT(lv, 1.0);
+    EXPECT_LE(lv, 2.0);
+    EXPECT_NEAR(m_pMap->getEnclosedVolumeAtLevel(lv), 18 * 4.0, 1e-9);
+}
+
 // The cryo-EM style is where the EM level default lives: applying it writes
 // siglevel as a default-flagged value, a reset restores the style value rather
 // than the class default, and the crystallographic style falls back to the

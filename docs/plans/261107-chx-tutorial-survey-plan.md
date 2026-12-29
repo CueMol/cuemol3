@@ -113,7 +113,6 @@ ChX の `view` だけが渡していなかった)。op に引数が足される�
 | `sym` (会合体) | 14、17 以降 | ChimeraX は会合体 3 (ウイルスの殻) を複製として描く。CueMol は非対称単位のまま | [261108-assembly-symmetry-plan](261108-assembly-symmetry-plan.md) |
 | `fitmap` | 35、36 | ChimeraX は 1grl を地図の中に動かす (不透明な面に隠れ、36 で半透明にすると透けて見える)。CueMol の地図も 36 で半透明になるが、中が空なので透けて見える物が無い | [261108-em-map-features-plan](261108-em-map-features-plan.md) の関連項目 |
 | `molmap`、`vol subtract` | 37〜42 | ChimeraX は模擬 map と差分 map を作り、差分 map (水色、のちピンク) を表示する。CueMol は元の地図のまま。38・40 行は存在しない map を指すので止まる (参照の誤り) | [261108-em-map-features-plan](261108-em-map-features-plan.md) |
-| `encloseVolume` | 30 | 色と step は効くが、閾値は ChimeraX と違う | [261108-em-map-features-plan](261108-em-map-features-plan.md) |
 | 大きな断層像の地図 | 54、55 | ChimeraX は断面の画像で出す。CueMol は何も写らない | 画像 (image) 表示が無いための機能差 |
 | 2 つ目の地図の open | (quickstart には無い) | EMDB / URL の地図は op 側が毎回地図に合わせるので、ChimeraX と違って視点が動く | GUI と共通の op なので変えていない |
 

@@ -160,10 +160,11 @@
   gap: var(--space-3);
 }
 
-/* View pane body: a scrollable form (sp-pane-scroll supplies the scroll) with
+/* View pane body (and the Density map pane's): a scrollable form (sp-pane-scroll supplies the scroll) with
  * the same form padding + inter-section gap as sp-pane-fill, so the View pane
  * shows a scrollbar when its sections overflow the pane height. */
-.view-pane-body {
+.view-pane-body,
+.denmap-pane-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -367,6 +368,12 @@
   align-items: center;
   gap: var(--space-3);
   flex-shrink: 0;
+}
+
+/* The Level row's unit menu keeps the width of its text: the number box
+   beside it is the one that gives way. */
+.denmap-level-unit {
+  flex: 0 0 auto;
 }
 
 /* Action row: Redraw and Cell split the pane width evenly instead of hugging

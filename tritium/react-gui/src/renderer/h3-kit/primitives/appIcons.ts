@@ -125,7 +125,7 @@ import {
   TextAa,
 } from "@phosphor-icons/react";
 import type { IconName } from "@blueprintjs/icons";
-import { TablerFileExport, TablerFileImport, type ExtIcon } from "./extIcons";
+import { FitRange, TablerFileExport, TablerFileImport, type ExtIcon } from "./extIcons";
 
 /**
  * A registry entry: a Phosphor component, an outline icon from another set
@@ -233,6 +233,7 @@ export const APP_ICONS = {
   "ui.zoomIn": { lib: "phosphor", Comp: MagnifyingGlassPlus },
   "ui.zoomOut": { lib: "phosphor", Comp: MagnifyingGlassMinus },
   "ui.zoomToFit": { lib: "phosphor", Comp: CornersOut },
+  "ui.fitRange": { lib: "ext", Comp: FitRange },
   "ui.git": { lib: "phosphor", Comp: GitBranch },
   "ui.select": { lib: "phosphor", Comp: Cursor },
   "ui.locate": { lib: "phosphor", Comp: Crosshair },

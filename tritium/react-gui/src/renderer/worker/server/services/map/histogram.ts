@@ -13,12 +13,14 @@ import {
     readHistogramFloorStats,
     readHistogramWithGlobalMax,
 } from '@renderer/worker/server/services/helpers/mapHistogram';
-import { fail, ok } from '@renderer/worker/shared/result';
+import { fail, failFrom, ok } from '@renderer/worker/shared/result';
 import type {
     GetMapHistogramArgs,
     GetMapHistogramInfoArgs,
     GetMapHistogramInfoResult,
     GetMapHistogramResult,
+    GetMapLevelUnitsArgs,
+    GetMapLevelUnitsResult,
 } from './types';
 
 /** The renderer's parent map (its client object); null when unresolvable. */
@@ -49,6 +51,26 @@ export function getMapHistogram(
     const h = readHistogramWithGlobalMax(mapObj, args.min, args.max, args.nbins);
     if (!h) return fail('map has no histogram', 'unsupported');
     return ok(h);
+}
+
+/** Levels of the map renderer's parent map as a top percent and as an enclosed volume. */
+export function getMapLevelUnits(
+    ctx: WorkerContext,
+    args: GetMapLevelUnitsArgs,
+): GetMapLevelUnitsResult {
+    const map = resolveMapObj(ctx, args.sceneId, args.rendId) as unknown as {
+        getTopFractionAtLevel: (level: number) => number;
+        getEnclosedVolumeAtLevel: (level: number) => number;
+    } | null;
+    if (!map) return fail('map renderer not found', 'not-found');
+    try {
+        return ok({
+            percent: args.levels.map((lv) => map.getTopFractionAtLevel(lv) * 100),
+            volume: args.levels.map((lv) => map.getEnclosedVolumeAtLevel(lv)),
+        });
+    } catch (e) {
+        return failFrom(e, 'unsupported');
+    }
 }
 
 /** The map's statistics for the strip's bin-width floor. */

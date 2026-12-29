@@ -35,7 +35,7 @@ dialect の一覧、`DialectSyntax`、runtime (1 submit = 1 txn、Stop、script�
   - 想定外 (書式の誤り、atom spec の誤り、存在しない model、ChimeraX にも無い名前、実行時の失敗) は今どおり止める。
     飛ばしたコマンドが作るはずだった model を後のコマンドが指した場合 (`molmap` を飛ばした後の `vol #3 ...`) も、
     参照の誤りとして止める。
-  - `volume` の断るキーワード (`encloseVolume` など) は、他のキーワードと独立した表示設定なので、そのキーワード
+  - `volume` の断るキーワード (`surfaceLevels` など) は、他のキーワードと独立した表示設定なので、そのキーワード
     だけ warn して飛ばし、残り (`color` など) は適用する。出力そのものが変わるキーワード (`save` の
     `selectedOnly`、`align` の `each` など) は、コマンドごと飛ばす。
 - **分離**: console の内部は `@plugins/console/worker/dialect-api` (と `shared/dialectMeta`) からしか使わず、
@@ -382,7 +382,7 @@ renderer で表し、**その selection と paint が表示の状態そのもの
 | `unitcell outline` | `[spec]`、`close`、`origin` (無視) | `show_unit_cell` / `delete_node` | 結晶の情報を持つ object (構造でも地図でも) に単位胞の枠 (`*unitcell` renderer) を描く。`close true` はその renderer を消す。情報の無い object は飛ばす (全部無ければ error) |
 | `unitcell` | `[structures]`、`outline`、`cells` `offset` `origin` `symFromFile` `spacegroup` `ncs` `pack` (無視) | `show_symmetry` (`extent: null`、`unitCell`) | **表示だけ**の近似。ChimeraX は結晶の対称のコピーを新しい model として開いて単位胞を埋める。CueMol の `show_symmetry` は symm renderer で単位胞を埋めて描くだけで model を作らないので、毎回 warn する。後のコマンドがコピーの model 番号を指すと、参照の誤りとして止まる |
 | `unitcell delete` | `[structures]`、`outline` | `delete_node` | `*symm` renderer を消す (`outline true` なら `*unitcell` も) |
-| `volume` | `[spec]`、`level`、`sdLevel`、`rmsLevel`、`style mesh\|surface`、`color`、`transparency`、`step`、`region all`、`capFaces`、`show` / `hide` | `set_node_prop` (`level` `lod` `region_mode`)、`set_map_contour`、`set_renderer_type`、`set_visible` | 下記 |
+| `volume` | `[spec]`、`level`、`sdLevel`、`rmsLevel`、`encloseVolume`、`fastEncloseVolume`、`style mesh\|surface`、`color`、`transparency`、`step`、`region all`、`capFaces`、`show` / `hide` | `set_node_prop` (`level` `lod` `region_mode`)、`set_map_contour`、`set_renderer_type`、`set_visible` | 下記 |
 | `volume zone` / `volume unzone` | `volumes nearAtoms range`、`newMap` `invert` は断る | `set_node_prop` (`bndry_*` `region_mode`) | 下記 |
 | `volume <演算>` (`gaussian` `subtract` `add` `scale` `box` `cover` `morph` `resample` ほか) | | | 新しい地図を作る演算なので断る (知らないコマンドのままにしない) |
 | `select` | `[spec]`、`residues`、`minimumLength` などは warn | `set_mol_selection`、`count_selection` | 各分子の選択を置き換え、spec の届かない分子の選択は消す (ChimeraX の選択は全体で 1 つ)。`N atoms selected` と出す |
@@ -530,6 +530,11 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
   (`den_sigma`) から `μ + xσ`、`x·√(μ² + σ²)`。CueMol の `siglevel` には
   入れない (EM の地図では上位の割合で、σ ではない)。統計は地図全体で、ChimeraX は今の表示範囲と step の格子 (地図全体を
   描いていれば同じ)。`level` と同時には指定できない。
+- `encloseVolume V` / `fastEncloseVolume V` (Å³): その体積を囲む level を `level` に書く
+  (`DensityMap::getLevelForEnclosedVolume`)。どちらも格子点の数で数える。ChimeraX の `fastEncloseVolume` と同じ数え方で、
+  `encloseVolume` は ChimeraX では等値面の内側の体積を測るので近似になる (warn する)。数えるのは map 全体の格子点
+  (ChimeraX は表示範囲と step の格子点)。複数の値は最初の 1 つだけを使って warn し、`level` などほかの level の指定と
+  同時には使えない。
 - `capFaces true|false`: surface の renderer の `cap_mode` (`on` / `off`)。
 - `style mesh|surface`: `set_renderer_type` で `contour` と `isosurf` を切り替える (XML で書き出して種類だけ変えて読み直す
   ので、level や色は保たれる。uid は変わる)。`image` は断る。
@@ -641,7 +646,8 @@ renderer を持つものの、その renderer 全部に書く (spec を省くと
 - `commands/reprCommands.test.ts`: 新しい surface に cartoon の paint 表がコピーされ、ChX の renderer が無い分子では
   何もしないこと。`commands/colorCommands.test.ts`: `fromatoms` が paint の surface の先頭に spec と交わった entry を
   差し込み、paint でない surface は変えずに warn すること
-- `commands/mapCommands.test.ts`: `volume` の断るキーワードを warn して飛ばし `color` を適用すること、EDS の地図の既定
+- `commands/mapCommands.test.ts`: `encloseVolume` / `fastEncloseVolume` が求めた level を書き、ほかの level の指定と一緒なら
+  断ること、`volume` の断るキーワードを warn して飛ばし `color` を適用すること、EDS の地図の既定
   (`region_mode full`、細いメッシュ、灰色、上位 1% の level)
 - `commands/silhouettes.test.ts`: 輪郭線を `edges` で書き、後から作った renderer に同じ輪郭線を写すこと
 - `commands/displayCommands.test.ts` (追加分): `nucleotides` が `chx:nuclbase` の `base_type` と表示だけを変え、核酸の

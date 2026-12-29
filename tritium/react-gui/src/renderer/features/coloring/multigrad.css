@@ -158,7 +158,7 @@
 }
 
 /* -- Level on histogram (LevelHistogramField) -- */
-/* Value input, then the view-range buttons pushed to the right. */
+/* The label and the value input (with its unit control). */
 .mg-level-head {
   display: flex;
   align-items: center;
@@ -172,14 +172,23 @@
   margin-right: var(--space-2);
 }
 
-/* Strip + min/max. The grid's row gap is tight (--form-row-gap), so the
-   strip takes its own clearance from the Level row above. */
+/* Strip + min/max on the left, the view-range buttons stacked on the right.
+   The grid's row gap is tight (--form-row-gap), so the strip takes its own
+   clearance from the Level row above. */
 .mg-level {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-1);
   margin-top: var(--space-2);
   user-select: none;
+}
+
+.mg-level-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .mg-level.is-disabled {
@@ -225,17 +234,11 @@
   opacity: 0.4;
 }
 
-/* Caption between the min / max labels; gives way (ellipsis) before they do. */
-.mg-level .mg-minmax-row {
-  gap: var(--space-3);
+.mg-level-tools {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
 }
 
-.mg-level-hint {
-  flex: 1;
-  min-width: 0;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-primary);
-}
