@@ -642,5 +642,9 @@ drawmode の gate は fixture の variant (`draw-lines`) が持つ。
 `src/modules/lwview/`、使われていない volume renderer と MTZ 読み取り (`xtal`)、`SURF_BUILDER_TEST` の中にあった分子表面の試作
 (`surface`)、`TestRenderer` と中身の無い `EditInfo.cpp` (`qsys`)、手書きのテスト基盤と古い XPCOM の登録 (`qlib`、
 `src/make_runtest.sh`) を消した。CMake・moddef・UXP の `moz.build`・script のどこからも参照されていないことを確かめてある。必要になったら
-git の履歴から戻す (volume renderer は `git log -- src/modules/xtal/GLSLMapVolRenderer.cpp`)。
+git の履歴から戻す。volume renderer は `51e53c264` で消したので、WebGPU で作り直すときは
+`git show 51e53c264^:src/modules/xtal/GLSLMapVolRenderer.cpp` (ほかに `.hpp`、`.qif`、`mapvol_vertex.glsl`、`mapvol_frag.glsl`) を参照する。
+OpenGL を直接呼ぶ古い GLSL なので、そのままでは動かない。
+`data/prot_top.xml` の disulfide の link (`disulfide`、`CYS-MPR`、`MPR-CYS`) は、`TopoDB::findLink` が `poly="true"` の無い link を
+飛ばすので今は使われないが、意図して残している。消さない。
 `molstr/CnsParFile.cpp` は、XML の toppar が読めないときに通るので残した。
