@@ -7,25 +7,23 @@
  *   - Renderer dropdown listing every map renderer in the active scene
  *     (UXP filter: contour | isosurf | gpu_mapmesh | gpu_mapvol),
  *     labelled `<objName>/<rendName>`.
- *   - Dropdown menu (toolbar button) with a native-unit vs "Use absolute
- *     contour level" radio pair -- toggles `use_abslevel`. The native unit
- *     is sigma on a crystallographic map and the top percent of grid points
- *     on a cryo-EM map (`levelUnit`).
+ *   - Dropdown menu (toolbar button) with the "Solid color" item.
  *   - Redraw button (`redrawMapCenter`) and Cell button (reuses
  *     `showUnitCellRenderer` from the symmetry panel).
  *   - Solid color swatch + a "Solid color" item in the dropdown menu.
- *   - Transparency / Extent sliders and the Level entry. The Level entry
- *     writes `siglevel` in the native unit, or `level` in absolute mode (C++
- *     converts through the map kind), instead of UXP's inline
- *     sigma-to-absolute scaling.
- *   - The Level row is a typed entry (native unit, or absolute in absolute
- *     mode) above the map's density histogram, which shows the level as a
- *     draggable marker (ChimeraX volume viewer style; not in UXP). The
- *     marker always writes `level` (absolute) and previews into the renderer
- *     while dragged; the typed entry and its caption follow through the
- *     refetched state -- C++ owns the conversion between the absolute level
- *     and the native unit (sigma, or the top percent of grid points, which
- *     depends on the map's distribution).
+ *   - Transparency / Extent sliders and the Level entry.
+ *   - The Level row is a typed entry with a unit menu beside it, above the
+ *     map's density histogram, which shows the level as a draggable marker
+ *     (ChimeraX volume viewer style; not in UXP). The units are per map kind
+ *     (`levelControl.ts`): sigma or absolute on a crystallographic map;
+ *     absolute, top percent of grid points or enclosed mass on a cryo-EM
+ *     map. The menu changes the unit of the typed entry and of the labels at
+ *     the histogram's ends, not the level. Sigma / percent against absolute
+ *     is the renderer's `use_abslevel` (saved with the scene); mass is a
+ *     choice of this pane, kept per renderer while the app runs. The strip
+ *     itself is always in absolute density and its marker writes `level`,
+ *     previewing into the renderer while dragged; the typed entry follows
+ *     through the refetched state -- C++ owns every conversion.
  *
  * @remarks Coloring here is deliberately the *simple* half only: the solid
  * color. Everything richer -- switching to multi-gradient, editing the
@@ -46,7 +44,6 @@ import {
     Button,
     HTMLSelect,
     Menu,
-    MenuDivider,
     MenuItem,
     Popover,
 } from '@blueprintjs/core'
@@ -54,8 +51,18 @@ import { AppIcon } from '@renderer/h3-kit/primitives'
 import { PaneSectionHeader } from '@renderer/shell/PaneSectionHeader'
 import { DragRow, type MapPropWriteOpts } from '@renderer/features/density/densityMap/DragRow'
 import { useDensityMapPanel } from './useDensityMapPanel'
-import { levelControlFor } from './levelControl'
-import { FieldGrid, FieldSection, SliderField, SwitchField } from '@renderer/h3-kit/form'
+import {
+    LEVEL_UNIT_LABELS,
+    LEVEL_UNIT_TITLES,
+    formatLevel,
+    isPaneOnlyUnit,
+    levelControlFor,
+    levelUnitOf,
+    levelUnitsFor,
+    type LevelUnit,
+} from './levelControl'
+import { useConvertedLevels } from './useConvertedLevels'
+import { FieldGrid, FieldSection, SelectField, SliderField, SwitchField } from '@renderer/h3-kit/form'
 import { HIDE_DUST_DEFAULT_SIZE } from '@renderer/features/inspector/rows'
 import { LevelHistogramField } from '@renderer/h3-kit/gradient'
 import { useLevelHistogram } from './useLevelHistogram'
@@ -303,16 +310,6 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
         })
     }, [cm, activeSceneId, selectedEntry])
 
-    // --- Mode menu ---
-    const onPickLevelMode = useCallback(
-        (useAbs: boolean) => {
-            if (!state) return
-            if (state.useAbsLevel === useAbs) return
-            void setProp('use_abslevel', useAbs)
-        },
-        [state, setProp],
-    )
-
     // Only the plain solid color is editable from this panel; every other
     // colormode is owned by the Coloring panel (see the file header).
     const isSolid = state?.colormode === 'solid'
@@ -331,9 +328,41 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
 
     const disabled = state == null
 
-    // --- Level field: prop / unit / range / caption by mode ---
-    const levelCtl = useMemo(() => levelControlFor(state), [state])
+    // --- Level field: its unit, and the range / step / write that go with it ---
+    // Renderers shown in a unit the renderer has no setting for (a mass,
+    // sigma on a cryo-EM map): a choice of this pane, on top of the
+    // renderer's own `use_abslevel`.
+    const [paneUnits, setPaneUnits] = useState<ReadonlyMap<number, LevelUnit>>(new Map())
+    const levelUnits = useMemo(() => levelUnitsFor(state), [state])
+    const levelUnit = levelUnitOf(state, selectedRendId === undefined ? undefined : paneUnits.get(selectedRendId))
+    const levelCtl = useMemo(() => levelControlFor(state, levelUnit), [state, levelUnit])
 
+    const onPickLevelUnit = useCallback(
+        (unit: LevelUnit) => {
+            if (!state || selectedRendId === undefined) return
+            const paneOnly = isPaneOnlyUnit(state, unit)
+            setPaneUnits((prev) => {
+                if (prev.get(selectedRendId) === (paneOnly ? unit : undefined)) return prev
+                const next = new Map(prev)
+                if (paneOnly) next.set(selectedRendId, unit)
+                else next.delete(selectedRendId)
+                return next
+            })
+            if (!paneOnly && state.useAbsLevel !== (unit === 'abs')) void setProp('use_abslevel', unit === 'abs')
+        },
+        [state, selectedRendId, setProp],
+    )
+
+    const onLevelTyped = useCallback(
+        (v: number) => {
+            const w = levelCtl.write(v)
+            if (w.kind === 'prop') void setProp(w.prop, w.value)
+            else if (cm && activeSceneId !== undefined && selectedRendId !== undefined) {
+                fireService(cm, 'setMapLevelByVolume', { sceneId: activeSceneId, rendId: selectedRendId, volume: w.volume })
+            }
+        },
+        [levelCtl, setProp, cm, activeSceneId, selectedRendId],
+    )
 
     // --- Level histogram (absolute units; writes `level`) ---
     const [levelDragging, setLevelDragging] = useState(false)
@@ -345,6 +374,20 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
         dragging: levelDragging,
         filterBusy,
     })
+    // The strip's ends in the unit of the field.
+    const convertedLevels = useConvertedLevels(
+        cm,
+        activeSceneId,
+        selectedRendId,
+        levelHisto.domain,
+        levelUnit === 'percent' || levelUnit === 'mass',
+        filter ? `${filter.bfactor}:${filter.dmin}` : '',
+    )
+    const formatEnd = useCallback(
+        (v: number) => formatLevel(v, levelUnit, state, convertedLevels),
+        [levelUnit, state, convertedLevels],
+    )
+
     // Holds the default flag the undo step has to put back, as it was when the
     // gesture started (a preview frame already clears it).
     const levelDrag = useDragTransaction<boolean>()
@@ -379,33 +422,6 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
         <Menu>
             <MenuItem
                 icon={
-                    state?.useAbsLevel === false ? (
-                        <AppIcon name="ui.check" aria-hidden />
-                    ) : (
-                        CHECK_SPACER
-                    )
-                }
-                text={
-                    state?.levelUnit === 'percent'
-                        ? 'Use top-percent contour level'
-                        : 'Use sigma contour level'
-                }
-                onClick={() => onPickLevelMode(false)}
-            />
-            <MenuItem
-                icon={
-                    state?.useAbsLevel === true ? (
-                        <AppIcon name="ui.check" aria-hidden />
-                    ) : (
-                        CHECK_SPACER
-                    )
-                }
-                text="Use absolute contour level"
-                onClick={() => onPickLevelMode(true)}
-            />
-            <MenuDivider />
-            <MenuItem
-                icon={
                     isSolid ? (
                         <AppIcon name="ui.check" aria-hidden />
                     ) : (
@@ -428,7 +444,7 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                 onToggleCollapse={onToggleCollapse}
             />
             {!collapsed && (
-                <div className="sp-pane-fill">
+                <div className="sp-pane-scroll denmap-pane-body">
                     {/* Renderer selector + mode menu */}
                     <div className="denmap-row">
                         <HTMLSelect
@@ -459,7 +475,7 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                                 className="h3-form-dropdown-caret"
                                 rightIcon={<span className="h3-form-caret" aria-hidden />}
                                 disabled={disabled}
-                                aria-label="Level mode"
+                                aria-label="Renderer options"
                             />
                         </Popover>
                     </div>
@@ -517,22 +533,39 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                                 // Number box with up / down steppers: one click
                                 // moves the level by a step; a typed value (or
                                 // one set by the marker) keeps a finer digit.
-                                <SliderField
-                                    label="Level"
-                                    hideLabel
-                                    slider={false}
-                                    fill
-                                    value={levelCtl.value}
-                                    onCommit={(v) => { void setProp(levelCtl.prop, v) }}
-                                    min={levelCtl.min}
-                                    max={levelCtl.max}
-                                    step={levelCtl.step}
-                                    precision={levelCtl.step / 10}
-                                    unit={levelCtl.unit || undefined}
-                                    disabled={disabled}
-                                />
+                                // The unit menu takes the place of a unit suffix.
+                                <>
+                                    <SliderField
+                                        label="Level"
+                                        hideLabel
+                                        slider={false}
+                                        fill
+                                        value={levelCtl.value}
+                                        onCommit={onLevelTyped}
+                                        min={levelCtl.min}
+                                        max={levelCtl.max}
+                                        step={levelCtl.step}
+                                        precision={levelCtl.precision}
+                                        disabled={disabled}
+                                    />
+                                    <span className="denmap-level-unit" title={LEVEL_UNIT_TITLES[levelUnit]}>
+                                        <SelectField
+                                            value={levelUnit}
+                                            onChange={(v) => onPickLevelUnit(v as LevelUnit)}
+                                            fill={false}
+                                            disabled={disabled}
+                                            aria-label="Level unit"
+                                        >
+                                            {levelUnits.map((u) => (
+                                                <option key={u} value={u} title={LEVEL_UNIT_TITLES[u]}>
+                                                    {LEVEL_UNIT_LABELS[u]}
+                                                </option>
+                                            ))}
+                                        </SelectField>
+                                    </span>
+                                </>
                             }
-                            hint={levelCtl.hint || undefined}
+                            format={formatEnd}
                             value={state?.level ?? 0}
                             histogram={levelHisto.histogram}
                             domain={levelHisto.domain ?? { min: 0, max: 1 }}

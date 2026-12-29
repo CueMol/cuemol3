@@ -61,7 +61,7 @@ vi.mock('@renderer/worker/server/services/props/read', () => ({
   }),
 }))
 vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
-  getSceneOrNull: () => ({ getObject: () => ({ getLevelAtTopFraction: (f: number) => (f === 0.01 ? 1.5 : NaN) }) }),
+  getSceneOrNull: () => ({ getObject: () => ({ getLevelAtTopFraction: (f: number) => (f === 0.01 ? 1.5 : NaN), getLevelForEnclosedVolume: (v: number) => 1 / v }) }),
 }))
 
 import { applyXrayMapDefaults, MAP_COMMANDS } from './mapCommands'
@@ -106,10 +106,19 @@ describe('volume', () => {
     expect(writes()).toEqual(['level=4', `level=${2 * Math.sqrt(5)}`])
   })
 
+  it('writes the level that encloses a volume, the first of several, and not beside another level', async () => {
+    expect((await run('volume', { volumes: '#2', fastEncloseVolume: '100,50' })).ok).toBe(true)
+    expect((await run('volume', { volumes: '#2', encloseVolume: '1000' })).ok).toBe(true)
+    expect(writes()).toEqual(['level=0.01', 'level=0.001'])
+    expect((await run('volume', { volumes: '#2', encloseVolume: '100', level: '1' })).ok).toBe(false)
+    expect((await run('volume', { volumes: '#2', encloseVolume: 'big' })).ok).toBe(false)
+    expect(writes()).toHaveLength(2)
+  })
+
   it('skips a keyword it does not do with a warning and applies the rest of the command', async () => {
-    expect((await run('volume', { volumes: '#2', encloseVolume: '1e6', color: 'tan' })).ok).toBe(true)
+    expect((await run('volume', { volumes: '#2', surfaceLevels: '1,2', color: 'tan' })).ok).toBe(true)
     expect(writes()).toEqual(['set_map_contour {"rendId":50,"color":"tan","alpha":null}'])
-    expect(cc.warn).toHaveBeenCalledWith(expect.stringMatching(/^volume: encloseVolume is not supported .*; skipped$/))
+    expect(cc.warn).toHaveBeenCalledWith(expect.stringMatching(/^volume: surfaceLevels is not supported .*; skipped$/))
   })
 
   it('draws an EDS map as ChimeraX does: grey, the whole map, the top 1% level, in thin mesh lines', async () => {

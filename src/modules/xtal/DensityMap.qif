@@ -81,6 +81,18 @@ runtime_class DensityMap extends ScalarObject
   /// Density level enclosing the top fraction of the grid points
   real getLevelAtTopFraction(real frac);
 
+  /// Fraction of the grid points at or above a density level
+  real getTopFractionAtLevel(real level);
+
+  /// Volume of one grid point (A^3)
+  real getVoxelVolume();
+
+  /// Highest level enclosing at least a volume (A^3), counted in grid points
+  real getLevelForEnclosedVolume(real volume);
+
+  /// Volume (A^3) enclosed at a level, counted in grid points
+  real getEnclosedVolumeAtLevel(real level);
+
 };
 
 #endif

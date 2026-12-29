@@ -228,7 +228,6 @@ export const CatalogPane2: PaneComponent = ({
                     />
                   }
                   value={level}
-                  hint="= 0.42 (other unit)"
                   histogram={SAMPLE_HISTOGRAM}
                   domain={levelDomain}
                   onPreview={setLevel}

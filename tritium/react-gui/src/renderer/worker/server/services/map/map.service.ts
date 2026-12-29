@@ -16,21 +16,23 @@
 import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { listMapRenderers } from './renderers';
 import { getMapRendererState } from './state';
-import { setMapRendererProp, redrawMapCenter } from './props';
+import { setMapRendererProp, setMapLevelByVolume, redrawMapCenter } from './props';
 import { probeMapHeader } from './probeHeader';
 import { streamLoadDensityMap } from './streamLoad';
 import { getMtzColumnInfo } from './mtzColumns';
-import { getMapHistogram, getMapHistogramInfo } from './histogram';
+import { getMapHistogram, getMapHistogramInfo, getMapLevelUnits } from './histogram';
 export const services = {
     listMapRenderers,
     getMapRendererState,
     setMapRendererProp,
+    setMapLevelByVolume,
     redrawMapCenter,
     probeMapHeader,
     streamLoadDensityMap,
     getMtzColumnInfo,
     getMapHistogram,
     getMapHistogramInfo,
+    getMapLevelUnits,
 } satisfies ServiceTable;
 
 export type * from './types';

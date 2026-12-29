@@ -21,6 +21,7 @@ import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
 import { safeRead } from './state';
 import type {
     RedrawMapCenterArgs,
+    SetMapLevelByVolumeArgs,
     SetMapRendererPropArgs,
     SetMapRendererPropResult,
 } from './types';
@@ -92,6 +93,27 @@ export function setMapRendererProp(
         }
         return ok();
     });
+}
+
+/**
+ * Set the level to the one that encloses a volume: the `level` write a typed
+ * level makes, with the value found from the map's distribution.
+ */
+export function setMapLevelByVolume(
+    ctx: WorkerContext,
+    args: SetMapLevelByVolumeArgs,
+): SetMapRendererPropResult {
+    const rend = getSceneOrNull(ctx, args.sceneId)?.getRenderer(args.rendId) as Renderer | null | undefined;
+    if (!rend) return fail('renderer not found', 'not-found');
+    if (!(args.volume > 0)) return fail('the volume must be greater than 0', 'invalid-args');
+    let level: number;
+    try {
+        const map = rend.getClientObj() as unknown as { getLevelForEnclosedVolume: (volume: number) => number };
+        level = map.getLevelForEnclosedVolume(args.volume);
+    } catch (e) {
+        return failFrom(e);
+    }
+    return setMapRendererProp(ctx, { sceneId: args.sceneId, rendId: args.rendId, propName: 'level', value: level });
 }
 
 export type RedrawMapCenterResult = Result<{

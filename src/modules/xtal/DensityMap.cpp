@@ -349,6 +349,27 @@ double DensityMap::getTopFractionAtLevel(double level) const
   return double(acc) / double(ntotal);
 }
 
+double DensityMap::getVoxelVolume() const
+{
+  const double nint = double(m_nColInt) * double(m_nRowInt) * double(m_nSecInt);
+  if (!(nint>0.0))
+    return 0.0;
+  return m_xtalInfo.getVolume() / nint;
+}
+
+double DensityMap::getLevelForEnclosedVolume(double volume) const
+{
+  const double total = getVoxelVolume() * double(m_map.size());
+  if (!(total>0.0))
+    return m_dMaxMap;
+  return getLevelAtTopFraction(volume / total);
+}
+
+double DensityMap::getEnclosedVolumeAtLevel(double level) const
+{
+  return getTopFractionAtLevel(level) * getVoxelVolume() * double(m_map.size());
+}
+
 
 // setup column, row, section params
 void DensityMap::setMapParams(int stacol, int starow, int stasect,
