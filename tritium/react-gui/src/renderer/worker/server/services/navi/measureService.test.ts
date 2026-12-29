@@ -154,6 +154,16 @@ describe('measureReset', () => {
         const r2 = services.measureReset(h.ctx, { viewId: vid });
         expect(r2).toEqual({ ok: true, cleared: false });
     });
+
+    it('drops a pick whose hit test was still running when the sequence was canceled', async () => {
+        const h = makeHarness();
+        h.setHits([makeHit(10, 1)]);
+        const pending = pick(h.ctx, vid, 'distance');
+        services.measureReset(h.ctx, { viewId: vid });
+
+        expect(await pending).toEqual({ handled: false, picked: 0 });
+        expect(h.drawObj.append).not.toHaveBeenCalled();
+    });
 });
 
 describe('measureListTargets', () => {

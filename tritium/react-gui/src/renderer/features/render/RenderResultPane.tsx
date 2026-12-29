@@ -20,6 +20,7 @@ import { IPC } from "@shared/ipcChannels";
 
 import { RenderImageViewer } from "./RenderImageViewer";
 import { useTheme } from "@renderer/contexts/ThemeContext";
+import { useStaleGuard } from "@renderer/hooks/react/useStaleGuard";
 import type { RenderResult } from "@renderer/data/renderResult";
 import type { RenderImageRef } from "@shared/types/renderWindow";
 import type { PropDef } from "@renderer/data/rendererProperties";
@@ -123,11 +124,14 @@ export const RenderResultPane: React.FC<RenderResultPaneProps> = ({
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
   const shownFrame = frameIndex ?? lastFrame;
 
-  // A new result starts back at its own last frame.
+  // A new result starts back at its own last frame; a frame still being read
+  // belongs to the result before.
+  const frameGuard = useStaleGuard();
   useEffect(() => {
+    frameGuard.invalidate();
     setFrameIndex(null);
     setFrameUrl(null);
-  }, [result.id]);
+  }, [result.id, frameGuard]);
 
   const handleFrameChange = useCallback(
     (displayed: number) => {
@@ -138,16 +142,21 @@ export const RenderResultPane: React.FC<RenderResultPaneProps> = ({
         Math.min(movie.frameCount - 1, Math.round(displayed) - 1),
       );
       setFrameIndex(index);
+      const token = frameGuard.next();
       void window.electronAPI
         ?.invoke(IPC.RENDER_FRAME_READ, {
           outputDir: movie.outputDir,
           baseName: movie.baseName,
           frameIndex: index,
         })
-        .then((res) => setFrameUrl(res?.dataUrl ?? null))
-        .catch(() => setFrameUrl(null));
+        .then((res) => {
+          if (frameGuard.isCurrent(token)) setFrameUrl(res?.dataUrl ?? null);
+        })
+        .catch(() => {
+          if (frameGuard.isCurrent(token)) setFrameUrl(null);
+        });
     },
-    [result.movie],
+    [result.movie, frameGuard],
   );
 
   const settingsPopover = (

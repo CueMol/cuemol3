@@ -63,8 +63,8 @@ export interface DialogShellProps {
     /** Disables the OK button (validation gate). */
     okDisabled?: boolean
     /**
-     * Commit-in-flight flag: shows the OK spinner and disables Cancel (and,
-     * combined with `okDisabled`, the OK button).
+     * Commit-in-flight flag: shows the OK spinner and disables Cancel, Escape
+     * (and, combined with `okDisabled`, the OK button).
      */
     submitting?: boolean
     /** Inline error message rendered as `.h3-dialog-error` (null = none). */
@@ -163,7 +163,7 @@ export function DialogShell({
             style={{ width: WIDTH_VAR[width] }}
             portalClassName={portalClassName}
             canOutsideClickClose={false}
-            canEscapeKeyClose={canEscapeKeyClose}
+            canEscapeKeyClose={canEscapeKeyClose && !submitting}
             isCloseButtonShown={false}
         >
             {bodyClassName !== undefined ? (

@@ -411,4 +411,20 @@ describe('useRenderWindowBridge scene render settings', () => {
         });
         h.unmount();
     });
+
+    it('puts the editor back to what the scene holds when a settings write is refused', async () => {
+        const { cm } = makeCm();
+        const held = { ok: true, exists: true, values: { width: 100 }, defaults: {} };
+        cm.invokeService.mockImplementation(((name: string) =>
+            Promise.resolve(name === 'setSceneRenderSettings' ? { ok: false, error: 'busy' } : held)) as never);
+        const h = mountBridge(cm);
+        await act(async () => {
+            harness.exec({ type: 'write-settings', sceneId: 1, values: { width: 200 } });
+            await flushPromises();
+        });
+        expect(harness.stateUpdates()).toContainEqual({
+            kind: 'sceneSettings', sceneId: 1, exists: true, values: { width: 100 }, defaults: {},
+        });
+        h.unmount();
+    });
 });

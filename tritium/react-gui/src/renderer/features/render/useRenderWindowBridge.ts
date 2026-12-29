@@ -76,6 +76,26 @@ function pushState(update: RenderWindowStateUpdate): void {
   window.electronAPI?.invoke(IPC.RENDER_WINDOW_STATE, update).catch(() => {});
 }
 
+/**
+ * Tell the render window what a scene stores now. The render window decides
+ * whether its editor has to follow.
+ */
+function pushSceneSettings(cm: AsyncCueMol, sceneId: number): void {
+  void cm
+    .invokeService("getSceneRenderSettings", { sceneId })
+    .then((res) => {
+      if (!res?.ok) return;
+      pushState({
+        kind: "sceneSettings",
+        sceneId,
+        exists: res.exists,
+        values: res.values,
+        defaults: res.defaults,
+      });
+    })
+    .catch(() => {});
+}
+
 /** Scene app-data id of the stored render settings (see the worker service). */
 const RENDER_APP_DATA_ID = "render";
 
@@ -210,11 +230,16 @@ export function useRenderWindowBridge(args: UseRenderWindowBridgeArgs): void {
       case "write-settings": {
         // No push back: the scene's own change event (below) tells the render
         // window what the scene now holds, the same way it learns of an undo.
-        if (!a.cm) return;
-        void a.cm
+        // A write that was not made (an action is running on the scene) fires
+        // none, so the editor is put back to what the scene holds.
+        const { cm: worker } = a;
+        if (!worker) return;
+        void worker
           .invokeService("setSceneRenderSettings", { sceneId: cmd.sceneId, values: cmd.values })
           .then((res) => {
-            if (!res?.ok) console.warn("setSceneRenderSettings failed:", res?.error);
+            if (res?.ok) return;
+            console.warn("setSceneRenderSettings failed:", res?.error);
+            pushSceneSettings(worker, cmd.sceneId);
           })
           .catch((e: unknown) => console.warn("setSceneRenderSettings failed:", e));
         break;
@@ -264,21 +289,7 @@ export function useRenderWindowBridge(args: UseRenderWindowBridgeArgs): void {
     handler: (raw) => {
       const a = raw as CueMolEventArgs;
       const sceneId = a.obj?.target_uid ?? a.srcUID;
-      if (typeof sceneId !== "number" || !cm) return;
-      void cm
-        .invokeService("getSceneRenderSettings", { sceneId })
-        .then((res) => {
-          if (res?.ok) {
-            pushState({
-              kind: "sceneSettings",
-              sceneId,
-              exists: res.exists,
-              values: res.values,
-              defaults: res.defaults,
-            });
-          }
-        })
-        .catch(() => {});
+      if (typeof sceneId === "number" && cm) pushSceneSettings(cm, sceneId);
     },
   });
 

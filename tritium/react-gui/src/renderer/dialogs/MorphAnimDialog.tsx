@@ -26,6 +26,7 @@ import { ObjectSelect, objectFilters } from '@renderer/h3-kit/ObjectSelect';
 import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects';
 import type { MorphFrameInfo } from '@renderer/worker/server/services/morph/morphMol';
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol';
+import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard';
 import { IPC } from '@shared/ipcChannels';
 
 interface Props {
@@ -69,16 +70,20 @@ export function MorphAnimDialog({ visible, sceneId, onClose }: Props): React.JSX
         setErrorMsg(null);
     }, [visible]);
 
+    // A reply for the target picked before must not fill the list of this one.
+    const guard = useStaleGuard();
     const refetchFrames = useCallback(async (objId: number | undefined): Promise<void> => {
+        const token = guard.next();
         if (!cm || objId === undefined) {
             setIsMorphMol(false);
             setFrames([]);
             return;
         }
         const res = await cm.invokeService('getMorphFrames', { sceneId, objId });
+        if (!guard.isCurrent(token)) return;
         setIsMorphMol(res.ok && res.isMorphMol);
         setFrames(res.ok ? res.frames : []);
-    }, [cm, sceneId]);
+    }, [cm, sceneId, guard]);
 
     useEffect(() => {
         if (!visible) return;
@@ -204,7 +209,8 @@ export function MorphAnimDialog({ visible, sceneId, onClose }: Props): React.JSX
             width="2xl"
             onCancel={onClose}
             errorMsg={errorMsg}
-            footerActions={<Button onClick={onClose}>Close</Button>}
+            submitting={busy}
+            footerActions={<Button onClick={onClose} disabled={busy}>Close</Button>}
         >
             <ObjectSelect
                 cm={cm}
@@ -213,6 +219,7 @@ export function MorphAnimDialog({ visible, sceneId, onClose }: Props): React.JSX
                 filter={targetFilter}
                 selectedId={targetId}
                 onChange={setTargetId}
+                disabled={busy}
                 emptyText="(no molecules)"
             />
 

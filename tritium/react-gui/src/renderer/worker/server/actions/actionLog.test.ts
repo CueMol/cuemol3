@@ -32,6 +32,7 @@ import { stepsToMacro } from '@renderer/worker/server/actions/macro'
 import { withUndoTxn, undoTxnResult } from '@renderer/worker/server/services/withUndoTxn'
 import { invokeOp, runInTxn } from '@renderer/worker/server/catalog/opRuntime'
 import type { AnyOp } from '@renderer/worker/server/catalog/op'
+import { string } from '@renderer/worker/server/catalog/params'
 import { fail } from '@renderer/worker/shared/result'
 
 /** `recordOp` for ops given as data, and for names no catalogue has. */
@@ -455,6 +456,16 @@ describe('serviceOps', () => {
     expect(row.entries).toEqual([expect.objectContaining({ kind: 'note', dropped: expect.objectContaining({ op: 'paste_node' }) })])
     expect(describeRow(row)).toContain('not recorded: paste_node')
     expect(stepsToMacro([row], { name: 'm', classOf: () => 'MolCoord' })).toEqual({ ok: false, error: expect.stringContaining('was not recorded') })
+  })
+
+  it('holds an op run by a console or MCP to the same limit', async () => {
+    const scene = stackScene()
+    const { ctx } = makeWorkerCtx({ scenes: [scene] })
+    const op = { name: 'paste_node', params: { xml: string('The XML.') }, mutates: true, run: () => { scene.touch(); return { ok: true } } }
+    const oc = { sceneId: scene.uid, viewId: 0, callId: 'c', markMutated: () => undefined }
+    await runInTxn(asScene(scene), 'paste', () => true, () =>
+      invokeOp(op as never, ctx, { xml: 'x'.repeat(MAX_RECORDED_ARGS_BYTES) }, oc as never))
+    expect(rowsOf(scene)[0].entries).toEqual([expect.objectContaining({ kind: 'note', dropped: expect.objectContaining({ op: 'paste_node' }) })])
   })
 
   it('writes the steps named by id to a qax file, and refuses a step that is gone', () => {

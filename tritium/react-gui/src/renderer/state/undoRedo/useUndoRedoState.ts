@@ -41,6 +41,7 @@ import { EVENT_BURST_DEBOUNCE_MS } from '@renderer/utils/timing'
 import { useShowErrorAlert } from '@renderer/dialogs/ErrorAlertDialogProvider'
 import type { HistoryStepResult } from '@renderer/worker/server/services/undo/historyStep'
 import { useLatestRef } from '@renderer/hooks/react/useLatestRef'
+import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard'
 import { useUndoRedoLocked } from '@renderer/contexts/UndoRedoLockContext'
 
 interface UseUndoRedoStateOptions {
@@ -133,7 +134,10 @@ export function useUndoRedoState({
     applyState(rawRef.current)
   }, [locked, applyState])
 
+  // A reply for the scene shown before must not replace the one shown now.
+  const guard = useStaleGuard()
   const refresh = useCallback(async () => {
+    const token = guard.next()
     const sceneId = sceneIdRef.current
     if (!cm || sceneId === undefined) {
       applyState(EMPTY)
@@ -141,12 +145,12 @@ export function useUndoRedoState({
     }
     try {
       const s = await cm.invokeService('getUndoState', { sceneId })
-      applyState(s ?? EMPTY)
+      if (guard.isCurrent(token)) applyState(s ?? EMPTY)
     } catch (err) {
       console.warn('getUndoState failed:', err)
-      applyState(EMPTY)
+      if (guard.isCurrent(token)) applyState(EMPTY)
     }
-  }, [cm, applyState, sceneIdRef])
+  }, [cm, applyState, sceneIdRef, guard])
 
   // The single choke point for running an undo: the Edit menu, Cmd+Z, the
   // toolbar button and the history dropdown all arrive here.
@@ -191,10 +195,12 @@ export function useUndoRedoState({
   useRegisterCommand(CmdId.ClearUndo, () => { clearUndo() })
 
   // Active scene change (tab switch, tab close, scene load): pull a fresh
-  // snapshot. The listener below re-scopes through the same dep.
+  // snapshot. The listener below re-scopes through the same dep. Empty until
+  // it arrives: a pick acts on the new scene, so the old rows must be gone.
   useEffect(() => {
+    applyState(EMPTY)
     void refresh()
-  }, [cm, activeSceneId, refresh])
+  }, [cm, activeSceneId, refresh, applyState])
 
   // Refresh whenever the active scene changes (commit/clear fire
   // SCE_SCENE_UNDOINFO; scene load fires SCE_SCENE_ONLOADED) -- debounced.

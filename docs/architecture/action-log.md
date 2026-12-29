@@ -211,6 +211,8 @@ console に出す (記録の漏れを見つけるため)。
   編集する service を足すときは、どちらかを選ぶ**。
 - 断ったことは返事とは別に `edit-refused` で window に送り、`shell/EditRefusedNotice.tsx` が通知を 1 つ出す
   (失敗を log に書くだけの呼び出し元が多いため)。Inspector の文字と数値の欄は今の値に戻る。
+  Rendering window の設定の書き込みが断られたときは、main window が scene の今の設定を送り直し、編集欄を戻す
+  (`features/render/useRenderWindowBridge.ts`)。
 - 保存 (`saveScene`) と「Clear undo data」は断らない。
 
 ### 2.3 記録できていないもの (既知)

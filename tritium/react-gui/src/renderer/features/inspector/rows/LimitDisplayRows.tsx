@@ -12,47 +12,15 @@
  * Target lists the scene's molecule objects (UXP `ObjMenuList` MolCoord filter).
  */
 
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { PropertyField, SelectField, SwitchField } from '@renderer/h3-kit/form'
-import { objectFilters } from '@renderer/h3-kit/ObjectSelect'
-import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
+import { useAsyncNames } from './AsyncSelectRow'
 import { NumRow } from './NumRow'
 import { SelRow } from './SelRow'
 import { resetProps, type ResetFn, type SetFn } from './rowProps'
-import type { SceneObjectEntry } from '@renderer/worker/server/services/scene/listSceneObjects'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 import type { PropSetWrite } from '@renderer/features/inspector/rendererPropSections'
 import type { CustomRowProps } from '@renderer/features/inspector/schema/types'
-import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard'
-
-/** The scene's molecule (MolCoord) object names, for the target selector. */
-export function useMolObjectNames(sceneId: number | undefined): string[] {
-  const { cm } = useCueMol()
-  const [names, setNames] = useState<string[]>([])
-
-  const guard = useStaleGuard()
-  useEffect(() => {
-    if (!cm || sceneId === undefined) {
-      setNames([])
-      return
-    }
-    const token = guard.next()
-    cm.invokeService('listSceneObjects', { sceneId })
-      .then((r) => {
-        if (!guard.isCurrent(token)) return
-        const mols = (r?.objects ?? []).filter((o: SceneObjectEntry) =>
-          objectFilters.molCoord(o),
-        )
-        setNames(mols.map((o: SceneObjectEntry) => o.name).filter(Boolean))
-      })
-      .catch(() => {
-        if (guard.isCurrent(token)) setNames([])
-      })
-    return () => guard.invalidate()
-  }, [cm, sceneId, guard])
-
-  return names
-}
 
 interface MolTargetRowProps {
   entry: GenericPropEntry
@@ -108,7 +76,7 @@ export const LimitDisplayRows: React.FC<CustomRowProps> = ({
   const bndrySel = ctx.get('bndry_sel')
   const bndryRng = ctx.get('bndry_rng')
 
-  const molNames = useMolObjectNames(ctx.sceneId)
+  const molNames = useAsyncNames({ kind: 'molObjects' }, ctx.sceneId, undefined)
   const [enabled, setEnabled] = useState(false)
 
   if (!bndryMol) return null

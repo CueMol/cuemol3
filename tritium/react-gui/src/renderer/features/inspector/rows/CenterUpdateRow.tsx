@@ -52,10 +52,18 @@ export const CenterUpdateRow: React.FC<CustomRowProps> = ({
     }
   }
 
-  // Reset both booleans (the displayed state derives from the pair).
+  // Reset both booleans (the displayed state derives from the pair), as one
+  // undo step.
   const resetBoth = (): void => {
-    onReset(autoEntry.key)
-    onReset(dragEntry.key)
+    if (onSetMany) {
+      onSetMany([
+        { key: autoEntry.key, op: 'reset' },
+        { key: dragEntry.key, op: 'reset' },
+      ])
+    } else {
+      onReset(autoEntry.key)
+      onReset(dragEntry.key)
+    }
   }
 
   return (

@@ -35,8 +35,9 @@
 import type { Scene } from '@cuemol/core/src/wrappers/Scene'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { validateSelection } from '@renderer/worker/server/services/select/validateSelection'
-import { asOneOp, insideOp, noteEntry, txnBegin, txnEnd, txnOpen } from '@renderer/worker/server/actions/actionLog'
+import { asOneOp, insideOp, txnBegin, txnEnd, txnOpen } from '@renderer/worker/server/actions/actionLog'
 import type { ActionSource } from '@renderer/worker/server/actions/actionLog'
+import { noteOp } from '@renderer/worker/server/actions/serviceOps'
 import { asAction } from '@renderer/worker/server/actions/guiEdit'
 import type { AnyOp, OpContext, OpOutcome } from './op'
 import { withoutTaskReport } from '@renderer/worker/server/services/helpers/taskReport'
@@ -173,7 +174,7 @@ export async function invokeOp(
   }
   if (outcome.ok && op.mutates) oc.markMutated()
   if (outcome.ok && logged && recordable(op, args, mutated)) {
-    noteEntry(oc.sceneId, { kind: 'op', op: op.name, args: { ...args }, refs })
+    noteOp(oc.sceneId, op.name, { ...args }, () => refs)
   }
   return outcome
 }
