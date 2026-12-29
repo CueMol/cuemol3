@@ -59,6 +59,30 @@ function sizeText(bytes: number): string {
 }
 
 /**
+ * Add one op to the scene's open transaction, or the note standing for it
+ * when its arguments are over the limit.
+ *
+ * @param refs - the node paths kept with the op; only read when it is kept.
+ */
+export function noteOp(
+  sceneId: number,
+  op: string,
+  args: Record<string, unknown>,
+  refs: () => Record<string, string>,
+): void {
+  const bytes = JSON.stringify(args).length
+  if (bytes > MAX_RECORDED_ARGS_BYTES) {
+    noteEntry(sceneId, {
+      kind: 'note',
+      text: `not recorded: ${op} (${sizeText(bytes)}, over the ${sizeText(MAX_RECORDED_ARGS_BYTES)} limit)`,
+      dropped: { op, bytes },
+    })
+    return
+  }
+  noteEntry(sceneId, { kind: 'op', op, args, refs: refs() })
+}
+
+/**
  * Record one op with the given typed arguments.
  *
  * @param refParams - the arguments that are node uids (or lists of them),
@@ -72,15 +96,16 @@ export function recordOp<K extends OpName>(
   refParams: readonly (keyof OpArgsMap[K] & string)[] = [],
 ): void {
   if (!recording(sceneId)) return
-  const bytes = JSON.stringify(args).length
-  if (bytes > MAX_RECORDED_ARGS_BYTES) {
-    noteEntry(sceneId, {
-      kind: 'note',
-      text: `not recorded: ${op} (${sizeText(bytes)}, over the ${sizeText(MAX_RECORDED_ARGS_BYTES)} limit)`,
-      dropped: { op, bytes },
-    })
-    return
-  }
+  noteOp(sceneId, op, args, () => argRefs(ctx, sceneId, args, refParams))
+}
+
+/** The current paths of the node arguments `refParams` names. */
+function argRefs<A extends object>(
+  ctx: WorkerContext,
+  sceneId: number,
+  args: A,
+  refParams: readonly (keyof A & string)[],
+): Record<string, string> {
   const refs: Record<string, string> = {}
   if (refParams.length > 0) {
     const nodes = nodesOf(ctx, sceneId)
@@ -95,7 +120,7 @@ export function recordOp<K extends OpName>(
       if (path !== null) refs[name] = path
     }
   }
-  noteEntry(sceneId, { kind: 'op', op, args, refs })
+  return refs
 }
 
 /** A property value as the text the property ops take. */

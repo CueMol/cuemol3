@@ -103,6 +103,27 @@ describe('useUndoRedoState follows the active scene', () => {
     h.unmount()
   })
 
+  it('never shows the history of the scene before, even when its reply comes last', async () => {
+    const { cm, raw } = makeCm({ 1: true, 2: false })
+    let sceneId: number | undefined = 1
+    const h = makeRenderHook(() => useUndoRedoState({ cm, activeSceneId: sceneId }), Wrapper)
+    await settle()
+    const replies = new Map<number, (s: unknown) => void>()
+    raw.invokeService.mockImplementation(((_n: string, a: { sceneId: number }) =>
+      new Promise((resolve) => replies.set(a.sceneId, resolve))) as never)
+
+    sceneId = 2
+    h.rerender()
+    expect(h.result.undoTexts).toEqual([])
+    sceneId = 1
+    h.rerender()
+    const reply = (text: string) => ({ canUndo: true, canRedo: false, undoDescs: [text], redoDescs: [], undoTexts: [text], redoTexts: [] })
+    await act(async () => { replies.get(1)!(reply('one')) })
+    await act(async () => { replies.get(2)!(reply('two')) })
+    expect(h.result.undoTexts).toEqual(['one'])
+    h.unmount()
+  })
+
   it('undo / redo act on the active scene, then refresh it', async () => {
     const { cm, raw } = makeCm({ 1: true, 2: true })
     let sceneId: number | undefined = 1

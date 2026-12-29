@@ -13,14 +13,16 @@
  * choice reads as "(none)" or as a blank line, so those are the parameters.
  */
 
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { PropertyField, SelectField } from '@renderer/h3-kit/form'
 import { resetProps } from './rowProps'
 import { objectFilters } from '@renderer/h3-kit/ObjectSelect'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 import type { RendererPropSectionProps } from '@renderer/features/inspector/rendererPropSections'
-import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard'
+import { useLiveFetch, type LiveFetchListener } from '@renderer/hooks/cuemol/useLiveFetch'
+import { SEM_ANY, SEM_OBJECT, SEM_PROPCHG, SEM_RENDERER, SEM_SCENE, SEM_STYLE } from '@renderer/event'
+import { EVENT_BURST_DEBOUNCE_MS } from '@renderer/utils/timing'
 
 type SetFn = RendererPropSectionProps['onSet']
 type ResetFn = RendererPropSectionProps['onReset']
@@ -34,54 +36,74 @@ export type AsyncNameSource =
   /** Sibling renderers of the inspected node, of these types. */
   | { kind: 'siblingRenderers'; typeNames: string[] }
 
-/** Fetch the names for `source`, dropping an answer the scene has outlived. */
+/** The part of an event's payload that says what changed. */
+interface NodeEventArgs {
+  evtType?: number
+  obj?: { propname?: string }
+}
+
+/**
+ * Whether an event can change a list of names. Property writes other than a
+ * rename are left out: a drag sends one a frame.
+ */
+function changesNames(raw: unknown): boolean {
+  const args = raw as NodeEventArgs
+  return args.evtType !== SEM_PROPCHG || args.obj?.propname === 'name'
+}
+
+const NO_NAMES: string[] = []
+
+/**
+ * The names for `source`, kept current as nodes (or, for the materials,
+ * styles) are added, removed or renamed.
+ */
 export function useAsyncNames(
   source: AsyncNameSource,
   sceneId: number | undefined,
   nodeId: number | undefined,
 ): string[] {
   const { cm } = useCueMol()
-  const [names, setNames] = useState<string[]>([])
-  // Serialised so a new object literal per render does not refetch.
-  const sourceKey = JSON.stringify(source)
-
-  const guard = useStaleGuard()
-  useEffect(() => {
-    const src = JSON.parse(sourceKey) as AsyncNameSource
-    const needsNode = src.kind === 'siblingRenderers'
-    if (!cm || sceneId === undefined || (needsNode && nodeId === undefined)) {
-      setNames([])
-      return
-    }
-    const token = guard.next()
-    const fetched =
-      src.kind === 'materials'
-        ? cm.invokeService('getMaterialNames', { sceneId }).then((r) => r.names)
-        : src.kind === 'molObjects'
-          ? cm.invokeService('listSceneObjects', { sceneId }).then((r) =>
-              (r?.objects ?? [])
-                .filter((o) => objectFilters.molCoord(o))
-                .map((o) => o.name)
-                .filter(Boolean),
-            )
-          : cm
-              .invokeService('getSiblingRendererNames', {
-                sceneId,
-                nodeId: nodeId!,
-                typeNames: src.typeNames,
-              })
-              .then((r) => r.names)
-    fetched
-      .then((n) => {
-        if (guard.isCurrent(token)) setNames(n)
-      })
-      .catch(() => {
-        if (guard.isCurrent(token)) setNames([])
-      })
-    return () => guard.invalidate()
-  }, [cm, sceneId, nodeId, sourceKey, guard])
-
-  return names
+  const enabled = sceneId !== undefined
+  const follow = (srcMask: number): LiveFetchListener => ({
+    enabled,
+    srcMask,
+    evtMask: SEM_ANY,
+    scopeId: sceneId ?? -1,
+    debounceMs: EVENT_BURST_DEBOUNCE_MS,
+    filter: changesNames,
+  })
+  const { state } = useLiveFetch<string[]>({
+    cm,
+    initial: NO_NAMES,
+    fallback: NO_NAMES,
+    fetch: () => {
+      if (!cm || sceneId === undefined) return null
+      if (source.kind === 'materials') {
+        return cm.invokeService('getMaterialNames', { sceneId }).then((r) => r.names)
+      }
+      if (source.kind === 'molObjects') {
+        return cm.invokeService('listSceneObjects', { sceneId }).then((r) =>
+          (r?.objects ?? [])
+            .filter((o) => objectFilters.molCoord(o))
+            .map((o) => o.name)
+            .filter(Boolean),
+        )
+      }
+      if (nodeId === undefined) return null
+      return cm
+        .invokeService('getSiblingRendererNames', { sceneId, nodeId, typeNames: source.typeNames })
+        .then((r) => r.names)
+    },
+    // Serialised so a new object literal per render does not refetch.
+    fetchDeps: [sceneId, nodeId, JSON.stringify(source)],
+    listeners: [
+      follow(
+        source.kind === 'materials' ? SEM_STYLE : source.kind === 'molObjects' ? SEM_OBJECT : SEM_RENDERER,
+      ),
+      follow(SEM_SCENE),
+    ],
+  })
+  return state
 }
 
 export interface AsyncSelectRowProps {

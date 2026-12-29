@@ -140,6 +140,9 @@ export async function measurePick(ctx: WorkerContext, args: MeasurePickArgs): Pr
     if (!view) return { handled: false, picked: buf.picks.length };
 
     const raw = await pickAt(ctx, view, args.x, args.y);
+    // The sequence was canceled (or restarted in another mode) meanwhile: its
+    // markers are gone, and this pick must not bring one back.
+    if (pickBuffers.get(args.viewId) !== buf) return { handled: false, picked: 0 };
     if (!raw || raw.objtype !== 'MolCoord') {
         return { handled: false, picked: buf.picks.length };
     }

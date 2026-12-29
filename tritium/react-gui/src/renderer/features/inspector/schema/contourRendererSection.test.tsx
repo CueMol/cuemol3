@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { mountTree, flushPromises } from '@renderer/__test__/helpers/testHarness'
 import { entry, rowByLabel, selectValue } from '@renderer/__test__/helpers/inspectorRows'
+import { SEM_ADDED, SEM_OBJECT, SEM_PROPCHG } from '@renderer/event'
 import type { GenericPropEntry } from '@renderer/worker/shared/genericProps'
 
 void React
@@ -49,15 +50,22 @@ afterEach(() => {
   state.cm = null
 })
 
-/** Stub cm whose `listSceneObjects` resolves to one MolCoord object. */
+/** Stub cm whose `listSceneObjects` resolves to one MolCoord object. Returns the event listeners it is given. */
 function stubCmWithMol(name = 'molA') {
+  const listeners: { srcMask: number; fire: (a: unknown) => void }[] = []
   state.cm = {
     invokeService: vi.fn((svc: string) =>
       svc === 'listSceneObjects'
         ? Promise.resolve({ objects: [{ uid: 1, name, className: 'MolCoord' }] })
         : Promise.resolve(undefined),
     ),
+    addEventListener: vi.fn(async (_c: string, srcMask: number, _e: number, _s: number, fire: (a: unknown) => void) => {
+      listeners.push({ srcMask, fire })
+      return listeners.length
+    }),
+    removeEventListener: vi.fn(async () => undefined),
   }
+  return listeners
 }
 
 /** The switch checkbox inside a labelled row. */
@@ -89,6 +97,61 @@ function contourEntries(over?: {
 }
 
 describe('the contour page', () => {
+
+  it('resets the autoupdate/dragupdate pair in one step', () => {
+    const onSetMany = vi.fn()
+    const onReset = vi.fn()
+    const { container, unmount } = mountTree(
+      <SchemaSection
+        section={CONTOUR_SECTIONS[0]}
+        rendererType="contour"
+        entries={contourEntries().map((e) => ({ ...e, hasdefault: true, isdefault: false }))}
+        onSet={vi.fn()}
+        onSetMany={onSetMany}
+        onReset={onReset}
+        sceneId={1}
+        nodeId={2}
+      />,
+    )
+    const row = rowByLabel(container, 'Center update')!
+    act(() => row.querySelector<HTMLButtonElement>('button')!.click())
+    expect(onSetMany.mock.calls).toEqual([[[
+      { key: 'autoupdate', op: 'reset' },
+      { key: 'dragupdate', op: 'reset' },
+    ]]])
+    expect(onReset).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('lists a molecule loaded while the page is open, and ignores other property writes', async () => {
+    const listeners = stubCmWithMol()
+    const cm = state.cm as { invokeService: ReturnType<typeof vi.fn> }
+    const { container, unmount } = mountTree(
+      <SchemaSection
+        section={CONTOUR_SECTIONS[0]}
+        rendererType="contour"
+        entries={contourEntries({ bndryMol: 'molA' })}
+        onSet={vi.fn()}
+        onSetMany={vi.fn()}
+        onReset={vi.fn()}
+        sceneId={1}
+        nodeId={2}
+      />,
+    )
+    await act(async () => { await flushPromises() })
+    cm.invokeService.mockResolvedValue({ objects: [{ uid: 2, name: 'molB', className: 'MolCoord' }] })
+    const onObject = listeners.find((l) => l.srcMask === SEM_OBJECT)!
+    const fire = (args: unknown) =>
+      act(async () => { onObject.fire(args); await new Promise((r) => setTimeout(r, 60)) })
+    const names = () =>
+      [...rowByLabel(container, 'Target')!.querySelectorAll('option')].map((o) => o.value)
+
+    await fire({ evtType: SEM_PROPCHG, obj: { propname: 'sel' } })
+    expect(names()).toEqual(['molA'])
+    await fire({ evtType: SEM_ADDED, obj: {} })
+    expect(names()).toEqual(['molA', 'molB'])
+    unmount()
+  })
 
   it('writes the autoupdate/dragupdate pair in one step for each Center-update choice', () => {
     const onSetMany = vi.fn()

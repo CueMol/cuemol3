@@ -183,6 +183,8 @@ export const MolSelList: React.FC<MolSelListProps> = ({
     const simplify = useSelSimplifier(cm, sceneID);
 
     // ---- Fetch named selection defs (scene + global) ----
+    // Again on each open: only the open list shows them, and the molecule's
+    // selection and the defs may have changed since.
     useEffect(() => {
         if (!cm) {
             setSceneDefs([]);
@@ -206,7 +208,7 @@ export const MolSelList: React.FC<MolSelListProps> = ({
                 setMolCurrentSel(undefined);
             });
         return () => defsGuard.invalidate();
-    }, [cm, sceneID, molID, refreshKey, defsGuard]);
+    }, [cm, sceneID, molID, refreshKey, isOpen, defsGuard]);
 
     // ---- Live validation (debounced) ----
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);

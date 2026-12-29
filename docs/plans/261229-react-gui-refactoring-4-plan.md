@@ -31,13 +31,6 @@
 
 調査で見つかり、まだ直していない不具合:
 
-- scene を切り替えた直後に、前の scene の undo 履歴が表示されうる (`state/undoRedo/useUndoRedoState.ts`)
-- 動画の結果と Morph の dialog で、対象を速く切り替えると古い応答が残りうる
-- `CenterUpdateRow` の reset が undo 2 段になる
-- inspector の参照先の一覧と Selection の候補が、分子の読み込みや切り替えに追従しない
-- 計測の取り消しと hit test が重なると、消した印が再び出る
-- console / MCP の `paste_node` の記録に 64 KB の上限が効かない
-- 送信中の dialog を Escape で閉じられる
 - C++ の例外の文に、ソースの絶対パスが入る。`propSetterReason` が画面に出す前に落としていて、消すと例外の書式を読む側も
   変えることになるので、益が小さい
 

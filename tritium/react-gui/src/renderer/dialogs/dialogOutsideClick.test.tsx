@@ -41,6 +41,7 @@ vi.mock('@renderer/hooks/cuemol/useCueMol', () => ({
 }))
 
 import { ConfirmReloadSceneDialog } from '@renderer/dialogs/ConfirmReloadSceneDialog'
+import { DialogShell } from '@renderer/dialogs/DialogShell'
 import { ErrorAlertDialog } from '@renderer/dialogs/ErrorAlertDialog'
 import { StreamProgressDialog } from '@renderer/dialogs/StreamProgressDialog'
 import { mountTree, setupElectronAPI, teardownElectronAPI } from '@renderer/__test__/helpers/testHarness'
@@ -65,6 +66,19 @@ describe('DialogShell frame contract', () => {
   afterEach(() => {
     teardownElectronAPI()
     vi.restoreAllMocks()
+  })
+
+  it('Escape closes a dialog, but not while its commit is running', () => {
+    const shell = (submitting: boolean) => {
+      const handle = mountTree(
+        React.createElement(DialogShell, { visible: true, title: 'T', onCancel: () => {}, submitting, children: null }),
+      )
+      const { canEscapeKeyClose } = lastDialogProps()
+      handle.unmount()
+      return canEscapeKeyClose
+    }
+    expect(shell(false)).toBe(true)
+    expect(shell(true)).toBe(false)
   })
 
   it('ErrorAlertDialog forwards the DialogShell frame props', () => {

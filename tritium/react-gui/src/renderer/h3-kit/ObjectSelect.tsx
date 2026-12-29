@@ -80,6 +80,8 @@ interface Props {
      * used as the accessible name.
      */
     hideLabel?: boolean
+    /** Keep the pick as it is, e.g. while an operation on it runs. */
+    disabled?: boolean
 }
 
 export const ObjectSelect: React.FC<Props> = ({
@@ -88,6 +90,7 @@ export const ObjectSelect: React.FC<Props> = ({
     emptyText = '(no items)',
     fallbackName,
     hideLabel = false,
+    disabled = false,
 }) => {
     const [allItems, setAllItems] = useState<SceneObjectEntry[]>([])
     const fetchToken = useRef(0)
@@ -174,7 +177,7 @@ export const ObjectSelect: React.FC<Props> = ({
         <SelectField
             value={selectedId ?? ''}
             onChange={handleChange}
-            disabled={items.length === 0}
+            disabled={disabled || items.length === 0}
             aria-label={label}
         >
             {items.length === 0 ? (
