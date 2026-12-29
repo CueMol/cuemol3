@@ -68,6 +68,11 @@ export interface GenericPropEntry {
     isContainer: boolean
     /** Dot-nesting depth (0 = top-level, 1 = direct child of an object, ...). */
     depth: number
+    /**
+     * Set by the inspector, never by the worker: counts the refused edits, so
+     * a field drops the text it holds though `value` did not change.
+     */
+    refusals?: number
 }
 
 /**

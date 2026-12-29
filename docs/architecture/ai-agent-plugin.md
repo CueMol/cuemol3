@@ -92,10 +92,9 @@ scene ごとに 1 step ずつになる。
 **実行中は Undo / Redo を止める** (`useSuppressUndoRedo`)。外側の txn が開いている間に
 undo を走らせると、ユーザーが見ていない中途半端な状態に戻ってしまう。
 
-既知の制約: **turn 実行中にユーザーが手で行った編集は同じ txn に吸収される**。lock は
-undo の*実行*を止めるだけで編集は止めない。恒久策は C++ `UndoManager` に「直近 N txn を
-統合」API を足すか、`Scene.qif` に `isInTxn` を露出して turn 開始時に他の txn が開いて
-いたら拒否する案 (どちらも別プラン)。
+**実行中は、その scene の GUI の編集を断る**。編集が turn の txn に混ざると、undo が両方をまとめて戻し、
+turn が何も変えずに終わったときは rollback が編集を消すため。console / MCP / マクロの実行中も同じ
+(仕組みは [action-log.md](action-log.md) の「実行中の GUI の編集」)。
 
 ### 3.2 loop は worker、provider 差は Vercel AI SDK に吸収させる
 
@@ -611,7 +610,7 @@ other models に出る。
   逆に、呼べない機能を prompt に書くと「できます」と言って失敗する。モデルが「できない」と
   答えた操作を集めると、追加すべき tool の一覧がそのまま得られる。ラベル編集、結合編集、
   APBS、morph、アニメーションの編集、POV-Ray 出力などは UXP から移植済みだが未 tool 化。
-- **turn 実行中の手動編集が agent の undo txn に吸収される** (§3.1)。
+- **turn 実行中は、その scene を GUI で編集できない** (§3.1)。モデルが考えている間も含む。
 - **provider 切り替え時に chain of thought は引き継がれない**: 別 provider の reasoning part は
   `sanitizeHistory` が落とす (渡したときの挙動が未文書のため)。text と tool 呼び出しの履歴は残る。
 - **Claude モデル間の切り替えで thinking block の署名が合わないと turn が落ちうる**。

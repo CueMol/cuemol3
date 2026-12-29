@@ -19,6 +19,7 @@ import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { undoTxnResult } from '@renderer/worker/server/services/withUndoTxn';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
+import { refuseGuiEdit } from '@renderer/worker/server/actions/guiEdit';
 import { fail, failFrom, ok } from '@renderer/worker/shared/result';
 import { getMultiGradOrNull, resolveMultiGrad } from './colorTargets';
 import {
@@ -404,6 +405,8 @@ export function setMultiGradNodes(
     const mode = args.mode ?? 'commit';
 
     if (mode === 'preview') {
+        const refused = refuseGuiEdit(scene);
+        if (refused) return refused;
         try {
             mg.setNodesJSON(nodesToJSON(args.nodes));
         } catch (e) {

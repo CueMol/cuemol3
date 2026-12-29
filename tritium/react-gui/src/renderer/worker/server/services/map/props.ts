@@ -14,6 +14,7 @@ import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
 import { getSceneOrNull, getViewSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { undoTxnResult } from '../withUndoTxn';
+import { refuseGuiEdit } from '@renderer/worker/server/actions/guiEdit';
 import { recordOp, recordPropWrite } from '@renderer/worker/server/actions/serviceOps';
 import { ok, fail, failFrom, type Result } from '@renderer/worker/shared/result';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
@@ -40,6 +41,8 @@ export function setMapRendererProp(
     // Live preview during a drag: numeric write without an undo txn (the view
     // still redraws via the prop-change event). `color` never previews.
     if (args.mode === 'preview' && args.propName !== 'color') {
+        const refused = refuseGuiEdit(scene);
+        if (refused) return refused;
         try {
             rend.setProp(args.propName, args.value);
         } catch (e) {

@@ -7,6 +7,7 @@ import type { ObjReader } from '@cuemol/core/src/wrappers/ObjReader';
 import type { FileOpenOptions } from '@renderer/worker/shared/fileOpenTypes';
 import { removeUnrendered, requiredRendererError } from '../rend/requiredRenderer';
 import { setupRenderer } from '../rend/setupRenderer';
+import { isGuiCall, untilEditable } from '@renderer/worker/server/actions/guiEdit';
 import { undoTxnResult } from '../withUndoTxn';
 import { streamFetchToReader, cancelStream } from '@renderer/worker/server/services/helpers/streamFetchToReader';
 import { applyReaderOptions } from '@renderer/worker/server/services/helpers/applyReaderOptions';
@@ -99,6 +100,7 @@ export async function streamLoadFromUrl(
     args: StreamLoadFromUrlArgs,
 ): Promise<StreamLoadFromUrlResult> {
     log.info(`[worker] streamLoadFromUrl: reqId=${args.reqId} url=${args.url}`);
+    const fromGui = isGuiCall();
 
     const reader = ctx.strMgr.createHandler(args.readerName, 0) as ObjReader;
     if (!reader) {
@@ -125,6 +127,7 @@ export async function streamLoadFromUrl(
 
     if (canceled) return fail('download canceled', 'canceled');
     if (!obj) return fail('the reader produced no object', 'io');
+    if (fromGui) await untilEditable(args.sceneId);
 
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail(`scene ${args.sceneId} not found`, 'not-found');

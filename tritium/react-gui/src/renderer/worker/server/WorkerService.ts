@@ -44,7 +44,8 @@ import type {
 import { forgetAnimProgress, pauseInactivePlayback, pumpAnimProgress } from '@renderer/worker/server/services/anim/anim.service';
 import { isSceneBeingRendered } from '@renderer/worker/server/services/renderjob/renderJob.service';
 import { onActionsChanged } from '@renderer/worker/server/actions/actionLog';
-import type { PushKey, PushMap } from '@renderer/worker/shared/pushChannels';
+import { asGuiCall, setEditRefusedListener } from '@renderer/worker/server/actions/guiEdit';
+import { EDIT_REFUSED_CHANNEL, type PushKey, type PushMap } from '@renderer/worker/shared/pushChannels';
 import type { PluginChannelName } from '@renderer/worker/shared/pluginCalls';
 import { ACTIONS_CHANGED_CHANNEL } from '@renderer/worker/shared/actionTypes';
 
@@ -290,7 +291,7 @@ export class WorkerService {
             }
         } else if (serviceFn) {
             Promise.resolve()
-                .then(() => serviceFn(this._buildContext(seqno), args[0]))
+                .then(() => asGuiCall(() => serviceFn(this._buildContext(seqno), args[0])))
                 .then((result) => reply([method, seqno, true, result]))
                 .catch((e) => {
                     // A service returns Result and never throws across the
@@ -346,6 +347,9 @@ export class WorkerService {
         // The undo history moved (a commit, undo, redo, a clear): the Action
         // history pane and the toolbar's undo menu read it again.
         onActionsChanged((sceneId) => this.pushMessage(ACTIONS_CHANGED_CHANNEL, sceneId));
+
+        // Many callers only log a failed edit, so the window is told apart from the reply.
+        setEditRefusedListener((sceneId) => this.pushMessage(EDIT_REFUSED_CHANNEL, sceneId));
 
         return true;
     }

@@ -24,6 +24,8 @@ import {
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver';
 import { makeSel } from '@renderer/worker/server/services/helpers/makeSel';
 import { withUndoTxn } from '../withUndoTxn';
+import { isGuiCall } from '@renderer/worker/server/actions/guiEdit';
+import { actionHolds } from '@renderer/worker/server/actions/actionLog';
 import { recordOp } from '@renderer/worker/server/actions/serviceOps';
 import type { OpArgsMap } from '@renderer/worker/server/catalog/opArgs';
 import type { ApbsJobEntry } from './types';
@@ -155,6 +157,8 @@ export function pollJob(ctx: WorkerContext, entry: ApbsJobEntry): void {
     failJob(ctx, entry, 'APBS calculation failed: no potential map produced');
     return;
   }
+  // An action holds the scene: load at a later tick, as a step of its own.
+  if (entry.fromGui && actionHolds(entry.sceneId)) return;
   let loaded: { id: number; name: string };
   try {
     loaded = loadPotFile(ctx, entry);
@@ -263,6 +267,7 @@ export function calcApbsStart(
     startedAt: Date.now(),
     timer: null,
     cancelled: false,
+    fromGui: isGuiCall(),
   };
   jobs.set(jobId, entry);
   jobOpArgs.set(entry, calcElepotArgs(args, elepotName));

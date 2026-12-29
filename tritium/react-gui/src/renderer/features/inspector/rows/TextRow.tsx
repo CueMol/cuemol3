@@ -29,10 +29,11 @@ export const TextRow: React.FC<TextRowProps> = ({
   const [draft, setDraft] = useState(String(entry.value));
   // Follow the committed value: after a rename from the scene tree, or a
   // switch to another node of the same kind (the row is not remounted), the
-  // next blur must not write the previous text back.
+  // next blur must not write the previous text back. Also after an edit
+  // refused while an action runs.
   useEffect(() => {
     setDraft(String(entry.value));
-  }, [entry.value]);
+  }, [entry.value, entry.refusals]);
   const commit = () => {
     if (draft !== String(entry.value)) onSet(entry.key, entry.type, draft);
   };

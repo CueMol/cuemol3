@@ -28,6 +28,7 @@ import {
     measureLabelNoun,
     type MeasureMode,
 } from '@renderer/worker/server/services/helpers/atomintr';
+import { EDIT_REFUSED_MESSAGE, refuseGuiEdit } from '@renderer/worker/server/actions/guiEdit';
 
 export type { MeasureMode };
 
@@ -141,6 +142,11 @@ export async function measurePick(ctx: WorkerContext, args: MeasurePickArgs): Pr
     const raw = await pickAt(ctx, view, args.x, args.y);
     if (!raw || raw.objtype !== 'MolCoord') {
         return { handled: false, picked: buf.picks.length };
+    }
+
+    // The picks made so far stay, so the last click can be repeated later.
+    if (buf.picks.length + 1 >= measureAtomCount(buf.mode) && refuseGuiEdit(view.getScene(), true)) {
+        return { handled: true, picked: buf.picks.length, statusMessage: EDIT_REFUSED_MESSAGE };
     }
 
     buf.picks.push({ objId: raw.obj_id, atomId: raw.atom_id });

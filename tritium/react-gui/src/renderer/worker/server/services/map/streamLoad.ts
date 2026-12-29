@@ -9,6 +9,7 @@ import type { ObjReader } from '@cuemol/core/src/wrappers/ObjReader';
 import { setupDensityMapRenderers, type DensityMapType } from './setupRenderers';
 import { isEmDensityMap, setMapRenderersCenterToView } from './emDefaults';
 import { fitViewToMap } from './mapFit';
+import { isGuiCall, untilEditable } from '@renderer/worker/server/actions/guiEdit';
 import { undoTxnResult } from '../withUndoTxn';
 import { streamFetchToReader } from '@renderer/worker/server/services/helpers/streamFetchToReader';
 import { fail, failFrom, ok, type Result } from '@renderer/worker/shared/result';
@@ -128,6 +129,7 @@ export async function streamLoadDensityMap(
     args: StreamLoadDensityMapArgs,
 ): Promise<StreamLoadDensityMapResult> {
     log.info(`[worker] streamLoadDensityMap: reqId=${args.reqId} url=${args.url} mapType=${args.mapType}`);
+    const fromGui = isGuiCall();
 
     const reader = ctx.strMgr.createHandler(args.readerName, 0) as ObjReader;
     if (!reader) {
@@ -157,6 +159,7 @@ export async function streamLoadDensityMap(
 
     if (canceled) return fail('download canceled', 'canceled');
     if (!obj) return fail('the reader produced no object', 'io');
+    if (fromGui) await untilEditable(args.sceneId);
 
     // Both ids are in the args; resolve them independently, as before.
     const scene = getSceneOrNull(ctx, args.sceneId);

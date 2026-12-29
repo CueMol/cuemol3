@@ -330,6 +330,17 @@ export function InspectorProvider({ children }: { children: React.ReactNode }): 
     debounceMs: EVENT_BURST_DEBOUNCE_MS,
   })
 
+  // An edit refused while an action runs changes nothing, so no refetch would
+  // take the typed value out of its field. (A write that fails for its value
+  // keeps the text, to be corrected.)
+  useEffect(() => {
+    if (!cm) return
+    return cm.subscribeEditRefused((sceneId) => {
+      if (targetRef.current?.sceneId !== sceneId) return
+      setEntries((prev) => prev.map((e) => ({ ...e, refusals: (e.refusals ?? 0) + 1 })))
+    })
+  }, [cm, targetRef])
+
   /** Run one property-bridge write against the current node target. */
   const writeNode = useCallback(
     async (

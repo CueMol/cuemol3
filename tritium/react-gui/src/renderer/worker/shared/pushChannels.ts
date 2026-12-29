@@ -18,6 +18,9 @@ import { WINDOW_REQUEST_CHANNEL, type WindowRequest } from './windowTypes'
 /** Progress of a file streamed from a URL. */
 export const STREAM_PROGRESS_CHANNEL = 'stream-progress'
 
+/** A GUI edit was refused: a command or an agent turn is running on the scene. */
+export const EDIT_REFUSED_CHANNEL = 'edit-refused'
+
 export interface StreamProgressUpdate {
   /** The id the caller gave the request. */
   reqId: string
@@ -34,6 +37,8 @@ export interface PushMap {
   [WINDOW_REQUEST_CHANNEL]: WindowRequest
   /** Uid of the scene whose undo steps changed. */
   [ACTIONS_CHANGED_CHANNEL]: number
+  /** Uid of the scene that was not edited. */
+  [EDIT_REFUSED_CHANNEL]: number
 }
 
 export type PushKey = keyof PushMap
@@ -45,6 +50,7 @@ const PUSH_CHANNELS: Record<PushKey, true> = {
   [APBS_PROGRESS_CHANNEL]: true,
   [WINDOW_REQUEST_CHANNEL]: true,
   [ACTIONS_CHANGED_CHANNEL]: true,
+  [EDIT_REFUSED_CHANNEL]: true,
 }
 
 /** True when a received message key is a built-in push channel. */

@@ -1,6 +1,7 @@
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
 import { failFrom, type Result } from '@renderer/worker/shared/result';
 import { txnBegin, txnEnd } from '@renderer/worker/server/actions/actionLog';
+import { refuseGuiEdit } from '@renderer/worker/server/actions/guiEdit';
 
 /**
  * Run `fn` inside an undo transaction, committing on success and
@@ -11,12 +12,16 @@ import { txnBegin, txnEnd } from '@renderer/worker/server/actions/actionLog';
  * internal helper of such a caller; a service itself returns
  * {@link undoTxnResult}.
  *
+ * Throws without running `fn` when an action holds the scene (`refuseGuiEdit`).
+ *
  * @param scene - Scene owning the UndoManager.
  * @param label - Undo-stack label for this edit.
  * @param fn - Mutation thunk; its return value is passed through.
  * @returns Whatever `fn` returns.
  */
 export function withUndoTxn<T>(scene: Scene, label: string, fn: () => T): T {
+    const refused = refuseGuiEdit(scene);
+    if (refused) throw new Error(refused.error);
     scene.startUndoTxn(label);
     txnBegin(scene, label, 'gui');
     try {
@@ -52,6 +57,9 @@ export function withUndoTxn<T>(scene: Scene, label: string, fn: () => T): T {
  * so dropping it would report a failure as success (ESLint rejects the call as
  * a statement of its own).
  *
+ * A GUI edit on a scene an action holds is refused before `fn` runs
+ * (`actions/guiEdit.ts`).
+ *
  * Both helpers tell the action log (`actions/actionLog.ts`) where the
  * transaction starts and ends, so the row it makes holds what ran inside.
  *
@@ -64,6 +72,8 @@ export function undoTxnResult<T extends object>(
     label: string,
     fn: () => Result<T>,
 ): Result<T> {
+    const refused = refuseGuiEdit(scene);
+    if (refused) return refused;
     scene.startUndoTxn(label);
     txnBegin(scene, label, 'gui');
     let result: Result<T>;
