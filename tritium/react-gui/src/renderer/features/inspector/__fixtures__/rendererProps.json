@@ -1169,6 +1169,16 @@
    "depth": 0
   },
   {
+   "key": "sphr_scheme",
+   "type": "object<ScalarScheme>",
+   "value": "<node>",
+   "readonly": true,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": true,
+   "depth": 0
+  },
+  {
    "key": "style",
    "type": "string",
    "value": "",
@@ -1601,6 +1611,16 @@
    "depth": 0
   },
   {
+   "key": "vdwr_scheme",
+   "type": "object<ScalarScheme>",
+   "value": "<node>",
+   "readonly": true,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": true,
+   "depth": 0
+  },
+  {
    "key": "visible",
    "type": "boolean",
    "value": true,
@@ -1934,6 +1954,16 @@
    "isdefault": true,
    "defaultValue": 0.3,
    "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "sphr_scheme",
+   "type": "object<ScalarScheme>",
+   "value": "<node>",
+   "readonly": true,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": true,
    "depth": 0
   },
   {
