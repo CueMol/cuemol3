@@ -73,6 +73,32 @@ async function atoms(s: TestScene, molName: string, selStr = '*'): Promise<numbe
 }
 
 describe('services', () => {
+  it('a width per selection is one undo step, on a paint scheme made for it', async () => {
+    const s = await crambin()
+    await e.console('native', s, 'create_renderer 1CRN, tube, tube')
+    const rendId = (await node(s, 'tube')).id
+    const run = async (op: string, args: Record<string, unknown>) => e.op(s, op, { rendId, ...args })
+    const entries = async () => (await run('list_scalar_paint', {}) as { data?: { entries: unknown[] } }).data?.entries
+
+    expect((await run('add_scalar_paint', { selection: 'resi 1:10', value: 1 })).ok).toBe(true)
+    expect((await run('add_scalar_paint', { selection: 'resi 5', value: 2 })).ok).toBe(true)
+    // The later one is first, over the other.
+    expect(await entries()).toEqual([
+      { number: 1, selStr: 'resi 5', value: 2 },
+      { number: 2, selStr: 'resi 1:10', value: 1 },
+    ])
+    await e.console('native', s, 'undo')
+    expect(await entries()).toHaveLength(1)
+    await e.console('native', s, 'undo')
+    expect(await entries()).toEqual([])
+
+    // A scheme of another kind is not thrown away by an entry.
+    expect((await run('set_scalar_scheme', { scheme: 'bfac' })).ok).toBe(true)
+    expect((await run('add_scalar_paint', { selection: 'resi 5', value: 2 })).ok).toBe(false)
+    await e.console('native', s, 'set_prop 1CRN/tube.width_scheme.lowval, 0.5')
+    expect(await prop(s, await node(s, 'tube'), 'width_scheme.lowval')).toBe(0.5)
+  })
+
   it('a property write is one undo step, and undo restores it', async () => {
     const s = await crambin()
     const rend = await node(s, 'lines')

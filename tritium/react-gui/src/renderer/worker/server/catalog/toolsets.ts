@@ -104,7 +104,8 @@ export const TOOLSETS: readonly Toolset[] = [
     description:
       'Renderer types and styles: the types and presets an object can take, redrawing a ' +
       'renderer as another type (cartoon to ribbon, keeping its selection and colours), named ' +
-      'renderer styles (preset looks and outlines), and removing a style from a style set.',
+      'renderer styles (preset looks and outlines), removing a style from a style set, and sphere ' +
+      'radii or tube widths per atom (by selection, element, B-factor, distance or atom property).',
   },
   {
     id: 'style_sets',
