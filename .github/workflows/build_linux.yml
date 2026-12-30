@@ -323,40 +323,12 @@ jobs:
       shell: bash
       run: echo "Nothing in this branch needs a build (build_scripts/ci_needs_build.sh); the build steps are skipped."
 
-    # EL8 ships bison 3.0.4 and flex 2.6.1, below what libcuemol2 requires
-    # (3.7.4 / 2.6.4); both are only used to generate parsers at build time, so
-    # they are built here and never shipped.
+    # bison / flex newer than EL8's, ninja, cmake (build_scripts/manylinux_prereqs.sh).
     - name: Install prerequisites
       if: needs.changes.outputs.build != 'false'
       shell: bash
       run: |
-        set -eux
-        dnf install -y wget bzip2 xz xz-devel perl m4
-        command -v ninja || pipx install ninja
-        command -v cmake || pipx install cmake
-        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-        # libcuemol2's configure needs a Python >= 3.8 interpreter (code
-        # generation); the image's own python3 is older.
-        echo "/opt/python/cp312-cp312/bin" >> "$GITHUB_PATH"
-        # The checkout belongs to the runner user, not the container's root;
-        # the build reads the commit id with git (version.hpp).
-        git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        . "$GITHUB_WORKSPACE/build_scripts/deplibs.env"
-        cd /tmp
-        curl -fsSL --retry 3 --connect-timeout 20 -o bison.tar.xz \
-          "${THIRDPARTY_MIRROR_URL}/bison-${BISON_VER}.tar.xz"
-        echo "${BISON_SHA256}  bison.tar.xz" | sha256sum -c -
-        tar xJf bison.tar.xz
-        (cd "bison-${BISON_VER}" && ./configure --prefix=/usr/local && make -j4 && make install)
-        curl -fsSL --retry 3 -o flex.tar.gz https://github.com/westes/flex/releases/download/v2.6.4/flex-2.6.4.tar.gz
-        tar xzf flex.tar.gz
-        # _GNU_SOURCE: glibc 2.28 declares reallocarray() only with it, and
-        # gcc 14 rejects flex's implicit declaration.
-        (cd flex-2.6.4 && CFLAGS="-O2 -D_GNU_SOURCE" ./configure --prefix=/usr/local && make -j4 && make install)
-        gcc --version
-        cmake --version
-        bison --version
-        flex --version
+        bash build_scripts/manylinux_prereqs.sh
 
     - name: Download deplibs (manylinux)
       if: needs.changes.outputs.build != 'false'
@@ -490,3 +462,177 @@ jobs:
       uses: softprops/action-gh-release@v2
       with:
         files: dist/cuetty-*-linux-x64.tar.gz*
+
+  # Portable headless tritium_cli for Linux compute nodes: the console with no
+  # window (tritium_cli --headless), as tritium_cli-<version>-linux-x64.tar.gz.
+  # The same container and deplibs as cuetty_portable, but libcuemol2 with the
+  # node.js binding (CUEMOL2_NODEJS_BINDINGS), then the native addon, the
+  # engine bundle and the command line, packaged with Node itself.
+  # A job and a tarball of its own, so that nothing here can keep cuetty from
+  # being built and released. Same cadence as cuetty_portable.
+  headless_portable:
+    name: 'headless portable (manylinux_2_28 x64)'
+    if: github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    needs: changes
+    runs-on: ubuntu-22.04
+    container: quay.io/pypa/manylinux_2_28_x86_64
+    env:
+      ENABLE_UMBREON: "ON"
+      ENABLE_MESHMS: "ON"
+      CUEMOL2_CLI_ONLY: "ON"
+      CUEMOL2_NODEJS_BINDINGS: "ON"
+      DEPLIBS_FLAVOR: manylinux
+      DEPLIBS_DIR: /opt/cuemol-deps
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        lfs: false
+
+    - name: Build skipped (only docs-like files changed)
+      if: needs.changes.outputs.build == 'false'
+      shell: bash
+      run: echo "Nothing in this branch needs a build (build_scripts/ci_needs_build.sh); the build steps are skipped."
+
+    - name: Install prerequisites
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: |
+        bash build_scripts/manylinux_prereqs.sh
+
+    # The Node that builds the addon is also the one shipped in the tarball.
+    - name: Setup Node.js
+      if: needs.changes.outputs.build != 'false'
+      uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+
+    - name: Enable pnpm via corepack
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: corepack enable
+
+    - name: Download deplibs (manylinux)
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: bash build_scripts/download_deplibs/run.sh "$DEPLIBS_DIR" Linux X64
+
+    - name: Read umbreon / MeshMS git refs
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: |
+        . build_scripts/deplibs.env
+        echo "UMBREON_GIT_REF=$UMBREON_GIT_REF" >> $GITHUB_ENV
+        echo "MESHMS_GIT_REF=$MESHMS_GIT_REF" >> $GITHUB_ENV
+
+    - name: Build+install umbreon
+      if: needs.changes.outputs.build != 'false'
+      uses: ./build_scripts/build_umbreon_posix
+      with:
+        basedir: ${{ env.DEPLIBS_DIR }}
+        ref: ${{ env.UMBREON_GIT_REF }}
+
+    - name: Build+install MeshMS
+      if: needs.changes.outputs.build != 'false'
+      uses: ./build_scripts/build_meshms_posix
+      with:
+        basedir: ${{ env.DEPLIBS_DIR }}
+        ref: ${{ env.MESHMS_GIT_REF }}
+
+    - name: Build libcuemol2 and the addon
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: |
+        set -eux
+        bash build_scripts/build_libcuemol2_posix/run.sh "$DEPLIBS_DIR"
+        bash build_scripts/build_tritium_core_posix/run.sh "$DEPLIBS_DIR" Release
+        ldd tritium/core/build/Release/cuemol_internal.node
+
+    # The engine bundle and the command line are plain JavaScript; built here
+    # so that they hold the wrappers this libcuemol2 generated.
+    - name: Build the engine bundle and tritium_cli
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: |
+        set -eux
+        cd tritium
+        CUEMOL_RELEASE=1 pnpm --filter @cuemol/react-gui run build:headless
+        pnpm --filter @cuemol/tritium-cli run build
+
+    - name: Package
+      id: package
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: |
+        set -eux
+        VERSION=$(grep '#define QM_VERSION' src/_version.h | sed 's/.*"\(.*\)".*/\1/')
+        bash build_scripts/package_headless_linux.sh "$DEPLIBS_DIR/cuemol2" "$GITHUB_WORKSPACE/dist" "$VERSION"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+    - name: Upload headless tarball
+      if: needs.changes.outputs.build != 'false'
+      uses: actions/upload-artifact@v4
+      with:
+        name: tritium_cli_${{ steps.package.outputs.version }}_linux_x64
+        path: dist/tritium_cli-*-linux-x64.tar.gz
+        if-no-files-found: error
+
+  # Use the unpacked tarball on plain distribution images, as cuetty's check does.
+  headless_portable_check:
+    name: 'headless portable check (${{ matrix.image }})'
+    if: github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    needs: [changes, headless_portable]
+    runs-on: ubuntu-22.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["rockylinux:8", "ubuntu:22.04"]
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        lfs: false
+
+    - name: Download headless tarball
+      if: needs.changes.outputs.build != 'false'
+      uses: actions/download-artifact@v4
+      with:
+        pattern: tritium_cli_*_linux_x64
+        path: dist
+        merge-multiple: true
+
+    - name: Load, ray-trace and save with no display
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: |
+        set -eux
+        bash build_scripts/check_headless_portable.sh dist/tritium_cli-*-linux-x64.tar.gz \
+            "$GITHUB_WORKSPACE/tests/test_data/1CRN.pdb"
+
+  # On a tag, attach the checked tarball to the release.
+  headless_portable_release:
+    name: 'headless portable release'
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [changes, headless_portable_check]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+    - name: Download headless tarball
+      uses: actions/download-artifact@v4
+      with:
+        pattern: tritium_cli_*_linux_x64
+        path: dist
+        merge-multiple: true
+
+    - name: Checksum
+      run: |
+        set -euo pipefail
+        cd dist
+        for f in tritium_cli-*-linux-x64.tar.gz; do
+          sha256sum "$f" > "$f.sha256"
+        done
+
+    - name: Attach to release
+      uses: softprops/action-gh-release@v2
+      with:
+        files: dist/tritium_cli-*-linux-x64.tar.gz*
