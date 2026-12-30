@@ -12,7 +12,9 @@
  * Startup follows the app's (`renderer/createAndInitCueMol.ts`), in the same
  * order: the engine, the dot directory's topologies, its styles, then the
  * user style set. Keep the two alike when either changes. The user style
- * file itself is the GUI's own setting and is not read here.
+ * file itself is the GUI's own setting and is not read here. The startup
+ * scripts are not run here either: `startupScripts` says which there are,
+ * and the command line runs them (or not, `--no-rc`) before its own input.
  */
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -24,8 +26,9 @@ import type {
 } from '@cuemol/console-kit'
 import { CONSOLE_PROTOCOL } from '@cuemol/console-kit'
 import { getModule } from '@cuemol/core'
-import { listDotStyleFiles, listDotTopparFiles } from '@shared/dotDir'
+import { listDotStyleFiles, listDotTopparFiles, listStartupScripts } from '@shared/dotDir'
 import { runSubmission } from '@plugins/console/shared/runSubmission'
+import { planStartupScripts } from '@plugins/console/shared/startupScripts'
 import type { CompleteResult } from '@plugins/console/shared/consoleTypes'
 import type { DialectMeta } from '@plugins/console/shared/dialectMeta'
 import { createEngineHost } from './engineHost'
@@ -140,6 +143,10 @@ export function createHeadlessTransport(opts: HeadlessOptions): ConsoleTransport
     // Nothing to ask: there are no save prompts without a window.
     quit: () => Promise.resolve('quit'),
     describe: () => ({ where: ['headless', `pid ${process.pid}`], warning: null }),
+    async startupScripts() {
+      const metas = (await host.invoke('plugin.console.listDialects', {})) as DialectMeta[]
+      return planStartupScripts(listStartupScripts(), metas)
+    },
     quitRequested() {
       const asked = quitAsked
       quitAsked = false

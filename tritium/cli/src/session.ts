@@ -45,6 +45,40 @@ export async function runSubmission(session: Session, send: RunFn, sub: Submissi
   return !res.aborted
 }
 
+/** What marks a line as a startup script's (the app's transcript uses the same). */
+const STARTUP_PREFIX = '[startup] '
+
+/**
+ * Run the user's startup scripts, when the transport leaves them to its
+ * client (the engine in this process). As the app does at launch: each in
+ * its own folder, and one that fails does not keep the next from running.
+ *
+ * All they print goes to stderr, marked: stdout is for what the command
+ * line's own input prints. They do not change the session or the exit status.
+ */
+export async function runStartupScripts(transport: ConsoleTransport, signal: AbortSignal): Promise<void> {
+  const err = process.stderr
+  const say = (style: string | null, text: string) => {
+    for (const l of text.split('\n')) err.write(`${style ? sgr(style, `${STARTUP_PREFIX}${l}`, err) : `${STARTUP_PREFIX}${l}`}\n`)
+  }
+  for (const script of (await transport.startupScripts?.()) ?? []) {
+    if (!script.run) {
+      say(STYLE.yellow, script.reason)
+      continue
+    }
+    try {
+      const res = await transport.run({ dialect: script.dialect, scriptPath: script.path, cwd: path.dirname(script.path) }, signal)
+      for (const e of res.entries) {
+        if (e.kind !== 'echo') say(e.kind === 'error' ? STYLE.red : e.kind === 'warning' ? STYLE.yellow : null, e.text)
+      }
+    } catch (e) {
+      say(STYLE.red, `${path.basename(script.path)}: ${(e as Error).message}`)
+    }
+  }
+  // `quit` in a startup script ends nothing: there is the command line's input still to run.
+  transport.quitRequested?.()
+}
+
 /**
  * Non-interactive: the runs in order, stopping at the first that fails;
  * exit status 1 when any of it failed.

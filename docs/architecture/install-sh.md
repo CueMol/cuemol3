@@ -14,8 +14,7 @@ curl --proto '=https' --tlsv1.2 -fsSL https://cuemol.org/install.sh | bash
 ```
 
 release から落として自分で実行してもよい: `CUEMOL_VERSION=v3.0.12.593 bash install.sh`。
-1 行のほうが実際に使えるようになるまでの残り (入口の公開、利用者向けの案内) は
-[計画](../plans/261230-install-sh-plan.md) にある。
+1 行のほうは、`install.sh` を添付した最初の release が出て、入口を公開してから使える (§8)。
 
 ## 1. 入れる版
 
@@ -158,3 +157,26 @@ release から落として自分で実行してもよい: `CUEMOL_VERSION=v3.0.1
   前の版を指定したときも、その版の本体が動く。`install.sh` を添付し始めた版より前は指定できない)。
 - 配布元を守るのは運用: `cuemol3_docs` と `cuemol3` の既定の branch の保護、Xserver のアカウントの
   2 要素認証、ドメインの更新を切らさないこと。
+
+## 8. 最初の release で行うこと
+
+`install.sh` を添付した release は、まだ出ていない。それまで `https://cuemol.org/install.sh` は転送先が
+404 で、`curl -f` が止まる。release への添付と `.sha256` は tag でしか走らないので、次のことは最初の
+release で初めて確かめられる。手順そのものは release skill の手順 8 と、`cuemol3_docs` の skill `sync` が
+持っている。
+
+1. release に dmg、2 つの Linux tarball、それぞれの `.sha256`、`install.sh` が載っているのを見る。
+2. `CUEMOL_VERSION=<tag> bash install.sh` が、落として照合して入れるのを見る (Linux では、2 つの tarball を
+   続けて入れる既定の経路もここで初めて通る)。
+3. 入口を公開する。入口は `cuemol3_docs` の branch `feat/install-sh-entry` (`docs/install.sh`) に書いて
+   あり、main には入れていない (main への push は即デプロイ)。`CUEMOL_TAG` と `FIRST_TAG` を実際の tag に
+   合わせて merge し、1 行のコマンドを 1 回流す。
+4. 同じときに、docs のサイト (インストールのページ) と README に案内を載せる。
+   - 1 行のコマンド、環境変数 (§2)、uninstall の仕方 (mac はアプリとリンク、Linux は 2 つのディレクトリを
+     消す)。
+   - macOS では Gatekeeper の確認が入らないこと (ブラウザで dmg を落とした場合と違う)。
+   - `curl | bash` の前提 (§4) をそのまま書き、中を見てから入れたい人向けに、`cuemol.org` を通らない
+     入り方 (release の `install.sh` を直接落として読み、`CUEMOL_VERSION=<tag> bash install.sh`) を載せる。
+
+入口の tag の書き換えは手作業のままにする (release skill から `cuemol3_docs` へ PR を出す所までは
+自動にしない)。

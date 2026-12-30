@@ -11,7 +11,7 @@ tritium_cli --headless --version
 ```
 
 `--headless` が動くのは、macOS のアプリの中の `tritium_cli`、Linux の計算ノード向けの tarball (§8)、
-開発ツリー。stdio の MCP は [計画](../plans/261211-headless-cli-plan.md) に残っている。
+開発ツリー。やらないと決めたこと、確かめていないことは §9。
 
 関連: [local API server と `tritium_cli`](local-api-server.md) §5 (アプリに繋ぐほうの CLI)、
 [react-gui のレイヤ](react-gui-layering.md) (engine が host に依らない規則)、
@@ -94,9 +94,25 @@ bundle の中の起動は、GUI (`renderer/createAndInitCueMol.ts`) と同じ順
 4. `loadUserStyle(undefined)`: 空の `user` style set を作る。GUI の user style
    (`userData/user_styles.xml`) は読まない。GUI の設定に script の結果が左右されないようにするためで、
    持ち運びたい style は dotfile に置く。
-5. 入力装置の設定 (`setViewInputConfigStyle`) と起動 script (rc) は呼ばない。
+5. 入力装置の設定 (`setViewInputConfigStyle`) は呼ばない。
 
-dotfile の一覧 (`listDotTopparFiles` / `listDotStyleFiles`) は main と共有するので `shared/dotDir.ts` にある。
+dotfile の一覧 (`listDotTopparFiles` / `listDotStyleFiles` / `listStartupScripts`) は main と共有するので
+`shared/dotDir.ts` にある。
+
+**起動 script (rc、`~/.cuemol/startup.*`) は、engine の起動の後、コマンドラインの入力の前に CLI が流す**
+(`cli/src/session.ts` の `runStartupScripts`)。GUI で見ながら作った script を headless に流したとき、
+rc の設定 (背景色など) が効かずに絵が変わる、ということが無いようにするため。`pymol -c` も `~/.pymolrc` を
+読む。
+
+- どの file をどの dialect で流すかは GUI と同じ関数が決める (`plugins/console/shared/startupScripts.ts` の
+  `planStartupScripts`)。transport の `startupScripts()` がその結果を返し、CLI が 1 file ずつ `run` に
+  `scriptPath` で渡す。cwd はその file のフォルダ。アプリへの HTTP の transport はこの method を持たない
+  (アプリは起動時に自分で流している)。
+- 失敗した file があっても次の file に進み、終了コードには入れない (GUI と同じ)。
+- **rc の出力は全て stderr に `[startup] ` を付けて出す**。stdout はコマンドラインの入力の出力だけ、を保つ。
+- 対象は起動時の scene (最初の `run` が作る tab)。その後に `.qsc` を渡すと別の tab で開くので、rc が
+  scene に対して行った設定はその scene には掛からない (GUI で起動後に `.qsc` を開いたときと同じ)。
+- `--no-rc` で流さない。別の機械でも同じ結果が要る batch 向け。`--headless --version` は流さない。
 
 engine の timer と idle task は、GUI では描画の frame loop が回す。headless では 16 ms の `setInterval` が
 addon の `performIdleTasks()` を呼ぶ (`unref()` してあり、プロセスを生かし続けない)。
@@ -160,6 +176,7 @@ engine は main thread で動く (C++ の timer が process の既定の uv loop
 | 画像の exporter を直接呼んでも、描けない view では例外になる (プロセスが落ちない) | `engine.itest.ts` |
 | 一度も画面に出ていない view をレイトレースできる (umbreon の無いビルドでは skip) | `engine.itest.ts` |
 | headless では scene 1 つの後に script を流せる。アプリ相手では usage error のまま | `cli/src/inputs.test.ts` |
+| rc は file ごとのフォルダで流れ、1 つ失敗しても次に進み、stdout に何も出さない | `cli/src/session.test.ts` |
 | packaged の配置で bundle・sysconfig・addon・レイトレーサが解決でき、stdout が出力だけ | mac の build job (§2)、Linux は `headless_portable_check` (§8) |
 
 ## 8. Linux の計算ノード向けの tarball
@@ -203,3 +220,15 @@ tritium_cli-<version>-linux-x64/
   - `headless_portable_release`: tag のとき、tarball と `.sha256` を release に添付する。
   - manylinux の container に足りないもの (bison / flex / ninja / cmake) の導入は、cuetty の job と
     共通の `build_scripts/manylinux_prereqs.sh`。
+
+## 9. やらないこと、確かめていないこと
+
+- **GL の画像出力 (`export_scene` の png、`export_image`、`capture_view`) には対応しない**。GL の無い
+  計算ノードが対象なので、絵は `render` (レイトレース) で作る (§5)。
+- **stdio の MCP (`tritium_cli mcp` の headless 版) は無い**。`--headless` とサブコマンドの併用は usage
+  error。要るようになったら plan を立てる。そのときは、bare な出力名の行き先 (MCP では `~/Desktop`。
+  `catalog/outputFile.ts`) を headless では cwd にすることを含める。
+- **macOS で、GUI にログインしていない ssh のセッションから動くかは確かめていない**。確かめたのは、
+  画面にログイン済みの Mac の上だけ。Linux は container の中 (display なし) で CI が確かめている。
+- カメラ系のコマンドは view を bind しないまま動く (PyMOL の `zoom` / `turn` / `orient` / `center` /
+  `reset` / `move` / `clip` / `set_view` / `get_view` を手で確かめた)。

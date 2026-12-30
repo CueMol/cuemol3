@@ -87,8 +87,7 @@ first**:
    of step 7 that the installer uses is there (the dmg, both tarballs, their
    `.sha256`, `install.sh`). If one is missing because a build failed, stop
    here and tell the user: the installer keeps offering the previous release,
-   which is fine (`docs/architecture/install-sh.md`,
-   `docs/plans/261230-install-sh-plan.md`).
+   which is fine (`docs/architecture/install-sh.md`).
    1. Run the release's own installer into a scratch directory:
       ```bash
       w=$(mktemp -d)
