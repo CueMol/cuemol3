@@ -9,6 +9,7 @@
 #include "molvis.hpp"
 #include <modules/molstr/MolAtomRenderer.hpp>
 #include <modules/molstr/CoordTexSupport.hpp>
+#include <modules/molstr/ScalarScheme.hpp>
 #include <gfx/GpuPrim.hpp>
 #include "AtomClipCap.hpp"
 #include <gfx/SphereIdxGpuPrim.hpp>
@@ -48,6 +49,10 @@ namespace molvis {
 
     double m_sphr;
 
+    /// Atom -> sphere radius. m_sphr is the radius of the atoms it has no
+    /// value for (all atoms, with the default scheme).
+    ScalarSchemePtr m_pSphrScheme;
+
     int m_nDetail;
 
     double m_tickness;
@@ -83,6 +88,9 @@ namespace molvis {
 
     double getSphr() const { return m_sphr; }
     void setSphr(double s) { m_sphr = s; }
+
+    ScalarSchemePtr getSphrScheme() const { return m_pSphrScheme; }
+    void setSphrScheme(const ScalarSchemePtr &p) { m_pSphrScheme = p; }
 
     double getBondw() const { return m_bondw; }
     void setBondw(double s) { m_bondw = s; }
@@ -127,6 +135,16 @@ namespace molvis {
 
     std::set<int> m_atoms;
     int m_nDetailOld;
+
+  private:
+    /// Evaluator of the sphere radius, valid during a drawing pass
+    ScalarEvaluator m_sphrEval;
+
+    void startSphrEval(const MolCoordPtr &pMol);
+
+  protected:
+    /// Sphere radius of an atom (between beginRend() and endRend())
+    double getAtomRadius(const MolAtomPtr &pAtom) const { return m_sphrEval.getValue(pAtom); }
 
   public:
     BallStickRenderer();

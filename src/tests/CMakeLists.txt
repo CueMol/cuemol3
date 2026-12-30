@@ -219,6 +219,7 @@ add_executable(test_molvis
   modules/molvis/test_tubegpumesh.cpp
   modules/molvis/test_atomintr_defs.cpp
   modules/molvis/test_rainbow_coloring.cpp
+  modules/molvis/test_scalar_scheme.cpp
 )
 target_include_directories(test_molvis PRIVATE
   ${CMAKE_SOURCE_DIR}/src

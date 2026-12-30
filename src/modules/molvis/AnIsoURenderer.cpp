@@ -255,9 +255,12 @@ void AnIsoURenderer::rendAtom(DisplayContext *pdl, MolAtomPtr pAtom, bool)
 {
   pdl->color(super_t::ColSchmHolder::getColor(pAtom));
 
+  // scale of the ellipsoid
+  const double sphr = getAtomRadius(pAtom);
+
   if (!pAtom->hasAnIsoU()) {
     double u = pAtom->getBfac()/(8.0*M_PI*M_PI);
-    pdl->sphere(::sqrt(u)*getSphr(), pAtom->getPos());
+    pdl->sphere(::sqrt(u)*sphr, pAtom->getPos());
   }
   else {
     Matrix3D aiu;
@@ -324,9 +327,9 @@ void AnIsoURenderer::rendAtom(DisplayContext *pdl, MolAtomPtr pAtom, bool)
     pdl->pushMatrix();
     pdl->translate(pAtom->getPos());
     pdl->multMatrix(Matrix4D(U));
-    pdl->scale(Vector4D(::sqrt(lam.x())*getSphr(),
-                        ::sqrt(lam.y())*getSphr(),
-                        ::sqrt(lam.z())*getSphr()));
+    pdl->scale(Vector4D(::sqrt(lam.x())*sphr,
+                        ::sqrt(lam.y())*sphr,
+                        ::sqrt(lam.z())*sphr));
     //pdl->sphere();
 
     drawSphere(pdl);

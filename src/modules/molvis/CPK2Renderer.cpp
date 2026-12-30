@@ -121,31 +121,11 @@ void CPK2Renderer::unloading()
   super_t::unloading();
 }
 
-double CPK2Renderer::getVdWRadius(MolAtomPtr pAtom)
+void CPK2Renderer::startVdwrEval(ScalarEvaluator &eval, const MolCoordPtr &pMol)
 {
-
-  switch (pAtom->getElement()) {
-  case ElemSym::H:
-    return m_vdwr_H;
-
-  case ElemSym::C:
-    return m_vdwr_C;
-
-  case ElemSym::N:
-    return m_vdwr_N;
-    
-  case ElemSym::O:
-    return m_vdwr_O;
-    
-  case ElemSym::S:
-    return m_vdwr_S;
-    
-  case ElemSym::P:
-    return m_vdwr_P;
-    
-  default:
-    return m_vdwr_X;
-  }
+  ScalarSchemePtr pNumeric(MB_NEW ElemScalar(m_vdwr_H, m_vdwr_C, m_vdwr_N, m_vdwr_O,
+                                             m_vdwr_S, m_vdwr_P, m_vdwr_X));
+  eval.start(m_pVdwrScheme, pNumeric, pMol, this);
 }
 
 void CPK2Renderer::propChanged(qlib::LPropEvent &ev)
@@ -153,7 +133,8 @@ void CPK2Renderer::propChanged(qlib::LPropEvent &ev)
   if (ev.getName().equals("detail")) {
     invalidateDisplayCache();
   }
-  else if (ev.getName().startsWith("vdwr_")) {
+  else if (ev.getName().startsWith("vdwr_") ||
+           ScalarScheme::isChanged(ev, "vdwr_scheme")) {
     invalidateDisplayCache();
   }
   else if (ev.getParentName().equals("coloring")||
@@ -179,10 +160,12 @@ void CPK2Renderer::beginRend(DisplayContext *pdl)
 {
   m_nDetailOld = pdl->getDetail();
   setupDetail(pdl, m_nDetail);
+  startVdwrEval(m_vdwrEval, getClientMol());
 }
 
 void CPK2Renderer::endRend(DisplayContext *pdl)
 {
+  m_vdwrEval.end();
   pdl->setDetail(m_nDetailOld);
 }
 
@@ -226,6 +209,7 @@ void CPK2Renderer::renderShaderImpl(DisplayContext *pdc)
   // initialize the coloring scheme
   getColSchm()->start(pMol, this);
   pMol->getColSchm()->start(pMol, this);
+  startVdwrEval(m_vdwrEval, pMol);
 
   m_sphIdxGpuPrim.alloc(pdc, nsphs);
 
@@ -245,6 +229,7 @@ void CPK2Renderer::renderShaderImpl(DisplayContext *pdc)
   // finalize the coloring scheme
   getColSchm()->end();
   pMol->getColSchm()->end();
+  m_vdwrEval.end();
 
   LOG_DPRINTLN("CPK2Renderer> rendered sphere atoms=%d", nsphs);
 }
@@ -256,16 +241,22 @@ void CPK2Renderer::collectOccluderBounds(std::vector<qlib::Vector4D> &out) const
 {
   MolCoordPtr pMol = getClientMol();
   if (pMol.isnull()) return;
-  CPK2Renderer *pThis = const_cast<CPK2Renderer *>(this);
+
+  // Called outside the drawing passes
+  ScalarEvaluator eval;
+  const_cast<CPK2Renderer *>(this)->startVdwrEval(eval, pMol);
+
   const std::vector<int> &aids = occlusionAtomIDs();
   out.reserve(out.size() + aids.size());
   for (int aid : aids) {
     MolAtomPtr pAtom = pMol->getAtom(aid);
     if (pAtom.isnull()) continue;
     qlib::Vector4D v = pAtom->getPos();
-    v.w() = pThis->getVdWRadius(pAtom);
+    v.w() = eval.getValue(pAtom);
     out.push_back(v);
   }
+
+  eval.end();
 }
 
 void CPK2Renderer::renderCoordTexImpl(DisplayContext *pdc)
@@ -299,6 +290,7 @@ void CPK2Renderer::renderCoordTexImpl(DisplayContext *pdc)
   // initialize the coloring scheme
   getColSchm()->start(pMol, this);
   pMol->getColSchm()->start(pMol, this);
+  startVdwrEval(m_vdwrEval, pMol);
 
   m_sphIdxGpuPrim.alloc(pdc, nsphs);
 
@@ -318,6 +310,7 @@ void CPK2Renderer::renderCoordTexImpl(DisplayContext *pdc)
   // finalize the coloring scheme
   getColSchm()->end();
   pMol->getColSchm()->end();
+  m_vdwrEval.end();
 
   m_sphIdxGpuPrim.setCoordTex(ctTexture(), 0);
 

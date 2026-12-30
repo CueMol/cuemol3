@@ -1,0 +1,43 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme with a value per element
+//
+
+#include "ScalarScheme.qif"
+
+runtime_class ElemScalar extends ScalarScheme
+{
+  client_hdr "ScalarScheme.hpp";
+  client_name molstr::ElemScalar;
+
+  scriptable;
+  cloneable;
+  smartptr;
+
+  // The defaults are the radii of the cpk renderer (vdwr_*)
+  property real val_H => m_val_H;
+  default val_H = 1.2;
+
+  property real val_C => m_val_C;
+  default val_C = 1.7;
+
+  property real val_N => m_val_N;
+  default val_N = 1.55;
+
+  property real val_O => m_val_O;
+  default val_O = 1.52;
+
+  property real val_S => m_val_S;
+  default val_S = 1.8;
+
+  property real val_P => m_val_P;
+  default val_P = 1.8;
+
+  /// Other elements
+  property real val_X => m_val_X;
+  default val_X = 1.7;
+
+  /// Multiplier of the values above
+  property real factor => m_dFactor;
+  default factor = 1.0;
+};

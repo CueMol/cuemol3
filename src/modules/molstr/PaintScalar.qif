@@ -1,0 +1,29 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme with a list of (selection, value) pairs
+//
+
+#include "ScalarScheme.qif"
+#include "MolSelection.qif"
+
+runtime_class PaintScalar extends ScalarScheme
+{
+  client_hdr "PaintScalar.hpp";
+  client_name molstr::PaintScalar;
+
+  scriptable;
+  cloneable;
+  smartptr;
+
+  property integer size => redirect(getSize, XXX) (readonly);
+
+  void clear();
+  void append(object<MolSelection$> pSel, real val);
+  void insertBefore(integer ind, object<MolSelection$> pSel, real val);
+
+  real getValueAt(integer ind);
+  object<MolSelection$> getSelAt(integer ind);
+
+  boolean removeAt(integer ind);
+  boolean changeAt(integer ind, object<MolSelection$> pSel, real val);
+};
