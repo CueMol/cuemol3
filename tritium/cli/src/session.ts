@@ -18,6 +18,8 @@ export interface Session {
   cwd: string
   echo: boolean
   dialects: AppDialects
+  /** The engine runs in this process (--headless), so a run blocks it: see `startSpinner`. */
+  blocking?: boolean
   /** Set once a submission asked to quit (`quit` in a script): nothing more is sent. */
   quit?: boolean
 }
@@ -29,7 +31,7 @@ export interface Session {
  * @param send - the transport's `run`, or the one `together` gave
  */
 export async function runSubmission(session: Session, send: RunFn, sub: Submission, signal: AbortSignal): Promise<boolean> {
-  const stop = startSpinner(spinnerLabel(sub.text ?? path.basename(sub.scriptPath ?? '')))
+  const stop = startSpinner(spinnerLabel(sub.text ?? path.basename(sub.scriptPath ?? '')), undefined, session.blocking)
   let res: ConsoleRunResponse
   try {
     const what = sub.scriptPath !== undefined ? { scriptPath: sub.scriptPath } : { text: sub.text }

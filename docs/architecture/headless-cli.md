@@ -121,9 +121,19 @@ addon の `performIdleTasks()` を呼ぶ (`unref()` してあり、プロセス�
 - **`quit`**: その場では終了しない。host の `quit` は印を立てるだけで、transport の `quitRequested()` を
   CLI が run の後に見て、残りの submission を流さずに通常の経路 (出力を出し切ってから exit) で終わる。
   その場で `process.exit` すると、`quit` で終わる script の出力が 1 行も出ない。
+- **scene を閉じる**: `close_scene` は、GUI がタブを閉じるときと同じ `WorkerService.removeView` を呼ぶ
+  (`engineHost.ts` の `tabs.close`)。最後の view と一緒に scene が破棄されるので、scene を開いては閉じる
+  長い session でも溜まらない。
+- **spinner**: 重いコマンドの間は event loop が止まり、timer で描く spinner は 1 コマも出ない。
+  headless では実行の前に最初の 1 コマを描いておく (`startSpinner` の `now`。`Session.blocking`)。
+  render のような本当の非同期待ちの間は、そのまま回る。
 - **dialect の一覧**: GUI は renderer の plugin manifest から作る。headless は worker の登録を
   `plugin.console.listDialects` で読むので、dialect plugin を足しても表を別に直す所が無い。
-- **stdout はコマンドの出力だけ**。engine の log は stderr (C++ の log は posix では元から stderr)。
+- **stdout はコマンドの出力だけ**。engine の log は stderr。
+  - TS 側の log (`console.log` など) は既定で捨て、`--verbose` で出す (§4)。
+  - **C++ の log (`PDBFileReader> ...` など) は、`--verbose` に関係なく常に stderr に出す**。何が起きたかの
+    手がかりはここにしか無い (情報と警告の区別も無い) ので、対話の prompt に混ざっても止めない。
+    バッチでは `2>/dev/null` や `2>log.txt` で分けられる。
 
 ## 6. Ctrl-C と 1 プロセスの制約
 
@@ -144,6 +154,7 @@ engine は main thread で動く (C++ の timer が process の既定の uv loop
 | 契約 | 場所 |
 |---|---|
 | host と window の代役 (既存の結合テスト全部がここを通る) | `worker/integration/*.itest.ts` |
+| scene を閉じると engine からも無くなる | `engine.itest.ts` |
 | 描画できない engine は画像の export を断り、file を書かない | `engine.itest.ts` |
 | 画像の exporter を直接呼んでも、描けない view では例外になる (プロセスが落ちない) | `engine.itest.ts` |
 | 一度も画面に出ていない view をレイトレースできる (umbreon の無いビルドでは skip) | `engine.itest.ts` |
