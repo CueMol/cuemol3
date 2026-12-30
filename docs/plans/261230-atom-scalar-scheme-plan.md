@@ -58,16 +58,26 @@ public:
 | `UniformScalar` | `SolidColoring` | 常に `false`。各 property の既定値で、今と同じ絵になる | 1 |
 | `ElemScalar` | `CPKColoring` | 元素ごとの値 (`val_H/C/N/O/S/P/X`)。既定値は `CPK2Renderer` の `vdwr_*` と同じ | 1 |
 | `PaintScalar` | `PaintColoring` | (選択文, 数値) の列。先に一致したものが勝つ。どれにも一致しなければ `false` | 1 |
-| `PropScalar` | `BfacColoring` | 原子の量を数値の範囲に線形に写す (下記) | 2 |
+| `BfacScalar` | `BfacColoring` の `bfac` / `occ` | B-factor か occupancy を数値の範囲に写す | 2 |
+| `DistScalar` | `BfacColoring` の `center` | 中心からの距離を数値の範囲に写す | 2 |
+| `AtomPropScalar` | (`AtomPropColoring`) | 名前で指定した原子の property の値を使う | 2 |
 
-`PropScalar` の property:
+**量の出どころごとに class を分ける** (`BfacColoring` のように 1 つの class の `mode` にはしない)。要る property と
+性質が違い、まとめると使わない property が並ぶため:
 
-- `source`: `bfac` / `occ` / `center` (分子の中心からの距離) / `atomprop` (`propname` で名前を指定。
-  `MolAtom::getAtomPropReal`)。
+- `BfacScalar`: `source` (`bfac` / `occ`)。全ての原子が値を持ち、座標が動いても変わらない。
+- `DistScalar`: 中心は分子の中心 (`getCenterPos`)。座標が動くと値が変わる (§3.4)。中心を選択文や座標で指定する
+  property は、要るようになったらこの class に足す。
+- `AtomPropScalar`: `propname`。その名前の値を持たない原子は `false`。`convert` は `none` (値をそのまま使う。既定) /
+  `linear` (範囲に写す)。半径そのものを property に持たせる使い方 (§4 段階 5 の `alter vdw=`) では、写さずに使う。
+
+範囲への写し方は同じなので、3 つの共通の親 `RampScalar` (abstract) に置く。subclass は「原子の量を返す」
+関数だけを書く。
+
 - `auto`: `none` / `mol` / `rend` (`BfacColoring` と同じ意味)。`none` では `lowpar` / `highpar` を使う。
 - `lowval` / `highval`: 範囲の両端の値。範囲の外は端の値に留める。範囲の幅が 0 のときは `lowval` と
   `highval` の中間にする (0 除算を避ける)。
-- `atomprop` でその名前の値を持たない原子は `false`。
+- 自動範囲は、量を持つ原子だけから決める。
 
 ### 2.3 作らないもの
 
@@ -75,7 +85,7 @@ public:
 |---|---|
 | 二次構造・残基の種類・chain ごと | `PaintScalar` の選択文 (`helix`、`resn`、`chain`) で書ける |
 | 金属などの元素の追加 | `PaintScalar` の選択文で書ける。`ElemScalar` の表は `CPKColoring` と同じ 7 つに留める |
-| 原子ごとの表 (`PerAtomColoring` の数値版) | 値を原子の property に置き、`PropScalar` の `atomprop` で読めば足りる見込み。PyMOL の `alter vdw=` を作るときに決める (§4 段階 5) |
+| 原子ごとの表 (`PerAtomColoring` の数値版) | 値を原子の property に置き、`AtomPropScalar` で読めば足りる見込み。PyMOL の `alter vdw=` を作るときに決める (§4 段階 5) |
 | topology の原子型の vdW 半径 (`TopparManager::getVdwRadius`) | 表面の計算と CPK の絵を揃える用途。要望が出たら足す |
 | 数式・script (`ScriptColoring` の数値版) | 元になる `ScriptColoring` は今ビルドから外れている (`molvis.moddef` で無効)。当面の用途も無い |
 | 残基番号に沿った変化 (`RainbowColoring` の数値版) | 用途が思い当たらない |
@@ -115,7 +125,7 @@ public:
 Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。ここで `eval` を通す。
 
 `collectOccluderBounds` は描画の pass の外から呼ばれるので、`start` / `end` で囲む。囲まないと、
-`PropScalar` の自動範囲が決まっていない。
+`RampScalar` の自動範囲が決まっていない。
 
 ### 3.3 `ballstick`
 
@@ -138,11 +148,11 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。ここで `eval`
 - **scheme を `getEScl` の中で評価してはいけない**。`getEScl` は座標更新のとき複数の thread から呼ばれ、smart pointer の
   コピー (参照カウントが atomic でない) や選択の評価ができない (`../architecture/tube-gpu-mesh.md`)。
   `beginRend` で pivot 原子の倍率を全部求めて「atom ID -> 倍率」の表に置き、`getEScl` は表を引くだけにする。
-- 表を作り直すのは mesh を作り直すときだけ。座標だけの更新 (trajectory の再生など) では、`center` や距離を使う
+- 表を作り直すのは mesh を作り直すときだけ。座標だけの更新 (trajectory の再生など) では、`DistScalar` や距離を使う
   選択文の値は古いままになる。色も同じ挙動なので揃える。
 
 **putty との関係**: `width_scheme` が `UniformScalar` 以外なら、putty は無視する (掛け合わせない)。inspector では
-putty の行を無効にする。putty は消さない。`linear1` は `PropScalar` (`auto=rend`、`mode=scale`) に近いが、範囲を
+putty の行を無効にする。putty は消さない。`linear1` は `BfacScalar` (`auto=rend`、`mode=scale`) に近いが、範囲を
 pivot 原子だけから決める点が違い、`scale1` は平均値で折れる 2 本の直線なので、そのままでは置き換えられない。
 
 ## 4. 段階
@@ -151,10 +161,10 @@ pivot 原子だけから決める点が違い、`scale1` は平均値で折れ�
 
 1. **C++ の土台と `ballstick` / `cpk`**: `ScalarScheme`、`UniformScalar`、`ElemScalar`、`PaintScalar` (undo、保存を含む)。
    2 つの renderer への組み込み。この時点で script と `.qsc` から使える。
-2. **`tube` と `PropScalar`**: §3.4。
+2. **`tube` と、量から決める 3 つ** (`RampScalar`、`BfacScalar`、`DistScalar`、`AtomPropScalar`): §3.4、§2.2。
 3. **op と console**: scheme を選ぶ op、`PaintScalar` の行を足す・変える・消す op。既存の `paintOps.ts` に形を合わせる。
 4. **GUI**: inspector の該当行の下に scheme の選択を置く。
-   - 選択肢は「一様 / 元素ごと / 選択ごと / 原子の量」。選んだ種類の編集欄だけを出す。
+   - 選択肢は「一様 / 元素ごと / 選択ごと / B-factor / 中心からの距離 / 原子の property」。選んだ種類の編集欄だけを出す。
    - `PaintScalar` の編集欄は、Color pane の paint の表と同じ並び (選択文 + 値)。`PaintSelCell` と form-kit を
      使い、無い部品は先にカタログに足す。
    - 着手前に画面の案を見せて、置き場所 (inspector か専用の欄か) を決める。
@@ -182,7 +192,8 @@ pivot 原子だけから決める点が違い、`scale1` は平均値で折れ�
 | `PaintScalar`: 先に一致した行が勝つ。行の追加を undo すると戻る | 1 |
 | `PaintScalar` を設定した renderer を `.qsc` に保存して読み直すと、同じ列になる | 1 |
 | `cpk`: `collectOccluderBounds` の半径に scheme が効く (GL なしで半径を見られる経路) | 1 |
-| `PropScalar`: 自動範囲の両端が `lowval` / `highval`、幅 0 で NaN にならない | 2 |
+| `RampScalar` (`BfacScalar` で見る): 自動範囲の両端が `lowval` / `highval`、幅 0 で NaN にならない | 2 |
+| `AtomPropScalar`: property の無い原子は既定値になり、自動範囲にも入らない | 2 |
 | `tube`: 座標だけの更新 (並列) と作り直しで、同じ頂点になる | 2 |
 
 op を足す段階 3 では、結合テスト (`*.itest.ts`) を 1 件足す。
@@ -191,7 +202,7 @@ op を足す段階 3 では、結合テスト (`*.itest.ts`) を 1 件足す。
 
 ## 6. 決めること
 
-1. **class の名前**: `ScalarScheme` と `ElemScalar` / `PaintScalar` / `PropScalar` (勧め)。別案は `AtomValueScheme`。
+1. **class の名前**: `ScalarScheme` と `ElemScalar` / `PaintScalar` / `BfacScalar` など (勧め)。別案は `AtomValueScheme`。
    保存形式に出る名前なので、段階 1 の前に決める。
 2. **`mode` と `factor` を基底 class に置くか**: 置く (勧め)。無くすと class は単純になるが、「CPK の一部だけ
    1.5 倍」と「vdW 半径の 0.25 倍の球」が書けない。
