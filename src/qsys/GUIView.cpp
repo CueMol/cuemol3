@@ -1472,6 +1472,11 @@ qsys::View *GUIView::createOffScreenView(int w, int h, int aa_depth)
     // renders at its maximum jitter-supersample level (see OffScreenView ctor).
     DisplayContext *pdc = getDisplayContext();
     if (pdc == nullptr) return nullptr;
+    // A view that is not shown anywhere (an engine run with no window) has a
+    // display context that cannot be made current. Nothing can be drawn with
+    // it, and creating the render targets below would use a device that is
+    // not there.
+    if (!pdc->setCurrent()) return nullptr;
 
     auto *pView = MB_NEW OffScreenView(pdc, w, h,
                                        gfx::RT_COLOR_RGBA8 | gfx::RT_DEPTH_TEX);

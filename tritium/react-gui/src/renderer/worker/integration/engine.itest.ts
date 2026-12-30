@@ -210,6 +210,32 @@ describe('an engine with no display', () => {
     expect(existsSync(filePath)).toBe(false)
   })
 
+  // The service's refusal is the first guard. Behind it the engine itself
+  // must fail with an exception, not take the process down, when an image
+  // exporter is used on a view that is shown nowhere.
+  it('the image exporter itself throws on a view with nothing to draw with', async () => {
+    const s = await crambin()
+    const thrown = await e.inWorker((ctx) => {
+      const exporter = ctx.strMgr.createHandler('png', 2) as unknown as {
+        width: number; height: number
+        attach: (scene: unknown) => void; detach: () => void; setPath: (p: string) => void; beginWrite: () => void
+      }
+      exporter.width = 64
+      exporter.height = 36
+      exporter.attach(ctx.sceMgr.getScene(s.sceneId))
+      try {
+        exporter.setPath(join(e.tmp, 'direct.png'))
+        exporter.beginWrite()
+        return null
+      } catch (err) {
+        return String(err)
+      } finally {
+        exporter.detach()
+      }
+    })
+    expect(thrown).toMatch(/cannot render off screen/)
+  })
+
   // What a headless script is run for. Skipped where libcuemol2 was built
   // without the ray tracer (a local build without `task install_umbreon`).
   it('ray-traces a view that was never on screen', async (ctx) => {

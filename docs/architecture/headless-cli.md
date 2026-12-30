@@ -109,6 +109,9 @@ addon の `performIdleTasks()` を呼ぶ (`unref()` してあり、プロセス�
   `exportScene` (`services/scene/exportImage.ts`) が 1 箇所で `unsupported` を返す。`export_scene` の png
   (PyMOL の `png`、ChimeraX の `save x.png`)、`export_image`、`capture_view` がここを通り、エラーは
   「`render` を使う」と言う。PyMOL の `png` と `export_image` は、この理由を自分のエラー文に付ける。
+  その奥の C++ も落ちない: `GUIView::createOffScreenView` は display context を current にできなければ
+  null を返し、`ImgSceneExporter::beginWrite` が例外を投げる (service の判定を通らずに exporter を
+  呼んでも、プロセスは落ちない)。
 - **レイトレースは通る**: `render` (`render_image`、umbreon) は view host に依らない。PyMOL の `ray` の後の
   `png` も同じ経路。label は出ない (umbreon は label を描かない。GUI の render でも同じ)。
 - **`.qsc` と script の併用**: headless に限り、scene 1 つ + script 1 つを 1 回の起動で渡せる
@@ -142,6 +145,7 @@ engine は main thread で動く (C++ の timer が process の既定の uv loop
 |---|---|
 | host と window の代役 (既存の結合テスト全部がここを通る) | `worker/integration/*.itest.ts` |
 | 描画できない engine は画像の export を断り、file を書かない | `engine.itest.ts` |
+| 画像の exporter を直接呼んでも、描けない view では例外になる (プロセスが落ちない) | `engine.itest.ts` |
 | 一度も画面に出ていない view をレイトレースできる (umbreon の無いビルドでは skip) | `engine.itest.ts` |
 | headless では scene 1 つの後に script を流せる。アプリ相手では usage error のまま | `cli/src/inputs.test.ts` |
 | packaged の配置で bundle・sysconfig・addon・レイトレーサが解決でき、stdout が出力だけ | mac の build job (§2) |
