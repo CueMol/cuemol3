@@ -35,6 +35,8 @@ export interface RunCommand {
   size: { width: number; height: number } | null
   /** `--verbose`: print the engine's own log lines (to stderr) under `--headless`. */
   verbose: boolean
+  /** `--no-rc`: do not run the startup scripts under `--headless`. */
+  rc: boolean
 }
 
 export type CliCommand =
@@ -80,6 +82,8 @@ Options:
                          together (scene.qsc script.pml).
   --size WxH             with --headless, the size of the view (default 1280x720)
   --verbose              with --headless, print the engine's own log to stderr
+  --no-rc                with --headless, do not run the startup scripts
+                         (~/.cuemol/startup.txt, .qax, .pml, .cxc)
   -c, --command CMDS     run CMDS (after any FILE)
   -i, --interactive      after FILE / -c, go on to the interactive prompt
   --dialect ID           speak another of the app's dialects (pymol, ...) instead of native
@@ -181,6 +185,7 @@ export function parseArgv(argv: readonly string[]): CliCommand | UsageError {
     headless: false,
     size: null,
     verbose: false,
+    rc: true,
   }
   let help = false
   let version = false
@@ -190,6 +195,7 @@ export function parseArgv(argv: readonly string[]): CliCommand | UsageError {
     else if (a === '-V' || a === '--version') version = true
     else if (a === '--headless') run.headless = true
     else if (a === '--verbose') run.verbose = true
+    else if (a === '--no-rc') run.rc = false
     else if (a === '--size' || a.startsWith('--size=')) {
       const v = optionValue(argv, i, '--size')
       if (v instanceof UsageError) return v

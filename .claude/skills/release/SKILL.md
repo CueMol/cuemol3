@@ -87,8 +87,7 @@ first**:
    of step 7 that the installer uses is there (the dmg, both tarballs, their
    `.sha256`, `install.sh`). If one is missing because a build failed, stop
    here and tell the user: the installer keeps offering the previous release,
-   which is fine (`docs/architecture/install-sh.md`,
-   `docs/plans/261230-install-sh-plan.md`).
+   which is fine (`docs/architecture/install-sh.md`).
    1. Run the release's own installer into a scratch directory:
       ```bash
       w=$(mktemp -d)
@@ -105,6 +104,8 @@ first**:
       https://cuemol.org/install.sh | bash` (again with scratch
       `CUEMOL_APP_DIR` / `CUEMOL_BIN_DIR`) is the one check of the redirect
       and the entry.
+      The first time it passes, offer to add the one-line install to this
+      repository's `README.md`, which only points at the releases page.
 
 ## Notes
 

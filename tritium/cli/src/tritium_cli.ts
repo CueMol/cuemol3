@@ -48,7 +48,7 @@ import { httpTransport } from './httpTransport'
 import { buildSubmissions } from './inputs'
 import { interactive } from './interactive'
 import { createMcpBridge } from './mcpBridge'
-import { runOnce } from './session'
+import { runOnce, runStartupScripts } from './session'
 import type { Session } from './session'
 import { defaultSkillDir, installSkill } from './skill'
 import SKILL_TEXT from './skill/SKILL.md'
@@ -134,6 +134,8 @@ async function runMain(opts: RunCommand): Promise<number> {
     dialects,
     blocking: opts.headless,
   }
+  // Before the command line's own input, as the app runs them before the files it was handed.
+  if (opts.rc) await runStartupScripts(transport, new AbortController().signal)
   const subs = buildSubmissions(opts.files, opts.command, session.dialect, session.cwd, {
     isFile,
     readText: (p) => {

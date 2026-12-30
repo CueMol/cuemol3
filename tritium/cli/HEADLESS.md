@@ -20,6 +20,9 @@ bin/tritium_cli --help
 - `--size WxH` sets the size of the view (default 1280x720), which gives
   zoom, fit and render their aspect ratio.
 - Command output goes to stdout, the engine's log to stderr.
+- The startup scripts (`~/.cuemol/startup.txt`, `.qax`, `.pml`, `.cxc`) run
+  first, as they do in the app; what they print goes to stderr, marked
+  `[startup]`. `--no-rc` leaves them out.
 - Ctrl-C ends a batch run at once. At the prompt it stops a run only while
   the run is waiting (a render, a download), or once it has returned.
 

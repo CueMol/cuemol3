@@ -83,7 +83,7 @@ uniform の設定 (`setUniform` ほか) は interface から消せない。
    - 分子表面 (距離場と marching cubes)。
    どれも、file 出力・dust の除去・hit test が CPU の mesh を読むので、CPU の経路は残す。
 3. 関連する既存の plan: `261226-map-gaussian-filter-plan.md` (GPU の FFT は backend の判断待ち)、
-   `261017-tube-gpu-mesh-plan.md`、`261017-tube-color-texture-plan.md`、`261211-headless-cli-plan.md`
+   `261017-tube-gpu-mesh-plan.md`、`261017-tube-color-texture-plan.md`、[headless-cli.md](../architecture/headless-cli.md)
    (engine は GPU なしで動くこと。この plan はそれを変えない)。
 
 ## 4. 採らない案
