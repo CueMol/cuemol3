@@ -27,6 +27,16 @@ concurrency:
 ###############################################
 
 jobs:
+  # The installer (docs/architecture/install-sh.md) is a
+  # shell script nothing else exercises on a feature branch.
+  lint_install_sh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: build_scripts
+      - run: shellcheck build_scripts/install.sh
+
   # Whether this run builds (see the top). build2.yml decides the same in
   # setup_matrix; a job of another workflow cannot be a need.
   changes:
@@ -435,6 +445,21 @@ jobs:
         bash build_scripts/check_cuetty_portable.sh dist/cuetty-*-linux-x64.tar.gz \
             "$GITHUB_WORKSPACE/tests/test_data/1crn_movie_test.qsc"
 
+    # build_scripts/install.sh with the tarball just built: the checks of the
+    # machine, the unpacking into place and the command link, on the same
+    # plain images. Twice: the second run is an update.
+    - name: Install with install.sh
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: |
+        set -eux
+        work=$(mktemp -d)
+        export CUEMOL_INSTALL_FROM=$(ls dist/cuetty-*-linux-x64.tar.gz)
+        export CUEMOL_INSTALL_DIR=$work/share CUEMOL_BIN_DIR=$work/bin
+        bash build_scripts/install.sh
+        bash build_scripts/install.sh
+        "$work/bin/cuetty" --help > /dev/null
+
   # On a tag, attach the checked tarball to the release (see the tritium
   # step above for why no body is passed).
   cuetty_portable_release:
@@ -452,7 +477,16 @@ jobs:
         path: dist
         merge-multiple: true
 
+    # install.sh checks the tarball against this (build2.yml attaches install.sh).
+    - name: Checksum for install.sh
+      run: |
+        set -euo pipefail
+        cd dist
+        for f in cuetty-*-linux-x64.tar.gz; do
+          sha256sum "$f" > "$f.sha256"
+        done
+
     - name: Attach to release
       uses: softprops/action-gh-release@v2
       with:
-        files: dist/cuetty-*-linux-x64.tar.gz
+        files: dist/cuetty-*-linux-x64.tar.gz*

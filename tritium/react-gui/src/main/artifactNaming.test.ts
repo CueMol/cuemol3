@@ -125,3 +125,16 @@ describe('the installer does not look like the app', () => {
     expect(dmg).not.toMatch(/^\s*title:/m)
   })
 })
+
+// "No code reads an installer filename" has one exception: the one-line
+// installer downloads the dmg by its name.
+describe('build_scripts/install.sh', () => {
+  it('asks for the dmg under the name the mac target gives it', () => {
+    const installSh = readText(join(root, '..', '..', 'build_scripts', 'install.sh'))
+    const asked = artifactNameIn(mac)
+      .replace('${productName}', 'CueMol3')
+      .replace('${env.CM_FULL_VERSION}', '$VERSION')
+      .replace('${ext}', 'dmg')
+    expect(installSh).toContain(`"${asked}"`)
+  })
+})
