@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { NATIVE_META } from '../shared/dialectMeta'
 import type { DialectMeta } from '../shared/dialectMeta'
-import { planStartupScripts } from './startupScripts'
+import { planStartupScripts } from '../shared/startupScripts'
 import { beginStartup, dismissStartup, endStartup, getStartupActivity, setStartupFile } from './startupActivity'
 
 const PYMOL = { ...NATIVE_META, id: 'pymol', label: 'PyMOL', scripts: [{ ext: '.pml', submit: 'text' }] } as DialectMeta

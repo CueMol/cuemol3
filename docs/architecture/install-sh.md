@@ -14,8 +14,7 @@ curl --proto '=https' --tlsv1.2 -fsSL https://cuemol.org/install.sh | bash
 ```
 
 release から落として自分で実行してもよい: `CUEMOL_VERSION=v3.0.12.593 bash install.sh`。
-1 行のほうが実際に使えるようになるまでの残り (入口の公開、利用者向けの案内) は
-[計画](../plans/261230-install-sh-plan.md) にある。
+1 行のほうは、`install.sh` を添付した最初の release が出て、入口を公開してから使える (§8)。
 
 ## 1. 入れる版
 
@@ -158,3 +157,16 @@ release から落として自分で実行してもよい: `CUEMOL_VERSION=v3.0.1
   前の版を指定したときも、その版の本体が動く。`install.sh` を添付し始めた版より前は指定できない)。
 - 配布元を守るのは運用: `cuemol3_docs` と `cuemol3` の既定の branch の保護、Xserver のアカウントの
   2 要素認証、ドメインの更新を切らさないこと。
+
+## 8. まだ確かめていないこと
+
+`install.sh` を添付した release は、まだ出ていない。release への添付と `.sha256` は tag でしか走らないので、
+次の 2 つは最初の release で初めて確かめられる (release skill の手順 8):
+
+- release に dmg、2 つの Linux tarball、それぞれの `.sha256`、`install.sh` が揃うこと。
+- `CUEMOL_VERSION=<tag> bash install.sh` が、落として照合して入れること (Linux では、2 つの tarball を
+  続けて入れる既定の経路もここで初めて通る)。
+
+それまで `https://cuemol.org/install.sh` は転送先が 404 で、`curl -f` が止まる。入口の公開と利用者向けの
+案内は `cuemol3_docs` の側の作業で、手順はその repository の skill `sync`
+(`.claude/skills/sync/SKILL.md` の手順 5) にある。

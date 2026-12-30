@@ -175,7 +175,7 @@ console plugin が実行する (native dialect も console plugin の一部な�
 - dialect はファイルの拡張子を持つ dialect (`scriptOwner`)。`.txt` はどの dialect も持たないので native の
   コマンド行として読む。plugin が off の dialect のファイルは実行せず、`[startup] startup.cxc skipped
   (the console dialect for .cxc files is off)` と出す。どのファイルをどの dialect で実行するかは
-  `planStartupScripts` (`plugins/console/renderer/startupScripts.ts`)。
+  `planStartupScripts` (`plugins/console/shared/startupScripts.ts`)。
 - 1 ファイル = 1 submission = 1 undo txn (Cmd+Z で 1 ファイル分戻る)。qax は既存の挙動どおり
   1 action ごと。rc の中で scene を変えるコマンド (`create_scene` など) を使うと、手で打った submission と
   同じく scene ごとに別の txn になる。
@@ -185,6 +185,9 @@ console plugin が実行する (native dialect も console plugin の一部な�
   ファイルも実行しない。
 
 ### 実行の経路
+
+headless の `tritium_cli` は、同じ file を同じ順序と dialect の決め方で、コマンドラインの入力の前に流す
+(出力は stderr。`--no-rc` で流さない。[headless-cli.md](headless-cli.md) §4)。以下はアプリの中の経路。
 
 - `useStartupScripts` (`plugins/console/renderer/`、`ConsoleRoot` で mount) が順に
   `useConsoleRunner` の `runScript(path, dialect)` を呼ぶ。手で打った submission と同じ runner なので、

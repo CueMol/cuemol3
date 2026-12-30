@@ -46,7 +46,7 @@ GUI の操作のうち、op の組み合わせで表せないもの (2026-11-06 
 | `tools/list_changed` | server は stateless で送っていない。tool の追加は client の再接続で反映 |
 | 実行中の call を GUI から止める UI | 今は client 側の中断でしか止まらない |
 | provider の tool search (`deferLoading`) | agent の toolset の代わりに provider 側で tool を遅延ロードする最適化 (Anthropic / OpenAI のみ) |
-| headless MCP server | Node + `@cuemol/core` を stdio で。headless の console と同じ host に載せる: [261211-headless-cli-plan.md](261211-headless-cli-plan.md) §4 の 5 |
+| headless MCP server | Node + `@cuemol/core` を stdio で。headless の console と同じ host に載せる ([headless-cli.md](../architecture/headless-cli.md) §9) |
 | Python binding + FastMCP | `src/pybr` の standalone module としての現状が未確認 |
 
 ## 4. console 本体 (dialect 共通)

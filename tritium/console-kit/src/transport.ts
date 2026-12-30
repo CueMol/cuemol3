@@ -10,6 +10,7 @@
 
 import type {
   AppQuitResponse,
+  ConsoleDialectId,
   ConsoleCompleteRequest,
   ConsoleCompleteResponse,
   ConsoleInfoResponse,
@@ -30,6 +31,11 @@ export interface StopSignal {
  */
 export type RunFn<S extends StopSignal = StopSignal> = (req: ConsoleRunRequest, signal: S) => Promise<ConsoleRunResponse>
 
+/** One startup script (`~/.cuemol/startup.*`): run in a dialect, or skipped with the reason. */
+export type StartupScript =
+  | { path: string; run: true; dialect: ConsoleDialectId }
+  | { path: string; run: false; reason: string }
+
 export interface ConsoleTransport<S extends StopSignal = StopSignal> {
   /** What the other side is and which dialects it speaks, or null when it does not say. */
   info(): Promise<ConsoleInfoResponse | null>
@@ -46,4 +52,10 @@ export interface ConsoleTransport<S extends StopSignal = StopSignal> {
    * call. Absent on a transport whose other side quits by itself.
    */
   quitRequested?(): boolean
+  /**
+   * The user's startup scripts, in running order, for the client to run
+   * before its own input. Absent on a transport whose other side has run
+   * them itself (the app does at launch).
+   */
+  startupScripts?(): Promise<StartupScript[]>
 }

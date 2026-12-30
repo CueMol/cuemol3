@@ -1,7 +1,8 @@
 /**
- * @file plugins/console/renderer/startupScripts.ts
+ * @file plugins/console/shared/startupScripts.ts
  * @description Which console dialect runs each startup script
- * (`~/.cuemol/startup.*`, listed by main in running order).
+ * (`~/.cuemol/startup.*`, in running order), for the app and for the
+ * headless command line.
  *
  * The dialect is the one claiming the file's extension among the dialects
  * that are on (`scriptOwner`); a `.txt` no dialect claims is native command
@@ -9,9 +10,9 @@
  * saying so.
  */
 
-import { NATIVE_META, scriptOwner } from '../shared/dialectMeta'
-import type { DialectMeta } from '../shared/dialectMeta'
-import type { DialectId } from '../shared/consoleTypes'
+import { NATIVE_META, scriptOwner } from './dialectMeta'
+import type { DialectMeta } from './dialectMeta'
+import type { DialectId } from './consoleTypes'
 
 /** One startup script: run in a dialect, or skipped with the reason. */
 export type StartupScriptPlan =

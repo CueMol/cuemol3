@@ -11,8 +11,9 @@ import * as path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appDialects } from './dialects'
 import { httpTransport } from './httpTransport'
-import { runOnce } from './session'
+import { runOnce, runStartupScripts } from './session'
 import type { Session } from './session'
+import type { ConsoleTransport } from './transport'
 
 const seen: [string | undefined, Record<string, unknown>][] = []
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tcli-session-'))
@@ -60,5 +61,36 @@ describe('runOnce', () => {
       ['/console/run', { dialect: 'native', text: 'bad', cwd: '/next', lock }],
       ['/console/lock', { action: 'release', owner: lock }],
     ])
+  })
+})
+
+describe('runStartupScripts', () => {
+  it('runs each script in its own folder, goes on after one fails, and keeps stdout clean', async () => {
+    const out = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    const err = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+    const ran: unknown[] = []
+    const transport = {
+      startupScripts: () => Promise.resolve([
+        { path: '/home/u/.cuemol/startup.txt', run: true as const, dialect: 'native' },
+        { path: '/home/u/.cuemol/startup.cxc', run: false as const, reason: 'startup.cxc skipped' },
+        { path: '/home/u/.cuemol/startup.pml', run: true as const, dialect: 'pymol' },
+      ]),
+      run: (req: unknown) => {
+        ran.push(req)
+        return Promise.resolve({ entries: [{ kind: 'output' as const, text: 'done' }], aborted: ran.length === 1, interrupted: false, cwd: '/x' })
+      },
+    } as unknown as ConsoleTransport
+    await runStartupScripts(transport, new AbortController().signal)
+    const errText = err.mock.calls.map((c) => String(c[0])).join('')
+    const outCalls = out.mock.calls.length
+    out.mockRestore()
+    err.mockRestore()
+    expect(ran).toEqual([
+      { dialect: 'native', scriptPath: '/home/u/.cuemol/startup.txt', cwd: '/home/u/.cuemol' },
+      { dialect: 'pymol', scriptPath: '/home/u/.cuemol/startup.pml', cwd: '/home/u/.cuemol' },
+    ])
+    expect(outCalls).toBe(0)
+    expect(errText).toContain('[startup] done')
+    expect(errText).toContain('[startup] startup.cxc skipped')
   })
 })
