@@ -147,7 +147,7 @@ polymer の open 時の色) は対応しない (ユーザー判断)。
 |---|---|
 | `clip` | 中心に対称でない near / far の面 (§3 と同じ) |
 | `2dlabels` / `key` | 画面に固定した文字・凡例の renderer (§8) |
-| `size ... atomRadius` | 原子ごとの半径 (§8) |
+| `size ... atomRadius` | 原子ごとの半径 (§8)。[261230-atom-scalar-scheme-plan.md](261230-atom-scalar-scheme-plan.md) |
 | `surface dust`、`surface zone ... maxComponents` | 実装済み ([map-surface-dust](../architecture/map-surface-dust.md)) |
 | `label ... bgColor`、`lighting depthCueStart/End`、`set silhouetteDepthJump` | ラベルの背景、slab と別の fog の範囲、輪郭線の深さの閾値 |
 | `::area` | 残基の溶媒露出面積の属性 |
