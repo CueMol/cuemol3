@@ -10,8 +10,8 @@ tritium_cli --headless scene.qsc script.pml      # GUI で作った scene に sc
 tritium_cli --headless --version
 ```
 
-今 `--headless` が動くのは、macOS のアプリの中の `tritium_cli` と、開発ツリー。Linux の計算ノード向けの
-tarball と、stdio の MCP は [計画](../plans/261211-headless-cli-plan.md) に残っている。
+`--headless` が動くのは、macOS のアプリの中の `tritium_cli`、Linux の計算ノード向けの tarball (§8)、
+開発ツリー。stdio の MCP は [計画](../plans/261211-headless-cli-plan.md) に残っている。
 
 関連: [local API server と `tritium_cli`](local-api-server.md) §5 (アプリに繋ぐほうの CLI)、
 [react-gui のレイヤ](react-gui-layering.md) (engine が host に依らない規則)、
@@ -49,6 +49,7 @@ tritium_cli.mjs (cli/、esbuild)             headless.cjs (react-gui/out/headles
 | | 入口 | `headless.cjs` | sysconfig | addon (`@cuemol/core`) |
 |---|---|---|---|---|
 | macOS のアプリ | `Contents/Resources/cli/` | `Contents/Resources/app/out/headless/` | `Contents/Resources/cuemol2/share/sysconfig_cuemol3.xml` | `Contents/Resources/app/node_modules/@cuemol/core/` |
+| Linux の tarball | `lib/` | `lib/headless/` | `share/sysconfig_cuemol3.xml` | `lib/node_modules/@cuemol/core/` |
 | 開発 | `tritium/cli/dist/` | `tritium/react-gui/out/headless/` | 渡さない (addon がビルド時のパスを使う) | workspace の `node_modules` |
 
 - アプリでは、wrapper (`build/cliWrapper.js`) がアプリ自身の Electron を `ELECTRON_RUN_AS_NODE=1` で Node と
@@ -148,4 +149,46 @@ engine は main thread で動く (C++ の timer が process の既定の uv loop
 | 画像の exporter を直接呼んでも、描けない view では例外になる (プロセスが落ちない) | `engine.itest.ts` |
 | 一度も画面に出ていない view をレイトレースできる (umbreon の無いビルドでは skip) | `engine.itest.ts` |
 | headless では scene 1 つの後に script を流せる。アプリ相手では usage error のまま | `cli/src/inputs.test.ts` |
-| packaged の配置で bundle・sysconfig・addon・レイトレーサが解決でき、stdout が出力だけ | mac の build job (§2) |
+| packaged の配置で bundle・sysconfig・addon・レイトレーサが解決でき、stdout が出力だけ | mac の build job (§2)、Linux は `headless_portable_check` (§8) |
+
+## 8. Linux の計算ノード向けの tarball
+
+ディスプレイも GPU も root も無い計算ノードで使うための配布物。Electron 本体は GTK / NSS などを動的に
+link しているので、アプリの Electron を Node として使う mac の方法は取れない。Node 本体ごと、展開する
+だけで動く tarball にしてある。cuetty の持ち運び版 ([cuetty-linux-portable.md](cuetty-linux-portable.md)) と
+は別のアセットで、build の job も別 (こちらの失敗で cuetty の配布が止まらないようにするため。cuetty は
+完成した scene と動画フレームの分散レンダリング、こちらは script で scene を作る・変える用途)。
+
+```
+tritium_cli-<version>-linux-x64/
+  bin/tritium_cli                         sh: lib/node lib/tritium_cli.mjs --headless
+  lib/node                                build に使った Node.js
+  lib/tritium_cli.mjs
+  lib/headless/headless.cjs
+  lib/node_modules/@cuemol/core/          package.json、src/index.cjs、build/Release/cuemol_internal.node
+  lib/node_modules/@cuemol/core/build/lib -> ../../../..   (lib/ への symlink)
+  lib/node_modules/{bindings,file-uri-to-path}/
+  lib/libcuemol2.so*, libboost_*.so*
+  share/sysconfig_cuemol3.xml, sysconfig.xml, data/, icc_profiles/
+  README.md   (tritium/cli/HEADLESS.md)
+```
+
+- **wrapper は常に `--headless` を付ける**。計算ノードには繋ぐ相手のアプリが無い。`exec` で Node に
+  置き換わる (shell が残ると、Ctrl-C が shell と Node の両方に届く)。
+- **addon から libcuemol2.so へ**: addon の rpath は `$ORIGIN/../lib` (`core/CMakeLists.txt`。アプリの中の
+  配置に合わせてある) なので、`build/lib` を最上位の `lib/` への symlink にして、ライブラリを 1 組だけ持つ。
+- **build**: cuetty と同じ manylinux_2_28 の container と deplibs。libcuemol2 は `CUEMOL2_CLI_ONLY=ON` に
+  `CUEMOL2_NODEJS_BINDINGS=ON` を重ねる (`build_libcuemol2_posix/run.sh`): node.js の binding と
+  TypeScript の wrapper だけを足し、Python / XPCOM / テストは作らない。addon は N-API
+  (`node-addon-api`) なので、deplibs に node 用の前提は要らない。engine の bundle と CLI も同じ job で
+  作る (この libcuemol2 が生成した wrapper を含めるため)。
+- 作るのは `build_scripts/package_headless_linux.sh`。動作環境は cuetty と同じ: glibc 2.28 以上、
+  x86-64-v3 (CLI が addon を load する前に確かめる。§4)。
+- **CI** (`build_linux.yml`。develop / tag / 手動実行のときだけ):
+  - `headless_portable`: build して tarball を artifact にする。
+  - `headless_portable_check`: 素の `rockylinux:8` と `ubuntu:22.04` で展開し、`LD_LIBRARY_PATH` なし、
+    symlink 経由で `build_scripts/check_headless_portable.sh` を流す: 版が出る、load -> レイトレース ->
+    保存が通り stdout が出力だけ、scene + PyMOL script、GL の画像 export が (落ちずに) 断られる。
+  - `headless_portable_release`: tag のとき、tarball と `.sha256` を release に添付する。
+  - manylinux の container に足りないもの (bison / flex / ninja / cmake) の導入は、cuetty の job と
+    共通の `build_scripts/manylinux_prereqs.sh`。

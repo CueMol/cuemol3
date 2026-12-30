@@ -40,7 +40,8 @@ cuetty-<version>-linux-x64/
 - AlmaLinux 系では CMake の `GNUInstallDirs` が `lib64` を選ぶので、umbreon / MeshMS / libcuemol2
   (と build_scripts 側の TBB / Embree / OIDN / CGAL) は `-DCMAKE_INSTALL_LIBDIR=lib` で入れる。
 - EL8 の Bison 3.0.4 / Flex 2.6.1 は libcuemol2 の要件 (3.7.4 / 2.6.4) に足りないので、CI のコンテナで
-  ソースからビルドする (パーサー生成だけに使い、配布物には入らない)。
+  ソースからビルドする (パーサー生成だけに使い、配布物には入らない)。`build_scripts/manylinux_prereqs.sh` に
+  あり、headless の tarball の job ([headless-cli.md](headless-cli.md) §8) と共有する。
 - CPU の下限は x86-64-v3。MeshMS を GUI の配布物と同じ `MESHMS_ARCH=avx2` でビルドするため。
   古い CPU では表面の生成中に `SIGILL` で落ちるので、cuetty は起動時に
   `__builtin_cpu_supports("x86-64-v3")` (GCC 12 以降の Linux x64 ビルドだけ) で調べ、終了コード 1 で止める。
