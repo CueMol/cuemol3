@@ -18,6 +18,8 @@ export interface Session {
   cwd: string
   echo: boolean
   dialects: AppDialects
+  /** Set once a submission asked to quit (`quit` in a script): nothing more is sent. */
+  quit?: boolean
 }
 
 /**
@@ -47,16 +49,30 @@ export async function runSubmission(session: Session, send: RunFn, sub: Submissi
  *
  * Several runs (a scene, then the files and `-c` that go into it) are sent
  * `together`, so no other client edits or switches tabs in between.
+ *
+ * @param catchSigint - false with the engine in this process: a handler would
+ *   only run once the engine returns to the event loop, so Ctrl-C is left to
+ *   end the process at once, as it does by default.
  */
-export async function runOnce(transport: ConsoleTransport, session: Session, subs: readonly Submission[]): Promise<number> {
+export async function runOnce(
+  transport: ConsoleTransport,
+  session: Session,
+  subs: readonly Submission[],
+  catchSigint = true,
+): Promise<number> {
   const ac = new AbortController()
-  process.on('SIGINT', () => ac.abort())
+  if (catchSigint) process.on('SIGINT', () => ac.abort())
   const quit = subs.length === 1 && subs[0].text !== undefined ? quitLine(subs[0].text) : null
   if (quit) return (await requestQuit(transport, quit.force, ac.signal)) ? 0 : 1
   try {
     const sendAll = async (send: RunFn): Promise<boolean> => {
       for (const s of subs) {
         if (!(await runSubmission(session, send, s, ac.signal))) return false
+        // `quit` in a script: what it printed is out, and nothing follows it.
+        if (transport.quitRequested?.()) {
+          session.quit = true
+          break
+        }
       }
       return true
     }

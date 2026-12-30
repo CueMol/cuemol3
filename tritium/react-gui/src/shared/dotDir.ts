@@ -1,5 +1,5 @@
 /**
- * @file main/dotDir.ts
+ * @file shared/dotDir.ts
  * @description The user's dot directory (`~/.cuemol/`, or `$CUEMOL_HOME`) and
  * the files CueMol reads from it at startup.
  *

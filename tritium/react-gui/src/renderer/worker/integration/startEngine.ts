@@ -6,30 +6,24 @@
  * take, so what a test sees is what the renderer would be sent. There is no
  * view host: scenes and views exist, nothing is drawn.
  *
- * The engine also asks things of the window it runs in: a scene command
- * splits a console submission, `load x.qsc` hands the file back to be
- * opened, and the scene-tab ops wait for an answer. A stand-in for that
- * window is here (a list of scenes in memory), so those paths run as they do
- * in the app: `submit` goes through `runSubmission`, and window requests are
- * answered with `answerWindowRequest`.
+ * The engine and the stand-in for the window it runs in are the headless
+ * host's (`worker/headless/engineHost.ts`), so these tests run the code the
+ * headless command line runs. This adds what only a test needs: running any
+ * op by name, running a function in the worker, and a temporary directory.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { WorkerService } from '@renderer/worker/server/WorkerService'
-import { registerAllServices } from '@renderer/worker/server/services'
-import { SERVICE_MODULES } from '@renderer/worker/server/services/serviceModules'
+import type { WorkerService } from '@renderer/worker/server/WorkerService'
+import { createEngineHost } from '@renderer/worker/headless/engineHost'
 import type { ServiceArgs, ServiceKey, ServiceResult } from '@renderer/worker/shared/calls'
 import { findOp, invokeOp, readToolArgs, runExclusive, runInTxn, windowHost } from '@renderer/worker/server/catalog'
 import type { OpContext, OpOutcome } from '@renderer/worker/server/catalog'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext'
-import { isPushChannel } from '@renderer/worker/shared/pushChannels'
-import { answerWindowRequest } from '@renderer/worker/shared/answerWindowRequest'
 import type { SceneTabs } from '@renderer/worker/shared/sceneTabOps'
-import { WINDOW_REQUEST_CHANNEL, type WindowRequest } from '@renderer/worker/shared/windowTypes'
-import { runSubmission, type SubmissionHost } from '@plugins/console/shared/runSubmission'
-import type { CompleteOutcome, CompleteResult, RunCommandArgs, RunCommandResult } from '@plugins/console/shared/consoleTypes'
+import { runSubmission } from '@plugins/console/shared/runSubmission'
+import type { CompleteOutcome, CompleteResult } from '@plugins/console/shared/consoleTypes'
 
 /** The repository's sample structures. */
 export const TEST_DATA = resolve(__dirname, '../../../../../../tests/test_data')
@@ -107,88 +101,16 @@ async function runOpCall(ctx: WorkerContext, call: OpCall): Promise<OpOutcome> {
 
 export function startEngine(): Engine {
   let seq = 1
-  const waiting = new Map<number, (ok: boolean, result: unknown) => void>()
-  const svc = new WorkerService((msg) => {
-    if (msg[0] === WINDOW_REQUEST_CHANNEL) return void answerWindow(msg[1] as WindowRequest)
-    // A push also carries a number second, so its name tells it from a reply.
-    const settle = isPushChannel(msg[0]) ? undefined : waiting.get(msg[1])
-    if (settle === undefined) return
-    waiting.delete(msg[1])
-    settle(msg[2], msg[3])
-  })
-  registerAllServices(svc, SERVICE_MODULES)
-  // Two entries that are here for the tests only. No caller in the app runs
-  // every op (MCP and the agent leave some out, a console others), and
-  // no caller hands the worker a function.
-  ;(svc.register as (name: string, fn: (ctx: WorkerContext, args: OpCall) => Promise<OpOutcome>) => void)('itest.op', runOpCall)
-  ;(svc.register as (name: string, fn: (ctx: WorkerContext, fn: (ctx: WorkerContext) => unknown) => unknown) => void)('itest.run', (ctx, fn) => fn(ctx))
-  svc.initCueMol()
-
-  const invoke = (name: string, args: unknown): Promise<unknown> =>
-    new Promise((res, rej) => {
-      const id = seq++
-      waiting.set(id, (ok, result) => (ok ? res(result) : rej(new Error(`${name}: ${String(result)}`))))
-      svc.invoke(name, id, [args])
-    })
-
-  const call = <K extends ServiceKey>(name: K, args: ServiceArgs<K>) => invoke(name, args) as Promise<ServiceResult<K>>
-
-  // --- The stand-in window: scenes that have a "tab", and which one shows ---
-  const open: { sceneId: number; viewId: number; name: string }[] = []
-  let active: number | undefined
-  const tabs: SceneTabs = {
-    async list() {
-      const out = []
-      for (const s of open) {
-        const info = await call('getSceneCloseInfo', { viewId: s.viewId })
-        out.push({ sceneId: s.sceneId, name: s.name, viewIds: [s.viewId], active: s.sceneId === active, modified: info.ok && info.modified })
-      }
-      return out
-    },
-    async create(name) {
-      const r = await call('createNewSceneAndView', { dpr: 1, ...(name ? { name } : {}) })
-      open.push({ sceneId: r.scene_uid, viewId: r.view_uid, name: r.scene_name })
-      active = r.scene_uid
-      return { sceneId: r.scene_uid, name: r.scene_name }
-    },
-    async activate(sceneId) {
-      if (open.some((s) => s.sceneId === sceneId)) active = sceneId
-    },
-    async close(sceneId) {
-      const i = open.findIndex((s) => s.sceneId === sceneId)
-      if (i < 0) return false
-      open.splice(i, 1)
-      if (active === sceneId) active = open[open.length - 1]?.sceneId
-      return true
-    },
-  }
-  const activeScene = (): TestScene | undefined => {
-    const s = open.find((o) => o.sceneId === active)
-    return s && { sceneId: s.sceneId, viewId: s.viewId }
-  }
-  /** File > Open of a scene file: a new scene in a new tab, shown. */
-  const openSceneFile = async (filePath: string) => {
-    const r = await call('openSceneFile', { filePath, dpr: 1 })
-    if (!r.ok) return { ok: false as const, error: r.error }
-    open.push({ sceneId: r.scene_uid, viewId: r.view_uid, name: filePath.split('/').pop() ?? filePath })
-    active = r.scene_uid
-    return { ok: true as const, sceneId: r.scene_uid }
-  }
-  async function answerWindow(req: WindowRequest): Promise<void> {
-    const answer = await answerWindowRequest(tabs, openSceneFile, req.kind, req.args)
-    await call('windowReply', { reqId: req.reqId, answer })
-  }
-  const host: SubmissionHost = {
-    runCommand: (args: RunCommandArgs) => invoke('plugin.console.runCommand', args) as Promise<RunCommandResult>,
-    async ensureActiveScene() {
-      if (!activeScene()) await tabs.create()
-      const s = activeScene()
-      return s && { scene_uid: s.sceneId, view_id: s.viewId }
-    },
-    tabs,
-    openScene: openSceneFile,
+  const { svc, invoke, call, tabs, activeScene, submissionHost: host } = createEngineHost({
     quit: () => undefined,
-  }
+    // Two entries that are here for the tests only. No caller in the app runs
+    // every op (MCP and the agent leave some out, a console others), and
+    // no caller hands the worker a function.
+    beforeInit: (s) => {
+      ;(s.register as (name: string, fn: (ctx: WorkerContext, args: OpCall) => Promise<OpOutcome>) => void)('itest.op', runOpCall)
+      ;(s.register as (name: string, fn: (ctx: WorkerContext, fn: (ctx: WorkerContext) => unknown) => unknown) => void)('itest.run', (ctx, fn) => fn(ctx))
+    },
+  })
 
   const tmp = mkdtempSync(join(tmpdir(), 'cuemol-itest-'))
   const inWorker = <T>(fn: (ctx: WorkerContext) => T) => invoke('itest.run', fn) as Promise<T>
@@ -204,17 +126,17 @@ export function startEngine(): Engine {
       if (!res.ok) throw new Error(res.error)
       return res
     },
-    op: (scene, name, input) => invoke('itest.op', { ...scene, name, input, callId: `c${seq}` }) as Promise<OpOutcome>,
+    op: (scene, name, input) => invoke('itest.op', { ...scene, name, input, callId: `c${seq++}` }) as Promise<OpOutcome>,
     async submit(dialect, text) {
-      const res = await runSubmission(host, { dialect, text, runId: `s${seq}`, cwd: tmp, stopped: () => false })
+      const res = await runSubmission(host, { dialect, text, runId: `s${seq++}`, cwd: tmp, stopped: () => false })
       const said = res.entries.map((e) => `${e.kind}: ${e.text}`).join('\n')
       if (res.aborted) throw new Error(`${dialect}:\n${said}`)
       return said
     },
-    call: (name, args) => invoke(name, args) as never,
+    call,
     async console(dialect, scene, text) {
       const res = (await invoke('plugin.console.runCommand', {
-        dialect, ...scene, text, runId: `r${seq}`, cwd: tmp,
+        dialect, ...scene, text, runId: `r${seq++}`, cwd: tmp,
       })) as { ok: boolean; error?: string; aborted?: boolean; entries?: { kind: string; text: string }[] }
       const said = (res.entries ?? []).map((e) => `${e.kind}: ${e.text}`).join('\n')
       if (!res.ok || res.aborted) throw new Error(`${dialect}: ${res.error ?? ''}\n${said}`)

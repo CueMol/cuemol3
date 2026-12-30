@@ -1,0 +1,147 @@
+# headless の console (`tritium_cli --headless`)
+
+GUI の window を開かずに、console と同じコマンド (native / PyMOL / ChimeraX dialect) を流す。
+`tritium_cli` 自身のプロセスの中で engine を動かすので、アプリも local API server も要らない。
+用途は、script を流して scene を保存・レンダリングするバッチ。対話の prompt も同じ形で動く。
+
+```sh
+tritium_cli --headless 1crn.pdb -c 'render out.png, 1920, 1080; save_scene out.qsc'
+tritium_cli --headless scene.qsc script.pml      # GUI で作った scene に script をかける
+tritium_cli --headless --version
+```
+
+今 `--headless` が動くのは、macOS のアプリの中の `tritium_cli` と、開発ツリー。Linux の計算ノード向けの
+tarball と、stdio の MCP は [計画](../plans/261211-headless-cli-plan.md) に残っている。
+
+関連: [local API server と `tritium_cli`](local-api-server.md) §5 (アプリに繋ぐほうの CLI)、
+[react-gui のレイヤ](react-gui-layering.md) (engine が host に依らない規則)、
+[op catalog と console](op-catalog.md)。
+
+## 1. 構成
+
+```
+tritium_cli.mjs (cli/、esbuild)             headless.cjs (react-gui/out/headless/、vite)
+  args / inputs / session / interactive       worker/headless/headlessTransport.ts
+  headless.ts  --require-->                     worker/headless/engineHost.ts
+     ConsoleTransport (console-kit) <----         WorkerService + 全 service (NULL_VIEW_HOST)
+                                                  @cuemol/core (addon、external)
+```
+
+- **1 プロセス**。daemon も HTTP も立てない (接続情報ファイル `~/.cuemol/local-api.json` は NFS の
+  `$HOME` で全ノード共有になり、ジョブ同士が衝突する)。状態はプロセス終了で消えるので、結果は
+  `save_scene` / `render` / `write` で残す。
+- CLI が話す相手は `ConsoleTransport` (`console-kit/src/transport.ts`)。アプリへの HTTP
+  (`cli/src/httpTransport.ts`) と、headless の 2 つの実装がある。引数の解釈、file の振り分け、対話、
+  出力の整形は共通。
+- **engine は CLI の bundle に入っていない**。`tritium_cli.mjs` は薄いままで、`--headless` のときだけ
+  `headless.cjs` を `createRequire` で読む (`cli/src/headless.ts`)。npm 版 (`@cuemol/tritium-cli`) には
+  engine が無く、`--headless` は「アプリか Linux の tarball が要る」と出して止まる。
+- **host は結合テストと同じもの**。`worker/headless/engineHost.ts` が `WorkerService` を起動し、
+  window の代役 (memory 上の scene の一覧、`.qsc` を開く、`WINDOW_REQUEST_CHANNEL` への応答、
+  `SubmissionHost`) を持つ。結合テストの `worker/integration/startEngine.ts` はこの上にテスト専用の入口を
+  足しているだけなので、`*.itest.ts` が headless の host の回帰テストになる。
+
+## 2. 配置の契約
+
+入口 (`tritium_cli.mjs`) は自分の位置から bundle を探し (`cli/src/headless.ts` の `BUNDLE_DIRS`)、bundle は
+自分の位置から sysconfig を探す (`headlessTransport.ts` の `findSysConfig`):
+
+| | 入口 | `headless.cjs` | sysconfig | addon (`@cuemol/core`) |
+|---|---|---|---|---|
+| macOS のアプリ | `Contents/Resources/cli/` | `Contents/Resources/app/out/headless/` | `Contents/Resources/cuemol2/share/sysconfig_cuemol3.xml` | `Contents/Resources/app/node_modules/@cuemol/core/` |
+| 開発 | `tritium/cli/dist/` | `tritium/react-gui/out/headless/` | 渡さない (addon がビルド時のパスを使う) | workspace の `node_modules` |
+
+- アプリでは、wrapper (`build/cliWrapper.js`) がアプリ自身の Electron を `ELECTRON_RUN_AS_NODE=1` で Node と
+  して動かす。addon はアプリのものをそのまま読む (同じ Electron なので ABI が合う)。
+- bundle を `app/out/` の下に置くのは、そこからの `require('@cuemol/core')` が通常の解決で
+  `app/node_modules` に届くから (`Resources/cli/` からは届かない)。
+- packaged か開発かは sysconfig の有無で分かれる: 候補の場所に file があれば `initCueMol(path)` に渡し、
+  無ければ引数なし。引数なしだと addon はビルド時の絶対パスを使うので、packaged では必ず渡る。
+- この配置は packaged のアプリにしか無いので、mac の build job が実物で確かめる
+  (`build2.yml` の "Check headless tritium_cli in the packaged app": scene とレイトレースした画像ができること、
+  stdout がコマンドの出力だけであること)。
+
+## 3. bundle (`vite.headless.config.ts`)
+
+electron-vite の設定は main / preload / renderer の 3 つしか持てないので、別の vite 設定で作る
+(`react-gui/package.json` の `build` / `package:dir` と `packaging/package.sh` が続けて呼ぶ)。
+
+- service の表は `import.meta.glob` (`services/serviceModules.ts`) なので、CLI の esbuild には載らない。
+- **出力は CommonJS** (`headless.cjs`)。packaged の `@cuemol/core` は `src/index.cjs` しか持たない。
+- **外に出すのは bare の `@cuemol/core` と Node の built-in だけ** (完全一致で指定)。worker が import する
+  npm package と、`@cuemol/core/src/*` (生成 wrapper の TS source) は全て bundle に入れる。packaged の
+  `node_modules` にはどちらも無い。間違えても開発環境では動き、packaged でだけ落ちる。
+- agent / mcp plugin の service も載る (表を headless 用に分けていない。呼ばれないだけ)。
+- この build は全 platform の packaging で走り、bundle はどのアプリにも入る。
+
+## 4. 起動 (`headlessTransport.ts`、`cli/src/headless.ts`)
+
+bundle を読むと `WorkerService` が import する `@cuemol/core` が評価され、addon と libcuemol2 が load
+される。だから、その前に要ることは CLI の側でする:
+
+- Linux x86_64 では `/proc/cpuinfo` で x86-64-v3 (avx2 / bmi2 / fma / movbe) を確かめる。足りなければ
+  理由を出して止まる (addon を load すると、メッセージなしの illegal instruction になる)。
+- `console.log` / `info` / `debug` を付け替える。既定は捨て、`--verbose` のとき stderr に出す。
+  `console` はプロセス共通なので bundle の中にも効く。CLI 自身の出力は stream に直接書いている。
+
+bundle の中の起動は、GUI (`renderer/createAndInitCueMol.ts`) と同じ順序にしてある。片方を変えたら
+もう片方も揃える (順序を守るテストは無い):
+
+1. `initCueMol(sysconfig)`
+2. `loadDotToppar` (`~/.cuemol/toppar/*.xml`。[user-dotfiles.md](user-dotfiles.md))
+3. `loadDotStyles` (`~/.cuemol/styles/*.xml`)
+4. `loadUserStyle(undefined)`: 空の `user` style set を作る。GUI の user style
+   (`userData/user_styles.xml`) は読まない。GUI の設定に script の結果が左右されないようにするためで、
+   持ち運びたい style は dotfile に置く。
+5. 入力装置の設定 (`setViewInputConfigStyle`) と起動 script (rc) は呼ばない。
+
+dotfile の一覧 (`listDotTopparFiles` / `listDotStyleFiles`) は main と共有するので `shared/dotDir.ts` にある。
+
+engine の timer と idle task は、GUI では描画の frame loop が回す。headless では 16 ms の `setInterval` が
+addon の `performIdleTasks()` を呼ぶ (`unref()` してあり、プロセスを生かし続けない)。
+
+## 5. window が無いことの扱い
+
+- **view のサイズ**: canvas が無いので、host が作る view に `--size WxH` (既定 1280x720) を当てる
+  (`engineHost.ts` の `viewSize`。`WorkerService.resized`)。zoom / fit と render の縦横比に効く。
+- **描画が要る出力は断る**: 画像の exporter (png) は scene を off screen に描くので GPU が要り、host なしで
+  呼ぶとプロセスが落ちる。`ViewHost.canDraw` (`NULL_VIEW_HOST` は false) を `ctx.svc.canDraw()` で読み、
+  `exportScene` (`services/scene/exportImage.ts`) が 1 箇所で `unsupported` を返す。`export_scene` の png
+  (PyMOL の `png`、ChimeraX の `save x.png`)、`export_image`、`capture_view` がここを通り、エラーは
+  「`render` を使う」と言う。PyMOL の `png` と `export_image` は、この理由を自分のエラー文に付ける。
+- **レイトレースは通る**: `render` (`render_image`、umbreon) は view host に依らない。PyMOL の `ray` の後の
+  `png` も同じ経路。label は出ない (umbreon は label を描かない。GUI の render でも同じ)。
+- **`.qsc` と script の併用**: headless に限り、scene 1 つ + script 1 つを 1 回の起動で渡せる
+  (`cli/src/inputs.ts`。scene を開く submission、次に script の submission)。script の中の
+  `load x.qsc` は「その行に単独で」の規則で通らず、headless には scene を開いておく別の起動も無いため。
+  アプリに繋ぐときの「script は単独で」の規則は変えていない。
+- **`quit`**: その場では終了しない。host の `quit` は印を立てるだけで、transport の `quitRequested()` を
+  CLI が run の後に見て、残りの submission を流さずに通常の経路 (出力を出し切ってから exit) で終わる。
+  その場で `process.exit` すると、`quit` で終わる script の出力が 1 行も出ない。
+- **dialect の一覧**: GUI は renderer の plugin manifest から作る。headless は worker の登録を
+  `plugin.console.listDialects` で読むので、dialect plugin を足しても表を別に直す所が無い。
+- **stdout はコマンドの出力だけ**。engine の log は stderr (C++ の log は posix では元から stderr)。
+
+## 6. Ctrl-C と 1 プロセスの制約
+
+engine は main thread で動く (C++ の timer が process の既定の uv loop を使うので、worker thread に
+入れられない)。service は同期の C++ 呼び出しなので、重いコマンドの間は event loop が止まる。
+
+- **バッチ**: SIGINT の handler を置かない (`runOnce` の `catchSigint`)。handler があると event loop が
+  戻るまで何も起きないので、OS の既定の動作に任せて、重いコマンドの最中でもすぐ終わらせる。
+  render の途中で止めると、`os.tmpdir()` の作業ディレクトリは残る。
+- **対話**: アプリに繋ぐときと同じ `rl.on('SIGINT')` -> abort -> `cancelRun`。効くのは本当の非同期待ちの
+  間 (render、download) と、実行が終わった後。重い処理の最中の Ctrl-C は処理が終わるまで効かない。
+  長い script はバッチで流す。
+- コマンドの境界で止められるようにする案 (raw mode の切り替えと、engine 側の loop への切れ目) は
+  採っていない (手を入れても 1 つの重いコマンドの最中は止められない)。
+
+## 7. テスト
+
+| 契約 | 場所 |
+|---|---|
+| host と window の代役 (既存の結合テスト全部がここを通る) | `worker/integration/*.itest.ts` |
+| 描画できない engine は画像の export を断り、file を書かない | `engine.itest.ts` |
+| 一度も画面に出ていない view をレイトレースできる (umbreon の無いビルドでは skip) | `engine.itest.ts` |
+| headless では scene 1 つの後に script を流せる。アプリ相手では usage error のまま | `cli/src/inputs.test.ts` |
+| packaged の配置で bundle・sysconfig・addon・レイトレーサが解決でき、stdout が出力だけ | mac の build job (§2) |

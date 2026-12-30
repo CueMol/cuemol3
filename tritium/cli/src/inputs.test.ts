@@ -36,6 +36,17 @@ describe('buildSubmissions', () => {
     expect(buildSubmissions(['s.pml', 'a.pdb'], null, 'native', '/w', fsys, app)).toBeInstanceOf(UsageError)
   })
 
+  // Headless there is no later invocation to find the scene in, so one scene
+  // may precede the script; against the app the rule above stands.
+  it('headless, opens one scene and then runs the script in it', () => {
+    expect(buildSubmissions(['s.pml', 'x.qsc'], null, 'native', '/w', fsys, app, true)).toEqual([
+      { text: 'load "/w/x.qsc"', dialect: 'native' },
+      { text: 'color red', dialect: 'pymol' },
+    ])
+    expect(buildSubmissions(['s.pml', 'x.qsc'], null, 'native', '/w', fsys, app)).toBeInstanceOf(UsageError)
+    expect(buildSubmissions(['s.pml', 'x.qsc', 'a.pdb'], null, 'native', '/w', fsys, app, true)).toBeInstanceOf(UsageError)
+  })
+
   it("sends a dialect's script as its text or by its path, as the app's dialect list says", () => {
     // `path`: the app reads the file (a qax runs one undo step per action).
     expect(buildSubmissions(['s.qax'], null, 'pymol', '/w', fsys, app)).toEqual([{ scriptPath: '/w/s.qax', dialect: 'native' }])

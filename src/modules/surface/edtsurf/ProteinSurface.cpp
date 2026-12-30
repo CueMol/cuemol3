@@ -924,7 +924,7 @@ void ProteinSurface::checkEuler()
                 }
                 else
                 {
-                  printf("wrong modified vertac %d\n",m);
+                  fprintf(stderr, "wrong modified vertac %d\n",m);
                 }
               }
             }
@@ -1079,7 +1079,7 @@ void ProteinSurface::checkEuler()
   //	printf("number verts from %d to %d (new added %d)\n",vertnumber,totvertnew,numdup);
   vertnumber=totvertnew;
   if((2*vertnumber-facenumber)%4!=0)
-    printf("euler num %d\n",2*vertnumber-facenumber);//comp+cav-genus
+    fprintf(stderr, "euler num %d\n",2*vertnumber-facenumber);//comp+cav-genus
 
   //release
   for(i=0;i<4;i++)
@@ -1529,7 +1529,7 @@ void ProteinSurface::surfaceinterior()
   }
   else
   {
-    printf("No init point\n");
+    fprintf(stderr, "No init point\n");
     return;
   }
   vp[inarray[0].ix][inarray[0].iy][inarray[0].iz].isbound=true;

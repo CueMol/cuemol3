@@ -10,6 +10,7 @@
  */
 
 export * from './localApi'
+export * from './transport'
 export * from './quit'
 export * from './completion'
 export * from './markdown'

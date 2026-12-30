@@ -20,7 +20,7 @@ import { DOWNLOAD_URL, locateApp } from './appLocator'
  * Where the app writes its port and token: `CUEMOL_LOCAL_API_INFO`, else
  * `local-api.json` in the dot directory (`$CUEMOL_HOME`, else `~/.cuemol`).
  * The app resolves it by the same rule (react-gui `main/localApi`
- * `localApiInfoFile`, `main/dotDir.ts`), so a CUEMOL_HOME the app was
+ * `localApiInfoFile`, `shared/dotDir.ts`), so a CUEMOL_HOME the app was
  * started with is the one the command line reads.
  */
 export function infoFilePath(env: NodeJS.ProcessEnv = process.env): string {

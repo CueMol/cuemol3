@@ -15,7 +15,7 @@ import fs from 'fs';
 import { IPC } from '@shared/ipcChannels';
 import type { AppPathInfo } from '@shared/types/appPath';
 import { handleInvoke } from '../ipc/handleInvoke';
-import { getDotDir, listDotStyleFiles, listDotTopparFiles, listStartupScripts } from '../dotDir';
+import { getDotDir, listDotStyleFiles, listDotTopparFiles, listStartupScripts } from '@shared/dotDir';
 
 export function getSysConfigPath(): string {
   if (app.isPackaged) {

@@ -154,6 +154,7 @@ export function makeWorkerCtx(opts: WorkerCtxOptions = {}): FakeWorkerCtx {
         }),
         getService: vi.fn((name: string) => opts.getService?.(name) ?? null),
         readbacksSettled: async () => undefined,
+        canDraw: () => true,
         ...(opts.extra?.svc ?? {}),
     };
 

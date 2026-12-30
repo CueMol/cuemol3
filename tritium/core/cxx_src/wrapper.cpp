@@ -479,7 +479,7 @@ public:
         try {
             m_funcRef.Call(napi_args);
         } catch (...) {
-            printf("Unknown exception occurred in NapiCallBackObj.invoke()\n");
+            fprintf(stderr, "Unknown exception occurred in NapiCallBackObj.invoke()\n");
             return false;
         }
 
@@ -580,11 +580,11 @@ bool Wrapper::napiValueToLVar(Napi::Env env, Napi::Value value, qlib::LVariant &
             }
         }
     } catch (...) {
-        printf("Unknown exception occurred in Wrapper::napiValueToLVar\n");
+        fprintf(stderr, "Unknown exception occurred in Wrapper::napiValueToLVar\n");
         return false;
     }
 
-    printf("Unsupported value type\n");
+    fprintf(stderr, "Unsupported value type\n");
     return false;
 }
 

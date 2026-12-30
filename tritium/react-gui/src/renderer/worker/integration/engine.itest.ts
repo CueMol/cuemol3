@@ -8,7 +8,7 @@
  * per contract. Add one for a new kind of path, not for a new value.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
@@ -195,6 +195,33 @@ describe('the window around the engine', () => {
     expect(await atoms(second, '1CRN')).toBeLessThan(327)
     expect(await atoms(first, '1CRN')).toBe(327)
   })
+})
+
+describe('an engine with no display', () => {
+  // The image exporters draw the scene off screen; with nothing to draw
+  // with, the attempt crashes the process. Headless scripts reach this
+  // through `png` and `save x.png`, so it has to be an error that says what
+  // to use instead.
+  it('refuses an image export and writes no file', async () => {
+    const s = await crambin()
+    const filePath = join(e.tmp, 'view.png')
+    const res = await e.op(s, 'export_scene', { path: filePath, format: 'png' })
+    expect(res).toMatchObject({ ok: false, error: expect.stringContaining('render') })
+    expect(existsSync(filePath)).toBe(false)
+  })
+
+  // What a headless script is run for. Skipped where libcuemol2 was built
+  // without the ray tracer (a local build without `task install_umbreon`).
+  it('ray-traces a view that was never on screen', async (ctx) => {
+    const exporters = await e.call('getAvailableSceneExporters', undefined)
+    if (!exporters.ok || !exporters.names.includes('umbreon')) return ctx.skip()
+    const s = await crambin()
+    await e.resizeView(s, 320, 180)
+    const filePath = join(e.tmp, 'ray.png')
+    const res = await e.op(s, 'render_image', { fileName: filePath, width: 64, height: 36, style: null })
+    expect(res.ok, res.ok ? '' : res.error).toBe(true)
+    expect(statSync(filePath).size).toBeGreaterThan(0)
+  }, 60_000)
 })
 
 describe('completion', () => {

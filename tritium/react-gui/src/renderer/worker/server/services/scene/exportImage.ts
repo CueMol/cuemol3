@@ -115,6 +115,10 @@ interface SceneExporterLike {
     detach: () => void;
 }
 
+/** Why an image export is refused where nothing is drawn. */
+export const NO_DISPLAY_EXPORT =
+    'This needs the view drawn, and there is no display here (headless). Use render (ray tracing) instead.';
+
 export async function exportScene(ctx: WorkerContext, args: ExportSceneArgs): Promise<ExportSceneResult> {
     const scene = getSceneOrNull(ctx, args.sceneId);
     if (!scene) return fail('scene not found', 'not-found');
@@ -136,6 +140,11 @@ export async function exportScene(ctx: WorkerContext, args: ExportSceneArgs): Pr
         return failFrom(e);
     }
     if (!exporter) return fail(`no exporter named "${args.exporterName}"`, 'unsupported');
+    // An image exporter draws the scene off screen, which takes a GPU. With
+    // no host to draw (the headless command line) the attempt would crash, so
+    // it is refused here, for every caller.
+    const drawsScene = typeof exporter.beginWrite === 'function' && typeof exporter.endWrite === 'function';
+    if (drawsScene && !ctx.svc.canDraw()) return fail(NO_DISPLAY_EXPORT, 'unsupported');
 
     // Width / height apply to every exporter (image pixel size, or the
     // viewport the geometry exporters project from).
@@ -158,7 +167,7 @@ export async function exportScene(ctx: WorkerContext, args: ExportSceneArgs): Pr
         if (args.exporterName === 'pov' && typeof exporter.setSubPath === 'function') {
             exporter.setSubPath('inc', replaceExt(args.filePath, 'inc'));
         }
-        if (typeof exporter.beginWrite === 'function' && typeof exporter.endWrite === 'function') {
+        if (drawsScene && exporter.beginWrite && exporter.endWrite) {
             // An image: the scene is drawn off screen and read back from the
             // GPU, which a backend may only deliver once this call has
             // returned to the event loop. So the wait is here, between the

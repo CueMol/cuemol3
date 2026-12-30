@@ -132,7 +132,7 @@ export async function writePng(
     width,
     height,
   })
-  if (!result.ok) return { ok: false, error: `The image could not be written to ${filePath}.` }
+  if (!result.ok) return { ok: false, error: withReason(`The image could not be written to ${filePath}.`, result) }
   return { ok: true, data: { path: filePath, width, height } }
 }
 

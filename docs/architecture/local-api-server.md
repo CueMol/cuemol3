@@ -164,6 +164,9 @@ window に頼む (`OpContext.window`、[op-catalog.md](op-catalog.md) §3)。答
 
 ## 5. console endpoint と `tritium_cli`
 
+アプリに繋がずに `tritium_cli` 自身のプロセスで engine を動かす `--headless` は、この server を
+通らない。[headless-cli.md](headless-cli.md) にある。ここに書くのは、動いているアプリに繋ぐ経路。
+
 - **有効化**: Console plugin (既定 on) の Root が `useLocalApiEndpoint('console', ...)` を開く
   (`renderer/useConsoleEndpoint.ts`)。開くのは、Settings の「Command line access」(`remoteAccess`、
   既定 off) が on のとき、または `--tritium-cli` (か `--tritium-cli=mcp`) 付きで起動された app の起動中 (下記)。

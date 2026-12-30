@@ -74,8 +74,8 @@ src/
   登録と呼び出しが DOM の無い node で動くことを守る。
   renderer への push は注入済みの `ctx.svc.pushMessage(channel, ...)` を使う。
 - **engine は bundler にも依らない**。`import.meta.glob` で service の module を集めるのは
-  `services/serviceModules.ts` だけで、import してよいのは host の entry (`worker_launcher.ts`) と
-  テストだけ (ESLint)。`registerAllServices(svc, modules)` は表を引数で受け取るので、別の host は
+  `services/serviceModules.ts` だけで、import してよいのは host の entry (`worker_launcher.ts`、headless の
+  `worker/headless/engineHost.ts`) とテストだけ (ESLint)。`registerAllServices(svc, modules)` は表を引数で受け取るので、別の host は
   別の方法で作った表を渡せる。service 以外を足す module (dialect、plugin の op) は `register()` を
   export し、登録時に engine ごとに 1 回呼ばれる。
 - **console の submission と window への応答も host に依らない**。`plugins/console/shared/runSubmission.ts` は
@@ -242,9 +242,10 @@ view host の無い `WorkerService` を Node で起動し、native addon の上�
   message と同じ入口 (`WorkerService.invoke`) なので、登録名も一緒に確かめられる。
 - 足すのは新しい種類の経路だけにする。値違いや失敗の入口は単体テストに書く。
 - **window の代役**: engine は window に頼むことがある (scene command で submission が分かれる、`load x.qsc` で
-  file を開く、scene タブの op が返事を待つ)。`startEngine.ts` は memory 上の scene の一覧を持ち、
-  `e.submit(dialect, text)` を `runSubmission` 経由にし、`WINDOW_REQUEST_CHANNEL` の要求に
-  `answerWindowRequest` で答える。`e.console(dialect, scene, text)` は scene を指定して worker を 1 回呼ぶ入口。
+  file を開く、scene タブの op が返事を待つ)。代役 (memory 上の scene の一覧、`WINDOW_REQUEST_CHANNEL` への
+  `answerWindowRequest`、`SubmissionHost`) は `worker/headless/engineHost.ts` にあり、headless の
+  `tritium_cli` と共有する ([headless-cli.md](headless-cli.md))。`startEngine.ts` はその上で
+  `e.submit(dialect, text)` を `runSubmission` 経由にする。`e.console(dialect, scene, text)` は scene を指定して worker を 1 回呼ぶ入口。
 - **全 op を 1 回ずつ通す** (`ops.itest.ts` と `opMatrix.ts`): `allOps()` の 150 個のうち 131 個を、行ごとの
   新しい scene で実行して `ok` を見る。op の引数が service に届き、C++ がそれを受けることだけを確かめる
   (単体テストは op の `run` をほとんど呼ばない)。**op を足したら `opMatrix.ts` の `ROWS` に 1 行足す。**

@@ -192,6 +192,11 @@ export class WorkerService {
         return this._viewHost ? this._viewHost.readbacksSettled() : Promise.resolve();
     }
 
+    /** Whether the engine has a host that draws (false in the headless command line). */
+    canDraw(): boolean {
+        return this._viewHost?.canDraw ?? false;
+    }
+
     /** A diagnostic (see `services/view/deviceLoss.ts`). */
     simulateDeviceLoss(): Promise<boolean> {
         return this._viewHost ? this._viewHost.simulateDeviceLoss() : Promise.resolve(false);
