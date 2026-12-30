@@ -127,7 +127,13 @@ async function runMain(opts: RunCommand): Promise<number> {
     process.stderr.write(`tritium_cli: no such dialect: ${opts.dialect} (CueMol speaks ${dialects.list.map((d) => d.id).join(', ')})\n`)
     return 2
   }
-  const session: Session = { dialect: opts.dialect ?? NATIVE_DIALECT, cwd: process.cwd(), echo: opts.echo, dialects }
+  const session: Session = {
+    dialect: opts.dialect ?? NATIVE_DIALECT,
+    cwd: process.cwd(),
+    echo: opts.echo,
+    dialects,
+    blocking: opts.headless,
+  }
   const subs = buildSubmissions(opts.files, opts.command, session.dialect, session.cwd, {
     isFile,
     readText: (p) => {

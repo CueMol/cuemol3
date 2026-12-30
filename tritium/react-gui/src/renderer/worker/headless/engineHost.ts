@@ -112,7 +112,10 @@ export function createEngineHost(opts: EngineHostOptions): EngineHost {
     async close(sceneId) {
       const i = open.findIndex((s) => s.sceneId === sceneId)
       if (i < 0) return false
-      open.splice(i, 1)
+      const [closed] = open.splice(i, 1)
+      // As closing a tab does in the app: with its last view the scene is
+      // destroyed, so a long session does not keep every scene it closed.
+      svc.removeView(closed.viewId)
       if (active === sceneId) active = open[open.length - 1]?.sceneId
       return true
     },

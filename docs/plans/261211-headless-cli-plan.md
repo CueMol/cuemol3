@@ -8,7 +8,7 @@ Status: **一部実装済み**。engine の bundle、host、CLI の `--headless`
 [X11 sysdep](../architecture/x11-sysdep-build.md) (Linux の libcuemol2 が GL sysdep なしで tritium を支える理由)、
 [1 行でのインストール](261230-install-sh-plan.md)。
 
-## 2. stdio の MCP (`tritium_cli mcp` の headless 版)
+## 1. stdio の MCP (`tritium_cli mcp` の headless 版)
 
 同じ host に stdio の MCP を載せる。今は `--headless` とサブコマンドの併用を usage error にしている。
 
@@ -17,26 +17,14 @@ Status: **一部実装済み**。engine の bundle、host、CLI の `--headless`
 - `capture_view` は console には出ていないが MCP の tool にはある。描画できない engine では
   `exportScene` が断る (実装済み) ので、その文言が tool の利用者に届くことを確かめる。
 
-## 3. 対話の細部
-
-対話の prompt は動く。まだなのは次の 2 つ:
-
-- タブを閉じたとき (`close_scene`) の scene の破棄。今の host は一覧から外すだけで、scene は
-  プロセスが終わるまで残る。`svc.invoke('removeView', ...)` を呼べば、最後の view を閉じたときに
-  `WorkerService.removeView` が scene を破棄する。
-- 同期のコマンドでは spinner が出ない (最初の描画が 250 ms 後の timer で、その間 event loop が
-  止まっている)。実行の前に動かない 1 行を出す。
-- C++ の log (`PDBFileReader> ...` など) は stderr に出るので、対話では prompt の間に混ざる。`--verbose` の
-  ときだけ出すようにするかを決める (C++ 側の log の出力先を切り替える口が要る)。
-
-## 4. 未確認の点
+## 2. 未確認の点
 
 - **macOS で、GUI にログインしていない ssh のセッションから動くか**。Node モードの Electron と addon が
   WindowServer や Metal / CoreGraphics の初期化に触らないか、umbreon がそのセッションで走るか。
 - **view を bind しないまま動かない op がどれだけあるか**。`load` / `render` / `save_scene` と PyMOL の
   `ray` / `png` は通る。カメラ系 (`zoom` / `turn` / `fit_slab`) は個別には見ていない。
 
-## 5. 決めること
+## 3. 決めること
 
 - GL キャプチャ (`export_scene` の png、`export_image`) が headless でも要るか。要るなら、Electron を
   仮想ディスプレイで動かす方式の併用か別の実装を検討する。

@@ -197,6 +197,25 @@ describe('the window around the engine', () => {
   })
 })
 
+describe('the stand-in window', () => {
+  // The headless command line has no tab to unmount, so its window closes
+  // the view itself; a session that opens and closes scenes must not keep them.
+  it('closing a scene destroys it in the engine', async () => {
+    await e.submit('native', 'create_scene gone')
+    const s = e.activeScene()!
+    await e.submit('native', 'close_scene')
+    expect((await e.tabs.list()).some((t) => t.sceneId === s.sceneId)).toBe(false)
+    const alive = await e.inWorker((ctx) => {
+      try {
+        return ctx.sceMgr.getScene(s.sceneId) != null
+      } catch {
+        return false
+      }
+    })
+    expect(alive).toBe(false)
+  })
+})
+
 describe('an engine with no display', () => {
   // The image exporters draw the scene off screen; with nothing to draw
   // with, the attempt crashes the process. Headless scripts reach this

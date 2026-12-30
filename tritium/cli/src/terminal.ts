@@ -69,8 +69,12 @@ export function visibleLength(text: string): number {
  * A spinner with the elapsed time on stderr, while waiting. It shows only
  * after `delayMs`, so a quick command prints nothing extra. Returns the stop
  * function, which also erases it.
+ *
+ * @param now - draw the first frame at once. For a wait that blocks this
+ *   process (the engine running here): no timer fires during it, so the frame
+ *   drawn before it is all that will show.
  */
-export function startSpinner(label: string, delayMs = 250): () => void {
+export function startSpinner(label: string, delayMs = 250, now = false): () => void {
   const err = process.stderr
   if (!err.isTTY) return () => {}
   const t0 = Date.now()
@@ -83,6 +87,7 @@ export function startSpinner(label: string, delayMs = 250): () => void {
     const glyph = GLYPH.spinner[frame++ % GLYPH.spinner.length]
     err.write(`\r\x1b[K${sgr(STYLE.cyan, glyph, err)} ${label}  ${sgr(STYLE.accent, `${secs}s`, err)}`)
   }
+  if (now) draw()
   const delay = setTimeout(() => {
     draw()
     timer = setInterval(draw, 80)
