@@ -1,0 +1,111 @@
+# インストールスクリプト (`build_scripts/install.sh`)
+
+CueMol3 を、root なしで利用者の `$HOME` に入れるスクリプト。1 つの file が `uname -s` で分かれる:
+
+- **macOS (Apple silicon)**: GUI のアプリ (`CueMol3.app`) を置き、その中の `tritium_cli` へのリンクを張る。
+- **Linux (x86_64)**: cuetty の持ち運び版の tarball を展開し、`cuetty` へのリンクを張る
+  ([cuetty-linux-portable.md](cuetty-linux-portable.md))。
+
+各 release に添付される。`curl ... https://cuemol.org/install.sh | bash` の 1 行で入るようにする
+残り (docs のサイトに置く入口、`cuemol.org` の転送、利用者向けの案内) は
+[計画](../plans/261230-install-sh-plan.md) にある。今は、release から落として自分で実行する:
+
+```sh
+CUEMOL_VERSION=v3.0.12.593 bash install.sh
+```
+
+## 1. 入れる版
+
+- 版は `CUEMOL_VERSION` で受け取る。`v` の有無はどちらでもよい。スクリプトは版の数字を持たず、
+  `releases/latest` も REST API も見ない (計算ノードは同じ NAT の後ろに並び、API の未認証の回数制限に
+  当たりやすい)。無ければ、指定の仕方を出して止まる。
+- tag は `v` 付き (`v3.0.12.593`)、アセット名は `v` 無し。URL の tag には `v` を付け、アセット名には
+  付けない。
+- 版は URL と path に入るので、数字と点だけを通す。
+- **スクリプトと入れる版は同じ release のもの**という前提で書いてある (アセット名と中の配置を、その版の
+  スクリプトが知っている)。
+
+## 2. 環境変数
+
+| 変数 | 意味 | 既定 |
+|---|---|---|
+| `CUEMOL_VERSION` | 入れる版 | 必須 (`CUEMOL_INSTALL_FROM` の file 名から読めるときを除く) |
+| `CUEMOL_BIN_DIR` | コマンドのリンクを張る所 | `~/.local/bin` (無ければ作る) |
+| `CUEMOL_APP_DIR` | macOS: `CueMol3.app` を置く所 | `/Applications` が書ければそこ、書けなければ `~/Applications` |
+| `CUEMOL_INSTALL_DIR` | Linux: 版ごとのディレクトリを置く所 | `~/.local/share/cuemol` |
+| `CUEMOL_INSTALL_FROM` | 落とす代わりに使う、手元の dmg / tarball | (CI の確認用。照合しない) |
+
+## 3. 手順
+
+**共通**
+
+- 全体が 1 つの関数で、最後の行で呼ぶ (パイプで流している途中で接続が切れても、途中までの行は
+  実行されない)。対話の入力は読まない。
+- 落とすのは `https://github.com/CueMol/cuemol3/releases/download/v<版>/<アセット>`。curl は
+  `--proto '=https' --tlsv1.2` (転送で http に落ちない)。
+- 落としたアセットは、展開や mount の前に、同じ release の `<アセット>.sha256` と照合する。
+  `sha256sum` も `shasum` も無ければ止まる。
+- 一時ディレクトリは `mktemp -d` で作り、終了時に消す (mount したままの dmg と、置きかけの file も)。
+- リンクを張る先に同名の file があり、それが symlink でなければ、上書きせずに止まる。
+- `BIN_DIR` が PATH に無ければ、足し方を表示する。rc ファイルは書き換えない。
+- `sudo` は使わない。root での実行は拒否しない (container の中では root が普通)。
+
+**macOS**
+
+1. Apple silicon でなければ止まる (`sysctl -n hw.optional.arm64`。Rosetta の下の shell でも本体を見る)。
+2. 置き先の `CueMol3.app` が動いていれば止まる (`tritium_cli` もアプリの実行ファイルで動くので、
+   CLI の session も含む)。
+3. `CueMol3-<版>-macOS-arm64-Installer.dmg` を落として照合し、`hdiutil attach -nobrowse -readonly
+   -noautoopen` で mount する。
+4. 置き先と同じディレクトリの一時名に `ditto` で写し、古い `CueMol3.app` を消してから `mv` で
+   入れ替える。既存のアプリの上に直接は写さない (新しい版で消えた file が残り、bundle の署名の
+   seal と合わなくなる)。再実行は更新になる。
+5. `CueMol3.app/Contents/Resources/cli/tritium_cli` へのリンクを張る (wrapper は symlink を辿ってアプリを
+   探す)。
+
+置き先はどちらも `tritium_cli` がアプリを探す場所 (`cli/src/appLocator.ts`)。アプリは ad-hoc 署名で
+公証していない。curl で落とした file には quarantine 属性が付かないので Gatekeeper の確認が入らない
+(ブラウザで dmg を落とした場合と違う)。スクリプトから quarantine 属性を外す操作はしていない。
+
+**Linux**
+
+1. x86_64、glibc 2.28 以上 (`getconf GNU_LIBC_VERSION`。glibc でなければそう言って止まる)、
+   x86-64-v3 (`/proc/cpuinfo` の avx2 / bmi2 / fma / movbe) を確かめる。
+2. `cuetty-<版>-linux-x64.tar.gz` を落として照合する。
+3. 置き先の隣の一時ディレクトリに展開し (`--no-same-owner`)、`cuetty-<版>-linux-x64/bin/cuetty` が
+   あるのを見てから、`<INSTALL_DIR>/<版>/` へ rename する (途中で止まった版を完成品と見なさない)。
+4. `cuetty` へのリンクを張る。再実行は更新になり、古い版は消さずに消し方を表示する。
+
+## 4. セキュリティ上の前提
+
+他の `curl | bash` インストーラ (rustup、Homebrew、Deno など) と同じ水準: **HTTPS と配布元への信頼に
+頼り、チェックサムは同じ配布元のものと照合する**。
+
+- `<アセット>.sha256` との照合が検出するのは、通信や保存の途中の破損。改ざんは検出しない (release の
+  アセットを差し替えられる人は `.sha256` も差し替えられる)。
+- 期待するハッシュを別の場所に固定する方式は採っていない (release のたびの手作業と、スクリプトの間の
+  契約が増える割に、守れるのは「release の側だけが書き換えられた場合」に限られる)。
+
+## 5. 契約 (変えるときは `install.sh` も一緒に)
+
+| 契約 | 決めている所 | 守るもの |
+|---|---|---|
+| dmg の名前 `CueMol3-<版>-macOS-arm64-Installer.dmg` | `electron-builder.yml` の `mac.artifactName` | `src/main/artifactNaming.test.ts` (名前を変えると落ちる) |
+| dmg の中の `CueMol3.app/Contents/Resources/cli/tritium_cli` | `build/cliWrapper.js` | mac の build job の確認 |
+| tarball の名前 `cuetty-<版>-linux-x64.tar.gz` と最上位の `cuetty-<版>-linux-x64/bin/cuetty` | `build_scripts/package_cuetty_linux.sh` | `cuetty_portable_check` の確認 |
+| `<アセット>.sha256` (`<hash>  <name>` の形) | 下の workflow | 最初の tag で実物を見る |
+
+## 6. release と CI
+
+- **添付**: `install.sh` は `build2.yml` の `release_build` が添付する。`artifacts/` には入れず、Release の
+  step の `files:` に checkout した path を足している (`artifacts/` の file 数が 0 なら公開を止める検査が
+  あり、そこに入れると常に 1 以上になって効かなくなる)。そのために sparse checkout の対象に
+  `build_scripts` を足してある。
+- **`.sha256`**: `install.sh` が使う 2 つにだけ付ける。dmg の分は `release_build`、tarball の分は
+  `build_linux.yml` の `cuetty_portable_release`。
+- **lint**: `build_linux.yml` の `lint_install_sh` が、全 branch で `shellcheck` を掛ける。
+- **実物での確認** (dmg と tarball を作る full build、つまり develop / tag / `workflow_dispatch` だけ):
+  - mac の build job が、作った dmg を `CUEMOL_INSTALL_FROM` と一時の `CUEMOL_APP_DIR` で 2 回入れ
+    (2 回めは更新)、リンク経由で `tritium_cli --version` を流す。
+  - `cuetty_portable_check` (素の rockylinux:8 と ubuntu:22.04) が、作った tarball を同じように 2 回入れ、
+    リンク経由で `cuetty --help` を流す。

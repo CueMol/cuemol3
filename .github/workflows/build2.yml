@@ -298,6 +298,22 @@ jobs:
           exit 1
         fi
 
+    # build_scripts/install.sh with the disk image just built, into a
+    # scratch directory: the mount, the swap into place and the command link
+    # are only real with a real image.
+    - name: Check install.sh with the packaged DMG
+      if: needs.setup_matrix.outputs.build != 'false' && (matrix.os == 'macos-15' && env.BUILD_MODE == 'full')
+      shell: bash
+      run: |
+        set -eux
+        work=$(mktemp -d)
+        export CUEMOL_INSTALL_FROM=$(ls "$GITHUB_WORKSPACE"/tritium/react-gui/release/*-macOS-arm64-Installer.dmg)
+        export CUEMOL_APP_DIR=$work/Applications CUEMOL_BIN_DIR=$work/bin
+        bash build_scripts/install.sh
+        # Again, over what is there: an update.
+        bash build_scripts/install.sh
+        "$work/bin/tritium_cli" --version
+
     - name: Upload tritium DMG
       if: needs.setup_matrix.outputs.build != 'false' && (matrix.os == 'macos-15' && env.BUILD_MODE == 'full')
       uses: actions/upload-artifact@v4
@@ -623,8 +639,9 @@ jobs:
     # - run: |
     #     ls -lR
 
-    # Only the release-notes file is needed from the tree; a full checkout here
-    # would drag in the whole uxp_gui tree for one markdown file.
+    # Only the release-notes file and build_scripts/install.sh are needed from
+    # the tree; a full checkout here would drag in the whole uxp_gui tree for
+    # them.
     #
     # Checked out into its own directory, NOT the workspace root: actions/checkout
     # defaults to clean: true, which runs `git clean -ffdx` and would delete the
@@ -635,7 +652,9 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/') && env.BUILD_MODE == 'full'
       uses: actions/checkout@v4
       with:
-        sparse-checkout: docs/release_notes
+        sparse-checkout: |
+          docs/release_notes
+          build_scripts
         path: _release_notes
 
     # Resolve the release body before publishing. Without a body the release is
@@ -692,6 +711,19 @@ jobs:
           exit 1
         fi
 
+    # install.sh checks what it downloads against <asset>.sha256 of the same
+    # release (the cuetty tarball's is attached by build_linux.yml). After the
+    # count above, so that a checksum is never what makes a release non-empty.
+    - name: Checksum for install.sh
+      if: startsWith(github.ref, 'refs/tags/') && env.BUILD_MODE == 'full'
+      run: |
+        set -euo pipefail
+        cd artifacts
+        for f in *-macOS-arm64-Installer.dmg; do
+          sha256sum "$f" > "$f.sha256"
+        done
+        ls -l *.sha256
+
     - name: Release
       uses: softprops/action-gh-release@v2
       # Guard matches the artifact download above: a tag push always resolves
@@ -699,7 +731,11 @@ jobs:
       # drifting apart and publishing a release with no files attached.
       if: startsWith(github.ref, 'refs/tags/') && env.BUILD_MODE == 'full'
       with:
-        files: artifacts/*
+        # install.sh from the checkout, not through artifacts/: there it
+        # would count as an artifact and defeat the check above.
+        files: |
+          artifacts/*
+          _release_notes/build_scripts/install.sh
         body_path: release_notes.md
 
   # Publish tritium_cli (tritium/cli) to npm as @cuemol/tritium-cli, the same
