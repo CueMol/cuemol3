@@ -14,15 +14,21 @@
  *   - `UiMolSuperpose` -> `MolSuperposeDialog` (UXP `tools/ssm_sup`).
  *   - `UiMorphAnimDialog` -> `MorphAnimDialog` (UXP `tools/morphanim-tool`).
  *
+ * The plane cutter also gets the renderer or group selected in the scene
+ * tree: its dialog is drawn above the provider that owns the selection, so
+ * the command reads it here and passes it on.
+ *
  * Each command resolves the active scene, opens the dialog (which owns its
  * own commit via a worker service), and returns. Future tool dialogs
  * (Change residue index, Merge molecule, ...) register here too.
  */
 
+import { useRef } from 'react'
 import type { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
 import type { ActiveSceneCommandDeps } from './commandTypes'
 import { useRegisterCommand } from './CommandRegistry'
 import { CmdId } from './ids'
+import { useSceneTreeSelectionIfAny } from '@renderer/state/sceneTree'
 import { useShowChangeChainIdDialog } from '@renderer/dialogs/ChangeChainIdDialogProvider'
 import { useShowDeleteMolDialog } from '@renderer/dialogs/DeleteMolDialogProvider'
 import { useShowChangeResidueIndexDialog } from '@renderer/dialogs/ChangeResidueIndexDialogProvider'
@@ -80,6 +86,11 @@ export function useToolCommands({
     const showMolSuperposeDialog = useShowMolSuperposeDialog()
     const showMorphAnimDialog = useShowMorphAnimDialog()
 
+    // Read at dispatch time, so the handlers need not re-register on a selection change.
+    const treeSelection = useSceneTreeSelectionIfAny()
+    const treeSelectionRef = useRef(treeSelection)
+    treeSelectionRef.current = treeSelection
+
     /**
      * The Tools menu is eleven variations on one shape: resolve the active
      * scene, then open a dialog for it. Declaring them as data keeps the
@@ -111,9 +122,13 @@ export function useToolCommands({
             if (!cm) return
             const info = getActiveSceneInfo()
             if (!info) return
-            const args = WANTS_VIEW_ID.has(id)
+            const args: { sceneId: number; viewId?: number; initialTargetId?: number } = WANTS_VIEW_ID.has(id)
                 ? { sceneId: info.scene_uid, viewId: info.view_id }
                 : { sceneId: info.scene_uid }
+            if (id === CmdId.UiCutSurfByPlaneDialog) {
+                const sel = treeSelectionRef.current
+                if (sel && (sel.type === 'renderer' || sel.type === 'rendGroup')) args.initialTargetId = sel.id
+            }
             void (dialogs[id] as (a: typeof args) => Promise<unknown>)(args)
         })
     }

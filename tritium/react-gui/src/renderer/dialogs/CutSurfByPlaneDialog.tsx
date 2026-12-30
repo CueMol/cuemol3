@@ -14,21 +14,22 @@
  *   - Remove clip: take the plane off a clipped renderer (`unclipRenderer`).
  *
  * Each commit is one undo step; the worker derives the plane from the view.
- * The caller passes `{ sceneId, viewId }`. The last-picked surface and
- * renderer persist within the session; opening the dialog with a renderer
- * selected in the scene tree picks that renderer.
+ * The caller passes `{ sceneId, viewId, initialTargetId? }`. The last-picked
+ * surface and renderer persist within the session; `initialTargetId` (the
+ * renderer or group selected in the scene tree when the command ran) picks
+ * that renderer instead. It is an argument because the dialog is drawn above
+ * the provider that owns the tree selection, so it cannot read it itself.
  *
  * See docs/architecture/renderer-clip-plane.md.
  */
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useCueMol } from '@renderer/hooks/cuemol/useCueMol'
 import { useMolEditCommit } from '@renderer/hooks/cuemol/useMolEditCommit'
 import { useStaleGuard } from '@renderer/hooks/react/useStaleGuard'
 import { Field, FieldSection, NumericField, SegmentField, SelectField } from '@renderer/h3-kit/form'
 import { DialogShell } from './DialogShell'
 import { ObjectSelect, objectFilters } from '@renderer/h3-kit/ObjectSelect'
-import { useSceneTreeSelectionIfAny } from '@renderer/state/sceneTree'
 import type { CutSurfMode } from '@renderer/worker/server/services/molops/cutSurfByPlane'
 import type {
     ClipCapChoice,
@@ -45,6 +46,8 @@ interface Props {
     visible: boolean
     sceneId: number
     viewId: number
+    /** Renderer or group to start on; the last pick when absent or not listed. */
+    initialTargetId?: number
     onConfirm: (result: CutSurfByPlaneDialogResult) => void
     onCancel: () => void
 }
@@ -104,10 +107,12 @@ function targetLabel(t: ClipTargetEntry): string {
 }
 
 export function CutSurfByPlaneDialog({
-    visible, sceneId, viewId, onConfirm, onCancel,
+    visible, sceneId, viewId, initialTargetId, onConfirm, onCancel,
 }: Props): React.JSX.Element {
     const { cm } = useCueMol()
-    const treeSelection = useSceneTreeSelectionIfAny()
+    // Read when the list arrives, without refetching on its change.
+    const initialTargetRef = useRef(initialTargetId)
+    initialTargetRef.current = initialTargetId
 
     const [method, setMethod] = useState<CutMethod>('clip')
 
@@ -121,7 +126,10 @@ export function CutSurfByPlaneDialog({
     const [targetId, setTargetId] = useState<number | undefined>(undefined)
     const [cap, setCap] = useState<CapChoice>('keep')
 
-    // The renderers of the scene, read on each open.
+    // The renderers of the scene, read on each open. The initial target is
+    // applied together with the fresh list: the list kept from the last open
+    // may not have it yet, and the effect below would move the pick to the
+    // first entry.
     const guard = useStaleGuard()
     useEffect(() => {
         if (!visible || !cm) return
@@ -129,7 +137,10 @@ export function CutSurfByPlaneDialog({
         cm.invokeService('listClipTargets', { sceneId })
             .then((res) => {
                 if (!guard.isCurrent(token)) return
-                setTargets(res?.ok ? res.targets : [])
+                const fresh = res?.ok ? res.targets : []
+                setTargets(fresh)
+                const initial = initialTargetRef.current
+                if (initial !== undefined && fresh.some((t) => t.id === initial)) setTargetId(initial)
             })
             .catch(() => {
                 if (guard.isCurrent(token)) setTargets([])
@@ -162,10 +173,6 @@ export function CutSurfByPlaneDialog({
                 setMode('full')
                 setDensity(DEFAULT_DENSITY)
                 setCap('keep')
-                // a renderer selected in the scene tree is the one to clip
-                if (treeSelection && (treeSelection.type === 'renderer' || treeSelection.type === 'rendGroup')) {
-                    setTargetId(treeSelection.id)
-                }
             },
             buildCommit: () => {
                 const onSuccess = (): void => onConfirm({ ok: true })

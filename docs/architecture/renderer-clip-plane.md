@@ -210,6 +210,9 @@ Tools > `Cut by slab plane...` (`CutSurfByPlaneDialog`。UXP の `Mol surface cu
 - 候補は worker の `listClipTargets` が返す: renderer と group を object ごとに並べ、clip が効く renderer の uid
   (group は member 全部)、面を持つかどうか。型の名前が `*` で始まる補助の renderer (選択の表示など) は出さない。
 - scene tree で renderer か group を選んだ状態で開くと、それが `Target renderer` の初期値になる。
+  dialog は tree の選択を持つ `SceneTreeProvider` より外側 (`DialogProvider`) に描かれて選択を読めないので、
+  command (`useToolCommands`) が選択を読み、`initialTargetId` として渡す。dialog は開くたびに取り直す renderer の
+  一覧が届いた時点でそれを選ぶ (前回の一覧にまだない renderer でも先頭に落ちないようにするため)。
 - 蓋の塗り方は、後から inspector の `Clip cap` の行でも変えられる。inspector の行、context menu、scene tree の印は
   足していない。
 - 型ごとの mode の表は、ダイアログが持つ (`CAP_MODES`。inspector の `schema/shared/clipCap.ts` と同じ内容)。
