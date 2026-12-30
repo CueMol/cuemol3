@@ -51,7 +51,7 @@ static double convTheta(double tuber, double phi)
   return th + M_PI*dn;
 }
 
-void TubeSection::setupEllipticalSection()
+void TubeSection::setupEllipticalSection(double width)
 {
   int i, j;
 
@@ -108,8 +108,8 @@ void TubeSection::setupEllipticalSection()
     const double si = ::sin(th);
     const double co = ::cos(th);
     const double dlen = ::sqrt(co*co*m_tuber*m_tuber + si*si);
-    m_pSectTab[i].x() = co*m_lw;
-    m_pSectTab[i].y() = si*m_lw*m_tuber;
+    m_pSectTab[i].x() = co*width;
+    m_pSectTab[i].y() = si*width*m_tuber;
     m_pSectTab[i].z() = co*m_tuber/dlen;
     m_pSectTab[i].w() = si/dlen;
     m_sftypes[i] = TSSF_UNKNOWN;
@@ -117,18 +117,18 @@ void TubeSection::setupEllipticalSection()
   }
 }
 
-void TubeSection::setupSquareSection()
+void TubeSection::setupSquareSection(double width)
 {
   double Rx, Ax, Ay;
   if (m_tuber>1.0) {
-    Rx = m_lw*(1-m_alpha);
-    Ax = m_lw*m_alpha;
-    Ay = m_lw*m_tuber - Rx;
+    Rx = width*(1-m_alpha);
+    Ax = width*m_alpha;
+    Ay = width*m_tuber - Rx;
   }
   else {
-    Rx = m_lw*m_tuber*(1-m_alpha);
-    Ax = m_lw - Rx;
-    Ay = m_lw*m_tuber*m_alpha;
+    Rx = width*m_tuber*(1-m_alpha);
+    Ax = width - Rx;
+    Ay = width*m_tuber*m_alpha;
   }
 
   const double len = (Ax+Ay)*2.0 + Rx*M_PI*2.0;
@@ -214,10 +214,10 @@ void TubeSection::setupSquareSection()
   }
 }
 
-void TubeSection::setupRectSection()
+void TubeSection::setupRectSection(double width)
 {
-  const double Ax = m_lw;
-  const double Ay = m_lw*m_tuber;
+  const double Ax = width;
+  const double Ay = width*m_tuber;
   const double Wx = Ax*2.0;
   const double Wy = Ay*2.0;
 
@@ -231,7 +231,7 @@ void TubeSection::setupRectSection()
   m_pSectTab = MB_NEW Vector4D[m_nSectTabSz];
   m_sftypes.resize(m_nSectTabSz);
 
-  // const double Rx = m_lw*(1-m_alpha);
+  // const double Rx = width*(1-m_alpha);
   int i = 0, j;
 
   for (j=0; j<=Nx; ++j, ++i) {
@@ -253,10 +253,10 @@ void TubeSection::setupRectSection()
 
 }
 
-void TubeSection::setupMolScrSection()
+void TubeSection::setupMolScrSection(double width)
 {
-  const double R = m_lw;
-  const double Ay = m_lw*m_tuber;
+  const double R = width;
+  const double Ay = width*m_tuber;
 
   //
   const double theta = qlib::toRadian(180.0 * m_alpha);
@@ -331,7 +331,7 @@ void TubeSection::setupMolScrSection()
   }
 }
 
-void TubeSection::setupSectionTable()
+void TubeSection::setupSectionTable(double width)
 {
   if (m_pSectTab!=NULL)
     delete [] m_pSectTab;
@@ -339,22 +339,22 @@ void TubeSection::setupSectionTable()
   switch (m_nSectType) {
   default:
   case TS_ELLIPTICAL: {
-    setupEllipticalSection();
+    setupEllipticalSection(width);
     break;
   }
     
   case TS_SQUARE: {
-    setupSquareSection();
+    setupSquareSection(width);
     break;
   }
 
   case TS_RECT: {
-    setupRectSection();
+    setupRectSection(width);
     break;
   }
     
   case TS_MOLSCR: {
-    setupMolScrSection();
+    setupMolScrSection(width);
     break;
   }
 

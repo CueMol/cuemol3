@@ -31,6 +31,10 @@
 #include "UniformScalar.qif"
 #include "ElemScalar.qif"
 #include "PaintScalar.qif"
+#include "RampScalar.qif"
+#include "BfacScalar.qif"
+#include "DistScalar.qif"
+#include "AtomPropScalar.qif"
 #include "ResidRangeSet.qif"
 #include "TopparManager.qif"
 
@@ -71,6 +75,10 @@ module molstr
   UniformScalar;
   ElemScalar;
   PaintScalar;
+  RampScalar;
+  BfacScalar;
+  DistScalar;
+  AtomPropScalar;
 
   PDBFileReader;
   PDBFileWriter;

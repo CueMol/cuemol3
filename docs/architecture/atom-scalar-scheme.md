@@ -1,14 +1,15 @@
 # 原子 -> 数値の関数オブジェクト (`ScalarScheme`)
 
 色の「原子 -> 色」の関数オブジェクト (`ColoringScheme`) と同じ形の、「原子 -> 数値」の class 群。
-`ballstick` (と subclass の `anisou`) の球の半径と、`cpk` の半径を、原子ごとに決める。
+`ballstick` (と subclass の `anisou`) の球の半径、`cpk` の半径、`tube` (と subclass の `nucl`) の太さを、原子ごとに
+決める。
 
-残りの対象 (`tube` の太さ、B-factor などから決める class、op、GUI) は
+残り (op、GUI) は
 [../plans/261230-atom-scalar-scheme-plan.md](../plans/261230-atom-scalar-scheme-plan.md)。
 
 ## 1. class
 
-`src/modules/molstr/ScalarScheme.{hpp,cpp}` と `PaintScalar.{hpp,cpp}`。
+`src/modules/molstr/` の `ScalarScheme.{hpp,cpp}`、`PaintScalar.{hpp,cpp}`、`RampScalar.{hpp,cpp}`。
 
 `getAtomValue(pAtom, value)` は、値を持たない原子に false を返す。`start` / `end` は描画の前後に呼ばれる。
 値の単位は Å。
@@ -19,7 +20,18 @@
 | `UniformScalar` | `val`。全原子で同じ | なし |
 | `ElemScalar` | 元素ごとの `val_H/C/N/O/S/P/X` に `factor` を掛ける | なし |
 | `PaintScalar` | (選択文, 数値) の列。先に一致したものが勝つ | どの行にも一致しない原子 |
+| `BfacScalar` | B-factor か occupancy (`source`) を値の範囲に写す | なし |
+| `DistScalar` | 分子の中心 (`getCenterPos`) からの距離を値の範囲に写す | なし |
+| `AtomPropScalar` | 原子の数値の property (`propname`) の値に `factor` を掛ける。`convert=linear` なら範囲に写してから掛ける | その property が無いか、数値でない原子 |
 
+- 範囲への写し方は、後の 3 つの共通の親 `RampScalar` (abstract) が持つ。subclass は原子の量を返すだけ。
+  量の出どころごとに class を分けたのは、要る property が違い、1 つにまとめると使わない property が並ぶため。
+  - `auto`: 量の範囲。`none` は `lowpar` / `highpar`、`mol` は分子の全原子、`rend` は renderer が描く原子、`pivot` は
+    主鎖の renderer が描く残基の pivot 原子から取る (pivot を持たない renderer では `rend` と同じ)。量を持つ原子だけを使う。
+  - `lowval` / `highval`: 範囲の両端の値。範囲の外は端の値に留める。
+  - `curve`: `linear` は両端を結ぶ直線。`mean` は平均で折れる 2 本の直線で、平均での値が `midval`。平均は自動範囲の
+    ときだけ分かるので、`auto=none` では `linear` になる。
+  - 幅 0 の範囲では、`linear` は両端の値の中間、`mean` は `midval`。
 - **property 名と `PaintScalar` の行の属性名に `value` / `type` を使わない。** XML の読み込みはこの 2 つを node 自身の
   値と型として扱う (`LDOM2Stream.cpp` の `startElement`) ので、書き出されても読み戻されない。
 - **scheme の中に別の scheme を入れる property は持たせない。** object 型の既定値は class で 1 個を共有するので、
@@ -33,11 +45,12 @@
 |---|---|---|
 | `ballstick`、`anisou` | `sphr` | `sphr_scheme` |
 | `cpk` | `vdwr_*` | `vdwr_scheme` |
+| `tube`、`nucl` | `section.width`、`putty_*` | `width_scheme` |
 
 描画は scheme だけを見る。値は `ScalarEvaluator` が次の順で決める。
 
 1. property に付いている scheme に聞く。
-2. false なら、数値の property から作った内部の scheme (`sphr` -> `UniformScalar`、`vdwr_*` -> `ElemScalar`) に聞く。
+2. false なら、数値の property から作った内部の scheme (`sphr` -> `UniformScalar`、`vdwr_*` -> `ElemScalar`、`tube` は §4) に聞く。
 
 負の値と NaN は 0 にする。内部の scheme は描画の開始時に作って終わりに捨てる。外には見せない。
 
@@ -65,10 +78,40 @@
 - `cpk`: 同じ 3 経路と、Fast GI の `collectOccluderBounds`。これは描画の外から呼ばれるので、自分の
   `ScalarEvaluator` を使う。
 - scheme の property とその中の変更は `ScalarScheme::isChanged` で見分け、表示を作り直す。
-- 座標だけの更新では半径を作り直さない (距離を使う選択文の値は古いままになる。色と同じ)。
+- 座標だけの更新では半径を作り直さない (`DistScalar` や距離を使う選択文の値は古いままになることがある。色と同じ)。
 
-## 4. テスト
+## 4. `tube` の太さと putty
+
+- scheme は `TubeSection` ではなく `TubeRenderer` が持つ。`TubeSection` は `ribbon` / `cartoon` も使い、継ぎ目の計算が
+  幅 1 つを前提にしているため。`ribbon` / `cartoon` の太さは scheme では変えられない。
+- 断面の表は幅 1 で作り (`setupSectionTable(1.0)`)、描くときに太さを掛ける。`section.tuber` の縦横比は保たれる。
+- 太さは残基の pivot 原子の値で、残基の間は線形に補間する (`getWidthAt`)。
+- scheme は `beginRend` で全残基について評価し、「atom ID -> 太さ」の表に置く。座標の更新は複数の thread から
+  `getWidthAt` を呼ぶが、scheme の評価は smart pointer のコピーや選択の評価を含み、そこではできない。
+- 法線は太さを掛ける前のベクトルから作り、端の cap は太さが 0 なら作らない。太さ 0 の残基には何も見えない。
+
+putty の計算は無く、`putty_*` は次の内部の scheme を作る指定になる
+(w = `section.width`、lo = `putty_loscl`、hi = `putty_hiscl`。`source` は `putty_tgt`)。
+
+| `putty_mode` | 内部の scheme |
+|---|---|
+| `none` | `UniformScalar(w)` |
+| `linear1` | `BfacScalar`: `auto=pivot`、`curve=linear`、`w / lo` から `w * hi` |
+| `scale1` | `BfacScalar`: `auto=pivot`、`curve=mean`、`w / lo`、`w` (平均)、`w * hi` |
+
+- 内部の scheme は `beginRend` のたびに作る。`section` は入れ子の object で、読み込みと style の適用では値が直接入り、
+  `TubeRenderer` に知らされないため。
+- 以前の putty は B-factor を補間してから太さに変えていた。今は太さを補間するので、`scale1` で隣り合う残基の
+  B-factor が平均をまたぐ区間の途中だけ、太さがわずかに違う (残基の位置では同じ)。
+- PyMOL の `cartoon tube` / `cartoon putty` は、数値の property を書くのと同じ transaction で `width_scheme` を reset
+  する。付いたままだと、書いた数値が見えないため。
+
+## 5. テスト
 
 `src/tests/modules/molvis/test_scalar_scheme.cpp`: 数値と scheme が独立していること、`PaintScalar` の行の undo、
 style の適用で scheme も利用者の数値も消えないこと、保存と読み込み。半径は GL の要らない
-`CPK2Renderer::collectOccluderBounds` で見る。
+`CPK2Renderer::collectOccluderBounds` で見る。`AtomPropScalar` の property を持たない原子の扱いと自動範囲も
+ここにある。
+
+`src/tests/modules/molvis/test_tubegpumesh.cpp`: putty の残基の位置での太さ (`section.width` の変更、B-factor が全部
+同じ場合を含む)、太さを変えた `tube` の並列の座標更新が作り直しと同じ mesh になること、太さ 0 でも法線が残ること。

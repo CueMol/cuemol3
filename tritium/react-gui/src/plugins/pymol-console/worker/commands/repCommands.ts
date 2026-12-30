@@ -40,7 +40,7 @@ import type { MoleculeSelection } from './names'
 import { removeConsoleLabels, setConsoleLabelsVisible } from './labelCommands'
 import { interpretShortcut } from '@plugins/console/worker/dialect-api'
 import { toCueMolColor } from './pymolColors'
-import { applyRememberedSettings } from './repSettings'
+import { applyRememberedSettings, resetProp } from './repSettings'
 import { applySceneLook } from './sceneSettings'
 
 
@@ -355,6 +355,10 @@ async function applyCartoonType(ctx: WorkerContext, cc: CmdContext, rendId: numb
   for (const [prop, value] of writes) {
     const res = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: rendId, prop, value })
     if (!res.ok) return res
+  }
+  // A width scheme would hide the numbers written above.
+  if (!(await resetProp(ctx, cc, 'renderer', rendId, 'width_scheme'))) {
+    return { ok: false, error: `Error: cartoon ${type}: could not reset the width scheme` }
   }
   return { ok: true }
 }

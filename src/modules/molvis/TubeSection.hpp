@@ -130,7 +130,11 @@ public:
   }
   int getDetail() const { return m_nSectDetail; }
 
-  void setupSectionTable();
+  void setupSectionTable() { setupSectionTable(m_lw); }
+
+  /// Set up the table for the given width instead of the width property (for
+  /// a width that varies along the tube: 1, multiplied when drawing)
+  void setupSectionTable(double width);
 
   /////////////////////////////////////
   // data access
@@ -249,10 +253,10 @@ private:
   ////////////////////////////////////////
 private:
 
-  void setupEllipticalSection();
-  void setupSquareSection();
-  void setupRectSection();
-  void setupMolScrSection();
+  void setupEllipticalSection(double width);
+  void setupSquareSection(double width);
+  void setupRectSection(double width);
+  void setupMolScrSection(double width);
 
   Vector4D calcDnorm(int index, const Vector4D &escl, const Vector4D &vpt) const;
 };

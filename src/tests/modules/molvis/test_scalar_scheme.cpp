@@ -11,6 +11,7 @@
 #include <modules/molstr/MolAtom.hpp>
 #include <modules/molstr/MolCoord.hpp>
 #include <modules/molstr/PaintScalar.hpp>
+#include <modules/molstr/RampScalar.hpp>
 #include <modules/molstr/ScalarScheme.hpp>
 #include <modules/molstr/SelCommand.hpp>
 #include <modules/molvis/CPK2Renderer.hpp>
@@ -208,4 +209,22 @@ TEST_F(ScalarSchemeTest, SchemesSurviveSaveAndLoad)
     ASSERT_TRUE(scheme<UniformScalar>()->setPropReal("val", 1.25));
     saveAndLoad();
     EXPECT_EQ(radii(), (Radii{1.25, 1.25, 1.25}));
+}
+
+// The atoms without the property keep the numbers, and do not take part in the
+// automatic range.
+TEST_F(ScalarSchemeTest, AtomPropertyDecidesOnlyTheAtomsHavingIt)
+{
+    m_pMol->getAtom("A", ResidIndex(1), "CA")->setAtomPropReal("rad", 2.0);
+    m_pMol->getAtom("A", ResidIndex(2), "CA")->setAtomPropInt("rad", 4);
+
+    setScheme(MB_NEW AtomPropScalar());
+    ASSERT_TRUE(m_pRend->setNestedProperty("vdwr_scheme.propname", qlib::LVariant(LString("rad"))));
+    ASSERT_TRUE(m_pRend->setNestedProperty("vdwr_scheme.factor", qlib::LVariant(0.5)));
+    EXPECT_EQ(radii(), (Radii{1.0, 1.55, 2.0}));
+
+    ASSERT_TRUE(m_pRend->setNestedProperty("vdwr_scheme.convert", qlib::LVariant(LString("linear"))));
+    ASSERT_TRUE(m_pRend->setNestedProperty("vdwr_scheme.lowval", qlib::LVariant(1.0)));
+    ASSERT_TRUE(m_pRend->setNestedProperty("vdwr_scheme.highval", qlib::LVariant(3.0)));
+    EXPECT_EQ(radii(), (Radii{0.5, 1.55, 1.5}));
 }

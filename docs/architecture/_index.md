@@ -425,8 +425,8 @@ architecture, it belongs here.
   規則 (Mol* 準拠)、照会失敗時の fallback、`streamLoadDensityMap` の em 経路 (`map_type` を renderer
   作成前に確定、推奨 level を絶対値で設定)、推奨 level が高すぎる map の既知の問題。
 - [原子 -> 数値の関数オブジェクト](atom-scalar-scheme.md) (日本語) --
-  `ballstick` / `cpk` の半径を原子ごとに決める `ScalarScheme` (元素ごと、選択文ごと) と、
-  `sphr` / `vdwr_*` など数値の property との関係。
+  `ballstick` / `cpk` の半径と `tube` の太さを原子ごとに決める `ScalarScheme` (元素ごと、選択文ごと、
+  B-factor・距離・原子の property) と、`sphr` / `vdwr_*` / `putty_*` など数値の property との関係。
 - [B-factor の多色グラデーション](bfac-multigradient.md) (日本語) --
   `BfacColoring` の `multi_grad` (`MultiGradient`。node が 2 つ以上なら絶対値のグラデーション、無ければ従来の 2 色)、
   2 段の入れ子の通知のための `setupParentData` の `.` 区切りの名前と `parentDataChanged()`。

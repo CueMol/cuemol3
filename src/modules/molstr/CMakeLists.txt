@@ -17,6 +17,7 @@ CPKColoring.cpp
 BfacColoring.cpp
 ScalarScheme.cpp
 PaintScalar.cpp
+RampScalar.cpp
 SimpleRenderer.cpp
 SimpleRendererGLSL.cpp
 MolAtomRenderer.cpp
@@ -86,6 +87,10 @@ DefaultScalar.qif
 UniformScalar.qif
 ElemScalar.qif
 PaintScalar.qif
+RampScalar.qif
+BfacScalar.qif
+DistScalar.qif
+AtomPropScalar.qif
 SimpleRenderer.qif
 SelCommand.qif
 MolSelection.qif

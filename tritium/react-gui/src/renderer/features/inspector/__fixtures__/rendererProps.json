@@ -4109,6 +4109,16 @@
    "depth": 0
   },
   {
+   "key": "width_scheme",
+   "type": "object<ScalarScheme>",
+   "value": "<node>",
+   "readonly": true,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": true,
+   "depth": 0
+  },
+  {
    "key": "xformMat",
    "type": "object<Matrix>",
    "value": "(identity)",
@@ -5572,6 +5582,16 @@
    "isdefault": true,
    "defaultValue": true,
    "isContainer": false,
+   "depth": 0
+  },
+  {
+   "key": "width_scheme",
+   "type": "object<ScalarScheme>",
+   "value": "<node>",
+   "readonly": true,
+   "hasdefault": true,
+   "isdefault": true,
+   "isContainer": true,
    "depth": 0
   },
   {

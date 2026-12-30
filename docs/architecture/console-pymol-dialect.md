@@ -294,7 +294,7 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   - `dots` は `dsurface` を点で描く (`surftype=vdw`、`drawmode=point`。PyMOL の等間隔の点ではなく表面メッシュの
     頂点)。`mesh` `volume` `slice` `cell` `ellipsoids` は理由付きで断る (map は `isomesh` を使う)
 - `cartoon type [, selection]`: `tube` と `putty` は `pym:cartoon` を tube renderer に描き直す (`set_renderer_type`。
-  putty は `putty_mode=scale1`、`putty_tgt=bfac` で B-factor の太さ)。`automatic` は ribbon に戻す。分子ごとに
+  putty は `putty_mode=scale1`、`putty_tgt=bfac` で B-factor の太さ。どちらも `width_scheme` を reset する)。`automatic` は ribbon に戻す。分子ごとに
   覚え、後の `show cartoon` もその形で作る。CueMol は形を renderer 単位で持つので分子の cartoon 全体に効き、
   一部の selection なら warn。領域ごとの形 (`loop` `rectangle` `oval` `arrow` `dumbbell` `skip`) は skip。
 - `group name, members`: CueMol は object をまとめないので scene tree の object はそのままにし、名前を console が
