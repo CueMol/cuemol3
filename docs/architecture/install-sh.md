@@ -3,8 +3,9 @@
 CueMol3 を、root なしで利用者の `$HOME` に入れるスクリプト。1 つの file が `uname -s` で分かれる:
 
 - **macOS (Apple silicon)**: GUI のアプリ (`CueMol3.app`) を置き、その中の `tritium_cli` へのリンクを張る。
-- **Linux (x86_64)**: cuetty の持ち運び版の tarball を展開し、`cuetty` へのリンクを張る
-  ([cuetty-linux-portable.md](cuetty-linux-portable.md))。
+- **Linux (x86_64)**: 計算ノード向けの 2 つの tarball を展開し、それぞれのコマンドへのリンクを張る:
+  `cuetty` (完成した scene と動画フレームのレンダリング。[cuetty-linux-portable.md](cuetty-linux-portable.md)) と
+  `tritium_cli` (window の無い console。[headless-cli.md](headless-cli.md) §8)。既定は両方。
 
 各 release に添付される。`curl ... https://cuemol.org/install.sh | bash` の 1 行で入るようにする
 残り (docs のサイトに置く入口、`cuemol.org` の転送、利用者向けの案内) は
@@ -33,7 +34,8 @@ CUEMOL_VERSION=v3.0.12.593 bash install.sh
 | `CUEMOL_BIN_DIR` | コマンドのリンクを張る所 | `~/.local/bin` (無ければ作る) |
 | `CUEMOL_APP_DIR` | macOS: `CueMol3.app` を置く所 | `/Applications` が書ければそこ、書けなければ `~/Applications` |
 | `CUEMOL_INSTALL_DIR` | Linux: 版ごとのディレクトリを置く所 | `~/.local/share/cuemol` |
-| `CUEMOL_INSTALL_FROM` | 落とす代わりに使う、手元の dmg / tarball | (CI の確認用。照合しない) |
+| `CUEMOL_COMPONENTS` | Linux: 入れるもの。`cuetty`、`tritium_cli` を空白で区切る | `cuetty tritium_cli` (両方。download は合わせて約 150 MB) |
+| `CUEMOL_INSTALL_FROM` | 落とす代わりに使う、手元の dmg / tarball | (CI の確認用。照合しない。Linux では file 名の先頭 `cuetty-` / `tritium_cli-` で、その 1 つだけを入れる) |
 
 ## 3. 手順
 
@@ -71,10 +73,12 @@ CUEMOL_VERSION=v3.0.12.593 bash install.sh
 
 1. x86_64、glibc 2.28 以上 (`getconf GNU_LIBC_VERSION`。glibc でなければそう言って止まる)、
    x86-64-v3 (`/proc/cpuinfo` の avx2 / bmi2 / fma / movbe) を確かめる。
-2. `cuetty-<版>-linux-x64.tar.gz` を落として照合する。
-3. 置き先の隣の一時ディレクトリに展開し (`--no-same-owner`)、`cuetty-<版>-linux-x64/bin/cuetty` が
-   あるのを見てから、`<INSTALL_DIR>/<版>/` へ rename する (途中で止まった版を完成品と見なさない)。
-4. `cuetty` へのリンクを張る。再実行は更新になり、古い版は消さずに消し方を表示する。
+2. `CUEMOL_COMPONENTS` の名前を全部確かめてから (知らない名前があれば、何も落とさずに止まる)、
+   1 つずつ次を行う。
+3. `<名前>-<版>-linux-x64.tar.gz` を落として照合する。
+4. 置き先の隣の一時ディレクトリに展開し (`--no-same-owner`)、`<名前>-<版>-linux-x64/bin/<名前>` が
+   あるのを見てから、`<INSTALL_DIR>/<版>/<名前>/` へ rename する (途中で止まったものを完成品と見なさない)。
+5. `<名前>` へのリンクを張る。再実行は更新になり、古い版は消さずに消し方を表示する。
 
 ## 4. セキュリティ上の前提
 
@@ -93,6 +97,7 @@ CUEMOL_VERSION=v3.0.12.593 bash install.sh
 | dmg の名前 `CueMol3-<版>-macOS-arm64-Installer.dmg` | `electron-builder.yml` の `mac.artifactName` | `src/main/artifactNaming.test.ts` (名前を変えると落ちる) |
 | dmg の中の `CueMol3.app/Contents/Resources/cli/tritium_cli` | `build/cliWrapper.js` | mac の build job の確認 |
 | tarball の名前 `cuetty-<版>-linux-x64.tar.gz` と最上位の `cuetty-<版>-linux-x64/bin/cuetty` | `build_scripts/package_cuetty_linux.sh` | `cuetty_portable_check` の確認 |
+| tarball の名前 `tritium_cli-<版>-linux-x64.tar.gz` と最上位の `tritium_cli-<版>-linux-x64/bin/tritium_cli` | `build_scripts/package_headless_linux.sh` | `headless_portable_check` の確認 |
 | `<アセット>.sha256` (`<hash>  <name>` の形) | 下の workflow | 最初の tag で実物を見る |
 
 ## 6. release と CI
@@ -101,11 +106,12 @@ CUEMOL_VERSION=v3.0.12.593 bash install.sh
   step の `files:` に checkout した path を足している (`artifacts/` の file 数が 0 なら公開を止める検査が
   あり、そこに入れると常に 1 以上になって効かなくなる)。そのために sparse checkout の対象に
   `build_scripts` を足してある。
-- **`.sha256`**: `install.sh` が使う 2 つにだけ付ける。dmg の分は `release_build`、tarball の分は
-  `build_linux.yml` の `cuetty_portable_release`。
+- **`.sha256`**: `install.sh` が使う 3 つにだけ付ける。dmg の分は `release_build`、2 つの tarball の分は
+  `build_linux.yml` の `cuetty_portable_release` と `headless_portable_release`。
 - **lint**: `build_linux.yml` の `lint_install_sh` が、全 branch で `shellcheck` を掛ける。
 - **実物での確認** (dmg と tarball を作る full build、つまり develop / tag / `workflow_dispatch` だけ):
   - mac の build job が、作った dmg を `CUEMOL_INSTALL_FROM` と一時の `CUEMOL_APP_DIR` で 2 回入れ
     (2 回めは更新)、リンク経由で `tritium_cli --version` を流す。
-  - `cuetty_portable_check` (素の rockylinux:8 と ubuntu:22.04) が、作った tarball を同じように 2 回入れ、
-    リンク経由で `cuetty --help` を流す。
+  - `cuetty_portable_check` と `headless_portable_check` (素の rockylinux:8 と ubuntu:22.04) が、それぞれ
+    作った tarball を同じように 2 回入れ、リンク経由で `cuetty --help` / `tritium_cli --version` を流す。
+    2 つを続けて落として入れる既定の経路は、最初の tag で実物を見る。

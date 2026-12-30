@@ -8,12 +8,6 @@ Status: **一部実装済み**。engine の bundle、host、CLI の `--headless`
 [X11 sysdep](../architecture/x11-sysdep-build.md) (Linux の libcuemol2 が GL sysdep なしで tritium を支える理由)、
 [1 行でのインストール](261230-install-sh-plan.md)。
 
-## 1. install.sh で Linux の `tritium_cli` も入れる
-
-Linux の tarball (`tritium_cli-<version>-linux-x64.tar.gz`) は release に添付される。
-[install.sh](../architecture/install-sh.md) は今、Linux では cuetty だけを入れる。`tritium_cli` も
-入れられるようにする: 両方を既定で入れるか (合わせて約 150 MB の download)、選べるようにするかを決める。
-
 ## 2. stdio の MCP (`tritium_cli mcp` の headless 版)
 
 同じ host に stdio の MCP を載せる。今は `--headless` とサブコマンドの併用を usage error にしている。

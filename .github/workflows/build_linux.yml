@@ -608,6 +608,19 @@ jobs:
         bash build_scripts/check_headless_portable.sh dist/tritium_cli-*-linux-x64.tar.gz \
             "$GITHUB_WORKSPACE/tests/test_data/1CRN.pdb"
 
+    # build_scripts/install.sh with this tarball, as cuetty's check does with its own.
+    - name: Install with install.sh
+      if: needs.changes.outputs.build != 'false'
+      shell: bash
+      run: |
+        set -eux
+        work=$(mktemp -d)
+        export CUEMOL_INSTALL_FROM=$(ls dist/tritium_cli-*-linux-x64.tar.gz)
+        export CUEMOL_INSTALL_DIR=$work/share CUEMOL_BIN_DIR=$work/bin
+        bash build_scripts/install.sh
+        bash build_scripts/install.sh
+        "$work/bin/tritium_cli" --version
+
   # On a tag, attach the checked tarball to the release.
   headless_portable_release:
     name: 'headless portable release'
@@ -624,7 +637,8 @@ jobs:
         path: dist
         merge-multiple: true
 
-    - name: Checksum
+    # install.sh checks the tarball against this.
+    - name: Checksum for install.sh
       run: |
         set -euo pipefail
         cd dist

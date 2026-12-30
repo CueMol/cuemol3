@@ -84,12 +84,7 @@ Status: **一部実装済み**。インストールスクリプトの本体 (`bu
 - **Linux の本体**は手元では動かしていない (mac は実物の dmg で確かめた)。develop の full build の
   `cuetty_portable_check` が最初の実行になる。
 
-## 5. 後で足すもの
-
-- headless の tarball ([261211-headless-cli-plan.md](261211-headless-cli-plan.md) §1) ができたら、
-  Linux で `tritium_cli` も入れる。
-
-## 6. 決めること
+## 5. 決めること
 
 - 入口の tag の書き換えを手作業のままにするか、release skill から `cuemol3_docs` へ PR を出す所まで
   自動にするか。まず手作業で始める。
