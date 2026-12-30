@@ -29,6 +29,12 @@ export interface RunCommand {
   files: string[]
   /** `-i`: go on to the interactive prompt afterwards. */
   interactive: boolean
+  /** `--headless`: run the engine in this process instead of talking to the app. */
+  headless: boolean
+  /** `--size WxH`: the size views get under `--headless`; null for the default. */
+  size: { width: number; height: number } | null
+  /** `--verbose`: print the engine's own log lines (to stderr) under `--headless`. */
+  verbose: boolean
 }
 
 export type CliCommand =
@@ -37,7 +43,8 @@ export type CliCommand =
   | { kind: 'mcp'; launch: boolean }
   | { kind: 'status' }
   | { kind: 'help'; topic: SubcommandName | null }
-  | { kind: 'version' }
+  /** `headless`: say the version of the engine `--headless` would run. */
+  | { kind: 'version'; headless: boolean }
 
 export const SUBCOMMANDS = ['skill', 'mcp', 'status', 'help', 'version'] as const
 export type SubcommandName = (typeof SUBCOMMANDS)[number]
@@ -66,6 +73,13 @@ Commands:
   version           print the versions (same as --version)
 
 Options:
+  --headless             run the commands in this process, with no app and no window:
+                         for scripts on a machine without a display. Nothing is drawn,
+                         so make pictures with "render"; scenes are gone at exit, so
+                         save them with "save_scene". A scene and a script may be given
+                         together (scene.qsc script.pml).
+  --size WxH             with --headless, the size of the view (default 1280x720)
+  --verbose              with --headless, print the engine's own log to stderr
   -c, --command CMDS     run CMDS (after any FILE)
   -i, --interactive      after FILE / -c, go on to the interactive prompt
   --dialect ID           speak another of the app's dialects (pymol, ...) instead of native
@@ -146,9 +160,11 @@ function parseSubcommand(name: SubcommandName, rest: readonly string[], launch: 
       return { kind: 'help', topic: rest[0] }
     }
     case 'status':
+      if (rest.length > 0) return new UsageError(`${name}: unexpected ${rest[0]}`)
+      return { kind: 'status' }
     case 'version':
       if (rest.length > 0) return new UsageError(`${name}: unexpected ${rest[0]}`)
-      return { kind: name }
+      return { kind: 'version', headless: false }
   }
 }
 
@@ -162,12 +178,26 @@ export function parseArgv(argv: readonly string[]): CliCommand | UsageError {
     command: null,
     files: [],
     interactive: false,
+    headless: false,
+    size: null,
+    verbose: false,
   }
   let help = false
+  let version = false
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '-h' || a === '--help') help = true
-    else if (a === '-V' || a === '--version') return { kind: 'version' }
+    else if (a === '-V' || a === '--version') version = true
+    else if (a === '--headless') run.headless = true
+    else if (a === '--verbose') run.verbose = true
+    else if (a === '--size' || a.startsWith('--size=')) {
+      const v = optionValue(argv, i, '--size')
+      if (v instanceof UsageError) return v
+      const m = /^(\d+)x(\d+)$/.exec(v.value)
+      if (!m || Number(m[1]) === 0 || Number(m[2]) === 0) return new UsageError('--size needs WIDTHxHEIGHT, e.g. 1280x720')
+      run.size = { width: Number(m[1]), height: Number(m[2]) }
+      i = v.next
+    }
     else if (a === '--echo') run.echo = true
     else if (a === '--no-launch') run.launch = false
     else if (a === '-i' || a === '--interactive') run.interactive = true
@@ -182,9 +212,12 @@ export function parseArgv(argv: readonly string[]): CliCommand | UsageError {
       i = v.next
     } else if (a.startsWith('-') && a !== '-') return new UsageError(`unknown option ${a}`)
     else if (run.files.length === 0 && run.command === null && isSubcommand(a)) {
+      // The subcommands are about the app; `--headless --version` is the one headless question.
+      if (run.headless) return new UsageError(`--headless does not go with ${a}`)
       return parseSubcommand(a, argv.slice(i + 1), run.launch)
     } else run.files.push(a)
   }
   if (help) return { kind: 'help', topic: null }
+  if (version) return { kind: 'version', headless: run.headless }
   return run
 }

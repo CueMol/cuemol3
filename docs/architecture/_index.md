@@ -491,6 +491,11 @@ architecture, it belongs here.
   「Use settings」のみ) と loop guard、別の app data を足す手順。レンダー時の設定 -> umbreon exporter の
   写像は C++ `UmbreonSceneExporter::applyRenderSettings` に一本化し、tritium / cuetty / Python が共有する
   (設定の無い scene は class 既定 + camera の projection)。
+- [headless の console (`tritium_cli --headless`)](headless-cli.md) (日本語) --
+  window もアプリも無しに、`tritium_cli` 自身のプロセスで engine を動かして console のコマンドを流す
+  (script を流して保存・レイトレース)。engine の bundle (`headless.cjs`) と入口・sysconfig・addon の
+  配置の契約、GUI と揃えた起動手順、window が無いことの扱い (view のサイズ、画像 export を断る、
+  `.qsc` + script、`quit`)、1 プロセスであることによる Ctrl-C の制約。
 - [Local API server と MCP](local-api-server.md) (日本語) --
   GUI に内蔵した 127.0.0.1 の HTTP server (bearer token、Origin / Host 検査、endpoint を
   plugin が `useLocalApiEndpoint` で開閉)。MCP endpoint (Streamable HTTP、stateless) で op

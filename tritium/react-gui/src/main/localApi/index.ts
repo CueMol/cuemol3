@@ -11,7 +11,7 @@
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import * as fs from 'fs'
-import { getDotDir } from '../dotDir'
+import { getDotDir } from '@shared/dotDir'
 import * as nodePath from 'path'
 import { randomBytes } from 'crypto'
 import { IPC } from '@shared/ipcChannels'

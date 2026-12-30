@@ -129,7 +129,8 @@ export async function writePng(ctx: WorkerContext, cc: CmdContext, req: PngReque
     // PyMOL's selection dots are a screen aid and never reach a png.
     selection: false,
   })
-  if (!res.ok) return { ok: false, error: `Error: could not write ${filePath}` }
+  // With the op's own reason: it says, e.g., that an engine with no display cannot draw.
+  if (!res.ok) return { ok: false, error: `Error: could not write ${filePath}: ${res.error.replace(/^Error: /, '')}` }
   cc.print(` png: wrote ${filePath}`)
   return { ok: true }
 }

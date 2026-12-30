@@ -80,7 +80,7 @@ describe('tritium_cli spawning the app', () => {
 
 describe('tritium_cli finding the info file', () => {
   it('reads it from the dot directory the app was started with (CUEMOL_HOME), unless pointed at one', () => {
-    // The app writes it to $CUEMOL_HOME/local-api.json (main/dotDir.ts); a mismatch means "not running".
+    // The app writes it to $CUEMOL_HOME/local-api.json (shared/dotDir.ts); a mismatch means "not running".
     expect(infoFilePath({ CUEMOL_HOME: '/h/dot' })).toBe(path.join('/h/dot', 'local-api.json'))
     expect(infoFilePath({})).toBe(path.join(os.homedir(), '.cuemol', 'local-api.json'))
     expect(infoFilePath({ CUEMOL_HOME: '/h/dot', CUEMOL_LOCAL_API_INFO: '/x/info.json' })).toBe('/x/info.json')

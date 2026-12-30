@@ -14,7 +14,7 @@
   local-api.json tritium_cli の接続情報 (local-api-server.md)
 ```
 
-- 場所の解決は main の `main/dotDir.ts` (`getDotDir` / `listStartupScripts` / `listDotStyleFiles` /
+- 場所の解決は `shared/dotDir.ts` (`getDotDir` / `listStartupScripts` / `listDotStyleFiles` /
   `listDotTopparFiles`)。renderer は `IPC.APP_PATH` の `dotDir` / `startupScripts` / `dotStyleFiles` /
   `dotTopparFiles` で受け取る。
 - `CUEMOL_HOME` は rc と style だけでなく `local-api.json` の場所にも効く。main と `tritium_cli`
@@ -56,7 +56,7 @@ toppar XML (`data/prot_top.xml` などと同じ形式、root は `<toppar>`) を
 
 ### 読込
 
-- main の `listDotTopparFiles` (`main/dotDir.ts`) がファイル名順に並べ、`IPC.APP_PATH` の
+- main の `listDotTopparFiles` (`shared/dotDir.ts`) がファイル名順に並べ、`IPC.APP_PATH` の
   `dotTopparFiles` で渡す。
 - worker の `loadDotToppar(cm, paths)` (`workerLifecycle.ts`) が `TopparManager.readPrmTop(path, 'xml')`
   で 1 つずつ読む。`createAndInitCueMol.ts` が `initCueMol` の直後に呼ぶ (style、rc、最初の scene、
@@ -160,7 +160,7 @@ toppar XML (`data/prot_top.xml` などと同じ形式、root は `<toppar>`) を
   (autogen した topology は object の UID 付きの名前で `TopoDB` に残り、次回もそれが使われるので、
   先に消す操作が要る)、GUI が書くファイルの置き場所 (style と同じく dotfile とは分け、dotfile の
   後に読んで勝たせる)。
-- headless の `tritium_cli` を作るときは、同じ起動手順に `loadDotToppar` を入れる。
+- headless の `tritium_cli` も同じ順序で読む ([headless-cli.md](headless-cli.md) §4)。
 
 ## 起動スクリプト (rc)
 

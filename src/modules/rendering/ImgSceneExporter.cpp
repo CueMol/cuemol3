@@ -112,7 +112,8 @@ void ImgSceneExporter::beginWrite()
   }
   View *pImgView = pView->createOffScreenView(width, height, aa_opt);
   if (pImgView==NULL) {
-    MB_THROW(qlib::RuntimeException, "Current view does not suuport off-screen rendering.");
+    MB_THROW(qlib::RuntimeException,
+             "The view cannot render off screen (it has no drawing context, or the context does not support it).");
     return;
   }
   m_pImgView = pImgView;

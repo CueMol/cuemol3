@@ -16,6 +16,10 @@
  * Data and `-c` then go as one run (one undo step) into the active tab, which
  * is the last scene opened when there was one.
  *
+ * Headless, one scene may come with a script: the scene is opened, then the
+ * script runs in it. Against the app that takes two invocations, and with
+ * the engine in this process there is no second one to find the scene in.
+ *
  * Pure: the file system comes in through `InputFs`.
  */
 
@@ -63,6 +67,7 @@ export function quotePath(p: string): string | Error {
  *
  * @param dialect - the dialect `-c` and a `.txt` script are written in
  * @param dialects - what the app speaks, and which script files are whose
+ * @param headless - the engine is in this process: a scene may precede a script
  * @returns the runs (empty when there is nothing to send), a UsageError for a
  *   combination that makes no sense (exit 2), or an Error for a file that
  *   cannot be read (exit 1)
@@ -74,6 +79,7 @@ export function buildSubmissions(
   cwd: string,
   fsys: InputFs,
   dialects: AppDialects,
+  headless = false,
 ): Submission[] | Error {
   const kinds = files.map((f) => ({ file: f, kind: classifyInput(f, dialects) }))
   const scripts = kinds.filter((k) => k.kind !== 'scene' && k.kind !== 'data')
@@ -81,13 +87,28 @@ export function buildSubmissions(
   const data = kinds.filter((k) => k.kind === 'data')
 
   if (scripts.length > 0) {
-    if (files.length > 1 || command !== null) return new UsageError('a script is run alone: no other FILE or -c with it')
+    const sceneFirst = headless && scripts.length === 1 && scenes.length === 1 && data.length === 0 && command === null
+    if ((files.length > 1 || command !== null) && !sceneFirst) {
+      return new UsageError(
+        headless
+          ? 'a script is run alone, or after one scene (scene.qsc script): no other FILE or -c with it'
+          : 'a script is run alone: no other FILE or -c with it',
+      )
+    }
+    const before: Submission[] = []
+    if (sceneFirst) {
+      const abs = path.resolve(cwd, scenes[0].file)
+      if (!fsys.isFile(abs)) return new Error(`no such file: ${scenes[0].file}`)
+      const q = quotePath(abs)
+      if (q instanceof Error) return q
+      before.push({ text: `load ${q}`, dialect: NATIVE_DIALECT })
+    }
     const { file, kind } = scripts[0]
     const abs = kind === 'stdin' ? '-' : path.resolve(cwd, file)
     const owner = kind === 'script' ? scriptDialect(dialects, file) : null
     if (owner && owner.submit === 'path') {
       if (!fsys.isFile(abs)) return new Error(`cannot read ${file}`)
-      if (dialects.sendsPath) return [{ scriptPath: abs, dialect: owner.dialect.id }]
+      if (dialects.sendsPath) return [...before, { scriptPath: abs, dialect: owner.dialect.id }]
       // An app from before scriptPath: its native `run` takes a qax file.
       const q = quotePath(abs)
       if (q instanceof Error) return q
@@ -95,7 +116,7 @@ export function buildSubmissions(
     }
     const text = fsys.readText(abs)
     if (text === null) return new Error(`cannot read ${file}`)
-    return [{ text, dialect: owner ? owner.dialect.id : dialect }]
+    return [...before, { text, dialect: owner ? owner.dialect.id : dialect }]
   }
 
   if (scenes.length > 1 && (data.length > 0 || command !== null)) {

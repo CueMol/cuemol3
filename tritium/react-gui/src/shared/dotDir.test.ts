@@ -1,5 +1,5 @@
 /**
- * @file main/dotDir.test.ts
+ * @file shared/dotDir.test.ts
  * @description What CueMol reads from the dot directory at startup, and in
  * which order: the scripts run in a fixed order whatever the folder lists,
  * and the style files go by file name (a later one wins over an earlier one).

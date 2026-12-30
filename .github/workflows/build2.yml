@@ -275,6 +275,29 @@ jobs:
         cd tritium/react-gui
         pnpm run package:mac
 
+    # tritium_cli --headless runs the engine in the command line's own
+    # process, from files at fixed places inside the app (the engine bundle,
+    # the sysconfig, the addon and the ray tracer's libraries). Only the
+    # packaged app has that layout, so it is checked here: a scene and a
+    # ray-traced image come out, and stdout carries the commands' output alone.
+    - name: Check headless tritium_cli in the packaged app
+      if: needs.setup_matrix.outputs.build != 'false' && (matrix.os == 'macos-15' && env.BUILD_MODE == 'full')
+      shell: bash
+      run: |
+        set -eux
+        CLI=$(ls -d "$GITHUB_WORKSPACE"/tritium/react-gui/release/mac*/CueMol3.app)/Contents/Resources/cli/tritium_cli
+        work=$(mktemp -d)
+        cd "$work"
+        "$CLI" --headless "$GITHUB_WORKSPACE/tests/test_data/1CRN.pdb" \
+          -c 'render out.png, 64, 36; save_scene out.qsc' > stdout.txt
+        cat stdout.txt
+        test -s out.png
+        test -s out.qsc
+        if grep -v -E '^(objId|path|width|height|unit|seconds): ' stdout.txt; then
+          echo "::error::tritium_cli --headless wrote something other than command output to stdout"
+          exit 1
+        fi
+
     - name: Upload tritium DMG
       if: needs.setup_matrix.outputs.build != 'false' && (matrix.os == 'macos-15' && env.BUILD_MODE == 'full')
       uses: actions/upload-artifact@v4

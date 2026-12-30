@@ -122,6 +122,8 @@ export async function interactive(
     } finally {
       inflight = null
     }
+    // `quit` typed among other commands, with the engine in this process.
+    if (transport.quitRequested?.()) return rl.close()
     // Say how long a slow command took, and whether it all ran.
     const secs = (Date.now() - t0) / 1000
     if (secs >= 1) {

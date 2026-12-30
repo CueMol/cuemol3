@@ -39,6 +39,8 @@ export class CanvasViewHost implements ViewHost {
         this.gfx.activateView(viewId);
     }
 
+    readonly canDraw = true;
+
     removeView(viewId: number): void {
         this.gfx.removeView(viewId);
     }

@@ -13,6 +13,12 @@ import type { CueMolInternal } from '@cuemol/core/src/interfaces';
 
 export interface ViewHost {
     /**
+     * Whether this host draws at all. False for an engine with no canvas,
+     * where anything that needs the scene drawn (an image export, a capture)
+     * is refused rather than attempted.
+     */
+    readonly canDraw: boolean;
+    /**
      * One-time init: take the canvas, attach `viewId` and draw it.
      * `width` / `height` are CSS pixels, 0 when not known yet. Resolves when
      * the host can draw: at once for WebGL2, later for a backend that has to
@@ -54,6 +60,7 @@ export type CreateViewHost = (deps: ViewHostDeps) => ViewHost;
 
 /** The host of an engine that draws nothing. */
 export const NULL_VIEW_HOST: ViewHost = {
+    canDraw: false,
     bindCanvas: () => Promise.resolve(),
     addView: () => undefined,
     activateView: () => undefined,

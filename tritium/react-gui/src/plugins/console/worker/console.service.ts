@@ -10,11 +10,19 @@
 import { complete } from './completion/completeService'
 import { runCommand } from './runtime/runCommand'
 import { cancelRun } from './runtime/runControl'
+import { registeredMetas } from './dialects/registry'
+import type { DialectMeta } from '../shared/dialectMeta'
+
+/** Every dialect this worker speaks: native and those plugins registered. */
+function listDialects(): DialectMeta[] {
+    return registeredMetas()
+}
 
 export const services = {
     runCommand,
     cancelRun,
     complete,
+    listDialects,
 };
 
 export type * from '../shared/consoleTypes';

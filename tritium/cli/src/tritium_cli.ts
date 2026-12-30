@@ -26,6 +26,7 @@
  *   tritium_cli skill [install]        the agent skill (skill.ts)
  *   tritium_cli mcp                    MCP over stdio, relayed to /mcp (mcpBridge.ts)
  *   tritium_cli status | --version     about the app, without starting it
+ *   tritium_cli --headless script.pml  run in this process, with no app (headless.ts)
  *
  * This module reads the command line (args.ts) and hands over: to the batch
  * (session.ts), the prompt (interactive.ts) or a subcommand. All of them reach
@@ -42,6 +43,7 @@ import { parseArgv, SUBCOMMAND_USAGE, USAGE, UsageError } from './args'
 import type { RunCommand } from './args'
 import { alive, ensureApp, MCP_NOT_RUNNING, readInfo, readInfoFile } from './connection'
 import { appDialects, findDialect, NATIVE_DIALECT } from './dialects'
+import { DEFAULT_VIEW_SIZE, startHeadless } from './headless'
 import { httpTransport } from './httpTransport'
 import { buildSubmissions } from './inputs'
 import { interactive } from './interactive'
@@ -109,9 +111,16 @@ async function connect(launch: boolean, endpoint: LocalApiEndpoint = 'console'):
 async function runMain(opts: RunCommand): Promise<number> {
   const stdinText = opts.files.includes('-') ? await readStdin() : null
   // Which dialects exist, and which files are their scripts, is the app's to
-  // say: connect before reading the command line's files.
-  if (!(await connect(opts.launch))) return 1
-  const transport: ConsoleTransport = httpTransport
+  // say: connect (or start the engine here) before reading the command line's files.
+  let transport: ConsoleTransport = httpTransport
+  if (opts.headless) {
+    const started = startHeadless({ size: opts.size ?? DEFAULT_VIEW_SIZE, verbose: opts.verbose })
+    if (started instanceof Error) {
+      fail(`tritium_cli: ${started.message}`)
+      return 1
+    }
+    transport = started
+  } else if (!(await connect(opts.launch))) return 1
   const appInfo = await transport.info()
   const dialects = appDialects(appInfo)
   if (opts.dialect !== null && !findDialect(dialects, opts.dialect)) {
@@ -129,7 +138,7 @@ async function runMain(opts: RunCommand): Promise<number> {
         return null
       }
     },
-  }, dialects)
+  }, dialects, opts.headless)
   if (subs instanceof UsageError) {
     process.stderr.write(`tritium_cli: ${subs.message}\n${USAGE}\n`)
     return 2
@@ -140,11 +149,13 @@ async function runMain(opts: RunCommand): Promise<number> {
   }
 
   if (subs.length > 0) {
-    const code = await runOnce(transport, session, subs)
-    if (code !== 0 || !opts.interactive || !process.stdin.isTTY) return code
+    const code = await runOnce(transport, session, subs, !opts.headless)
+    if (code !== 0 || !opts.interactive || !process.stdin.isTTY || session.quit) return code
     return interactive(transport, session, appInfo)
   }
-  if (!process.stdin.isTTY) return runOnce(transport, session, [{ text: await readStdin(), dialect: session.dialect }])
+  if (!process.stdin.isTTY) {
+    return runOnce(transport, session, [{ text: await readStdin(), dialect: session.dialect }], !opts.headless)
+  }
   return interactive(transport, session, appInfo)
 }
 
@@ -199,9 +210,21 @@ async function main(argv: string[]): Promise<number> {
     case 'help':
       process.stdout.write(`${cmd.topic ? SUBCOMMAND_USAGE[cmd.topic] : USAGE}\n`)
       return 0
-    case 'version':
-      for (const l of versionLines(packageVersion(), await appInfoIfRunning())) process.stdout.write(`${l}\n`)
+    case 'version': {
+      if (!cmd.headless) {
+        for (const l of versionLines(packageVersion(), await appInfoIfRunning())) process.stdout.write(`${l}\n`)
+        return 0
+      }
+      // The engine says its own version, so it is started to ask.
+      const started = startHeadless({ size: DEFAULT_VIEW_SIZE, verbose: false })
+      if (started instanceof Error) {
+        fail(`tritium_cli: ${started.message}`)
+        return 1
+      }
+      const info = await started.info()
+      process.stdout.write(`CueMol3 ${info?.version ?? 'unknown'}${info?.build ? ` (build ${info.build})` : ''}, headless\n`)
       return 0
+    }
     case 'status': {
       const { lines, code } = statusReport(readInfoFile(), alive, await appInfoIfRunning())
       for (const l of lines) process.stdout.write(`${l}\n`)

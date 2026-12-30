@@ -17,6 +17,7 @@ import type {
   RunCommandArgs,
   RunCommandResult,
 } from './shared/consoleTypes'
+import type { DialectMeta } from './shared/dialectMeta'
 
 // `type`, not `interface`: the plugin service client needs the implicit index
 // signature an interface does not have.
@@ -24,12 +25,15 @@ export type ConsoleCalls = {
   runCommand: { args: RunCommandArgs; result: RunCommandResult }
   cancelRun: { args: CancelRunArgs; result: Result }
   complete: { args: CompleteArgs; result: CompleteResult }
+  /** For a host with no plugin registry to read the metas from (the headless command line). */
+  listDialects: { args: Record<string, never>; result: DialectMeta[] }
 }
 
 export const CONSOLE_KEYS = [
   'runCommand',
   'cancelRun',
   'complete',
+  'listDialects',
 ] as const satisfies readonly (keyof ConsoleCalls)[]
 
 /** Typed caller for the services this plugin registers. */

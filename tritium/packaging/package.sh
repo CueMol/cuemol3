@@ -30,6 +30,8 @@ bash "$SCRIPT_DIR/collect-cuemol2-runtime.sh"
 # Component Catalog sidebar view -- is not built into a shipped bundle.
 cd "$REACT_GUI"
 CUEMOL_RELEASE=1 pnpm exec electron-vite build
+# The engine bundle `tritium_cli --headless` loads (out/headless/, shipped with out/).
+CUEMOL_RELEASE=1 pnpm exec vite build -c vite.headless.config.ts
 # tritium_cli, bundled into ../cli/dist/ (shipped through extraResources).
 pnpm --filter @cuemol/tritium-cli run build
 
