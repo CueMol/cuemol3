@@ -104,6 +104,8 @@ first**:
       https://cuemol.org/install.sh | bash` (again with scratch
       `CUEMOL_APP_DIR` / `CUEMOL_BIN_DIR`) is the one check of the redirect
       and the entry.
+      The first time it passes, offer to add the one-line install to this
+      repository's `README.md`, which only points at the releases page.
 
 ## Notes
 
