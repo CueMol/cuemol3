@@ -49,13 +49,7 @@ Node 本体ごと、cuetty と同じく展開するだけで動く tarball に�
 - `capture_view` は console には出ていないが MCP の tool にはある。描画できない engine では
   `exportScene` が断る (実装済み) ので、その文言が tool の利用者に届くことを確かめる。
 
-## 3. 対話での C++ の log
-
-C++ の log (`PDBFileReader> ...` など) は C++ から直接 stderr に出るので、`--verbose` なしでも対話の
-prompt の間に混ざる。`--verbose` のときだけ出すようにするかを決める (C++ 側の log の出力先を
-切り替える口が要る)。バッチでは stderr を捨てれば済む。
-
-## 4. 未確認の点
+## 3. 未確認の点
 
 - **macOS で、GUI にログインしていない ssh のセッションから動くか**。Node モードの Electron と addon が
   WindowServer や Metal / CoreGraphics の初期化に触らないか、umbreon がそのセッションで走るか。
@@ -65,7 +59,7 @@ prompt の間に混ざる。`--verbose` のときだけ出すようにするか�
 - **view を bind しないまま動かない op がどれだけあるか**。`load` / `render` / `save_scene` と PyMOL の
   `ray` / `png` は通る。カメラ系 (`zoom` / `turn` / `fit_slab`) は個別には見ていない。
 
-## 5. 決めること
+## 4. 決めること
 
 - GL キャプチャ (`export_scene` の png、`export_image`) が headless でも要るか。要るなら、Electron を
   仮想ディスプレイで動かす方式の併用か別の実装を検討する。

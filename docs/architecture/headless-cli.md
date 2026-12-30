@@ -129,7 +129,11 @@ addon の `performIdleTasks()` を呼ぶ (`unref()` してあり、プロセス�
   render のような本当の非同期待ちの間は、そのまま回る。
 - **dialect の一覧**: GUI は renderer の plugin manifest から作る。headless は worker の登録を
   `plugin.console.listDialects` で読むので、dialect plugin を足しても表を別に直す所が無い。
-- **stdout はコマンドの出力だけ**。engine の log は stderr (C++ の log は posix では元から stderr)。
+- **stdout はコマンドの出力だけ**。engine の log は stderr。
+  - TS 側の log (`console.log` など) は既定で捨て、`--verbose` で出す (§4)。
+  - **C++ の log (`PDBFileReader> ...` など) は、`--verbose` に関係なく常に stderr に出す**。何が起きたかの
+    手がかりはここにしか無い (情報と警告の区別も無い) ので、対話の prompt に混ざっても止めない。
+    バッチでは `2>/dev/null` や `2>log.txt` で分けられる。
 
 ## 6. Ctrl-C と 1 プロセスの制約
 
