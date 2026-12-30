@@ -48,7 +48,7 @@ public:
 | class | 対応する色の class | 内容 | 段階 |
 |---|---|---|---|
 | `DefaultScalar` | `SolidColoring` | property を持たず、どの原子にも false を返す。「数値の property に従う」という意味。**全 renderer の既定** | 1 |
-| `UniformScalar` | なし | `value`。全原子で同じ | 1 |
+| `UniformScalar` | なし | `val`。全原子で同じ | 1 |
 | `ElemScalar` | `CPKColoring` | 元素ごとの値 (`val_H/C/N/O/S/P/X`)。既定値は今の `vdwr_*` と同じ | 1 |
 | `PaintScalar` | `PaintColoring` | (選択文, 数値) の列。先に一致したものが勝つ | 1 |
 | `BfacScalar` | `BfacColoring` の `bfac` / `occ` | B-factor か occupancy を数値の範囲に写す | 2 |
@@ -63,6 +63,10 @@ public:
 **入れ子の scheme (`base` のような property) は持たせない。** object 型の既定値は class で 1 個を共有するので、
 入れ子の中を書き換えるとほかの renderer も変わり、これを防ぐには instance ごとの複製と親の情報の受け渡しが要る。
 一致しない原子を数値以外 (例えば `ballstick` で元素ごと) にしたいときは、`PaintScalar` の行に選択文で書く。
+
+**property 名と `PaintScalar` の行の属性名に `value` / `type` を使わない。** XML の読み込みはこの 2 つを node 自身の
+値と型として扱う (`LDOM2Stream.cpp` の `startElement`)。`value` という property は書き出されても読み戻されず、
+エラーも出ずに既定値になる。
 
 `factor` (既定 1.0。値に掛ける係数) は `ElemScalar` と `AtomPropScalar` だけが持つ。「vdW 半径の 0.25 倍の球」を、
 表や原子の property を書き直さずに作るため。ほかの class は、書く数値を変えれば済む。
@@ -168,6 +172,8 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 - 断面の表 (`setupSectionTable`) には `section.width` が掛かっている。`tube` では幅 1 で作った表を使い、`getEScl` が
   scheme の値をそのまま倍率として返す。`section.tuber` (縦横比) は保たれる。
 - 太さは pivot 原子の値を使い、残基の間は線形に補間する。
+- `TubeRenderer::renderSplineTo` の `e11` / `e12` が 0 かの判定は、倍率を掛ける前のベクトルで行う。今は掛けた後に
+  調べ、0 なら隣の断面で置き換えるので、太さ 0 の残基に直前の太さの細い筒が残る。
 - **scheme を `getEScl` の中で評価してはいけない**。`getEScl` は座標更新のとき複数の thread から呼ばれ、smart pointer の
   コピー (参照カウントが atomic でない) や選択の評価ができない (`../architecture/tube-gpu-mesh.md`)。
   `beginRend` で pivot 原子の値を全部求めて「atom ID -> 値」の表に置き、`getEScl` は表を引くだけにする。
@@ -233,7 +239,7 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 | style の適用で、付けた scheme は消えず、付けていなければ style (または利用者) の数値が効く | 1 |
 | `vdwr_C` だけを変えた、scheme の無い `cpk` を読むと、炭素の半径だけが変わる | 1 |
 | `PaintScalar`: 先に一致した行が勝つ。行の追加を undo すると戻る | 1 |
-| `PaintScalar` を `.qsc` に保存して読み直すと、同じ scheme になる | 1 |
+| `PaintScalar` と `UniformScalar` を `.qsc` に保存して読み直すと、同じ scheme になる | 1 |
 | `cpk`: `collectOccluderBounds` の半径が scheme の値になる (GL なしで半径を見られる経路) | 1 |
 | putty の互換: `linear1` / `scale1` の残基の位置での太さが、今の式の値と同じ (B-factor が全部同じ場合を含む) | 2 |
 | `section.width` を後から変えても、putty の太さがそれに比例する | 2 |
