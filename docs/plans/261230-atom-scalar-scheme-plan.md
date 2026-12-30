@@ -3,8 +3,8 @@
 Status: **未実装**。
 
 色には「原子 -> 色」の関数オブジェクト (`ColoringScheme` とその subclass) がある。同じ形の「原子 -> 数値」の
-class 群を作り、**値を 1 つしか持てない実数の property (半径、太さ) を、この object の property に置き換える**。
-一様な値は「一様な値を返す object」になる。
+class 群を作り、**半径や太さの実装を、実数 1 つからこの object に置き換える**。一様な値は「一様な値を返す
+object」になる。今の実数の property (`sphr` など) は、指定の仕方の 1 つとして互換のために残す。
 
 最初の対象は `ballstick` の球の半径、`cpk` の半径、`tube` の太さ。
 
@@ -36,14 +36,11 @@ public:
   virtual bool start(MolCoordPtr pMol, Renderer *pRend);   // before a pass
   virtual double getAtomValue(MolAtomPtr pAtom) = 0;
   virtual void end();
-
-  /// "0.3" -> a UniformScalar of 0.3
-  static ScalarScheme *fromStringS(const LString &src);
 };
 ```
 
-- **どの原子にも必ず値を返す**。scheme の外に「既定値」は無い (置き換えた property が持っていた値は、
-  `UniformScalar` の中に入る)。値の決まらない原子がありうる class は、その原子の値を自分で持つ (§2.2)。
+- **どの原子にも必ず値を返す**。描画の側は scheme だけを見る (今の property に入れた値も、
+  `UniformScalar` や `ElemScalar` を通して読む)。値の決まらない原子がありうる class は、その原子の値を自分で持つ (§2.2)。
 - 値の単位は Å。負や NaN は 0 にする (描画の側が読む 1 箇所の関数で行う)。
 
 ### 2.2 subclass
@@ -88,7 +85,7 @@ public:
 |---|---|
 | 二次構造・残基の種類・chain ごと | `PaintScalar` の選択文で書ける |
 | 金属などの元素の追加 | `PaintScalar` の選択文で書ける。`ElemScalar` の表は `CPKColoring` と同じ 7 つに留める |
-| 「今の値の何倍」という指定 | 置き換えなので「今の値」が無い |
+| 「今の値の何倍」という指定 | 描画に使う値は scheme だけが決めるので、掛ける相手の「今の値」が無い |
 | 原子ごとの表 (`PerAtomColoring` の数値版) | 値を原子の property に置き、`AtomPropScalar` で読めば足りる見込み。PyMOL の `alter vdw=` を作るときに決める (§4 段階 5) |
 | topology の原子型の vdW 半径 (`TopparManager::getVdwRadius`) | 表面の計算と CPK の絵を揃える用途。要望が出たら足す |
 | 数式・script (`ScriptColoring` の数値版) | 元になる `ScriptColoring` は今ビルドから外れている (`molvis.moddef` で無効)。当面の用途も無い |
@@ -98,25 +95,38 @@ public:
 **今回は `PaintColoring` に触らず、`PaintScalar` を別に書く**。保存と undo が動いているものを作り変える危険の
 ほうが大きい。
 
-## 3. property の置き換え
+## 3. renderer への組み込み
 
-### 3.1 互換: 数値はそのまま読み書きできる
+### 3.1 今の property と scheme の関係
 
-実数の property を object の property に変えるので、既存の scene、style、script、GUI の全てに影響する。色や選択の
-property と同じ仕組みで、**一様な値は文字列の数値として扱う**。
+| renderer | 残す property (実数) | 足す property (`object<ScalarScheme$>`) | 既定 |
+|---|---|---|---|
+| `ballstick` | `sphr` | `sphr_scheme` | `UniformScalar` |
+| `cpk` | `vdwr_*` | `vdwr_scheme` | `ElemScalar` |
+| `tube` | `section.width` | `section.width_scheme` | `UniformScalar` |
 
-- **読む**: object の property に文字列を入れると `fromStringS` が呼ばれる (`convToSPtrValueT`)。`sphr="0.3"` は
-  `UniformScalar(0.3)` になる。既存の `.qsc` と `data/default_style.xml` などの style はそのまま読める。
-- **書く**: `UniformScalar` は `isStrConv()` で真を返し、`toString()` が数値を返す。保存すると今と同じ
-  `sphr="0.3"` の属性になり (`LDom2Node::setupByObject`)、古い CueMol でも読める。ほかの class は子要素になる。
-  古い CueMol がそれを読んだときの挙動 (既定値に戻る見込み) は段階 1 で確かめる。
-- **実数を直接入れる** (`setProp('sphr', 0.3)`): 今の変換は文字列しか見ないので、例外になる見込み。数値も
-  受けるように変換を足す。入れないと、GUI・console の `set_node_prop`・script の全ての書き込み側を直すことになる。
-- **読み返す側は直す必要がある**: `getProp('sphr')` は数値ではなく object を返す。
+**描画は scheme だけを見る。** 実数の property は、scheme を数値で指定するための入口になる。
 
-### 3.2 `ballstick`: `sphr`
+- **書く**: `sphr = 0.3` は、scheme を `UniformScalar(0.3)` にするのと同じ。既に別の scheme が付いていても
+  `UniformScalar` に戻る。`vdwr_C = 1.8` は `ElemScalar` の炭素の値を変える。`ElemScalar` でなければ
+  `ElemScalar` に戻してから変える。
+- **読む**: 一様なら (`cpk` は `ElemScalar` なら) その値。それ以外の scheme のときは、最後に数値で指定した値を返す。
+- **型は変わらない**ので、既存の scene、style (`data/default_style.xml` の `sphr` など)、script、inspector、console の
+  `set_node_prop` はそのまま動く。
 
-型を `real` から `object<ScalarScheme$>` に変える (名前は同じ)。既定は `UniformScalar(0.3)`。
+**保存**: 両方の property を書く。読む側は、実数、scheme の順に入れ、後に入れた scheme が勝つ
+(`LScrObjBase::writeTo2` は名前順に書くので、`sphr` は `sphr_scheme` より先)。一様なら scheme は書かず、今と同じ
+file になる。scheme を使った scene を古い CueMol で開くと、知らない property は無視され、最後に数値で指定した
+値で描かれる。
+
+**undo**: `PaintScalar` が付いた renderer に `sphr = 0.3` を入れて undo したら、`PaintScalar` が戻らなければならない。
+undo は変えた property の名前と古い値を記録するので、そのままでは `sphr` の古い値を入れ直すだけで、`PaintScalar` が
+消える。実数の setter が scheme の class を変えるときは、scheme の変更も記録する。
+
+どの renderer も、2 つの property と、scheme の中 (`getParentName()` が scheme の名前か「その名前 + `.`」で始まる) の
+変更を `propChanged` で受けて表示を作り直す。`coloring` の扱いと同じ。
+
+### 3.2 `ballstick`
 
 `m_sphr` を直接読む所が 4 つあるので、`getAtomRadius(pAtom)` にまとめる。
 
@@ -129,62 +139,38 @@ property と同じ仕組みで、**一様な値は文字列の数値として扱
 
 球が棒 (`bondw`) より細くなると棒の端が見える。今も `sphr < bondw` で起きることなので、手当てはしない。
 
-### 3.3 `cpk`: `vdwr_*` 7 つを `radius` 1 つに
-
-`object<ScalarScheme$>` の property `radius` を足し、既定を `ElemScalar` にする。`vdwr_*` の値は `ElemScalar` の
-中に入る。
-
-- `vdwr_*` は script と既存の scene のために残すが、実体は持たず、`radius` の `ElemScalar` を読み書きする
-  だけにする。`radius` がほかの class のときの書き込みは無視する (log に出す)。
-- 保存するのは `radius` だけ。`nopersist` にすると読む側も飛ばされるので (`LScrObjBase::readFrom2`)、古い
-  `.qsc` の `vdwr_*` は `readFrom2` の override で拾う。
-- 半径を変えた `cpk` を古い CueMol で開くと、既定の半径に戻る。
+### 3.3 `cpk`
 
 半径を決める所は `CPK2Renderer::getVdWRadius` の 1 箇所で、4 つの経路 (display list、shader、座標 texture、
 Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluderBounds` は描画の pass の外から呼ばれるので、
 `start` / `end` で囲む (囲まないと `RampScalar` の自動範囲が決まっていない)。
 
-### 3.4 `tube`: `section.width`
+### 3.4 `tube`
 
-`TubeSection` の `width` の型を変える (名前は同じ)。
-
-- **`TubeSection` は `ribbon` / `cartoon` の helix・sheet・coil も使う**。こちらは継ぎ目の計算 (`JctTable`、
-  `Ribbon2Renderer`) が `getWidth()` の 1 つの値を前提にしているので、原子ごとの値には対応しない。
-  `UniformScalar` 以外が入れられたら断る (例外)。黙って一様に描くより分かりやすい。
-- 断面の表 (`setupSectionTable`) には幅が掛かっている。`UniformScalar` では今のまま。それ以外では幅 1 で表を
-  作り、`getEScl` が原子の値を倍率として返す。`section.tuber` (縦横比) は保たれる。
+- scheme は `TubeSection` が持つ。`TubeSection` は `ribbon` / `cartoon` の helix・sheet・coil も使い、継ぎ目の計算
+  (`JctTable`、`Ribbon2Renderer`) が `getWidth()` の 1 つの値を前提にしている。**`ribbon` / `cartoon` は scheme を見ず、
+  今と同じ実数の `width` で描く**。GUI と op は、この 2 つには scheme の指定を出さない。
+- 断面の表 (`setupSectionTable`) には幅が掛かっている。一様なら今のまま。それ以外では幅 1 で表を作り、
+  `getEScl` が原子の値を倍率として返す。`section.tuber` (縦横比) は保たれる。
 - 太さは pivot 原子の値を使い、残基の間は線形に補間する (putty と同じ)。
 - **scheme を `getEScl` の中で評価してはいけない**。`getEScl` は座標更新のとき複数の thread から呼ばれ、smart pointer の
   コピー (参照カウントが atomic でない) や選択の評価ができない (`../architecture/tube-gpu-mesh.md`)。
   `beginRend` で pivot 原子の値を全部求めて「atom ID -> 値」の表に置き、`getEScl` は表を引くだけにする。
 - 表を作り直すのは mesh を作り直すときだけ。座標だけの更新 (trajectory の再生など) では、`DistScalar` や距離を使う
   選択文の値は古いままになる。色も同じ挙動なので揃える。
-- **putty は残し、今と同じく太さに掛かる倍率とする**。`width` が一様なら今と同じ絵になり、特別扱いは要らない。
+- **putty は残し、今と同じく太さに掛かる倍率とする**。一様なら今と同じ絵になり、特別扱いは要らない。
 - `nucl` は subclass で、筒の部分にそのまま効く見込み。目視で確かめる。
-
-どの renderer も、property 自身と、その中 (`getParentName()` が property 名か「property 名 + `.`」で始まる) の
-変更を `propChanged` で受けて表示を作り直す。`coloring` の扱いと同じ。
-
-### 3.5 TypeScript 側で直す所
-
-型が変わるので、段階 1・2 の PR に含める (後の PR に回すと、その間 GUI が壊れる)。
-
-- inspector: `schema/ballstick.ts` (`anisou`、`tracestick` と共有)、`schema/shared/vdwRadii.ts` (`dsurface` と共有。
-  `cpk` だけが変わる)、`schema/tube.ts` (Width1 / Width2 は `section.width` と `tuber` を掛け合わせて表示)。
-  この段階では、一様なら今と同じ数値の行を出し、それ以外なら class 名だけを出して編集は無効にする。
-- console: PyMOL の `stick_radius` (`sphr` も書く) と `cartoon_tube_radius`、ChX の `size` と表示の既定値。書き込みは
-  §3.1 の変換でそのまま通る見込み。読み返している所を探して直す。
-- reset、変更済みの印、drag 中の preview が、object の property でも効くこと。
 
 ## 4. 段階
 
 1 段階 = 1 PR。前の PR を merge してから次に進む。
 
 1. **C++ の土台と `ballstick` / `cpk`**: `ScalarScheme`、`UniformScalar`、`ElemScalar`、`PaintScalar` (undo、保存を含む)、
-   数値からの変換、2 つの renderer、対応する TS の修正 (§3.5)。
-2. **`tube` と、量から決める 3 つ** (`RampScalar`、`BfacScalar`、`DistScalar`、`AtomPropScalar`)、対応する TS の修正。
+   2 つの renderer、今の property との関係 (§3.1)。この時点で script と `.qsc` から使える。
+2. **`tube` と、量から決める 3 つ** (`RampScalar`、`BfacScalar`、`DistScalar`、`AtomPropScalar`)。
 3. **op と console**: scheme を選ぶ op、`PaintScalar` の行を足す・変える・消す op。既存の `paintOps.ts` に形を合わせる。
-4. **GUI**: 数値の行に、scheme を選んで編集する UI を足す。
+4. **GUI**: 数値の行に、scheme を選んで編集する UI を足す。それまでの inspector は今の数値の行のままで、scheme が
+   付いた renderer で数値を変えると一様に戻る。
    - 選択肢は「一様 / 元素ごと / 選択ごと / B-factor / 中心からの距離 / 原子の property」。選んだ種類の編集欄だけを出す。
      「一様」は今と同じ数値の行。
    - 「元素ごと」から「選択ごと」に切り替えたら、元の scheme を `base` に入れて引き継ぐ。
@@ -196,7 +182,7 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 
 ### 後で検討する対象
 
-- `tracestick` の `sphr`: `ballstick` と同じ形で置き換えられる。
+- `tracestick` の `sphr`: `ballstick` と同じ形で足せる。
 - `bondw`: 1 本の結合の両端で値が違うとき、円錐にするか中点で段差にするかを決める必要がある。円錐は
   円柱の primitive (`CylinderIdxGpuPrim`) が半径を 1 つしか持たないので、shader の変更が要る。
 - `dsurface` の `vdwr_*`: EDTSurf の経路は半径を元素の 7 種類の表 (`rasrad`) で渡すので、任意の値を渡せない。
@@ -208,10 +194,10 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 
 | 契約 | 段階 |
 |---|---|
-| `sphr` に文字列でも実数でも数値を入れられ、一様な値は `sphr="0.3"` の属性として保存される | 1 |
-| 古い `.qsc` の `vdwr_C` が `cpk` の `radius` に入る | 1 |
+| `sphr` に数値を入れると一様に戻り、undo で元の scheme に戻る | 1 |
+| `vdwr_C` だけを書いた古い形の `cpk` を読むと、炭素の半径だけが変わる | 1 |
 | `PaintScalar`: 先に一致した行が勝ち、一致しない原子は `base` の値になる。行の追加を undo すると戻る | 1 |
-| `PaintScalar` (`base` つき) を `.qsc` に保存して読み直すと同じになる | 1 |
+| `PaintScalar` (`base` つき) を `.qsc` に保存して読み直すと、`sphr` に負けずに同じ scheme になる | 1 |
 | `cpk`: `collectOccluderBounds` の半径が scheme の値になる (GL なしで半径を見られる経路) | 1 |
 | `RampScalar` (`BfacScalar` で見る): 自動範囲の両端が `lowval` / `highval`、幅 0 で NaN にならない | 2 |
 | `AtomPropScalar`: property の無い原子は `base` の値になり、自動範囲にも入らない | 2 |
