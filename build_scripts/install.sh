@@ -2,7 +2,9 @@
 # install.sh: install CueMol3 for the current user, with no root.
 #
 #   macOS (Apple silicon): the CueMol3 app, and a `tritium_cli` link into it.
-#   Linux (x86_64):        cuetty, from the portable tarball.
+#   Linux (x86_64):        the portable tarballs for a compute node: cuetty
+#                          (renders finished scenes and movie frames) and
+#                          tritium_cli (the console with no window).
 #
 # This file is attached to every release, and installs the version it is
 # told to (CUEMOL_VERSION). People do not fetch it by hand: the entry script
@@ -18,6 +20,8 @@
 #                        when writable, else ~/Applications)
 #   CUEMOL_INSTALL_DIR   Linux: where the versions go   (default
 #                        ~/.local/share/cuemol)
+#   CUEMOL_COMPONENTS    Linux: which of "cuetty tritium_cli" to install
+#                        (default both; each is a download of its own)
 #   CUEMOL_INSTALL_FROM  a dmg / tarball already on disk, in place of the
 #                        download (no checksum; the builds' own checks use it)
 #
@@ -136,6 +140,34 @@ install_macos() {
     say "Installed CueMol3 $VERSION. Open it from $app_dir, or run: tritium_cli"
 }
 
+# Unpack one portable tarball into $LINUX_ROOT/$VERSION/<component> and link
+# its command. $2: a tarball already on disk, or empty to download it.
+install_linux_component() {
+    local comp=$1 tarball=${2:-}
+    local name="$comp-$VERSION-linux-x64"
+    if [ -z "$tarball" ]; then
+        tarball="$TMP/$name.tar.gz"
+        download_asset "$name.tar.gz" "$tarball"
+    fi
+
+    local dest="$LINUX_ROOT/$VERSION/$comp"
+    say "Installing $comp into $dest ..."
+    mkdir -p "$LINUX_ROOT/$VERSION"
+    # Unpacked beside the destination and renamed, so that a run cut short
+    # never leaves half a version under its final name.
+    local fresh="$LINUX_ROOT/$VERSION/.$comp.new.$$"
+    STAGED=$fresh
+    mkdir "$fresh"
+    tar -xzf "$tarball" -C "$fresh" --no-same-owner
+    [ -x "$fresh/$name/bin/$comp" ] || die "the archive is not a $comp tarball ($name/bin/$comp is missing)"
+    rm -rf "$dest"
+    mv "$fresh/$name" "$dest"
+    rm -rf "$fresh"
+    STAGED=
+
+    link_command "$dest/bin/$comp" "$comp"
+}
+
 install_linux() {
     [ "$(uname -m)" = "x86_64" ] || die "the Linux build is for x86_64 (this is $(uname -m))"
 
@@ -152,35 +184,38 @@ install_linux() {
     done
     [ -z "$missing" ] || die "this CPU lacks$missing (x86-64-v3 is needed)"
 
-    local name="cuetty-$VERSION-linux-x64"
-    local tarball=${CUEMOL_INSTALL_FROM:-}
-    if [ -z "$tarball" ]; then
-        tarball="$TMP/$name.tar.gz"
-        download_asset "$name.tar.gz" "$tarball"
+    LINUX_ROOT=${CUEMOL_INSTALL_DIR:-$HOME/.local/share/cuemol}
+    local comp
+    if [ -n "${CUEMOL_INSTALL_FROM:-}" ]; then
+        # One file is one component: its name says which.
+        comp=$(basename "$CUEMOL_INSTALL_FROM")
+        comp=${comp%%-*}
+        case "$comp" in
+        cuetty | tritium_cli) ;;
+        *) die "cannot tell what $(basename "$CUEMOL_INSTALL_FROM") is (cuetty-... or tritium_cli-... is expected)" ;;
+        esac
+        install_linux_component "$comp" "$CUEMOL_INSTALL_FROM"
+        say ""
+        say "Installed $comp $VERSION. Run: $comp --help"
+    else
+        local comps=${CUEMOL_COMPONENTS:-cuetty tritium_cli}
+        # All named rightly before anything is downloaded.
+        for comp in $comps; do
+            case "$comp" in
+            cuetty | tritium_cli) ;;
+            *) die "CUEMOL_COMPONENTS: no such component: $comp (there are cuetty and tritium_cli)" ;;
+            esac
+        done
+        [ -n "${comps// /}" ] || die "CUEMOL_COMPONENTS names nothing to install"
+        for comp in $comps; do
+            install_linux_component "$comp" ""
+        done
+        say ""
+        say "Installed CueMol3 $VERSION for Linux ($comps). Each command has --help."
     fi
 
-    local root=${CUEMOL_INSTALL_DIR:-$HOME/.local/share/cuemol}
-    local dest="$root/$VERSION"
-    say "Installing into $dest ..."
-    mkdir -p "$root"
-    # Unpacked beside the destination and renamed, so that a run cut short
-    # never leaves half a version under its final name.
-    local fresh="$root/.$VERSION.new.$$"
-    STAGED=$fresh
-    mkdir "$fresh"
-    tar -xzf "$tarball" -C "$fresh" --no-same-owner
-    [ -x "$fresh/$name/bin/cuetty" ] || die "the archive is not a cuetty tarball ($name/bin/cuetty is missing)"
-    rm -rf "$dest"
-    mv "$fresh/$name" "$dest"
-    rm -rf "$fresh"
-    STAGED=
-
-    link_command "$dest/bin/cuetty" cuetty
-    say ""
-    say "Installed cuetty $VERSION. Run: cuetty --help"
-
     local old
-    old=$(find "$root" -mindepth 1 -maxdepth 1 -type d ! -name "$VERSION" ! -name '.*' 2>/dev/null || true)
+    old=$(find "$LINUX_ROOT" -mindepth 1 -maxdepth 1 -type d ! -name "$VERSION" ! -name '.*' 2>/dev/null || true)
     if [ -n "$old" ]; then
         say ""
         say "Older versions are still there; remove them when you no longer need them:"
@@ -207,8 +242,8 @@ main() {
 
     VERSION=${CUEMOL_VERSION:-}
     if [ -z "$VERSION" ] && [ -n "$from" ]; then
-        # CueMol3-3.0.12.593-macOS-..., cuetty-3.0.12.593-linux-x64.tar.gz
-        VERSION=$(basename "$from" | sed -n 's/^[A-Za-z0-9]*-\([0-9][0-9.]*\)-.*/\1/p')
+        # CueMol3-3.0.12.593-macOS-..., cuetty-3.0.12.593-linux-x64.tar.gz, tritium_cli-...
+        VERSION=$(basename "$from" | sed -n 's/^[A-Za-z0-9_]*-\([0-9][0-9.]*\)-.*/\1/p')
     fi
     VERSION=${VERSION#v}
     [ -n "$VERSION" ] || die "set CUEMOL_VERSION to the version to install, e.g. CUEMOL_VERSION=v3.0.12.593 (see $REPO_URL/releases)"

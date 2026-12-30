@@ -106,6 +106,13 @@ if [ "${CUEMOL2_CLI_ONLY:-OFF}" = "ON" ]; then
     BUILD_XPCJS_BINDINGS=OFF
     BUILD_TESTS=OFF
     REQUIRE_LIBLZMA=ON
+    # CUEMOL2_NODEJS_BINDINGS=ON on top of it: the node.js binding and the
+    # TypeScript wrappers too, for the portable headless tritium_cli (still no
+    # Python, no XPCOM, no tests).
+    if [ "${CUEMOL2_NODEJS_BINDINGS:-OFF}" = "ON" ]; then
+        BUILD_NODEJS_BINDINGS=ON
+        ENABLE_TYPESCRIPT=ON
+    fi
 fi
 
 # Windows-specific cmake flags: compiler (see win_cc.sh), Perl without spaces

@@ -79,7 +79,32 @@ first**:
    ```
    `bodyLen` must be non-zero -- an empty body is the exact failure v2.3.7.484
    shipped with. Expect macOS arm64/x64 and Windows tar.bz2 for CueMol2, plus
-   dmg / exe / deb / AppImage for CueMol3.
+   dmg / exe / deb / AppImage for CueMol3, the two Linux tarballs
+   (`cuetty-*` and `tritium_cli-*-linux-x64.tar.gz`), `install.sh`, and a
+   `.sha256` beside the dmg and beside each tarball.
+
+8. **Offer the release through the one-line installer** -- only if every asset
+   of step 7 that the installer uses is there (the dmg, both tarballs, their
+   `.sha256`, `install.sh`). If one is missing because a build failed, stop
+   here and tell the user: the installer keeps offering the previous release,
+   which is fine (`docs/architecture/install-sh.md`,
+   `docs/plans/261230-install-sh-plan.md`).
+   1. Run the release's own installer into a scratch directory:
+      ```bash
+      w=$(mktemp -d)
+      curl --proto '=https' --tlsv1.2 -fsSL -o "$w/install.sh" \
+        https://github.com/CueMol/cuemol3/releases/download/v<version>/install.sh
+      CUEMOL_VERSION=v<version> CUEMOL_APP_DIR=$w/Applications CUEMOL_BIN_DIR=$w/bin \
+        bash "$w/install.sh" && "$w/bin/tritium_cli" --version
+      ```
+   2. Tell the user it passed, and that the entry script in the docs
+      repository (`cuemol3_docs`, `docs/install.sh`) can now name this release:
+      its `CUEMOL_TAG` line. That repository is theirs to change and deploys
+      on push to main, so do not edit it unless asked.
+   3. After they have deployed it, `curl --proto '=https' --tlsv1.2 -fsSL
+      https://cuemol.org/install.sh | bash` (again with scratch
+      `CUEMOL_APP_DIR` / `CUEMOL_BIN_DIR`) is the one check of the redirect
+      and the entry.
 
 ## Notes
 

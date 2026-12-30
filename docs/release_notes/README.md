@@ -57,6 +57,22 @@ changed for them.
 5. Check the published release: the body should be the file from step 2, and all
    the expected assets should be attached.
 
+6. Offer the release through the one-line installer
+   (`curl ... https://cuemol.org/install.sh | bash`; see
+   `docs/architecture/install-sh.md`). The entry script on the docs site names
+   one release by its tag, so a new release is not installed by it until that
+   tag is changed by hand:
+
+   - Only when the release has the macOS dmg, both Linux tarballs (`cuetty-*`,
+     `tritium_cli-*`), a `.sha256` beside each of the three, and `install.sh`.
+     A release where one of the builds failed is skipped; the installer goes
+     on offering the previous one.
+   - Run the release's own `install.sh` once with `CUEMOL_VERSION=v<version>`
+     (into scratch directories: `CUEMOL_APP_DIR`, `CUEMOL_BIN_DIR`).
+   - In the `cuemol3_docs` repository, change `CUEMOL_TAG` in
+     `docs/install.sh` (with the documentation update for the release), and
+     after it is deployed run the one-liner once.
+
 To correct the notes after publishing, edit the release rather than re-tagging:
 
 ```sh
