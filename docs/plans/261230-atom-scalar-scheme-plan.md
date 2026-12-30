@@ -173,7 +173,9 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
   scheme の値をそのまま倍率として返す。`section.tuber` (縦横比) は保たれる。
 - 太さは pivot 原子の値を使い、残基の間は線形に補間する。
 - `TubeRenderer::renderSplineTo` の `e11` / `e12` が 0 かの判定は、倍率を掛ける前のベクトルで行う。今は掛けた後に
-  調べ、0 なら隣の断面で置き換えるので、太さ 0 の残基に直前の太さの細い筒が残る。
+  調べ、0 なら隣の断面で置き換えるので、太さ 0 の残基に直前の太さの細い筒が残る。法線 (`getNormVec`) も倍率を
+  掛ける前の `e11` / `e12` から作る (1 つ前の断面の `e21` / `e22` も同じ)。掛けた後の 0 から作ると法線が 0 になり、
+  筒の先端の陰影が崩れる。倍率は縦横同じなので、太さが 0 でない所の絵は変わらない。
 - **scheme を `getEScl` の中で評価してはいけない**。`getEScl` は座標更新のとき複数の thread から呼ばれ、smart pointer の
   コピー (参照カウントが atomic でない) や選択の評価ができない (`../architecture/tube-gpu-mesh.md`)。
   `beginRend` で pivot 原子の値を全部求めて「atom ID -> 値」の表に置き、`getEScl` は表を引くだけにする。
