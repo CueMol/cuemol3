@@ -74,10 +74,14 @@ public:
 範囲への写し方は同じなので、3 つの共通の親 `RampScalar` (abstract) に置く。subclass は「原子の量を返す」
 関数だけを書く。
 
-- `auto`: `none` / `mol` / `rend` (`BfacColoring` と同じ意味)。`none` では `lowpar` / `highpar` を使う。
-- `lowval` / `highval`: 範囲の両端の値。範囲の外は端の値に留める。範囲の幅が 0 のときは `lowval` と
-  `highval` の中間にする (0 除算を避ける)。
-- 自動範囲は、量を持つ原子だけから決める。
+- `auto`: `none` / `mol` / `rend` (`BfacColoring` と同じ意味) と、`pivot` (renderer が描く残基の pivot 原子だけ。
+  主鎖の renderer 向け。今の putty の範囲)。`none` では `lowpar` / `highpar` を使う。
+- `lowval` / `highval`: 範囲の両端の値。範囲の外は端の値に留める。
+- `curve`: `linear` (両端を結ぶ直線。既定) / `mean` (平均で折れる 2 本の直線。平均のときの値は `midval`)。`mean` は
+  今の putty の `scale1` に要る。自動範囲のときだけ使える。
+- 範囲の幅が 0 のときは、`linear` では `lowval` と `highval` の中間、`mean` では `midval` にする (0 除算を避ける。
+  今の putty と同じ値)。
+- 自動範囲と平均は、量を持つ原子だけから決める。
 
 ### 2.3 作らないもの
 
@@ -103,13 +107,13 @@ public:
 |---|---|---|---|
 | `ballstick` | `sphr` | `sphr_scheme` | `UniformScalar` |
 | `cpk` | `vdwr_*` | `vdwr_scheme` | `ElemScalar` |
-| `tube` | `section.width` | `section.width_scheme` | `UniformScalar` |
+| `tube` | `section.width`、`putty_*` | `width_scheme` | `UniformScalar` |
 
 **描画は scheme だけを見る。** 実数の property は、scheme を数値で指定するための入口になる。
 
 - **書く**: `sphr = 0.3` は、scheme を `UniformScalar(0.3)` にするのと同じ。既に別の scheme が付いていても
   `UniformScalar` に戻る。`vdwr_C = 1.8` は `ElemScalar` の炭素の値を変える。`ElemScalar` でなければ
-  `ElemScalar` に戻してから変える。
+  `ElemScalar` に戻してから変える。`putty_mode` を `none` 以外にすると `BfacScalar` になる (§3.4)。
 - **読む**: 一様なら (`cpk` は `ElemScalar` なら) その値。それ以外の scheme のときは、最後に数値で指定した値を返す。
 - **型は変わらない**ので、既存の scene、style (`data/default_style.xml` の `sphr` など)、script、inspector、console の
   `set_node_prop` はそのまま動く。
@@ -122,6 +126,9 @@ file になる。scheme を使った scene を古い CueMol で開くと、知�
 **undo**: `PaintScalar` が付いた renderer に `sphr = 0.3` を入れて undo したら、`PaintScalar` が戻らなければならない。
 undo は変えた property の名前と古い値を記録するので、そのままでは `sphr` の古い値を入れ直すだけで、`PaintScalar` が
 消える。実数の setter が scheme の class を変えるときは、scheme の変更も記録する。
+
+**style**: style が `sphr` などの数値を変えても、利用者が付けた scheme は残す (style の適用と、利用者の書き込みを
+区別する)。区別の仕方は段階 1 で `applyStyles` の経路を見て決める。
 
 どの renderer も、2 つの property と、scheme の中 (`getParentName()` が scheme の名前か「その名前 + `.`」で始まる) の
 変更を `propChanged` で受けて表示を作り直す。`coloring` の扱いと同じ。
@@ -147,19 +154,36 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 
 ### 3.4 `tube`
 
-- scheme は `TubeSection` が持つ。`TubeSection` は `ribbon` / `cartoon` の helix・sheet・coil も使い、継ぎ目の計算
-  (`JctTable`、`Ribbon2Renderer`) が `getWidth()` の 1 つの値を前提にしている。**`ribbon` / `cartoon` は scheme を見ず、
-  今と同じ実数の `width` で描く**。GUI と op は、この 2 つには scheme の指定を出さない。
-- 断面の表 (`setupSectionTable`) には幅が掛かっている。一様なら今のまま。それ以外では幅 1 で表を作り、
-  `getEScl` が原子の値を倍率として返す。`section.tuber` (縦横比) は保たれる。
-- 太さは pivot 原子の値を使い、残基の間は線形に補間する (putty と同じ)。
+- scheme は `TubeSection` ではなく `TubeRenderer` が持つ。`TubeSection` は `ribbon` / `cartoon` も使い、継ぎ目の計算
+  (`JctTable`、`Ribbon2Renderer`) が幅 1 つを前提にしているため。`ribbon` / `cartoon` は何も変わらない。
+- 断面の表 (`setupSectionTable`) には `section.width` が掛かっている。`tube` では幅 1 で作った表を使い、`getEScl` が
+  scheme の値をそのまま倍率として返す。`section.tuber` (縦横比) は保たれる。
+- 太さは pivot 原子の値を使い、残基の間は線形に補間する。
 - **scheme を `getEScl` の中で評価してはいけない**。`getEScl` は座標更新のとき複数の thread から呼ばれ、smart pointer の
   コピー (参照カウントが atomic でない) や選択の評価ができない (`../architecture/tube-gpu-mesh.md`)。
   `beginRend` で pivot 原子の値を全部求めて「atom ID -> 値」の表に置き、`getEScl` は表を引くだけにする。
 - 表を作り直すのは mesh を作り直すときだけ。座標だけの更新 (trajectory の再生など) では、`DistScalar` や距離を使う
   選択文の値は古いままになる。色も同じ挙動なので揃える。
-- **putty は残し、今と同じく太さに掛かる倍率とする**。一様なら今と同じ絵になり、特別扱いは要らない。
 - `nucl` は subclass で、筒の部分にそのまま効く見込み。目視で確かめる。
+
+**putty**: `putty_mode`、`putty_tgt`、`putty_loscl`、`putty_hiscl` は指定の入口として残し、putty の計算そのもの
+(`beginRend` の範囲の集計と `getEScl` の変換) は消す。数値の property から次の scheme を作る
+(w = `section.width`、lo = `putty_loscl`、hi = `putty_hiscl`):
+
+| `putty_mode` | 作る scheme |
+|---|---|
+| `none` | `UniformScalar(w)` |
+| `linear1` | `BfacScalar`: `auto=pivot`、`curve=linear`、`lowval = w / lo`、`highval = w * hi` |
+| `scale1` | `BfacScalar`: `auto=pivot`、`curve=mean`、`lowval = w / lo`、`midval = w`、`highval = w * hi` |
+
+`putty_tgt` は `BfacScalar` の `source` になる。
+
+- `section.width` と `putty_*` のどれを変えても、5 つの値から scheme を作り直す。1 つずつ scheme に書き込む形には
+  しない (`section.width` を変えると両端の値も変わるうえ、読み込みの順で結果が変わってしまう)。
+- GUI の putty の行、PyMOL の `cartoon putty` は、今の property を書くのでそのまま動く。
+- **今と絵が変わる所が 1 つある**: 今の putty は B-factor を補間してから太さに変え、scheme は太さに変えてから補間する。
+  `linear1` では同じ結果になる。`scale1` では、隣り合う 2 残基の B-factor が平均をまたぐ区間の途中だけ、太さが
+  わずかに変わる (残基の位置での太さは同じ)。この差は受け入れる。
 
 ## 4. 段階
 
@@ -187,6 +211,7 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
   円柱の primitive (`CylinderIdxGpuPrim`) が半径を 1 つしか持たないので、shader の変更が要る。
 - `dsurface` の `vdwr_*`: EDTSurf の経路は半径を元素の 7 種類の表 (`rasrad`) で渡すので、任意の値を渡せない。
 - `ribbon` / `cartoon` の coil の太さ: helix や sheet との継ぎ目の計算も変わる (§3.4)。
+- putty の行を GUI から消し、scheme の「B-factor」に一本化するか: 段階 4 で画面の案と一緒に決める。
 
 ## 5. テスト
 
@@ -199,7 +224,8 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 | `PaintScalar`: 先に一致した行が勝ち、一致しない原子は `base` の値になる。行の追加を undo すると戻る | 1 |
 | `PaintScalar` (`base` つき) を `.qsc` に保存して読み直すと、`sphr` に負けずに同じ scheme になる | 1 |
 | `cpk`: `collectOccluderBounds` の半径が scheme の値になる (GL なしで半径を見られる経路) | 1 |
-| `RampScalar` (`BfacScalar` で見る): 自動範囲の両端が `lowval` / `highval`、幅 0 で NaN にならない | 2 |
+| putty の互換: `linear1` / `scale1` の残基の位置での太さが、今の式の値と同じ (B-factor が全部同じ場合を含む) | 2 |
+| `section.width` を後から変えても、putty の太さがそれに比例する | 2 |
 | `AtomPropScalar`: property の無い原子は `base` の値になり、自動範囲にも入らない | 2 |
 | `tube`: 座標だけの更新 (並列) と作り直しで、同じ頂点になる | 2 |
 
