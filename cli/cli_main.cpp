@@ -40,6 +40,8 @@ namespace po = boost::program_options;
 
 struct Config
 {
+    /// --help was given: the usage has been printed and there is nothing to run.
+    bool help = false;
     bool interactive;
     std::string input_file;
     std::string config_file;
@@ -141,7 +143,9 @@ std::optional<Config> parse_arguments(int argc, const char *argv[])
         // Handle help option
         if (vm.count("help")) {
             std::cout << desc << std::endl;
-            return std::nullopt;
+            Config help_only{};
+            help_only.help = true;
+            return help_only;
         }
 
         po::notify(vm);
@@ -321,6 +325,8 @@ int internal_main(int argc, const char *argv[])
     if (!config) {
         return 1;
     }
+    // Asking for the usage is not a failure.
+    if (config->help) return 0;
 
     if (!checkCpu()) return 1;
 
