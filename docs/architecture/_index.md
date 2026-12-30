@@ -491,6 +491,10 @@ architecture, it belongs here.
   「Use settings」のみ) と loop guard、別の app data を足す手順。レンダー時の設定 -> umbreon exporter の
   写像は C++ `UmbreonSceneExporter::applyRenderSettings` に一本化し、tritium / cuetty / Python が共有する
   (設定の無い scene は class 既定 + camera の projection)。
+- [インストールスクリプト (`build_scripts/install.sh`)](install-sh.md) (日本語) --
+  root なしで mac のアプリ (と `tritium_cli` のリンク) か Linux の cuetty を入れるスクリプト。
+  版の受け取り方、手順 (アプリの入れ替え方、tarball の展開)、同じ release の `.sha256` での照合と
+  その限界、アセット名の契約、release への添付と CI の確認。
 - [headless の console (`tritium_cli --headless`)](headless-cli.md) (日本語) --
   window もアプリも無しに、`tritium_cli` 自身のプロセスで engine を動かして console のコマンドを流す
   (script を流して保存・レイトレース)。engine の bundle (`headless.cjs`) と入口・sysconfig・addon の
