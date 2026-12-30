@@ -7,13 +7,15 @@ CueMol3 を、root なしで利用者の `$HOME` に入れるスクリプト。1
   `cuetty` (完成した scene と動画フレームのレンダリング。[cuetty-linux-portable.md](cuetty-linux-portable.md)) と
   `tritium_cli` (window の無い console。[headless-cli.md](headless-cli.md) §8)。既定は両方。
 
-各 release に添付される。`curl ... https://cuemol.org/install.sh | bash` の 1 行で入るようにする
-残り (docs のサイトに置く入口、`cuemol.org` の転送、利用者向けの案内) は
-[計画](../plans/261230-install-sh-plan.md) にある。今は、release から落として自分で実行する:
+各 release に添付される。利用者は 1 行で入れる (§7):
 
 ```sh
-CUEMOL_VERSION=v3.0.12.593 bash install.sh
+curl --proto '=https' --tlsv1.2 -fsSL https://cuemol.org/install.sh | bash
 ```
+
+release から落として自分で実行してもよい: `CUEMOL_VERSION=v3.0.12.593 bash install.sh`。
+1 行のほうが実際に使えるようになるまでの残り (入口の公開、利用者向けの案内) は
+[計画](../plans/261230-install-sh-plan.md) にある。
 
 ## 1. 入れる版
 
@@ -115,3 +117,44 @@ CUEMOL_VERSION=v3.0.12.593 bash install.sh
   - `cuetty_portable_check` と `headless_portable_check` (素の rockylinux:8 と ubuntu:22.04) が、それぞれ
     作った tarball を同じように 2 回入れ、リンク経由で `cuetty --help` / `tritium_cli --version` を流す。
     2 つを続けて落として入れる既定の経路は、最初の tag で実物を見る。
+
+## 7. 1 行での配り方
+
+`cuemol.org/install.sh` -> docs のサイトの入口 -> **版を明示した** release の `install.sh`、の 3 段。
+`releases/latest` は使わない。
+
+1. **`cuemol.org`** (Xserver の Apache)。全てのパスを docs のサイトへ 301 で飛ばす規則の前に、
+   `.htaccess` に次の 1 行がある (302: 行き先をキャッシュに固定させない。`cuemol.org` と
+   `www.cuemol.org` の両方に効く)。
+
+   ```apache
+   RewriteRule ^install\.sh$ https://cuemol.github.io/cuemol3_docs/install.sh [R=302,L,QSD]
+   ```
+
+2. **docs のサイトの入口** (`cuemol3_docs` の `docs/install.sh`。MkDocs は `docs/` 直下の file を
+   サイトの最上位にそのまま出す)。数行のスクリプトで、配る版の tag を 1 行 (`CUEMOL_TAG`) で持つ。
+   GitHub Pages は静的な file しか返せない (転送を書けない) ので、転送ではなくスクリプトにしてある。
+   この repository に写しは持たない。
+   - 版は `CUEMOL_VERSION` があればそれ、無ければ `CUEMOL_TAG`。
+   - その release の `install.sh` を一時 file に落とす (パイプで bash に流さない。404 のとき空の入力を
+     実行して成功に見えるため)。落とせなければ「この release には installer が無い」と出して非 0 で終わる。
+   - 落とせたら、版を `CUEMOL_VERSION` に入れて実行する。
+
+3. **release の `install.sh`** (この文書の本体)。
+
+**入口の tag は人が書き換える** (`docs/release_notes/README.md` の手順 6、release skill の手順 8)。
+書き換えるのは、その release に dmg、2 つの tarball、それぞれの `.sha256`、`install.sh` が揃ったのを
+見てから。どれかの build が落ちた release は飛ばす。
+
+- **この形にした理由**: release を作る job は 2 つの workflow (`build2.yml` の `release_build`、
+  `build_linux.yml`) にあり、どちらが先に終わるかは決まっていない。`releases/latest` を指すと、先に
+  終わった job が release を作った時点で新しい版に切り替わり、残りのアセットや `install.sh` が 404 に
+  なる時間ができる。tag を明示し、揃ってから書き換えれば、利用者は揃っていない release を見ない。
+  書き換えを忘れても、前の版が入り続けるだけで壊れない。
+- **入口が指す版は、最新でなくてよい**。`install.sh` の役目は「動く版を 1 つ入れること」で、最新に
+  保つのは入れた後の updater の役目 (mac はアプリの updater)。Linux の tarball には updater が無く、
+  `install.sh` の再実行が更新の手段になる。
+- 本体はいつも入れる版と同じ release のものなので、スクリプトとアセットの版が揃う (`CUEMOL_VERSION` で
+  前の版を指定したときも、その版の本体が動く。`install.sh` を添付し始めた版より前は指定できない)。
+- 配布元を守るのは運用: `cuemol3_docs` と `cuemol3` の既定の branch の保護、Xserver のアカウントの
+  2 要素認証、ドメインの更新を切らさないこと。
