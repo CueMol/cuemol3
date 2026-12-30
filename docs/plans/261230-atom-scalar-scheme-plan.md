@@ -198,7 +198,8 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 - 内部の scheme は `beginRend` で 5 つの値から毎回作る。値が変わったときに作り直す形にはしない: `section` は入れ子の
   object で、読み込みと style の適用では `TubeSection` に直接値が入り、`TubeRenderer` には知らされない。
 - GUI の putty の行、PyMOL の `cartoon putty` は、今の property を書くのでそのまま動く。ただし `width_scheme` が
-  付いていると putty が見えないので、`cartoon putty` は同じ transaction の中で `width_scheme` を reset する。
+  付いていると見た目が変わらないので、`cartoon putty` と `cartoon tube` は同じ transaction の中で `width_scheme` を
+  reset する (両方を扱う `applyCartoonType` の 1 箇所)。
 - **今と絵が変わる所が 1 つある**: 今の putty は B-factor を補間してから太さに変え、scheme は太さに変えてから補間する。
   `linear1` では同じ結果になる。`scale1` では、隣り合う 2 残基の B-factor が平均をまたぐ区間の途中だけ、太さが
   わずかに変わる (残基の位置での太さは同じ)。この差は受け入れる。
