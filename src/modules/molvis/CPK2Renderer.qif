@@ -8,6 +8,7 @@
 
 #include <modules/molstr/MolRenderer.qif>
 #include <modules/molstr/MolSelection.qif>
+#include <modules/molstr/ScalarScheme.qif>
 
 runtime_class CPK2Renderer extends MolRenderer
 {
@@ -38,6 +39,10 @@ runtime_class CPK2Renderer extends MolRenderer
 
   property real vdwr_X => m_vdwr_X;
   default vdwr_X = 1.7;
+
+  /// Radius per atom; vdwr_* are used for the atoms it has no value for
+  property object<ScalarScheme$> vdwr_scheme => redirect(getVdwrScheme, setVdwrScheme);
+  default vdwr_scheme = molstr::ScalarScheme::createDefaultS();
 
   property integer detail => m_nDetail;
   default detail = 10;

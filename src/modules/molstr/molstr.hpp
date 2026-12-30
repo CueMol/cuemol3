@@ -72,6 +72,9 @@ namespace molstr {
   class ColoringScheme;
   typedef qlib::LScrSp<ColoringScheme> ColoringSchemePtr;
 
+  class ScalarScheme;
+  typedef qlib::LScrSp<ScalarScheme> ScalarSchemePtr;
+
   MC_DECL_SCRSP(MolRenderer);
 }
 

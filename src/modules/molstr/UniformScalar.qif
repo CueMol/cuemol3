@@ -1,0 +1,20 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme with the same value for all atoms
+//
+
+#include "ScalarScheme.qif"
+
+runtime_class UniformScalar extends ScalarScheme
+{
+  client_hdr "ScalarScheme.hpp";
+  client_name molstr::UniformScalar;
+
+  scriptable;
+  cloneable;
+  smartptr;
+
+  // not "value", which the XML reader takes as the value of the node itself
+  property real val => m_dVal;
+  default val = 1.0;
+};

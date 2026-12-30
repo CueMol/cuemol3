@@ -1,0 +1,16 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme that leaves every atom to the numeric properties
+//
+
+#include "ScalarScheme.qif"
+
+runtime_class DefaultScalar extends ScalarScheme
+{
+  client_hdr "ScalarScheme.hpp";
+  client_name molstr::DefaultScalar;
+
+  scriptable;
+  cloneable;
+  smartptr;
+};

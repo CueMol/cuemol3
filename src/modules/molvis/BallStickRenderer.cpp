@@ -380,10 +380,19 @@ void BallStickRenderer::beginRend(DisplayContext *pdl)
 
   m_nDetailOld = pdl->getDetail();
   setupDetail(pdl, m_nDetail);
+
+  startSphrEval(getClientMol());
+}
+
+void BallStickRenderer::startSphrEval(const MolCoordPtr &pMol)
+{
+  m_sphrEval.start(m_pSphrScheme, ScalarSchemePtr(MB_NEW UniformScalar(m_sphr)), pMol, this);
 }
 
 void BallStickRenderer::endRend(DisplayContext *pdl)
 {
+  m_sphrEval.end();
+
   if ( m_fRing && !qlib::isNear4(m_tickness, 0.0) ) {
     // no name: a plate stands for no single atom (see display())
     pdl->loadName(-1);
@@ -415,9 +424,10 @@ void BallStickRenderer::rendAtom(DisplayContext *pdl, MolAtomPtr pAtom, bool)
   if (m_bDrawRingOnly)
     return;
 
-  if (m_sphr>0.0) {
+  const double radius = getAtomRadius(pAtom);
+  if (radius>0.0) {
     pdl->color(ColSchmHolder::getColor(pAtom));
-    pdl->sphere(m_sphr, pAtom->getPos());
+    pdl->sphere(radius, pAtom->getPos());
   }
 }
 
@@ -485,10 +495,10 @@ void BallStickRenderer::drawVBondType1(MolAtomPtr pAtom1, MolAtomPtr pAtom2,
   ColorPtr pcol2 = ColSchmHolder::getColor(pAtom2);
 
   const double vbscl1 = m_bondw * 2.5;
-  const double vbscl2 = m_sphr * 2.0;
 
-  const Vector4D del1 = dv.scale(vbscl2) + dvd.scale(vbscl1);
-  const Vector4D del2 = dv.scale(-vbscl2) + dvd.scale(vbscl1);
+  // the second line starts outside the spheres of the two atoms
+  const Vector4D del1 = dv.scale(getAtomRadius(pAtom1) * 2.0) + dvd.scale(vbscl1);
+  const Vector4D del2 = dv.scale(getAtomRadius(pAtom2) * -2.0) + dvd.scale(vbscl1);
 
   if ( pcol1->equals(*pcol2.get()) ) {
     // single-color bond
@@ -713,7 +723,8 @@ void BallStickRenderer::propChanged(qlib::LPropEvent &ev)
       ev.getName().equals("ring") ||
       ev.getName().equals("thickness") ||
       ev.getName().equals("ringcolor") ||
-      ev.getName().equals("glrender_mode")) {
+      ev.getName().equals("glrender_mode") ||
+      ScalarScheme::isChanged(ev, "sphr_scheme")) {
     invalidateDisplayCache();
   }
   else if (ev.getParentName().equals("coloring")||
@@ -737,6 +748,7 @@ void BallStickRenderer::renderShaderImpl(DisplayContext *pdc)
   // initialize the coloring scheme
   getColSchm()->start(pMol, this);
   pMol->getColSchm()->start(pMol, this);
+  startSphrEval(pMol);
 
   const qlib::uid_t nSceneID = getSceneID();
 
@@ -763,7 +775,7 @@ void BallStickRenderer::renderShaderImpl(DisplayContext *pdc)
       if (pAtom.isnull()) continue; // ignore errors
 
       quint32 devcode = ColSchmHolder::getColor(pAtom)->getDevCode(nSceneID);
-      m_pSphGpuPrim->setData(i, pAtom->getPos(), (float)m_sphr, devcode,
+      m_pSphGpuPrim->setData(i, pAtom->getPos(), (float)getAtomRadius(pAtom), devcode,
                              gfx::encodeHitName(aid));
       ++i;
     }
@@ -848,6 +860,7 @@ void BallStickRenderer::renderShaderImpl(DisplayContext *pdc)
   // finalize the coloring scheme
   getColSchm()->end();
   pMol->getColSchm()->end();
+  m_sphrEval.end();
 }
 
 //////////////////////
@@ -863,6 +876,7 @@ void BallStickRenderer::renderCoordTexImpl(DisplayContext *pdc)
 
   getColSchm()->start(pMol, this);
   pMol->getColSchm()->start(pMol, this);
+  startSphrEval(pMol);
   const qlib::uid_t nSceneID = getSceneID();
 
   // Build the atom texel layout.
@@ -882,6 +896,7 @@ void BallStickRenderer::renderCoordTexImpl(DisplayContext *pdc)
     ctAlloc(pdc, pMol);
     getColSchm()->end();
     pMol->getColSchm()->end();
+    m_sphrEval.end();
     return;
   }
 
@@ -907,6 +922,7 @@ void BallStickRenderer::renderCoordTexImpl(DisplayContext *pdc)
   if (!ctAlloc(pdc, pMol)) {
     getColSchm()->end();
     pMol->getColSchm()->end();
+    m_sphrEval.end();
     return;
   }
 
@@ -916,7 +932,7 @@ void BallStickRenderer::renderCoordTexImpl(DisplayContext *pdc)
     const int aid = ctAtomIDAt(i);
     MolAtomPtr pAtom = pMol->getAtom(aid);
     quint32 devcode = ColSchmHolder::getColor(pAtom)->getDevCode(nSceneID);
-    m_sphIdxGpuPrim.setData(i, i, static_cast<float>(m_sphr), devcode,
+    m_sphIdxGpuPrim.setData(i, i, static_cast<float>(getAtomRadius(pAtom)), devcode,
                             gfx::encodeHitName(aid));
   }
   m_sphIdxGpuPrim.setCoordTex(ctTexture(), 0);
@@ -956,6 +972,7 @@ void BallStickRenderer::renderCoordTexImpl(DisplayContext *pdc)
 
   getColSchm()->end();
   pMol->getColSchm()->end();
+  m_sphrEval.end();
 
 
   LOG_DPRINTLN("BallStickRenderer> rendered %d atoms, %d bonds (coord texture)",

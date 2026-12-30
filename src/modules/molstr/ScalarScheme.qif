@@ -1,0 +1,22 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme (atom -> number) scripting interface
+//
+
+#ifndef SCALAR_SCHEME_QIF_INCLUDED
+#define SCALAR_SCHEME_QIF_INCLUDED
+
+runtime_class ScalarScheme
+{
+  client_hdr "ScalarScheme.hpp";
+  client_name molstr::ScalarScheme;
+
+  // The renderers of the other modules have properties of this type
+  dllexport MOLSTR_API;
+
+  scriptable;
+  abstract;
+  smartptr;
+};
+
+#endif

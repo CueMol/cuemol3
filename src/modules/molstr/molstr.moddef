@@ -26,6 +26,11 @@
 #include "BfacColoring.qif"
 #include "RectSelDrawObj.qif"
 #include "SolidColoring.qif"
+#include "ScalarScheme.qif"
+#include "DefaultScalar.qif"
+#include "UniformScalar.qif"
+#include "ElemScalar.qif"
+#include "PaintScalar.qif"
 #include "ResidRangeSet.qif"
 #include "TopparManager.qif"
 
@@ -60,6 +65,12 @@ module molstr
   CPKColoring uuid ba8900a6-3fa0-499d-9ef1-72b602fddcd3;
   BfacColoring;
   SolidColoring;
+
+  ScalarScheme;
+  DefaultScalar;
+  UniformScalar;
+  ElemScalar;
+  PaintScalar;
 
   PDBFileReader;
   PDBFileWriter;

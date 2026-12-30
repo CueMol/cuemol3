@@ -8,6 +8,7 @@
 
 #include <modules/molstr/MolRenderer.qif>
 #include <modules/molstr/MolSelection.qif>
+#include <modules/molstr/ScalarScheme.qif>
 
 runtime_class BallStickRenderer extends MolRenderer
 {
@@ -23,6 +24,10 @@ runtime_class BallStickRenderer extends MolRenderer
 
   property real sphr => m_sphr;
   default sphr = 0.3;
+
+  /// Sphere radius per atom; sphr is used for the atoms it has no value for
+  property object<ScalarScheme$> sphr_scheme => redirect(getSphrScheme, setSphrScheme);
+  default sphr_scheme = molstr::ScalarScheme::createDefaultS();
 
   property integer detail => m_nDetail;
   default detail = 3;

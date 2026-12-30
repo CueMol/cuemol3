@@ -15,6 +15,8 @@ AutoBondCrit.cpp
 ColoringScheme.cpp
 CPKColoring.cpp
 BfacColoring.cpp
+ScalarScheme.cpp
+PaintScalar.cpp
 SimpleRenderer.cpp
 SimpleRendererGLSL.cpp
 MolAtomRenderer.cpp
@@ -79,6 +81,11 @@ CPKColoring.qif
 BfacColoring.qif
 ColoringScheme.qif
 SolidColoring.qif
+ScalarScheme.qif
+DefaultScalar.qif
+UniformScalar.qif
+ElemScalar.qif
+PaintScalar.qif
 SimpleRenderer.qif
 SelCommand.qif
 MolSelection.qif

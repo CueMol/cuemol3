@@ -14,6 +14,7 @@
 
 #include <modules/molstr/MolAtomRenderer.hpp>
 #include <modules/molstr/CoordTexSupport.hpp>
+#include <modules/molstr/ScalarScheme.hpp>
 
 #include <vector>
 
@@ -43,6 +44,13 @@ namespace molvis {
     double m_vdwr_S;
     double m_vdwr_P;
     double m_vdwr_X;
+
+    /// Atom -> radius. m_vdwr_* are the radii of the atoms it has no value for
+    /// (all atoms, with the default scheme).
+    ScalarSchemePtr m_pVdwrScheme;
+
+    /// Evaluator of the radius, valid during a drawing pass
+    ScalarEvaluator m_vdwrEval;
 
     /// Detail of mesh rendering
     int m_nDetail;
@@ -124,8 +132,14 @@ namespace molvis {
     int getDetail() const { return m_nDetail; }
     void setDetail(int n) { m_nDetail = n; }
 
+    ScalarSchemePtr getVdwrScheme() const { return m_pVdwrScheme; }
+    void setVdwrScheme(const ScalarSchemePtr &p) { m_pVdwrScheme = p; }
+
   private:
-    double getVdWRadius(MolAtomPtr pAtom);
+    /// Start an evaluator of the radius (m_vdwrEval for the drawing passes)
+    void startVdwrEval(ScalarEvaluator &eval, const MolCoordPtr &pMol);
+
+    double getVdWRadius(const MolAtomPtr &pAtom) const { return m_vdwrEval.getValue(pAtom); }
 
     ///////////////////////////////////
     // VBO Rendering implementation
