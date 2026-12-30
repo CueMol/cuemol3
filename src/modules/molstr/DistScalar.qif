@@ -1,0 +1,17 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme by the distance from the center of the molecule
+//
+
+#include "RampScalar.qif"
+
+runtime_class DistScalar extends RampScalar
+{
+  client_hdr "RampScalar.hpp";
+  client_name molstr::DistScalar;
+
+  scriptable;
+  cloneable;
+  smartptr;
+
+};

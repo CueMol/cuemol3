@@ -11,9 +11,14 @@
 #include "SplineRenderer.hpp"
 #include "TubeSection.hpp"
 #include "SplineTubeRenderer.hpp"
-#include <qlib/Vector2D.hpp>
+#include <modules/molstr/ScalarScheme.hpp>
+
+#include <unordered_map>
 
 namespace molvis {
+
+  using molstr::ScalarScheme;
+  using molstr::ScalarSchemePtr;
 
   class TubeRenderer : public SplineTubeRenderer
   {
@@ -84,6 +89,31 @@ namespace molvis {
     ///////////////////////////////
 
   private:
+    /// Width per pivot atom. The numeric properties (section.width, putty_*)
+    /// decide the atoms it has no value for (all atoms, with the default
+    /// scheme).
+    ScalarSchemePtr m_pWidthScheme;
+
+    /// Scheme made from the numeric properties
+    ScalarSchemePtr createNumericScheme() const;
+
+    /// Width of the tube at each pivot atom (by atom ID), made by beginRend().
+    /// The parallel coordinate update only looks it up: a scheme cannot be
+    /// evaluated there (smart pointers, selections).
+    std::unordered_map<int, double> m_widthTab;
+
+    void setupWidthTable();
+
+    /// Width at a drawing point, interpolated between the residues
+    double getWidthAt(double par, SplineCoeff *pCoeff) const;
+
+  public:
+    ScalarSchemePtr getWidthScheme() const { return m_pWidthScheme; }
+    void setWidthScheme(const ScalarSchemePtr &p) { m_pWidthScheme = p; }
+
+    ///////////////////////////////
+
+  private:
     int m_nPuttyMode;
 
   public:
@@ -115,10 +145,6 @@ namespace molvis {
     ///////////////////////////////
 
   private:
-    double m_dParHi;
-    double m_dParLo;
-    double m_dParAver;
-
     double m_dPuttyScl;
     double m_dPuttyLoScl;
 
@@ -134,9 +160,6 @@ namespace molvis {
       invalidateDisplayCache();
     }
     double getPuttyLoScl() const { return m_dPuttyLoScl; }
-
-  private:
-    qlib::Vector2D getEScl(double par, SplineCoeff *pCoeff);
 
   };
 

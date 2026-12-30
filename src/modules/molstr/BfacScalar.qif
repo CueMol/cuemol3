@@ -1,0 +1,23 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme by B-factor or occupancy
+//
+
+#include "RampScalar.qif"
+
+runtime_class BfacScalar extends RampScalar
+{
+  client_hdr "RampScalar.hpp";
+  client_name molstr::BfacScalar;
+
+  scriptable;
+  cloneable;
+  smartptr;
+
+  enumdef source {
+    bfac = molstr::BfacScalar::BFS_BFAC;
+    occ = molstr::BfacScalar::BFS_OCC;
+  }
+  property enum source => m_nSource;
+  default source = "bfac";
+};

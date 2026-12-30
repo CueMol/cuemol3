@@ -17,8 +17,8 @@
 
 //#include <molstr/ResiToppar.hpp>
 //#include <molstr/ResiLink.hpp>
-#include <qlib/Vector2D.hpp>
-using qlib::Vector2D;
+#include <modules/molstr/RampScalar.hpp>
+#include <qlib/LPropEvent.hpp>
 
 using namespace molvis;
 using namespace molstr;
@@ -28,11 +28,10 @@ TubeRenderer::TubeRenderer()
 {
   super_t::setupParentData("section");
 
-  m_dParLo = 0.0;
-  m_dParAver= 10.0;
-  m_dParHi= 20.0;
+  m_pWidthScheme = ScalarScheme::createDefaultS();
 
   m_dPuttyScl = 3.0;
+  m_dPuttyLoScl = 3.0;
   m_nPuttyMode = TBR_PUTTY_OFF;
   m_nPuttyTgt = TBR_PUTTY_BFAC;
 
@@ -57,49 +56,52 @@ void TubeRenderer::preRender(DisplayContext *pdc)
 
 void TubeRenderer::beginRend(DisplayContext *pdl)
 {
-
+  // The width is multiplied in renderSplineTo()
   if (!m_pts->isValid())
-    m_pts->setupSectionTable();
+    m_pts->setupSectionTable(1.0);
 
   super_t::beginRend(pdl);
 
-  if (m_nPuttyMode==TBR_PUTTY_OFF) {
-    return;
-  }
+  setupWidthTable();
+}
 
-  // calc max bfac/occ in the putty mode
+ScalarSchemePtr TubeRenderer::createNumericScheme() const
+{
+  const double w = m_pts->getWidth();
+  if (m_nPuttyMode==TBR_PUTTY_OFF)
+    return ScalarSchemePtr(MB_NEW UniformScalar(w));
 
-  SelectionPtr pSel;
+  // linear1: w/loscl -- w*hiscl for min -- max
+  // scale1: w/loscl -- w -- w*hiscl for min -- mean -- max
+  BfacScalar *pRes = MB_NEW BfacScalar(m_nPuttyTgt==TBR_PUTTY_OCC ? BfacScalar::BFS_OCC
+                                                                  : BfacScalar::BFS_BFAC);
+  pRes->setupRamp(RampScalar::RS_AUTO_PIVOT,
+                  m_nPuttyMode==TBR_PUTTY_SCALE1 ? RampScalar::RS_CURVE_MEAN
+                                                 : RampScalar::RS_CURVE_LINEAR,
+                  w/m_dPuttyLoScl, w, w*m_dPuttyScl);
+  return ScalarSchemePtr(pRes);
+}
+
+void TubeRenderer::setupWidthTable()
+{
+  m_widthTab.clear();
+
   MolCoordPtr pMol = getClientMol();
-  //MolRenderer *pMolRend = dynamic_cast<MolRenderer *>(pRend);
-  //if (pMolRend!=NULL && m_nAuto==BFA_REND)
-  pSel = getSelection();
+  if (pMol.isnull())
+    return;
 
-  double dmin = 1.0e100, dmax = -1.0e100, val, dsum = 0.0;
-  int nadd=0;
-  ResidIterator iter(pMol, pSel);
+  ScalarEvaluator eval;
+  eval.start(m_pWidthScheme, createNumericScheme(), pMol, this);
+
+  // All residues: the ends of a drawn segment may refer to the next one
+  ResidIterator iter(pMol);
   for (iter.first(); iter.hasMore(); iter.next()) {
-    MolResiduePtr pRes = iter.get();
-    MolAtomPtr pAtom = getPivotAtom(pRes);
-
-    if (pAtom.isnull()) continue;
-    
-    if (m_nPuttyTgt==TBR_PUTTY_OCC)
-      val = pAtom->getOcc();
-    else
-      val = pAtom->getBfac();
-    
-    dsum += val;
-    dmin = qlib::min(dmin, val);
-    dmax = qlib::max(dmax, val);
-    ++nadd;
+    MolAtomPtr pAtom = getPivotAtom(iter.get());
+    if (!pAtom.isnull())
+      m_widthTab[pAtom->getID()] = eval.getValue(pAtom);
   }
-  
-  m_dParHi = dmax;
-  m_dParLo = dmin;
-  m_dParAver = dsum/double(nadd);
 
-  MB_DPRINTLN("Tube> init high=%f, low=%f, aver=%f OK.", dmax, dmin, m_dParAver);
+  eval.end();
 }
 
 /////////////////////////////////////////////////////
@@ -133,6 +135,9 @@ void TubeRenderer::renderSplineTo(TubeMeshBuilder *pmb, SplineCoeff *pCoeff,
   // Declare Vector variables used in the loop
   Vector4D bnorm, vpt, e11, e12, e21, e22, f1, f2;
   Vector4D prev_bnorm, prev_e1, prev_e2, prev_f;
+  // widths of the current and previous drawing points. e11/e12 (e21/e22) are
+  // unit vectors, so that the normals do not vanish where the width is zero.
+  double width, prev_width = 0.0;
   Vector4D g1, g2, dg1, dg2;
 
   // Color objects used in the loop
@@ -159,7 +164,7 @@ void TubeRenderer::renderSplineTo(TubeMeshBuilder *pmb, SplineCoeff *pCoeff,
       hitName = calcHitName(par, pCoeff);
     pmb->loadName(hitName);
 
-    Vector2D escl = getEScl(par, pCoeff); //Vector2D(1.0, 1.0);
+    width = getWidthAt(par, pCoeff);
 
     pCoeff->interpNormal(par, &bnorm);
     pCoeff->interpAxis(par, &f1, &vpt);
@@ -176,10 +181,6 @@ void TubeRenderer::renderSplineTo(TubeMeshBuilder *pmb, SplineCoeff *pCoeff,
     e12 = v12.normalize();
     e11 = e12.cross(e10);
 
-    // e11/e12 scaling
-    e11 = e11.scale(escl.x());
-    e12 = e12.scale(escl.y());
-
     e21 = prev_e1, e22 = prev_e2, f2 = prev_f;
 
     if (i==0) {
@@ -187,12 +188,14 @@ void TubeRenderer::renderSplineTo(TubeMeshBuilder *pmb, SplineCoeff *pCoeff,
       prev_e1 = e11;
       prev_e2 = e12;
       prev_f = f1;
+      prev_width = width;
       pPrevCol = pCol;
 
-      if (!isSegEndFade() || !isSegEnd(par, pCoeff)) {
+      if (width>0.0 && (!isSegEndFade() || !isSegEnd(par, pCoeff))) {
         // make the tube cap.
         pmb->color(pCol);
-        m_pts->makeCap(pmb, true, getStartCapType(), f1, vpt, e11, e12);
+        m_pts->makeCap(pmb, true, getStartCapType(), f1, vpt,
+                       e11.scale(width), e12.scale(width));
       }
       continue;
     }
@@ -224,14 +227,14 @@ void TubeRenderer::renderSplineTo(TubeMeshBuilder *pmb, SplineCoeff *pCoeff,
       pmb->startRingStrip();
 
     for (j=0; j<=m_pts->getSize(); j++) {
-      g1 = m_pts->getVec(j, e11, e12);
+      g1 = m_pts->getVec(j, e11, e12).scale(width);
       dg1 = m_pts->getNormVec(j, e11, e12);
       pmb->normal(dg1);
       pmb->color(pCol);
       pmb->vertex(f1+g1);
       if (bBand) continue;
 
-      g2 = m_pts->getVec(j, e21, e22);
+      g2 = m_pts->getVec(j, e21, e22).scale(prev_width);
       dg2 = m_pts->getNormVec(j, e21, e22);
       pmb->normal(dg2);
       if (isSmoothColor())
@@ -253,16 +256,18 @@ void TubeRenderer::renderSplineTo(TubeMeshBuilder *pmb, SplineCoeff *pCoeff,
 
     // Post processing
     if (i==ndelta) {
-      if (!isSegEndFade() || !isSegEnd(par, pCoeff)) {
+      if (width>0.0 && (!isSegEndFade() || !isSegEnd(par, pCoeff))) {
         // make cap at the end point.
         pmb->color(pCol);
-        m_pts->makeCap(pmb, false, getEndCapType(), f1, vpt, e11, e12);
+        m_pts->makeCap(pmb, false, getEndCapType(), f1, vpt,
+                       e11.scale(width), e12.scale(width));
       }
     }
 
     prev_e1 = e11;
     prev_e2 = e12;
     prev_f = f1;
+    prev_width = width;
     pPrevCol = pCol;
     prev_par = par;
   }
@@ -271,84 +276,42 @@ void TubeRenderer::renderSplineTo(TubeMeshBuilder *pmb, SplineCoeff *pCoeff,
 
 }
 
-qlib::Vector2D TubeRenderer::getEScl(double par, SplineCoeff *pCoeff)
+double TubeRenderer::getWidthAt(double par, SplineCoeff *pCoeff) const
 {
-  if (m_nPuttyMode==TBR_PUTTY_OFF)
-    return Vector2D(1,1);
+  const int nprev = int(::floor(par));
+  const int nnext = int(::ceil(par));
+  const double rho = par - double(nprev);
 
-  const double prod = 1.0;
-  const double plus = 0.0;
-  
-  int nprev = int(::floor(par));
-  int nnext = int(::ceil(par));
-  double rho = par - double(nprev);
-  
   // pivots kept in the spline topology (raw pointers: this runs in the
   // parallel coordinate update too)
-  const MolAtom *pAtom1 = pCoeff->getPivot(nprev);
-  const MolAtom *pAtom2 = pCoeff->getPivot(nnext);
-  double par1 = 1.0, par2 = 1.0;
+  auto widthOf = [&](int ires, double &w) {
+    const MolAtom *pAtom = pCoeff->getPivot(ires);
+    if (pAtom==NULL)
+      return false;
+    auto iter = m_widthTab.find(pAtom->getID());
+    if (iter==m_widthTab.end())
+      return false;
+    w = iter->second;
+    return true;
+  };
 
-  if (pAtom1!=NULL) {
-    if (m_nPuttyTgt==TBR_PUTTY_OCC)
-      par1 = pAtom1->getOcc();
-    else
-      par1 = pAtom1->getBfac();
+  double w1 = 0.0, w2 = 0.0;
+  const bool b1 = widthOf(nprev, w1);
+  const bool b2 = widthOf(nnext, w2);
 
-  }
-  if (pAtom2!=NULL) {
-    if (m_nPuttyTgt==TBR_PUTTY_OCC)
-      par2 = pAtom2->getOcc();
-    else
-      par2 = pAtom2->getBfac();
-  }
-      
-  // linear interpolation between two residues (if exists)
-  double val;
-  if (rho<F_EPS4)
-    val = par1;
-  else if (1.0-F_EPS4<rho)
-    val = par2;
-  else
-    val = par1 * (1.0-rho) + par2 * rho;
-
-  // convert val to scaling factor
-  if (m_nPuttyMode==TBR_PUTTY_LINEAR1) {
-    // linear conversion
-    // a uniform parameter (hi==lo) would give 0/0 -> NaN width
-    const double rng = m_dParHi-m_dParLo;
-    val = (rng > F_EPS8) ? (val-m_dParLo)/rng : 0.5;
-    val = (m_dPuttyScl-1.0/m_dPuttyLoScl)*val + 1.0/m_dPuttyLoScl;
-  }
-  else if (m_nPuttyMode==TBR_PUTTY_SCALE1) {
-    // multiplication conversion 1
-    // scale val to (1/Nlo -- 1.0 -- Nhi) for (min -- aver -- max)
-    if (val<m_dParAver) {
-      const double rng = m_dParAver-m_dParLo;
-      val = (rng > F_EPS8) ? (val-m_dParLo)/rng : 1.0;
-      // val = ::pow(m_dPuttyLoScl, val-1.0);
-      val = ((m_dPuttyLoScl-1)*val+1.0)/m_dPuttyLoScl;
-    }
-    else {
-      const double rng = m_dParHi-m_dParAver;
-      val = (rng > F_EPS8) ? (val-m_dParAver)/rng : 0.0;
-      // val = ::pow(m_dPuttyScl, val);
-      val = (m_dPuttyScl-1.0)*val + 1.0;
-    }
-  }
-  else {
-    // ERROR
-    MB_ASSERT(false);
-  }
-
-  return Vector2D(val, val);
+  // linear interpolation between two residues (if both exist)
+  if (!b2 || rho<F_EPS4)
+    return b1 ? w1 : w2;
+  if (!b1 || 1.0-F_EPS4<rho)
+    return w2;
+  return w1 * (1.0-rho) + w2 * rho;
 }
-
 
 void TubeRenderer::propChanged(qlib::LPropEvent &ev)
 {
   if (ev.getParentName().equals("section")||
-      ev.getParentName().startsWith("section.")) {
+      ev.getParentName().startsWith("section.") ||
+      ScalarScheme::isChanged(ev, "width_scheme")) {
     invalidateDisplayCache();
   }
 

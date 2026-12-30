@@ -12,6 +12,7 @@
 #include <qsys/ObjectEvent.hpp>
 #include <qlib/StringStream.hpp>
 #include <qlib/LPropEvent.hpp>
+#include <qlib/LVariant.hpp>
 #include <gfx/TrigGpuPrim.hpp>
 #include "tests/gfx/mock_display_context.hpp"
 #include "molvis/TubeGpuSupport.hpp"
@@ -22,12 +23,14 @@
 #include "molvis/TubeRenderer.hpp"
 #include "molvis/TubeSection.hpp"
 #include "molstr/MolCoord.hpp"
+#include "molstr/RampScalar.hpp"
 #include "molstr/MolAtom.hpp"
 #include "molstr/MolResidue.hpp"
 #include "molstr/MainChainRenderer.hpp"
 #include "molstr/ResidIndex.hpp"
 #include "molstr/PDBFileReader.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -401,6 +404,106 @@ TEST_F(TubeGpuMeshTest, CartoonElementsRebuiltOnSecondaryAndProps)
     updated = drawnMesh(pRend, m_dc);
     EXPECT_EQ(lastPass(pRend), TubeGpuSupport::TG_PASS_CHUNKED);
     EXPECT_EQ(updated.geom, drawnMesh(newCartoon(1.0, 3.0), m_dc).geom);
+}
+
+/// Width of the tube at each residue but the first, from the opposite vertices
+/// of the rings (16 section vertices, 6 rings per residue, no caps; every ring
+/// is drawn as a strip of the pairs of a new and a previous vertex)
+static std::vector<double> tubeWidths(qsys::RendererPtr pR, MockDisplayContext &dc)
+{
+    RingSharing rs(false);
+    pR->setPropStr("start_captype", "none");
+    pR->setPropStr("end_captype", "none");
+    pR->display(&dc);
+    const gfx::TrigGpuPrim &prim = dynamic_cast<TubeGpuSupport *>(pR.get())->tubeGpuPrim();
+    const int nStrip = 2 * (16 + 1);
+    EXPECT_EQ(prim.getVertexSize(), 45 * 6 * nStrip);
+    std::vector<double> res;
+    for (int i = 1; i < 46; ++i) {
+        const int iv = (6 * i - 1) * nStrip;
+        res.push_back((prim.getVertex(iv) - prim.getVertex(iv + 16)).length() / 2.0);
+    }
+    return res;
+}
+
+// The putty properties are kept as an entry to the scheme made from them: the
+// widths at the residues are those of the putty formulas, section.width is
+// their unit, and it may be changed afterwards.
+TEST_F(TubeGpuMeshTest, PuttyWidthsAtResidues)
+{
+    qsys::RendererPtr pR = newRenderer("tube");
+    pR->setPropReal("putty_loscl", 4.0);
+    pR->setPropReal("putty_hiscl", 2.5);
+
+    auto check = [&](double w) {
+        std::vector<double> b;
+        for (int i = 1; i <= 46; ++i)
+            b.push_back(
+                m_mol->getResidue("A", molstr::ResidIndex(i))->getAtom("CA")->getBfac());
+        const double lo = *std::min_element(b.begin(), b.end());
+        const double hi = *std::max_element(b.begin(), b.end());
+        double mean = 0.0;
+        for (double v : b) mean += v / 46.0;
+        const bool bUni = (hi == lo);
+
+        for (const char *mode : {"linear1", "scale1"}) {
+            SCOPED_TRACE(std::string(mode) + (bUni ? " uniform" : ""));
+            pR->setPropStr("putty_mode", mode);
+            const std::vector<double> got = tubeWidths(pR, m_dc);
+            for (int i = 1; i < 46; ++i) {
+                double scl;
+                if (std::string(mode) == "linear1")
+                    scl = 0.25 + (2.5 - 0.25) * (bUni ? 0.5 : (b[i] - lo) / (hi - lo));
+                else if (bUni)
+                    scl = 1.0;
+                else if (b[i] < mean)
+                    scl = 0.25 + (1.0 - 0.25) * (b[i] - lo) / (mean - lo);
+                else
+                    scl = 1.0 + (2.5 - 1.0) * (b[i] - mean) / (hi - mean);
+                EXPECT_NEAR(got[i - 1], w * scl, 1e-4) << "residue " << i + 1;
+            }
+        }
+    };
+
+    check(dynamic_cast<molvis::TubeRenderer *>(pR.get())->getWidth());
+    // through the nested property, as the inspector does
+    ASSERT_TRUE(pR->setNestedProperty("section.width", qlib::LVariant(0.8)));
+    check(0.8);
+
+    for (auto it = m_mol->beginAtom(); it != m_mol->endAtom(); ++it) it->second->setBfac(12.3);
+    dynamic_cast<molvis::TubeRenderer *>(pR.get())->invalidateDisplayCache();
+    check(0.8);
+}
+
+// The widths of a scheme are looked up, not evaluated, in the parallel
+// coordinate update, which gives the mesh of a fresh build.
+TEST_F(TubeGpuMeshTest, WidthSchemeInParallelUpdate)
+{
+    auto newTube = [&]() {
+        qsys::RendererPtr pR = newRenderer("tube");
+        auto *pScheme = MB_NEW molstr::BfacScalar();
+        // a zero width at the lowest B-factor: its normals must not vanish
+        pScheme->setupRamp(molstr::RampScalar::RS_AUTO_PIVOT,
+                           molstr::RampScalar::RS_CURVE_LINEAR, 0.0, 0.5, 1.5);
+        dynamic_cast<molvis::TubeRenderer *>(pR.get())
+            ->setWidthScheme(molstr::ScalarSchemePtr(pScheme));
+        return pR;
+    };
+    qsys::RendererPtr pR = newTube();
+    drawnMesh(pR, m_dc);
+    moveAtoms(m_mol);
+
+    TubeGpuSupport::setParallelMinVerts(0);
+    const PrimSnapshot updated = drawnMesh(pR, m_dc);
+    TubeGpuSupport::setParallelMinVerts(TubeGpuSupport::TG_DEFAULT_PARALLEL_MIN_VERTS);
+    EXPECT_TRUE(dynamic_cast<TubeGpuSupport *>(pR.get())->tubeGpuLastParallel());
+    EXPECT_EQ(updated.geom, drawnMesh(newTube(), m_dc).geom);
+    EXPECT_NE(updated.geom, drawnMesh(newRenderer("tube"), m_dc).geom);
+
+    for (std::size_t i = 0; i < updated.geom.size(); i += 6) {
+        const float *n = &updated.geom[i + 3];
+        ASSERT_NEAR(n[0] * n[0] + n[1] * n[1] + n[2] * n[2], 1.0, 1e-2) << "vertex " << i / 6;
+    }
 }
 
 // Diagnostic for the slab cap of the tube-like renderers (run on demand):

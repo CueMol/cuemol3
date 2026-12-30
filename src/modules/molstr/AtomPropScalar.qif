@@ -1,0 +1,31 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme by a numeric atom property
+//
+
+#include "RampScalar.qif"
+
+runtime_class AtomPropScalar extends RampScalar
+{
+  client_hdr "RampScalar.hpp";
+  client_name molstr::AtomPropScalar;
+
+  scriptable;
+  cloneable;
+  smartptr;
+
+  property string propname => m_propname;
+  default propname = "";
+
+  /// none: the property is the value; linear: mapped as the base class does
+  enumdef convert {
+    none = molstr::AtomPropScalar::APS_CONV_NONE;
+    linear = molstr::AtomPropScalar::APS_CONV_LINEAR;
+  }
+  property enum convert => m_nConvert;
+  default convert = "none";
+
+  /// Multiplier of the value
+  property real factor => m_dFactor;
+  default factor = 1.0;
+};

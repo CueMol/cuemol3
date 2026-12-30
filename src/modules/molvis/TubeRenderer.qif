@@ -8,6 +8,7 @@
 
 #include "SplineRenderer.qif"
 #include "TubeSection.qif"
+#include <modules/molstr/ScalarScheme.qif>
 
 runtime_class TubeRenderer extends SplineRenderer
 {
@@ -20,6 +21,11 @@ runtime_class TubeRenderer extends SplineRenderer
 
   property object<TubeSection$> section => redirect(getTubeSection, xxx) (readonly);
   // default section = molvis::TubeSectionPtr(new molvis::TubeSection());
+
+  /// Width per residue (by its pivot atom); section.width and putty_* are used
+  /// for the atoms it has no value for
+  property object<ScalarScheme$> width_scheme => redirect(getWidthScheme, setWidthScheme);
+  default width_scheme = molstr::ScalarScheme::createDefaultS();
 
   /// putty type
   enumdef putty_mode {

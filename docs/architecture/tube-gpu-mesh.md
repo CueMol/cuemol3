@@ -122,8 +122,9 @@ tube / ribbon:
   に描き直す。チャンクの範囲は重ならない。どれかが合わなければフル再構築
 - セグメントを単独で描けるよう、`renderSplineTo(TubeMeshBuilder *, …)` は renderer の状態を使わない
   (ribbon のセグメント内の状態は `RibbonRenderer::SegCtx`)。共有の `TubeSection` / `JctTable` は raw pointer で
-  使う (参照カウントは atomic でないので、複数スレッドから smart pointer をコピーしない)。putty の `getEScl` は
-  spline トポロジの pivot (`SplineCoeff::getPivot`) を読む
+  使う (参照カウントは atomic でないので、複数スレッドから smart pointer をコピーしない)。`tube` の太さ
+  (`TubeRenderer::getWidthAt`) は、spline トポロジの pivot (`SplineCoeff::getPivot`) の ID で `beginRend` の作った表を
+  引くだけ ([atom-scalar-scheme.md](atom-scalar-scheme.md) §4)
 - 逐次のままのもの: 色の更新 (色スキームの評価)、nucl (`tubeGpuCanUpdateChunks()` が false)、
   seg-end fade が on のとき、spline トポロジが Build 時と変わったとき (記録した世代と
   `SplineRenderer::getSplineTopoGen()` が違う)

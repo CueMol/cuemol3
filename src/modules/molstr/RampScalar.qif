@@ -1,0 +1,57 @@
+// -*-Mode: C++;-*-
+//
+// Scalar scheme mapping a quantity of the atoms onto a range of values (base)
+//
+
+#ifndef RAMP_SCALAR_QIF_INCLUDED
+#define RAMP_SCALAR_QIF_INCLUDED
+
+#include "ScalarScheme.qif"
+
+runtime_class RampScalar extends ScalarScheme
+{
+  client_hdr "RampScalar.hpp";
+  client_name molstr::RampScalar;
+
+  scriptable;
+  abstract;
+  smartptr;
+
+  /// Range of the quantity: lowpar / highpar (none), or taken from the atoms
+  /// of the molecule, of the renderer, or from the pivot atoms of the residues
+  /// the renderer draws
+  enumdef auto {
+    none = molstr::RampScalar::RS_AUTO_NONE;
+    mol = molstr::RampScalar::RS_AUTO_MOL;
+    rend = molstr::RampScalar::RS_AUTO_REND;
+    pivot = molstr::RampScalar::RS_AUTO_PIVOT;
+  }
+  property enum auto => m_nAuto;
+  default auto = "mol";
+
+  property real lowpar => m_dLowPar;
+  default lowpar = 20.0;
+
+  property real highpar => m_dHighPar;
+  default highpar = 80.0;
+
+  /// Values at the ends of the range (kept outside of it)
+  property real lowval => m_dLowVal;
+  default lowval = 0.2;
+
+  property real highval => m_dHighVal;
+  default highval = 1.0;
+
+  /// mean: two lines meeting in midval at the mean (automatic range only)
+  enumdef curve {
+    linear = molstr::RampScalar::RS_CURVE_LINEAR;
+    mean = molstr::RampScalar::RS_CURVE_MEAN;
+  }
+  property enum curve => m_nCurve;
+  default curve = "linear";
+
+  property real midval => m_dMidVal;
+  default midval = 0.5;
+};
+
+#endif
