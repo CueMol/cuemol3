@@ -109,28 +109,40 @@ public:
 | `cpk` | `vdwr_*` | `vdwr_scheme` | `ElemScalar` |
 | `tube` | `section.width`、`putty_*` | `width_scheme` | `UniformScalar` |
 
-**描画は scheme だけを見る。** 実数の property は、scheme を数値で指定するための入口になる。
+**描画は scheme だけを見る。** 実数の property は、scheme を数値で指定するための入口になる。両者のどちらが効くかは、
+scheme の property の **default flag** で決める。
 
-- **書く**: `sphr = 0.3` は、scheme を `UniformScalar(0.3)` にするのと同じ。既に別の scheme が付いていても
-  `UniformScalar` に戻る。`vdwr_C = 1.8` は `ElemScalar` の炭素の値を変える。`ElemScalar` でなければ
-  `ElemScalar` に戻してから変える。`putty_mode` を `none` 以外にすると `BfacScalar` になる (§3.4)。
-- **読む**: 一様なら (`cpk` は `ElemScalar` なら) その値。それ以外の scheme のときは、最後に数値で指定した値を返す。
-- **型は変わらない**ので、既存の scene、style (`data/default_style.xml` の `sphr` など)、script、inspector、console の
-  `set_node_prop` はそのまま動く。
+- **scheme が default のまま**: 「数値から作る」という意味にする。描画の開始時に、今の数値から scheme を作って使う
+  (`sphr` -> `UniformScalar`、`vdwr_*` -> `ElemScalar`、`section.width` と `putty_*` -> §3.4 の表)。
+- **scheme が default でない** (利用者が付けた): その scheme を使う。数値は見ない。
 
-**保存**: 両方の property を書く。読む側は、実数、scheme の順に入れ、後に入れた scheme が勝つ
-(`LScrObjBase::writeTo2` は名前順に書くので、`sphr` は `sphr_scheme` より先)。一様なら scheme は書かず、今と同じ
-file になる。scheme を使った scene を古い CueMol で開くと、知らない property は無視され、最後に数値で指定した
-値で描かれる。
+**数値の setter は数値を持つだけにし、scheme を差し替えない。** style の適用と scene の読み込みも同じ setter を通り
+(`StyleSheet::applyStyleHelper`、`LScrObjBase::readFrom2` の `setPropertyImpl`)、利用者の書き込みと区別できないため。
+setter で差し替えると、style 付きの scene を開いただけで利用者の scheme が消え、逆に scheme の property が default に
+戻されて、`sphr` を変えただけの既存の scene まで違う大きさで描かれる。
+
+- **利用者が数値を書いたとき**: 付いていた scheme は外れ、数値の指定に戻る。これは `propChanged` で行う。
+  `propChanged` は `setProperty` / `resetProperty` のときだけ呼ばれ、style の適用と読み込みでは呼ばれない。
+- **数値を読む**: 持っている数値を返す。scheme が付いている間は、最後に数値で指定した値になる。
+- **scheme を読む**: default のときも null を返さず、数値から作った scheme を返す (null だと `getPropsJSON` が例外を
+  投げ、inspector の一覧が取れない)。
+- **default の scheme の中を直接書き換えたとき** (`sphr_scheme.value` など): その scheme を利用者が付けたものとして扱う
+  (default flag を下ろす)。下ろさないと、保存されず、次の描画で数値から作り直されて消える。
+- **数値の property の型は変わらない**ので、既存の scene、style (`data/default_style.xml` の `sphr` など)、script、
+  console の `set_node_prop` はそのまま動く。
+
+**保存**: scheme は default でないときだけ書かれる。使っていなければ今と同じ file になる。読み込みの順には依らない。
+scheme を使った scene を古い CueMol で開くと、知らない property は無視され、持っている数値で描かれる。
 
 **undo**: `PaintScalar` が付いた renderer に `sphr = 0.3` を入れて undo したら、`PaintScalar` が戻らなければならない。
-undo は変えた property の名前と古い値を記録するので、そのままでは `sphr` の古い値を入れ直すだけで、`PaintScalar` が
-消える。実数の setter が scheme の class を変えるときは、scheme の変更も記録する。
+`propChanged` で、数値の変更が記録される前に (`super_t::propChanged` より前に) scheme の `resetProperty` を呼ぶ。記録は
+scheme、数値の順になり、undo は逆順なので、`PaintScalar` が最後に戻る。
 
-**style**: style が `sphr` などの数値を変えても、利用者が付けた scheme は残す (style の適用と、利用者の書き込みを
-区別する)。区別の仕方は段階 1 で `applyStyles` の経路を見て決める。
+**inspector の drag**: Atom radius などの行は、drag 中に transaction の外で値を書く (`services/props/write.ts` の
+preview)。scheme が付いているとき、これで scheme が記録なしに外れ、undo しても戻らない。scheme が default でない
+間は、その数値の行の preview を切り、確定の書き込みだけにする (元の値の書き戻しも送らない)。段階 1 に含める。
 
-どの renderer も、2 つの property と、scheme の中 (`getParentName()` が scheme の名前か「その名前 + `.`」で始まる) の
+どの renderer も、scheme の property と、その中 (`getParentName()` が scheme の名前か「その名前 + `.`」で始まる) の
 変更を `propChanged` で受けて表示を作り直す。`coloring` の扱いと同じ。
 
 ### 3.2 `ballstick`
@@ -178,8 +190,11 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 
 `putty_tgt` は `BfacScalar` の `source` になる。
 
-- `section.width` と `putty_*` のどれを変えても、5 つの値から scheme を作り直す。1 つずつ scheme に書き込む形には
-  しない (`section.width` を変えると両端の値も変わるうえ、読み込みの順で結果が変わってしまう)。
+- `width_scheme` が default のとき、`beginRend` で 5 つの値から毎回作る (§3.1 と同じ仕組み)。値が変わったときに
+  作り直す形にはしない: `section` は入れ子の object で、読み込みと style の適用では `TubeSection` に直接値が入り、
+  `TubeRenderer` には知らされない。
+- 利用者の書き込みで `width_scheme` を外すのは、`putty_*` と `section.width` のときだけ。`section.tuber` などでは
+  外さない。
 - GUI の putty の行、PyMOL の `cartoon putty` は、今の property を書くのでそのまま動く。
 - **今と絵が変わる所が 1 つある**: 今の putty は B-factor を補間してから太さに変え、scheme は太さに変えてから補間する。
   `linear1` では同じ結果になる。`scale1` では、隣り合う 2 残基の B-factor が平均をまたぐ区間の途中だけ、太さが
@@ -190,7 +205,7 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 1 段階 = 1 PR。前の PR を merge してから次に進む。
 
 1. **C++ の土台と `ballstick` / `cpk`**: `ScalarScheme`、`UniformScalar`、`ElemScalar`、`PaintScalar` (undo、保存を含む)、
-   2 つの renderer、今の property との関係 (§3.1)。この時点で script と `.qsc` から使える。
+   2 つの renderer、今の property との関係 (§3.1)、scheme が付いた行の preview を切る inspector の修正。この時点で script と `.qsc` から使える。
 2. **`tube` と、量から決める 3 つ** (`RampScalar`、`BfacScalar`、`DistScalar`、`AtomPropScalar`)。
 3. **op と console**: scheme を選ぶ op、`PaintScalar` の行を足す・変える・消す op。既存の `paintOps.ts` に形を合わせる。
 4. **GUI**: 数値の行に、scheme を選んで編集する UI を足す。それまでの inspector は今の数値の行のままで、scheme が
@@ -220,9 +235,10 @@ Fast GI の `collectOccluderBounds`) が全部これを呼ぶ。`collectOccluder
 | 契約 | 段階 |
 |---|---|
 | `sphr` に数値を入れると一様に戻り、undo で元の scheme に戻る | 1 |
-| `vdwr_C` だけを書いた古い形の `cpk` を読むと、炭素の半径だけが変わる | 1 |
+| style の適用で、付けた scheme は消えず、付けていなければ style (または利用者) の数値が効く | 1 |
+| `vdwr_C` だけを変えた、scheme の無い `cpk` を読むと、炭素の半径だけが変わる | 1 |
 | `PaintScalar`: 先に一致した行が勝ち、一致しない原子は `base` の値になる。行の追加を undo すると戻る | 1 |
-| `PaintScalar` (`base` つき) を `.qsc` に保存して読み直すと、`sphr` に負けずに同じ scheme になる | 1 |
+| `PaintScalar` (`base` つき) を `.qsc` に保存して読み直すと、同じ scheme になる | 1 |
 | `cpk`: `collectOccluderBounds` の半径が scheme の値になる (GL なしで半径を見られる経路) | 1 |
 | putty の互換: `linear1` / `scale1` の残基の位置での太さが、今の式の値と同じ (B-factor が全部同じ場合を含む) | 2 |
 | `section.width` を後から変えても、putty の太さがそれに比例する | 2 |
