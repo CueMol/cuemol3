@@ -178,10 +178,10 @@ export const RENDERER_SECTION_REGISTRY: Record<string, RendererPropSectionDef[]>
   // contour renderer (both extend MapRenderer, same width / bufsize /
   // autoupdate / dragupdate), so the contour section is reused verbatim.
   gpu_mapmesh: GPU_MAPMESH_SECTIONS,
-  // MapSurfRenderer ("isosurf"): UXP isosurf-propdlg "Map" tab. One section --
-  // drawing mode, line/point size (off for fill), max grid size, back-face
-  // culling, plus the Center update / Limit display block shared with contour
-  // (both extend MapRenderer). Coloring (colormode / target / MOLFANC scheme)
+  // MapSurfRenderer ("isosurf"): UXP isosurf-propdlg "Map" tab, in three
+  // sections: Surface (how it is drawn), Map region (the part of the map it is
+  // made from) and Nearby atoms (the coloring and display limits). The region
+  // and display-limit rows are shared with contour (both extend MapRenderer). Coloring (colormode / target / MOLFANC scheme)
   // is owned by the Coloring panel (ColorPane), same as molsurf; tuning props
   // stay out.
   isosurf: ISOSURF_SECTIONS,
