@@ -935,24 +935,17 @@ void MapSurfRenderer::resolveAidCache()
 
   const size_t nverts = m_meshCache.size();
   std::vector<int> aids;
-  m_pAtomPosMap->searchNearestAtoms(nverts, [&](size_t i) {
+  auto posAt = [this](size_t i) {
     const CachedVert &cv = m_meshCache[i];
     Vector4D vv(cv.x, cv.y, cv.z);
     vv.w() = 1.0;
     m_xform.xform4D(vv);
     return vv;
-  }, aids);
-  for (size_t i=0; i<nverts; ++i) {
-    int aid = aids[i];
-    if (m_dColMolRange > 0.0) {
-      const CachedVert &cv = m_meshCache[i];
-      Vector4D vv(cv.x, cv.y, cv.z);
-      vv.w() = 1.0;
-      m_xform.xform4D(vv);
-      aid = limitColorAid(aid, vv);
-    }
-    m_meshCache[i].aid = aid;
-  }
+  };
+  m_pAtomPosMap->searchNearestAtoms(nverts, posAt, aids);
+  const bool bLimit = m_dColMolRange > 0.0;
+  for (size_t i=0; i<nverts; ++i)
+    m_meshCache[i].aid = bLimit ? limitColorAid(aids[i], posAt(i)) : aids[i];
 
   m_bAidValid = true;
 
@@ -2076,8 +2069,10 @@ MolCoordPtr MapSurfRenderer::resolveMolIDImpl(const qlib::LString &name)
 
   m_nTgtMolID = pMol->getUID();
 
-  // target (possibly a different mol) resolved --> cached atom map is stale
+  // target (possibly a different mol) resolved --> cached atom map and the
+  // vertices' atoms are stale (the mesh stays)
   invalidateAtomPosMap();
+  m_bAidValid = false;
 
   // event handling: attach to the new object
   pMol->addListener(this);
@@ -2097,6 +2092,7 @@ void MapSurfRenderer::setTgtObjName(const qlib::LString &name)
     m_nTgtMolID = qlib::invalid_uid;
   }
   invalidateAtomPosMap();
+  m_bAidValid = false;
 
   // get object by name
   if (name.isEmpty())

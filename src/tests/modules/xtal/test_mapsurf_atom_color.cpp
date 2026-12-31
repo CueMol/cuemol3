@@ -11,6 +11,7 @@
 #include "../surface/atom_color_test_util.hpp"
 
 #include <gfx/TrigGpuPrim.hpp>
+#include "molstr/SelCommand.hpp"
 #include "xtal/DensityMap.hpp"
 #include "xtal/MapRenderer.hpp"
 #include "xtal/MapSurfRenderer.hpp"
@@ -138,4 +139,30 @@ TEST_F(MapSurfColorFixture, ColorRangeLeavesFarVerticesInTheSolidColor)
     EXPECT_EQ(nbad, 0);
     EXPECT_GT(nnear, 10);
     EXPECT_GT(nfar, 10);
+}
+
+// The mesh is kept when only the colouring atoms change, so the vertices'
+// atoms have to be looked up again.
+TEST_F(MapSurfColorFixture, NewSelectionRecolorsTheDrawnSurface)
+{
+    const gfx::TrigGpuPrim &prim = m_pMSR->getTrigGpuPrim();
+    // vertices not in the first vertex's colour
+    auto countOther = [&prim]() {
+        int n = 0;
+        for (int i = 1; i < prim.getVertexSize(); ++i)
+            if (prim.getColorRGBA(i) != prim.getColorRGBA(0))
+                ++n;
+        return n;
+    };
+    RecordDC gl(false);
+    m_pMSR->display(&gl);
+    ASSERT_GT(countOther(), 0);
+
+    molstr::SelCommand *pSel = MB_NEW molstr::SelCommand();
+    molstr::SelectionPtr psel(pSel);
+    ASSERT_TRUE(pSel->compile("name C0"));
+    m_pMSR->setMolSel(psel);
+    m_pMSR->display(&gl);
+
+    EXPECT_EQ(countOther(), 0);
 }

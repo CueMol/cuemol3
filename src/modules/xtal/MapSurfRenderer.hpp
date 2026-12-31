@@ -199,6 +199,8 @@ namespace xtal {
         return;
       m_pMolSel = pNewSel;
       invalidateAtomPosMap();
+      // the vertices' atoms were found among the old selection
+      m_bAidValid = false;
       invalidateDisplayCache();
     }
 
