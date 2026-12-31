@@ -396,7 +396,11 @@ export async function unzoneMaps(ctx: WorkerContext, cc: CmdContext, maps: reado
   return { ok: true }
 }
 
-/** The map objects among an object specification's objects (those with map renderers). */
+/** The isosurface renderers of a map object: the ones that can be coloured by nearby atoms. */
+export function mapSurfaceRenderers(ctx: WorkerContext, sceneId: number, objUid: number): number[] {
+  return mapRenderers(ctx, sceneId, objUid).filter((r) => r.type === 'isosurf').map((r) => r.id)
+}
+
 /**
  * Colour the contours of maps and set their opacity (`color` on a map,
  * ChimeraX's `_set_model_colors` on a volume's surfaces): each contour
@@ -465,6 +469,7 @@ export async function resetMapDust(ctx: WorkerContext, cc: CmdContext, rendIds: 
   return { ok: true }
 }
 
+/** The map objects among an object specification's objects (those with map renderers). */
 export function mapObjectsOf(ctx: WorkerContext, sceneId: number, spec: string): NumberedObject[] {
   const found = objectsOf(ctx, sceneId, spec)
   return found.ok ? found.objs.filter((o) => mapRenderers(ctx, sceneId, o.uid).length > 0) : []

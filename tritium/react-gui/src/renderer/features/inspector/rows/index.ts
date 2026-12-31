@@ -33,6 +33,7 @@ export { DashedStippleRows } from './DashedStippleRows';
 export { CenterUpdateRow } from './CenterUpdateRow';
 export { qualityPresetRow } from './QualityPresetRow';
 export { AoMethodRow } from './AoMethodRow';
+export { AtomColorLimitRows } from './AtomColorLimitRows';
 export { LimitDisplayRows } from './LimitDisplayRows';
 export { HideDustRows, HIDE_DUST_DEFAULT_SIZE } from './HideDustRows';
 export type { BoolSelectRowProps } from './BoolSelectRow';

@@ -221,6 +221,16 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
 - **isosurf の既定色 (2026-09)**: `MapSurfRenderer.qif` で `color` の default を `MapRenderer` の青から
   白灰 (0.85) に上書きする (`GLSLMapMeshRenderer` と同じサブクラス上書き pattern)。塗り潰し等値面が飽和した
   青だと形が読めないため。contour (メッシュ) は 2Fo-Fc 慣習の青のまま
+- **近くの原子の色が届く距離 (`colormol_range`)**: `MapSurfRenderer` の実数 (Å、既定 0 = 制限なし)。`colormode molecule`
+  では各頂点を最も近い原子の色で塗るが、値が正なら、その距離より遠い頂点は `color` の単色のまま残す。既定が 0 なので、
+  既存の scene の絵は変わらない。頂点ごとの原子の番号 (`resolveAidCache()`) は、`target` / `sel` を変えたときに
+  取り直す (`m_bAidValid`)。`invalidateAtomPosMap()` では落とさない: 参照分子が消えた scene では描画のたびに
+  呼ばれるため。ChimeraX の `color zone` (`console-chimerax-dialect.md`) もこのプロパティを書く
+- **isosurf の Properties は 3 つの section** (`ISOSURF_SECTIONS`): **Surface** (描き方)、**Map region** (地図のどこを
+  どの細かさで描くか)、**Nearby atoms** (原子の近くに限る設定)。`colormol_range` は Nearby atoms に、スイッチ
+  "Color only near atoms" と距離 "Color distance" で出す (`rows/AtomColorLimitRows.tsx`): 0 = 制限なしという値の
+  決まりを画面に出さないため。on にすると 2 Å、off は既定に戻す。距離はドラッグを離したときに書く (書くたびに
+  色を計算し直すので)。`colormode` が molecule のときだけ出る。contour は項目が少ないので分けない
 - **isosurf の Seal boundary (2026-09)**: `cap_mode` (auto/on/off) を `ISOSURF_SECTIONS` に `mappedEnum` 行として
   露出。C++ の enumdef はアルファベット順 (auto/off/on) なので `options` で Auto/On/Off の順に固定する。
   表記は `Seal boundary` (property 名は `cap_mode` のまま)。"cap" は slab の蓋 (Basic settings の `Clip cap`) の
@@ -389,6 +399,8 @@ signature 不一致で明示的に拒否する。`QdfDenMapWriter::setChunkLimit
   囲む体積から level を求めること (直交でない単位胞)、`siglevel` の map kind 解決 (σ / top %) と `setLevel` の逆変換 + modified 化、`CryoEMIsoSurf` style が
   reset 先になること (gtest 環境では `%%CONFDIR%%/data/` が解決できず style file が読めないので
   `CUEMOL2_DEFAULT_STYLE_PATH` から明示的に読む)
+- `test_mapsurf_atom_color.cpp` — `colormol_range` より遠い頂点が単色のままであること、`sel` を変えると描いてある等値面の
+  色が変わること
 - `test_ccp4_origin.cpp` — 合成 MRC (1024 byte header + float) で ORIGIN / 判定 / label 読込
 - `src/tests/qlib/test_chunked_array3d.cpp` — Layout の 64bit 計算、複数 chunk での `at/row/slice/chunkData` が
   `Array3D` と一致、copy/move/resize

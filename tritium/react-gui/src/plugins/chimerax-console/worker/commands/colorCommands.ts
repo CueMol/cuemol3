@@ -36,7 +36,7 @@
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { getObjectColoringClassName, getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
-import { ColorArg, EnumOf, FloatArg, ListOf, Or, RestOfLine, SpecArg, StringArg } from '../cli/argTypes'
+import { ColorArg, EnumOf, FloatArg, ListOf, Or, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'
 import type { ChxCommand } from '../cli/command'
 import { BUILTIN_COLORS, ELEMENT_COLORS } from '../colorTables'
@@ -55,7 +55,7 @@ import { unsupported, warnIgnored } from './warn'
 import { modifyColor } from '../colorModify'
 import type { Adjuster, ModifyOp } from '../colorModify'
 import { NONE } from '../spec/emit'
-import { colorMaps } from './mapCommands'
+import { colorMaps, mapSurfaceRenderers } from './mapCommands'
 
 /** The colourings by name the console does. */
 const SPECIAL = ['byhetero', 'byelement', 'bychain', 'bymodel', 'bynucleotide']
@@ -230,6 +230,20 @@ const color: ChxCommand = chxCommand({
   },
 })
 
+/** The console renderers that hold the atoms' colours, in the order they are looked at. */
+const ATOM_SOURCES = [ATOM_STYLES.sphere.name, ATOM_STYLES.stick.name, ATOM_STYLES.ball.name]
+
+/** The paint entries of the first of a molecule's console renderers `sources` that is painted, or null. */
+async function rowsFrom(ctx: WorkerContext, cc: CmdContext, objUid: number, sources: readonly string[]): Promise<PaintRow[] | null> {
+  const owned = ownedOn(ctx, cc.sceneId, objUid)
+  for (const name of sources) {
+    const id = owned.get(name)
+    const rows = id === undefined ? null : await readPaint(ctx, cc, id)
+    if (rows) return rows
+  }
+  return null
+}
+
 /**
  * `color <spec> fromatoms`: the surface patches of the atoms named take the
  * atoms' colours, copied once from the console's atom renderers (ChimeraX
@@ -243,19 +257,13 @@ const color: ChxCommand = chxCommand({
 async function colorFromAtoms(ctx: WorkerContext, cc: CmdContext, spec: string, target: string, from: 'atoms' | 'cartoon'): Promise<CmdOutcome> {
   const word = from === 'atoms' ? 'fromatoms' : 'fromcartoons'
   if (target !== '' && !target.includes('s')) cc.warn(`color ${word}: only surfaces are coloured from ${from === 'atoms' ? 'atoms' : 'the cartoon'}; target is ignored`)
-  const sources = from === 'atoms' ? [ATOM_STYLES.sphere.name, ATOM_STYLES.stick.name, ATOM_STYLES.ball.name] : CARTOONS.map((k) => k.name)
+  const sources = from === 'atoms' ? ATOM_SOURCES : CARTOONS.map((k) => k.name)
   const found = targetsOf(ctx, cc.sceneId, spec)
   if (!found.ok) return found
   for (const t of found.targets) {
     const surfaces = surfacesOn(ctx, cc.sceneId, t.obj.uid)
     if (surfaces.length === 0) continue
-    const owned = ownedOn(ctx, cc.sceneId, t.obj.uid)
-    let rows: PaintRow[] | null = null
-    for (const name of sources) {
-      const id = owned.get(name)
-      rows = id === undefined ? null : await readPaint(ctx, cc, id)
-      if (rows) break
-    }
+    const rows = await rowsFrom(ctx, cc, t.obj.uid, sources)
     if (!rows) {
       cc.warn(`color ${word}: the ${from === 'atoms' ? 'atoms' : 'cartoon'} of #${t.obj.model} has no console colours to copy; its surfaces are left as they are`)
       continue
@@ -400,18 +408,70 @@ const rainbow: ChxCommand = chxCommand({
   },
 })
 
+/** ChimeraX's `color zone` options that change nothing here. */
+const COLOR_ZONE_IGNORED = ['sharpEdges', 'bondPointSpacing', 'update']
+
 /**
- * `color zone`: not supported yet. A map isosurface can take the colour of
- * the nearest atoms (`colormode molecule`), but with that colouring
- * CueMol's image export fails (`ImgSceneExporter::write` throws), so every
- * later `save` would fail; it waits for that to be fixed in C++.
+ * `color zone <surfaces> near <atoms> [distance 2] [farColor c|keep]`
+ * (`std_commands/color.py` `color_zone`) on maps: an isosurface takes the
+ * colour of the nearest of the atoms (`colormode molecule`, its `target` and
+ * `sel`) up to `distance` away (`colormol_range`); farther parts keep the
+ * surface's own colour, or take `farColor`. The colours are copied once from
+ * the console's renderers of the molecule (ChimeraX follows later changes
+ * while `update` is on). A mesh has no such colouring, and a molecular
+ * surface takes its atoms' colours with `color` on the atoms.
  */
 const colorZone: ChxCommand = chxCommand({
   words: ['color', 'zone'],
-  args: [{ name: 'rest', type: RestOfLine, role: 'optional' }],
-  mutates: false,
-  summary: 'Not supported yet: colour surfaces by nearby atoms.',
-  run: () => unsupported('Error: color zone is not supported yet (colouring a map surface by atoms breaks image export in CueMol for now)'),
+  args: [
+    { name: 'surfaces', type: SpecArg, role: 'required' },
+    { name: 'near', type: SpecArg, role: 'keyword' },
+    { name: 'distance', type: FloatArg, role: 'keyword', default: '2' },
+    { name: 'farColor', type: StringArg, role: 'keyword' },
+    ...COLOR_ZONE_IGNORED.map((name) => ({ name, type: StringArg, role: 'keyword' as const, ignored: true })),
+  ],
+  mutates: true,
+  summary: 'Colour map surfaces by the atoms near them.',
+  async run(ctx, args, cc): Promise<CmdOutcome> {
+    warnIgnored(cc, 'color zone', args, COLOR_ZONE_IGNORED)
+    if (args.near === '') return { ok: false, error: 'Error: color zone: give near' }
+    if (!(Number(args.distance) > 0)) return { ok: false, error: 'Error: color zone: distance must be greater than 0' }
+    const keepsFar = args.farColor === '' || args.farColor.toLowerCase() === 'keep'
+    const far = keepsFar ? null : readColor(args.farColor)
+    if (!keepsFar && !far) return { ok: false, error: `Error: color zone: farColor: not a colour: ${args.farColor}` }
+    const near = targetsOf(ctx, cc.sceneId, args.near)
+    if (!near.ok) return near
+    if (near.targets.length !== 1) {
+      return { ok: false, error: near.targets.length === 0
+        ? 'Error: color zone: no atoms specified'
+        : 'Error: color zone: the atoms must be in one model (a map surface is coloured by one molecule)' }
+    }
+    const t = near.targets[0]
+    const maps = wholeMapsOf(ctx, cc.sceneId, args.surfaces)
+    if (maps.length === 0) return unsupported('Error: color zone: only map surfaces are coloured by nearby atoms (colour a molecular surface with color on its atoms)')
+    const rows = await rowsFrom(ctx, cc, t.obj.uid, [...ATOM_SOURCES, ...CARTOONS.map((k) => k.name)])
+    if (!rows) {
+      cc.warn(`color zone: #${t.obj.model} has no console colours to copy; the maps are left as they are (colour it first, e.g. color #${t.obj.model} bychain)`)
+      return { ok: true }
+    }
+    for (const m of maps) {
+      const surfaces = mapSurfaceRenderers(ctx, cc.sceneId, m.uid)
+      if (surfaces.length === 0) cc.warn(`color zone: #${m.model} is drawn as a mesh, which has one colour; skipped (volume #${m.model} style surface)`)
+      for (const id of surfaces) {
+        if (far) {
+          const res = await runOp(ctx, cc, 'set_map_contour', { rendId: id, color: far.hex, alpha: null })
+          if (!res.ok) return res
+        }
+        const painted = await replacePaint(ctx, cc, id, rows)
+        if (!painted.ok) return painted
+        for (const [prop, value] of [['target', t.obj.name], ['sel', t.sel], ['colormol_range', args.distance], ['colormode', 'molecule']] as const) {
+          const res = await runOp(ctx, cc, 'set_node_prop', { nodeType: 'renderer', nodeId: id, prop, value })
+          if (!res.ok) return res
+        }
+      }
+    }
+    return { ok: true }
+  },
 })
 
 /** The adjusters `color modify` takes (ChimeraX `ADJUST_TYPES`). */

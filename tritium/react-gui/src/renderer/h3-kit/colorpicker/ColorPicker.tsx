@@ -144,7 +144,7 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
     const panelRef = useRef<HTMLDivElement>(null)
 
     // The authoritative colour behind the swatch (shared with ColorSwatch).
-    const { resolved, liveRgb, setLiveRgb } = useCompiledColor(cm, value, sceneId)
+    const { resolved, liveRgb, setLiveRgb, pending } = useCompiledColor(cm, value, sceneId)
 
     // Follow the parent's value. Same deps as the resolution above, so the
     // text box and the swatch never show two different colours.
@@ -257,6 +257,10 @@ export const ColorPicker: React.FC<ColorPickerProps> = ({
             case 'hsb':
                 return (
                     <RgbHsbPanel
+                        // The panel is seeded once, on mount. Opened with the
+                        // widget (`autoOpen`), that is before the colour is
+                        // known: seed it again when the answer comes.
+                        key={pending ? 'pending' : 'seeded'}
                         mode={mode}
                         initialRgb={liveRgb ?? [0, 0, 0]}
                         onChange={handlePanelChange}

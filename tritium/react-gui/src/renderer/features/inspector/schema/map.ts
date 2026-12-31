@@ -19,7 +19,7 @@
  */
 
 import { eq } from './predicates'
-import { CenterUpdateRow, HideDustRows, LimitDisplayRows } from '@renderer/features/inspector/rows'
+import { AtomColorLimitRows, CenterUpdateRow, HideDustRows, LimitDisplayRows } from '@renderer/features/inspector/rows'
 import type { Predicate, PropRowDef, SchemaSectionDef } from './types'
 
 /** Display labels of the read-only `map_type_resolved` string. */
@@ -154,13 +154,16 @@ export const GPU_MAPMESH_SECTIONS: SchemaSectionDef[] = [
   { key: 'gpu-mapmesh-main', title: 'GPU contour', defaultExpanded: true, rows: contourRows() },
 ]
 
+/**
+ * The isosurf rows, split by what they decide: how the surface is drawn, which
+ * part of the map it is made from, and what the atoms near it do to it.
+ */
 export const ISOSURF_SECTIONS: SchemaSectionDef[] = [
   {
-    key: 'isosurf-main',
-    title: 'Isosurf',
+    key: 'isosurf-surface',
+    title: 'Surface',
     defaultExpanded: true,
     rows: [
-      ...MAP_HEAD_ROWS,
       { kind: 'enum', key: 'drawmode', label: 'Drawing mode' },
       {
         kind: 'num',
@@ -174,15 +177,7 @@ export const ISOSURF_SECTIONS: SchemaSectionDef[] = [
         unit: 'px',
         realtime: true,
       },
-      {
-        kind: 'numInput',
-        key: 'max_grids',
-        label: 'Max grid size',
-        visibleWhen: isBoxRegion,
-        min: 50,
-        max: 1000,
-        step: 10,
-      },
+      { kind: 'bool', key: 'cullface', label: 'Back-face culling' },
       {
         kind: 'mappedEnum',
         key: 'cap_mode',
@@ -194,8 +189,32 @@ export const ISOSURF_SECTIONS: SchemaSectionDef[] = [
       // Hide the small connected pieces of the surface: a switch over
       // dust_size (0 is off), then the size and the metric (see the block).
       { kind: 'custom', key: 'hide-dust', Component: HideDustRows },
-      { kind: 'bool', key: 'cullface', label: 'Back-face culling' },
+    ],
+  },
+  {
+    key: 'isosurf-region',
+    title: 'Map region',
+    rows: [
+      ...MAP_HEAD_ROWS,
+      {
+        kind: 'numInput',
+        key: 'max_grids',
+        label: 'Max grid size',
+        visibleWhen: isBoxRegion,
+        min: 50,
+        max: 1000,
+        step: 10,
+      },
       { kind: 'bool', key: 'use_pbc', label: 'Use periodic boundary', visibleWhen: isBoxRegion },
+    ],
+  },
+  {
+    key: 'isosurf-atoms',
+    title: 'Nearby atoms',
+    rows: [
+      // Which molecule colours the surface is the Coloring panel's; how far
+      // its colours reach is set once, so it is here.
+      { kind: 'custom', key: 'atom-color-limit', Component: AtomColorLimitRows },
       LIMIT_ROW,
     ],
   },

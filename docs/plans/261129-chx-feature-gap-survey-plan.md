@@ -48,7 +48,6 @@ ChimeraX にあって CueMol3 に無い (または一部しか無い) 機能の�
 | マーカーの手置き | Marker Placement | 無い。地図上の位置の印や、経路の長さの測定に使う |
 | 地図の測定 | Measure Volume and Area、Measure and Color Blobs、Map Statistics | level のヒストグラムだけ |
 | 地図の一部を消す | Map Eraser | zone (原子の近くだけ残す) と、小さな破片を隠す dust (`../architecture/map-surface-dust.md`) |
-| 地図の等値面を近くの原子の色で塗る | `color zone` | C++ にはあるが、画像の書き出しで例外になる不具合がある |
 | MD の解析プロット | RMSD などのプロット | 再生だけ |
 | glTF / OBJ での書き出し | `save .glb/.obj` | png、pov、stl、mqo。glTF は Blender や Web、3D プリントで使う |
 | 光源の向き・強さと影 | `lighting` | 画面の描画では固定。AO だけを切り替えられる (umbreon の書き出しには光の設定がある) |
