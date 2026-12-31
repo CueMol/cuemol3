@@ -73,6 +73,8 @@ runtime_class MolCoord extends Object
   string getResidNameCandsJSON();
   string getAtomNameCandsJSON();
   string getElemNameCandsJSON();
+  /// Some atom has the atom property, with a number in it
+  boolean hasNumericAtomProp(string name);
 
   // Edit
   boolean copyAtoms(object<MolCoord$> pmol2, object<MolSelection$> psel2);

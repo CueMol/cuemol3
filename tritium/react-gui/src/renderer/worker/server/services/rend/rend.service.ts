@@ -20,6 +20,7 @@ import { getNewRendererOptions, getRendPresetTypes } from './getNewRendererOptio
 import { getRendererChangeTypes } from './getRendererChangeTypes';
 import { getSiblingRendererNames } from './getSiblingRendererNames';
 import { applyRendererStyle, applyRendererStyleList, getRendererStyleEditInfo, getRendererStyleEntries } from './rendererStyle';
+import { checkScalarAtomProp, editScalarPaint, listScalarPaint, setScalarScheme } from './scalarScheme';
 import { setRendererSelection } from './setRendererSelection';
 
 export const services = {
@@ -41,6 +42,10 @@ export const services = {
     getRendererStyleEditInfo,
     applyRendererStyleList,
     setRendererSelection,
+    setScalarScheme,
+    checkScalarAtomProp,
+    listScalarPaint,
+    editScalarPaint,
 } satisfies ServiceTable;
 
 export type * from './atomIntrEdit';
@@ -54,5 +59,6 @@ export type * from './getNewRendererOptions';
 export type * from './getRendererChangeTypes';
 export type * from './getSiblingRendererNames';
 export type * from './rendererStyle';
+export type * from './scalarScheme';
 export type * from './setRendererSelection';
 export type * from './setupRenderer';

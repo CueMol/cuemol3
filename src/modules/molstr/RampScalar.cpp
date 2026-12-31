@@ -7,8 +7,6 @@
 
 #include "RampScalar.hpp"
 
-#include <qlib/LVariant.hpp>
-
 #include <cmath>
 
 #include "AtomIterator.hpp"
@@ -177,16 +175,7 @@ bool AtomPropScalar::start(MolCoordPtr pMol, Renderer *pRend)
 
 bool AtomPropScalar::getQuantity(const MolAtomPtr &pAtom, double &q) const
 {
-  qlib::LVariant var;
-  if (!pAtom->getAtomProp(m_propname, var))
-    return false;
-  if (var.isReal())
-    q = var.getRealValue();
-  else if (var.isInt())
-    q = var.getIntValue();
-  else
-    return false;
-  return true;
+  return pAtom->getAtomPropNumber(m_propname, q);
 }
 
 bool AtomPropScalar::getAtomValue(MolAtomPtr pAtom, double &value)

@@ -93,6 +93,20 @@ export const AccordionSection: React.FC<AccordionSectionProps> = ({
   );
 };
 
+/** Rows inside a section under a heading that folds them away; folded at first. */
+export const FoldRows: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <div className="insp-fold-header type-group-label" onClick={() => setExpanded((prev) => !prev)}>
+        <DisclosureCaret expanded={expanded} />
+        <span>{title}</span>
+      </div>
+      {expanded && children}
+    </>
+  );
+};
+
 interface FlatSectionProps {
   /** Section title displayed in the header. */
   title: string;

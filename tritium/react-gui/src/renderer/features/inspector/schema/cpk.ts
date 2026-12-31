@@ -8,6 +8,7 @@
  */
 
 import type { SchemaSectionDef } from './types'
+import { scalarCoversAll, scalarHasRest, scalarSchemeRows } from '@renderer/features/inspector/schema/shared/scalarScheme'
 import { vdwRadiiRows } from '@renderer/features/inspector/schema/shared/vdwRadii'
 
 export const CPK_SECTIONS: SchemaSectionDef[] = [
@@ -16,7 +17,27 @@ export const CPK_SECTIONS: SchemaSectionDef[] = [
     title: 'Atom radii',
     defaultExpanded: true,
     // Spheres are cheap to redraw, so the radius previews while dragging.
-    rows: vdwRadiiRows({ realtime: true }),
+    rows: [
+      ...scalarSchemeRows({
+        prop: 'vdwr_scheme',
+        quantity: 'radius',
+        defaultLabel: 'Element',
+        elementByDefault: true,
+      }),
+      // The atoms without a value of the scheme keep the radius of their
+      // element; under a scheme that covers every atom the rows do nothing.
+      {
+        kind: 'group',
+        foldTitle: 'Other atoms',
+        visibleWhen: scalarHasRest('vdwr_scheme'),
+        rows: vdwRadiiRows({ realtime: true }),
+      },
+      {
+        kind: 'group',
+        visibleWhen: (ctx) => !scalarCoversAll('vdwr_scheme')(ctx) && !scalarHasRest('vdwr_scheme')(ctx),
+        rows: vdwRadiiRows({ realtime: true }),
+      },
+    ],
   },
   {
     key: 'cpk-detail',

@@ -4,7 +4,7 @@
 `ballstick` (と subclass の `anisou`) の球の半径、`cpk` の半径、`tube` (と subclass の `nucl`) の太さを、原子ごとに
 決める。
 
-残り (GUI、console の dialect) は
+残り (console の dialect と `.pse` の一部) は
 [../plans/261230-atom-scalar-scheme-plan.md](../plans/261230-atom-scalar-scheme-plan.md)。
 
 ## 1. class
@@ -61,6 +61,9 @@
 - 保存、style、undo は `coloring` と同じく object 型の property の普通の経路を通る。scheme が既定のままなら
   file には何も書かれない。
 
+- **scheme が値を持たない原子は、消えも既定値にもならず、renderer 自身の数値で描く。** `PaintColoring` で一致しない原子が
+  `defaultcolor` になるのと同じ。一部の原子だけを変える指定が、残りの原子の見た目を変えないようにするため。
+
 例: `cpk` に「リガンド -> 2.0」の `PaintScalar` を付けると、ほかの原子は `vdwr_*` の元素ごとの半径のままになる。
 
 ```xml
@@ -111,7 +114,8 @@ putty の計算は無く、`putty_*` は次の内部の scheme を作る指定�
 `ops/scalarOps.ts` (service は `services/rend/scalarScheme.ts`)。console と agent の `style` toolset に出る。
 renderer が持つ scheme の property は 1 つなので、property 名は指定しない。
 
-- `set_scalar_scheme rendId, scheme`: `default` / `uniform` / `element` / `paint` / `bfac` / `dist` / `atomprop`。今の scheme を
+- `set_scalar_scheme rendId, scheme`: `default` / `uniform` / `element` / `paint` / `bfac` / `occ` / `dist` / `atomprop`。`occ` は
+  `source=occ` の `BfacScalar`。今の scheme を
   中の値ごと新しいものに置き換える。`default` は property の reset。scheme の入った property 名を返す。
 - scheme の中の値は、入れ子の property として `set_prop` で書く (`set_prop 1crn/tube1.width_scheme.lowval, 0.2`)。専用の
   op は作らない。
@@ -122,7 +126,30 @@ renderer が持つ scheme の property は 1 つなので、property 名は指�
   付いていればエラーにする。黙って置き換えると、その scheme の値が失われるため。
 - style から来た scheme は renderer の間で共有されるので、行を編集する前に renderer 自身のものにする。
 
-## 6. テスト
+PyMOL console の `sphere_scale` / `stick_ball` / `preset.ball_and_stick` も scheme で実装している
+([console-pymol-dialect.md](console-pymol-dialect.md) の「球の大きさ」)。
+
+## 6. GUI (inspector)
+
+`ballstick` / `anisou` / `cpk` の `Radius by`、`tube` / `nucl` の `Width by` で種類を選び、選んだ種類の行だけを出す
+(`features/inspector/schema/shared/scalarScheme.ts`、`rows/ScalarSchemeRows.tsx`)。
+
+- 種類は property の一覧から読む (`scalarKind.ts`)。一覧は入れ子の object の class 名を持たないので、どの子の property が
+  あるかで見分ける。class に property を足すときはここも見る。
+- 種類の変更は service `setScalarScheme`、中の値は普通の property の書き込み。B-factor と Occupancy は同じ class なので、
+  間の変更は `source` だけを書き、範囲と値を残す。
+- 既定の種類の名前は、数値の出どころ (`Fixed value` / `Element` / `Section width`)。`Uniform` と、`cpk` の `Element` は
+  数値の行と同じことなので選択肢に出さない。console や scene file で付いていれば出す。
+- `Selection` の表は Color pane の Paint の表と同じ部品 (`SelValueTable`)。`paintCrud.ts` と同じく `recordOp` で
+  action log に残す。
+- 全原子に値を与える種類では、効かない数値の行を無効にする。`cpk` の元素ごとの半径は行が多いので隠す。残りの原子が数値を使う `Selection` と
+  `Atom property` では、`Other atoms` に畳んで出す。
+- `Atom property` で、その名前の数値を持つ原子が 1 つも無ければ警告を出す (`checkScalarAtomProp`)。全原子が数値の
+  ままになり、名前の間違いに気付けないため。
+- putty の専用の欄は無い。putty が付いている scene でだけ、種類に `Putty (old setting)` と `putty_*` の行を出す。既定の
+  種類に戻すと、scheme と putty を 1 回の undo で外す。新しい scene では `B-factor` を使う。
+
+## 7. テスト
 
 `src/tests/modules/molvis/test_scalar_scheme.cpp`: 数値と scheme が独立していること、`PaintScalar` の行の undo、
 style の適用で scheme も利用者の数値も消えないこと、保存と読み込み。半径は GL の要らない
@@ -133,4 +160,5 @@ style の適用で scheme も利用者の数値も消えないこと、保存と
 同じ場合を含む)、太さを変えた `tube` の並列の座標更新が作り直しと同じ mesh になること、太さ 0 でも法線が残ること。
 
 結合テスト (`engine.itest.ts`): `add_scalar_paint` が 1 回の undo で戻ること、後から足した行が先になること、別の種類の
-scheme を置き換えないこと。
+scheme を置き換えないこと、inspector が全種類を property の一覧から見分けられること、行の移動と複数の削除が 1 回の undo で
+戻ること、原子の property の有無の判定。

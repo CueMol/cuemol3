@@ -396,10 +396,14 @@ export type NumEnumRowDef = MultiRowBase & {
  * ribbon ones. Writing the same `visibleWhen` on a dozen rows would say the
  * same thing a dozen times and let one of them drift. The group's gate is
  * ANDed with each child's own.
+ *
+ * With `foldTitle` the rows are under a heading that folds them away, folded
+ * at first: for settings that matter now and then.
  */
 export interface GroupRowDef {
   kind: 'group'
   rows: PropRowDef[]
+  foldTitle?: string
   visibleWhen?: Predicate
   disabledWhen?: Predicate
 }

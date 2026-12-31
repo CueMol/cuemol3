@@ -63,7 +63,7 @@ describe('the anisotropic-displacement section', () => {
     ]
     const { container, unmount } = mountTree(
       <SchemaSection
-        section={ANISOU_SECTIONS[1]}
+        section={ANISOU_SECTIONS.find((sec) => sec.key === 'anisou-disc')!}
         entries={off}
         rendererType="anisou"
         sceneId={1}

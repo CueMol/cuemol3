@@ -23,25 +23,25 @@
  *   - `pivotatom` empty falls back to the per-polymer default pivot atom
  *     resolved by the C++ side (shown via a "(default)" placeholder). The UXP
  *     checkbox + textbox combo is replaced by the standard modified bar / reset.
+ *   - The width per residue is chosen in one place, "Residue width". The UXP
+ *     putty settings are the older form of its B-factor kind, so their rows
+ *     show there, and only in a scene that has them on.
  *   - Nothing previews while dragging: the rows commit on release / Enter.
  */
 
 import { and, eq, notOneOf, present } from './predicates'
 import { CAP_LABELS, SECTION_TYPE_LABELS, SHARP_TYPES } from './labels'
-import type { Predicate, PropCtx, SchemaSectionDef } from './types'
+import type { DerivedNumRowDef, Predicate, PropCtx, SchemaSectionDef } from './types'
 import type { PropMultiWrite } from '@renderer/features/inspector/rendererPropSections'
 import { linkModeRow } from '@renderer/features/inspector/schema/shared/linkMode'
+import { puttyInEffect, scalarCoversAll, scalarHasRest, scalarSchemeRows } from '@renderer/features/inspector/schema/shared/scalarScheme'
 
 const PUTTY_MODE_LABELS: Record<string, string> = {
-  none: 'None',
   linear1: 'Linear',
   scale1: 'Scale',
 }
-/**
- * Reading order: off, then the two ways of scaling. The `enumdef` C++ reports
- * is alphabetical, which would put Linear before None.
- */
-const PUTTY_MODE_OPTIONS = ['none', 'linear1', 'scale1']
+/** Without `none`: "Width by" turns the putty settings off. */
+const PUTTY_MODE_OPTIONS = ['linear1', 'scale1']
 const PUTTY_TGT_LABELS: Record<string, string> = {
   bfac: 'B-factor',
   occ: 'Occupancy',
@@ -67,6 +67,36 @@ const num = (ctx: PropCtx, key: string): number => Number(ctx.value(key))
 const AXIS_MIN = 0.01
 const AXIS_MAX = 1.5
 const AXIS_STEP = 0.01
+
+/** The major axis size; the width of the residues no scheme gives one. */
+const MAJOR_WIDTH_ROW: Omit<DerivedNumRowDef, 'label'> = {
+  kind: 'derivedNum',
+  key: 'section.width',
+  needs: [],
+  display: (ctx) => num(ctx, 'section.width'),
+  // Rewrite the ratio so the minor axis keeps the size it shows. With
+  // no ratio stored there is no minor axis to keep, and the major one
+  // is written on its own.
+  commit: (ctx, v) => {
+    if (!(v > 0)) return []
+    const width = ctx.get('section.width')!
+    const writes: PropMultiWrite[] = [
+      { key: width.key, valueType: width.type, value: v },
+    ]
+    const tuber = ctx.get('section.tuber')
+    if (tuber) {
+      const minor = Number(tuber.value) * num(ctx, 'section.width')
+      writes.push({ key: tuber.key, valueType: tuber.type, value: minor / v })
+    }
+    return writes
+  },
+  multiWrite: true,
+  min: AXIS_MIN,
+  max: AXIS_MAX,
+  step: AXIS_STEP,
+  decimals: 2,
+  unit: 'Å',
+}
 
 /**
  * The tube pages. `disabledWhen`, when given, disables all three at once --
@@ -103,35 +133,7 @@ export function tubeSections(
       rows: [
         { kind: 'mappedEnum', key: 'section.type', label: 'Type', labels: SECTION_TYPE_LABELS },
         { kind: 'numEnum', keys: ['section.detail'], label: 'Detail', min: 2 },
-        {
-          kind: 'derivedNum',
-          key: 'section.width',
-          label: 'Width1',
-          needs: [],
-          display: (ctx) => num(ctx, 'section.width'),
-          // Rewrite the ratio so the minor axis keeps the size it shows. With
-          // no ratio stored there is no minor axis to keep, and the major one
-          // is written on its own.
-          commit: (ctx, v) => {
-            if (!(v > 0)) return []
-            const width = ctx.get('section.width')!
-            const writes: PropMultiWrite[] = [
-              { key: width.key, valueType: width.type, value: v },
-            ]
-            const tuber = ctx.get('section.tuber')
-            if (tuber) {
-              const minor = Number(tuber.value) * num(ctx, 'section.width')
-              writes.push({ key: tuber.key, valueType: tuber.type, value: minor / v })
-            }
-            return writes
-          },
-          multiWrite: true,
-          min: AXIS_MIN,
-          max: AXIS_MAX,
-          step: AXIS_STEP,
-          decimals: 2,
-          unit: 'Å',
-        },
+        { ...MAJOR_WIDTH_ROW, label: 'Width1', disabledWhen: scalarCoversAll('width_scheme') },
         {
           kind: 'derivedNum',
           key: 'section.tuber',
@@ -166,44 +168,54 @@ export function tubeSections(
       ],
     },
     {
-      key: 'tube-putty',
-      title: 'Putty',
+      key: 'tube-width',
+      title: 'Residue width',
       defaultExpanded: true,
       disabledWhen,
       rows: [
+        ...scalarSchemeRows({
+          prop: 'width_scheme',
+          quantity: 'width',
+          defaultLabel: 'Section width',
+          residues: true,
+        }),
+        { ...MAJOR_WIDTH_ROW, label: 'Other residues', visibleWhen: scalarHasRest('width_scheme') },
         {
-          kind: 'mappedEnum',
-          key: 'putty_mode',
-          label: 'Mode',
-          labels: PUTTY_MODE_LABELS,
-          options: PUTTY_MODE_OPTIONS,
-        },
-        {
-          kind: 'mappedEnum',
-          key: 'putty_tgt',
-          label: 'Target',
-          labels: PUTTY_TGT_LABELS,
-          disabledWhen: eq('putty_mode', 'none'),
-        },
-        {
-          kind: 'num',
-          key: 'putty_loscl',
-          label: 'Low scale',
-          disabledWhen: eq('putty_mode', 'none'),
-          min: 0.1,
-          max: 10,
-          step: 0.1,
-          decimals: 1,
-        },
-        {
-          kind: 'num',
-          key: 'putty_hiscl',
-          label: 'High scale',
-          disabledWhen: eq('putty_mode', 'none'),
-          min: 0.1,
-          max: 10,
-          step: 0.1,
-          decimals: 1,
+          kind: 'group',
+          visibleWhen: puttyInEffect('width_scheme'),
+          rows: [
+            {
+              kind: 'mappedEnum',
+              key: 'putty_mode',
+              label: 'Mode',
+              labels: PUTTY_MODE_LABELS,
+              options: PUTTY_MODE_OPTIONS,
+            },
+            {
+              kind: 'mappedEnum',
+              key: 'putty_tgt',
+              label: 'Target',
+              labels: PUTTY_TGT_LABELS,
+            },
+            {
+              kind: 'num',
+              key: 'putty_loscl',
+              label: 'Low scale',
+              min: 0.1,
+              max: 10,
+              step: 0.1,
+              decimals: 1,
+            },
+            {
+              kind: 'num',
+              key: 'putty_hiscl',
+              label: 'High scale',
+              min: 0.1,
+              max: 10,
+              step: 0.1,
+              decimals: 1,
+            },
+          ],
         },
       ],
     },

@@ -14,7 +14,7 @@
 
 import type { SchemaSectionDef } from './types'
 import { isOff } from './predicates'
-import { ballstickRows } from './ballstick'
+import { ballstickRows, sphereRadiusSection } from './ballstick'
 
 const discOff = isOff('drawdisc')
 
@@ -40,6 +40,7 @@ export const ANISOU_SECTIONS: SchemaSectionDef[] = [
     defaultExpanded: true,
     rows: ballstickRows({ realtime: false }),
   },
+  sphereRadiusSection({ realtime: false }),
   {
     key: 'anisou-disc',
     title: 'Anisotropic displacement',

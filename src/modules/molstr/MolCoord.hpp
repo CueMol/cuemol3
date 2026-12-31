@@ -401,6 +401,9 @@ namespace molstr {
     LString getAtomNameCandsJSON() const;
     LString getElemNameCandsJSON() const;
 
+    /// Some atom has the atom property, with a number in it
+    bool hasNumericAtomProp(const LString &name) const;
+
     //
     // Edit of mol
     //   (impl: MolCoordGeomImpl.cpp)
