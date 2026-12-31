@@ -14,6 +14,7 @@
 import { getSelHitCount } from '@renderer/worker/server/plugin-api/scene'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome, PymCommand } from './types'
+import { setAtomVdw } from './ballSettings'
 import { duplicateObject } from './objects'
 import { isDefaulted, runOp } from './helpers'
 import { moleculeSelections, molecules, resolveObjects } from './names'
@@ -122,11 +123,26 @@ const remove: PymCommand = {
 /** PyMOL's secondary-structure letters, as set_secondary_structure's types. */
 const SS_TYPES: Readonly<Record<string, 'helix' | 'strand' | 'coil'>> = { H: 'helix', S: 'strand', L: 'coil', '': 'coil' }
 
+/** `vdw=1.0` or `vdw=vdw*0.5`: the radius, or what to do to it; null for anything else. */
+function readVdw(expression: string): number | ((r: number) => number) | null {
+  const m = /^\s*vdw\s*=\s*(?:vdw\s*([-+*/])\s*)?(\d*\.?\d+(?:e[-+]?\d+)?|\d+\.)\s*;?\s*$/i.exec(expression)
+  if (!m) return null
+  const n = Number(m[2])
+  switch (m[1]) {
+    case '*': return (r) => r * n
+    case '/': return n === 0 ? null : (r) => r / n
+    case '+': return (r) => r + n
+    case '-': return (r) => r - n
+    default: return n
+  }
+}
+
 /**
  * `alter selection, expression`: the assignments CueMol has an edit for --
  * `ss='H'` (set_secondary_structure) and `chain='B'` (rename_chain), one
- * constant each. An expression of anything else (`vdw`, `b`, `resi` from a
- * formula) is Python here, skipped with the reason.
+ * constant each, and `vdw=1.0` or `vdw=vdw*0.5` (+ - * /), the radius of the
+ * spheres (ballSettings.ts). An expression of anything else (`b`, `resi` from
+ * a formula) is Python here, skipped with the reason.
  */
 const alter: PymCommand = {
   name: 'alter',
@@ -135,14 +151,24 @@ const alter: PymCommand = {
   // selection is the expression, `ss='H'` included.
   mode: 'literal1',
   mutates: true,
-  summary: "Change atoms' properties: ss='H|S|L' and chain='X' are supported.",
+  summary: "Change atoms' properties: ss='H|S|L', chain='X' and vdw=1.0 (or vdw=vdw*0.5) are supported.",
   completions: [{ source: 'selections', description: 'selection', suffix: ', ' }],
   async run(ctx, args, cc) {
+    const vdw = readVdw(args.expression)
+    if (vdw !== null) {
+      const hits = hitMolecules(ctx, cc.sceneId, args.selection)
+      if (!Array.isArray(hits)) return hits
+      for (const { obj, selStr } of hits) {
+        const res = await setAtomVdw(ctx, cc, obj.uid, selStr, vdw)
+        if (!res.ok) return res
+      }
+      return { ok: true }
+    }
     // The quotes are Python's; the argument reader may have taken them off already.
     const m = /^\s*(ss|chain)\s*=\s*(['"]?)(.*?)\2\s*$/.exec(args.expression)
     if (!m) {
       const what = /^\s*(\w+)/.exec(args.expression)?.[1] ?? args.expression.trim()
-      return { ok: false, error: `Error: alter: changing "${what}" is not supported (ss and chain are)`, unsupported: true }
+      return { ok: false, error: `Error: alter: changing "${what}" is not supported (ss, chain and vdw are)`, unsupported: true }
     }
     const [, field, , value] = m
     const hits = hitMolecules(ctx, cc.sceneId, args.selection)

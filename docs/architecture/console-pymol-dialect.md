@@ -253,8 +253,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   prefix と操作の番号 (`tetramer01`) で呼び、PyMOL もこれを一意な前方一致として補う。同名の object は置き換える。
 - `remove selection`: 一致する原子を、一致した分子ごとに `delete_atoms` で消す。
 - `alter selection, expression` (PyMOL と同じ LITERAL1 で、selection の後ろ全体が式): 定数の代入のうち
-  `ss='H|S|L'` -> `set_secondary_structure` (helix / strand / coil) と `chain='X'` -> `rename_chain` だけ。
-  ほかの式 (`vdw=`、`b=`、`q=`、`resi` の計算) は CueMol に書き換える op が無いので理由付きで skip。
+  `ss='H|S|L'` -> `set_secondary_structure` (helix / strand / coil) と `chain='X'` -> `rename_chain` と、
+  `vdw=` (下の「球の大きさ」)。ほかの式 (`b=`、`q=`、`resi` の計算) は CueMol に書き換える op が無いので理由付きで skip。
 - `pseudoatom object [, selection, ..., label, pos]` (`pseudoatomCommands.ts`): 1 原子の PDB を一時ファイルに書いて
   `load` で新しい object にし、表現は隠す (label の置き場、または重心として計測に使う)。位置は `pos=[x,y,z]`、
   無ければ selection の原子の重心、それも無ければ view の中心 (PyMOL の順)。`label=` があれば label を付ける。
@@ -494,6 +494,9 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
     (`vdwr_scheme` の `PaintScalar` に、選択と元素の組ごとに 1 行)。表示の前に設定した値も object ごとに覚え、`pym:spheres`
     を作るときに当てる。全体の値は selection の値を上書きしない (PyMOL と同じ)。`unset sphere_scale` は、PyMOL と違い
     selection の値も外す。
+  - `alter 選択, vdw=1.0` と `vdw=vdw*0.5` (`+` `-` `*` `/` と定数) は、`pym:spheres` の原子ごとの半径になる。球の半径は
+    PyMOL と同じ vdw x `sphere_scale` で、どちらを先に書いても同じ (`sphereRows`)。表面、`dots`、`stick_ball` の球には
+    効かない (原子ごとの半径を受け取れない)。
   - `stick_ball` / `stick_ball_ratio` / `stick_h_scale` は `pym:sticks` の `sphr_scheme` (`ElemScalar`)。半径は PyMOL と同じ
     `stick_radius` x 比 (負の比なら x vdW 半径)、水素はさらに x `stick_h_scale` (既定 0.4)。
   - PyMOL は水素への結合も `stick_h_scale` で細くするが、CueMol の結合の太さは renderer に 1 つなので変えられない。球が

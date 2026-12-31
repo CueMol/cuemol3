@@ -19,9 +19,13 @@
 #include <modules/molstr/MolCoord.hpp>
 #include <modules/molstr/MolBond.hpp>
 #include <modules/molstr/MolRenderer.hpp>
+#include <modules/molstr/PaintScalar.hpp>
+#include <modules/molstr/ScalarScheme.hpp>
 #include <modules/molstr/SelCommand.hpp>
 #include <modules/molstr/NameLabelRenderer.hpp>
 #include <modules/molvis/AtomIntrRenderer.hpp>
+#include <modules/molvis/BallStickRenderer.hpp>
+#include <modules/molvis/CPK2Renderer.hpp>
 #include <modules/molvis/TubeRenderer.hpp>
 #include <modules/molvis/TubeSection.hpp>
 #include <qsys/style/StyleMgr.hpp>
@@ -306,7 +310,6 @@ namespace {
 
   const UnmappedSetting UNMAPPED_SETTINGS[] = {
     {PSESC_cartoon_loop_radius, "cartoon_loop_radius", 0.2},
-    {PSESC_sphere_scale, "sphere_scale", 1.0},
     {PSESC_surface_carve_cutoff, "surface_carve_cutoff", 0.0},
   };
 
@@ -345,7 +348,6 @@ namespace {
     case PSESC_cartoon_transparency: return "cartoon_transparency";
     case PSESC_transparency: return "transparency";
     case PSESC_stick_radius: return "stick_radius";
-    case PSESC_sphere_scale: return "sphere_scale";
     case PSESC_label_color: return "label_color";
     case PSESC_label_position: return "label_position";
     default: return LString::format("setting %d", id);
@@ -408,8 +410,8 @@ void PSEFileReader::noteAtomSettings(LVarList *pUnique)
       if (pt->size() < 3 || !pt->at(0)->isInt() || !pEnt->at(0)->isInt()) continue;
       const int sid = pt->getInt(0);
       m_atomSet[pEnt->getInt(0)][sid] = pt->at(2);
-      // a surface's transparency is carried over per atom
-      if (sid != PSESC_transparency)
+      // carried over per atom: a surface's transparency and a sphere's scale
+      if (sid != PSESC_transparency && sid != PSESC_sphere_scale)
         noteSkipped("per-atom and per-bond settings not carried over", atomSettingName(sid));
     }
   }
@@ -731,6 +733,7 @@ static const int AT_ELEM = 7;
 static const int AT_LABEL = 9;
 static const int AT_BFAC = 14;
 static const int AT_OCC = 15;
+static const int AT_VDW = 16;
 static const int AT_VISREP = 20;
 static const int AT_COLOR = 21;
 static const int AT_CARTOON = 23;  // the cartoon type (`cartoon tube`)
@@ -778,6 +781,65 @@ namespace {
     pRend->setName("pym:" + rep);
     pRend->setDefaultPropFlag("name", false);
     return pRend;
+  }
+
+  /// PyMOL's sphere_scale on a cpk renderer: `scale` for the object, in the
+  /// radius per element, and `radii` (atom ID -> radius) for the atoms whose
+  /// own differs from that (`alter vdw=`, `set sphere_scale, v, sel`)
+  void setSphereRadii(molstr::MolRendererPtr pRend, MolCoordPtr pMol, double scale,
+                      const std::map<int, double> &radii)
+  {
+    if (scale != 1.0) {
+      static const char *const names[] = {"vdwr_H", "vdwr_C", "vdwr_N", "vdwr_O",
+                                          "vdwr_S", "vdwr_P", "vdwr_X"};
+      for (const char *name : names) {
+        double r = 0.0;
+        if (pRend->getPropReal(name, r))
+          pRend->setPropReal(name, r * scale);
+      }
+    }
+    // Its defaults are the radii of the cpk renderer
+    molstr::ElemScalar elem;
+    std::map<double, std::set<int>> byRadius;
+    for (const auto &ar : radii) {
+      double r = 0.0;
+      MolAtomPtr pAtom = pMol->getAtom(ar.first);
+      if (pAtom.isnull() || (elem.getAtomValue(pAtom, r) && std::abs(ar.second - r * scale) < 1.0e-3))
+        continue;
+      byRadius[std::round(ar.second * 1.0e4) * 1.0e-4].insert(ar.first);
+    }
+    molvis::CPK2Renderer *pCpk = dynamic_cast<molvis::CPK2Renderer *>(pRend.get());
+    if (byRadius.empty() || pCpk == NULL)
+      return;
+    molstr::PaintScalar *pPaint = new molstr::PaintScalar();
+    molstr::ScalarSchemePtr pScheme(pPaint);
+    for (const auto &br : byRadius)
+      pPaint->append(molstr::SelectionPtr(new molstr::SelCommand(nameSel(pMol, br.second))), br.first);
+    pCpk->setVdwrScheme(pScheme);
+    pCpk->setDefaultPropFlag("vdwr_scheme", false);
+  }
+
+  /// PyMOL's stick_ball: a ball radius per element, the stick radius times the
+  /// ratio (and the vdW radius when it is negative), and times h_scale for
+  /// hydrogen. PyMOL thins the bonds of a hydrogen too; here the bonds are all
+  /// alike, so no ball is thinner than them (the PyM console's ballRadii).
+  void setStickBalls(molstr::MolRendererPtr pRend, double ratio, double hScale)
+  {
+    molvis::BallStickRenderer *pBS = dynamic_cast<molvis::BallStickRenderer *>(pRend.get());
+    double stick = 0.0;
+    if (pBS == NULL || !pRend->getPropReal("bondw", stick))
+      return;
+    molstr::ScalarSchemePtr pScheme(new molstr::ElemScalar());
+    for (const char *el : {"H", "C", "N", "O", "S", "P", "X"}) {
+      const LString prop = LString("val_") + el;
+      double r = 0.0;
+      if (!pScheme->getPropReal(prop, r))
+        continue;
+      r = stick * std::abs(ratio) * (ratio < 0.0 ? r : 1.0) * (el[0] == 'H' ? hScale : 1.0);
+      pScheme->setPropReal(prop, qlib::max(stick, r));
+    }
+    pBS->setSphrScheme(pScheme);
+    pBS->setDefaultPropFlag("sphr_scheme", false);
   }
 
   /// The renderer draws the atoms' own colours (the molecule's PerAtomColoring,
@@ -885,6 +947,17 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   std::map<int, int> &atomIds = m_atomIds[pMol->getName()];
   // per-atom surface transparency, by atom ID
   std::map<int, double> surfTrans;
+  // sphere radius (vdw * sphere_scale), by atom ID
+  double sphereScale = 1.0;
+  settingReal(PSESC_sphere_scale, sphereScale);
+  std::map<int, double> sphereRad;
+  // the atom's own value of a setting (`set x, v, sel`)
+  auto atomReal = [&](LVarList *pAtmDat, int id, double &rval) {
+    if (int(pAtmDat->size()) <= AT_UNIQUE_ID || !pAtmDat->at(AT_UNIQUE_ID)->isInt())
+      return false;
+    auto us = m_atomSet.find(pAtmDat->getInt(AT_UNIQUE_ID));
+    return us != m_atomSet.end() && us->second.count(id) && numValue(us->second[id], rval);
+  };
 
   for (i=0; i<nind; ++i) {
     int aid = pIdxToAtm->getInt(i);
@@ -942,7 +1015,13 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     }
 
     if (repOn(pVisReps, bitmask, REP_STICKS)) sSticks.insert(res);
-    if (repOn(pVisReps, bitmask, REP_SPHERES)) sSpheres.insert(res);
+    if (repOn(pVisReps, bitmask, REP_SPHERES)) {
+      sSpheres.insert(res);
+      double vdw, scale = sphereScale;
+      atomReal(pAtmDat, PSESC_sphere_scale, scale);
+      if (numValue(pAtmDat->at(AT_VDW), vdw))
+        sphereRad[res] = vdw * scale;
+    }
     if (repOn(pVisReps, bitmask, REP_NBSPHERES)) sNbSpheres.insert(res);
     if (repOn(pVisReps, bitmask, REP_CARTOON)) {
       const int ctype = int(pAtmDat->size()) > AT_CARTOON && pAtmDat->at(AT_CARTOON)->isInt()
@@ -961,14 +1040,9 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
     if (repOn(pVisReps, bitmask, REP_NONBONDED)) sNonbonded.insert(res);
     if (repOn(pVisReps, bitmask, REP_SURFACE)) {
       sSurface.insert(res);
-      // the atom's own transparency (`set transparency, v, sel`)
-      if (int(pAtmDat->size()) > AT_UNIQUE_ID && pAtmDat->at(AT_UNIQUE_ID)->isInt()) {
-        auto us = m_atomSet.find(pAtmDat->getInt(AT_UNIQUE_ID));
-        double tv;
-        if (us != m_atomSet.end() && us->second.count(PSESC_transparency) &&
-            numValue(us->second[PSESC_transparency], tv))
-          surfTrans[res] = tv;
-      }
+      double tv;
+      if (atomReal(pAtmDat, PSESC_transparency, tv))
+        surfTrans[res] = tv;
     }
     if (repOn(pVisReps, bitmask, REP_DOTS)) sDots.insert(res);
     if (repOn(pVisReps, bitmask, REP_MESH))
@@ -1086,6 +1160,12 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
       pRend->setPropReal("bondw", val);
       pRend->setPropReal("sphr", val);
     }
+    double ball = 0.0, ratio = 1.0, hScale = 0.4;
+    settingReal(PSESC_stick_ball, ball);
+    settingReal(PSESC_stick_ball_ratio, ratio);
+    settingReal(PSESC_stick_h_scale, hScale);
+    if (ball != 0.0)
+      setStickBalls(pRend, ratio, hScale);
     // valence (on by default in PyMOL): the bond orders as double and
     // triple sticks
     double valence = 1.0;
@@ -1099,6 +1179,7 @@ void PSEFileReader::parseObjectMolecule(LVarList *pData, MolCoordPtr pMol)
   sel = nameSel(pMol, sCpk);
   if (!sel.isEmpty()) {
     molstr::MolRendererPtr pRend = makeRend(pMol, "cpk", "DefaultCPK", sel, "spheres");
+    setSphereRadii(pRend, pMol, sphereScale, sphereRad);
     transparency(pRend, PSESC_sphere_transparency);
     setMolColPaint(pRend, settingColor(PSESC_sphere_color, col), col);
   }

@@ -4,9 +4,6 @@
 `ballstick` (と subclass の `anisou`) の球の半径、`cpk` の半径、`tube` (と subclass の `nucl`) の太さを、原子ごとに
 決める。
 
-残り (console の dialect と `.pse` の一部) は
-[../plans/261230-atom-scalar-scheme-plan.md](../plans/261230-atom-scalar-scheme-plan.md)。
-
 ## 1. class
 
 `src/modules/molstr/` の `ScalarScheme.{hpp,cpp}`、`PaintScalar.{hpp,cpp}`、`RampScalar.{hpp,cpp}`。
@@ -126,8 +123,14 @@ renderer が持つ scheme の property は 1 つなので、property 名は指�
   付いていればエラーにする。黙って置き換えると、その scheme の値が失われるため。
 - style から来た scheme は renderer の間で共有されるので、行を編集する前に renderer 自身のものにする。
 
-PyMOL console の `sphere_scale` / `stick_ball` / `preset.ball_and_stick` も scheme で実装している
-([console-pymol-dialect.md](console-pymol-dialect.md) の「球の大きさ」)。
+scheme を使うほかの入口:
+
+- PyMOL console の `sphere_scale` / `alter vdw=` / `stick_ball` / `preset.ball_and_stick`
+  ([console-pymol-dialect.md](console-pymol-dialect.md) の「球の大きさ」) と、ChimeraX console の `size atomRadius`
+  ([console-chimerax-dialect.md](console-chimerax-dialect.md))。原子ごとの半径は `PaintScalar` の行にする
+  (`plugins/console/worker/runtime/atomRadii.ts`)。「今の半径の何倍」「+0.5」のような指定は、今ある行と元素ごとの半径の
+  それぞれとの積集合の行に展開する。scheme には掛ける相手の「今の値」が無いため。
+- PSE importer ([pymol-state-mapping.md](pymol-state-mapping.md))。
 
 ## 6. GUI (inspector)
 
@@ -162,3 +165,18 @@ style の適用で scheme も利用者の数値も消えないこと、保存と
 結合テスト (`engine.itest.ts`): `add_scalar_paint` が 1 回の undo で戻ること、後から足した行が先になること、別の種類の
 scheme を置き換えないこと、inspector が全種類を property の一覧から見分けられること、行の移動と複数の削除が 1 回の undo で
 戻ること、原子の property の有無の判定。
+`ownRadii` を使う 2 件は、`alter vdw=` と `sphere_scale` の積と、`size atomRadius` の設定・増減・既定への戻し。
+`test_psefilereader.cpp` の `SphereAndBallSizes` は、PSE の球と `stick_ball` の半径。
+
+## 8. 作らないもの、できないこと
+
+| 候補 | 理由 |
+|---|---|
+| 二次構造・残基の種類・chain ごと、金属などの元素の追加 | `PaintScalar` の選択文で書ける。`ElemScalar` の表は `CPKColoring` と同じ 7 つに留める |
+| 数式・script (`ScriptColoring` の数値版) | 元になる `ScriptColoring` は今ビルドから外れている (`molvis.moddef` で無効)。用途も無い |
+| 残基番号に沿った変化 (`RainbowColoring` の数値版) | 用途が思い当たらない |
+| 結合の太さ (`bondw`) | 両端で値が違うとき、円錐にするか中点で段差にするかを決める必要がある。円錐は円柱の primitive (`CylinderIdxGpuPrim`) が半径を 1 つしか持たないので、shader の変更が要る。PyMOL の `stick_h_scale` で水素への結合を細くするのにも要る |
+| `dsurface` の `vdwr_*` | EDTSurf の経路は半径を元素の 7 種類の表 (`rasrad`) で渡すので、任意の値を渡せない |
+| `ribbon` / `cartoon` の coil の太さ | helix や sheet との継ぎ目の計算が幅 1 つを前提にしている |
+
+`tracestick` の `sphr` は、要れば `ballstick` と同じ形で足せる。

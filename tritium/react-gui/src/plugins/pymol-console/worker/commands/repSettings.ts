@@ -32,8 +32,9 @@ import { runOp, toNumber } from './helpers'
 import { showMolColour } from './colours'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
+import { VDW } from '@plugins/console/worker/dialect-api'
 import {
-  BALL_DEFAULTS, VDW, applyAtomScales, ballValue, clearAtomScales, refreshBalls, removeBalls, scaledVdw, setBallValue,
+  ballValue, clearAtomScales, refreshBalls, refreshSpheres, removeBalls, scaledVdw, setBallValue,
   type BallSetting,
 } from './ballSettings'
 
@@ -242,9 +243,12 @@ function ballNumber(name: string, raw: string): number | null {
   return on === null ? null : Number(on)
 }
 
-/** Whether the balls of the sticks change with this setting. */
-function movesBalls(name: string): boolean {
-  return name === 'stick_radius' || name in BALL_DEFAULTS
+/** Work out the per-atom sizes of one renderer again, when `name` is a setting they depend on. */
+async function refreshSizes(ctx: WorkerContext, cc: CmdContext, name: string, rendId: number): Promise<CmdOutcome> {
+  if (name !== 'stick_radius' && name !== 'sphere_scale') return { ok: true }
+  const objId = ownerOf(ctx, cc.sceneId, rendId)
+  if (objId === null) return { ok: true }
+  return name === 'stick_radius' ? refreshBalls(ctx, cc, objId, rendId) : refreshSpheres(ctx, cc, objId, rendId)
 }
 
 /** `set` / `unset` (raw null) of a `ball` setting. */
@@ -383,11 +387,8 @@ export async function setRepSetting(
         return { ok: false, error: `Error: could not set "${name}"` }
       }
     }
-    const objId = movesBalls(name) ? ownerOf(ctx, cc.sceneId, id) : null
-    if (objId !== null) {
-      const res = await refreshBalls(ctx, cc, objId, id)
-      if (!res.ok) return res
-    }
+    const sized = await refreshSizes(ctx, cc, name, id)
+    if (!sized.ok) return sized
   }
   if (objectName.trim() === '') {
     const values = remembered.get(cc.sceneId) ?? new Map<string, string>()
@@ -457,15 +458,8 @@ export async function unsetRepSetting(
     for (const prop of propsOf(setting)) {
       if (!(await resetProp(ctx, cc, 'renderer', id, prop))) return { ok: false, error: `Error: could not unset "${name}"` }
     }
-    if (name === 'sphere_scale') {
-      const res = await runOp(ctx, cc, 'set_scalar_scheme', { rendId: id, scheme: 'default' })
-      if (!res.ok) return res
-    }
-    const objId = movesBalls(name) ? ownerOf(ctx, cc.sceneId, id) : null
-    if (objId !== null) {
-      const res = await refreshBalls(ctx, cc, objId, id)
-      if (!res.ok) return res
-    }
+    const sized = await refreshSizes(ctx, cc, name, id)
+    if (!sized.ok) return sized
   }
   if (objectName.trim() === '') remembered.get(cc.sceneId)?.delete(name)
   return { ok: true }
@@ -482,7 +476,7 @@ export async function applyRememberedSettings(ctx: WorkerContext, cc: CmdContext
   const objId = rep === 'sticks' || rep === 'spheres' ? ownerOf(ctx, cc.sceneId, rendId) : null
   if (objId === null) return
   if (rep === 'sticks') await refreshBalls(ctx, cc, objId, rendId)
-  else await applyAtomScales(ctx, cc, objId, rendId)
+  else await refreshSpheres(ctx, cc, objId, rendId)
 }
 
 /** Give the console renderers of a freshly loaded object the global values set. */

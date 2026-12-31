@@ -21,6 +21,18 @@
 //   alter lig, chain="L"
 //   map_new m1, gaussian, 2.0, lig, 2
 //   isomesh mesh1, m1, 1.0, lig, carve=2
+//
+// tests/test_data/pse_ball_sizes.pse is its object lig alone, with what these
+// would have saved written into the file:
+//   as sticks, lig
+//   show spheres, lig
+//   alter lig///1/CB, name="HB"; elem="H"; vdw=1.2
+//   alter lig///1/CA, vdw=1.0
+//   set sphere_scale, 0.25
+//   set sphere_scale, 0.1, elem H
+//   set stick_radius, 0.1
+//   set stick_ball, 1
+//   set stick_ball_ratio, -5
 
 #include <gtest/gtest.h>
 #include <common.h>
@@ -37,6 +49,9 @@
 #include "molstr/MolBond.hpp"
 #include "molstr/SelCommand.hpp"
 #include "molstr/MolRenderer.hpp"
+#include "molstr/PaintScalar.hpp"
+#include "molvis/BallStickRenderer.hpp"
+#include "molvis/CPK2Renderer.hpp"
 
 namespace {
 
@@ -46,11 +61,11 @@ struct ReadSession
     qsys::ScenePtr pScene;
     LString warnings;
 
-    ReadSession()
+    explicit ReadSession(const char *file = "pse_reader_test.pse")
     {
         pScene = qsys::SceneManager::getInstance()->createScene();
         importers::PSEFileReader r;
-        r.setPath(LString(CUEMOL2_TEST_DATA_DIR) + "/pse_reader_test.pse");
+        r.setPath(LString(CUEMOL2_TEST_DATA_DIR) + "/" + file);
         r.attach(pScene);
         r.read();
         r.detach();
@@ -128,6 +143,39 @@ TEST(PSEFileReaderTest, PerAtomSurfaceTransparency)
     ASSERT_FALSE(pR1.isnull());
     ASSERT_FALSE(pR2.isnull());
     EXPECT_EQ(pR1->getSelection()->toString(), pR2->getSelection()->toString());
+}
+
+// A ball and stick with small hydrogens: the spheres by vdw and sphere_scale,
+// the atoms' own included, and the balls of the sticks by stick_ball.
+TEST(PSEFileReaderTest, SphereAndBallSizes)
+{
+    ReadSession rs("pse_ball_sizes.pse");
+    qsys::ObjectPtr pObj = rs.pScene->getObjectByName("lig");
+    ASSERT_FALSE(pObj.isnull());
+    molstr::MolCoordPtr pMol(pObj);
+    auto atom = [&](const char *name) { return pMol->getAtom("L", molstr::ResidIndex(1), name); };
+
+    qsys::RendererPtr pSph = pMol->getRendByName("pym:spheres");
+    ASSERT_FALSE(pSph.isnull());
+    double r = 0.0;
+    ASSERT_TRUE(pSph->getPropReal("vdwr_N", r));
+    EXPECT_NEAR(r, 1.55 * 0.25, 1.0e-4);
+    molstr::ScalarSchemePtr pOwn = dynamic_cast<molvis::CPK2Renderer *>(pSph.get())->getVdwrScheme();
+    pOwn->start(pMol, pSph.get());
+    ASSERT_TRUE(pOwn->getAtomValue(atom("HB"), r));
+    EXPECT_NEAR(r, 1.2 * 0.1, 1.0e-4);
+    ASSERT_TRUE(pOwn->getAtomValue(atom("CA"), r));
+    EXPECT_NEAR(r, 1.0 * 0.25, 1.0e-4);
+    EXPECT_FALSE(pOwn->getAtomValue(atom("N"), r));
+    pOwn->end();
+
+    qsys::RendererPtr pStick = pMol->getRendByName("pym:sticks");
+    ASSERT_FALSE(pStick.isnull());
+    molstr::ScalarSchemePtr pBall = dynamic_cast<molvis::BallStickRenderer *>(pStick.get())->getSphrScheme();
+    ASSERT_TRUE(pBall->getAtomValue(atom("N"), r));
+    EXPECT_NEAR(r, 0.1 * 5 * 1.55, 1.0e-4);
+    ASSERT_TRUE(pBall->getAtomValue(atom("HB"), r));
+    EXPECT_NEAR(r, 0.1 * 5 * 1.2 * 0.4, 1.0e-4);
 }
 
 // The session's bond orders are read, for the sticks to draw them (PyMOL's

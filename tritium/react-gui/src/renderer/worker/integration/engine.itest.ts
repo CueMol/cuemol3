@@ -467,4 +467,36 @@ describe('console dialects', () => {
       expect(await prop(s, sticks, 'sphr_scheme.val_H')).toBeCloseTo(0.24)
     }
   })
+
+  /** The radius each atom selected is drawn with: its first entry's, else null. */
+  async function ownRadii(s: TestScene, molName: string, rendName: string, sels: string[]): Promise<(number | null)[]> {
+    const { entries } = okOf(await e.call('listScalarPaint', { sceneId: s.sceneId, rendId: (await node(s, rendName)).id }))
+    return Promise.all(sels.map(async (sel) => {
+      for (const x of entries) if (await atoms(s, molName, `(${sel}) and (${x.selStr})`)) return Number(x.value.toFixed(4))
+      return null
+    }))
+  }
+
+  it('pymol: alter vdw and sphere_scale multiply, whichever comes first', async () => {
+    const ALTER = 'alter resi 1, vdw=1.0\nalter resi 1-2 and name CA, vdw=vdw*2'
+    const SCALE = 'set sphere_scale, 0.5\nset sphere_scale, 0.1, resi 2'
+    for (const lines of [['show spheres', ALTER, SCALE], [SCALE, ALTER, 'show spheres']]) {
+      const s = await e.newScene()
+      await e.console('pymol', s, [`load ${CRAMBIN}`, 'hide everything', ...lines].join('\n'))
+      expect(await ownRadii(s, '1CRN', 'pym:spheres', ['resi 1 and name CB', 'resi 1 and name CA', 'resi 2 and name CA', 'resi 2 and name N', 'resi 3']))
+        .toEqual([0.5, 1, 0.34, 0.155, null])
+    }
+  })
+
+  it('chimerax: size atomRadius sets, changes and resets the radius of part of a model', async () => {
+    const s = await e.newScene()
+    await e.console('chimerax', s, `open ${CRAMBIN}\nsize :1-2 atomRadius 1\nsize :2-3 atomRadius +0.5`)
+    const sels = ['resi 1', 'resi 2', 'resi 3 and name CA', 'resi 4']
+    expect(await ownRadii(s, '1CRN', 'chx:sphere', sels)).toEqual([1, 1.5, 2.2, null])
+    expect(await ownRadii(s, '1CRN', 'chx:ball', sels)).toEqual([0.3, 0.45, 0.66, null])
+    await e.console('chimerax', s, 'size :2 atomRadius default')
+    expect(await ownRadii(s, '1CRN', 'chx:sphere', ['resi 2 and name CA'])).toEqual([1.7])
+    await e.console('chimerax', s, 'size atomRadius default')
+    expect(await ownRadii(s, '1CRN', 'chx:sphere', sels)).toEqual([null, null, null, null])
+  })
 })
