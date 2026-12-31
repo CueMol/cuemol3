@@ -8316,6 +8316,17 @@
    "depth": 0
   },
   {
+   "key": "colormol_range",
+   "type": "real",
+   "value": 0,
+   "readonly": false,
+   "hasdefault": true,
+   "isdefault": true,
+   "defaultValue": 0,
+   "isContainer": false,
+   "depth": 0
+  },
+  {
    "key": "cullface",
    "type": "boolean",
    "value": false,

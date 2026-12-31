@@ -33,6 +33,8 @@ vi.mock('@renderer/h3-kit/MolSelList/MolSelList', () => ({
 import { SchemaSection } from '@renderer/features/inspector/SchemaSection'
 import { ISOSURF_SECTIONS } from '@renderer/features/inspector/schema/map'
 
+// Opened: the page starts with it closed, and a closed section draws no rows.
+const MAP_REGION = { ...ISOSURF_SECTIONS.find((s) => s.title === 'Map region')!, defaultExpanded: true }
 
 beforeEach(() => {
   state.cm = null
@@ -73,7 +75,7 @@ describe('the isosurf page', () => {
   it('falls back to the raw region_mode when the resolved prop is absent', () => {
     const entries = isosurfEntries({ regionMode: 'full' }).filter((e) => e.key !== 'region_mode_resolved')
     const { container, unmount } = mountTree(
-      <SchemaSection section={ISOSURF_SECTIONS[0]} rendererType="isosurf" entries={entries} onSet={vi.fn()} onReset={vi.fn()} sceneId={1} nodeId={2} />,
+      <SchemaSection section={MAP_REGION} rendererType="isosurf" entries={entries} onSet={vi.fn()} onReset={vi.fn()} sceneId={1} nodeId={2} />,
     )
     expect(rowByLabel(container, 'Max grid size')).toBeNull()
     expect(rowByLabel(container, 'LoD budget')).not.toBeNull()
@@ -84,7 +86,7 @@ describe('the isosurf page', () => {
   // it is static text rather than a disabled control.
   it('shows the resolved map kind as static text with no control', () => {
     const { container, unmount } = mountTree(
-      <SchemaSection section={ISOSURF_SECTIONS[0]} rendererType="isosurf" entries={isosurfEntries({ mapKind: 'em' })} onSet={vi.fn()} onReset={vi.fn()} sceneId={1} nodeId={2} />,
+      <SchemaSection section={MAP_REGION} rendererType="isosurf" entries={isosurfEntries({ mapKind: 'em' })} onSet={vi.fn()} onReset={vi.fn()} sceneId={1} nodeId={2} />,
     )
     const row = rowByLabel(container, 'Map kind')!
     expect(row.querySelector('.insp-prop-readonly')?.textContent).toBe('Cryo-EM')
@@ -96,7 +98,7 @@ describe('the isosurf page', () => {
   // and reports an empty string; an empty row would read as a failed load.
   it('drops the Map kind row when nothing resolved', () => {
     const { container, unmount } = mountTree(
-      <SchemaSection section={ISOSURF_SECTIONS[0]} rendererType="isosurf" entries={isosurfEntries({ mapKind: '' })} onSet={vi.fn()} onReset={vi.fn()} sceneId={1} nodeId={2} />,
+      <SchemaSection section={MAP_REGION} rendererType="isosurf" entries={isosurfEntries({ mapKind: '' })} onSet={vi.fn()} onReset={vi.fn()} sceneId={1} nodeId={2} />,
     )
     expect(rowByLabel(container, 'Map kind')).toBeNull()
     unmount()

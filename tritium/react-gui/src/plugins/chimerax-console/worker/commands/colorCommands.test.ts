@@ -18,6 +18,9 @@
  * `color` on a map named as a model colours its contours, with the
  * transparency (percent) as their opacity.
  *
+ * `color zone` gives the map surface the atoms' entries, then the molecule,
+ * the atoms and the distance to colour by; a mesh has one colour and is left.
+ *
  * The pLDDT colouring an AlphaFold model opens with takes the molecule's own
  * colouring (`$molcol`) when the fetch put a BfacColoring there, and the
  * stepped entries otherwise.
@@ -40,6 +43,8 @@ const { state } = vi.hoisted(() => ({
     paintWrites: [] as { op: string; id: number; rows: { selStr: string; colorValue: string }[] }[],
     /** The maps the specification names as models, and what colorMaps was given. */
     maps: [] as { uid: number }[],
+    /** The contours of each map drawn as a surface; a map not listed is a mesh. */
+    mapSurfaces: {} as Record<number, number[]>,
     mapColors: [] as [number[], string | null, number | null][],
     /** The class of the molecule's own colouring (mol.coloring). */
     molColoring: 'PaintColoring',
@@ -78,9 +83,9 @@ vi.mock('../paint', async (importOriginal) => ({
 vi.mock('../targets', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   wholeMapsOf: () => state.maps,
-  targetsOf: () => ({
+  targetsOf: (_ctx: unknown, _s: number, spec: string) => ({
     ok: true,
-    targets: state.maps.length > 0 ? [] : (state.bfac ? [10, 20] : [10]).map((uid) => ({ obj: { uid, model: uid, name: 'm', className: 'MolCoord' }, sel: state.sel })),
+    targets: state.maps.length > 0 && spec === '#3' ? [] : (state.bfac ? [10, 20] : [10]).map((uid) => ({ obj: { uid, model: uid, name: 'm', className: 'MolCoord' }, sel: state.sel })),
   }),
   forEachAtom: (_ctx: unknown, _s: number, uid: number, _expr: string, visit: (a: { bfac: number; occ: number }) => void) => {
     for (const b of state.bfac?.[uid] ?? []) visit({ bfac: b, occ: 1 })
@@ -91,6 +96,7 @@ vi.mock('@renderer/worker/server/services/helpers/sceneResolver', () => ({
 }))
 vi.mock('../surface', () => ({ surfacesOn: () => (state.withSurface ? [{ id: 7, chain: 'A' }] : []) }))
 vi.mock('./mapCommands', () => ({
+  mapSurfaceRenderers: (_ctx: unknown, _s: number, uid: number) => state.mapSurfaces[uid] ?? [],
   colorMaps: async (_ctx: unknown, _cc: unknown, maps: { uid: number }[], c: string | null, a: number | null) => {
     state.mapColors.push([maps.map((m) => m.uid), c, a])
     return { ok: true }
@@ -120,6 +126,7 @@ beforeEach(() => {
   state.paintWrites.length = 0
   state.maps = []
   state.mapColors.length = 0
+  state.mapSurfaces = {}
   state.molColoring = 'PaintColoring'
   vi.mocked(cc.warn).mockClear()
 })
@@ -191,5 +198,22 @@ describe('color fromatoms', () => {
     await color({ objects: '/A', color: 'fromatoms' })
     expect(state.paintWrites.map((w) => [w.op, w.id, w.rows.map((r) => r.colorValue)])).toEqual([['prepend', 7, ['#ff0000']]])
     expect(state.paintWrites[0].rows[0].selStr).toContain('chain A')
+  })
+})
+
+describe('color zone', () => {
+  it('colours the map surfaces by the atoms named within the distance, and skips a mesh', async () => {
+    state.maps = [{ uid: 30 }, { uid: 31 }]
+    state.mapSurfaces = { 30: [40] }
+    state.sel = 'chain A'
+    const cmd = COLOR_COMMANDS.colorZone
+    const given: Record<string, string> = { surfaces: '#3', near: '/A', distance: '1.5' }
+    const res = await cmd.run(ctx, Object.fromEntries(cmd.args.map((a) => [a.name, given[a.name] ?? a.default ?? ''])), cc)
+    expect(res.ok).toBe(true)
+    expect(state.paintWrites).toEqual([{ op: 'replace', id: 40, rows: [{ selStr: '*', colorValue: '#ff0000' }] }])
+    expect(state.ops.map((o) => [o.args.nodeId, o.args.prop, o.args.value])).toEqual([
+      [40, 'target', 'm'], [40, 'sel', 'chain A'], [40, 'colormol_range', '1.5'], [40, 'colormode', 'molecule'],
+    ])
+    expect(cc.warn).toHaveBeenCalledWith(expect.stringContaining('drawn as a mesh'))
   })
 })

@@ -119,6 +119,7 @@ const VARIANTS: Partial<Record<FixtureRendererType, Record<string, Record<string
     'region-full': { region_mode: 'full', region_mode_resolved: 'full' },
     'level-absolute': { use_abslevel: true },
     'draw-lines': { drawmode: 'line' },
+    'atom-color-limit': { colormode: 'molecule', colormol_range: 2 },
   },
   // "Line/Point size" applies to the line and point drawing modes only.
   molsurf: { 'draw-lines': { drawmode: 'line' } },
