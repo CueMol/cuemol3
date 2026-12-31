@@ -13,7 +13,8 @@
  * `_complete`), and PyMOL selections are translated into CueMol ones
  * (`worker/dialects/pymol/sel/`) -- refused by name where CueMol has no
  * equivalent, because a selection that quietly means a different set of atoms
- * is the worst thing a console could do. There is no embedded Python.
+ * is the worst thing a console could do. There is no embedded Python
+ * (`docs/plans/pymconsole-research-260529.md`).
  *
  * Both run in the Web Worker, one undo transaction per submission
  * (`worker/runtime/`), and reach the existing worker services by direct call.
