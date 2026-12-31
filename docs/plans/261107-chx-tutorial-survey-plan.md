@@ -5,9 +5,6 @@ ChimeraX の公式 tutorial で実際に打たれているコマンドを集め�
 [console-chimerax-dialect](../architecture/console-chimerax-dialect.md))。ここに残すのはそれ以外 (新しいコマンド、
 CueMol 側の機能追加が要るもの、断るもの、共通の対策) で、別途検討する。
 
-関連: [261103-chimerax-console-plan.md](261103-chimerax-console-plan.md) (lighting・windowsize・clip など、CueMol 側の
-機能追加が先に要るものを既に挙げている)。
-
 ---
 
 ## 1. 調べ方 (2026-11-07)
@@ -57,7 +54,7 @@ CueMol 側の機能追加が要るもの、断るもの、共通の対策) で�
 
 | コマンド | 使用 | 足りないもの |
 |---|---|---|
-| `clip near/far/position/off` | 5 本 | CueMol の slab は中心に対称な 1 つだけ (261103 の plan にも記載) |
+| `clip near/far/position/off` | 5 本 | CueMol の slab は中心に対称な 1 つだけ |
 | `mlp` (疎水性で表面を塗る) | 6 本 | 親油性ポテンシャル (MLP) の計算 |
 | `fitmap` / `fit` | 8 本 | 地図とモデルの当てはめ |
 | `movie record/encode` と `wait` | 4 本 | コマンドの実行を録画する仕組み (CueMol の動画は Animation から作る) |
@@ -160,7 +157,6 @@ polymer の open 時の色) は対応しない (ユーザー判断)。
 
 作れないという判断ではなく、今の .qif・op に相当するものが無いという意味。
 
-- `volume gaussian` など地図の filter: `src/modules/xtal` の .qif / .hpp に gauss / smooth / filter が無い。
 - `fitmap`: 地図とモデルの当てはめ (ssm / mmdb の superpose だけ)。
 - `mlp`: 親油性ポテンシャルの計算が無い。
 - `2dlabels` / `key`: 画面に固定した文字・色の凡例の renderer が無い (ラベルは原子に付く 3D のものだけ)。

@@ -6,7 +6,6 @@ Status: **未実装 (候補の一覧)**。着手するときは項目ごとに�
 [console の補完](../architecture/console-completion.md)、
 [console help の Markdown](../architecture/console-help-markdown.md)、
 [AI agent plugin](../architecture/ai-agent-plugin.md)。
-PyMOL dialect のコマンドの残りは [260928](260928-pymconsole-remaining-plan.md)。
 
 ## 1. op 基盤: 記録・再生と undo の連携
 

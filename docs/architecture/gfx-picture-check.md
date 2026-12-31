@@ -2,7 +2,7 @@
 
 描画の code (libcuemol2 の `src/gfx`・`src/qsys`、addon の bridge、worker の WebGL2 層、shader) を
 変えたときに、**絵が変わっていないこと**を確かめる手段。描画の backend を WebGPU に載せ替えられる形に
-直す refactoring ([計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md)) の最初の段として作った。
+直す refactoring ([計画](../plans/261227-webgpu-backend-plan.md)) の最初の段として作った。
 
 これができる前は、描画の変更で絵が変わっても目視でしか気付けなかった。
 
@@ -150,7 +150,7 @@ GPU も休まなかった。`render()` の最初で毎 frame 戻すようにし�
 
 ## ほかの refactoring で変えないもの
 
-gfx の refactoring ([計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md)) と CI が、場所や名前で頼っているもの。
+gfx の refactoring ([計画](../plans/261227-webgpu-backend-plan.md)) と CI が、場所や名前で頼っているもの。
 
 - 場所と呼び出し方: `src/tests/qsys/test_frame_pipeline_trace.cpp`、`src/tests/gfx/test_uniformblock.cpp`、
   `tritium/react-gui/e2e/gfxShots.mjs`・`gfxCases.mjs`、`build_scripts/gfx_shots_uxp.py`・`check_shader_wgsl.py`、

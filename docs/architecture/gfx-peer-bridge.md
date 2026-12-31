@@ -5,7 +5,7 @@ tritium の 3D 表示は、libcuemol2 の描画 (`gfx::DisplayContext` と `GpuP
 呼ぶことで出ている。このページは、その取り次ぎの約束を書く。
 
 描画の backend を WebGPU に載せ替えられる形に直す refactoring
-([計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md)) の 2 段目として整えた。
+([計画](../plans/261227-webgpu-backend-plan.md)) の 2 段目として整えた。
 
 ## 形
 

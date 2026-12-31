@@ -29,7 +29,7 @@ ChimeraX にあって CueMol3 に無い (または一部しか無い) 機能の�
 | clash / contact の検出 (VDW の重なり) | `clashes`、`contacts`、`interfaces` | 極性原子間の距離だけで拾う `analyze_interactions` | 結合部位や界面の解析の基本。水素結合の改善 (既存 plan) と一緒に作れる |
 | 溶媒露出面積・埋没面積 | `measure sasa`、`measure buriedarea`、残基属性 `area` | 無い (表面を作る計算はあるが、面積の値を取り出せない) | 界面の残基の特定や、露出度での色分け・選択に使う |
 | 側鎖の置換 (rotamer) | `swapaa`、Rotamers | 無い | 変異体の図や、変異の影響の目視に使う。tutorial の調査では「断る」に入れていた |
-| 地図の Gaussian フィルタと演算 | `volume gaussian`、`volume subtract` など (Map Filter) | 無い | cryo-EM の地図を低分解能で見やすくする定番。差分マップにも要る |
+| 地図同士の演算 | `volume subtract` など | 無い | 差分マップに要る。既存 plan (電顕 map の機能) の関連項目 |
 | モデルを地図に当てはめる | `fitmap`、Fit in Map | 無い (重ね合わせは構造どうしだけ) | cryo-EM では必須に近い。tutorial 17 本中 8 本で使用。既存 plan (電顕 map の機能) の関連項目 |
 | 地図の断面 (slice) 表示 | `volume style image`、Orthoplanes | 無い (断層像の地図は何も写らない) | トモグラムや、密度の断面の確認に使う |
 | 非対称な clip 面 | `clip`、Side View | 中心に対称な slab が 1 つだけ (既存 plan あり)。slab の手前の面の断面の蓋は実装済み | 膜タンパク質やウイルス殻の内部を見せる図で使う |
@@ -77,7 +77,6 @@ AO・輪郭線、結晶の対称と unit cell、PDB / EMDB / AlphaFold DB / PubC
 
 1. **画面固定の文字・凡例・スケールバー**。
 2. **clash / contact と SASA**。水素結合の plan と同じ基盤で作れる。
-3. **地図の Gaussian フィルタ**。
 
 ## 7. 資料
 

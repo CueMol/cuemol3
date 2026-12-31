@@ -6,8 +6,6 @@
 同じ traversal を回し直して VBO の頂点データを in-place で書き換えるだけで反映する
 (再確保なし、index buffer は再送しない)。
 
-残りの計画 (再生中の詳細度など) は `../plans/261017-tube-gpu-mesh-plan.md`。
-
 ## 構成
 
 | クラス | 役割 |

@@ -1,15 +1,13 @@
-# 描画 backend を WebGPU に載せ替えられる形にする refactoring (残り)
+# WebGPU backend
+
+Status: **未着手**。そのための interface の refactoring は済んでいる (下の表)。
 
 作成: 2026-12-27。§0 の前提は確定済み。
 [review](../reviews/261227-webgpu-ready-gfx-refactoring-plan-review.md) と WebGPU の試作の結果
 ([記録](../reviews/261227-webgpu-spike-notes.md)) を反映してある。
 
-tritium の 3D 表示を WebGL2 から WebGPU に移し、compute shader などを使えるようにするために、libcuemol2 の
-描画の抽象 (`src/gfx`、`src/qsys`)、addon の bridge (`tritium/core/cxx_src`)、worker の WebGL2 層、shader を
-「WebGPU でも実装できる形」に直す。WebGL2 と desktop OpenGL の絵は変えない。**WebGPU backend 自体は、
-この plan では作らない** (§3)。
-
-interface の仕様は architecture にある。この file が持つのは、まだ手を付けていないことだけである。
+tritium の 3D 表示を WebGL2 から WebGPU に移し、compute shader などを使えるようにする。WebGL2 と desktop OpenGL の絵は
+変えない。作業の本体は §3 で、§1 の規約の吸収はその中で行う。
 
 | 仕様 | 場所 |
 |---|---|
@@ -28,9 +26,9 @@ interface の仕様は architecture にある。この file が持つのは、�
 | B | **WebGL2 backend は残す** (WebGPU が使えない環境の fallback) | Chromium の WebGPU は OS と GPU で使えない場合がある。アプリの Electron 42 は Chromium 148 で、macOS と Windows は既定で有効。Linux は Chrome 144 から Intel (第 12 世代以降)、147-148 から NVIDIA (2024-05 以降の driver、Wayland) に広がった段階で、X11・AMD・古い driver・GPU の無い環境では使えない可能性がある。試作で確かめたのは macOS arm64 だけ (動く)。macOS x64・Windows・Linux は未確認 | WebGPU だけにする。使えない環境で 3D が出なくなる |
 | C | UXP の **desktop OpenGL backend (`src/sysdep`) は動く状態を保つ** | `src/gfx` を共有していて、CI が macOS / Windows で build している | build が通るだけにして動作は保証しない (作業は減る) |
 | D | shader は **GLSL 1 本を保ち、WGSL は build 時に変換して作る** | 試作で、前処理済みの 48 個のうち 42 個が source を手で書き直さずに変換できた (glslang -> SPIR-V -> `spirv-opt` で sampler を分ける -> naga)。変換した program で実際に描けて、絵も合った。残る 6 個 (cylinder) は source の小さな直しで済む | WGSL を別に手で書く (二重管理になる) |
-| E | compute は **入口だけ**を interface に用意し、処理 (isosurface など) の移植はしない | 試作で、compute shader の marching cubes が 320^3 の格子を 4.4 ms で処理し、三角形の数も CPU と一致した。使えることは分かったが、処理の移植は backend の実装のあと | この plan で 1 つ移植する |
+| E | compute の処理 (isosurface など) の移植は、backend の実装のあとに行う | 試作で、compute shader の marching cubes が 320^3 の格子を 4.4 ms で処理し、三角形の数も CPU と一致した。使えることは分かったが、処理の移植は backend の実装のあと | 先に 1 つ移植する |
 
-## 1. 残っていること: 座標の規約を WGSL への変換で吸収する
+## 1. 座標の規約を WGSL への変換で吸収する
 
 WebGPU は GL と 2 点で規約が違う: clip 空間の depth が 0..1 (GL は -w..w)、target の 1 行目が上 (GL は下)。
 方針は試作で決まっている。**C++ の射影行列と GLSL の source は GL の規約のままにし、違いは WGSL への変換と
@@ -61,7 +59,7 @@ peer で吸収する。** GL の 2 つの backend は何も変わらない。
 | 蓋の near 平面 (`ClipCapPrim.cpp` の `countProjMat`、`capPlanePoint`)、`CenterMarkDrawObj`、2D の重ね描きの行列 | GL の規約の行列のまま使う。試作では蓋を通していないので、backend で確かめる |
 | CPU から上げる texture (label、SMAA の表、座標) | 1 行目が v = 0 なのは両方同じ |
 
-## 2. 残っていること: `gpu_mapmesh` の lookup table
+## 2. `gpu_mapmesh` の lookup table
 
 `gpu_mapmesh` (`MapMeshGpuPrim`) だけは、lookup table 2 つ (`ivdel`、`edgetab`) を block の外の uniform として
 名前で設定したまま残している。値が固定なので shader の中の定数にできるが、この renderer は console から
@@ -69,7 +67,7 @@ peer で吸収する。** GL の 2 つの backend は何も変わらない。
 用意してから直すか、compute での置き換え (§3 の 2) のときに消す。これが残る間、`ShaderObject` の名前での
 uniform の設定 (`setUniform` ほか) は interface から消せない。
 
-## 3. この plan のあと (別の plan)
+## 3. 行うこと
 
 1. WebGPU backend の実装: addon に `DisplayContext` の新しい subclass を作り、TS 側に WebGPU の形の peer を
    用意する (GL の形の呼び出しを WebGPU に読み替える層は作らない: 描画のたびに pipeline を探し bind group を
@@ -78,13 +76,15 @@ uniform の設定 (`setUniform` ほか) は interface から消せない。
 2. compute の利用。候補と順 (調査時点の見立て):
    - map の isosurface (marching cubes) と Gaussian filter。level や B-factor の drag のたびに 0.4 から 0.6 秒
      かかっている。`gpu_mapmesh` (頂点 shader で marching squares) は compute の詰め直しで置き換えられる。
+     filter の FFT は `xtal::MapFilter` (`setSource` / `apply` / `row`) が差し替えの境界。結果を texture に直接書く
+     だけでは CPU の marching cubes に使えないので、isosurface も compute にするか、CPU への読み戻しが要る。
+     macOS の OpenGL (4.1) には compute shader が無いので、WebGPU が前提。
    - tube / ribbon の mesh。trajectory の再生で毎 frame 作り直している。
    - AO (XeGTAO の compute 版)。
    - 分子表面 (距離場と marching cubes)。
    どれも、file 出力・dust の除去・hit test が CPU の mesh を読むので、CPU の経路は残す。
-3. 関連する既存の plan: `261226-map-gaussian-filter-plan.md` (GPU の FFT は backend の判断待ち)、
-   `261017-tube-gpu-mesh-plan.md`、`261017-tube-color-texture-plan.md`、[headless-cli.md](../architecture/headless-cli.md)
-   (engine は GPU なしで動くこと。この plan はそれを変えない)。
+3. 関連する既存の plan: `261017-tube-color-texture-plan.md`、[headless-cli.md](../architecture/headless-cli.md)
+   (engine は GPU なしで動くこと。それは変えない)。
 
 ## 4. 採らない案
 
@@ -95,8 +95,6 @@ uniform の設定 (`setUniform` ほか) は interface から消せない。
 | Dawn / wgpu を addon に link する | 前提 A のとおり |
 | WebGL2 を捨てて WebGPU だけにする | 前提 B のとおり |
 | 即時モードの口 (`startLines` など) を消す | file 出力と CPU の hit test が使っている。GPU には `DisplayList` 経由でしか届かない |
-| この plan で compute の処理を移植する | interface が固まる前に書くと書き直しになる |
-| WebGPU backend を先に作り、合わないところをその場で直す | WebGL2 と desktop GL を同時に動かし続けられない。絵の差の原因が backend か interface か分からなくなる |
 | Linux で `gpu_mapmesh` を登録する (review 前の案にあった) | `CMakeLists.txt` だけでなく `xtal.moddef` と `xtal.cpp` の `USE_OPENGL` も動かす必要があり、Linux の wrapper の構成が変わる。WebGPU への備えとは関係が無く、`gpu_mapmesh` 自体が compute で置き換える候補 (§3) |
 | GPU への口を `DisplayContext` から別の class (`GpuDevice`) に分ける | backend の違いは subclass で表せていて、分けても他の context への波及は元から無い |
 | GL の形の peer のまま、JS 側で WebGPU に読み替える (試作の構成) | 描画のたびに pipeline を探し、bind group を作り直す層になる。API を変えれば要らない費用を払い続ける |

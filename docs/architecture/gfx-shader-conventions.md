@@ -2,7 +2,7 @@
 
 GPU の shader は GLSL で 1 回だけ書き、desktop の OpenGL (core profile)、Electron の WebGL2 が同じ source を使う。
 WebGPU の backend は、同じ source から変換した WGSL を使う予定である
-([計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md))。このページは、そのために source と C++ の側で
+([計画](../plans/261227-webgpu-backend-plan.md))。このページは、そのために source と C++ の側で
 守っている約束を書く。
 
 ## parameter は uniform block で渡す
@@ -76,7 +76,7 @@ WebGPU の backend は、同じ source から変換した WGSL を使う予定�
 C++ の射影行列と GLSL の source は、**OpenGL の規約**で書く: clip 空間の depth は -w..w、window の depth は 0..1、
 target と読み戻しは左下が原点。規約の違う backend (WebGPU は clip の depth が 0..1 で、target の 1 行目が上) は、
 WGSL への変換と peer の側で合わせる。libcuemol2 に「backend に規約を聞いて分岐する」code は置かない。
-変換で入れるものの一覧は [計画](../plans/261227-webgpu-ready-gfx-refactoring-plan.md) にある。
+変換で入れるものの一覧は [計画](../plans/261227-webgpu-backend-plan.md) にある。
 
 source の側で守ることは 2 つ。
 
