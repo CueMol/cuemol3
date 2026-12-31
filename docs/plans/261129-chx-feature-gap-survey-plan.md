@@ -4,8 +4,6 @@ ChimeraX にあって CueMol3 に無い (または一部しか無い) 機能の�
 どれも未実装で、着手するものは個別の plan に切り出す。優先度 (A / B / C) は調査時の判断で、確定した順番ではない。
 
 関連:
-- [261107-chx-tutorial-survey-plan.md](261107-chx-tutorial-survey-plan.md): ChX console に tutorial のコマンドを
-  流した調査。こちらは「コマンドが通るか」、この文書は「機能そのものがあるか」を見る。
 - 個別の plan が既にあるもの: [clip と断面の蓋](261108-clip-planes-and-caps-plan.md)、
   [電顕 map の機能](261108-em-map-features-plan.md)、[会合体の対称](261108-assembly-symmetry-plan.md)、
   [水素結合の検出](261108-hbonds-geometric-detection-plan.md)、[AlphaFold の PAE](261112-chx-alphafold-pae-plan.md)。
@@ -28,11 +26,11 @@ ChimeraX にあって CueMol3 に無い (または一部しか無い) 機能の�
 | 表示状態つきの Scenes | Scenes (1.11): 視点と表示・色をまとめて保存し、補間する | 名前つきカメラは視点だけを保存 | 図のパネルごとの状態を 1 つの session に持てる。動画の素材にもなる |
 | clash / contact の検出 (VDW の重なり) | `clashes`、`contacts`、`interfaces` | 極性原子間の距離だけで拾う `analyze_interactions` | 結合部位や界面の解析の基本。水素結合の改善 (既存 plan) と一緒に作れる |
 | 溶媒露出面積・埋没面積 | `measure sasa`、`measure buriedarea`、残基属性 `area` | 無い (表面を作る計算はあるが、面積の値を取り出せない) | 界面の残基の特定や、露出度での色分け・選択に使う |
-| 側鎖の置換 (rotamer) | `swapaa`、Rotamers | 無い | 変異体の図や、変異の影響の目視に使う。tutorial の調査では「断る」に入れていた |
+| 側鎖の置換 (rotamer) | `swapaa`、Rotamers | 無い | 変異体の図や、変異の影響の目視に使う |
 | 地図同士の演算 | `volume subtract` など | 無い | 差分マップに要る。既存 plan (電顕 map の機能) の関連項目 |
 | モデルを地図に当てはめる | `fitmap`、Fit in Map | 無い (重ね合わせは構造どうしだけ) | cryo-EM では必須に近い。tutorial 17 本中 8 本で使用。既存 plan (電顕 map の機能) の関連項目 |
 | 地図の断面 (slice) 表示 | `volume style image`、Orthoplanes | 無い (断層像の地図は何も写らない) | トモグラムや、密度の断面の確認に使う |
-| 非対称な clip 面 | `clip`、Side View | 中心に対称な slab が 1 つだけ (既存 plan あり)。slab の手前の面の断面の蓋は実装済み | 膜タンパク質やウイルス殻の内部を見せる図で使う |
+| 非対称な clip 面 | `clip`、Side View | renderer ごとに固定した面 1 枚と断面の蓋はある。scene 全体を切る面、カメラの near / far は無い (既存 plan あり) | 膜タンパク質やウイルス殻の内部を見せる図で使う |
 
 ## 3. B: 中くらいのもの
 
@@ -53,6 +51,9 @@ ChimeraX にあって CueMol3 に無い (または一部しか無い) 機能の�
 | 地図の等値面を近くの原子の色で塗る | `color zone` | C++ にはあるが、画像の書き出しで例外になる不具合がある |
 | MD の解析プロット | RMSD などのプロット | 再生だけ |
 | glTF / OBJ での書き出し | `save .glb/.obj` | png、pov、stl、mqo。glTF は Blender や Web、3D プリントで使う |
+| 光源の向き・強さと影 | `lighting` | 画面の描画では固定。AO だけを切り替えられる (umbreon の書き出しには光の設定がある) |
+| 複数モデルを順に見る | `coordset`、`mseries` | NMR などの複数モデルを順に表示する仕組みが無い |
+| コマンドの実行の録画 | `movie record` | 動画は Animation から作るだけ |
 | 結晶中の接触 | Crystal Contacts | 対称分子の表示はあるが、接触の一覧は無い |
 
 ## 4. C: 価値はあるが重い、または用途が限られるもの

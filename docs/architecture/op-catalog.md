@@ -2,7 +2,7 @@
 
 CueMol を名前で操作する呼び出し元 (AI agent の tool、console のコマンド、MCP server) が
 共有する「操作の定義」の仕様。まだ実装していない項目は
-[op / console の backlog](../plans/261011-op-console-backlog-plan.md) にある。
+[マクロとバッチ実行の plan](../plans/261011-macro-batch-plan.md) にある。
 
 ## 1. 構成
 
@@ -406,10 +406,15 @@ op 名 (= console のコマンド名、MCP と agent の tool 名) と alias は
 ## 6. 未対応 (範囲外)
 
 - GUI の操作のうち op の組み合わせで表せないものは agent / console / MCP から使えない。主なもの:
-  renderer からの style の作成、scene の新規作成、node の Copy、動画・POV-Ray のレンダリング。一覧は
-  [backlog](../plans/261011-op-console-backlog-plan.md) の「op になっていない機能」。
-- アクションの記録と再生、undo 履歴 UI は未実装
-  ([backlog](../plans/261011-op-console-backlog-plan.md) の「op 基盤 (記録・再生・undo 連携)」)。
+  renderer からの style の作成、同じ scene の 2 つ目の view、動画のレンダリング、対称分子の原子への Center。
+
+採らないと決めたもの:
+
+- ServiceMap から tool を自動生成すること (service の形が UI 都合で、説明文が無く、数も多い)。
+- CmdId (GUI のコマンド) との共通化 (renderer 側の UI handler で層が違う)。
+- session をまたいで一意な UID (ref は名前と `#uid` で解決し、名前が重複したら失敗させる)。
+- MCP でディスクに触れる tool の確認ダイアログ / ディレクトリ制限 (localhost + token で守り、`fileAccess: 'any'`)。
+- stdio の MCP server。
 
 ### Tools 系の op (`ops/apbsOps.ts`, `ops/toolOps.ts`。console と MCP)
 

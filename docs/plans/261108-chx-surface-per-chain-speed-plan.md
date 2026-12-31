@@ -13,7 +13,7 @@ service が足りなければ、TS の service として足す。C++ の変更�
   gallery の `card.cxc` (`open 4v6x`、`surf`) がこのために 5 分を超えても終わらなかった。
 - [console-chimerax-dialect](../architecture/console-chimerax-dialect.md) §6 (`surface`): 今の仕様。直したら書き換える。
 - 実装: `tritium/react-gui/src/plugins/chimerax-console/worker/surface.ts` (`showSurfaces`、`makeSurface`、
-  `initialPaint`)、`display.ts` (`readPaint`、`replacePaint`)、`commands/viewCommands.ts` (`inheritSilhouettes`)。
+  `initialPaint`)、`paint.ts` (`readPaint`、`replacePaint`)、`commands/viewCommands.ts` (`inheritSilhouettes`)。
 
 ---
 

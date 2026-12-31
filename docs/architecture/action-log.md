@@ -222,7 +222,7 @@ console に出す (記録の漏れを見つけるため)。
   が、scene が変わらなければ txn は rollback するので行が残らない。scene を変える入力と同じ行にあるときだけ、
   その step に並ぶ。
 - 対応する op が無いもの: renderer の右クリックの Create Style (`createStyleFromRenderer`。undo の txn も
-  開かないので History にも残らない)。[backlog](../plans/261011-op-console-backlog-plan.md) §2。
+  開かないので History にも残らない)。
 - **scene を変えない操作は記録しない** (意図して): style set / camera を元のファイルへ上書きする Save は、
   scene の中が何も変わらず undo の行ができない。再生でファイルを黙って上書きしないためでもある。
   別のファイルへの Save as は、set や camera の元のファイルが変わる (undo に載る) ので記録する。

@@ -5,7 +5,7 @@ UI の表示は「ChimeraX」) の仕様。ChimeraX のコマンド言語に**�
 名前・引数・atom specification で受け付ける。完全互換は目標にしない。
 dialect の一覧、`DialectSyntax`、runtime (1 submit = 1 txn、Stop、script、log) は
 [op-catalog.md](op-catalog.md) §5 にある。ここには ChX にしか無い部分を書く。
-ChimeraX の tutorial で使われるコマンドの対応状況の調査は [261107](../plans/261107-chx-tutorial-survey-plan.md)。
+CueMol に機能そのものが無いものの候補は [261129](../plans/261129-chx-feature-gap-survey-plan.md)。
 
 既知の不具合: inspector で `chx:nuclbase` の Base type を None (`base_size = 0`) にすると、`nucleotides ladder` を打っても
 base が戻らない (`display.ts` の `baseMode` が None を ladder と判定し、`setBaseMode` が `base_size` を書かない)。
