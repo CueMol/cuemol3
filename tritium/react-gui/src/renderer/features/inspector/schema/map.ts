@@ -191,6 +191,18 @@ export const ISOSURF_SECTIONS: SchemaSectionDef[] = [
         labels: CAP_MODE_LABELS,
         options: CAP_MODE_ORDER,
       },
+      // Coloring owns the molecule colouring; how far an atom's colour reaches
+      // (beyond it, the solid color; 0 is no limit) is set once, so it is here.
+      {
+        kind: 'numInput',
+        key: 'colormol_range',
+        label: 'Atom color range',
+        visibleWhen: eq('colormode', 'molecule'),
+        min: 0,
+        max: 100,
+        step: 0.5,
+        unit: 'Å',
+      },
       // Hide the small connected pieces of the surface: a switch over
       // dust_size (0 is off), then the size and the metric (see the block).
       { kind: 'custom', key: 'hide-dust', Component: HideDustRows },
