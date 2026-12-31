@@ -27,6 +27,7 @@ vi.mock('./names', async (importOriginal) => ({
 vi.mock('./shown', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./shown')>()),
   renderersOf: () => services.renderers,
+  ownerOf: () => 10,
 }))
 vi.mock('./helpers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./helpers')>()),
