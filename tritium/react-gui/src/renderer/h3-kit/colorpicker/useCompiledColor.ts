@@ -28,6 +28,8 @@ export interface UseCompiledColorResult {
     liveRgb: Rgb | null
     /** Paint from a local value during a drag; the next fetch overwrites it. */
     setLiveRgb: (rgb: Rgb | null) => void
+    /** True until the first answer: `liveRgb` is null because it is not known yet. */
+    pending: boolean
 }
 
 /**
@@ -46,6 +48,7 @@ export function useCompiledColor(
 ): UseCompiledColorResult {
     const [resolved, setResolved] = useState<OkOf<CompileColorResult> | null>(null)
     const [liveRgb, setLiveRgb] = useState<Rgb | null>(null)
+    const [pending, setPending] = useState(cm !== null)
     const guard = useStaleGuard()
 
     useEffect(() => {
@@ -53,6 +56,7 @@ export function useCompiledColor(
         if (!cm) {
             setResolved(null)
             setLiveRgb(null)
+            setPending(false)
             return
         }
         void (async () => {
@@ -62,10 +66,12 @@ export function useCompiledColor(
                     sceneId: sceneId ?? 0,
                 })
                 if (!guard.isCurrent(token)) return
+                setPending(false)
                 setResolved(res?.ok ? res : null)
                 setLiveRgb(res?.ok && res.r !== undefined ? [res.r, res.g!, res.b!] : null)
             } catch (err: unknown) {
                 if (!guard.isCurrent(token)) return
+                setPending(false)
                 console.warn('compileColor failed:', err)
                 setResolved(null)
                 setLiveRgb(null)
@@ -74,5 +80,5 @@ export function useCompiledColor(
         return () => guard.invalidate()
     }, [value, sceneId, cm, guard])
 
-    return { resolved, liveRgb, setLiveRgb }
+    return { resolved, liveRgb, setLiveRgb, pending }
 }

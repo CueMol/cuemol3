@@ -75,6 +75,20 @@ describe('ColorPicker', () => {
         unmount()
     })
 
+    // Opened on mount, the panel is there before the colour is resolved; left
+    // on its black seed, the first slider moved would commit a wrong colour.
+    it('shows the resolved colour in the sliders when it opens on mount', async () => {
+        const { unmount } = mountTree(
+            <ColorPicker value="#0000FF" sceneId={0} cm={makeCm() as never} onChange={vi.fn()} autoOpen />,
+        )
+        await act(async () => {
+            await flushPromises()
+        })
+        const boxes = [...document.querySelectorAll<HTMLInputElement>('.h3-color-slider-spinner input')]
+        expect(boxes.map((b) => b.value)).toEqual(['0', '0', '255'])
+        unmount()
+    })
+
     it('commits a valid text edit with completed=true', async () => {
         const cm = makeCm(true)
         const onChange = vi.fn()
