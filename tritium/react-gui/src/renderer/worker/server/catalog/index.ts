@@ -17,6 +17,7 @@ import { ANALYSIS_OPS } from './ops/analysisOps'
 import { ANIM_OPS } from './ops/animOps'
 import { APBS_OPS } from './ops/apbsOps'
 import { EDIT_OPS } from './ops/editOps'
+import { SCALAR_OPS } from './ops/scalarOps'
 import { LOAD_FORMAT_OPS } from './ops/loadFormatOps'
 import { TOOL_MENU_OPS } from './ops/toolOps'
 import { FILE_OPS } from './ops/fileOps'
@@ -73,6 +74,7 @@ const CORE_OPS = [
   ...TOOL_MENU_OPS,
   ...ANIM_OPS,
   ...EDIT_OPS,
+  ...SCALAR_OPS,
   ...LOAD_FORMAT_OPS,
   ...SCENE_TAB_OPS,
 ]

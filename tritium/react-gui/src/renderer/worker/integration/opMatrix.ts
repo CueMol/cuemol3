@@ -74,6 +74,8 @@ const LINES = (f: Fixture) => ({ rendId: f.id('lines') })
 const LINES_NODE = (f: Fixture) => ({ nodeId: f.id('lines'), nodeType: 'renderer' })
 const IDENTITY = '1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1'
 const CA = (resid: string) => ({ chain: 'A', resid, atomName: 'CA' })
+const TUBE = 'create_renderer 1CRN, tube, tube'
+const WIDTHS = `${TUBE}\nadd_scalar_paint 1CRN/tube, resi 1:10, 1`
 const PAINTED = 'set_renderer_coloring 1CRN/lines, paint-type-paint\nadd_paint 1CRN/lines, resi 1:10, red\nadd_paint 1CRN/lines, resi 11:20, blue'
 const SPIN = 'add_anim spin, spin1\nadd_anim wait, wait1'
 const STYLES = 'create_style_set mine\ndefine_color mycol, #ff0000, mine\ndefine_selection mysel, resi 1:5, mine'
@@ -177,6 +179,11 @@ export const ROWS: Row[] = [
     pre: `${SKIN}\nset_renderer_coloring surf/skin, paint-type-multigrad`,
     args: (f) => ({ rendId: f.id('skin'), nodes: '0 blue; 50 white; 100 red', nodeType: 'renderer' }),
   },
+  { op: 'set_scalar_scheme', base: 'mol', pre: TUBE, args: (f) => ({ rendId: f.id('tube'), scheme: 'bfac' }) },
+  { op: 'list_scalar_paint', base: 'mol', pre: WIDTHS, args: (f) => ({ rendId: f.id('tube') }) },
+  { op: 'add_scalar_paint', base: 'mol', pre: TUBE, args: (f) => ({ rendId: f.id('tube'), selection: 'resi 1:10', value: 1 }) },
+  { op: 'set_scalar_paint', base: 'mol', pre: WIDTHS, args: (f) => ({ rendId: f.id('tube'), number: 1, value: 2 }) },
+  { op: 'remove_scalar_paint', base: 'mol', pre: WIDTHS, args: (f) => ({ rendId: f.id('tube'), number: 1 }) },
 
   // --- Molecules ---
   { op: 'list_chains', base: 'mol', args: MOL },

@@ -474,6 +474,9 @@ dialog・context menu・panel が使う service をそのまま呼ぶ (undo の�
   メニューの判定 (`getRendererPaintInfo`) は molecule の選択が空だと偽になるので、それを使うと 2 回目の
   `add_paint` で配色が作り直され 1 回目の色が消える。GUI の Paint メニューは従来どおり今の選択を塗る)、
   `set_multigrad_nodes rendId, nodes` (`"-1 blue; 0 white; 1 red"`)
+- `set_scalar_scheme rendId, scheme` / `list_scalar_paint` / `add_scalar_paint` / `set_scalar_paint` /
+  `remove_scalar_paint` (`ops/scalarOps.ts`。原子ごとの球の半径・tube の太さ。
+  [atom-scalar-scheme.md](atom-scalar-scheme.md) §5)
 - `set_atom_label objId, atoms, on` (原子 1 つの名前ラベル)、`set_atom_labels objId, selection, format, rendererName` (selection の原子すべてに書式付きの名前ラベル。format が null なら外す。rendererName の `*namelabel` が無ければ DefaultLabel の style で作る。null は navigate tool の名前の無い renderer。PyMOL の `label`)、`measure_selections objId, selections, label` (selection どうし。`"a; b"`)、
   `measure_geometry` の `atomObjects` (2 つ目以降の原子の object。object をまたぐ計測)
 - `show_unit_cell objId`、`create_symmetry_copy objId, matrix, name, ...` (4x4 行列を行ごとに 16 個。renderer の引数は `create_renderer` と同じ)

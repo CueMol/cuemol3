@@ -4,7 +4,7 @@
 `ballstick` (と subclass の `anisou`) の球の半径、`cpk` の半径、`tube` (と subclass の `nucl`) の太さを、原子ごとに
 決める。
 
-残り (op、GUI) は
+残り (GUI、console の dialect) は
 [../plans/261230-atom-scalar-scheme-plan.md](../plans/261230-atom-scalar-scheme-plan.md)。
 
 ## 1. class
@@ -106,7 +106,23 @@ putty の計算は無く、`putty_*` は次の内部の scheme を作る指定�
 - PyMOL の `cartoon tube` / `cartoon putty` は、数値の property を書くのと同じ transaction で `width_scheme` を reset
   する。付いたままだと、書いた数値が見えないため。
 
-## 5. テスト
+## 5. op
+
+`ops/scalarOps.ts` (service は `services/rend/scalarScheme.ts`)。console と agent の `style` toolset に出る。
+renderer が持つ scheme の property は 1 つなので、property 名は指定しない。
+
+- `set_scalar_scheme rendId, scheme`: `default` / `uniform` / `element` / `paint` / `bfac` / `dist` / `atomprop`。今の scheme を
+  中の値ごと新しいものに置き換える。`default` は property の reset。scheme の入った property 名を返す。
+- scheme の中の値は、入れ子の property として `set_prop` で書く (`set_prop 1crn/tube1.width_scheme.lowval, 0.2`)。専用の
+  op は作らない。
+- `list_scalar_paint rendId`、`add_scalar_paint rendId, selection, value [, at]`、`set_scalar_paint rendId, number [, selection]
+  [, value]`、`remove_scalar_paint rendId, number`。番号は 1 から。`at` を省くと先頭に入れるので、後から足した
+  ものが勝つ (`add_paint` と同じ)。
+- `add_scalar_paint` は、`DefaultScalar` の renderer には同じ undo の 1 回の中で `PaintScalar` を付ける。ほかの種類の scheme が
+  付いていればエラーにする。黙って置き換えると、その scheme の値が失われるため。
+- style から来た scheme は renderer の間で共有されるので、行を編集する前に renderer 自身のものにする。
+
+## 6. テスト
 
 `src/tests/modules/molvis/test_scalar_scheme.cpp`: 数値と scheme が独立していること、`PaintScalar` の行の undo、
 style の適用で scheme も利用者の数値も消えないこと、保存と読み込み。半径は GL の要らない
@@ -115,3 +131,6 @@ style の適用で scheme も利用者の数値も消えないこと、保存と
 
 `src/tests/modules/molvis/test_tubegpumesh.cpp`: putty の残基の位置での太さ (`section.width` の変更、B-factor が全部
 同じ場合を含む)、太さを変えた `tube` の並列の座標更新が作り直しと同じ mesh になること、太さ 0 でも法線が残ること。
+
+結合テスト (`engine.itest.ts`): `add_scalar_paint` が 1 回の undo で戻ること、後から足した行が先になること、別の種類の
+scheme を置き換えないこと。

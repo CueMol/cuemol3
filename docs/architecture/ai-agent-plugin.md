@@ -424,7 +424,7 @@ render job は GUI の Render パネルと同じ in-process job で走る。待�
 | `map` (上の表に加えて) | `fetch_map_url` `create_surface_from_map` `recenter_map` |
 | `molops` (上の表に加えて) | `renumber_residues` `add_bond` `remove_bond` |
 | `xtal` (上の表に加えて) | `create_symmetry_copy` `show_unit_cell` `set_symmetry` |
-| `style` (上の表に加えて) | `create_preset_renderer` `remove_style` |
+| `style` (上の表に加えて) | `create_preset_renderer` `remove_style` `set_scalar_scheme` `list_scalar_paint` `add_scalar_paint` `set_scalar_paint` `remove_scalar_paint` |
 | `style_sets` | `create_style_set` `delete_style_set` `set_style_readonly` `load_style_file` `save_style_file` `define_color` `remove_color` |
 | `selection` (上の表に加えて) | `remove_selection` |
 | `scene` | `list_scenes` `create_scene` `switch_scene` `close_scene` (scene タブ。§3.1 で turn の対象を移す) `move_node` `copy_node` `paste_node` `create_group` `reset_prop` |
