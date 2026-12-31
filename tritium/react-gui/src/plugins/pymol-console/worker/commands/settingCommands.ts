@@ -26,6 +26,7 @@ import { refreshSideChainHelper, setSideChainHelper, sideChainHelperOn } from '.
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
 import { REP_SETTINGS, getRepSetting, onOff, resetProp, setRepSetting, unsetRepSetting } from './repSettings'
+import { setAtomScale } from './ballSettings'
 import { isPymolSetting, pymolSettingName } from '../pymolNames'
 import { SCENE_SETTINGS } from './sceneSettings'
 
@@ -202,6 +203,15 @@ const set: PymCommand = {
       const objs = sels.ok
         ? sels.items.filter((it) => (getSelHitCount(ctx, { sceneId: cc.sceneId, molId: it.obj.uid, selStr: it.selStr }).count ?? 0) > 0)
         : []
+      if (objs.length > 0 && args.name.trim() === 'sphere_scale') {
+        const scale = toNumber(args.value)
+        if (scale === null || scale < 0) return { ok: false, error: `Error: "${args.value}" is not a valid value for sphere_scale` }
+        for (const { obj, selStr } of objs) {
+          const res = await setAtomScale(ctx, cc, obj.uid, selStr, scale)
+          if (!res.ok) return res
+        }
+        return { ok: true }
+      }
       if (objs.length > 0) {
         cc.warn(`set: ${args.name} is set for the whole of each object "${where}" covers (CueMol keeps it per representation)`)
         let last: CmdOutcome = { ok: true }

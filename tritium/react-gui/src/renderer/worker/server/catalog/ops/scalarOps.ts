@@ -28,10 +28,10 @@ export const setScalarSchemeOp = defineOp({
   description:
     'Choose what decides the sphere radius (ballstick, anisou, cpk) or the tube width (tube, nucl) of each atom, ' +
     'in angstrom. default: the numeric properties (sphr, vdwr_*, section.width and putty_*); uniform: one value; ' +
-    'element: a value per element; paint: a value per selection (add_scalar_paint adds them); bfac: by B-factor or ' +
-    'occupancy; dist: by the distance from the center of the molecule; atomprop: a numeric atom property. ' +
+    'element: a value per element; paint: a value per selection (add_scalar_paint adds them); bfac: by B-factor; ' +
+    'occ: by occupancy; dist: by the distance from the center of the molecule; atomprop: a numeric atom property. ' +
     'Returns the property the scheme is in; set_prop then sets its values, e.g. 1crn/tube1.width_scheme.lowval ' +
-    '(uniform: val; element: val_C etc. and factor; bfac, dist: lowval, highval, auto, curve; bfac: source; ' +
+    '(uniform: val; element: val_C etc. and factor; bfac, occ, dist: lowval, highval, auto, curve; ' +
     'atomprop: propname, convert, factor).',
   params: {
     rendId: rendererId(REND),
@@ -125,7 +125,7 @@ export const removeScalarPaint = defineOp({
   group: 'renderers',
   format: () => [],
   run(ctx, args, oc) {
-    return normalizeServiceResult(editScalarPaint(ctx, { sceneId: oc.sceneId, rendId: args.rendId, edit: { kind: 'remove', idx: args.number - 1 } }))
+    return normalizeServiceResult(editScalarPaint(ctx, { sceneId: oc.sceneId, rendId: args.rendId, edit: { kind: 'remove', idxs: [args.number - 1] } }))
   },
 })
 

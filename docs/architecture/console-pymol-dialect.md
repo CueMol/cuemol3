@@ -253,8 +253,8 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   prefix と操作の番号 (`tetramer01`) で呼び、PyMOL もこれを一意な前方一致として補う。同名の object は置き換える。
 - `remove selection`: 一致する原子を、一致した分子ごとに `delete_atoms` で消す。
 - `alter selection, expression` (PyMOL と同じ LITERAL1 で、selection の後ろ全体が式): 定数の代入のうち
-  `ss='H|S|L'` -> `set_secondary_structure` (helix / strand / coil) と `chain='X'` -> `rename_chain` だけ。
-  ほかの式 (`vdw=`、`b=`、`q=`、`resi` の計算) は CueMol に書き換える op が無いので理由付きで skip。
+  `ss='H|S|L'` -> `set_secondary_structure` (helix / strand / coil) と `chain='X'` -> `rename_chain` と、
+  `vdw=` (下の「球の大きさ」)。ほかの式 (`b=`、`q=`、`resi` の計算) は CueMol に書き換える op が無いので理由付きで skip。
 - `pseudoatom object [, selection, ..., label, pos]` (`pseudoatomCommands.ts`): 1 原子の PDB を一時ファイルに書いて
   `load` で新しい object にし、表現は隠す (label の置き場、または重心として計測に使う)。位置は `pos=[x,y,z]`、
   無ければ selection の原子の重心、それも無ければ view の中心 (PyMOL の順)。`label=` があれば label を付ける。
@@ -303,7 +303,7 @@ scene の named selection の一覧 (補完、`get_names`) にも出ない。
   glob で、`group` の時点の object。`action=add` は足す。
   ほかの action (`open` / `close` / `ungroup` など) は skip。
 - `show` / `hide` / `as` は分子が 1 つも無ければ何もしない (PyMOL と同じくエラーにしない)。
-- `preset.pretty` / `preset.publication` / `preset.ligand_sites` (`presetCommands.ts`): PyMOL の `preset.py` と同じ
+- `preset.pretty` / `preset.publication` / `preset.ligand_sites` / `preset.ball_and_stick` (`presetCommands.ts`): PyMOL の `preset.py` と同じ
   show / 色 / set の並びを、この console のコマンド行の script として実行する (`cc.runScript`)。rainbow を
   先に塗り、リガンドの色を上に塗る。`ligand_sites` は
   ribbon・リガンドの周りの残基の lines・リガンドの sticks・極性の接触だけの簡略版。
@@ -487,7 +487,22 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
 - 表現ごとの設定 (表の `bg_rgb` / `orthoscopic` 以外) は object を指定すればその object の `pym:<rep>` に、指定しなければ全ての
   `pym:<rep>` に書き、さらに scene ごとに覚えて後から作る `pym:<rep>` にも当てる (PyMOL のスクリプトは
   設定を先に書くため)。覚えた値は session の間だけで、ファイルに残るのは renderer の property。
-  `sphere_scale` (CPK に全体の scale が無い) は対象外。値の変換が要るものは `RepSetting.write` で書く。
+  値の変換が要るものは `RepSetting.write` で書く。
+- **球の大きさ** (`ballSettings.ts`。水素の球が小さい ball & stick のため。仕組みは
+  [atom-scalar-scheme.md](atom-scalar-scheme.md)):
+  - `sphere_scale` は `pym:spheres` の `vdwr_*` を vdW 半径の倍率で書く。selection を付けると、その原子だけの値になる
+    (`vdwr_scheme` の `PaintScalar` に、選択と元素の組ごとに 1 行)。表示の前に設定した値も object ごとに覚え、`pym:spheres`
+    を作るときに当てる。全体の値は selection の値を上書きしない (PyMOL と同じ)。`unset sphere_scale` は、PyMOL と違い
+    selection の値も外す。
+  - `alter 選択, vdw=1.0` と `vdw=vdw*0.5` (`+` `-` `*` `/` と定数) は、`pym:spheres` の原子ごとの半径になる。球の半径は
+    PyMOL と同じ vdw x `sphere_scale` で、どちらを先に書いても同じ (`sphereRows`)。表面、`dots`、`stick_ball` の球には
+    効かない (原子ごとの半径を受け取れない)。
+  - `stick_ball` / `stick_ball_ratio` / `stick_h_scale` は `pym:sticks` の `sphr_scheme` (`ElemScalar`)。半径は PyMOL と同じ
+    `stick_radius` x 比 (負の比なら x vdW 半径)、水素はさらに x `stick_h_scale` (既定 0.4)。
+  - PyMOL は水素への結合も `stick_h_scale` で細くするが、CueMol の結合の太さは renderer に 1 つなので変えられない。球が
+    結合より細くならないよう、結合の太さを下限にする。`stick_h_scale` を設定すると、球だけに効くと warn。
+  - 1 つの renderer の球と棒は色を分けられないので、`stick_ball_color` は対象外 (`preset.ball_and_stick` の mode 2 の棒は、
+    PyMOL の白ではなく原子の色になる)。
 - 絵全体の設定 (`sceneSettings.ts`。scene ごとに覚え、後から作る renderer と計測にも当てる):
   `ray_trace_mode` 1-3 / `ray_trace_color` -> 輪郭を描ける全 renderer の `egtype=edges` (幅は今の zoom で 1 pixel)
   / `egcolor` (ChX の silhouettes と同じ。PyMOL は ray のときだけ描くが、CueMol は常に描く)、`dash_width` /

@@ -16,6 +16,7 @@
 
 import type { PropRowDef, SchemaSectionDef } from './types'
 import { isOff } from './predicates'
+import { scalarCoversAll, scalarHasRest, scalarSchemeRows } from './shared/scalarScheme'
 
 /** Ring thickness and colour apply only while the ring display is on. */
 const ringOff = isOff('ring')
@@ -29,7 +30,7 @@ export function sphereStickRows(opts: { realtime: boolean }): PropRowDef[] {
   return [
     { kind: 'numEnum', keys: ['detail'], label: 'Detail', min: 2 },
     { kind: 'num', key: 'bondw', label: 'Bond width', min: 0, max: 3, step: 0.01, unit: 'Å', realtime },
-    { kind: 'num', key: 'sphr', label: 'Atom radius', min: 0, max: 3, step: 0.01, unit: 'Å', realtime },
+    { kind: 'num', key: 'sphr', label: 'Atom radius', min: 0, max: 3, step: 0.01, unit: 'Å', realtime, disabledWhen: scalarCoversAll('sphr_scheme') },
   ]
 }
 
@@ -61,6 +62,29 @@ export function ballstickRows(opts: { realtime: boolean }): PropRowDef[] {
   ]
 }
 
+/** What decides the radius of each atom, shared with `anisou`. */
+export function sphereRadiusSection(opts: { realtime: boolean }): SchemaSectionDef {
+  return {
+    key: 'atom-radius',
+    title: 'Atom radius',
+    defaultExpanded: true,
+    rows: [
+      ...scalarSchemeRows({ prop: 'sphr_scheme', quantity: 'radius', defaultLabel: 'Fixed value' }),
+      {
+        kind: 'num',
+        key: 'sphr',
+        label: 'Other atoms',
+        min: 0,
+        max: 3,
+        step: 0.01,
+        unit: 'Å',
+        realtime: opts.realtime,
+        visibleWhen: scalarHasRest('sphr_scheme'),
+      },
+    ],
+  }
+}
+
 export const BALLSTICK_SECTIONS: SchemaSectionDef[] = [
   {
     key: 'ballstick',
@@ -68,4 +92,5 @@ export const BALLSTICK_SECTIONS: SchemaSectionDef[] = [
     defaultExpanded: true,
     rows: ballstickRows({ realtime: true }),
   },
+  sphereRadiusSection({ realtime: true }),
 ]

@@ -14,6 +14,9 @@ import { gzipSync } from 'node:zlib'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
 import { startEngine, TEST_DATA, type Engine, type TestScene } from './startEngine'
 import { okOf } from '@renderer/worker/testing'
+import { SCALAR_SCHEME_IDS } from '@renderer/worker/server/services/rend/scalarScheme'
+import { scalarKind } from '@renderer/features/inspector/schema/shared/scalarKind'
+import type { PropCtx } from '@renderer/features/inspector/schema/types'
 
 const CRAMBIN = join(TEST_DATA, '1CRN.pdb')
 
@@ -97,6 +100,44 @@ describe('services', () => {
     expect((await run('add_scalar_paint', { selection: 'resi 5', value: 2 })).ok).toBe(false)
     await e.console('native', s, 'set_prop 1CRN/tube.width_scheme.lowval, 0.5')
     expect(await prop(s, await node(s, 'tube'), 'width_scheme.lowval')).toBe(0.5)
+  })
+
+  it('the inspector tells every kind of scalar scheme from the property list', async () => {
+    const s = await crambin()
+    await e.console('native', s, 'create_renderer 1CRN, tube, tube')
+    const rend = await node(s, 'tube')
+    for (const scheme of SCALAR_SCHEME_IDS) {
+      okOf(await e.call('setScalarScheme', { sceneId: s.sceneId, rendId: rend.id, scheme }))
+      const { entries } = okOf(await e.call('getGenericProps', { sceneId: s.sceneId, nodeId: rend.id, nodeType: 'renderer' }))
+      const get = (key: string) => entries.find((p) => p.key === key)
+      expect(scalarKind({ get, value: (key: string) => get(key)?.value } as PropCtx, 'width_scheme')).toBe(scheme)
+    }
+  })
+
+  it('a scalar entry moves, and several go, in one undo step each', async () => {
+    const s = await crambin()
+    await e.console('native', s, 'create_renderer 1CRN, tube, tube')
+    const at = { sceneId: s.sceneId, rendId: (await node(s, 'tube')).id }
+    const values = async () => okOf(await e.call('listScalarPaint', at)).entries.map((x) => x.value)
+    for (const [idx, value] of [1, 2, 3].entries()) {
+      okOf(await e.call('editScalarPaint', { ...at, edit: { kind: 'add', idx, selStr: 'resi 5', value } }))
+    }
+    okOf(await e.call('editScalarPaint', { ...at, edit: { kind: 'move', idx: 0, toIdx: 2 } }))
+    expect(await values()).toEqual([2, 3, 1])
+    okOf(await e.call('editScalarPaint', { ...at, edit: { kind: 'remove', idxs: [0, 2] } }))
+    expect(await values()).toEqual([3])
+    await e.console('native', s, 'undo')
+    expect(await values()).toEqual([2, 3, 1])
+    await e.console('native', s, 'undo')
+    expect(await values()).toEqual([1, 2, 3])
+  })
+
+  it('finds whether an atom property has a number, for the warning in the inspector', async () => {
+    const s = await e.newScene()
+    await e.console('native', s, `load ${join(TEST_DATA, 'test_chg1.sdf')}\ncreate_renderer test_chg1, cpk, cpk`)
+    const at = { sceneId: s.sceneId, rendId: (await node(s, 'cpk')).id }
+    expect(await e.call('checkScalarAtomProp', { ...at, name: 'formal_charge' })).toEqual({ ok: true, found: true })
+    expect(await e.call('checkScalarAtomProp', { ...at, name: 'nosuch' })).toEqual({ ok: true, found: false })
   })
 
   it('a property write is one undo step, and undo restores it', async () => {
@@ -403,5 +444,59 @@ describe('console dialects', () => {
     const s = await e.newScene()
     await e.console(dialect, s, lines.join('\n'))
     expect(await shownAtoms(s)).toEqual({ ribbon: 70 })
+  })
+
+  // A script sets before it shows; both orders have to give the same balls.
+  it('pymol: hydrogens of a ball-and-stick get smaller balls, set before or after the show', async () => {
+    const SCALE = 'set sphere_scale, 0.25\nset sphere_scale, 0.1, elem H'
+    const BALLS = 'set stick_radius, 0.1\nset stick_ball, 1\nset stick_ball_ratio, -5'
+    const SHOW = 'show spheres\nshow sticks'
+    for (const lines of [[SCALE, BALLS, SHOW], [SHOW, BALLS, SCALE]]) {
+      const s = await e.newScene()
+      await e.console('pymol', s, [`load ${join(TEST_DATA, 'test1.sdf')}`, 'hide everything', ...lines].join('\n'))
+      const spheres = await node(s, 'pym:spheres')
+      expect(await prop(s, spheres, 'vdwr_C')).toBeCloseTo(0.425)
+      const { entries } = okOf(await e.call('listScalarPaint', { sceneId: s.sceneId, rendId: spheres.id }))
+      expect(entries).toHaveLength(1)
+      expect(entries[0].value).toBeCloseTo(0.12)
+      expect(await atoms(s, 'test1', entries[0].selStr)).toBe(await atoms(s, 'test1', 'elem H'))
+
+      const sticks = await node(s, 'pym:sticks')
+      // Stick radius x ratio x vdW, and x stick_h_scale (0.4) for hydrogen.
+      expect(await prop(s, sticks, 'sphr_scheme.val_C')).toBeCloseTo(0.85)
+      expect(await prop(s, sticks, 'sphr_scheme.val_H')).toBeCloseTo(0.24)
+    }
+  })
+
+  /** The radius each atom selected is drawn with: its first entry's, else null. */
+  async function ownRadii(s: TestScene, molName: string, rendName: string, sels: string[]): Promise<(number | null)[]> {
+    const { entries } = okOf(await e.call('listScalarPaint', { sceneId: s.sceneId, rendId: (await node(s, rendName)).id }))
+    return Promise.all(sels.map(async (sel) => {
+      for (const x of entries) if (await atoms(s, molName, `(${sel}) and (${x.selStr})`)) return Number(x.value.toFixed(4))
+      return null
+    }))
+  }
+
+  it('pymol: alter vdw and sphere_scale multiply, whichever comes first', async () => {
+    const ALTER = 'alter resi 1, vdw=1.0\nalter resi 1-2 and name CA, vdw=vdw*2'
+    const SCALE = 'set sphere_scale, 0.5\nset sphere_scale, 0.1, resi 2'
+    for (const lines of [['show spheres', ALTER, SCALE], [SCALE, ALTER, 'show spheres']]) {
+      const s = await e.newScene()
+      await e.console('pymol', s, [`load ${CRAMBIN}`, 'hide everything', ...lines].join('\n'))
+      expect(await ownRadii(s, '1CRN', 'pym:spheres', ['resi 1 and name CB', 'resi 1 and name CA', 'resi 2 and name CA', 'resi 2 and name N', 'resi 3']))
+        .toEqual([0.5, 1, 0.34, 0.155, null])
+    }
+  })
+
+  it('chimerax: size atomRadius sets, changes and resets the radius of part of a model', async () => {
+    const s = await e.newScene()
+    await e.console('chimerax', s, `open ${CRAMBIN}\nsize :1-2 atomRadius 1\nsize :2-3 atomRadius +0.5`)
+    const sels = ['resi 1', 'resi 2', 'resi 3 and name CA', 'resi 4']
+    expect(await ownRadii(s, '1CRN', 'chx:sphere', sels)).toEqual([1, 1.5, 2.2, null])
+    expect(await ownRadii(s, '1CRN', 'chx:ball', sels)).toEqual([0.3, 0.45, 0.66, null])
+    await e.console('chimerax', s, 'size :2 atomRadius default')
+    expect(await ownRadii(s, '1CRN', 'chx:sphere', ['resi 2 and name CA'])).toEqual([1.7])
+    await e.console('chimerax', s, 'size atomRadius default')
+    expect(await ownRadii(s, '1CRN', 'chx:sphere', sels)).toEqual([null, null, null, null])
   })
 })

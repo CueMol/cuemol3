@@ -794,6 +794,18 @@ LString MolCoord::getElemNameCandsJSON() const
   return makeNameSet(nameset);
 }
 
+bool MolCoord::hasNumericAtomProp(const LString &name) const
+{
+  AtomIter ai = beginAtom();
+  AtomIter ae = endAtom();
+  for (; ai!=ae; ++ai) {
+    double q;
+    if (ai->second->getAtomPropNumber(name, q))
+      return true;
+  }
+  return false;
+}
+
 //////////
 
 #include <qlib/LByteArray.hpp>

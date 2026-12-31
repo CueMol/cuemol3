@@ -30,7 +30,7 @@ CueMol 側の機能追加が要るもの、断るもの、共通の対策) で�
 
 `volume` 10 / 49 (`vol` を含む)、`lighting` 9 / 22、`hbonds` 7 / 11、`morph` 7 / 9、`fitmap` (`fit`) 8 / 9、
 `preset` 6 / 17、`mlp` 6 / 9、`clip` 5 / 11、`alphafold` 5 / 8 (`fetch` は対応済み)、`movie` 4 / 8、
-`coulombic` 4 / 8、`ui` 4 / 9、`mousemode` 4 / 8、`sequence` (`seq`) 6 / 8、`coordset` 3 / 5、`size` 3 / 3 (`stickRadius` は対応済み)、
+`coulombic` 4 / 8、`ui` 4 / 9、`mousemode` 4 / 8、`sequence` (`seq`) 6 / 8、`coordset` 3 / 5、`size` 3 / 3 (`stickRadius` と `atomRadius` は対応済み)、
 `log` 3 / 3、`2dlabels` / `key` 3 / 6、`sym` 2、`measure` 2、`swapaa` 2、`windowsize` 2、`camera` 2、`interfaces` 2、
 `mseries` 2、`blast` 2、ほか 1 本だけのもの多数。
 
@@ -147,7 +147,6 @@ polymer の open 時の色) は対応しない (ユーザー判断)。
 |---|---|
 | `clip` | 中心に対称でない near / far の面 (§3 と同じ) |
 | `2dlabels` / `key` | 画面に固定した文字・凡例の renderer (§8) |
-| `size ... atomRadius` | 原子ごとの半径 (§8)。[261230-atom-scalar-scheme-plan.md](261230-atom-scalar-scheme-plan.md) |
 | `surface dust`、`surface zone ... maxComponents` | 実装済み ([map-surface-dust](../architecture/map-surface-dust.md)) |
 | `label ... bgColor`、`lighting depthCueStart/End`、`set silhouetteDepthJump` | ラベルの背景、slab と別の fog の範囲、輪郭線の深さの閾値 |
 | `::area` | 残基の溶媒露出面積の属性 |
@@ -165,4 +164,4 @@ polymer の open 時の色) は対応しない (ユーザー判断)。
 - `fitmap`: 地図とモデルの当てはめ (ssm / mmdb の superpose だけ)。
 - `mlp`: 親油性ポテンシャルの計算が無い。
 - `2dlabels` / `key`: 画面に固定した文字・色の凡例の renderer が無い (ラベルは原子に付く 3D のものだけ)。
-- 配列ビューア、`lighting` の光の向きと強さ (Umbreon の書き出しにだけある)、原子ごとの半径 (CPK は元素ごとの `vdwr_*`)。
+- 配列ビューア、`lighting` の光の向きと強さ (Umbreon の書き出しにだけある)。

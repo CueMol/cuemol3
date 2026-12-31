@@ -51,6 +51,8 @@ export type { CompletionContext, CompletionOutcome, Group, Offer } from './compl
 export { resolvePath } from './runtime/paths'
 export { opContextOf, runOp } from './runtime/opContext'
 export type { OpRun } from './runtime/opContext'
+export { VDW, mapRadii, putRadii, readRadii, rowsWithAtoms, tidyRadius } from './runtime/atomRadii'
+export type { RadiusRow, RunOp } from './runtime/atomRadii'
 export {
   appendMotion,
   consoleMotionRecorded,

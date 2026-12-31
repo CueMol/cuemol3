@@ -14,21 +14,24 @@
 import type { NumRowDef } from '@renderer/features/inspector/schema/types'
 
 /** Element order of the UXP "Atom radii" tab. */
-const ELEMENTS: { key: string; label: string }[] = [
-  { key: 'vdwr_C', label: 'Carbon' },
-  { key: 'vdwr_N', label: 'Nitrogen' },
-  { key: 'vdwr_O', label: 'Oxygen' },
-  { key: 'vdwr_S', label: 'Sulfur' },
-  { key: 'vdwr_P', label: 'Phosphorus' },
-  { key: 'vdwr_H', label: 'Hydrogen' },
-  { key: 'vdwr_X', label: 'Others' },
+const ELEMENTS: { el: string; label: string }[] = [
+  { el: 'C', label: 'Carbon' },
+  { el: 'N', label: 'Nitrogen' },
+  { el: 'O', label: 'Oxygen' },
+  { el: 'S', label: 'Sulfur' },
+  { el: 'P', label: 'Phosphorus' },
+  { el: 'H', label: 'Hydrogen' },
+  { el: 'X', label: 'Others' },
 ]
 
-/** The seven radius rows. UXP bounds: 0 to 3 A by 0.05, shown to 2 decimals. */
-export function vdwRadiiRows(opts: { realtime: boolean }): NumRowDef[] {
-  return ELEMENTS.map(({ key, label }) => ({
+/**
+ * The seven radius rows, of the properties `<prefix>C`, `<prefix>N`, ... UXP bounds: 0 to 3 A by 0.05, shown to 2
+ * decimals.
+ */
+export function vdwRadiiRows(opts: { realtime: boolean; prefix?: string }): NumRowDef[] {
+  return ELEMENTS.map(({ el, label }) => ({
     kind: 'num',
-    key,
+    key: `${opts.prefix ?? 'vdwr_'}${el}`,
     label,
     min: 0,
     max: 3,

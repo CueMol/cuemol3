@@ -265,6 +265,23 @@
   gap: var(--space-1);
 }
 
+/* A heading that folds some rows of a section (FoldRows), at the inset of the
+   rows' labels. */
+.insp-fold-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0 var(--space-1) calc(var(--field-prop-bar-w) + var(--space-2));
+  cursor: pointer;
+  user-select: none;
+}
+
+/* A warning under a property row, at the same inset. */
+.insp-row-warning {
+  padding-left: calc(var(--field-prop-bar-w) + var(--space-2));
+  color: var(--text-warning);
+}
+
 .insp-prop-label {
   font-size: var(--fs-base);
   font-weight: var(--fw-medium);

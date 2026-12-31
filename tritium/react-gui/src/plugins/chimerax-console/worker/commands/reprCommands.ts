@@ -20,6 +20,8 @@
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import { getSceneOrNull } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from '@plugins/console/worker/dialect-api'
+import { mapRadii, putRadii, readRadii, rowsWithAtoms, tidyRadius } from '@plugins/console/worker/dialect-api'
+import type { RadiusRow, RunOp } from '@plugins/console/worker/dialect-api'
 import { BoolArg, ColorArg, EnumOf, FloatArg, IntArg, ListOf, SpecArg, StringArg } from '../cli/argTypes'
 import { chxCommand } from '../cli/command'
 import type { ChxCommand } from '../cli/command'
@@ -594,13 +596,67 @@ function labelDeleteCommand(words: string[]): ChxCommand {
 
 // --- size ---
 
+/** ChimeraX's ball radius over the atom radius (its `ballScale` default). */
+const BALL_SCALE = 0.3
+/** `sphr` of the style `chx:ball` is made with (DefaultBallStick). */
+const DEFAULT_BALL = 0.3
+
+/** Read `atomRadius`: the radius, or what to do to it; null when it is not valid. */
+function readAtomRadius(raw: string): number | 'default' | ((r: number) => number) | null {
+  if (raw.toLowerCase() === 'default') return 'default'
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return null
+  // ChimeraX reads a sign as a change of the radius there is.
+  if (/^[+-]/.test(raw)) return (r) => r + n
+  return n > 0 ? n : null
+}
+
+/**
+ * `size [spec] atomRadius r | +d | -d | default`, for any part of a model: the
+ * radius the `chx:sphere` atoms are drawn with. The `chx:ball` atoms get
+ * ChimeraX's fraction of it.
+ */
+async function setAtomRadius(ctx: WorkerContext, cc: CmdContext, targets: readonly Target[], radius: number | 'default' | ((r: number) => number)): Promise<CmdOutcome> {
+  const run: RunOp = (name, args) => runOp(ctx, cc, name, args)
+  for (const t of targets) {
+    const owned = await ensureOwned(ctx, cc, t.obj)
+    if (!owned.ok) return owned
+    const { sphere, ball } = atomRenderers(owned.ids)
+    if (radius === 'default' && t.sel === '*') {
+      for (const rendId of [sphere, ball]) {
+        const res = await runOp(ctx, cc, 'set_scalar_scheme', { rendId, scheme: 'default' })
+        if (!res.ok) return res
+      }
+      continue
+    }
+    let rows: RadiusRow[]
+    if (typeof radius === 'number') {
+      rows = [{ selStr: t.sel, value: radius }]
+    } else {
+      const now = await readRadii(run, sphere)
+      if (!now.ok) return now
+      const changed = radius === 'default' ? mapRadii([], t.sel, (r) => r) : mapRadii(now.rows, t.sel, radius)
+      rows = rowsWithAtoms(ctx, cc.sceneId, t.obj.uid, changed)
+    }
+    if (rows.some((r) => r.value <= 0)) return { ok: false, error: 'Error: size: cannot reduce the atom radius to 0 or less' }
+    const spheres = await putRadii(run, sphere, rows)
+    if (!spheres.ok) return spheres
+    // At the default radii a ball is CueMol's: one radius for every element.
+    const balls = radius === 'default'
+      ? [{ selStr: t.sel, value: DEFAULT_BALL }]
+      : rows.map((r) => ({ selStr: r.selStr, value: tidyRadius(r.value * BALL_SCALE) }))
+    const done = await putRadii(run, ball, balls)
+    if (!done.ok) return done
+  }
+  return { ok: true }
+}
+
 /**
  * `size [spec] stickRadius r`: the stick radius of the `chx:stick` and
  * `chx:ball` bonds (`bondw`; a stick's atoms are as thick as its bonds).
  * `bondw` is one value per renderer, so whole molecules only, as for
- * transparency. `ballScale` and `atomRadius` are refused: CueMol's ball is
- * one radius for every element, so no factor on the atom radius, and a
- * per-atom radius has no renderer to go to.
+ * transparency. `ballScale` is refused: CueMol's ball is one radius for
+ * every element, so no factor on the atom radius.
  */
 const size = chxCommand({
   words: ['size'],
@@ -613,15 +669,22 @@ const size = chxCommand({
     { name: 'verbose', type: StringArg, role: 'keyword', ignored: true },
   ],
   mutates: true,
-  summary: 'Set the stick radius of whole molecules.',
+  summary: 'Set the radius of atoms, and the stick radius of whole molecules.',
   async run(ctx, args, cc) {
     warnIgnored(cc, 'size', args, ['pseudobondRadius', 'verbose'])
     if (args.ballScale !== '') return unsupported('Error: size: ballScale is not supported (a CueMol ball has one radius for every element, not a factor on the atom radius)')
-    if (args.atomRadius !== '') return unsupported('Error: size: atomRadius is not supported (CueMol has no radius per atom to set)')
+    if (args.atomRadius !== '') {
+      const radius = readAtomRadius(args.atomRadius)
+      if (radius === null) return { ok: false, error: `Error: size: atomRadius must be a positive number, a change (+0.2, -0.2) or default, not "${args.atomRadius}"` }
+      const found = targetsOf(ctx, cc.sceneId, args.objects)
+      if (!found.ok) return found
+      const res = await setAtomRadius(ctx, cc, found.targets, radius)
+      if (!res.ok || args.stickRadius === '') return res
+    }
     if (args.stickRadius === '') {
       // Only an ignored size (warned above) is nothing to do, not a mistake.
       if (args.pseudobondRadius !== '') return { ok: true }
-      return { ok: false, error: 'Error: size: give stickRadius' }
+      return { ok: false, error: 'Error: size: give atomRadius or stickRadius' }
     }
     const r = Number(args.stickRadius)
     if (!(r > 0)) return { ok: false, error: 'Error: size: stickRadius must be positive' }

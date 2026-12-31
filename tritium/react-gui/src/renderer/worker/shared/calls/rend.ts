@@ -65,6 +65,14 @@ import type {
   SetRendererSelectionArgs,
   SetRendererSelectionResult,
 } from '@renderer/worker/server/services/rend/setRendererSelection'
+import type {
+  CheckScalarAtomPropArgs,
+  EditScalarPaintArgs,
+  ListScalarPaintResult,
+  ScalarTargetArgs,
+  SetScalarSchemeArgs,
+} from '@renderer/worker/server/services/rend/scalarScheme'
+import type { Result } from '@renderer/worker/shared/result'
 
 export interface RendCalls {
   getMaterialNames:           { args: GetMaterialNamesArgs; result: GetMaterialNamesResult }
@@ -84,5 +92,9 @@ export interface RendCalls {
   getNewRendererOptions:      { args: GetNewRendererOptionsArgs; result: GetNewRendererOptionsResult }
   getRendPresetTypes:         { args: GetRendPresetTypesArgs; result: GetRendPresetTypesResult }
   listAtomIntrDefs:           { args: ListAtomIntrDefsArgs; result: ListAtomIntrDefsResult }
+  setScalarScheme:            { args: SetScalarSchemeArgs; result: Result<{ propName: string }> }
+  checkScalarAtomProp:        { args: CheckScalarAtomPropArgs; result: Result<{ found: boolean }> }
+  listScalarPaint:            { args: ScalarTargetArgs; result: ListScalarPaintResult }
+  editScalarPaint:            { args: EditScalarPaintArgs; result: Result }
   removeAtomIntrDefs:         { args: RemoveAtomIntrDefsArgs; result: RemoveAtomIntrDefsResult }
 }

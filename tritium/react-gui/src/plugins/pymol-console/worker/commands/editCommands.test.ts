@@ -115,6 +115,6 @@ describe('alter', () => {
       ['set_secondary_structure', 'helix'],
       ['rename_chain', 'C'],
     ])
-    expect(await run('vdw=0.5')).toMatchObject({ ok: false, unsupported: true })
+    expect(await run('b=0.5')).toMatchObject({ ok: false, unsupported: true })
   })
 })

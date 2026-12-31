@@ -344,6 +344,19 @@ namespace molstr {
     int getAtomPropNames(std::set<LString> &names) const {
       return getDynPropNames(names);
     }
+    /// Value of a real or integer atom property; false without one
+    bool getAtomPropNumber(const LString &propnm, double &value) const {
+      qlib::LVariant var;
+      if (!getAtomProp(propnm, var))
+        return false;
+      if (var.isReal())
+        value = var.getRealValue();
+      else if (var.isInt())
+        value = var.getIntValue();
+      else
+        return false;
+      return true;
+    }
     LString getPropTypeName(const LString &propnm) const override {
       return getDynPropTypeName(propnm);
     }

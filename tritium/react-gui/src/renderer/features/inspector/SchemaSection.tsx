@@ -15,7 +15,7 @@
  */
 
 import React from 'react'
-import { AccordionSection, FlatSection } from './AccordionSection'
+import { AccordionSection, FlatSection, FoldRows } from './AccordionSection'
 import {
   AsyncSelectRow,
   BoolRow,
@@ -123,10 +123,16 @@ function renderRow(
 
   // A group is not a row: it lends its gate to the rows inside it.
   if (row.kind === 'group') {
-    return row.rows
+    const rows = row.rows
       .map((child) => renderRow(child, ctx, disabled, onSet, onSetMany, onReset))
       .flat()
       .filter((el): el is React.ReactElement => el !== null)
+    if (row.foldTitle === undefined || rows.length === 0) return rows
+    return (
+      <FoldRows key={`fold:${row.foldTitle}`} title={row.foldTitle}>
+        {rows}
+      </FoldRows>
+    )
   }
 
   if (isMultiRow(row)) return renderMultiRow(row, ctx, disabled, onSet, onSetMany, onReset)

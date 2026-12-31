@@ -79,6 +79,8 @@ PyMOL の設定は全体の値と object ごとの値を持ち、表現を描く
 | PyMOL | CueMol |
 |---|---|
 | `stick_radius` | `pym:sticks` の `bondw` と `sphr` |
+| `sphere_scale` (原子ごとの値も)、原子の `vdw` | `pym:spheres` の `vdwr_*` (object の倍率) と、それと違う原子の半径 (vdw x scale) を `vdwr_scheme` に |
+| `stick_ball` / `stick_ball_ratio` / `stick_h_scale` | `pym:sticks` の `sphr_scheme` (元素ごと)。水素への結合は細くしない ([console-pymol-dialect.md](console-pymol-dialect.md) の「球の大きさ」)。PSE の原子ごとの `stick_ball` は写さない (警告に出す) |
 | `cartoon_highlight_color` | `pym:cartoon` の `helix_usebackcol` / `helix_backcol` と `sheet_usesidecol` / `sheet_sidecol` (helix の内側と sheet の縁) |
 | `cartoon_tube_radius` | tube の `pym:cartoon` と `pym:nucltube` の `section.width` |
 | `surface_type` | `pym:surface` の `drawmode` (0 fill、1 point、2 line) |

@@ -115,6 +115,14 @@ exports[`renderer Properties page > anisou / default 1`] = `
       "Disc thickness -> set discthick:real=0.15",
     ],
   },
+  "Atom radius": {
+    "rows": [
+      "Radius by [select] {resettable} options=[default:Fixed value|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
+    ],
+    "writes": [
+      "Radius by -> (not driven)",
+    ],
+  },
   "Atoms and bonds": {
     "rows": [
       "Detail [select] {resettable} options=[2|3|4|8|16|32] selected=3",
@@ -676,6 +684,14 @@ exports[`renderer Properties page > atomintr / mode-simple 1`] = `
 
 exports[`renderer Properties page > ballstick / default 1`] = `
 {
+  "Atom radius": {
+    "rows": [
+      "Radius by [select] {resettable} options=[default:Fixed value|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
+    ],
+    "writes": [
+      "Radius by -> (not driven)",
+    ],
+  },
   "Ball and stick": {
     "rows": [
       "Detail [select] {resettable} options=[2|3|4|8|16|32] selected=3",
@@ -731,6 +747,14 @@ exports[`renderer Properties page > ballstick / default 1`] = `
 
 exports[`renderer Properties page > ballstick / ring-on 1`] = `
 {
+  "Atom radius": {
+    "rows": [
+      "Radius by [select] {resettable} options=[default:Fixed value|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
+    ],
+    "writes": [
+      "Radius by -> (not driven)",
+    ],
+  },
   "Ball and stick": {
     "rows": [
       "Detail [select] {resettable} options=[2|3|4|8|16|32] selected=3",
@@ -1540,6 +1564,7 @@ exports[`renderer Properties page > cpk / default 1`] = `
 {
   "Atom radii": {
     "rows": [
+      "Radius by [select] {resettable} options=[default:Element|paint:Selection|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
       "Carbon [drag-numeric] {resettable} unit=Å",
       "Nitrogen [drag-numeric] {resettable} unit=Å",
       "Oxygen [drag-numeric] {resettable} unit=Å",
@@ -1549,6 +1574,7 @@ exports[`renderer Properties page > cpk / default 1`] = `
       "Others [drag-numeric] {resettable} unit=Å",
     ],
     "writes": [
+      "Radius by -> (not driven)",
       "Carbon -> set vdwr_C:real=1.75 (preview) + set vdwr_C:real=1.75 (commit)",
       "Nitrogen -> set vdwr_N:real=1.6 (preview) + set vdwr_N:real=1.6 (commit)",
       "Oxygen -> set vdwr_O:real=1.57 (preview) + set vdwr_O:real=1.57 (commit)",
@@ -2435,18 +2461,12 @@ exports[`renderer Properties page > nucl / default 1`] = `
       "Base thick -> set base_thick:real=0.45",
     ],
   },
-  "Putty": {
+  "Residue width": {
     "rows": [
-      "Mode [select] {resettable} options=[none:None|linear1:Linear|scale1:Scale] selected=none",
-      "Target [select] {resettable,disabled} options=[bfac:B-factor|occ:Occupancy] selected=bfac",
-      "Low scale [drag-numeric] {resettable,disabled}",
-      "High scale [drag-numeric] {resettable,disabled}",
+      "Width by [select] {resettable} options=[default:Section width|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
     ],
     "writes": [
-      "Mode -> set putty_mode:enum="linear1"",
-      "Target -> set putty_tgt:enum="occ"",
-      "Low scale -> (disabled)",
-      "High scale -> (disabled)",
+      "Width by -> (not driven)",
     ],
   },
   "Section": {
@@ -2542,18 +2562,12 @@ exports[`renderer Properties page > nucl / tube-off 1`] = `
       "Base thick -> set base_thick:real=0.45",
     ],
   },
-  "Putty": {
+  "Residue width": {
     "rows": [
-      "Mode [select] {resettable,disabled} options=[none:None|linear1:Linear|scale1:Scale] selected=none",
-      "Target [select] {resettable,disabled} options=[bfac:B-factor|occ:Occupancy] selected=bfac",
-      "Low scale [drag-numeric] {resettable,disabled}",
-      "High scale [drag-numeric] {resettable,disabled}",
+      "Width by [select] {resettable,disabled} options=[default:Section width|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
     ],
     "writes": [
-      "Mode -> set putty_mode:enum="linear1"",
-      "Target -> set putty_tgt:enum="occ"",
-      "Low scale -> (disabled)",
-      "High scale -> (disabled)",
+      "Width by -> (disabled)",
     ],
   },
   "Section": {
@@ -3179,18 +3193,12 @@ exports[`renderer Properties page > tube / default 1`] = `
       "Color -> (disabled)",
     ],
   },
-  "Putty": {
+  "Residue width": {
     "rows": [
-      "Mode [select] {resettable} options=[none:None|linear1:Linear|scale1:Scale] selected=none",
-      "Target [select] {resettable,disabled} options=[bfac:B-factor|occ:Occupancy] selected=bfac",
-      "Low scale [drag-numeric] {resettable,disabled}",
-      "High scale [drag-numeric] {resettable,disabled}",
+      "Width by [select] {resettable} options=[default:Section width|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
     ],
     "writes": [
-      "Mode -> set putty_mode:enum="linear1"",
-      "Target -> set putty_tgt:enum="occ"",
-      "Low scale -> (disabled)",
-      "High scale -> (disabled)",
+      "Width by -> (not driven)",
     ],
   },
   "Section": {
@@ -3270,15 +3278,17 @@ exports[`renderer Properties page > tube / putty-scaling 1`] = `
       "Color -> (disabled)",
     ],
   },
-  "Putty": {
+  "Residue width": {
     "rows": [
-      "Mode [select] {modified,resettable} options=[none:None|linear1:Linear|scale1:Scale] selected=scale1",
+      "Width by [select] {modified,resettable} options=[default:Section width|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property|putty:Putty (old setting)] selected=putty",
+      "Mode [select] {modified,resettable} options=[linear1:Linear|scale1:Scale] selected=scale1",
       "Target [select] {modified,resettable} options=[bfac:B-factor|occ:Occupancy] selected=bfac",
       "Low scale [drag-numeric] {resettable}",
       "High scale [drag-numeric] {resettable}",
     ],
     "writes": [
-      "Mode -> set putty_mode:enum="none"",
+      "Width by -> setMany [{"key":"putty_mode","valueType":"enum","value":"none"}]",
+      "Mode -> set putty_mode:enum="linear1"",
       "Target -> set putty_tgt:enum="occ"",
       "Low scale -> set putty_loscl:real=3.1",
       "High scale -> set putty_hiscl:real=3.1",
@@ -3361,18 +3371,12 @@ exports[`renderer Properties page > tube / section-fancy 1`] = `
       "Color -> (disabled)",
     ],
   },
-  "Putty": {
+  "Residue width": {
     "rows": [
-      "Mode [select] {resettable} options=[none:None|linear1:Linear|scale1:Scale] selected=none",
-      "Target [select] {resettable,disabled} options=[bfac:B-factor|occ:Occupancy] selected=bfac",
-      "Low scale [drag-numeric] {resettable,disabled}",
-      "High scale [drag-numeric] {resettable,disabled}",
+      "Width by [select] {resettable} options=[default:Section width|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
     ],
     "writes": [
-      "Mode -> set putty_mode:enum="linear1"",
-      "Target -> set putty_tgt:enum="occ"",
-      "Low scale -> (disabled)",
-      "High scale -> (disabled)",
+      "Width by -> (not driven)",
     ],
   },
   "Section": {
@@ -3452,18 +3456,12 @@ exports[`renderer Properties page > tube / section-roundsquare 1`] = `
       "Color -> (disabled)",
     ],
   },
-  "Putty": {
+  "Residue width": {
     "rows": [
-      "Mode [select] {resettable} options=[none:None|linear1:Linear|scale1:Scale] selected=none",
-      "Target [select] {resettable,disabled} options=[bfac:B-factor|occ:Occupancy] selected=bfac",
-      "Low scale [drag-numeric] {resettable,disabled}",
-      "High scale [drag-numeric] {resettable,disabled}",
+      "Width by [select] {resettable} options=[default:Section width|paint:Selection|element:Element|bfac:B-factor|occ:Occupancy|dist:Distance from center|atomprop:Atom property] selected=default",
     ],
     "writes": [
-      "Mode -> set putty_mode:enum="linear1"",
-      "Target -> set putty_tgt:enum="occ"",
-      "Low scale -> (disabled)",
-      "High scale -> (disabled)",
+      "Width by -> (not driven)",
     ],
   },
   "Section": {

@@ -26,12 +26,17 @@ import { getGenericProps } from '@renderer/worker/server/plugin-api/scene'
 import { recordedPropPath } from '@renderer/worker/server/plugin-api/catalog'
 import type { WorkerContext } from '@renderer/worker/server/plugin-api/scene'
 import type { CmdContext, CmdOutcome } from './types'
-import { OWNED, renderersOf } from './shown'
+import { OWNED, ownerOf, renderersOf } from './shown'
 import { molecules } from './names'
 import { runOp, toNumber } from './helpers'
 import { showMolColour } from './colours'
 import { parseRgb } from './colorCommands'
 import { toCueMolColor } from './pymolColors'
+import { VDW } from '@plugins/console/worker/dialect-api'
+import {
+  ballValue, clearAtomScales, refreshBalls, refreshSpheres, removeBalls, scaledVdw, setBallValue,
+  type BallSetting,
+} from './ballSettings'
 
 /** A PyMOL setting carried by the console renderer of one representation. */
 export interface RepSetting {
@@ -47,14 +52,18 @@ export interface RepSetting {
    * How the typed value is read; `custom` goes through `write`. `paint` is a
    * colour for the whole representation in front of the atoms' own
    * (`* -> <colour>` before `* -> $molcol`); `-1` / `default` takes it off.
+   * `ball` is one of the settings the balls of the sticks are worked out
+   * from (ballSettings.ts).
    */
-  kind: 'real' | 'transparency' | 'positive' | 'color' | 'custom' | 'paint'
+  kind: 'real' | 'transparency' | 'positive' | 'color' | 'custom' | 'paint' | 'ball'
   /**
    * For `custom`: the property writes a typed value means, or null when it
    * is not a valid value. `prop` / `alsoProps` are then what `unset` resets
    * and `get` reads. `pxPerAngstrom` is the active view's scale now.
    */
   write?: (raw: string, pxPerAngstrom: number) => [string, string][] | null
+  /** For `custom`: the value of `prop` as PyMOL states the setting (as it is without this). */
+  read?: (value: unknown) => string
 }
 
 /**
@@ -99,7 +108,7 @@ const LABEL_FONTS: Readonly<Record<string, [string, string, string]>> = {
  * The settings, by PyMOL name.
  *
  * PyMOL's transparency is CueMol's alpha the other way round. A PyMOL stick
- * has no ball (`stick_ball` is off): its joints are capped at the stick
+ * has no ball unless `stick_ball` is on: its joints are capped at the stick
  * radius, so `stick_radius` sets the ball radius too and the balls never
  * end up thinner than the sticks. `label_size`
  * is in points in both, except that a negative PyMOL size means angstroms,
@@ -107,6 +116,19 @@ const LABEL_FONTS: Readonly<Record<string, [string, string, string]>> = {
  */
 export const REP_SETTINGS: Readonly<Record<string, RepSetting>> = {
   stick_radius: { rep: 'sticks', prop: 'bondw', alsoProps: ['sphr'], kind: 'positive' },
+  stick_ball: { rep: 'sticks', prop: 'sphr_scheme', kind: 'ball' },
+  stick_ball_ratio: { rep: 'sticks', prop: 'sphr_scheme', kind: 'ball' },
+  stick_h_scale: { rep: 'sticks', prop: 'sphr_scheme', kind: 'ball' },
+  // The spheres at a fraction of the van der Waals radii. On a selection
+  // it is setAtomScale (ballSettings.ts).
+  sphere_scale: {
+    rep: 'spheres', prop: 'vdwr_C', alsoProps: Object.keys(VDW).filter((e) => e !== 'C').map((e) => `vdwr_${e}`), kind: 'custom',
+    write: (raw) => {
+      const n = toNumber(raw)
+      return n === null || n < 0 ? null : scaledVdw(n)
+    },
+    read: (value) => String(Number((Number(value) / VDW.C).toFixed(4))),
+  },
   stick_transparency: { rep: 'sticks', prop: 'alpha', kind: 'transparency' },
   line_width: { rep: 'lines', prop: 'width', kind: 'positive' },
   sphere_transparency: { rep: 'spheres', prop: 'alpha', kind: 'transparency' },
@@ -214,6 +236,40 @@ function isDefaultColour(raw: string): boolean {
   return v === '-1' || v === 'default'
 }
 
+/** A `ball` setting as a number (`stick_ball` also takes on / off), or null when it is not one. */
+function ballNumber(name: string, raw: string): number | null {
+  if (name !== 'stick_ball') return toNumber(raw)
+  const on = onOff(raw)
+  return on === null ? null : Number(on)
+}
+
+/** Work out the per-atom sizes of one renderer again, when `name` is a setting they depend on. */
+async function refreshSizes(ctx: WorkerContext, cc: CmdContext, name: string, rendId: number): Promise<CmdOutcome> {
+  if (name !== 'stick_radius' && name !== 'sphere_scale') return { ok: true }
+  const objId = ownerOf(ctx, cc.sceneId, rendId)
+  if (objId === null) return { ok: true }
+  return name === 'stick_radius' ? refreshBalls(ctx, cc, objId, rendId) : refreshSpheres(ctx, cc, objId, rendId)
+}
+
+/** `set` / `unset` (raw null) of a `ball` setting. */
+async function setBall(ctx: WorkerContext, cc: CmdContext, name: BallSetting, raw: string | null, objectName: string): Promise<CmdOutcome> {
+  const value = raw === null ? null : ballNumber(name, raw)
+  if (raw !== null && value === null) return { ok: false, error: `Error: "${raw}" is not a valid value for ${name}` }
+  const found = consoleRenderers(ctx, cc, ['sticks'], objectName)
+  if (!found.ok) return found
+  if (objectName.trim() === '') setBallValue(cc.sceneId, null, name, value)
+  else for (const obj of molecules(ctx, cc.sceneId, objectName.trim())) setBallValue(cc.sceneId, obj.uid, name, value)
+  if (name === 'stick_h_scale') cc.warn('set: stick_h_scale changes the balls of the hydrogens only (CueMol draws every bond of a molecule equally thick)')
+  for (const id of found.rendIds) {
+    const objId = ownerOf(ctx, cc.sceneId, id)
+    if (objId === null) continue
+    const off = name === 'stick_ball' && ballValue(cc.sceneId, objId, name) === 0
+    const res = off ? await removeBalls(ctx, cc, id) : await refreshBalls(ctx, cc, objId, id)
+    if (!res.ok) return res
+  }
+  return { ok: true }
+}
+
 /** The property writes a typed value means, or null when it is not valid. */
 function writesOf(setting: RepSetting, raw: string, pxPerAngstrom = 1): [string, string][] | null {
   if (setting.kind === 'custom') return setting.write?.(raw, pxPerAngstrom) ?? null
@@ -225,7 +281,7 @@ function writesOf(setting: RepSetting, raw: string, pxPerAngstrom = 1): [string,
 
 /** Read the typed value as the property value, or null when it is not one. */
 export function toPropValue(setting: RepSetting, raw: string): PropValue | null {
-  if (setting.kind === 'custom') return null
+  if (setting.kind === 'custom' || setting.kind === 'ball') return null
   if (setting.kind === 'color') return colourValue(raw)
   const n = toNumber(raw)
   if (n === null) return null
@@ -241,6 +297,7 @@ export function toPropValue(setting: RepSetting, raw: string): PropValue | null 
 
 /** Show a property value the way PyMOL states the setting. */
 function fromPropValue(setting: RepSetting, value: unknown): string {
+  if (setting.read) return setting.read(value)
   if (setting.kind === 'transparency' && typeof value === 'number') {
     // 1 - 0.7 is 0.30000000000000004; the setting was typed with a few digits.
     return String(Number((1 - value).toFixed(6)))
@@ -312,6 +369,7 @@ export async function setRepSetting(
   raw: string,
   objectName: string,
 ): Promise<CmdOutcome> {
+  if (setting.kind === 'ball') return setBall(ctx, cc, name as BallSetting, raw, objectName)
   // A negative PyMOL label size is in angstroms; CueMol's is in points only.
   if (name === 'label_size' && (toNumber(raw) ?? 0) < 0) {
     return { ok: false, error: 'Error: label_size: a size in angstroms (negative) is not supported; give points', unsupported: true }
@@ -329,6 +387,8 @@ export async function setRepSetting(
         return { ok: false, error: `Error: could not set "${name}"` }
       }
     }
+    const sized = await refreshSizes(ctx, cc, name, id)
+    if (!sized.ok) return sized
   }
   if (objectName.trim() === '') {
     const values = remembered.get(cc.sceneId) ?? new Map<string, string>()
@@ -349,6 +409,11 @@ export function getRepSetting(
   setting: RepSetting,
   objectName: string,
 ): CmdOutcome {
+  if (setting.kind === 'ball') {
+    const obj = objectName.trim() === '' ? undefined : molecules(ctx, cc.sceneId, objectName.trim())[0]
+    cc.print(` get: ${name} = ${ballValue(cc.sceneId, obj?.uid ?? null, name as BallSetting)}`)
+    return { ok: true }
+  }
   const global = objectName.trim() === '' ? remembered.get(cc.sceneId)?.get(name) : undefined
   if (global !== undefined) {
     cc.print(` get: ${name} = ${global}`)
@@ -376,8 +441,15 @@ export async function unsetRepSetting(
   setting: RepSetting,
   objectName: string,
 ): Promise<CmdOutcome> {
+  if (setting.kind === 'ball') return setBall(ctx, cc, name as BallSetting, null, objectName)
   const found = consoleRenderers(ctx, cc, repsOf(setting), objectName)
   if (!found.ok) return found
+  if (name === 'sphere_scale') {
+    // The selections' values go too: CueMol has them on the same renderer.
+    const objs = objectName.trim() === '' ? [] : molecules(ctx, cc.sceneId, objectName.trim())
+    if (objs.length === 0) clearAtomScales(cc.sceneId, null)
+    for (const obj of objs) clearAtomScales(cc.sceneId, obj.uid)
+  }
   for (const id of found.rendIds) {
     if (setting.kind === 'paint') {
       if (!(await paintRep(ctx, cc, id, null))) return { ok: false, error: `Error: could not unset "${name}"` }
@@ -386,6 +458,8 @@ export async function unsetRepSetting(
     for (const prop of propsOf(setting)) {
       if (!(await resetProp(ctx, cc, 'renderer', id, prop))) return { ok: false, error: `Error: could not unset "${name}"` }
     }
+    const sized = await refreshSizes(ctx, cc, name, id)
+    if (!sized.ok) return sized
   }
   if (objectName.trim() === '') remembered.get(cc.sceneId)?.delete(name)
   return { ok: true }
@@ -393,19 +467,20 @@ export async function unsetRepSetting(
 
 /** Give a console renderer just made the global values set for its representation. */
 export async function applyRememberedSettings(ctx: WorkerContext, cc: CmdContext, rep: string, rendId: number): Promise<void> {
-  const values = remembered.get(cc.sceneId)
-  if (!values) return
-  for (const [name, raw] of values) {
+  for (const [name, raw] of remembered.get(cc.sceneId) ?? []) {
     const setting = REP_SETTINGS[name]
     if (!setting || !repsOf(setting).includes(rep)) continue
     if (setting.kind === 'paint') await paintRep(ctx, cc, rendId, raw)
     for (const [prop, value] of writesOf(setting, raw, pxPerAngstrom(ctx, cc)) ?? []) await writeProp(ctx, cc, rendId, prop, value)
   }
+  const objId = rep === 'sticks' || rep === 'spheres' ? ownerOf(ctx, cc.sceneId, rendId) : null
+  if (objId === null) return
+  if (rep === 'sticks') await refreshBalls(ctx, cc, objId, rendId)
+  else await refreshSpheres(ctx, cc, objId, rendId)
 }
 
 /** Give the console renderers of a freshly loaded object the global values set. */
 export async function applyRememberedToObject(ctx: WorkerContext, cc: CmdContext, objectName: string): Promise<void> {
-  if (!remembered.get(cc.sceneId)?.size) return
   for (const obj of molecules(ctx, cc.sceneId, objectName)) {
     for (const r of renderersOf(ctx, cc.sceneId, obj.uid)) {
       if (r.name.startsWith(OWNED)) await applyRememberedSettings(ctx, cc, r.name.slice(OWNED.length), r.id)
