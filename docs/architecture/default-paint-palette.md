@@ -196,5 +196,4 @@ coloring パネルのドロップダウンは、Blueprint の Popover ではな�
   小さくなる。
 - テーマに灰色を含むもの (`tolbright` / `tolvibrant` の 7 番目など) は、その番目の分子が
   灰色になる。
-- 既定のテーマ (`default_paint`) を GUI から切り替える機能は無い (分子ごとの主色はメニューで選べる)。構想は
-  [`../plans/261027-palette-set-switch-plan.md`](../plans/261027-palette-set-switch-plan.md)。
+- 既定のテーマ (`default_paint`) を GUI から切り替える機能は無い (分子ごとの主色はメニューで選べる)。

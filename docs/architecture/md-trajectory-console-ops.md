@@ -126,7 +126,7 @@ op から呼ばれたときは op 自体が記録される (`recordOp` は op �
 
 - frame の範囲 (`start` / `stop` / `max`)。C++ の block reader に範囲指定の property が無い。
 - DCD の中身による判定、AMBER の ASCII trajectory (`.crd` / `.mdcrd`)、GROMACS の `.top`。
-- PyMOL の `intra_fit` / `smooth` / `split_states` など ([260928](../plans/260928-pymconsole-remaining-plan.md))。
+- PyMOL の `intra_fit` / `smooth` / `split_states` など。
 
 ## 主要ファイル
 

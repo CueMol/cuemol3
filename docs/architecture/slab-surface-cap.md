@@ -4,8 +4,7 @@
 平らな面で塞いで、中身の詰まった立体の断面に見せる。蓋の形は、表面を stencil に描いて pixel ごとに数えて決める
 (mesh を切らない、切り口を三角形に分けない)。UXP には無かった機能なので migration ADR ではなくここに置く。
 
-未実装の部分 (POV-Ray など) は
-[plan](../plans/261206-slab-surface-cap-plan.md)。関連: [map-surface-dust](map-surface-dust.md)、
+関連: [map-surface-dust](map-surface-dust.md)、
 [direct-surface-renderer](direct-surface-renderer.md)、[gtao-screen-space-ao](gtao-screen-space-ao.md)、
 [fastgi-ambient-occlusion](fastgi-ambient-occlusion.md)。原子の球・結合の棒の蓋は
 [slab-atom-cap](slab-atom-cap.md)。
@@ -269,16 +268,16 @@ cuemol2 側 (`gfx::DisplayContext` の 4 つの virtual、既定は何もしな�
 | 閉じていない mesh | その輪だけ蓋が出ない | pixel の筋・染みとして現れる。閉じた mesh を渡す手当てが要る (下の「閉じた mesh を数える」) | 影響無し |
 | 速さ | 300 万頂点で数百 ms の見込み。**毎フレームは無理** (止まったときだけ作り直す) | mesh を 1 回余分に描くだけ (色無し・depth 無し)。毎フレームで問題無い | 面の格子 (数百 x 数百) の sample なので速い |
 | 対象 | 閉じた共有頂点の mesh だけ。`isosurf` は実質不可 | 3 つとも同じ仕組み | 場が残っている `isosurf` だけ。`dsurface` (`meshms`) と `molsurf` は不可 |
-| 色 | 頂点ごと (原子の色、地図の値) | 1 色。場所ごとの色は 3D texture が要る (plan) | 頂点ごと |
+| 色 | 頂点ごと (原子の色、地図の値) | 1 色。場所ごとの色は 3D texture が要る | 頂点ごと |
 | 縁の一致 | 表面の切り口と一致 | pixel 単位で一致 (同じ mesh を描くので) | 表面は辺の上の線形補間、蓋は trilinear で、縁に格子より小さい隙間・はみ出しが出る |
-| 外部レンダラー | 蓋が mesh なので、そのまま出る | 出ない。umbreon は同じ数え方を自分で行う (下の「umbreon の蓋」)。POV-Ray は plan | そのまま出る |
+| 外部レンダラー | 蓋が mesh なので、そのまま出る | 出ない。umbreon は同じ数え方を自分で行う (下の「umbreon の蓋」)。POV-Ray は対応しない | そのまま出る |
 
 **B を選んだ**。理由:
 - 蓋が毎フレーム変わる (slab の面は視線に付いている) ので、毎フレーム作れる速さが要る。A は条件を満たさない。
 - A の弱点 (入力の mesh の質で失敗する) は、まさに懸念のとおり `isosurf` で出る。B は三角形の質に依らない。
 - 3 つの renderer を 1 つの仕組みで扱える。C は `isosurf` にしか使えない。
 - B の弱点は「1 色」と「外部レンダラーに出ない」。
-  - 色は、B の stencil を「形」に使い、塗る mesh を面の上の格子にすれば、表面と同じ塗り方にできる (plan)。
+  - 色は、B の stencil を「形」に使い、塗る mesh を面の上の格子にすれば、表面と同じ塗り方にできる。
     蓋の形を mesh で作る必要は無いので、A の弱点は戻ってこない。1 色か表面と同じ塗り方かは、renderer ごとに選ぶ。
   - 外部レンダラーは、umbreon に同じ数え方を足した (下の「umbreon の蓋」)。
 
@@ -287,7 +286,7 @@ cuemol2 側 (`gfx::DisplayContext` の 4 つの virtual、既定は何もしな�
 - 数える mesh が閉じている必要がある (下の「閉じた mesh を数える」)。
 - **蓋は mesh として存在しない** (画面の上にだけある)。
   - ray trace の画像には、umbreon が同じ数え方で蓋を出す (下の「umbreon の蓋」)。
-  - **形を書き出す形式 (STL、MQO) には蓋が出ない**。蓋ごと形が要る用途 (3D プリントなど) は、この plan の対象外。
+  - **形を書き出す形式 (STL、MQO) には蓋が出ない**。蓋ごと形が要る用途 (3D プリントなど) は、対象外。
     要るなら、その書き出しのときだけ CPU で蓋の mesh を作る (A か C) ことを別に考える。
 
 検討して採らなかった簡易な方法: **裏面を蓋の色でベタ塗りする** (`gl_FrontFacing` で裏面だけ無照明の 1 色にする)。

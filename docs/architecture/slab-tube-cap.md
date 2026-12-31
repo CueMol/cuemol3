@@ -5,7 +5,7 @@ tube 系の renderer (`tube`、`ribbon`、`cartoon`、`nucl`) が slab の手前
 数え、near 面のすぐ奥に四角を塗る。違いは数え方で、tube 系は**巻き数** (表の面で +1、裏の面で -1) で数える。
 UXP には無かった機能なので migration ADR ではなくここに置く。
 
-POV-Ray の書き出しは未実装 ([261206 の plan](../plans/261206-slab-surface-cap-plan.md) の POV-Ray の節)。関連:
+POV-Ray の書き出しには蓋を付けない (対応する予定は無い)。関連:
 [slab-atom-cap](slab-atom-cap.md) (球・棒の蓋)、[tube-gpu-mesh](tube-gpu-mesh.md)。
 
 ## 設定

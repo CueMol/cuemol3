@@ -1,7 +1,7 @@
 # 電顕 map の機能: 原子モデルから密度 map を作る (`molmap`)
 
 電顕 (cryo-EM) の map 対応として、今後入れる機能の計画。ChimeraX の tutorial を ChX console で比べたときに、
-CueMol 側の機能が無くて同じ絵にならなかったもの ([261107-chx-tutorial-survey-plan.md](261107-chx-tutorial-survey-plan.md) §6)。
+CueMol 側の機能が無くて同じ絵にならなかったもの。
 
 **未着手 / 今後実装する**。
 

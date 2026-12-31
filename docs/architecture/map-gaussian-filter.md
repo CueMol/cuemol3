@@ -4,8 +4,6 @@ density map を FFT し、逆空間で `exp(-B s² / 4)` の重みを掛け、�
 map の見た目 (contour / isosurface) がその場で変わる。正の B は blur (cryo-EM の map を低分解能で見やすくする)、
 負の B は sharpen (高分解能の特徴を強調する)。UXP には無かった機能。
 
-未実装の項目は [../plans/261226-map-gaussian-filter-plan.md](../plans/261226-map-gaussian-filter-plan.md)。
-
 関連: [cryo-em-map-mode](cryo-em-map-mode.md)、[density-level-histogram](density-level-histogram.md)。
 
 ---

@@ -1,7 +1,6 @@
 # 水素結合の検出: ChimeraX の `hbonds` を参考に、CueMol の相互作用の抽出を改善する
 
-**未着手**。関連: [261107-chx-tutorial-survey-plan.md](261107-chx-tutorial-survey-plan.md) (`hbonds` は 7 本の tutorial
-で使われる)、[console-chimerax-dialect](../architecture/console-chimerax-dialect.md)。
+**未着手**。関連: [console-chimerax-dialect](../architecture/console-chimerax-dialect.md)。
 
 ## Context
 

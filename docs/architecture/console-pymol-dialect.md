@@ -5,9 +5,7 @@ console plugin の PyMOL dialect (prompt `PyM>`) の仕様。PyMOL のコマン�
 runtime (1 submit = 1 txn、Stop、script、log)、引数パーサ、補完、help は native dialect と共有で、
 それは [op-catalog.md](op-catalog.md) §5 と [console-completion.md](console-completion.md)、
 [console-help-markdown.md](console-help-markdown.md) に書いてある。ここには PyMOL dialect にしか
-ない部分を書く。PyMOL 200 コマンドとの対応表は
-[調査報告 §4](../plans/pymconsole-research-260529.md)、まだ無いコマンドの候補は
-[残りの候補](../plans/260928-pymconsole-remaining-plan.md)。
+ない部分を書く。
 
 ## 1. 位置づけ
 
@@ -560,7 +558,6 @@ camera の操作は undo しない ([ADR-0025](../migration/adr/ADR-0025-view-pa
   `mplay`、暗黙コンテキスト (直前の selection 名の省略) は無い。
 - Python (`/` で始まる行、`.py` / `.pym`) は動かない。
 - PyMOL にあって CueMol に無いコマンド・設定・表現は、warn して skip する (§1「PyMOL にあって CueMol に無いもの」)。
-- 候補と見込みは [残りの候補](../plans/260928-pymconsole-remaining-plan.md)。
 
 ## 5. テスト
 

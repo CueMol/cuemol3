@@ -7,11 +7,9 @@ mmCIF の `_pdbx_struct_oper_list` (対称操作の行列) と `_pdbx_struct_ass
 **未着手 / 今後実装する**。
 
 関連:
-- [261107-chx-tutorial-survey-plan.md](261107-chx-tutorial-survey-plan.md) §6: quickstart の 17 行目
+- ChimeraX の quickstart tutorial の 17 行目
   `sym #1 assembly 3 newmodel false copies false` (2bbv のウイルスの殻) で、CueMol は非対称単位のまま残り、以降の絵が
   ChimeraX と違う。今は ChX で `sym` を未対応として飛ばしている。
-- [261107-chx-tutorial-survey-plan.md](261107-chx-tutorial-survey-plan.md) §2: `sym` は「mmCIF の会合体の情報が要る」
-  として挙げていた。
 - 既存の `open <id> from rcsb_bio` (`worker/shared/dbSources.ts` の `assemblyFetch`) は、RCSB が作った会合体の座標
   ファイルを取得して、別の model として開く。座標が増える点で、ここで作るもの (複製を描くだけ) とは別。
 

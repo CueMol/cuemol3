@@ -7,8 +7,7 @@ renderer ごとに、その renderer に固定した clipping plane を 1 枚持
 面と蓋は renderer ごとに独立している: renderer ごとに違う面、違う蓋の塗り方で切れ、scene の `Slab caps`
 (`clip_cap`) とは関係なく付く。
 
-未実装の部分 (POV-Ray、`ballstick` の環の板の蓋) は
-[plan](../plans/261225-renderer-clip-plane-plan.md)。蓋の仕組みの元は
+蓋の仕組みの元は
 [slab-surface-cap](slab-surface-cap.md)、[slab-atom-cap](slab-atom-cap.md)、[slab-tube-cap](slab-tube-cap.md)。
 
 ## 面の持ち方
@@ -133,7 +132,7 @@ mesh を stencil に描いて数え、面の上に四角を塗る (`ClipCapPrim:
     球の面を蓋が突き抜ける。
 - slab の蓋の分岐は面で切る (両方 on のとき、slab の蓋の円が面の切った側に出ないように)。
 
-`ballstick` の環の板には、面の蓋はまだ付かない (plan)。
+`ballstick` の環の板には、面の蓋は付かない。
 
 ### 陰影と影
 
@@ -216,6 +215,15 @@ Tools > `Cut by slab plane...` (`CutSurfByPlaneDialog`。UXP の `Mol surface cu
 - 蓋の塗り方は、後から inspector の `Clip cap` の行でも変えられる。inspector の行、context menu、scene tree の印は
   足していない。
 - 型ごとの mode の表は、ダイアログが持つ (`CAP_MODES`。inspector の `schema/shared/clipCap.ts` と同じ内容)。
+
+## 対応しないもの、制限
+
+- **POV-Ray の書き出し**: 面も蓋も出さない。対応する予定は無い。
+- 形を書き出す形式 (STL、MQO) の蓋、断面だけを残す表示 (`cut_surface` の `Section only`)。
+- 面を GUI で動かす操作 (ドラッグ、数値の編集) と面の枠の表示、1 つの renderer に 2 枚以上の面。
+- デスクトップの native (`OcView`、UXP) は蓋のパスを持たない (`hasClipCapPass()` が false)。
+- `Scene::processHit` は renderer の `xformMat` を積まないので、CPU の当たり判定は `xformMat` を持つ renderer でずれる
+  (面とは関係の無い、以前からの問題)。
 
 ## テスト
 

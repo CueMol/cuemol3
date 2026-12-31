@@ -14,7 +14,7 @@ DCD / XTC / TRR の trajectory を、開いた時点で全フレームを展開�
 | 次のフレームを先読みする | #631 | [次フレームの先読み](#次フレームの先読み-631) |
 
 どれも、`bench/perf-harness` の `md-playback` を公開 MD データで回して見つけた問題に
-対応している (`docs/plans/260919-tritium-perf-benchmark-plan.md`)。
+対応している。
 
 ## 背景
 
@@ -355,7 +355,6 @@ no-arg の `ObjReader::read()` は使わない — そちらは reader property 
 ## 関連
 
 - 座標の更新を描画に流す側 (座標テクスチャ): [`coord-texture-direct-update.md`](coord-texture-direct-update.md)
-- 計測と、上限・選択・先読みに至った経緯: [`../plans/260919-tritium-perf-benchmark-plan.md`](../plans/260919-tritium-perf-benchmark-plan.md)
-  (数値の出典は `bench/perf-harness` ブランチの `tritium/bench/`)
+- 数値の出典は `bench/perf-harness` ブランチの `tritium/bench/`
 - GUI 側の開く導線: [`md-trajectory-open-dialog.md`](md-trajectory-open-dialog.md)
 - 再生 UI: [`md-trajectory-bottom-pane.md`](md-trajectory-bottom-pane.md)

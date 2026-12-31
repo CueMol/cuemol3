@@ -9,8 +9,6 @@ GUI アプリ (tritium) に内蔵した HTTP server。外部のプログラム�
 
 どちらの endpoint から来た編集も、main の**編集ロック**で client 間の排他を取る (§7)。
 
-まだ実装していない項目は [backlog](../plans/261011-op-console-backlog-plan.md) の「MCP / agent」「console 本体」。
-
 関連: [op catalog と console](op-catalog.md) (MCP の tool の中身)、
 [plugin の API](tritium_plugin/api.md) (`useLocalApiEndpoint` など)。
 

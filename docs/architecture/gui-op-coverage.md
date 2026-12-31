@@ -18,8 +18,7 @@ op を経由せずに worker の service を直接呼ぶ。scene を変える se
 - service と op の細かい対応 (引数の写し方) は [action-log.md](action-log.md) §2.2 に書く。
   ここは GUI の側から引くための表。
 
-関連: [op catalog と console](op-catalog.md)、[action log と qax](action-log.md)、
-[op になっていない機能 (backlog)](../plans/261011-op-console-backlog-plan.md) の §2。
+関連: [op catalog と console](op-catalog.md)、[action log と qax](action-log.md)。
 
 確認日: 2026-11-06。GUI の `invokeService` の呼び出し元と、service の `recordOp` を突き合わせた。
 
