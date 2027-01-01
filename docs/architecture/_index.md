@@ -166,6 +166,10 @@ architecture, it belongs here.
   初期化に失敗しても本体を落とさない、`PythonBridge` の class は Python が使えるときだけ登録する、
   `cuemol` package は pymod と同じもの、runtime の取得 (`task download_embed_python`) とビルド、
   cuetty / tritium / pymod / UXP ごとの扱い。
+- [UTF-8 の文字列と `std::filesystem::path`](fs-path-utf8.md) (日本語) -- `LString` (UTF-8) と
+  `std::filesystem::path` の変換を `qlib/FsPath.hpp` の関数に集める約束: Windows では path が
+  `char` の文字列を process の code page で変換するので、直接作ると非 ASCII の path が壊れる。
+  UXP が読むヘッダから include しない制約、Windows の CI でだけ意味を持つテスト。
 - [tritium plugin (JS/TS レーン)](tritium_plugin/_index.md) (日本語、ディレクトリ) --
   react-gui の機能を plugin 単位で足し外しできるようにした仕組みと、その書き方
   (プラン Phase 0、JS/TS レーンのみ・ビルド時同梱)。C++ レーンが入るときは別

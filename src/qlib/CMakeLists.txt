@@ -58,6 +58,7 @@ LObjStream3.cpp
 LProcMgr.cpp
 LPerfMeas.cpp
 DynLib.cpp
+FsPath.cpp
 qlib.cpp
 )
 
@@ -108,6 +109,7 @@ LObjStreamXMLParser2.hpp
 LObject.hpp
 LPerfMeas.hpp
 DynLib.hpp
+FsPath.hpp
 LProcMgr.hpp
 LPropContainer.hpp
 LPropEvent.hpp

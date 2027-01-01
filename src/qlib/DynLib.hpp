@@ -45,9 +45,6 @@ public:
     /// the address. Empty if it cannot be determined.
     static std::filesystem::path getModulePath(const void *addr);
 
-    /// The path as UTF-8 text (for log messages).
-    static LString toUTF8(const std::filesystem::path &path);
-
 private:
     void *m_handle = nullptr;
     LString m_error;

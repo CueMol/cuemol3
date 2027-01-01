@@ -2,8 +2,12 @@
 // the source of a linked file and how it is found again on load.
 #include <gtest/gtest.h>
 #include <common.h>
+#include "qlib/FsPath.hpp"
 #include "qlib/LString.hpp"
+#include "qlib/LUnicode.hpp"
 #include "qlib/Utils.hpp"
+
+#include <cstdio>
 
 #include <filesystem>
 
@@ -55,4 +59,32 @@ TEST(PathUtils, PathsThatCannotBeConvertedAreReturnedUnchanged)
     EXPECT_EQ(qlib::makeRelativePath(abs, "scenes"), abs);
     // an absolute path is its own absolute form
     EXPECT_EQ(qlib::makeAbsolutePath(abs, base), abs);
+}
+
+// LString is UTF-8 on every platform, but on Windows std::filesystem::path
+// converts char strings with the process code page. A path made through
+// utf8ToPath() must name the same file that the UTF-8 file API opens.
+TEST(PathUtils, Utf8PathNamesTheFileTheUtf8FileApiCreates)
+{
+    // a Japanese file name, as UTF-8 bytes
+    const LString name("\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e.txt");
+
+    const fs::path dir = fs::temp_directory_path() / "cm_fs_path_utf8";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+
+    const fs::path file = dir / qlib::utf8ToPath(name);
+    const LString u8file = qlib::pathToUTF8(file);
+
+    FILE *fp = qlib::fopen_utf8(u8file, "wb");
+    ASSERT_NE(fp, nullptr);
+    fclose(fp);
+
+    EXPECT_TRUE(fs::exists(file));
+    EXPECT_EQ(qlib::pathToUTF8(file.filename()), name);
+    EXPECT_EQ(qlib::utf8ToPath(u8file).parent_path(), dir);
+    EXPECT_EQ(qlib::pathToGenericUTF8(fs::path("a") / qlib::utf8ToPath(name)),
+              LString("a/") + name);
+
+    fs::remove_all(dir);
 }
