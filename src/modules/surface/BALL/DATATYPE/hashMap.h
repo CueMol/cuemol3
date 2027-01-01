@@ -30,8 +30,6 @@
 # include <unordered_map>
 #elif defined(BALL_HAS_TR1_UNORDERED_MAP)
 # include <tr1/unordered_map>
-#elif defined(BALL_HAS_BOOST_UNORDERED_MAP)
-# include <boost/unordered_map.hpp>
 #endif
 
 #elif defined(BALL_HAS_HASH_MAP)
@@ -45,104 +43,6 @@
 #else
 # include <map>
 #endif
-
-#if defined(BALL_HAS_UNORDERED_MAP) && !defined(BALL_HAS_BOOST_UNORDERED_MAP)
-
-#ifdef BALL_EXTEND_HASH_IN_STD_NS
-namespace std
-{
-#endif // BALL_EXTEND_HASH_IN_STD_NS
-
-#ifdef BALL_HAS_TR1_UNORDERED_MAP
-	namespace tr1
-	{
-#endif // BALL_HAS_TR1_UNORDERED_MAP
-		
-		// borrowed from boost
-		template<typename T> 
-		void hash_combine_ala_boost(size_t & seed, T const & v)
-		{
-			hash<T> h;
-			seed ^= h(v) + 0x9e3779b9 + (seed<<6) + (seed>>2);
-		}
-
-		template<class A, class B>
-		struct hash<pair<A, B> > : public std::unary_function<pair<A,B>, size_t>
-		{
-			inline size_t
-			operator()(pair<A, B> p) const
-			{
-				size_t seed = 0;
-				hash_combine_ala_boost(seed, p.first);
-				hash_combine_ala_boost(seed, p.second);
-
-				return seed;
-			}
-		};
-
-		template <class A, class B, class C>
-		struct hash< ::BALL::Triple<A, B, C> > : public std::unary_function< ::BALL::Triple<A, B, C>, size_t>
-		{
-			inline size_t
-			operator()(::BALL::Triple<A, B, C> t) const
-			{
-				size_t seed = 0;
-				hash_combine_ala_boost(seed, t.first);
-				hash_combine_ala_boost(seed, t.second);
-				hash_combine_ala_boost(seed, t.third);
-
-				return seed;
-			}
-		};
-
-		template <class A, class B, class C, class D>
-		struct hash< const ::BALL::Quadruple<A, B, C, D> > : public std::unary_function< const ::BALL::Quadruple<A, B, C, D>, size_t> 
-		{
-			inline size_t
-			operator()(const ::BALL::Quadruple<A, B, C, D> q) const
-			{
-				size_t seed = 0;
-				hash_combine_ala_boost(seed, q.first);
-				hash_combine_ala_boost(seed, q.second);
-				hash_combine_ala_boost(seed, q.third);
-				hash_combine_ala_boost(seed, q.fourth);
-
-				return seed;
-			}
-		};
-
-#ifndef BALL_COMPILER_MSVC
-		template<>
-		struct hash<const ::BALL::String&> : public std::unary_function<const ::BALL::String &, size_t>
-		{
-			inline size_t
-			operator()(const ::BALL::String& s) const
-			{
-				hash<const string&> h;
-				return h(s);
-			}
-		};
-#endif
-
-		template<>
-		struct hash< ::BALL::String > : public std::unary_function< ::BALL::String, size_t >
-		{
-			inline size_t
-			operator()( ::BALL::String s) const
-			{
-				hash<string> h;
-				return h(s);
-			}
-		};
-#ifdef BALL_HAS_TR1_UNORDERED_MAP
-	}
-#endif // BALL_HAS_TR1_UNORDERED_MAP
-
-#ifdef BALL_EXTEND_HASH_IN_STD_NS
-}
-#endif // BALL_EXTEND_HASH_IN_STD_NS
-
-#endif // if defined(BALL_HAS_UNORDERED_MAP) && !defined(BALL_HAS_BOOST_UNORDERED_MAP)
 
 #ifdef BALL_HAS_HASH_MAP
 namespace BALL_MAP_NAMESPACE

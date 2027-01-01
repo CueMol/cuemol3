@@ -6,7 +6,6 @@
 
 #include <common.h>
 //#include <boost/multi_array.hpp>
-//#include <boost/shared_ptr.hpp>
 
 #include <nsICanvasRenderingContextInternal.h>
 #include <nsIDOMCanvasRenderingContext2D.h>

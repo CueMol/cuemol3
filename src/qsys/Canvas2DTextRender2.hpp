@@ -11,7 +11,6 @@
 #include <gfx/TextRenderManager.hpp>
 #include <gfx/PixelBuffer.hpp>
 
-#include <boost/shared_ptr.hpp>
 
 namespace qsys {
 

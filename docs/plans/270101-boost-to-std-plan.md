@@ -13,7 +13,7 @@
    - 将来 native plugin を app の外に置く形 (plan は未作成。土台は
      [`../architecture/native-plugin.md`](../architecture/native-plugin.md)) で、
      plugin や本体が Boost の shared library を実行時に解決する必要を無くす
-2. **`std` に同じものがある header だけの Boost も `std` に移す** (PR 4-5)。配布物もビルドの
+2. **`std` に同じものがある header だけの Boost も `std` に移す** (PR 5)。配布物もビルドの
    要件も変わらない (§5 の Boost と CGAL が Boost の header を要るので、`find_package(Boost)` と
    include path は残る)。得るのはコードの依存が減ることだけ
 
@@ -29,8 +29,8 @@
 - PR は積まない。1 つ merge してから次を作る
 - **PR 3 は、plugin plan のパッケージと CI の PR (Python 入りの版) が merge されてから出す。**
   同じファイル (`tritium/core/CMakeLists.txt`、`collect-cuemol2-runtime.sh`、
-  `build_libcuemol2_posix/run.sh`、両方の workflow) に触るため。PR 4 はいつでもよい。PR 5 は
-  plugin plan の PR が開いていないときに出す (§3.5)
+  `build_libcuemol2_posix/run.sh`、両方の workflow) に触るため。PR 5 は
+  plugin plan の PR が開いていないときに出す (§3.4)
 
 ---
 
@@ -53,10 +53,6 @@ deplibs の Boost を丸ごと写しているため。
 
 | Boost | 使っている所 | 移す先 |
 |---|---|---|
-| `boost::unordered_map` | 6 か所: `qsys/ViewInputConfig.hpp:37`、`importers/MmcifMolReader.hpp:184`、`molstr/QdfMolWriter.hpp:70,88`、`molstr/QdfMolReader.hpp:69`、`surface/BALL/common.h:53`。include は `src/common.h:105` と `qsys/ViewInputConfig.hpp:11`。key は `int`、`quint32`、pointer と BALL の独自型 (`std::hash` が要るのは BALL だけ) | `std::unordered_map` |
-| `boost::math::isfinite` | 4 か所: `qsys/MomentumScroll.hpp:134`、`qsys/View.cpp:361,512`、`xtal/MapFFT.cpp:115`。`xtal/MmcifMapReader.cpp:10` は include だけ | `std::isfinite` |
-| `boost::shared_ptr` | include だけ: `qsys/Canvas2DTextRender2.hpp:14`、UXP の `ThebesTextRender.hpp:27`、`NullTextRender.cpp:13` | include を消す |
-| `boost::optional` | 1 か所: `modules/rendering/RendIntData.cpp:1341`。`#if 0` (`:1289` から) の中の、使われていない typedef | 行を消す |
 | `BOOST_FOREACH` / `BOOST_REVERSE_FOREACH` | `src/` に 203 + 5 か所と UXP の `XPCObjWrapper.cpp:1241`、計 61 ファイル。include は `src/common.h:148` と `importers/PSEFileReader.cpp:41`。範囲はすべて左辺値の container で、iterator の pair や一時オブジェクトを渡す形は無い | range-for |
 
 `common.h` は UXP からも include されるが、移す先はどれも C++11 なので C++17 なしの UXP の
@@ -115,34 +111,7 @@ deplibs の Boost を丸ごと写しているため。
      CI の pytest が通ることと、手元で wheel を作って中の shared library が libcuemol2 だけで
      あることを見る
 
-### 3.4 PR 4: header だけの小さな置き換え
-
-§2.2 の `BOOST_FOREACH` 以外 (計 15 か所ほど)。テストは足さない (既存のテストが通る経路)。
-
-1. `boost::unordered_map` を `std::unordered_map` に移す
-   - `src/common.h:102-106` の include と `HAVE_UNORDERED_MAP` の切り替え
-     (`config_cmake.h.in:265`、未定義のまま) を分岐ごと消す。各ヘッダの
-     `#ifdef HAVE_UNORDERED_MAP` の分岐も消す
-   - `MmcifMolReader.hpp`、`QdfMolWriter.hpp`、`QdfMolReader.hpp` は `common.h` 経由の include に
-     頼っているので、`#include <unordered_map>` を足す。`ViewInputConfig.hpp:11` は include を
-     置き換える
-   - BALL は `BALL_MAP_NAME` の 1 行では移せない (`BALL_HAS_BOOST_UNORDERED_MAP` が include と
-     hash の特殊化の置き場所も切り替えている):
-     - `BALL/common.h:51-53` を `BALL_HAS_UNORDERED_MAP` + `BALL_HAS_STD_UNORDERED_MAP` +
-       `BALL_EXTEND_HASH_IN_STD_NS` + `BALL_MAP_NAME std::unordered_map<Key, T>` にする
-     - `BALL/DATATYPE/hashMap.h:33-34` と `BALL/STRUCTURE/reducedSurface.h:75-78,114-116` の
-       boost の分岐を消す (`SortedPosition2` / `SortedPosition3` の hash を `std` の側に置く)
-     - `hashMap.h:49-145` の pair / `Triple` / `Quadruple` / `String` の hash の特殊化は消す。
-       boost でないときだけ有効になる塊で、C++17 で削除された `std::unary_function` を継承して
-       いる。これらを key にした `HashMap` は無い
-2. `boost::math::isfinite` を `std::isfinite` に移す (引数は 4 か所とも `double`)
-3. `boost/shared_ptr.hpp` の include を消す (3 か所。UXP の 2 ファイルを含む)
-4. `RendIntData.cpp:1341` の `boost::optional` の typedef の行を消す
-
-`common.h` と UXP のファイルに触る。UXP は full build でしか作られないので、merge の前に
-`gh workflow run build2.yml --ref <branch>` で full build を回し、Windows の UXP が通ることを見る。
-
-### 3.5 PR 5: `BOOST_FOREACH` を range-for に移す
+### 3.4 PR 5: `BOOST_FOREACH` を range-for に移す
 
 1. `BOOST_FOREACH` を range-for に置き換える。`src/` の 203 か所と、UXP の
    `uxp_gui/cuemol2/components/molwidget/XPCObjWrapper.cpp:1241` (`common.h` 経由の include に
@@ -156,7 +125,8 @@ deplibs の Boost を丸ごと写しているため。
 
 - 61 ファイルに渡る機械的な変更で、plugin plan が動かす rendering 系のファイルとも重なる。
   **plugin plan の PR の合間 (開いている PR が無いとき) に、独立した PR 1 つで済ませる**
-- テストは足さない。PR 4 と同じく、merge の前に full build を回して UXP が通ることを見る
+- テストは足さない。`common.h` と UXP のファイルに触り、UXP は full build でしか作られないので、
+  merge の前に `gh workflow run build2.yml --ref <branch>` で full build を回して UXP が通ることを見る
 
 ---
 
@@ -190,7 +160,7 @@ native plugin の作業 ([`../architecture/native-plugin.md`](../architecture/na
 | `src/CMakeLists.txt` | pybr の取り込みと rpath | `find_package` の components | 別の行。衝突しても機械的に直せる |
 | `build_scripts/build_libcuemol2_posix/run.sh` | Python runtime の複写先 | Boost の複写を消す | 隣り合う行。後に merge する側が rebase する |
 | `tritium/core/CMakeLists.txt`、`collect-cuemol2-runtime.sh` | plugin の複写と staging | Boost の複写を消す | 別の箇所 |
-| `BOOST_FOREACH` のある 61 ファイル | rendering 系などを動かす | PR 5 が range-for に移す | plugin plan の PR が開いていないときに PR 5 を出し、すぐ merge する (§3.5) |
+| `BOOST_FOREACH` のある 61 ファイル | rendering 系などを動かす | PR 5 が range-for に移す | plugin plan の PR が開いていないときに PR 5 を出し、すぐ merge する (§3.4) |
 
 - 本書の PR 3 が済むと、`docs/architecture/native-plugin.md` §4 の「plugin は Boost の
   コンパイル済みの library にリンクしない」は本体にも成り立つ

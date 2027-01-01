@@ -49,8 +49,9 @@
 
 
 #define BALL_HAS_UNORDERED_MAP
-#define BALL_HAS_BOOST_UNORDERED_MAP
-#define BALL_MAP_NAME boost::unordered_map<Key, T>
+#define BALL_HAS_STD_UNORDERED_MAP
+#define BALL_EXTEND_HASH_IN_STD_NS
+#define BALL_MAP_NAME std::unordered_map<Key, T>
 
 //////////
 #ifdef WIN32

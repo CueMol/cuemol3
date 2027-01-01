@@ -12,7 +12,6 @@
 #include <qlib/LineStream.hpp>
 #include "MapFFT.hpp"
 
-// #include <boost/math/special_functions/fpclassify.hpp>
 
 // #include <complex>
 // #ifdef HAVE_FFTW3_H

@@ -30,7 +30,7 @@
 #include <qlib/LClassUtils.hpp>
 
 //#include <cmath>
-#include <boost/math/special_functions/fpclassify.hpp>
+#include <cmath>
 
 #include <chrono>
 
@@ -358,7 +358,7 @@ void View::setRotQuat(const qlib::LQuat &q)
       m_curcam.m_rotQuat = LQuat();
     }
     // else if (!std::isfinite(sqlen)) {
-    else if (!boost::math::isfinite(sqlen)) {
+    else if (!std::isfinite(sqlen)) {
       // setting NaN or Inf
       m_curcam.m_rotQuat = LQuat();
     }
@@ -509,7 +509,7 @@ void View::getTrackRotQuat(double curX, double curY,
   vaxis = p2.cross(p1);
   const double vlen = vaxis.length();
   //if (!std::isfinite(vlen) ||
-  if (!boost::math::isfinite(vlen) ||
+  if (!std::isfinite(vlen) ||
       qlib::isNear4(vlen, 0.0)) {
     vaxis = Vector4D();
     rphi = 0.0;

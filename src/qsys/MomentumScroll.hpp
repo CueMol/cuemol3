@@ -9,7 +9,7 @@
 
 #include "qsys.hpp"
 #include <qlib/LTimeValue.hpp>
-#include <boost/math/special_functions/fpclassify.hpp>
+#include <cmath>
 
 namespace qsys {
 
@@ -131,7 +131,7 @@ namespace qsys {
 	}
         m_qrot_start = m_pView->getRotQuat();
 
-        if (!boost::math::isfinite(m_qrot_start.sqlen())) {
+        if (!std::isfinite(m_qrot_start.sqlen())) {
           MB_DPRINTLN("invalid rotquat: %s", m_qrot_start.m_data.toString().c_str());
           return 0;
         }

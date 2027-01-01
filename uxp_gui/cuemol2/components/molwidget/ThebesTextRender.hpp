@@ -24,7 +24,6 @@
 #include <gfx/PixelBuffer.hpp>
 
 #include <boost/multi_array.hpp>
-#include <boost/shared_ptr.hpp>
 
 using qlib::LString;
 
