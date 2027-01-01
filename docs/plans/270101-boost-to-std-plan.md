@@ -9,7 +9,7 @@
 ### 目的
 
 1. **libcuemol2 を Boost のコンパイル済みの library に依存させない。** 配布物 (tritium の
-   パッケージ、pymod の wheel、UXP GUI) から Boost の dylib / DLL を外す (PR 1-3)
+   パッケージ、pymod の wheel、UXP GUI) から Boost の dylib / DLL を外す (PR 2-3)
    - native plugin を app の外に置く段階
      ([`260908-tritium-plugin-system-plan.md`](260908-tritium-plugin-system-plan.md) の §7) で、
      plugin や本体が Boost の shared library を実行時に解決する必要を無くす
@@ -26,6 +26,9 @@
   残っている間は本書の PR 3 は出せない。pybr を plugin にする作業 (`feat/pybr-plugin`) が
   これを外す
 - PR は積まない。1 つ merge してから次を作る
+- UTF-8 の文字列と `std::filesystem::path` の変換 (`qlib/FsPath.hpp`) と、それを Windows の CI で
+  確かめるテストは入っている ([`../architecture/fs-path-utf8.md`](../architecture/fs-path-utf8.md))。
+  PR 2 はこれを使う
 
 ---
 
@@ -88,7 +91,7 @@ pybr に触らない。**pybr が `boost::filesystem` のまま残っている�
 
 - `boost::filesystem` はヘッダ (`.hpp` / `.h`) には出ていない。Windows の UXP だけは C++17 なしで
   libcuemol2 のヘッダを include するが、`<filesystem>` はヘッダに出ないので当たらない。**移行後も
-  `<filesystem>` を既存のヘッダに出さない** (helper のヘッダを除く。§3.1)
+  `<filesystem>` を既存のヘッダに出さない** (`qlib/FsPath.hpp` を除く)
 - `#if (BOOST_FILESYSTEM_VERSION==2)` の分岐が 17 か所ある。`file_string()`、1 引数の
   `fs::complete`、`is_complete()` はこの死んだ分岐かコメントの中にしか無い
 - 生きているコードで `std` に同じ形が無いもの:
@@ -98,8 +101,7 @@ pybr に触らない。**pybr が `boost::filesystem` のまま残っている�
   - `fs::system_complete`: `cli/cli_main.cpp:415`
   - `imbue` (`src/qlib/qlib.cpp:46-50`、§2.3)
 - 本体で既に `std::filesystem` を使っているのは `src/qsys/Scene.cpp` (`boost::filesystem` も
-  使っている)。native plugin の loader (`feat/native-plugin-loader` の `a1f1144e3`) が入ると
-  `src/qlib/DynLib.hpp` / `.cpp` と `src/libcuemol2_api/plugin.cpp` が加わる (§6)
+  使っている)、`src/qlib/DynLib.cpp`、`src/libcuemol2_api/plugin.cpp`
 - macOS の deployment target は 10.15 (`.github/workflows/build2.yml:84`) で、
   `std::filesystem` が使える最低線
 
@@ -112,10 +114,8 @@ pybr に触らない。**pybr が `boost::filesystem` のまま残っている�
   process の ANSI code page (日本語環境なら CP932) で変換される。**そのまま置き換えると、
   Windows で日本語などの非 ASCII を含む path が壊れる。** macOS / Linux では起きないので、
   手元のビルドとテストでは気付けない
-- process の code page は host によって違う:
-  - UXP GUI: exe の manifest が `activeCodePage` を UTF-8 にしている
-    (`uxp_gui/cuemol2/app/cuemol2.exe.manifest:12`)
-  - tritium (Electron)、cuetty、Python (pymod): 未確認 (§4 の調査)
+- process の code page は host によって違う: UXP GUI の exe は manifest で UTF-8 にしているが、
+  cuetty には manifest が無く、Python (pymod) の process は libcuemol2 の側から決められない
 - ファイルを開く所は filesystem を通らない: `src/qlib/LUnicode.cpp:193` が UTF-8 を wide に
   変換して `_wfopen` を呼ぶ。filesystem を使うのは path の連結、親ディレクトリ、絶対化、
   `exists` など。壊れるのは「開く」ではなく「path を組み立てる / 調べる」の側
@@ -137,33 +137,6 @@ pybr に触らない。**pybr が `boost::filesystem` のまま残っている�
 
 ## 3. 変更
 
-### 3.1 PR 1: path の helper と、いまの挙動を固定するテスト
-
-1. **調査** (§4) を先に済ませ、結果を本書に書く
-2. **qlib に helper を 2 つ足す**。新しいヘッダに置き、既存の qlib のヘッダからは include しない。
-   `qlib/Utils.hpp` には宣言しない (UXP が
-   `uxp_gui/cuemol2/components/molwidget/ThebesTextRender.cpp:20` で直接 include している):
-   - UTF-8 の `LString` から `std::filesystem::path` を作る
-   - `std::filesystem::path` を UTF-8 の `LString` に戻す
-   - Windows では wide (`std::wstring`) を経由し、process の code page に依存しない。
-     `std::filesystem::u8path` は C++20 で deprecated、`char8_t` の overload は C++20 からなので、
-     どちらにも頼らず `LUnicode.cpp` の UTF-8 と wide の変換を使う
-3. **gtest 1 件** (既にある `src/tests/qlib/test_path_utils.cpp` に足す。このファイルは
-   `makeRelativePath` / `makeAbsolutePath` の往復を固定していて、PR 2 の `Utils.cpp` の書き換えも
-   検知する): `qlib::fopen_utf8` (`_wfopen` の経路) で
-   日本語名のファイルを作り、helper で作った path の `exists` が true になること、連結と
-   親ディレクトリを経て helper で戻した文字列が元の UTF-8 と一致すること
-   - Windows の CI で走ることが要点 (macOS / Linux では元から通る。Windows の CI は gtest を
-     走らせている: `.github/workflows/build2.yml:526-536`)
-   - **実ファイルへの `exists` が必須の assert。** 文字列の往復、連結、絶対化だけの検査は、
-     runner の code page (CP1252 の見込み) では UTF-8 のバイト列が 1 バイトずつ化けて元に戻る
-     ので、helper を通さなくても通る
-   - 日本語の path は UTF-8 のバイト列の escape (`"\xe6\x97\xa5..."`) で書く (MSVC のビルドに
-     `/utf-8` は無い。`src/tests/qsys/test_streammanager.cpp` と同じ書き方)
-4. `src/qsys/Scene.cpp:73-83` を helper に通す。`absolute(confdir.c_str(), ec)` と
-   `absolute(aPath.c_str(), ec)` が `char*` から直接 path を作り、`generic_string()` で戻して
-   いるので、§2.3 の問題を既に持っている
-
 ### 3.2 PR 2: `boost::filesystem` を移し、`boost::timer` を消す
 
 1. `#if (BOOST_FILESYSTEM_VERSION==2)` の分岐 (17 か所) を先に消す
@@ -172,8 +145,9 @@ pybr に触らない。**pybr が `boost::filesystem` のまま残っている�
    (その場合、develop の CI は `ENABLE_PYTHON_EMBED` を ON にしないので、手元で
    `EMBED_PYTHON_ROOT` を付けてビルドして確かめる。`feat/pybr-plugin` の後は CI が
    `EMBED_PYTHON_ROOT` を設定し、pybr もビルドされる)
-   - **path を作る所と文字列に戻す所は必ず helper を通す。** `fs::path(str.c_str())` と
-     `.string()` を直接書かない。PR の review ではこの 2 つの残りを grep で確かめる
+   - **path を作る所と文字列に戻す所は必ず `qlib/FsPath.hpp` の関数を通す**
+     ([`../architecture/fs-path-utf8.md`](../architecture/fs-path-utf8.md))。`fs::path(str.c_str())` と
+     `.string()` / `generic_string()` を直接書かない。PR の review ではこの 2 つの残りを grep で確かめる
    - 2 引数の `fs::absolute(p, base)` (3 か所) と `fs::complete(inpath, base_path)`
      (`Interp.cpp:279`) は、相対のときだけ `base / p` にする。`fs::system_complete`
      (`cli_main.cpp:415`) は `std::filesystem::absolute`
@@ -286,14 +260,10 @@ pybr に触らない。**pybr が `boost::filesystem` のまま残っている�
 
 ---
 
-## 4. 最初の調査 (PR 1 の前)
+## 4. 調査 (PR 3 の前)
 
-1. tritium (Electron の renderer / worker)、cuetty、Python の各 process で、Windows の ANSI code
-   page が何になるか。Electron の exe の manifest に `activeCodePage` があるか。UTF-8 でない host が
-   1 つでもあれば、helper は必須 (UTF-8 の host だけなら helper 無しでも動くが、helper は入れる。
-   code page に依存する挙動を残さない)
-2. Windows と Linux でも、libcuemol2、addon、UXP の component がリンクしている Boost が
-   §2.1 の macOS の結果と同じか (`objdump -p` / `readelf -d`)
+Windows と Linux でも、libcuemol2、addon、UXP の component がリンクしている Boost が §2.1 の
+macOS の結果と同じか (`objdump -p` / `readelf -d`)。
 
 ---
 
@@ -316,7 +286,6 @@ pybr に触らない。**pybr が `boost::filesystem` のまま残っている�
 | ファイル | plugin plan | 本書 | 扱い |
 |---|---|---|---|
 | `src/pybr/pybr.cpp`、`src/pybr/CMakeLists.txt` | PR 2 (`feat/pybr-plugin`) が `std::filesystem` に移し、`Boost::filesystem` のリンクを外す | その merge の後なら触らない | **本書の PR 3 は、これが済んでから出す。** 本書の PR 2 が先になったら、そこで移す。 pybr は Windows では作らないので §2.3 の問題に当たらない。本書の helper が先に入っていれば使う |
-| `src/qlib/DynLib.hpp` / `.cpp` | loader (実装済み、`a1f1144e3`) が持つ。`DynLib::toUTF8(const std::filesystem::path&)` は本書の helper の片方と同じもの | PR 1 が helper を足す | path と UTF-8 の変換は本書の helper のヘッダ 1 か所に置く。本書の PR 1 が `DynLib::toUTF8` を helper に寄せる (呼び出しは `src/libcuemol2_api/plugin.cpp:63,152`) |
 | `src/libcuemol2_api/loader.cpp` | plugin の走査は `plugin.cpp` にあり、ここには無い | PR 2 が `boost::filesystem` の include を消す | 競合しない |
 | `src/CMakeLists.txt` | pybr の取り込みと rpath | `find_package` と `Boost::filesystem` のリンク | 別の行。衝突しても機械的に直せる |
 | `build_scripts/build_libcuemol2_posix/run.sh` | Python runtime の複写先 | Boost の複写を消す | 隣り合う行。後に merge する側が rebase する |

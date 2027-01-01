@@ -161,6 +161,10 @@ architecture, it belongs here.
   3 関数と build id の照合 (本体と同じビルドのものだけを読む)、読み込みの規則 (起動時の 1 回、外さない、
   `use_pybr`)、`cuemol_add_plugin` と「`cuemol2` だけにリンクする」規則、Windows の UXP GUI のための
   ヘッダの置き方。
+- [UTF-8 の文字列と `std::filesystem::path`](fs-path-utf8.md) (日本語) -- `LString` (UTF-8) と
+  `std::filesystem::path` の変換を `qlib/FsPath.hpp` の関数に集める約束: Windows では path が
+  `char` の文字列を process の code page で変換するので、直接作ると非 ASCII の path が壊れる。
+  UXP が読むヘッダから include しない制約、Windows の CI でだけ意味を持つテスト。
 - [tritium plugin (JS/TS レーン)](tritium_plugin/_index.md) (日本語、ディレクトリ) --
   react-gui の機能を plugin 単位で足し外しできるようにした仕組みと、その書き方
   (プラン Phase 0、JS/TS レーンのみ・ビルド時同梱)。C++ レーンが入るときは別
