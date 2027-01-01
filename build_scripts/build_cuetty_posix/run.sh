@@ -44,5 +44,5 @@ cmake -G "$GENERATOR" \
 cmake --build $BUILD_DIR --parallel --config $BUILD_TYPE
 cmake --install $BUILD_DIR --config $BUILD_TYPE
 
-# Copy dependent libs (boost)
-cp $BOOST_DIR/lib/lib* $OUTDIR/cuemol2/lib/
+# cuetty links one Boost shared library (program_options)
+cp $BOOST_DIR/lib/libboost_program_options* $OUTDIR/cuemol2/lib/

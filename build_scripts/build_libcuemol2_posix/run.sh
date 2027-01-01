@@ -191,11 +191,6 @@ cmake --build $BUILD_DIR --parallel --config $BUILD_TYPE
 # ctest --test-dir $BUILD_DIR --output-on-failure
 cmake --install $BUILD_DIR --config $BUILD_TYPE
 
-# Copy dependent shared libs (posix only; Windows DLLs are handled separately)
-if ! $IS_WINDOWS; then
-    cp $BASEDIR/boost_$BOOST_VER/lib/lib* $OUTDIR/cuemol2/lib/
-fi
-
 # Python embed: the runtime goes into the pybr plugin directory, which holds
 # everything the plugin needs (docs/architecture/native-plugin.md). lib/python
 # is where older builds put it; remove a leftover copy.
