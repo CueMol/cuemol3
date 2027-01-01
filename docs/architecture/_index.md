@@ -161,6 +161,11 @@ architecture, it belongs here.
   3 関数と build id の照合 (本体と同じビルドのものだけを読む)、読み込みの規則 (起動時の 1 回、外さない、
   `use_pybr`)、`cuemol_add_plugin` と「`cuemol2` だけにリンクする」規則、Windows の UXP GUI のための
   ヘッダの置き方。
+- [pybr plugin (埋め込みの Python)](pybr-plugin.md) (日本語) -- 埋め込みの CPython を native plugin に
+  した形: `plugins/pybr/` に plugin、Python runtime (NumPy 入り)、`cuemol` package を全部入れる、
+  初期化に失敗しても本体を落とさない、`PythonBridge` の class は Python が使えるときだけ登録する、
+  `cuemol` package は pymod と同じもの、runtime の取得 (`task download_embed_python`) とビルド、
+  cuetty / tritium / pymod / UXP ごとの扱い。
 - [UTF-8 の文字列と `std::filesystem::path`](fs-path-utf8.md) (日本語) -- `LString` (UTF-8) と
   `std::filesystem::path` の変換を `qlib/FsPath.hpp` の関数に集める約束: Windows では path が
   `char` の文字列を process の code page で変換するので、直接作ると非 ASCII の path が壊れる。

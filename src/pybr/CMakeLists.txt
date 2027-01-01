@@ -1,19 +1,20 @@
-find_package(Python3 COMPONENTS NumPy)
+# pybr: the embedded Python, as a native plugin of libcuemol2
+# (docs/architecture/native-plugin.md).
+#
+# Everything the plugin needs lives in its own directory:
+#   plugins/pybr/pybr.so            the plugin
+#   plugins/pybr/python/            the Python runtime (with NumPy)
+#   plugins/pybr/scripts/cuemol/    the cuemol package + generated wrappers
+
+if (NOT BUILD_PYTHON_BINDINGS)
+  message(FATAL_ERROR "The pybr plugin needs the generated Python wrappers: "
+    "ENABLE_PYTHON_EMBED requires BUILD_PYTHON_BINDINGS=ON")
+endif ()
+
+# NumPy is required: without it the ndarray bridge would be left out silently.
+find_package(Python3 COMPONENTS NumPy REQUIRED)
 message(STATUS "Python3_NumPy_FOUND=${Python3_NumPy_FOUND}")
-
-# Dependent libs
-SET(PYBR_LINK_LIBRARIES
-  # For qlib's usage requirements (the fmt headers LString.hpp includes),
-  # as the other modules link it.
-  qlib
-  Boost::filesystem
-  Python3::Python
-)
-
-if (Python3_NumPy_FOUND)
-  add_definitions(-DHAVE_NUMPY=1)
-  list(APPEND PYBR_LINK_LIBRARIES Python3::NumPy)
-endif()
+add_definitions(-DHAVE_NUMPY=1)
 
 # Normal C++ source files
 SET(PYBR_SRCS
@@ -31,9 +32,7 @@ SET(PYBR_HDRS
   wrapper.hpp
 )
 
-if (Python3_NumPy_FOUND)
-  list(APPEND PYBR_SRCS wrapper_ndarray.cpp)
-endif()
+list(APPEND PYBR_SRCS wrapper_ndarray.cpp)
 
 #####
 
@@ -49,54 +48,64 @@ MCWRAPGEN_CLASS(PYBR_SRCS ${PYBR_MCWG_QIFS})
 MCWRAPGEN_MODULE(PYBR_SRCS ${PYBR_MODLDR_SRC} ${PYBR_MCWG_QIFS})
 
 #####################
-# pybr library target
+# pybr plugin target
 
-add_library(pybr STATIC)
+cuemol_add_plugin(pybr SOURCES ${PYBR_SRCS} ${MCWG_HEADERS})
 
-if (WIN32)
-  target_compile_definitions(pybr PUBLIC PYBR_EXPORTS=1)
-else()
-  target_compile_options(pybr PUBLIC "-fPIC")
-endif()
-
-target_sources(pybr
-  PRIVATE ${PYBR_SRCS} ${MCWG_HEADERS}
-  PUBLIC FILE_SET HEADERS 
-  BASE_DIRS ${PROJECT_SOURCE_DIR}/src
-  FILES ${PYBR_HDRS}
-)
-
-target_include_directories(
-  pybr PRIVATE
-  ${CMAKE_SOURCE_DIR}/src
+target_include_directories(pybr PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
-  ${CMAKE_BINARY_DIR}/src
-  ${Boost_INCLUDE_DIRS}
   ${Python3_INCLUDE_DIRS}
 )
+target_link_libraries(pybr PRIVATE Python3::Python Python3::NumPy)
 
-target_link_libraries(pybr PRIVATE ${PYBR_LINK_LIBRARIES})
+# libpython comes from the runtime inside the plugin directory.
+if (APPLE)
+  set_property(TARGET pybr APPEND PROPERTY INSTALL_RPATH "@loader_path/python/lib")
+elseif (UNIX)
+  set_property(TARGET pybr APPEND PROPERTY INSTALL_RPATH "$ORIGIN/python/lib")
+endif ()
 
 MCWRAPGEN_SCR_WRAPPERS(pybr)
 
-install(TARGETS pybr
-  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-  FILE_SET HEADERS
-  )
+# The TypeScript wrapper table is made by a POST_BUILD step of cuemol2 that
+# scans the wrapper output directory, and it is the same table for builds with
+# and without the plugin: PythonBridge has to be generated before that step.
+if (BUILD_NODEJS_BINDINGS)
+  add_dependencies(cuemol2 pybr_generate_nodejs_wrappers)
+endif ()
 
-set(PYTHON_SCRIPTS
-  scripts/__init__.py
-  scripts/internal_loader.py
-  scripts/cuemol.py
-  scripts/fileio.py
-  scripts/cmd.py
-  scripts/scene_util.py
-  scripts/renderer.py
-  scripts/mol_util.py
-  scripts/povrender.py
-  scripts/net_fetch.py
-  scripts/wrapper_base.py
+#####################
+# The cuemol Python package: the one pymod ships (pymod/python/cuemol), plus
+# the wrappers mcwrapgen generates for every module. pymod/python/cuemol/wrappers
+# is left out: it is a git-ignored copy a pymod build leaves behind.
+
+set(PYBR_PKG_SRC_DIR "${CMAKE_SOURCE_DIR}/pymod/python/cuemol")
+file(GLOB PYBR_PKG_FILES CONFIGURE_DEPENDS "${PYBR_PKG_SRC_DIR}/*.py")
+set(PYBR_PY_WRAPPER_DIR "${CMAKE_BINARY_DIR}/python/wrappers")
+
+if (WIN32)
+  set(PYBR_INSTALL_DIR "${CMAKE_INSTALL_BINDIR}/plugins/pybr")
+else ()
+  set(PYBR_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/plugins/pybr")
+endif ()
+
+install(FILES ${PYBR_PKG_FILES} DESTINATION "${PYBR_INSTALL_DIR}/scripts/cuemol")
+install(DIRECTORY "${PYBR_PY_WRAPPER_DIR}/"
+  DESTINATION "${PYBR_INSTALL_DIR}/scripts/cuemol/wrappers"
+  FILES_MATCHING PATTERN "*.py")
+
+# Build tree: the same layout next to the built plugin, so the tests (which
+# run before installation) find the runtime and the package by the same rule.
+# pybr links cuemol2, so every module's wrappers exist when this step runs.
+add_custom_command(TARGET pybr POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:pybr>/scripts"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:pybr>/scripts/cuemol"
+  COMMAND ${CMAKE_COMMAND} -E copy ${PYBR_PKG_FILES} "$<TARGET_FILE_DIR:pybr>/scripts/cuemol/"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${PYBR_PY_WRAPPER_DIR}"
+          "$<TARGET_FILE_DIR:pybr>/scripts/cuemol/wrappers"
+  COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:pybr>/python"
+  COMMAND ${CMAKE_COMMAND} -E create_symlink "${Python3_ROOT_DIR}"
+          "$<TARGET_FILE_DIR:pybr>/python"
+  COMMENT "Setting up the pybr plugin directory (cuemol package, Python runtime link)"
+  VERBATIM
 )
-install(FILES ${PYTHON_SCRIPTS} DESTINATION data/python/cuemol)
-install(FILES scripts/wrappers/__init__.py DESTINATION data/python/cuemol/wrappers)

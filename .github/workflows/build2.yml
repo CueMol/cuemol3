@@ -156,6 +156,17 @@ jobs:
       with:
         basedir: ${{ github.workspace }}/target
 
+    # The Python runtime the pybr native plugin embeds (python-build-standalone
+    # + NumPy, pinned in build_scripts/deplibs.env). With EMBED_PYTHON_ROOT set,
+    # build_libcuemol2_posix builds the plugin (posix only).
+    - name: Download embedded Python
+      if: needs.setup_matrix.outputs.build != 'false' && runner.os != 'Windows'
+      shell: bash
+      run: |
+        set -eux
+        bash build_scripts/download_embed_python/run.sh "${{ github.workspace }}/target" "${{ runner.os }}" "${{ runner.arch }}"
+        echo "EMBED_PYTHON_ROOT=${{ github.workspace }}/target/python" >> "$GITHUB_ENV"
+
     # umbreon is built from source (CueMol/umbreon at UMBREON_GIT_REF); Embree /
     # TBB / OIDN come prebuilt in the deplibs bundle. libcuemol2 then links it
     # via find_package(umbreon), resolving those deps to the same bundled copies.
