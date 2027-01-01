@@ -34,19 +34,15 @@ C++ のコードを本体から外し、別の shared library (以下 native plu
 
 native plugin を読む仕組みと、最初の plugin である pybr (埋め込みの Python) は入っている
 ([`native-plugin.md`](../architecture/native-plugin.md)、
-[`pybr-plugin.md`](../architecture/pybr-plugin.md))。pybr plugin は手元と CI でビルドされ、
-cuetty の対話 shell が plugin 経由で動く。Python 入りの版のパッケージは手元で作れ、自動更新は
-入っている plugin に合う installer を選ぶ。残っているのは次のとおり。
+[`pybr-plugin.md`](../architecture/pybr-plugin.md))。Python 入りの版は CI が標準の版と一緒に作り、
+release に載る。自動更新は、入っている plugin に合う installer を選ぶ。残っているのは後続の
+3 つ。
 
-| 順 | 内容 | 節 |
-|---|---|---|
-| PR 4 | CI: Python 入りの版のパッケージを足す | §4 |
-| 後続 | legacy component の plugin 化 | §6 |
-| 後続 | plugin を app の外に置き、更新で入れ直す | §7 |
-| 後続 | JS/TS plugin の実行時ロード | §8 |
-
-PR は 1 つ merge してから次を作る (積み上げない)。PR の番号は、仕組みを入れた PR を 1、pybr の
-plugin 化を 2 とした通し番号。
+| 内容 | 節 |
+|---|---|
+| legacy component の plugin 化 | §6 |
+| plugin を app の外に置き、更新で入れ直す | §7 |
+| JS/TS plugin の実行時ロード | §8 |
 
 いまは plugin を app に同梱し、版ごとの installer を作る。将来は §7 の形 (installer は 1 種類、
 plugin は別の archive で、後から足せる) に移ることを想定していて、設計はそこへ作り直しなしで
@@ -96,29 +92,6 @@ UXP までジョブ全体が増える。plugin 化後は、ビルド 1 回 + 版
 
 pybr plugin (ディレクトリの中身、初期化、`cuemol` package、ビルド、host ごとの扱い、テスト) の
 仕様は [`../architecture/pybr-plugin.md`](../architecture/pybr-plugin.md) にある。
-
----
-
-## 4. CI で Python 入りの版を作る (PR 4)
-
-版の作り方 (`task package_tritium PLUGINS=pybr`、staging、installer の名前) と自動更新の
-選び方は入っている ([`pybr-plugin.md`](../architecture/pybr-plugin.md) §8、
-[`auto-update.md`](../architecture/auto-update.md) §2)。残りは CI。
-
-- ビルドの step (libcuemol2、addon、テスト、UXP) は 1 回のまま。パッケージの step を版の数だけ
-  並べ、標準と Python 入りの 2 つを artifact / release に載せる。対象は tritium のパッケージを
-  作っているジョブ (macOS arm64 と Linux。macOS x64 はパッケージを作っていない)。Python 入りの
-  版は `CUEMOL_PLUGINS=pybr` を付けて `packaging/package.sh` を呼ぶ
-- 2 回目のパッケージは electron-vite の build をやり直す。時間が問題になるなら、build を
-  済ませた後の electron-builder だけを繰り返す形に `package.sh` を分ける
-- release に載せる step と、installer が 1 件である前提の既存の step
-  (`build2.yml` の `*-macOS-arm64-Installer.dmg` の glob、`build_scripts/install.sh`) は、
-  `-py-Installer.dmg` に一致しないのでそのまま動く。Python 入りの asset を載せる glob を足す
-- CI の artifact 名には `_py` を付ける
-- Linux のパッケージ (AppImage) で、起動して Python の初期化が通ることを 1 回確かめる
-  (`import numpy` は起動時の binding の初期化で走る。gtest は test 実行ファイルの中でしか
-  確かめないので、Electron の中での `RTLD_GLOBAL` の効き方をここで見る)
-- 済んだら、CI の分を `pybr-plugin.md` §8 に書き足して本節を消す
 
 ---
 
@@ -275,7 +248,7 @@ plugin を入れ直す) を updater が埋める。plugin 向けの ABI を安�
 
 ### 7.4 今回の設計で先に済ませてあること
 
-| 今回 (§2-§4) | §7 での使い方 |
+| いまの設計 | §7 での使い方 |
 |---|---|
 | plugin は自己完結のディレクトリ (`native-plugin.md` §1) | そのまま archive の中身になる |
 | 走査は探す場所の一覧を取る (`native-plugin.md` §3) | 一覧に `userData` の下を足す |
