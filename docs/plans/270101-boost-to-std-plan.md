@@ -8,7 +8,7 @@
 
 ### 目的
 
-1. **配布物 (tritium のパッケージ、pymod の wheel、UXP GUI) から Boost の dylib / DLL を外す**
+1. **配布物 (tritium のパッケージ、pymod の wheel) から Boost の dylib / DLL を外す**
    (PR 3)
    - native plugin を app の外に置く段階
      ([`260908-tritium-plugin-system-plan.md`](260908-tritium-plugin-system-plan.md) の §7) で、
@@ -96,11 +96,6 @@ deplibs の Boost を丸ごと写しているため。
      の `install(FILES ...)` (ファイル名を列挙している)
    - Linux のパッケージ: `build_scripts/package_headless_linux.sh:51` の
      `cp -P "$PREFIX"/lib/libboost_*.so*` (`set -eux` の下なので、glob が空になると落ちる)
-   - UXP GUI: `uxp_gui/cuemol2/installer/package-manifest.in` の
-     `@BINPATH@/@DLL_PREFIX@boost*@DLL_SUFFIX@` (`MOZ_PKG_FATAL_WARNINGS = 1` なので、Boost が
-     無くなった後に残すと packaging が落ちる)、`molwidget/Makefile.in:38` の
-     `cp $(CUEMOL_DEPLIB_DIRS)/*-mt-x64-*.dll` (`install_dylibs.py` は実際の依存だけをたどるので、
-     変更は要らない)
 3. cuetty は `program_options` が残る (§5)。**shared のまま、`program_options` だけを複写する**:
    `build_scripts/build_cuetty_posix/run.sh:48`、`run_win.bat:66`、
    `build_scripts/package_cuetty_linux.sh:39` の glob を `program_options` に絞る
@@ -113,8 +108,8 @@ deplibs の Boost を丸ごと写しているため。
    で初めて実行される。`gh workflow run build2.yml --ref <branch>` と `build_linux.yml` の
    `workflow_dispatch` (full になる) を回す
 5. 確認 (4 の full build の成果物で行う。手元の `tritium/core/build/lib/` には過去の `libboost_*`
-   が残るので当てにならない): tritium のパッケージと UXP の配布物に Boost の shared library が
-   無く、それぞれ起動して scene の読み込みと書き出しができること。`otool -L` / `readelf -d` /
+   が残るので当てにならない): tritium のパッケージに Boost の shared library が
+   無く、起動して scene の読み込みと書き出しができること。`otool -L` / `readelf -d` /
    `objdump -p` で libcuemol2 に Boost への依存が無いこと
    - pymod の wheel は CI の成果物にならない (runner の venv に入れて pytest を回すだけ)。
      CI の pytest が通ることと、手元で wheel を作って中の shared library が libcuemol2 だけで
@@ -195,7 +190,6 @@ libcuemol2、addon、UXP の component が、3 つの platform とも Boost の 
 | `build_scripts/build_libcuemol2_posix/run.sh` | Python runtime の複写先 | Boost の複写を消す | 隣り合う行。後に merge する側が rebase する |
 | `tritium/core/CMakeLists.txt`、`collect-cuemol2-runtime.sh` | plugin の複写と staging | Boost の複写を消す | 別の箇所 |
 | `BOOST_FOREACH` のある 61 ファイル | rendering 系などを動かす | PR 5 が range-for に移す | plugin plan の PR が開いていないときに PR 5 を出し、すぐ merge する (§3.5) |
-| UXP の `package-manifest.in`、`molwidget/Makefile.in` | §6.4 の 1 が plugin の複写を足す (今回の PR ではない) | PR 3 が Boost を外す | 別の行 |
 
 - 本書の PR 3 が済むと、`docs/architecture/native-plugin.md` §4 の「plugin は Boost の
   コンパイル済みの library にリンクしない」は本体にも成り立つ

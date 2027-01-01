@@ -154,7 +154,6 @@
 
 # CueMol2 specific
 @BINPATH@/@DLL_PREFIX@cuemol2@DLL_SUFFIX@
-@BINPATH@/@DLL_PREFIX@boost*@DLL_SUFFIX@
 @RESPATH@/sysconfig.xml
 @RESPATH@/harness-options.json
 @RESPATH@/data/*
