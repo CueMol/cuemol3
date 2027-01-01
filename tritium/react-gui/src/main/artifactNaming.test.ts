@@ -114,11 +114,14 @@ describe('the Python variant gets installer names of its own', () => {
     }
     const dmgName = variantName('mac', 'dmg')
     const appImageName = variantName('linux', 'AppImage')
+    const setupName = variantName('win', 'exe')
 
     expect(dmgName).toMatch(PYTHON_ASSET_PATTERNS['darwin-arm64']!)
     expect(dmgName).not.toMatch(ASSET_PATTERNS['darwin-arm64'])
     expect(appImageName).toMatch(PYTHON_ASSET_PATTERNS['linux-x64']!)
     expect(appImageName).not.toMatch(ASSET_PATTERNS['linux-x64'])
+    expect(setupName).toMatch(PYTHON_ASSET_PATTERNS['win32-x64']!)
+    expect(setupName).not.toMatch(ASSET_PATTERNS['win32-x64'])
   })
 })
 

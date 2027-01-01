@@ -32,9 +32,13 @@ describe('findUpdate', () => {
     expect(pick([py, std], [])).toBe(std.name)
     expect(pick([std, py], ['pybr'])).toBe(py.name)
     expect(pick([std], ['pybr'])).toBeNull()
-    // Windows ships no Python installer: the plugin list changes nothing there.
+    // The Windows names keep the two apart the same way.
     const win = asset('CueMol3-2.3.22.550-Windows-x64-Setup.exe')
-    expect(findUpdate(raw([win]), current, 'win32-x64', ['pybr'])?.asset.name).toBe(win.name)
+    const winPy = asset('CueMol3-2.3.22.550-Windows-x64-py-Setup.exe')
+    const pickWin = (plugins: string[]) =>
+      findUpdate(raw([winPy, win]), current, 'win32-x64', plugins)?.asset.name
+    expect(pickWin([])).toBe(win.name)
+    expect(pickWin(['pybr'])).toBe(winPy.name)
   })
 
   it('reports no update while the release lacks this OS installer', () => {
