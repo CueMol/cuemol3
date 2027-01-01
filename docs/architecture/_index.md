@@ -156,6 +156,11 @@ architecture, it belongs here.
   アクセス、`hooks/react` と `hooks/cuemol` の分け方、テストの配置。
   `eslint.config.mjs` が強制しており、flat config の「後のブロックが rule
   options を上書きする」落とし穴もここに記録している。
+- [libcuemol2 の native plugin](native-plugin.md) (日本語) -- libcuemol2 の一部を別の shared library に
+  して起動時にあれば読む仕組み: plugin は libcuemol2 の隣の `plugins/<name>/` に自己完結で置く、入口の
+  3 関数と build id の照合 (本体と同じビルドのものだけを読む)、読み込みの規則 (起動時の 1 回、外さない、
+  `use_pybr`)、`cuemol_add_plugin` と「`cuemol2` だけにリンクする」規則、Windows の UXP GUI のための
+  ヘッダの置き方。
 - [tritium plugin (JS/TS レーン)](tritium_plugin/_index.md) (日本語、ディレクトリ) --
   react-gui の機能を plugin 単位で足し外しできるようにした仕組みと、その書き方
   (プラン Phase 0、JS/TS レーンのみ・ビルド時同梱)。C++ レーンが入るときは別
