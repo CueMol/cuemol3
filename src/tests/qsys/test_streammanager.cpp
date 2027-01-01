@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <cstring>
 #include <common.h>
 #include "qsys/StreamManager.hpp"
 #include "qsys/SceneXMLReader.hpp"

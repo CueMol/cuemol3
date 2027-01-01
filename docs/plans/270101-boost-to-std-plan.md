@@ -10,8 +10,8 @@
 
 1. **配布物 (tritium のパッケージ、pymod の wheel) から Boost の dylib / DLL を外す**
    (PR 3)
-   - native plugin を app の外に置く段階
-     ([`260908-tritium-plugin-system-plan.md`](260908-tritium-plugin-system-plan.md) の §7) で、
+   - 将来 native plugin を app の外に置く形 (plan は未作成。土台は
+     [`../architecture/native-plugin.md`](../architecture/native-plugin.md)) で、
      plugin や本体が Boost の shared library を実行時に解決する必要を無くす
 
 `std` に同じ機能があるものだけを移す (CLAUDE.md の C++ Rules)。`std` に無いものは Boost のまま使う
@@ -118,7 +118,8 @@ libcuemol2、addon、UXP の component が、3 つの platform とも Boost の 
 
 ## 6. plugin plan との関係
 
-[`260908-tritium-plugin-system-plan.md`](260908-tritium-plugin-system-plan.md) と設計上の依存は
+native plugin の作業 ([`../architecture/native-plugin.md`](../architecture/native-plugin.md)。残りは
+[`270101-legacy-exporter-plugin-plan.md`](270101-legacy-exporter-plugin-plan.md)) と設計上の依存は
 無いが、PR 3 は同じファイルに触る。
 
 | ファイル | plugin plan | 本書 | 扱い |
@@ -134,5 +135,5 @@ libcuemol2、addon、UXP の component が、3 つの platform とも Boost の 
 
 ## 7. 参照
 
-- [`260908-tritium-plugin-system-plan.md`](260908-tritium-plugin-system-plan.md) -- native plugin 化
+- [`270101-legacy-exporter-plugin-plan.md`](270101-legacy-exporter-plugin-plan.md) -- legacy の exporter の native plugin 化
 - `CLAUDE.md` の C++ Rules -- Boost から `std` への移行の方針
