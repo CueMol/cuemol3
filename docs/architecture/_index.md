@@ -172,8 +172,8 @@ architecture, it belongs here.
   UXP が読むヘッダから include しない制約、Windows の CI でだけ意味を持つテスト。
 - [tritium plugin (JS/TS レーン)](tritium_plugin/_index.md) (日本語、ディレクトリ) --
   react-gui の機能を plugin 単位で足し外しできるようにした仕組みと、その書き方
-  (プラン Phase 0、JS/TS レーンのみ・ビルド時同梱)。C++ レーンが入るときは別
-  ディレクトリを作る。5 ファイル構成:
+  (JS/TS レーンのみ・ビルド時同梱)。C++ の側の plugin は別の仕組みで、上の
+  「libcuemol2 の native plugin」にある。5 ファイル構成:
   [overview](tritium_plugin/overview.md) (設計・ディレクトリ・plugin が動くまで・
   `CmdId` と `ServiceMap` を閉じたまま残して plugin だけ文字列レーンに分けた理由・
   ESLint レイヤ規則)、
@@ -187,8 +187,8 @@ architecture, it belongs here.
   名前空間化、dev-only と tree-shaking、寄与点の足しかた)。
   現状の 6 つのうち 5 つ (getpdb / sequence / catalog / agent / console) は、その
   機能専用の C++ クラスを持たないことを基準に選んでいる。残る `mdtools` (MD trajectory の
-  GUI) は専用の C++ module を持つ唯一の例で、C++ レーンが無いため module は常時
-  ロードのまま GUI だけを既定オフにしてある。
+  GUI) は専用の C++ module を持つ唯一の例で、その module は native plugin には
+  なっておらず本体に入っているので、常時ロードのまま GUI だけを既定オフにしてある。
 - [AI Agent plugin (tritium)](ai-agent-plugin.md) (日本語) -- 自然言語の指示から
   LLM が既存の worker service を呼んでシーンを組み立てるチャット panel (built-in
   plugin、既定オフ)。worker 内で回す agent loop と「1 指示 = 1 undo txn、変更したら

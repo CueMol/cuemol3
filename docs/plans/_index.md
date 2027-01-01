@@ -15,7 +15,7 @@
 細かい残りは書き残さず、問題になったときに対応する (今も起きる不具合だけは architecture の該当ページに書く)。
 まとまった作業が残るときだけ、その作業を主題にした plan に書き直し、名前も合わせる。
 
-新規ファイルの命名は `YYMMDD-<slug>-plan.md` (例: `260908-tritium-plugin-system-plan.md`)。
+新規ファイルの命名は `YYMMDD-<slug>-plan.md` (例: `270101-legacy-exporter-plugin-plan.md`)。
 
 ---
 
@@ -24,7 +24,7 @@
 | ファイル | 内容 | 状態 |
 |---|---|---|
 | [261227-webgpu-backend-plan.md](261227-webgpu-backend-plan.md) | 3D 表示の WebGPU backend: 座標の規約を WGSL への変換と peer で吸収する項目、backend の実装、compute の利用 (isosurface、map の filter など) | **未着手**。そのための interface の refactoring は済み (`../architecture/gfx-*.md`) |
-| [260908-tritium-plugin-system-plan.md](260908-tritium-plugin-system-plan.md) | 1 回のビルドから機能の有無が違う版をパッケージの段階で作るための native plugin (dlopen) 化。pybr (Python) の plugin 化と Python 入りの版は入っている。残りは後続: legacy component (POV-Ray / LuxRender / LuxCore / MQO / WBP の書き出し)、plugin を app の外に置いて updater が入れ直す形、JS/TS plugin の実行時ロード | **後続が未実装**。native plugin を読む仕組み、pybr plugin、Python 入りの版は実装済み (`../architecture/native-plugin.md`、`pybr-plugin.md`)。JS/TS の内蔵 plugin の仕組みも実装済み (`../architecture/tritium_plugin/`) |
+| [270101-legacy-exporter-plugin-plan.md](270101-legacy-exporter-plugin-plan.md) | legacy の scene exporter (POV-Ray / LuxRender / LuxCore / MQO / WBP) を libcuemol2 の本体から外して native plugin にする。UXP GUI の bundle への plugin の複写、tritium の capability による非表示、版の数と installer の決定を含む | **未着手**。native plugin の仕組みと最初の plugin (pybr)、Python 入りの版は実装済み (`../architecture/native-plugin.md`、`pybr-plugin.md`) |
 | [270101-boost-to-std-plan.md](270101-boost-to-std-plan.md) | 配布物から Boost の shared library を外す (`find_package` の components と複写の掃除。cuetty の `program_options` だけ残る)。`std` に同じものがある header だけの Boost (`unordered_map`、`isfinite`、`BOOST_FOREACH` など) も移す | **未着手**。`boost::filesystem` から `std::filesystem` への移行は済み (`../architecture/fs-path-utf8.md`) |
 | [260925-molcoord-atom-vector-plan.md](260925-molcoord-atom-vector-plan.md) | `MolCoord` の原子プール (`std::map<int, MolAtomPtr>` + 検索用の索引 vector) を、所有も持つ vector に置き換える案。互換 `AtomIter`、見込み (メモリ 5-6% 減) と着手時の確認事項 | **未実装 / 今後の課題**。GRO 読み込み高速化 (`perf/gro-load`) では索引の併設までで止めた |
 | [261011-macro-batch-plan.md](261011-macro-batch-plan.md) | フォルダのファイルへのマクロのバッチ実行、引数が 2 つ以上のマクロ、録画ボタン | **未着手**。op の記録と qax の再生は実装済み (`../architecture/action-log.md`) |

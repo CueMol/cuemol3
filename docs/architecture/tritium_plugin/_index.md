@@ -2,10 +2,10 @@
 
 react-gui の機能を **plugin 単位**で足し外しできるようにする仕組みと、その書き方。
 
-対象は **JS/TS レーンのみ**で、plugin は**ビルド時にアプリへ同梱**される
-(計画は [`docs/plans/260908-tritium-plugin-system-plan.md`](../../plans/260908-tritium-plugin-system-plan.md))。実行時ロード (別 bundle の `import()` / custom protocol / userData
-sideload) と **C++ plugin (dlopen) は未実装**。C++ レーンが入るときは
-`docs/architecture/` に別ディレクトリを作る。
+対象は **JS/TS レーンのみ**で、plugin は**ビルド時にアプリへ同梱**される。実行時ロード
+(別 bundle の `import()` / custom protocol / userData sideload) は未実装で、計画も無い。
+C++ の側は別の仕組みで、libcuemol2 の native plugin (dlopen) として入っている
+([`../native-plugin.md`](../native-plugin.md))。
 
 ---
 
@@ -49,8 +49,8 @@ PyMOL のパーサ (`parsing.py` / `parser.py` / `shortcut.py`) を TS へ移植
 `mdtools` 以外の 4 つは**その機能専用の C++ クラスを持たない**ことを基準に選んである。
 
 `mdtools` はその例外で、専用の C++ module (`src/modules/mdtools/`、`Trajectory` /
-`TrajBlock` と 4 つの reader) を持つ最初の plugin。C++ レーン
-([プラン](../../plans/260908-tritium-plugin-system-plan.md) の native plugin) が未実装なので
+`TrajBlock` と 4 つの reader) を持つ最初の plugin。この C++ module は native plugin
+([`../native-plugin.md`](../native-plugin.md)) にはなっておらず、libcuemol2 の本体に入っている。
 module は常時ロードされたままで、**現状 plugin が gate するのは GUI だけ**
 (メニュー項目・bottom tab・dialog・worker service の呼び出し口)。無効にしても、既に
 読み込まれている `Trajectory` は描画され続ける。
@@ -77,5 +77,7 @@ undo/redo の一時抑止。似たものを書くときの一番大きい実例�
 - [react-gui のレイヤと import 規則](../react-gui-layering.md) -- `src/plugins/` を含む import 境界
 - [キーボードショートカットの所有者](../keyboard-shortcuts.md) -- plugin の accelerator が乗る経路
 - [`docs/migration/ui-style-guide.md`](../../migration/ui-style-guide.md) -- plugin の UI が守る規約
-- [`docs/plans/260908-tritium-plugin-system-plan.md`](../../plans/260908-tritium-plugin-system-plan.md) --
-  未実装の計画。native plugin と配布の版 (Phase 1: Python、Phase 2: legacy component)、JS/TS の実行時ロード (Phase 3)
+- [`../native-plugin.md`](../native-plugin.md)、[`../pybr-plugin.md`](../pybr-plugin.md) --
+  C++ の側の plugin (libcuemol2 の native plugin) と、その最初の 1 つ (埋め込みの Python)
+- [`docs/plans/270101-legacy-exporter-plugin-plan.md`](../../plans/270101-legacy-exporter-plugin-plan.md) --
+  未実装の計画。legacy の scene exporter を native plugin にする
