@@ -142,4 +142,18 @@ tritium のパッケージは 2 つの版を作れる。違いは pybr plugin �
 - `collect-cuemol2-runtime.sh` は、libcuemol2 が libpython にリンクしていたら停止する
   (plugin 化の前のビルドを package しないための確認)
 - Windows には Python 入りの版は無い (pybr plugin を作らない)
+- **CI**: パッケージを作る job (`build2.yml` の macOS arm64、`build_linux.yml` の Ubuntu。develop、
+  tag、手動実行のとき) が、標準の版の後にもう 1 回パッケージして Python 入りの版を作る。
+  ビルドは 1 回で、増えるのはパッケージの step だけ。標準の版の検査 (headless の
+  `tritium_cli`、`install.sh`) が済んでから作る (unpack された app を置き換えるため)
+  - 検査: パッケージした app の `tritium_cli --headless` を動かし、stderr に
+    `Plugin> loaded pybr` が出ること。app 自身の実行ファイル (Node として動く Electron) の
+    中で、plugin が自分のディレクトリの runtime を見つけて Python を起動できたことを見る。
+    Linux では、`RTLD_GLOBAL` が Electron の中でも効くこと (起動時に NumPy を import する) の
+    確認を兼ねる
+  - artifact は `CueMol3_<ver>_mac_arm64_py`、`CueMol3_<ver>_linux_x64_py`。release には、標準の
+    版と同じ step が両方を載せる (macOS は artifact を全部載せ、Linux は `release/` の
+    AppImage と deb を全部載せる)
+  - installer が 1 件である前提の step (`install.sh` の検査、checksum、`build_scripts/install.sh`
+    自身) は `*-macOS-arm64-Installer.dmg` を見るので、`-py-Installer.dmg` には当たらない
 - 自動更新は、入っている plugin に合う installer を選ぶ ([`auto-update.md`](auto-update.md) §2)
