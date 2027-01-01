@@ -8,7 +8,7 @@
 
 #include "MapFFT.hpp"
 
-#include <boost/math/special_functions/fpclassify.hpp>
+#include <cmath>
 #include <complex>
 #include <modules/symm/CrystalInfo.hpp>
 #include <modules/symm/SymOpDB.hpp>
@@ -112,12 +112,12 @@ void MapFFT::setData(int nrefl, int nincr, const float *pbuf, int ind_h, int ind
             phi = pbuf[nptr + iphase];
         }
 
-        if (boost::math::isfinite(fp))
+        if (std::isfinite(fp))
             m_vFWT[iref] = fp;
         else
             m_vFWT[iref] = 0.0;
 
-        // if (boost::math::isfinite(phi))
+        // if (std::isfinite(phi))
         if (std::isfinite(phi)) {
             m_vPHI[iref] = phi;
         } else {

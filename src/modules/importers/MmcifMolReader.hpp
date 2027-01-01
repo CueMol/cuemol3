@@ -6,6 +6,8 @@
 #ifndef MMCIF_MOL_READER_HPP__
 #define MMCIF_MOL_READER_HPP__
 
+#include <unordered_map>
+
 #include "importers.hpp"
 
 #include <qlib/mcutils.hpp>
@@ -178,11 +180,7 @@ class IMPORTERS_API MmcifMolReader : public qsys::ObjReader, CifParserClient
         return asym_id;
     }
 
-#ifdef HAVE_UNORDERED_MAP
     typedef std::unordered_map<int, int> AtomIDMap;
-#else
-    typedef boost::unordered_map<int, int> AtomIDMap;
-#endif
     AtomIDMap m_atommap;
     
     // atom_site_aniso

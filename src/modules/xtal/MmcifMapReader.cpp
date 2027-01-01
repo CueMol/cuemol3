@@ -7,7 +7,7 @@
 
 #include "MmcifMapReader.hpp"
 
-#include <boost/math/special_functions/fpclassify.hpp>
+#include <cmath>
 #include <complex>
 #include <modules/symm/CrystalInfo.hpp>
 #include <modules/symm/SymOpDB.hpp>

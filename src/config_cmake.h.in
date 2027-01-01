@@ -257,9 +257,6 @@
 // /* Define to 1 if you have the <sys/types.h> header file. */
 // #undef HAVE_SYS_TYPES_H
 
-// /* Define if unordered_map is present. */
-// #undef HAVE_UNORDERED_MAP
-
 // /* Define to 1 if you have the `vsnprintf' function. */
 // #undef HAVE_VSNPRINTF
 

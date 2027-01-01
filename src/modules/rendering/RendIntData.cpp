@@ -1338,7 +1338,6 @@ namespace {
   
   typedef CGAL::AABB_traits<K, Primitive> AABB_triangle_traits;
   typedef CGAL::AABB_tree<AABB_triangle_traits> Tree;
-  typedef boost::optional< Tree::Object_and_primitive_id > Segment_intrsec;
   typedef std::list<Tree::Object_and_primitive_id>  IntrsecList;
   
   //////////
