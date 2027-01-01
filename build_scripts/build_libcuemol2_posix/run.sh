@@ -68,10 +68,13 @@ else
     BUILD_TYPE=Release
 fi
 
-# Python embed = build the pybr native plugin (posix only; the Windows build
-# disables the Python bindings). It is built when EMBED_PYTHON_ROOT names the
-# runtime to embed (build_scripts/download_embed_python provisions one).
-if $IS_WINDOWS || [ "${CUEMOL2_CLI_ONLY:-OFF}" = "ON" ]; then
+# Python embed = build the pybr native plugin. It is built when
+# EMBED_PYTHON_ROOT names the runtime to embed (build_scripts/download_embed_python
+# provisions one). Windows has no Python bindings without it.
+if $IS_WINDOWS && [ -n "${EMBED_PYTHON_ROOT:-}" ]; then
+    EMBED_PYTHON_ROOT=$(cygpath -u "$EMBED_PYTHON_ROOT")
+fi
+if [ "${CUEMOL2_CLI_ONLY:-OFF}" = "ON" ] || { $IS_WINDOWS && [ ! -d "${EMBED_PYTHON_ROOT:-}" ]; }; then
     BUILD_PYTHON_BINDINGS=OFF
     ENABLE_PYTHON_EMBED=OFF
     PYTHON_OPT="-DBUILD_PYTHON_BINDINGS=OFF -DBUILD_PYTHON_MODULE=OFF"
@@ -87,6 +90,10 @@ else
     fi
     echo "ENABLE_PYTHON_EMBED=$ENABLE_PYTHON_EMBED"
     BUILD_PYTHON_BINDINGS=ON
+    if $IS_WINDOWS; then
+        # CMake wants c:/... paths.
+        PYTHON_ROOT=$(cygpath -m "$PYTHON_ROOT")
+    fi
     PYTHON_OPT="-DBUILD_PYTHON_BINDINGS=$BUILD_PYTHON_BINDINGS \
                 -DENABLE_PYTHON_EMBED=$ENABLE_PYTHON_EMBED \
                 -DPython3_ROOT_DIR=$PYTHON_ROOT"
@@ -94,16 +101,28 @@ else
         # Name the artifacts of the runtime to embed outright: FindPython only
         # searches for the Python versions its CMake release knows about, and
         # the runtime may be newer than that.
-        EMBED_PY_XY=$("$PYTHON_ROOT/bin/python3" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-        if [ "$(uname -s)" = "Darwin" ]; then
-            EMBED_PY_LIB="$PYTHON_ROOT/lib/libpython${EMBED_PY_XY}.dylib"
+        if $IS_WINDOWS; then
+            # Windows layout: the interpreter at the top level, the import
+            # library in libs/, the headers directly in include/.
+            EMBED_PY_EXE="$PYTHON_ROOT/python.exe"
+            EMBED_PY_XY=$("$EMBED_PY_EXE" -c 'import sys; print("%d%d" % sys.version_info[:2])' | tr -d '\r')
+            EMBED_PY_INC="$PYTHON_ROOT/include"
+            EMBED_PY_LIB="$PYTHON_ROOT/libs/python${EMBED_PY_XY}.lib"
+            EMBED_NP_INC=$(cygpath -m "$("$EMBED_PY_EXE" -c 'import numpy; print(numpy.get_include())' | tr -d '\r')")
         else
-            EMBED_PY_LIB="$PYTHON_ROOT/lib/libpython${EMBED_PY_XY}.so"
+            EMBED_PY_EXE="$PYTHON_ROOT/bin/python3"
+            EMBED_PY_XY=$("$EMBED_PY_EXE" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+            EMBED_PY_INC="$PYTHON_ROOT/include/python${EMBED_PY_XY}"
+            if [ "$(uname -s)" = "Darwin" ]; then
+                EMBED_PY_LIB="$PYTHON_ROOT/lib/libpython${EMBED_PY_XY}.dylib"
+            else
+                EMBED_PY_LIB="$PYTHON_ROOT/lib/libpython${EMBED_PY_XY}.so"
+            fi
+            EMBED_NP_INC=$("$EMBED_PY_EXE" -c 'import numpy; print(numpy.get_include())')
         fi
-        EMBED_NP_INC=$("$PYTHON_ROOT/bin/python3" -c 'import numpy; print(numpy.get_include())')
         PYTHON_OPT="$PYTHON_OPT \
-                -DPython3_EXECUTABLE=$PYTHON_ROOT/bin/python3 \
-                -DPython3_INCLUDE_DIR=$PYTHON_ROOT/include/python${EMBED_PY_XY} \
+                -DPython3_EXECUTABLE=$EMBED_PY_EXE \
+                -DPython3_INCLUDE_DIR=$EMBED_PY_INC \
                 -DPython3_LIBRARY=$EMBED_PY_LIB \
                 -DPython3_NumPy_INCLUDE_DIR=$EMBED_NP_INC"
     fi
@@ -194,8 +213,10 @@ cmake --install $BUILD_DIR --config $BUILD_TYPE
 # Python embed: the runtime goes into the pybr plugin directory, which holds
 # everything the plugin needs (docs/architecture/native-plugin.md). lib/python
 # is where older builds put it; remove a leftover copy.
+# On Windows the CMake install step puts the (trimmed) runtime there itself
+# (src/pybr/CMakeLists.txt), so that build_libcuemol2_win.bat gets it too.
 rm -rf "$OUTDIR/cuemol2/lib/python"
-if [ "$ENABLE_PYTHON_EMBED" = "ON" ]; then
+if [ "$ENABLE_PYTHON_EMBED" = "ON" ] && ! $IS_WINDOWS; then
     EMBED_PY_DEST="$OUTDIR/cuemol2/lib/plugins/pybr/python"
     rm -rf "$EMBED_PY_DEST"
     cp -R "$EMBED_PYTHON_ROOT" "$EMBED_PY_DEST"

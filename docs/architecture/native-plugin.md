@@ -1,12 +1,13 @@
 # libcuemol2 の native plugin
 
 libcuemol2 の一部を別の shared library (native plugin) にして、起動時にあれば読む仕組み。
-1 回のビルドから、機能の有無が違う版をパッケージの段階で作るための土台になる (どの機能を
-plugin に出すか、版とパッケージは
-[`../plans/260908-tritium-plugin-system-plan.md`](../plans/260908-tritium-plugin-system-plan.md))。
+1 回のビルドから、機能の有無が違う版をパッケージの段階で作るための土台になる。最初の plugin は
+埋め込みの Python で、版とパッケージもそこにある ([`pybr-plugin.md`](pybr-plugin.md))。次に
+plugin にする予定のものは legacy の scene exporter
+([`../plans/270101-legacy-exporter-plugin-plan.md`](../plans/270101-legacy-exporter-plugin-plan.md))。
 JS/TS 側の内蔵 plugin は別の仕組みで、[`tritium_plugin/`](tritium_plugin/_index.md) にある。
 
-いまあるのは仕組みだけで、本体が配る plugin はまだ無い (テスト用の plugin が 2 つある)。
+本体が配る plugin は pybr の 1 つ (ほかにテスト用の plugin が 2 つある)。
 
 ## 1. plugin の形と置き場所
 

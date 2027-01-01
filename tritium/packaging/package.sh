@@ -79,9 +79,9 @@ fi
 # inside the fixed part, so the installer patterns of the self-updater for the
 # standard app (updater/src/release.ts ASSET_PATTERNS) never match them, and an
 # app with the pybr plugin finds its own installer (PYTHON_ASSET_PATTERNS).
-# No Windows name: the pybr plugin is not built there.
 if [ "$WITH_PYTHON" = "1" ]; then
   EB_ARGS+=(
+    '--config.win.artifactName=${productName}-${env.CM_FULL_VERSION}-Windows-x64-py-Setup.${ext}'
     '--config.mac.artifactName=${productName}-${env.CM_FULL_VERSION}-macOS-arm64-py-Installer.${ext}'
     '--config.linux.artifactName=${productName}-${env.CM_FULL_VERSION}-Linux-x64-py.${ext}'
   )
