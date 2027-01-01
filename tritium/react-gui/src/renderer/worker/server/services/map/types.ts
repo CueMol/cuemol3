@@ -208,6 +208,15 @@ export interface SetMapLevelByVolumeArgs {
     volume: number;
 }
 
+export interface ShowFullMapRegionArgs {
+    sceneId: number;
+    rendId: number;
+    /** The view to fit to the whole map. */
+    viewId: number;
+    /** Move the view with a transition (GUI callers). */
+    animate?: boolean;
+}
+
 export interface RedrawMapCenterArgs {
     sceneId: number;
     rendId: number;

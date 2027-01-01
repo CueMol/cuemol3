@@ -868,6 +868,12 @@ Give only what should change; with nothing given it just reports the current val
     "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the object, renderer, or renderer group."},"nodeType":{"type":"string","enum":["object","renderer","rendGroup"],"description":"What nodeId refers to. Must match what get_scene_state reported."},"visible":{"type":"boolean","description":"True to show, false to hide."}},"required":["nodeId","nodeType","visible"],"additionalProperties":false}",
   },
   {
+    "description": "Show the whole of a density map (Full in the map pane): draw its full region, drop the limit to nearby atoms, and fit the view to the map's whole box.",
+    "mutates": true,
+    "name": "show_full_map",
+    "parameters": "{"type":"object","properties":{"rendId":{"type":"integer","description":"Uid of the map renderer, from list_map_contours."}},"required":["rendId"],"additionalProperties":false}",
+  },
+  {
     "description": "For a crystal structure: draw its symmetry mates within a distance of the view centre, or fill the unit cell, and optionally the unit cell box.",
     "mutates": true,
     "name": "show_symmetry",

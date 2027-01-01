@@ -263,6 +263,7 @@ export const ROWS: Row[] = [
   { op: 'list_map_contours', base: 'map', args: () => ({}) },
   { op: 'set_map_contour', base: 'map', args: (f) => ({ rendId: f.id('mesh'), level: 1.5 }) },
   { op: 'recenter_map', base: 'map', args: (f) => ({ rendId: f.id('mesh') }) },
+  { op: 'show_full_map', base: 'map', args: (f) => ({ rendId: f.id('mesh') }) },
   { op: 'set_map_filter', base: 'map', args: (f) => ({ objId: f.id('map'), sdev: 1 }) },
   { op: 'create_surface_from_map', base: 'map', pre: 'create_renderer map, isosurf, iso', args: (f) => ({ rendId: f.id('iso') }) },
 

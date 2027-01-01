@@ -16,7 +16,7 @@
 import type { ServiceTable } from '@renderer/worker/shared/calls';
 import { listMapRenderers } from './renderers';
 import { getMapRendererState } from './state';
-import { setMapRendererProp, setMapLevelByVolume, redrawMapCenter } from './props';
+import { setMapRendererProp, setMapLevelByVolume, showFullMapRegion, redrawMapCenter } from './props';
 import { probeMapHeader } from './probeHeader';
 import { streamLoadDensityMap } from './streamLoad';
 import { getMtzColumnInfo } from './mtzColumns';
@@ -26,6 +26,7 @@ export const services = {
     getMapRendererState,
     setMapRendererProp,
     setMapLevelByVolume,
+    showFullMapRegion,
     redrawMapCenter,
     probeMapHeader,
     streamLoadDensityMap,

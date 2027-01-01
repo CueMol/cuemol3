@@ -5,6 +5,7 @@
  * One row per registered worker service.
  */
 
+import type { Result } from '@renderer/worker/shared/result'
 import type {
   GetMapHistogramArgs,
   GetMapHistogramInfoArgs,
@@ -21,6 +22,7 @@ import type {
   SetMapLevelByVolumeArgs,
   SetMapRendererPropArgs,
   SetMapRendererPropResult,
+  ShowFullMapRegionArgs,
 } from '@renderer/worker/server/services/map/map.service'
 
 export interface MapCalls {
@@ -29,6 +31,7 @@ export interface MapCalls {
   setMapRendererProp:         { args: SetMapRendererPropArgs; result: SetMapRendererPropResult }
   setMapLevelByVolume:        { args: SetMapLevelByVolumeArgs; result: SetMapRendererPropResult }
   getMapLevelUnits:           { args: GetMapLevelUnitsArgs; result: GetMapLevelUnitsResult }
+  showFullMapRegion:          { args: ShowFullMapRegionArgs; result: Result }
   redrawMapCenter:            { args: RedrawMapCenterArgs; result: RedrawMapCenterResult }
   getMapHistogram:            { args: GetMapHistogramArgs; result: GetMapHistogramResult }
   getMapHistogramInfo:        { args: GetMapHistogramInfoArgs; result: GetMapHistogramInfoResult }
