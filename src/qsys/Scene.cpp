@@ -31,6 +31,7 @@
 // for serialization
 #include <qlib/LDOM2Stream.hpp>
 #include <qlib/LByteArray.hpp>
+#include <qlib/FsPath.hpp>
 
 #include <gfx/DisplayContext.hpp>
 #include <gfx/ColProfMgr.hpp>
@@ -71,20 +72,20 @@ namespace {
 
     std::error_code ec;
     std::filesystem::path base =
-      std::filesystem::absolute(confdir.c_str(), ec).lexically_normal();
+      std::filesystem::absolute(qlib::utf8ToPath(confdir), ec).lexically_normal();
     if (ec) return false;
     std::filesystem::path tgt =
-      std::filesystem::absolute(aPath.c_str(), ec).lexically_normal();
+      std::filesystem::absolute(qlib::utf8ToPath(aPath), ec).lexically_normal();
     if (ec) return false;
 
     std::filesystem::path rel = tgt.lexically_relative(base);
     if (rel.empty())
       return false;
-    std::string srel = rel.generic_string();
-    if (srel == "." || srel.rfind("..", 0) == 0)
+    const LString srel = qlib::pathToGenericUTF8(rel);
+    if (srel.equals(".") || srel.startsWith(".."))
       return false;
 
-    rRel = srel.c_str();
+    rRel = srel;
     return true;
   }
 

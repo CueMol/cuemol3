@@ -12,6 +12,7 @@
 #include <typeinfo>
 
 #include <qlib/DynLib.hpp>
+#include <qlib/FsPath.hpp>
 #include <qlib/LExceptions.hpp>
 #include <qlib/qlib.hpp>
 
@@ -60,7 +61,7 @@ bool isLoaded(const std::string &name)
 /// Load one plugin. Returns false (after reporting why) if it is left out.
 bool loadOne(const std::string &name, const fs::path &libpath, const char *confpath)
 {
-    const LString logpath = DynLib::toUTF8(libpath);
+    const LString logpath = qlib::pathToUTF8(libpath);
 
     DynLib lib;
     if (!lib.open(libpath)) {
@@ -149,7 +150,7 @@ std::vector<std::string> loadPlugins(const std::vector<fs::path> &dirs,
             libpath += PLUGIN_SUFFIX;
             if (!fs::is_regular_file(libpath, ec)) continue;
 
-            const std::string name = DynLib::toUTF8(stem).c_str();
+            const std::string name = qlib::pathToUTF8(stem).c_str();
             if (std::find(skip.begin(), skip.end(), name) != skip.end()) continue;
             if (isLoaded(name)) continue;
 
