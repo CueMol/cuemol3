@@ -330,7 +330,53 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: CueMol3_${{ steps.version.outputs.version }}_mac_arm64
-        path: tritium/react-gui/release/*.dmg
+        path: tritium/react-gui/release/*-macOS-arm64-Installer.dmg
+        if-no-files-found: error
+
+    # The variant with the embedded Python: the same build, packaged again with
+    # the pybr native plugin (docs/architecture/pybr-plugin.md). After the
+    # checks of the standard package above, because it replaces the unpacked
+    # app in release/. Its DMG carries "-py" in the name, so the globs for the
+    # standard installer (install.sh check, checksum, the updater) skip it.
+    - name: Package tritium with the embedded Python (macOS arm64 DMG)
+      if: needs.setup_matrix.outputs.build != 'false' && (matrix.os == 'macos-15' && env.BUILD_MODE == 'full')
+      shell: bash
+      run: |
+        set -eux
+        export LIBCUEMOL2_ROOT=${{ github.workspace }}/target/cuemol2
+        export BUNDLE_APPS=${{ github.workspace }}/target
+        export CUEMOL_PLUGINS=pybr
+        cd tritium/react-gui
+        pnpm run package:mac
+
+    # The packaged app must find its Python runtime inside the plugin directory
+    # (trimmed, relocated, ad-hoc signed). tritium_cli --headless runs the engine
+    # inside the app's own executable, and libcuemol2 reports each plugin it
+    # loaded; pybr is only reported once the interpreter has started.
+    - name: Check the embedded Python in the packaged app
+      if: needs.setup_matrix.outputs.build != 'false' && (matrix.os == 'macos-15' && env.BUILD_MODE == 'full')
+      shell: bash
+      run: |
+        set -eux
+        ls "$GITHUB_WORKSPACE"/tritium/react-gui/release/*-macOS-arm64-py-Installer.dmg
+        CLI=$(ls -d "$GITHUB_WORKSPACE"/tritium/react-gui/release/mac*/CueMol3.app)/Contents/Resources/cli/tritium_cli
+        work=$(mktemp -d)
+        cd "$work"
+        "$CLI" --headless "$GITHUB_WORKSPACE/tests/test_data/1CRN.pdb" \
+          -c 'save_scene out.qsc' > stdout.txt 2> stderr.txt
+        test -s out.qsc
+        grep -E 'Python>|Plugin>' stderr.txt
+        if ! grep -q 'Plugin> loaded pybr' stderr.txt; then
+          echo "::error::the packaged app did not load the pybr plugin"
+          exit 1
+        fi
+
+    - name: Upload tritium DMG with the embedded Python
+      if: needs.setup_matrix.outputs.build != 'false' && (matrix.os == 'macos-15' && env.BUILD_MODE == 'full')
+      uses: actions/upload-artifact@v4
+      with:
+        name: CueMol3_${{ steps.version.outputs.version }}_mac_arm64_py
+        path: tritium/react-gui/release/*-macOS-arm64-py-Installer.dmg
         if-no-files-found: error
 
     - name: Build UXP GUI
