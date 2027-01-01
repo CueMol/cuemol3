@@ -449,3 +449,7 @@ if (ENABLE_UMBREON)
   target_link_libraries(test_umbreon PRIVATE render qsys gfx qlib Boost::filesystem GTest::gtest)
   gtest_discover_tests(test_umbreon PROPERTIES LABELS "test_umbreon")
 endif()
+
+# Native plugin loading (its own executable, linked to the cuemol2 shared
+# library only).
+add_subdirectory(plugin)

@@ -1,0 +1,14 @@
+// -*-Mode: C++;-*-
+//
+// Module definition of the test plugin
+//
+
+#include "TestPlugObj.qif"
+
+module testplug
+{
+  init testplug::init();
+  fini testplug::fini();
+
+  TestPlugObj;
+};

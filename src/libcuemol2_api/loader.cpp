@@ -3,6 +3,7 @@
 
 #include "loader.hpp"
 #include "gui.hpp"
+#include "plugin.hpp"
 
 #include <iostream>
 #include "boost/filesystem/path.hpp"
@@ -144,6 +145,16 @@ int init(const LString &confpath, bool reg_view, bool use_pybr) noexcept
         }
 #endif
 
+        // Native plugins that ship next to this library: loaded after the
+        // built-in modules, whose classes they may use. use_pybr=false leaves
+        // out the embedded Python (a host that is itself a running Python
+        // must not start a second interpreter).
+        {
+            std::vector<std::string> skip;
+            if (!use_pybr) skip.push_back("pybr");
+            loadPlugins({getBundledPluginDir()}, confpath.c_str(), skip);
+        }
+
         if (reg_view) {
             registerViewFactory();
         }
@@ -163,6 +174,9 @@ int init(const LString &confpath, bool reg_view, bool use_pybr) noexcept
 int fini() noexcept
 {
     try {
+        // Plugins go first: they use the classes of the modules below.
+        finiPlugins();
+
 #ifdef ENABLE_PYTHON_EMBED
         pybr::fini();
 #endif

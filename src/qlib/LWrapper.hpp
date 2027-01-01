@@ -47,7 +47,9 @@ namespace qlib {
   ///
   /// Wrapper's superclass
   ///
-  class FuncMap
+  // Exported: a native plugin (another DLL on Windows) calls getProp /
+  // setProp / invokeMethod from the wrapper code generated for its classes.
+  class QLIB_API FuncMap
   {
   public:
     typedef FuncTuple funcobj_t;
