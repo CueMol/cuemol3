@@ -9,6 +9,7 @@
  */
 import type { Renderer } from '@cuemol/core/src/wrappers/Renderer';
 import type { Scene } from '@cuemol/core/src/wrappers/Scene';
+import type { GUIView } from '@cuemol/core/src/wrappers/GUIView';
 import type { Vector } from '@cuemol/core/src/wrappers/Vector';
 import type { AbstractColor } from '@cuemol/core/src/wrappers/AbstractColor';
 import type { WorkerContext } from '@renderer/worker/server/types/WorkerContext';
@@ -17,6 +18,7 @@ import { undoTxnResult } from '../withUndoTxn';
 import { refuseGuiEdit } from '@renderer/worker/server/actions/guiEdit';
 import { recordOp, recordPropWrite } from '@renderer/worker/server/actions/serviceOps';
 import { ok, fail, failFrom, type Result } from '@renderer/worker/shared/result';
+import { withViewAnim } from '@renderer/worker/server/services/view/viewAnim';
 import { makeColor } from '@renderer/worker/server/services/helpers/makeColor';
 import { safeRead } from './state';
 import type {
@@ -24,6 +26,7 @@ import type {
     SetMapLevelByVolumeArgs,
     SetMapRendererPropArgs,
     SetMapRendererPropResult,
+    ShowFullMapRegionArgs,
 } from './types';
 export function setMapRendererProp(
     ctx: WorkerContext,
@@ -114,6 +117,44 @@ export function setMapLevelByVolume(
         return failFrom(e);
     }
     return setMapRendererProp(ctx, { sceneId: args.sceneId, rendId: args.rendId, propName: 'level', value: level });
+}
+
+/**
+ * Show the whole map (ChimeraX "Show Full Region"): draw the full region, drop
+ * the limit to nearby atoms, and fit the view to the map's whole data block --
+ * not to the drawn contour as Focus does, so the frame is the same whatever
+ * the level. The two settings are one undo step, and none when the map is
+ * already shown that way; the view move is never part of it.
+ */
+export function showFullMapRegion(ctx: WorkerContext, args: ShowFullMapRegionArgs): Result {
+    const scene = getSceneOrNull(ctx, args.sceneId);
+    if (!scene) return fail('scene not found', 'not-found');
+    const rend = scene.getRenderer(args.rendId) as Renderer | null;
+    if (!rend) return fail('renderer not found', 'not-found');
+    const vs = getViewSceneOrNull(ctx, args.viewId);
+    if (!vs) return fail('view not found', 'not-found');
+
+    const record = () => recordOp(ctx, args.sceneId, 'show_full_map', { rendId: args.rendId }, ['rendId']);
+    const r = rend as unknown as { region_mode_resolved: string; bndry_molname: string };
+    if (safeRead(() => r.region_mode_resolved, '') === 'full' && safeRead(() => r.bndry_molname, '') === '') {
+        record();
+    } else {
+        const res = undoTxnResult(scene as Scene, 'Show the whole map', () => {
+            rend.setProp('region_mode', 'full');
+            rend.setProp('bndry_molname', '');
+            record();
+            return ok();
+        });
+        if (!res.ok) return res;
+    }
+    try {
+        const view = vs.view as GUIView;
+        const map = rend.getClientObj() as unknown as { fitView: (view: GUIView, dummy: boolean) => void };
+        withViewAnim(ctx, view, args.animate, () => map.fitView(view, false));
+    } catch (e) {
+        return failFrom(e);
+    }
+    return ok();
 }
 
 export type RedrawMapCenterResult = Result<{

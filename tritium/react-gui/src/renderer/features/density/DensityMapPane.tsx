@@ -8,8 +8,10 @@
  *     (UXP filter: contour | isosurf | gpu_mapmesh | gpu_mapvol),
  *     labelled `<objName>/<rendName>`.
  *   - Dropdown menu (toolbar button) with the "Solid color" item.
- *   - Redraw button (`redrawMapCenter`) and Cell button (reuses
- *     `showUnitCellRenderer` from the symmetry panel).
+ *   - Redraw button (`redrawMapCenter`), Cell button (reuses
+ *     `showUnitCellRenderer` from the symmetry panel) and Full button
+ *     (`showFullMapRegion`, ChimeraX "Show Full Region"; not in UXP). Full is for a
+ *     cryo-EM map: a periodic crystal map has no whole to show.
  *   - Solid color swatch + a "Solid color" item in the dropdown menu.
  *   - Transparency / Extent sliders and the Level entry.
  *   - The Level row is a typed entry with a unit menu beside it, above the
@@ -310,6 +312,17 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
         })
     }, [cm, activeSceneId, selectedEntry])
 
+    /** Show the whole map: full region, no limit to nearby atoms, the view on the map's box. */
+    const onShowFull = useCallback(() => {
+        if (!cm || activeSceneId === undefined || activeMolViewId === undefined || selectedRendId === undefined) return
+        fireService(cm, 'showFullMapRegion', {
+            sceneId: activeSceneId,
+            rendId: selectedRendId,
+            viewId: activeMolViewId,
+            animate: true,
+        })
+    }, [cm, activeSceneId, activeMolViewId, selectedRendId])
+
     // Only the plain solid color is editable from this panel; every other
     // colormode is owned by the Coloring panel (see the file header).
     const isSolid = state?.colormode === 'solid'
@@ -480,13 +493,16 @@ export const DensityMapPane: React.FC<DensityMapPaneProps> = ({ collapsed, onTog
                         </Popover>
                     </div>
 
-                    {/* Action row: the two buttons split the pane width. */}
+                    {/* Action row: the buttons split the pane width. */}
                     <div className="denmap-row denmap-button-row">
                         <Button small onClick={onRedraw} disabled={disabled}>
                             Redraw
                         </Button>
                         <Button small onClick={onShowCell} disabled={disabled}>
                             Cell
+                        </Button>
+                        <Button small onClick={onShowFull} disabled={disabled || state?.mapType !== 'em'} title="Draw the whole map, not only near atoms, and fit the view to it (cryo-EM maps)">
+                            Full
                         </Button>
                     </div>
 

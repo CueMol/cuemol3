@@ -246,6 +246,12 @@ boundary で切り取った region を budget 由来の stride で** 表示し�
   ダイアログの 3 択 (`auto` / `setMapCenter` / `moveViewCenter`) を解決する (ADR-0057)。
   `auto` は em → `moveViewCenter` (= 地図への fit、下記; map renderer の `center` 既定 (0,0,0) は
   ORIGIN 配置の EM map の外にあるため)、それ以外 → `setMapCenter` (= `rend.center = view.getViewCenter()`)
+- **地図全体の表示** (ChimeraX の「Show Full Region」): Density map pane の **Full** ボタンと op `show_full_map`
+  (`services/map/props.ts` の `showFullMapRegion`)。`region_mode = full` にし、原子の近くだけの表示 (`bndry_molname`) を
+  外すのを 1 undo で行い、視点をデータの箱 (`DensityMap::fitView`) に合わせる。Focus のように描かれている等値面には
+  合わせない: level を変えても枠が変わらないようにするため (粒子は小さく写る)。視点は undo の対象外。既に全体を
+  描いている地図では undo を作らず、視点だけを合わせる。ボタンは電顕の地図だけで押せる: 結晶の地図は周期境界で
+  どこまでも続き、「全体」が無い (op は地図の種類を問わない)
 - **地図への fit** (`services/map/mapFit.ts` の `fitViewToMap`): 表示中の等値面の範囲に合わせる。表示中の map renderer
   (`visible`) ごとに、その `level` (絶対値) 以上の格子点が占める箱を `DensityMap::getLevelFitBoxJSON` で求め、その和を
   分子の fit と同じく各辺 20% 広げて `View::fitToBox` で合わせる。表示中の

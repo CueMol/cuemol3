@@ -13,6 +13,9 @@
  *   - redrawMapCenter: small-movement guard (< 0.1 A) skips the
  *     mutation; large movement assigns view center under a "Change map
  *     renderer center" undo txn.
+ *   - showFullMapRegion: the region and the dropped atom limit are one undo
+ *     step, none when the map is already shown in full; the view follows
+ *     either way, outside the undo step.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -40,6 +43,7 @@ const {
     getMapRendererState,
     setMapRendererProp,
     redrawMapCenter,
+    showFullMapRegion,
 } = services
 
 /** Scene 100 with view 7 and map renderer 11, `extra` merged onto the renderer. */
@@ -366,5 +370,32 @@ describe('redrawMapCenter', () => {
         expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
             [100, 'recenter_map', { rendId: 11 }, ['rendId']],
         ])
+    })
+})
+
+// --- showFullMapRegion ---
+
+describe('showFullMapRegion', () => {
+    beforeEach(() => vi.clearAllMocks())
+
+    it('shows the full region without the atom limit in one undo step, and only fits the view when it is so already', () => {
+        const fitView = vi.fn()
+        const { ctx, scene, rend } = setup({
+            region_mode_resolved: 'box', bndry_molname: 'mol', getClientObj: () => ({ fitView }),
+        })
+        const args = { sceneId: 100, rendId: 11, viewId: 7 }
+
+        expect(showFullMapRegion(ctx, args).ok).toBe(true)
+        expect(rend.setProp.mock.calls).toEqual([['region_mode', 'full'], ['bndry_molname', '']])
+        expect(scene.undo.committed).toEqual(['Show the whole map'])
+        expect(fitView).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(recordOp).mock.calls.map((c) => c.slice(1))).toEqual([
+            [100, 'show_full_map', { rendId: 11 }, ['rendId']],
+        ])
+
+        Object.assign(rend, { region_mode_resolved: 'full', bndry_molname: '' })
+        expect(showFullMapRegion(ctx, args).ok).toBe(true)
+        expect(scene.undo.committed).toHaveLength(1)
+        expect(fitView).toHaveBeenCalledTimes(2)
     })
 })

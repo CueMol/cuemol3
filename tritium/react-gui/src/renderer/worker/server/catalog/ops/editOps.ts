@@ -33,7 +33,7 @@ import type { AtomSpec } from '../params'
 import { atomList } from '../cmlFormat'
 import { createGroup, genSurfaceObj, listInteractions, regenSurface, removeInteraction } from './rendererEditOps'
 import { addPaintAt, colorByElepot, listPaint, movePaint, removePaint, setMultiGradNodesOp, updatePaint } from './paintOps'
-import { exportSceneOp, recenterMap } from './exportOps'
+import { exportSceneOp, recenterMap, showFullMap } from './exportOps'
 
 // --- Properties and undo ---
 
@@ -271,5 +271,5 @@ export const setSymmetry = defineOp({
 export const EDIT_OPS = [
   resetProp, clearUndo, changeResid, addBond, removeBond, setAtomLabelOp, setAtomLabelsOp, setSymmetry,
   createGroup, genSurfaceObj, regenSurface, listInteractions, removeInteraction,
-  listPaint, updatePaint, addPaintAt, removePaint, setMultiGradNodesOp, movePaint, colorByElepot, recenterMap, exportSceneOp,
+  listPaint, updatePaint, addPaintAt, removePaint, setMultiGradNodesOp, movePaint, colorByElepot, recenterMap, showFullMap, exportSceneOp,
 ]

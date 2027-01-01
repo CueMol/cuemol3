@@ -9,7 +9,7 @@
  */
 
 import { exportScene, getSceneExportInfo } from '@renderer/worker/server/services/scene/exportImage'
-import { redrawMapCenter } from '@renderer/worker/server/services/map/props'
+import { redrawMapCenter, showFullMapRegion } from '@renderer/worker/server/services/map/props'
 import { MAP_RENDERER_TYPES } from '@renderer/worker/server/services/map/types'
 import { getSceneOrNull } from '@renderer/worker/server/services/helpers/sceneResolver'
 import { normalizeServiceResult } from '@renderer/worker/shared/serviceResult'
@@ -37,6 +37,21 @@ export const recenterMap = defineOp({
       return { ok: false, error: 'That is not a map renderer (contour or isosurf).' }
     }
     return normalizeServiceResult(redrawMapCenter(ctx, { sceneId: oc.sceneId, rendId: args.rendId, viewId: oc.viewId }))
+  },
+})
+
+export const showFullMap = defineOp({
+  name: 'show_full_map',
+  description:
+    'Show the whole of a density map (Full in the map pane): draw its full region, drop the limit to ' +
+    'nearby atoms, and fit the view to the map\'s whole box.',
+  params: { rendId: rendererId('Uid of the map renderer, from list_map_contours.') },
+  mutates: true,
+  expose: { tool: 'map', console: true },
+  group: 'maps',
+  format: () => [],
+  run(ctx, args, oc) {
+    return normalizeServiceResult(showFullMapRegion(ctx, { sceneId: oc.sceneId, rendId: args.rendId, viewId: oc.viewId }))
   },
 })
 
