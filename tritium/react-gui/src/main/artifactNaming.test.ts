@@ -17,6 +17,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ASSET_PATTERNS, PYTHON_ASSET_PATTERNS } from '@cuemol/updater'
 
 const root = join(__dirname, '..', '..')
 /** A checked-in text file, with LF line ends whatever the checkout wrote. */
@@ -94,6 +95,30 @@ describe('release artifact names identify OS, arch and role', () => {
   it('exports CM_FULL_VERSION from the packaging script', () => {
     // The names above resolve to an empty version without it.
     expect(packageSh).toMatch(/^export CM_FULL_VERSION=/m)
+  })
+})
+
+describe('the Python variant gets installer names of its own', () => {
+  // packaging/package.sh overrides the names when the pybr plugin is packaged.
+  // The self-updater picks an installer by name (updater/src/release.ts), and
+  // the pattern for the standard app is in every app already released: it must
+  // not match the Python installer, or a standard app would update into it.
+  it('names files the Python pattern matches and the standard pattern does not', () => {
+    const variantName = (target: string, ext: string) => {
+      const m = packageSh.match(new RegExp(`--config\\.${target}\\.artifactName=(\\S+?)'`))
+      if (!m) throw new Error(`no ${target} artifactName override in package.sh`)
+      return m[1]
+        .replace('${productName}', 'CueMol3')
+        .replace('${env.CM_FULL_VERSION}', '3.0.12.593')
+        .replace('${ext}', ext)
+    }
+    const dmgName = variantName('mac', 'dmg')
+    const appImageName = variantName('linux', 'AppImage')
+
+    expect(dmgName).toMatch(PYTHON_ASSET_PATTERNS['darwin-arm64']!)
+    expect(dmgName).not.toMatch(ASSET_PATTERNS['darwin-arm64'])
+    expect(appImageName).toMatch(PYTHON_ASSET_PATTERNS['linux-x64']!)
+    expect(appImageName).not.toMatch(ASSET_PATTERNS['linux-x64'])
   })
 })
 

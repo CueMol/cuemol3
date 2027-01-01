@@ -29,6 +29,17 @@ tritium (CueMol3) が GitHub Releases から新しい版を見つけ、自分で
 - `release.ts`: releases API の取得と、asset 名による選択
   (mac: `^CueMol3-.*-macOS-arm64-Installer\.dmg$`、Windows: `^CueMol3-.*-Windows-x64-Setup\.exe$`)。
   asset が無い、または `digest` が無ければ「更新なし」
+  - **Python 入りの版**: installer は app 全体を置き換えるので、入っている native plugin
+    ([`native-plugin.md`](native-plugin.md)) も一緒に置き換わる。main が起動時に plugin の名前の
+    一覧 (libcuemol2 の隣の `plugins/` の下のディレクトリ名) を調べて controller に渡し、
+    `assetPatternFor` が installer を選ぶ。`pybr` があれば Python 入りの installer
+    (mac: `^CueMol3-.*-macOS-arm64-py-Installer\.dmg$`)、無ければ上の標準の installer。
+    版の種類を設定や metadata には持たない (plugin のファイルの有無だけで決まる)
+  - Python 入りの asset が release にまだ無いときは「更新なし」。標準の installer には
+    落とさない (更新で Python が消える)
+  - `-py` は名前の固定部分の中にあるので、標準の正規表現は Python 入りの名前に一致しない。
+    この機能より前に配った app は、標準の installer だけを選び続ける。名前は
+    `packaging/package.sh` が付け、`artifactNaming.test.ts` が両方の正規表現と突き合わせる
 - `download.ts`: Node の `http` / `https` で取得し (リダイレクトを追う)、SHA-256 を API の `digest` と照合する
 - `controller.ts`: 状態遷移 (§3)。OS 固有の処理は `Installer` interface
 - `handoff.ts`: 旧 app・ヘルパー・新 app の間で受け渡すファイルと、診断ログ (§7.1)

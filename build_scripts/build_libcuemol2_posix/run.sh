@@ -201,8 +201,26 @@ fi
 # is where older builds put it; remove a leftover copy.
 rm -rf "$OUTDIR/cuemol2/lib/python"
 if [ "$ENABLE_PYTHON_EMBED" = "ON" ]; then
-    rm -rf "$OUTDIR/cuemol2/lib/plugins/pybr/python"
-    cp -R "$EMBED_PYTHON_ROOT" "$OUTDIR/cuemol2/lib/plugins/pybr/python"
+    EMBED_PY_DEST="$OUTDIR/cuemol2/lib/plugins/pybr/python"
+    rm -rf "$EMBED_PY_DEST"
+    cp -R "$EMBED_PYTHON_ROOT" "$EMBED_PY_DEST"
+    # Trim what an embedded interpreter never uses. This copy is what the app
+    # packages ship (the build itself uses EMBED_PYTHON_ROOT, untouched): the
+    # launchers and pip (the interpreter runs inside libcuemol2), the C
+    # headers and static config, Tcl/Tk with tkinter/idle, and the test suite.
+    EMBED_PY_STDLIB="$EMBED_PY_DEST/lib/python${EMBED_PY_XY}"
+    rm -rf "$EMBED_PY_DEST/bin" "$EMBED_PY_DEST/include" "$EMBED_PY_DEST/share" \
+           "$EMBED_PY_DEST/lib/pkgconfig" "$EMBED_PY_DEST"/lib/libpython*.tbd.in \
+           "$EMBED_PY_DEST"/lib/libtcl* "$EMBED_PY_DEST"/lib/libtk* \
+           "$EMBED_PY_DEST"/lib/tcl* "$EMBED_PY_DEST"/lib/tk* \
+           "$EMBED_PY_DEST"/lib/itcl* "$EMBED_PY_DEST"/lib/thread* \
+           "$EMBED_PY_STDLIB/ensurepip" "$EMBED_PY_STDLIB/idlelib" \
+           "$EMBED_PY_STDLIB/tkinter" "$EMBED_PY_STDLIB/turtledemo" \
+           "$EMBED_PY_STDLIB/test" "$EMBED_PY_STDLIB"/config-* \
+           "$EMBED_PY_STDLIB"/lib-dynload/_tkinter* \
+           "$EMBED_PY_STDLIB/site-packages/pip" \
+           "$EMBED_PY_STDLIB"/site-packages/pip-*.dist-info
+    du -sh "$EMBED_PY_DEST"
 fi
 
 ls -la $OUTDIR/cuemol2/lib/

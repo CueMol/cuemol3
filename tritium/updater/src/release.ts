@@ -26,6 +26,31 @@ export const ASSET_PATTERNS: Record<UpdatePlatform, RegExp> = {
   'linux-x64': /^CueMol3-.*-Linux-x64\.AppImage$/,
 }
 
+/**
+ * File name of the installer that also carries the embedded Python (the pybr
+ * native plugin), where a platform ships one. The `-py` marker sits inside
+ * the fixed part of the name, so ASSET_PATTERNS above never matches these
+ * files: an app released before this variant existed keeps updating to the
+ * standard installer.
+ */
+export const PYTHON_ASSET_PATTERNS: Partial<Record<UpdatePlatform, RegExp>> = {
+  'darwin-arm64': /^CueMol3-.*-macOS-arm64-py-Installer\.dmg$/,
+  'linux-x64': /^CueMol3-.*-Linux-x64-py\.AppImage$/,
+}
+
+/**
+ * The installer asset for an app that has the native plugins `plugins`
+ * installed (the directory names under its plugin directory).
+ *
+ * An update replaces the whole app, plugins included, so the installer has to
+ * carry what the installed app carries: with the pybr plugin present that is
+ * the Python installer. Other plugin names do not select an installer.
+ */
+export function assetPatternFor(platform: UpdatePlatform, plugins: readonly string[]): RegExp {
+  const py = PYTHON_ASSET_PATTERNS[platform]
+  return py && plugins.includes('pybr') ? py : ASSET_PATTERNS[platform]
+}
+
 /** The fields of the GitHub release JSON this module reads. */
 export interface RawRelease {
   tag_name: string
@@ -75,15 +100,22 @@ export async function fetchLatestRelease(
  * The update `raw` offers over `current`, or null when there is none: the
  * tag is not newer, or the release has no installer for `platform` (yet),
  * or that installer has no digest to verify it against.
+ *
+ * `plugins` are the native plugins of the running app (see assetPatternFor).
+ * When they select the Python installer and the release does not have it,
+ * there is no update: falling back to the standard installer would remove
+ * Python from the app.
  */
 export function findUpdate(
   raw: RawRelease,
   current: Version,
   platform: UpdatePlatform,
+  plugins: readonly string[] = [],
 ): ReleaseInfo | null {
   const latest = parseVersion(raw.tag_name)
   if (!latest || compareVersions(latest, current) <= 0) return null
-  const asset = raw.assets.find((a) => ASSET_PATTERNS[platform].test(a.name))
+  const pattern = assetPatternFor(platform, plugins)
+  const asset = raw.assets.find((a) => pattern.test(a.name))
   if (!asset || !asset.digest) return null
   return {
     version: formatVersion(latest),
