@@ -108,7 +108,7 @@ LString PovDisplayContext::getPostBlendTableJSON() const
 {
   LString rval = "{";
   bool bFirst = true;
-  BOOST_FOREACH (const BlendTab::value_type &elem, m_blendTab) {
+  for (const BlendTab::value_type &elem : m_blendTab) {
     if (!bFirst)
       rval += ",\n";
     rval += "\"" + elem.first + "\":\"" + elem.second + "\"";
@@ -673,7 +673,7 @@ bool PovDisplayContext::writeLines()
   PrintStream ips(*m_pIncOut);
 
   // write INC file
-  BOOST_FOREACH(RendIntData::Line *p, m_pIntData->m_lines) {
+  for (RendIntData::Line *p : m_pIntData->m_lines) {
 
     Vector4D v1 = p->v1, v2 = p->v2;
     double w = p->w;
@@ -740,7 +740,7 @@ bool PovDisplayContext::writeCyls()
 
   const double clipz = m_pIntData->m_dClipZ;
 
-  BOOST_FOREACH (RendIntData::Cyl *p, m_pIntData->m_cylinders) {
+  for (RendIntData::Cyl *p : m_pIntData->m_cylinders) {
 
     Vector4D v1 = p->v1, v2 = p->v2;
     double w1 = p->w1, w2 = p->w2;
@@ -853,7 +853,7 @@ bool PovDisplayContext::writeSpheres()
 
   const double clipz = m_pIntData->m_dClipZ;
 
-  BOOST_FOREACH (RendIntData::Sph *p, m_pIntData->m_spheres) {
+  for (RendIntData::Sph *p : m_pIntData->m_spheres) {
 
     if (clipz<0) {
       // no clipping
@@ -1055,7 +1055,7 @@ void PovDisplayContext::writeGradTexture()
 
   m_pIntData->m_clut.indexGradients();
   
-  BOOST_FOREACH(ColorTable::grads_type::value_type &entry, m_pIntData->m_clut.m_grads) {
+  for (ColorTable::grads_type::value_type &entry : m_pIntData->m_clut.m_grads) {
 
     const RendIntData::ColIndex &gd = entry.first;
     for (int j=0; j<256; j++) {
@@ -1172,7 +1172,7 @@ void PovDisplayContext::writePixData()
 
 
   int i = 0, j, k;
-  BOOST_FOREACH (PixData &img, m_pixList) {
+  for (PixData &img : m_pixList) {
     // the .pov refers to the image by this include-relative name; the
     // file itself is written under the output directory, not the CWD
     LString fname = LString::format("%s_%04d.png", m_incFileName.c_str(), i);

@@ -169,7 +169,7 @@ public:
   }
 
   const IntColor *findGradByIndex(int gind) const {
-    BOOST_FOREACH(const grads_type::value_type &entry, m_grads) {
+    for (const grads_type::value_type &entry : m_grads) {
       if (entry.second==gind)
         return &entry.first;
     }

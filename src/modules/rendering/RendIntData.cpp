@@ -405,7 +405,7 @@ Mesh *RendIntData::calcMeshClip()
   std::vector<MeshVert *> verts(nverts);
   bool bNone = true;
   i=0;
-  BOOST_FOREACH (MeshVert *p, m_mesh.m_verts) {
+  for (MeshVert *p : m_mesh.m_verts) {
     verts[i] = p;
     if (p->v.z()>=m_dClipZ) {
       // clipped
@@ -425,7 +425,7 @@ Mesh *RendIntData::calcMeshClip()
   }
 
   i=0; j=0;
-  BOOST_FOREACH (MeshVert *p, m_mesh.m_verts) {
+  for (MeshVert *p : m_mesh.m_verts) {
     if (vidmap[i]<0) {
       ++i;
       continue;
@@ -527,7 +527,7 @@ void RendIntData::convDots()
 
   const double line_scale = m_pdc->getLineScale();
 
-  BOOST_FOREACH (Sph *p, m_dots) {
+  for (Sph *p : m_dots) {
     p->r *= line_scale;
     p->ndetail = 4;
     m_spheres.push_back(p);
@@ -544,7 +544,7 @@ void RendIntData::convLines(bool bErase)
   if (m_lines.size()<=0)
     return;
   const double lsc = m_pdc->getLineScale();
-  BOOST_FOREACH (RendIntData::Line *p, m_lines) {
+  for (RendIntData::Line *p : m_lines) {
     double w = p->w * lsc;
 
     //cylinder(v1, v2, w, w, 4, NULL, p->);
@@ -571,7 +571,7 @@ void RendIntData::convSpheres(bool bErase /*= true*/)
   if (m_spheres.size()<=0)
     return;
 
-  BOOST_FOREACH (Sph *p, m_spheres) {
+  for (Sph *p : m_spheres) {
     convSphere(p);
     //delete p;
   }
@@ -792,7 +792,7 @@ void RendIntData::convCylinders(bool bErase)
   if (m_cylinders.size()<=0)
     return;
 
-  BOOST_FOREACH (Cyl *p, m_cylinders) {
+  for (Cyl *p : m_cylinders) {
     convCyl(p);
   }
 
@@ -1188,7 +1188,7 @@ void RendIntData::calcSilEdgeLines(double dViewDist, double dnangl)
   Vector4D v1, v2, n1, n2;
 
   // Select crease & silhouette lines (m_silEdges) from mesh edges (eset)
-  BOOST_FOREACH (const SEEdge &elem, eset) {
+  for (const SEEdge &elem : eset) {
     // MB_DPRINTLN("edge <%d, %d> f=(%d,%d)", elem.iv1, elem.iv2, elem.if1, elem.if2);
 
     v1 = m_vertvec[elem.iv1]->v;
@@ -1252,7 +1252,7 @@ void RendIntData::calcSilEdgeLines(double dViewDist, double dnangl)
   std::deque<int> secpts;
   int idnew = 0;
   //  std::set<int> secpts;
-  BOOST_FOREACH (const SEEdge &elem, m_silEdges) {
+  for (const SEEdge &elem : m_silEdges) {
     if (idmap[elem.iv1]<0) {
       idmap[elem.iv1] = idnew;
       ++idnew;
@@ -1268,7 +1268,7 @@ void RendIntData::calcSilEdgeLines(double dViewDist, double dnangl)
   }
 
   // calculate the corner point array index
-  BOOST_FOREACH (const SEEdge &elem, m_silEdges) {
+  for (const SEEdge &elem : m_silEdges) {
     int newiv1 = idmap[elem.iv1];
     MB_ASSERT(elem.iv1==secpts[newiv1]);
     int newiv2 = idmap[elem.iv2];
@@ -1384,7 +1384,7 @@ bool RendIntData::isVertVisible(const Vector4D &vert,
   IntrsecList ilst;
   tree.all_intersections(segq, std::back_inserter(ilst));
   
-  BOOST_FOREACH (const IntrsecList::value_type &isec, ilst) {
+  for (const IntrsecList::value_type &isec : ilst) {
     FaceVecIterator fiter = isec.second;
     if (iv == fiter->iv1 ||
         iv == fiter->iv2 ||
@@ -1421,7 +1421,7 @@ bool RendIntData::isVertSilVisible(const Vector4D &vert,
   IntrsecList ilst;
   tree.all_intersections(rayq, std::back_inserter(ilst));
   
-  BOOST_FOREACH (const IntrsecList::value_type &isec, ilst) {
+  for (const IntrsecList::value_type &isec : ilst) {
     FaceVecIterator fiter = isec.second;
     if (iv == fiter->iv1 ||
         iv == fiter->iv2 ||
@@ -1458,7 +1458,7 @@ bool RendIntData::isVertSilVisible2(const Vector4D &vert,
   IntrsecList ilst;
   tree.all_intersections(rayq, std::back_inserter(ilst));
   
-  BOOST_FOREACH (const IntrsecList::value_type &isec, ilst) {
+  for (const IntrsecList::value_type &isec : ilst) {
     FaceVecIterator fiter = isec.second;
     if (contains_id(iv1, iv2,
                     fiter->iv1, fiter->iv2, fiter->iv3))
@@ -1545,7 +1545,7 @@ void RendIntData::calcEdgeIntrsec()
   
   buildVertVisList();
   
-  BOOST_FOREACH (const SEEdge &elem, m_silEdges) {
+  for (const SEEdge &elem : m_silEdges) {
     pv1 = m_vertvec[elem.iv1];
     pv2 = m_vertvec[elem.iv2];
 
@@ -1581,7 +1581,7 @@ void RendIntData::calcEdgeIntrsec()
     Vector4D v12 = pv2->v - pv1->v;
     double l12 = v12.length();
     K::Point_3 psec;
-    BOOST_FOREACH (const IntrsecList::value_type &isec, ilst) {
+    for (const IntrsecList::value_type &isec : ilst) {
       FaceVecIterator fiter = isec.second;
 
       if (contains_id(elem.iv1, elem.iv2,
@@ -1635,7 +1635,7 @@ void RendIntData::calcSilhIntrsec(double divw)
   // build SEC point list and vertex visibility list (in silh mode)
   buildVertVisList();
   
-  BOOST_FOREACH (const SEEdge &elem, m_silEdges) {
+  for (const SEEdge &elem : m_silEdges) {
     pv1 = m_vertvec[elem.iv1];
     pv2 = m_vertvec[elem.iv2];
 
@@ -1708,7 +1708,7 @@ void RendIntData::calcSilhIntrsec(double divw)
 void RendIntData::writeEdgeLines(PrintStream &ps)
 {
   
-  BOOST_FOREACH (const SEEdge &elem, m_silEdges) {
+  for (const SEEdge &elem : m_silEdges) {
     const int iv1 = elem.iv1;
     const int iv2 = elem.iv2;
     MeshVert *pv1 = m_vertvec[iv1];
@@ -1850,7 +1850,7 @@ void RendIntData::writeSilhLines(PrintStream &ps)
 {
   int j;
   
-  BOOST_FOREACH (const SEEdge &elem, m_silEdges) {
+  for (const SEEdge &elem : m_silEdges) {
     const int iv1 = elem.iv1;
     const int iv2 = elem.iv2;
     MeshVert *pv1 = m_vertvec[iv1];
@@ -1920,7 +1920,7 @@ void RendIntData::writeCornerPoints(PrintStream &ps)
   const double clipz = m_dClipZ;
 
   // write corner points
-  BOOST_FOREACH (const SEVertex &elem, m_secpts) {
+  for (const SEVertex &elem : m_secpts) {
     /*
     pv1 = m_pIntData->m_vertvec[elem.iv];
     if (elem.bvis)

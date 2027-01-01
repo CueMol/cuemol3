@@ -176,7 +176,7 @@ public:
     if (m_bLog) {
       LOG_DPRINTLN("=====");
       LOG_DPRINTLN("Mol[%s] Atom contacts in %.2f -- %.2f Angstroms:", pMol->getName().c_str(), m_rmin, m_rmax);
-      BOOST_FOREACH (const IntrSet::value_type &elem, intrset) {
+      for (const IntrSet::value_type &elem : intrset) {
         MolAtomPtr pA1 = pMol->getAtom(elem.first);
         MolAtomPtr pA2 = pMol->getAtom(elem.second);
         double dist = (pA1->getPos() - pA2->getPos()).length();
@@ -191,7 +191,7 @@ public:
 
     i=0;
     LString rval;
-    BOOST_FOREACH (const IntrSet::value_type &elem, intrset) {
+    for (const IntrSet::value_type &elem : intrset) {
       if (i>=m_nMax) {
         LOG_DPRINTLN("%d Labels are limited by max_labels(%d)", intrset.size(), m_nMax);
         break;
@@ -334,7 +334,7 @@ public:
     if (m_bLog) {
       LOG_DPRINTLN("=====");
       LOG_DPRINTLN("Mol[%s] Atom contacts in %.2f -- %.2f Angstroms:", pMol->getName().c_str(), m_rmin, m_rmax);
-      BOOST_FOREACH (const IntrSet::value_type &elem, intrset) {
+      for (const IntrSet::value_type &elem : intrset) {
         MolAtomPtr pA1 = pMol->getAtom(elem.first);
         MolAtomPtr pA2 = pMol2->getAtom(elem.second);
         double dist = (pA1->getPos() - pA2->getPos()).length();
@@ -349,7 +349,7 @@ public:
 
     i=0;
     LString rval;
-    BOOST_FOREACH (const IntrSet::value_type &elem, intrset) {
+    for (const IntrSet::value_type &elem : intrset) {
       if (i>=m_nMax) {
         LOG_DPRINTLN("%d Labels are limited by max_labels(%d)", intrset.size(), m_nMax);
         break;

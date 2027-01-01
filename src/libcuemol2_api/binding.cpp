@@ -63,7 +63,7 @@ namespace cuemol2 {
 
     LString rstr = "[";
     bool ffirst = true;
-    BOOST_FOREACH (const LString &str, ls) {
+    for (const LString &str : ls) {
         MB_DPRINTLN("GACNJSON> class %s", str.c_str());
         if (!ffirst) rstr += ",";
         rstr += "\"" + str + "\"";

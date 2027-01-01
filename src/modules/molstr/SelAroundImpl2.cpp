@@ -54,7 +54,7 @@ typedef K_neighbor_search::Distance                         Distance;
     std::deque<int>     indices;
     int na=0;
     
-    BOOST_FOREACH (int aid, idset) {
+    for (int aid : idset) {
       MolAtomPtr pa = pMol->getAtom(aid);
       if (pa.isnull()) continue;
       pos = pa->getPos();

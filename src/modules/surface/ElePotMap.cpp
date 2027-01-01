@@ -100,7 +100,7 @@ double ElePotMap::smoothHelper(int x, int y, int z)
   double sum = 0.0;
   const int ne = m_deltas.size();
 
-  BOOST_FOREACH(DeltaList::value_type del, m_deltas) {
+  for (DeltaList::value_type del : m_deltas) {
     //DeltaList::const_iterator iter = m_deltas.begin();
     //for (; iter!=m_deltas.end(); ++iter) {
     const int ix = x + del.dx;

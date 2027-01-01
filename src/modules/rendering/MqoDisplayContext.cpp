@@ -208,7 +208,7 @@ void MqoDisplayContext::writeMaterials()
       writeColor(i, pdat, cind);
     }
 
-    BOOST_FOREACH(ColorTable::grads_type::value_type &entry, pdat->m_clut.m_grads) {
+    for (ColorTable::grads_type::value_type &entry : pdat->m_clut.m_grads) {
       const RendIntData::ColIndex &gd = entry.first;
       for (int j=1; j<=m_nGradDiv-1; j++) {
         double rho = double(j)/double(m_nGradDiv);

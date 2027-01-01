@@ -444,7 +444,7 @@ std::vector<ObjectPtr> Scene::getObjectsByName(const LString &name) const
 
 ObjectPtr Scene::getObjectByName(const LString &name) const
 {
-  BOOST_FOREACH(const data_t::value_type &i, m_data) {
+  for (const data_t::value_type &i : m_data) {
     // if (pObj.isnull) continue;
     if (i.second->getName().equals(name))
       return i.second;
@@ -467,14 +467,14 @@ int Scene::getAllObjectUIDs(std::list<qlib::uid_t> &uids) const
   // sort by ui_order
   std::vector<ObjectPtr> tmpvec;
   {
-    BOOST_FOREACH (const data_t::value_type &i, m_data) {
+    for (const data_t::value_type &i : m_data) {
       tmpvec.push_back(i.second);
     }
     std::sort(tmpvec.begin(), tmpvec.end(), objsort_less);
   }
 
   int nret = 0;
-  BOOST_FOREACH (const ObjectPtr &i, tmpvec) {
+  for (const ObjectPtr &i : tmpvec) {
     uids.push_back(i->getUID());
     ++nret;
   }
@@ -492,7 +492,7 @@ LString Scene::getObjUIDList() const
   getAllObjectUIDs(uids);
 
   bool bFirst = true;
-  BOOST_FOREACH (qlib::uid_t i, uids) {
+  for (qlib::uid_t i : uids) {
     if (!bFirst)
       rval += ",";
     rval += LString::format("%d", i);
@@ -1122,7 +1122,7 @@ ViewPtr Scene::getView(qlib::uid_t uid) const
 
 ViewPtr Scene::getViewByName(const LString &name) const
 {
-  BOOST_FOREACH(const viewtab_t::value_type &i, m_viewtab) {
+  for (const viewtab_t::value_type &i : m_viewtab) {
     if (i.second->getName().equals(name))
       return i.second;
   }
@@ -1450,7 +1450,7 @@ LString Scene::getSceneDataJSON(bool bGroup) const
   std::list<qlib::uid_t> obj_uids;
   getAllObjectUIDs(obj_uids);
 
-  BOOST_FOREACH (qlib::uid_t objid, obj_uids) {
+  for (qlib::uid_t objid : obj_uids) {
     // if (iter!=m_data.begin())
     rval += ",\n";
     rval += "{";
@@ -1754,7 +1754,7 @@ void Scene::setCamToViewAnim(qlib::uid_t viewid, const LString &name, bool bAnim
   }*/
 
   if (viewid==qlib::invalid_uid) {
-    BOOST_FOREACH(const viewtab_t::value_type &i, m_viewtab) {
+    for (const viewtab_t::value_type &i : m_viewtab) {
       qlib::uid_t id = i.first;
       if (id!=qlib::invalid_uid)
         Scene::setCamToViewAnim(id, name, bAnim);
@@ -1919,7 +1919,7 @@ void Scene::writeTo2(qlib::LDom2Node *pNode) const
   // Write objects of the scene
   qlib::UIDList obj_uids;
   getAllObjectUIDs(obj_uids);
-  BOOST_FOREACH (qlib::uid_t objid, obj_uids) {
+  for (qlib::uid_t objid : obj_uids) {
     ObjectPtr obj = getObject(objid);
     qlib::LDom2Node *pChNode = pNode->appendChild();
     pChNode->setTagName("object");
@@ -1954,7 +1954,8 @@ void Scene::stylesWriteTo(qlib::LDom2Node *pNode) const
 
   // Iterate reversed order:
   //  The first node is higest priority, so is defined last in the file!!
-  BOOST_REVERSE_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (auto rit = pSL->rbegin(); rit != pSL->rend(); ++rit) {
+    StyleList::value_type pSet = *rit;
 
     // make child "styles" node
     qlib::LDom2Node *pChNode = pNode->appendChild();
@@ -2019,7 +2020,7 @@ void Scene::stylesWriteTo(qlib::LDom2Node *pNode) const
       }
     }
 
-  } // BOOST_FOREACH
+  }
 
 }
 
@@ -2408,7 +2409,7 @@ void Scene::forceEmbed()
   if (pSL==NULL || pSL->empty())
     return;
 
-  BOOST_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (StyleList::value_type pSet : *pSL) {
     // A style file of the application keeps its source: whether it is
     // referred to or embedded depends on the target version only
     // (see stylesWriteTo).
@@ -2440,7 +2441,7 @@ void Scene::setIccFileName(const LString &fn)
 
   fs::path fname = qlib::utf8ToPath(fn), iccpath;
 
-  BOOST_FOREACH (const LString &pathstr, ls) {
+  for (const LString &pathstr : ls) {
     fs::path spath = qlib::utf8ToPath(pathstr);
     spath /= fname;
     if (fs::is_regular_file(spath)) {

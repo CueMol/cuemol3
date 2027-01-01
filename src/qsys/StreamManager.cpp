@@ -146,7 +146,7 @@ bool StreamManager::isReaderRegistered(const LString &abiname)
 
 InOutHandler *StreamManager::createHandlerPtr(const LString &nickname, int nCatID) const
 {
-  BOOST_FOREACH(const data_t::value_type &entry, m_rdrinfotab) {
+  for (const data_t::value_type &entry : m_rdrinfotab) {
     const LString &nknm = entry.second.nickname;
     if (!nickname.equals(nknm))
       continue;
@@ -195,7 +195,7 @@ LString StreamManager::getIOHInfoJSONImpl(int aCatID) const
 
   rval += "({ ";
 
-  BOOST_FOREACH(const data_t::value_type &entry, m_rdrinfotab) {
+  for (const data_t::value_type &entry : m_rdrinfotab) {
     //iter = m_rdrinfotab.begin();
     //for (i=0; iter!=m_rdrinfotab.end(); ++iter) {
     //if (iter->second.bWriter!=bWriter)
@@ -220,7 +220,7 @@ LString StreamManager::getIOHInfoJSONImpl(int aCatID) const
   rval += "],\n";
   tmps.erase(tmps.begin(), tmps.end());
   
-  BOOST_FOREACH(const data_t::value_type &entry, m_rdrinfotab) {
+  for (const data_t::value_type &entry : m_rdrinfotab) {
     //iter = m_rdrinfotab.begin();
     //for (i=0; iter!=m_rdrinfotab.end(); ++iter) {
     if (entry.second.nCatID!=aCatID)
@@ -236,7 +236,7 @@ LString StreamManager::getIOHInfoJSONImpl(int aCatID) const
   rval += "],\n";
   tmps.erase(tmps.begin(), tmps.end());
 
-  BOOST_FOREACH(const data_t::value_type &entry, m_rdrinfotab) {
+  for (const data_t::value_type &entry : m_rdrinfotab) {
     //iter = m_rdrinfotab.begin();
     //for (i=0; iter!=m_rdrinfotab.end(); ++iter) {
     //if (iter->second.bWriter!=bWriter)
@@ -263,7 +263,7 @@ LString StreamManager::getInfoJSON2() const
   rval += "[";
 
   bool bFirst = true;
-  BOOST_FOREACH(const data_t::value_type &entry, m_rdrinfotab) {
+  for (const data_t::value_type &entry : m_rdrinfotab) {
 
     if (!bFirst)
       rval += ",";
@@ -575,7 +575,7 @@ LString StreamManager::findCompatibleWriterNamesForObj(qlib::uid_t objid)
   const int kCatID = InOutHandler::IOH_CAT_OBJWRITER;
   qlib::LStringList ls;
 
-  BOOST_FOREACH(const data_t::value_type &entry, m_rdrinfotab) {
+  for (const data_t::value_type &entry : m_rdrinfotab) {
     const LString &nknm = entry.second.nickname;
     if (kCatID!=entry.second.nCatID)
       continue;
@@ -697,7 +697,7 @@ qlib::LVarArray StreamManager::rendArrayFromXML(const qlib::LByteArrayPtr &pbuf,
   rval[0].setStringValue(grpname);
 
   int i=1;
-  BOOST_FOREACH (RendererPtr pRend, rends) {
+  for (RendererPtr pRend : rends) {
     LScriptable *p = pRend.copy();
     rval[i].setObjectPtr(p);
     ++i;

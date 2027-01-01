@@ -551,7 +551,7 @@ void LuxRendDisplayContext::writeMaterials(PrintStream &ps)
   m_pIntData->m_clut.indexGradients();
 
   // write gradient color entries
-  BOOST_FOREACH(ColorTable::grads_type::value_type &entry, m_pIntData->m_clut.m_grads) {
+  for (ColorTable::grads_type::value_type &entry : m_pIntData->m_clut.m_grads) {
     const RendIntData::ColIndex &gd = entry.first;
     LString mat1 = makeColorMatName(gd.cid1);
     LString mat2 = makeColorMatName(gd.cid2);
@@ -633,7 +633,7 @@ void LuxRendDisplayContext::writeSpheres(PrintStream &ps)
 
   const double clipz = m_pIntData->m_dClipZ;
 
-  BOOST_FOREACH (RendIntData::Sph *p, m_pIntData->m_spheres) {
+  for (RendIntData::Sph *p : m_pIntData->m_spheres) {
 
     if (clipz<0.0 ||
         clipz > (p->v1.z() - p->r)) {
@@ -664,7 +664,7 @@ void LuxRendDisplayContext::writeCyls(PrintStream &ps)
 
   const double clipz = m_pIntData->m_dClipZ;
 
-  BOOST_FOREACH (RendIntData::Cyl *p, m_pIntData->m_cylinders) {
+  for (RendIntData::Cyl *p : m_pIntData->m_cylinders) {
 
     Vector4D v1 = p->v1, v2 = p->v2;
     double w1 = p->w1, w2 = p->w2;
@@ -765,7 +765,7 @@ void LuxRendDisplayContext::writeMeshes(PrintStream &ps)
   std::vector<MeshVert *> pmary(nverts); // = MB_NEW MeshVert *[nverts];
   int nsolid=0, ngrad=0;
   i=0;
-  BOOST_FOREACH (MeshVert *pelem, pMesh->m_verts) {
+  for (MeshVert *pelem : pMesh->m_verts) {
     ColorTable::elem_t ic = pelem->c;
     if (!ic.isGrad())
       ++nsolid;
@@ -867,7 +867,7 @@ void LuxRendDisplayContext::writeMeshes(PrintStream &ps)
   std::vector<int> vidmap(nverts);
   
   int nprfaces = 0;
-  BOOST_FOREACH (const facetype_t &elem, tpflags) {
+  for (const facetype_t &elem : tpflags) {
     bool bGrad = elem.first;
     // make VID map
     for (i=0; i<nverts; ++i) vidmap[i] = -1;
@@ -1035,7 +1035,7 @@ void LuxRendDisplayContext::writeLines(PrintStream &ps)
   const double line_scale = getLineScale();
   const double clipz = m_pIntData->m_dClipZ;
 
-  BOOST_FOREACH(RendIntData::Line *p, m_pIntData->m_lines) {
+  for (RendIntData::Line *p : m_pIntData->m_lines) {
 
     Vector4D v1 = p->v1, v2 = p->v2;
     double w = p->w;

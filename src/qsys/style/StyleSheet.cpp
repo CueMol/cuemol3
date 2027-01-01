@@ -33,7 +33,7 @@ void StyleSheet::setStyleNames(const LString &s)
   std::list<LString> ls;
   s.split(',', ls);
 
-  BOOST_FOREACH(LString &str, ls) {
+  for (LString &str : ls) {
     //str = str.trim();
     m_styl.push_front(str.trim());
   }
@@ -44,7 +44,7 @@ void StyleSheet::setStyleNames(const LString &s)
   // TO DO: check the validity of the style sheet names in m_styl
   /*
   StyleMgr *pSM = StyleMgr::getInstance();
-  BOOST_REVERSE_FOREACH(const LString &nm, m_styl) {
+  for (const LString &nm : m_styl) {
     LDom2Node *pSty = pSM->getStyleNode(nm, m_nScopeID);
   }
    */
@@ -86,7 +86,7 @@ void StyleSheet::applyStyleHelper(const LString &parent_name, LScriptable *pthat
   pthat->getPropNames(nameset);
   qlib::PropSpec spec;
 
-  BOOST_FOREACH(const LString &key, nameset) {
+  for (const LString &key : nameset) {
 
     try {
       // Get the property's spec description
@@ -249,7 +249,7 @@ LDom2Node *StyleSheet::resolveStyleSheet(const LString &keyname)
   LString style_name;
 
   // Check the style sheet name list, from the last to the first.
-  BOOST_FOREACH(const LString &style_name, m_styl) {
+  for (const LString &style_name : m_styl) {
     //LString dotname = style_name + "." + keyname;
     //MB_DPRINTLN("ResolveSS> Search style node for dotname=%s", dotname.c_str());
     pNode = pMgr->getStyleNode2(style_name, keyname, m_nScopeID);

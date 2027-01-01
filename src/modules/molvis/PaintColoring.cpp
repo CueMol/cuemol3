@@ -160,7 +160,7 @@ PaintColoring::~PaintColoring()
 
 bool PaintColoring::getAtomColor(MolAtomPtr pAtom, ColorPtr &color)
 {
-  BOOST_FOREACH(const PaintTuple &pt, m_coltab) {
+  for (const PaintTuple &pt : m_coltab) {
     if (pt.first->isSelected(pAtom)) {
       color = pt.second;
       return true;
@@ -358,7 +358,7 @@ void PaintColoring::writeTo2(qlib::LDom2Node *pNode) const
   // write properties
   super_t::writeTo2(pNode);
 
-  BOOST_FOREACH(const PaintTuple &pt, m_coltab) {
+  for (const PaintTuple &pt : m_coltab) {
     qlib::LDom2Node *pChNode = pNode->appendChild("paint");
     // always in child element
     pChNode->setAttrFlag(false);

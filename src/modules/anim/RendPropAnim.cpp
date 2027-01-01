@@ -55,7 +55,7 @@ void RendPropAnim::setRendNames(LString val)
   std::list<LString> ls, tmpl;
   val.split(',', ls);
   
-  BOOST_FOREACH (const LString &elem, ls) {
+  for (const LString &elem : ls) {
     LString sobj, srend;
     int spos = elem.indexOf('/');
     if (spos<0) {
@@ -85,7 +85,7 @@ void RendPropAnim::getTgtUIDs(qsys::AnimMgr *pMgr, std::vector<qlib::uid_t> &arr
 
   qsys::ScenePtr pSc = pMgr->getTgtScene();
   fillRendArray(pSc);
-  BOOST_FOREACH (qsys::RendererPtr pRend, m_rendPtrList) {
+  for (qsys::RendererPtr pRend : m_rendPtrList) {
     arry.push_back(pRend->getUID());
   }
 }
@@ -98,7 +98,7 @@ void RendPropAnim::fillRendArray(qsys::ScenePtr pScene)
   int ntotal = m_rendNameList.size();
   m_rendPtrList.reserve(ntotal);
 
-  BOOST_FOREACH (const nmlist_t::value_type &elem, m_rendNameList) {
+  for (const nmlist_t::value_type &elem : m_rendNameList) {
     const LString &sobj = elem.first;
     const LString &srend = elem.second;
     if (sobj.isEmpty()) {

@@ -17,7 +17,7 @@ LString StyleMgr::getStrImpl(const LString &key, qlib::uid_t nScopeID)
 {
   StyleList *pSL = getCreateStyleList(nScopeID);
 
-  BOOST_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (StyleList::value_type pSet : *pSL) {
     LString rval;
     if (pSet->getString(key, rval)) {
       return rval;
@@ -53,7 +53,7 @@ int StyleMgr::getMultiPath(const LString &akey, qlib::uid_t nScopeID, std::list<
 
   StyleList *pSL = getCreateStyleList(nScopeID);
 
-  BOOST_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (StyleList::value_type pSet : *pSL) {
     LString rval = pSet->getPath(akey);
     if (!rval.isEmpty()) {
       ls.push_back(rval);
@@ -154,7 +154,7 @@ LString StyleMgr::getStrDataDefsJSON(const LString &cat,
   else {
     StyleList *pSL = getCreateStyleList(nScopeID);
     bool bfirst = true;
-    BOOST_FOREACH(StyleList::value_type pSet, *pSL) {
+    for (StyleList::value_type pSet : *pSL) {
       LString elem = pSet->getStrDataNamesJSON("string", cat, false);
       if (elem.isEmpty())
         continue;

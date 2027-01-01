@@ -151,12 +151,12 @@ void WbpSceneExporter::writeBrush()
   // convert to unique set
   std::set<LString> uniqset;
   uniqset.insert("default");
-  BOOST_FOREACH (const LString &brush, m_refBrushList) {
+  for (const LString &brush : m_refBrushList) {
     uniqset.insert(brush.trim(" \r\n\t"));
   }
 
   bool bWritten = false;
-  BOOST_FOREACH (const LString &brush, uniqset) {
+  for (const LString &brush : uniqset) {
     LString def = pSM->getMaterial(brush, "warabi_brush");
     if (!def.isEmpty()) {
       def = def.trim(" \r\n\t");
@@ -254,7 +254,7 @@ void WbpSceneExporter::writeMqoObj(const LString &name)
   style_names.split(',', ls);
 
   LString brush_def, brush_refs;
-  BOOST_FOREACH(LString &str, ls) {
+  for (LString &str : ls) {
     LString str2 = str.trim();
     qlib::LDom2Node *pNode = pSM->getStyleNode2(str2, "brush", pScene->getUID());
     if (pNode!=NULL) {
@@ -357,7 +357,7 @@ void WbpSceneExporter::writeWbp()
   std::deque<LString> matnames;
   pdc->getMqoMatNames(matnames);
   Vector4D vcol;
-  BOOST_FOREACH (const LString &name, matnames) {
+  for (const LString &name : matnames) {
     if (pdc->getMqoMatColor(name, vcol)) {
       ps.formatln("Material \"%s\" : {", name.c_str());
       ps.formatln("  Color : [%f, %f, %f]", vcol.x(), vcol.y(), vcol.z());
@@ -382,7 +382,7 @@ void WbpSceneExporter::writeWbp()
   m_strMqoObjs = LString();
   std::deque<LString> objnames;
   pdc->getMqoObjNames(objnames);
-  BOOST_FOREACH (const LString &name, objnames) {
+  for (const LString &name : objnames) {
     writeMqoObj(name);
   }
 

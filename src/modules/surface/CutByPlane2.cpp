@@ -166,7 +166,7 @@ void CutByPlane2::doit(double cden, const Vector4D &norm, const Vector4D &pos,
 #if 0 //def MB_DEBUG
   {
     int j=0;
-    BOOST_FOREACH (Boundary *pbndry, m_outers) {
+    for (Boundary *pbndry : m_outers) {
       Boundary &outer = *pbndry;
       Vector2D v2d;
       LOG_DPRINTLN("=== %d ===", j);

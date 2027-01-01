@@ -322,7 +322,7 @@ void LuxCoreDisplayContext::writeMeshes(PrintStream &ps)
   Vector4D vc;
 
   //for (i=0; i<nverts; i++) {
-  BOOST_FOREACH (MeshVert *p, pMesh->m_verts) {
+  for (MeshVert *p : pMesh->m_verts) {
     // Vertex
     if (!qlib::isFinite(p->v.x()) ||
         !qlib::isFinite(p->v.y()) ||
@@ -351,7 +351,7 @@ void LuxCoreDisplayContext::writeMeshes(PrintStream &ps)
   }
 
   //for (i=0; i<nfaces; i++) {
-  BOOST_FOREACH (const MeshFace &p, pMesh->m_faces) {
+  for (const MeshFace &p : pMesh->m_faces) {
     ps2.format("3 %d %d %d\n", p.iv1, p.iv2, p.iv3);
   }
 

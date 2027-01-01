@@ -596,7 +596,7 @@ LString MTZ2MapReader::getColumnInfoJSON()
 
   bool bFirst = true;
   rval = "[";
-  BOOST_FOREACH(const qlib::MapTable<Column>::value_type &elem, m_columns) {
+  for (const qlib::MapTable<Column>::value_type &elem : m_columns) {
     const Column &col = elem.second;
     if (!bFirst) rval += ",";
     rval += "{";

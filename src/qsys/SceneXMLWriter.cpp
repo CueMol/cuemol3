@@ -455,7 +455,7 @@ SceneXMLWriter::rendArrayToByteArray(const std::list<RendererPtr> &rendary, cons
   LString top_type = "renderers";
 
   // check scene ID
-  BOOST_FOREACH (RendererPtr pRend, rendary) {
+  for (RendererPtr pRend : rendary) {
     if (nSceneID==qlib::invalid_uid)
       nSceneID = pRend->getSceneID();
     else if (nSceneID != pRend->getSceneID())
@@ -476,7 +476,7 @@ SceneXMLWriter::rendArrayToByteArray(const std::list<RendererPtr> &rendary, cons
     pNode->setStrAttr("group", grpname);
   }
 
-  BOOST_FOREACH (RendererPtr pRend, rendary) {
+  for (RendererPtr pRend : rendary) {
     qlib::LDom2Node *pChNode = pNode->appendChild("renderer");
     pChNode->setTypeName( pRend->getTypeName() );
     // always in child element

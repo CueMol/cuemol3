@@ -489,7 +489,8 @@ void StyleFile::saveToNode(LDom2Node *pNode, qlib::uid_t nScopeID, const LString
 
   // Iterate reversed order:
   //  The first node is higest priority, so is defined last in the file!!
-  BOOST_REVERSE_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (auto rit = pSL->rbegin(); rit != pSL->rend(); ++rit) {
+    StyleList::value_type pSet = *rit;
 
     // make child "styles" node
     qlib::LDom2Node *pChNode = pNode->appendChild();
@@ -512,6 +513,6 @@ void StyleFile::saveToNode(LDom2Node *pNode, qlib::uid_t nScopeID, const LString
       }
     }
 
-  } // BOOST_FOREACH
+  }
 }
 

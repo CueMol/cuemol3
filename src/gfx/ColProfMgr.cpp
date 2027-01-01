@@ -80,7 +80,7 @@ bool ColProfMgr::init()
 void ColProfMgr::fini()
 {
   qlib::SingletonBase<ColProfMgr>::fini();
-  /*BOOST_FOREACH (data_t::value_type &elem, m_data) {
+  /*for (data_t::value_type &elem : m_data) {
     delete elem.second;
   }*/
 }

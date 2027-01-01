@@ -342,7 +342,7 @@ bool NameLabelRenderer::addLabel(MolAtomPtr patom, const LString &label /*= LStr
   if (!label.isEmpty())
     newlab.str = label;
 
-  BOOST_FOREACH(NameLabel &nlab, *m_pdata) {
+  for (NameLabel &nlab : *m_pdata) {
     if (newlab.equals(nlab))
       return false; // already labeled
   }
@@ -370,12 +370,12 @@ bool NameLabelRenderer::addLabel(MolAtomPtr patom, const LString &label /*= LStr
 void NameLabelRenderer::restoreLabels(const NameLabelList &labs)
 {
   // The cached images belong to the labels being replaced.
-  BOOST_FOREACH(NameLabel &nlab, *m_pdata) {
+  for (NameLabel &nlab : *m_pdata) {
     if (nlab.m_nCacheID >= 0)
       m_pixCache.remove(nlab.m_nCacheID);
   }
   *m_pdata = labs;
-  BOOST_FOREACH(NameLabel &nlab, *m_pdata) {
+  for (NameLabel &nlab : *m_pdata) {
     nlab.m_nCacheID = -1;
   }
   qsys::ScenePtr pScene = getScene();
@@ -425,7 +425,7 @@ bool NameLabelRenderer::resetLabelFormats()
 {
   const NameLabelList before = *m_pdata;
   bool bChanged = false;
-  BOOST_FOREACH(NameLabel &nlab, *m_pdata) {
+  for (NameLabel &nlab : *m_pdata) {
     if (nlab.fmt.isEmpty() && nlab.str.isEmpty())
       continue;
     nlab.fmt = LString();
@@ -448,7 +448,7 @@ LString NameLabelRenderer::getLabelAtomIDsJSON() const
 {
   LString out = "[";
   bool first = true;
-  BOOST_FOREACH(const NameLabel &nlab, *m_pdata) {
+  for (const NameLabel &nlab : *m_pdata) {
     if (nlab.aid < 0)
       continue;
     if (!first)
@@ -487,7 +487,7 @@ bool NameLabelRenderer::setLabelFormatImpl(int aid, const LString &fmtstr)
     return false;
   }
 
-  BOOST_FOREACH(NameLabel &nlab, *m_pdata) {
+  for (NameLabel &nlab : *m_pdata) {
     if (nlab.aid != aid)
       continue;
     // Relabel: drop the cached image so render() makes the new text.
@@ -603,7 +603,7 @@ void NameLabelRenderer::setFontWgt(const LString &val)
 void NameLabelRenderer::invalidateAll()
 {
   m_pixCache.invalidateAll();
-  BOOST_FOREACH(NameLabel &value, *m_pdata) {
+  for (NameLabel &value : *m_pdata) {
     value.m_nCacheID = -1;
   }  
 }
@@ -667,7 +667,7 @@ void NameLabelRenderer::writeTo2(qlib::LDom2Node *pNode) const
   MolCoordPtr pobj = getClientMol();
   MB_ASSERT(!pobj.isnull());
   
-  BOOST_FOREACH(NameLabel &value, *m_pdata) {
+  for (NameLabel &value : *m_pdata) {
 
     // A label read from a file keeps its atom as text until it is first
     // drawn (makeLabelStr resolves it); write that text back rather than

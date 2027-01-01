@@ -341,7 +341,7 @@ void MapSurfRenderer::render(DisplayContext *pdl)
 
 #ifdef SHOW_NORMAL
   pdl->startLines();
-  BOOST_FOREACH (const Vector4D &elem, m_tmpv) {
+  for (const Vector4D &elem : m_tmpv) {
     pdl->vertex(elem);
   }
   pdl->end();

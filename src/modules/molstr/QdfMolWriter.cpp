@@ -104,7 +104,7 @@ void QdfMolWriter::writeMolData()
   strnames.split(',', names);
 
   qsys::ObjExtData::DataTab values;
-  BOOST_FOREACH (const LString &elem, names) {
+  for (const LString &elem : names) {
     qsys::ObjExtDataPtr pExt = m_pMol->getExtData(elem);
     if (!pExt.isnull())
       pExt->writeQdfData(values);
@@ -119,7 +119,7 @@ void QdfMolWriter::writeMolData()
 
   os.defData("mol", 1);
 
-  BOOST_FOREACH (qsys::ObjExtData::DataTab::value_type &elem, values) {
+  for (qsys::ObjExtData::DataTab::value_type &elem : values) {
     int len = elem.second.length();
     os.defFixedStr(elem.first, len);
   }
@@ -127,7 +127,7 @@ void QdfMolWriter::writeMolData()
   os.startData();
 
   os.startRecord();
-  BOOST_FOREACH (qsys::ObjExtData::DataTab::value_type &elem, values) {
+  for (qsys::ObjExtData::DataTab::value_type &elem : values) {
     os.writeFixedStr(elem.first, elem.second);
   }
   os.endRecord();
@@ -311,7 +311,7 @@ void QdfMolWriter::writeAtomData()
       bHasAnisou = true;
     std::set<LString> propnames;
     pAtom->getAtomPropNames(propnames);
-    BOOST_FOREACH (const LString &nm, propnames) {
+    for (const LString &nm : propnames) {
       
       LString type = pAtom->getPropTypeName(nm);
       RecElem re;
@@ -344,7 +344,7 @@ void QdfMolWriter::writeAtomData()
         }
         ii->second = re;
       }
-    } // BOOST_FOREACH (const LString &nm, propnames) {
+    }
   }
   
   int nprops = prop_typemap.size();
@@ -389,7 +389,7 @@ void QdfMolWriter::writeAtomData()
   }    
 
   // Atom props
-  BOOST_FOREACH (const TypeMap::value_type &elem, prop_typemap) {
+  for (const TypeMap::value_type &elem : prop_typemap) {
     const LString &nm = elem.first;
     const RecElem &re = elem.second;
     LString recname = PROP_PFX+nm;
@@ -452,7 +452,7 @@ void QdfMolWriter::writeAtomData()
     }
 
     // Write Atom Props
-    BOOST_FOREACH (const TypeMap::value_type &elem, prop_typemap) {
+    for (const TypeMap::value_type &elem : prop_typemap) {
       const LString &nm = elem.first;
       const RecElem &re = elem.second;
       LString recname = PROP_PFX+nm;

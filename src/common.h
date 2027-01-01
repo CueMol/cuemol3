@@ -138,9 +138,6 @@
 
 #define BOOST_ALL_DYN_LINK 1
 
-// TO DO: use conf values
-#  include <boost/foreach.hpp>
-
 #endif
 
 #define DEFAULT_SYSCONFIG "sysconfig.xml"

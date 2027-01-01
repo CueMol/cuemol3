@@ -105,7 +105,7 @@ void AnimMgr::savePropVal(qlib::uid_t tgt_uid, const LString &propnm)
 
 void AnimMgr::restoreProps()
 {
-  BOOST_FOREACH (const propsave_t::value_type &elem, m_propSave) {
+  for (const propsave_t::value_type &elem : m_propSave) {
     const LString &key = elem.first;
 
     const int cpos = key.indexOf(':');
@@ -171,7 +171,7 @@ void AnimMgr::startImpl()
   /////
 
   m_nState = AM_RUNNING;
-  BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+  for (AnimObjPtr pObj : m_data) {
     pObj->setState(AnimObj::AO_PRE);
   }
 
@@ -181,7 +181,7 @@ void AnimMgr::startImpl()
   typedef std::map<LString, qlib::LScrSp<PropAnim> > prop_tl;
   prop_tl tl;
   
-  BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+  for (AnimObjPtr pObj : m_data) {
     // skip the disabled animobj
     if (pObj->isDisabled())
       continue;
@@ -197,7 +197,7 @@ void AnimMgr::startImpl()
     LString propnm = pPropAnim->getPropName();
     MB_DPRINTLN("anim %s tgtprop=%s", pPropAnim->getName().c_str(), propnm.c_str());
 
-    BOOST_FOREACH (qlib::uid_t elem, uids) {
+    for (qlib::uid_t elem : uids) {
       LString key = LString::format("%d:%s", int( elem ), propnm.c_str());
       prop_tl::iterator iter = tl.find(key);
       if (iter==tl.end()) {
@@ -217,7 +217,7 @@ void AnimMgr::startImpl()
     m_propSave.clear();
   }
 
-  BOOST_FOREACH (const prop_tl::value_type &elem, tl) {
+  for (const prop_tl::value_type &elem : tl) {
     const LString key = elem.first;
     int cpos = key.indexOf(':');
     const LString suid = key.substr(0, cpos);
@@ -311,7 +311,7 @@ void AnimMgr::goTime(qlib::time_value to_tv, ViewPtr pView)
 
   timeline tl;
 
-  BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+  for (AnimObjPtr pObj : m_data) {
     // skip the disabled animobj
     if (pObj->isDisabled())
       continue;
@@ -321,7 +321,7 @@ void AnimMgr::goTime(qlib::time_value to_tv, ViewPtr pView)
     tl.insert(timeline::value_type(en, timeline_tuple(1, pObj)));
   }
 
-  BOOST_FOREACH (timeline::value_type elem, tl) {
+  for (timeline::value_type elem : tl) {
     qlib::time_value tv = elem.first;
     if (tv>to_tv) {
       onTimerImpl(to_tv);
@@ -344,7 +344,7 @@ void AnimMgr::onTimerImpl(qlib::time_value elapsed)
 
   setWorkCam(m_pStartCam);
 
-  BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+  for (AnimObjPtr pObj : m_data) {
     // skip the disabled animobj
     if (pObj->isDisabled())
       continue;
@@ -446,7 +446,7 @@ AnimObjPtr AnimMgr::getAt(int index) const
 
 AnimObjPtr AnimMgr::getByName(const LString & name) const
 {
-  BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+  for (AnimObjPtr pObj : m_data) {
     if (pObj->getName().equals(name))
       return pObj;
   }
@@ -592,7 +592,7 @@ void AnimMgr::update()
 
   // adj total length
   qlib::time_value len = 0;
-  BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+  for (AnimObjPtr pObj : m_data) {
     //qlib::time_value st = pObj->getAbsStart();
     qlib::time_value en = pObj->getAbsEnd();
     if (en>len)
@@ -768,14 +768,14 @@ void AnimMgr::resolveRelTime()
 {
   std::vector<std::pair<time_value, time_value> > saved;
   saved.reserve(m_data.size());
-  BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+  for (AnimObjPtr pObj : m_data) {
     saved.push_back(std::make_pair(pObj->getAbsStart(), pObj->getAbsEnd()));
     pObj->setTimeResolved(false);
   }
 
   try {
-    BOOST_FOREACH (AnimObjPtr pObj, m_data) {
-      BOOST_FOREACH (AnimObjPtr pObj2, m_data) {
+    for (AnimObjPtr pObj : m_data) {
+      for (AnimObjPtr pObj2 : m_data) {
         pObj2->setMarked(false);
       }
       resolveTimeImpl(pObj);
@@ -783,7 +783,7 @@ void AnimMgr::resolveRelTime()
   }
   catch (...) {
     size_t i = 0;
-    BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+    for (AnimObjPtr pObj : m_data) {
       pObj->setAbsStart(saved[i].first);
       pObj->setAbsEnd(saved[i].second);
       pObj->setTimeResolved(false);
@@ -815,7 +815,7 @@ void AnimMgr::resolveTimeImpl(AnimObjPtr pObj)
   }
     
   AnimObjPtr pRefObj;
-  BOOST_FOREACH (AnimObjPtr pObj, m_data) {
+  for (AnimObjPtr pObj : m_data) {
     if (ref.equals(pObj->getName())) {
       pRefObj = pObj;
       break;

@@ -273,8 +273,7 @@ bool getChargeImpl(ResiToppar *pTop, const LString &id, const LString &ns,
   double prot_chg = 0.0;
   double val;
   ResiToppar::BondList *pBL= pTop->getBondList();
-  BOOST_FOREACH (const TopBond *pBond,
-                 *pBL) {
+  for (const TopBond *pBond : *pBL) {
     if (pBond->a1->name.equals(id)) {
       if (pBond->a2->elem.equals("H")) {
         if (getChargeImpl(pTop, pBond->a2->name, ns, true, val))
@@ -325,8 +324,7 @@ bool TopparManager::getCharge(MolAtomPtr pAtom, bool bExplH,
 
   double prot_chg = 0.0;
   ResiToppar::BondList *pBL= pTop->getBondList();
-  BOOST_FOREACH (const TopBond *pBond,
-                 *pBL) {
+  for (const TopBond *pBond : *pBL) {
     if (pBond->a1==pTA) {
       if (pBond->a2->elem.equals("H"))
         prot_chg += pBond->a2->charge;

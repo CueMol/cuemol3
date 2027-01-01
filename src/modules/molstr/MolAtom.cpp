@@ -199,7 +199,7 @@ LString MolAtom::toString() const
 
 bool MolAtom::isBonded(int aid) const
 {
-  BOOST_FOREACH(MolBond *pelem, m_bonded) {
+  for (MolBond *pelem : m_bonded) {
     if (pelem->getAtom1()==aid)
       return true;
     if (pelem->getAtom2()==aid)
@@ -210,7 +210,7 @@ bool MolAtom::isBonded(int aid) const
 
 MolBond *MolAtom::getBond(int aid) const
 {
-  BOOST_FOREACH(MolBond *pelem, m_bonded) {
+  for (MolBond *pelem : m_bonded) {
     if (pelem->getAtom1()==aid)
       return pelem;
     if (pelem->getAtom2()==aid)

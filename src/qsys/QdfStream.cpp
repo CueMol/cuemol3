@@ -336,7 +336,7 @@ void QdfInStream::readRecordDef()
 
 bool QdfInStream::isDefined(const LString &name) const
 {
-  BOOST_FOREACH (const RecElem &elem, m_recdefs) {
+  for (const RecElem &elem : m_recdefs) {
     if (name.equals(elem.first)) {
       return true;
     }
@@ -822,7 +822,7 @@ void QdfOutStream::startData()
   // write record size
   m_pOut->writeInt32(nreclen);
 
-  BOOST_FOREACH (const RecElem &elem, m_recdefs) {
+  for (const RecElem &elem : m_recdefs) {
     m_pOut->writeStr(elem.first);
     m_pOut->writeInt8(elem.second);
 

@@ -249,7 +249,7 @@ void TubeRenderer::renderSplineTo(TubeMeshBuilder *pmb, SplineCoeff *pCoeff,
     bRingDrawn = true;
 
     //pdl->startLines();
-    //BOOST_FOREACH (const Vector4D &elem, tmpv) {
+    //for (const Vector4D &elem : tmpv) {
     //pdl->vertex(elem);
     //}
     //pdl->end();

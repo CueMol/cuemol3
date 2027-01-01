@@ -192,7 +192,7 @@ namespace gfx {
 
     void dump() const {
       MB_DPRINTLN("HitContext %p size=%d", this, (int)m_data.size());
-      /*BOOST_FOREACH (HittestList *phl, m_data) {
+      /*for (HittestList *phl : m_data) {
 	phl->dump();
 	}*/
     }

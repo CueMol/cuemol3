@@ -114,7 +114,7 @@ TopBond *ResiPatch::addBond(const LString &a1name, const LString &a2name, int mo
 
 TopBond *ResiPatch::getBond(const LString &a1name, const LString &a2name) const
 {
-  BOOST_FOREACH(TopBond *pElem, m_bondList) {
+  for (TopBond *pElem : m_bondList) {
     if (pElem->a1name.equalsIgnoreCase(a1name) &&
 	pElem->a2name.equalsIgnoreCase(a2name))
       return pElem;

@@ -249,7 +249,6 @@ void MolCoord::calcBasePair(double cutoff, double tilt)
       double dmin = 1.0e100;
       int imin = -1;
 
-      //BOOST_FOREACH(int aid, resvec) {
       for (int ii = 0; ii<nfound; ++ii) {
         int aid = resvec[ii];
         if (aid==iaid)
@@ -305,7 +304,7 @@ void MolCoord::calcBasePair(double cutoff, double tilt)
 
     int imax = 0;
     MolResidue *pMaxRes = NULL;
-    BOOST_FOREACH (const MapNRes::value_type &elem, mapnres) {
+    for (const MapNRes::value_type &elem : mapnres) {
       MB_DPRINTLN("  >> %s %s -- %d",
                   elem.first->getChainName().c_str(), elem.first->getIndex().toString().c_str(),
                   elem.second);

@@ -195,7 +195,7 @@ LString AbstractColor::makeModifFromProps(bool bIgnoreAlpha) const
   std::list<LString> modif;
   getPropNames(names);
 
-  BOOST_FOREACH(const LString &nm, names) {
+  for (const LString &nm : names) {
     if (bIgnoreAlpha && nm.equals("alpha"))
       continue;
     
