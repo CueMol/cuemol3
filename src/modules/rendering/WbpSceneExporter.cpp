@@ -21,10 +21,7 @@
 #include <qlib/PrintStream.hpp>
 #include <qlib/LDOM2Tree.hpp>
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
 
-namespace fs = boost::filesystem;
 using namespace render;
 using qlib::PrintStream;
 using qlib::StrOutStream;

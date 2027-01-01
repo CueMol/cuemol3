@@ -115,16 +115,6 @@ namespace qsys {
     void writeTo2(qlib::LDom2Node *pNode) const override;
     void readFrom2(qlib::LDom2Node *pNode) override;
 
-    ////////////////////////////////
-    // I/O Benchmark
-
-  private:
-    void *m_pTimerObj;
-
-  public:
-    void startTimerMes();
-    void endTimerMes();
-
   };
 
 }

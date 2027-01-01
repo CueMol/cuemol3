@@ -8,10 +8,10 @@
 
 #include "SceneExporter.hpp"
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
+#include <filesystem>
+#include <qlib/FsPath.hpp>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 using namespace qsys;
 
 SceneExporter::~SceneExporter()
@@ -28,15 +28,11 @@ void SceneExporter::attach(ScenePtr pScene)
 {
   // TO DO: lock scene
   m_pClient = pScene;
-
-  super_t::startTimerMes();
 }
 
 /// detach from the target object
 ScenePtr SceneExporter::detach()
 {
-  super_t::endTimerMes();
-
   // TO DO: unlock scene
   ScenePtr p = m_pClient;
   m_pClient = ScenePtr();
@@ -60,44 +56,28 @@ LString SceneExporter::makeRelSubPath(const LString &sub_name)
   LString rval;
 
   // Check and modify the mainpath to absolute form
-  fs::path mainpath(str_mainpath.c_str());
+  fs::path mainpath = qlib::utf8ToPath(str_mainpath);
   if (!mainpath.is_absolute()) {
-#if (BOOST_FILESYSTEM_VERSION==2)
-    // Make mainpath to be absolute using initial_path() (= PWD at the time when program starts)
-    mainpath = fs::complete(mainpath);
-    setPath(mainpath.file_string());
-#else
     // Make mainpath to be absolute using current_path() (= PWD)
     mainpath = fs::absolute(mainpath);
-    setPath(mainpath.string());
-#endif
+    setPath(qlib::pathToUTF8(mainpath));
   }
   fs::path base_path = mainpath.parent_path();
 
   // Check and modify the inc file path
-  fs::path subpath(str_subpath_orig.c_str());
+  fs::path subpath = qlib::utf8ToPath(str_subpath_orig);
   if (!subpath.is_absolute()) {
     // subpath is relative path (to the base_path) ==> return it
     rval = str_subpath_orig;
-#if (BOOST_FILESYSTEM_VERSION==2)
-    subpath = fs::complete(subpath, base_path);
+    subpath = qlib::absolutePath(subpath, base_path);
     // rewrite subpath with abs subpath
-    setPath(sub_name, subpath.file_string());
-#else
-    subpath = fs::absolute(subpath, base_path);
-    // rewrite subpath with abs subpath
-    setPath(sub_name, subpath.string());
-#endif
+    setPath(sub_name, qlib::pathToUTF8(subpath));
 
   }
   else {
     // subpath is absolute path
     // make the inc-file path relative ==> return it
-#if (BOOST_FILESYSTEM_VERSION==2)
-    rval = qlib::makeRelativePath(str_subpath_orig, base_path.directory_string());
-#else
-    rval = qlib::makeRelativePath(str_subpath_orig, base_path.string());
-#endif
+    rval = qlib::makeRelativePath(str_subpath_orig, qlib::pathToUTF8(base_path));
   }
 
   return rval;

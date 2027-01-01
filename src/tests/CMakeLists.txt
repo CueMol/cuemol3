@@ -157,7 +157,7 @@ target_include_directories(test_qsys PRIVATE
 target_compile_definitions(test_qsys PRIVATE
   CUEMOL2_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
 )
-target_link_libraries(test_qsys PRIVATE qsys gfx qlib Boost::filesystem GTest::gtest)
+target_link_libraries(test_qsys PRIVATE qsys gfx qlib Boost::boost GTest::gtest)
 gtest_discover_tests(test_qsys PROPERTIES LABELS "test_qsys")
 
 add_executable(test_molstr
@@ -203,7 +203,7 @@ target_compile_definitions(test_molstr PRIVATE
   CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
-target_link_libraries(test_molstr PRIVATE molstr qsys gfx qlib Boost::filesystem GTest::gtest)
+target_link_libraries(test_molstr PRIVATE molstr qsys gfx qlib Boost::boost GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
   target_link_libraries(test_molstr PRIVATE sysdep)
 endif()
@@ -231,7 +231,7 @@ target_compile_definitions(test_molvis PRIVATE
   CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
-target_link_libraries(test_molvis PRIVATE molvis molstr qsys gfx qlib Boost::filesystem GTest::gtest)
+target_link_libraries(test_molvis PRIVATE molvis molstr qsys gfx qlib Boost::boost GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
   target_link_libraries(test_molvis PRIVATE sysdep)
 endif()
@@ -253,7 +253,7 @@ target_include_directories(test_anim PRIVATE
 target_compile_definitions(test_anim PRIVATE
   CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
 )
-target_link_libraries(test_anim PRIVATE anim molstr qsys gfx qlib Boost::filesystem GTest::gtest)
+target_link_libraries(test_anim PRIVATE anim molstr qsys gfx qlib Boost::boost GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
   target_link_libraries(test_anim PRIVATE sysdep)
 endif()
@@ -285,7 +285,7 @@ target_compile_definitions(test_surface PRIVATE
   CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
-target_link_libraries(test_surface PRIVATE surface symm xtal molstr qsys gfx qlib Boost::filesystem GTest::gtest)
+target_link_libraries(test_surface PRIVATE surface symm xtal molstr qsys gfx qlib Boost::boost GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
   target_link_libraries(test_surface PRIVATE sysdep)
 endif()
@@ -334,7 +334,7 @@ target_compile_definitions(test_xtal PRIVATE
   CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_DEFAULT_STYLE_PATH="${CMAKE_SOURCE_DIR}/data/default_style.xml"
 )
-target_link_libraries(test_xtal PRIVATE surface symm xtal molstr qsys gfx qlib Boost::filesystem GTest::gtest)
+target_link_libraries(test_xtal PRIVATE surface symm xtal molstr qsys gfx qlib Boost::boost GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
   target_link_libraries(test_xtal PRIVATE sysdep)
 endif()
@@ -381,7 +381,7 @@ target_compile_definitions(test_importers PRIVATE
   CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   CUEMOL2_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/test_data"
 )
-target_link_libraries(test_importers PRIVATE importers surface symm xtal mdtools molvis molstr qsys gfx qlib Boost::filesystem GTest::gtest)
+target_link_libraries(test_importers PRIVATE importers surface symm xtal mdtools molvis molstr qsys gfx qlib Boost::boost GTest::gtest)
 if (BUILD_OPENGL_SYSDEP)
   target_link_libraries(test_importers PRIVATE sysdep)
 endif()
@@ -426,7 +426,7 @@ target_include_directories(test_render PRIVATE
 target_compile_definitions(test_render PRIVATE
   CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
 )
-target_link_libraries(test_render PRIVATE render qsys gfx qlib Boost::filesystem GTest::gtest)
+target_link_libraries(test_render PRIVATE render qsys gfx qlib Boost::boost GTest::gtest)
 gtest_discover_tests(test_render PROPERTIES LABELS "test_render")
 
 # umbreon (Embree) backend integration. Only built when ENABLE_UMBREON is on;
@@ -446,7 +446,7 @@ if (ENABLE_UMBREON)
   target_compile_definitions(test_umbreon PRIVATE
     CUEMOL2_SYSCONFIG_PATH="${CUEMOL2_TEST_SYSCONFIG}"
   )
-  target_link_libraries(test_umbreon PRIVATE render qsys gfx qlib Boost::filesystem GTest::gtest)
+  target_link_libraries(test_umbreon PRIVATE render qsys gfx qlib Boost::boost GTest::gtest)
   gtest_discover_tests(test_umbreon PROPERTIES LABELS "test_umbreon")
 endif()
 

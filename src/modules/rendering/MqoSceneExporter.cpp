@@ -14,10 +14,7 @@
 
 #include <qsys/qsys.hpp>
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
 
-namespace fs = boost::filesystem;
 using namespace render;
 using qsys::ScenePtr;
 using qsys::CameraPtr;

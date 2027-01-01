@@ -218,7 +218,7 @@ endif ()
 
 target_compile_definitions(qsys PUBLIC NO_SCRIPT=1)
 
-target_link_libraries(qsys PRIVATE qlib gfx Boost::filesystem)
+target_link_libraries(qsys PRIVATE qlib gfx Boost::boost)
 
 MCWRAPGEN_SCR_WRAPPERS(qsys)
 

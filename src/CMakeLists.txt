@@ -189,10 +189,6 @@ if (${Boost_SYSTEM_FOUND})
   SET(HAVE_BOOST_SYSTEM "1")
 endif (${Boost_SYSTEM_FOUND})
 
-if (${Boost_TIMER_FOUND})
-  SET(HAVE_BOOST_TIMER "1")
-endif (${Boost_TIMER_FOUND})
-
 if (WIN32)
   add_definitions(-D_CRT_SECURE_NO_WARNINGS -D_SCL_SECURE_NO_WARNINGS -DUNICODE -D_UNICODE)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/${CMAKE_BUILD_TYPE})
@@ -290,7 +286,6 @@ SET(CUEMOL2_LINK_LIBRARIES
   render
   mdtools
   importers
-  Boost::filesystem
   CGAL::CGAL
 )
 

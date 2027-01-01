@@ -6,8 +6,6 @@
 #include "plugin.hpp"
 
 #include <iostream>
-#include "boost/filesystem/path.hpp"
-#include "boost/filesystem/operations.hpp"
 
 #include <qlib/qlib.hpp>
 #include <qlib/FileStream.hpp>

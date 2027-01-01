@@ -10,11 +10,11 @@
 #include "FileStream.hpp"
 #include "LChar.hpp"
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
+#include <filesystem>
+#include "FsPath.hpp"
 
 using namespace qlib;
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 ExpatInStream::ExpatInStream(InStream &r)
      : super_t(r)
@@ -73,12 +73,7 @@ void ExpatInStream::parse()
   LString s = getURI();
   MB_DPRINTLN("ExpatInStream getURI: <%s>", s.c_str());
 
-  fs::path srcpath(s.c_str());
-#if (BOOST_FILESYSTEM_VERSION==2)
-  LString base_dir = srcpath.parent_path().directory_string();
-#else
-  LString base_dir = srcpath.parent_path().string();
-#endif
+  LString base_dir = pathToUTF8(utf8ToPath(s).parent_path());
 
   if (!base_dir.isEmpty())
     setBaseURI(base_dir);
