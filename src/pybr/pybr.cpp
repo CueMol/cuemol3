@@ -82,13 +82,13 @@ bool failWith(const PyStatus &status, PyConfig *config, const char *what)
     return false;
 }
 
+/// Paths go to Python as wide strings: fs::path::wstring() is the native
+/// form on Windows (no narrow code page in between) and a conversion of the
+/// native narrow form elsewhere.
 bool appendSearchPath(PyConfig *config, const fs::path &path)
 {
-    wchar_t *wpath = Py_DecodeLocale(path.c_str(), nullptr);
-    if (wpath == nullptr) return false;
     const PyStatus status =
-        PyWideStringList_Append(&config->module_search_paths, wpath);
-    PyMem_RawFree(wpath);
+        PyWideStringList_Append(&config->module_search_paths, path.wstring().c_str());
     return !PyStatus_Exception(status);
 }
 
@@ -111,7 +111,7 @@ bool initEmbedWithPluginDir(const fs::path &pluginDir)
     PyStatus status = PyConfig_SetBytesString(&config, &config.program_name, "cuemol2");
     if (PyStatus_Exception(status)) return failWith(status, &config, "program_name");
 
-    status = PyConfig_SetBytesString(&config, &config.home, pythonHome.c_str());
+    status = PyConfig_SetString(&config, &config.home, pythonHome.wstring().c_str());
     if (PyStatus_Exception(status)) return failWith(status, &config, "home");
 
     LOG_DPRINTLN("Python> PythonHome=%s", qlib::pathToUTF8(pythonHome).c_str());
@@ -119,14 +119,25 @@ bool initEmbedWithPluginDir(const fs::path &pluginDir)
     // The search path is set in full: the standard library of the bundled
     // runtime, and the cuemol package next to it. Nothing outside the plugin
     // directory is searched.
+    config.module_search_paths_set = 1;
+#ifdef WIN32
+    // Windows layout of the runtime: Lib/ (standard library), DLLs/ (extension
+    // modules), Lib/site-packages.
+    const fs::path libPath = pythonHome / "Lib";
+    const bool ok = appendSearchPath(&config, libPath) &&
+                    appendSearchPath(&config, pythonHome / "DLLs") &&
+                    appendSearchPath(&config, libPath / "site-packages") &&
+                    appendSearchPath(&config, pluginDir / "scripts");
+#else
     const LString verdir =
         LString::format("python%d.%d", PY_MAJOR_VERSION, PY_MINOR_VERSION);
     const fs::path libPath = pythonHome / "lib" / verdir.c_str();
-    config.module_search_paths_set = 1;
-    if (!appendSearchPath(&config, libPath) ||
-        !appendSearchPath(&config, libPath / "lib-dynload") ||
-        !appendSearchPath(&config, libPath / "site-packages") ||
-        !appendSearchPath(&config, pluginDir / "scripts")) {
+    const bool ok = appendSearchPath(&config, libPath) &&
+                    appendSearchPath(&config, libPath / "lib-dynload") &&
+                    appendSearchPath(&config, libPath / "site-packages") &&
+                    appendSearchPath(&config, pluginDir / "scripts");
+#endif
+    if (!ok) {
         LOG_DPRINTLN("Python> cannot set the module search path");
         PyConfig_Clear(&config);
         return false;

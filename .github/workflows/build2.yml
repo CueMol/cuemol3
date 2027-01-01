@@ -564,6 +564,17 @@ jobs:
         basedir: ${{ github.workspace }}\target
         ref: ${{ env.MESHMS_GIT_REF }}
 
+    # The Python runtime the pybr native plugin embeds (see the build_posix
+    # job). With EMBED_PYTHON_ROOT set, build_libcuemol2_win.bat builds the
+    # plugin.
+    - name: Download embedded Python
+      if: needs.setup_matrix.outputs.build != 'false'
+      shell: bash
+      run: |
+        set -eux
+        bash build_scripts/download_embed_python/run.sh '${{ github.workspace }}\target' Windows X64
+        echo 'EMBED_PYTHON_ROOT=${{ github.workspace }}\target\python' >> "$GITHUB_ENV"
+
     - name: Build libcuemol2
       if: needs.setup_matrix.outputs.build != 'false'
       uses: ./build_scripts/build_libcuemol2_posix
@@ -587,7 +598,12 @@ jobs:
         set -eux
         WS="$(cygpath -u '${{ github.workspace }}')"
         BUILD_DIR="$WS/target/tmp/build_libcuemol2"
-        DLL_DIRS=$(find "$WS/target" -name '*.dll' -exec dirname {} \; | sort -u | tr '\n' ':')
+        # Not the Python runtime, nor any plugin directory: the pybr plugin
+        # has to find python3XY.dll next to itself, as in the installed app.
+        # With a copy on PATH its test would pass without that.
+        DLL_DIRS=$(find "$WS/target" -name '*.dll' \
+          -not -path "$WS/target/python/*" -not -path '*/plugins/*' \
+          -exec dirname {} \; | sort -u | tr '\n' ':')
         echo "--- DLL directories added to PATH ---"; echo "$DLL_DIRS" | tr ':' '\n'
         export PATH="${DLL_DIRS}${PATH}"
         ctest --test-dir "$BUILD_DIR" --output-on-failure
@@ -630,7 +646,52 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: CueMol3_${{ steps.version.outputs.version }}_win_x64
-        path: tritium/react-gui/release/*.exe
+        path: tritium/react-gui/release/*-Windows-x64-Setup.exe
+        if-no-files-found: error
+
+    # The variant with the embedded Python (see the macOS leg): the same
+    # build, packaged again with the pybr native plugin. After the upload of
+    # the standard installer, because it replaces release/win-unpacked.
+    - name: Package tritium with the embedded Python (Windows x64 NSIS)
+      if: needs.setup_matrix.outputs.build != 'false' && (env.BUILD_MODE == 'full')
+      shell: bash
+      run: |
+        set -eux
+        cd "$(cygpath -u '${{ github.workspace }}')"
+        export LIBCUEMOL2_ROOT="$PWD/target/cuemol2"
+        export BUNDLE_APPS="$PWD/target"
+        export CUEMOL_PLUGINS=pybr
+        bash tritium/packaging/package.sh --win --x64
+
+    # The packaged app must find python3XY.dll and the runtime inside its own
+    # plugin directory. PATH is cut down to the system directories and Node, so
+    # that no other Python DLL can stand in.
+    - name: Check the embedded Python in the packaged app
+      if: needs.setup_matrix.outputs.build != 'false' && (env.BUILD_MODE == 'full')
+      shell: bash
+      run: |
+        set -eux
+        WS="$(cygpath -u '${{ github.workspace }}')"
+        ls "$WS"/tritium/react-gui/release/*-Windows-x64-py-Setup.exe
+        CLI="$WS/tritium/react-gui/release/win-unpacked/resources/cli/tritium_cli.cmd"
+        work=$(mktemp -d)
+        cd "$work"
+        PATH="/c/Windows/System32:/c/Windows:/usr/bin" "$CLI" --headless \
+          "$(cygpath -w "$WS/tests/test_data/1CRN.pdb")" \
+          -c 'save_scene out.qsc' > stdout.txt 2> stderr.txt
+        test -s out.qsc
+        grep -E 'Python>|Plugin>' stderr.txt
+        if ! grep -q 'Plugin> loaded pybr' stderr.txt; then
+          echo "::error::the packaged app did not load the pybr plugin"
+          exit 1
+        fi
+
+    - name: Upload tritium Windows installer with the embedded Python
+      if: needs.setup_matrix.outputs.build != 'false' && (env.BUILD_MODE == 'full')
+      uses: actions/upload-artifact@v4
+      with:
+        name: CueMol3_${{ steps.version.outputs.version }}_win_x64_py
+        path: tritium/react-gui/release/*-Windows-x64-py-Setup.exe
         if-no-files-found: error
 
     - name: Build and check cuetty

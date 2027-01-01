@@ -33,7 +33,8 @@ tritium (CueMol3) が GitHub Releases から新しい版を見つけ、自分で
     ([`native-plugin.md`](native-plugin.md)) も一緒に置き換わる。main が起動時に plugin の名前の
     一覧 (libcuemol2 の隣の `plugins/` の下のディレクトリ名) を調べて controller に渡し、
     `assetPatternFor` が installer を選ぶ。`pybr` があれば Python 入りの installer
-    (mac: `^CueMol3-.*-macOS-arm64-py-Installer\.dmg$`)、無ければ上の標準の installer。
+    (mac: `^CueMol3-.*-macOS-arm64-py-Installer\.dmg$`、Windows:
+    `^CueMol3-.*-Windows-x64-py-Setup\.exe$`)、無ければ上の標準の installer。
     版の種類を設定や metadata には持たない (plugin のファイルの有無だけで決まる)
   - Python 入りの asset が release にまだ無いときは「更新なし」。標準の installer には
     落とさない (更新で Python が消える)

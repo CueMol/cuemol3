@@ -57,8 +57,11 @@ target_include_directories(pybr PRIVATE
   ${Python3_INCLUDE_DIRS}
 )
 target_link_libraries(pybr PRIVATE Python3::Python Python3::NumPy)
+# The classes of this module are its own (PYBR_API = dllexport on Windows).
+target_compile_definitions(pybr PRIVATE PYBR_EXPORTS)
 
-# libpython comes from the runtime inside the plugin directory.
+# libpython comes from the runtime inside the plugin directory. On Windows
+# there is no rpath: the Python DLLs are put next to pybr.dll (see below).
 if (APPLE)
   set_property(TARGET pybr APPEND PROPERTY INSTALL_RPATH "@loader_path/python/lib")
 elseif (UNIX)
@@ -94,18 +97,64 @@ install(DIRECTORY "${PYBR_PY_WRAPPER_DIR}/"
   DESTINATION "${PYBR_INSTALL_DIR}/scripts/cuemol/wrappers"
   FILES_MATCHING PATTERN "*.py")
 
+# Windows: the DLLs pybr.dll links (pythonXY.dll and what it needs) have to be
+# next to it. libcuemol2 opens a plugin with LOAD_WITH_ALTERED_SEARCH_PATH, so
+# its directory is searched first; python/ below it is not. The rest of the
+# runtime (Lib/, DLLs/) stays in python/, as on the other platforms.
+if (WIN32)
+  file(TO_CMAKE_PATH "${Python3_ROOT_DIR}" PYBR_PY_ROOT)
+  file(GLOB PYBR_PY_RUNTIME_DLLS "${PYBR_PY_ROOT}/*.dll")
+  if (NOT PYBR_PY_RUNTIME_DLLS)
+    message(FATAL_ERROR "No Python DLLs in Python3_ROOT_DIR=${Python3_ROOT_DIR}")
+  endif ()
+  install(FILES ${PYBR_PY_RUNTIME_DLLS} DESTINATION "${PYBR_INSTALL_DIR}")
+  # The runtime itself, without what an embedded interpreter never uses: the
+  # launchers and pip, the C headers and import libraries, Tcl/Tk with
+  # tkinter/idle, the test suite, and the DLLs installed above.
+  install(DIRECTORY "${PYBR_PY_ROOT}/"
+    DESTINATION "${PYBR_INSTALL_DIR}/python"
+    PATTERN "__pycache__" EXCLUDE
+    PATTERN "*.pdb" EXCLUDE
+    PATTERN ".cuemol_embed_python" EXCLUDE
+    PATTERN "include" EXCLUDE
+    PATTERN "libs" EXCLUDE
+    PATTERN "Scripts" EXCLUDE
+    PATTERN "tcl" EXCLUDE
+    PATTERN "share" EXCLUDE
+    PATTERN "Lib/ensurepip" EXCLUDE
+    PATTERN "Lib/idlelib" EXCLUDE
+    PATTERN "Lib/tkinter" EXCLUDE
+    PATTERN "Lib/turtledemo" EXCLUDE
+    PATTERN "Lib/test" EXCLUDE
+    PATTERN "Lib/site-packages/pip" EXCLUDE
+    PATTERN "Lib/site-packages/pip-*" EXCLUDE
+    REGEX "/python[^/]*\\.(exe|dll|pdb)$" EXCLUDE
+    REGEX "/vcruntime[^/]*\\.dll$" EXCLUDE
+    REGEX "/DLLs/(_tkinter|tcl|libtommath|_test|_ctypes_test|xxlimited)[^/]*$" EXCLUDE
+  )
+endif ()
+
 # Build tree: the same layout next to the built plugin, so the tests (which
 # run before installation) find the runtime and the package by the same rule.
 # pybr links cuemol2, so every module's wrappers exist when this step runs.
+# python/ is a link to the runtime: a symlink, or on Windows a junction
+# (symlinks need a privilege there).
 add_custom_command(TARGET pybr POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:pybr>/scripts"
   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:pybr>/scripts/cuemol"
   COMMAND ${CMAKE_COMMAND} -E copy ${PYBR_PKG_FILES} "$<TARGET_FILE_DIR:pybr>/scripts/cuemol/"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${PYBR_PY_WRAPPER_DIR}"
           "$<TARGET_FILE_DIR:pybr>/scripts/cuemol/wrappers"
-  COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:pybr>/python"
-  COMMAND ${CMAKE_COMMAND} -E create_symlink "${Python3_ROOT_DIR}"
-          "$<TARGET_FILE_DIR:pybr>/python"
+  COMMAND ${CMAKE_COMMAND}
+          "-DLINK=$<TARGET_FILE_DIR:pybr>/python" "-DTARGET=${Python3_ROOT_DIR}"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/link_runtime.cmake"
   COMMENT "Setting up the pybr plugin directory (cuemol package, Python runtime link)"
   VERBATIM
 )
+if (WIN32)
+  add_custom_command(TARGET pybr POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PYBR_PY_RUNTIME_DLLS}
+            "$<TARGET_FILE_DIR:pybr>/"
+    VERBATIM
+  )
+endif ()
