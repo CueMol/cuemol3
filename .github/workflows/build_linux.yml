@@ -279,8 +279,55 @@ jobs:
       with:
         name: CueMol3_${{ steps.version.outputs.version }}_linux_x64
         path: |
-          tritium/react-gui/release/*.AppImage
-          tritium/react-gui/release/*.deb
+          tritium/react-gui/release/*-Linux-x64.AppImage
+          tritium/react-gui/release/*-Linux-x64.deb
+        if-no-files-found: error
+
+    # The variant with the embedded Python: the same build, packaged again with
+    # the pybr native plugin (docs/architecture/pybr-plugin.md). Its files carry
+    # "-py" in the name. It replaces the unpacked app in release/, so it comes
+    # after everything that uses the standard package.
+    - name: Package tritium with the embedded Python (Linux x64 AppImage + deb)
+      if: needs.changes.outputs.build != 'false' && (env.DO_PACKAGE == 'true')
+      shell: bash
+      run: |
+        set -eux
+        export LIBCUEMOL2_ROOT=${{ github.workspace }}/target/cuemol2
+        export CUEMOL_PLUGINS=pybr
+        bash tritium/packaging/package.sh --linux --x64
+
+    # The packaged app must find its Python runtime inside the plugin directory.
+    # tritium_cli --headless runs the engine inside the app's own executable
+    # (Electron as Node), which is where the plugin has to work: it is opened
+    # with RTLD_GLOBAL so that the extension modules of the interpreter (NumPy
+    # is imported at start-up) resolve libpython. libcuemol2 reports pybr as
+    # loaded only once the interpreter has started.
+    - name: Check the embedded Python in the packaged app
+      if: needs.changes.outputs.build != 'false' && (env.DO_PACKAGE == 'true')
+      shell: bash
+      run: |
+        set -eux
+        ls tritium/react-gui/release/*-Linux-x64-py.AppImage tritium/react-gui/release/*-Linux-x64-py.deb
+        CLI="$GITHUB_WORKSPACE/tritium/react-gui/release/linux-unpacked/resources/cli/tritium_cli"
+        work=$(mktemp -d)
+        cd "$work"
+        "$CLI" --headless "$GITHUB_WORKSPACE/tests/test_data/1CRN.pdb" \
+          -c 'save_scene out.qsc' > stdout.txt 2> stderr.txt || { cat stderr.txt; exit 1; }
+        test -s out.qsc
+        grep -E 'Python>|Plugin>' stderr.txt
+        if ! grep -q 'Plugin> loaded pybr' stderr.txt; then
+          echo "::error::the packaged app did not load the pybr plugin"
+          exit 1
+        fi
+
+    - name: Upload tritium Linux artifacts with the embedded Python
+      if: needs.changes.outputs.build != 'false' && (env.DO_PACKAGE == 'true')
+      uses: actions/upload-artifact@v4
+      with:
+        name: CueMol3_${{ steps.version.outputs.version }}_linux_x64_py
+        path: |
+          tritium/react-gui/release/*-Linux-x64-py.AppImage
+          tritium/react-gui/release/*-Linux-x64-py.deb
         if-no-files-found: error
 
     # On a tag, attach the Linux artifacts to the GitHub release for the same
