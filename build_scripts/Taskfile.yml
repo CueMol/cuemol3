@@ -46,6 +46,21 @@ tasks:
     cmds:
       - bash -c 'bash download_deplibs/run.sh "$(cygpath -u "{{.WORKDIR}}")" Windows X64'
 
+  download_embed_python:
+    desc: "Download the Python runtime (+ NumPy) the pybr native plugin embeds into WORKDIR/python (macOS / Linux)"
+    deps:
+      - task: download_embed_python:{{OS}}
+
+  download_embed_python:darwin:
+    platforms: [darwin]
+    cmds:
+      - bash download_embed_python/run.sh "{{.WORKDIR}}" macOS {{if eq ARCH "arm64"}}ARM64{{else}}X64{{end}}
+
+  download_embed_python:linux:
+    platforms: [linux]
+    cmds:
+      - bash download_embed_python/run.sh "{{.WORKDIR}}" Linux X64
+
   #####
 
   download_extpkgs:

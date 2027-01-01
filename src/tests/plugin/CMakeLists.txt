@@ -53,4 +53,10 @@ if (WIN32)
 endif ()
 target_link_libraries(test_plugin PRIVATE cuemol2 GTest::gtest)
 add_dependencies(test_plugin testplug testplug_badid)
+
+# The pybr plugin (embedded Python), when this build makes it.
+if (TARGET pybr)
+  target_compile_definitions(test_plugin PRIVATE CUEMOL2_TEST_PYBR)
+  add_dependencies(test_plugin pybr)
+endif ()
 gtest_discover_tests(test_plugin PROPERTIES LABELS "test_plugin")

@@ -253,10 +253,6 @@ if (NOT BUILD_MINIMUM_MODULES)
   add_subdirectory(modules/mdtools)
   add_subdirectory(modules/importers)
 
-  if (ENABLE_PYTHON_EMBED)
-    add_subdirectory(pybr)
-  endif ()
-
 endif ()
 
 # utils (blendpng)
@@ -304,10 +300,6 @@ if (BUILD_OPENGL_SYSDEP)
   list(APPEND CUEMOL2_LINK_LIBRARIES sysdep)
 endif ()
 
-if (ENABLE_PYTHON_EMBED)
-  list(APPEND CUEMOL2_LINK_LIBRARIES pybr)
-endif ()
-
 if (${XMLRPC_FOUND})
   list(APPEND CUEMOL2_LINK_LIBRARIES molclient)
   list(APPEND CUEMOL2_DEFS "BUILD_MOLCLIENT=1")
@@ -325,19 +317,18 @@ target_include_directories(
 target_link_libraries(cuemol2 PRIVATE ${CUEMOL2_LINK_LIBRARIES})
 
 # Relocatable rpath so the loader finds the shared libs bundled next to
-# libcuemol2 (Boost, Python). macOS uses @loader_path (dyld), Linux uses
-# $ORIGIN (ld.so; it does not understand @loader_path); Windows has no rpath.
+# libcuemol2 (Boost). macOS uses @loader_path (dyld), Linux uses $ORIGIN
+# (ld.so; it does not understand @loader_path); Windows has no rpath.
+# libcuemol2 does not link libpython: the embedded Python is the pybr plugin.
 if (APPLE)
-  set(CUEMOL2_INSTALL_RPATH
-    "@loader_path;@loader_path/../lib/python/lib;@loader_path/../Resources/python/lib")
+  set(CUEMOL2_INSTALL_RPATH "@loader_path")
 elseif (UNIX)
-  set(CUEMOL2_INSTALL_RPATH "$ORIGIN;$ORIGIN/../lib/python/lib")
+  set(CUEMOL2_INSTALL_RPATH "$ORIGIN")
 else ()
   set(CUEMOL2_INSTALL_RPATH "")
 endif ()
 
 set_target_properties(cuemol2 PROPERTIES
-  BUILD_RPATH "${Python3_LIBRARY_DIRS}"
   INSTALL_RPATH "${CUEMOL2_INSTALL_RPATH}"
 )
 
@@ -357,6 +348,14 @@ target_sources(cuemol2
 install(TARGETS cuemol2 FILE_SET HEADERS)
 
 install(FILES ${PROJECT_BINARY_DIR}/src/config.h ${PROJECT_BINARY_DIR}/src/version.hpp DESTINATION include)
+
+#########################################
+# Native plugins (after the cuemol2 target they link)
+
+# pybr: the embedded Python (ENABLE_PYTHON_EMBED = "build the pybr plugin")
+if (ENABLE_PYTHON_EMBED AND NOT BUILD_MINIMUM_MODULES)
+  add_subdirectory(pybr)
+endif ()
 
 #
 #

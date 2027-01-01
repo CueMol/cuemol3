@@ -1,0 +1,120 @@
+# pybr plugin (埋め込みの Python)
+
+libcuemol2 に埋め込む CPython (`src/pybr/`、`PythonBridge`) は、libcuemol2 本体ではなく
+[native plugin](native-plugin.md) として作る。libcuemol2 は libpython にリンクしない。Python の
+有無は「`plugins/pybr/` があるかどうか」だけで決まる。
+
+Python を「主」にして libcuemol2 を使う Python module (`pymod/`) とは別のもの (§6)。
+
+## 1. ディレクトリの中身
+
+plugin が要るものは、全部 plugin のディレクトリに入っている。
+
+```
+<libcuemol2 の隣>/plugins/pybr/
+  pybr.so                  plugin (libpython と NumPy にリンク)
+  python/                  Python runtime (python-build-standalone + NumPy)
+  scripts/cuemol/          cuemol の Python package
+  scripts/cuemol/wrappers/ mcwrapgen が生成した class ごとの wrapper
+```
+
+- plugin は自分の置き場所 (`dladdr`) から `python/` と `scripts/` を見つける。sysconfig の場所には
+  よらない
+- libpython は plugin の rpath (`@loader_path/python/lib`、Linux は `$ORIGIN/python/lib`) で
+  `python/lib/` から読む
+
+## 2. 初期化
+
+`cuemol_plugin_init` -> `pybr::init` (`src/pybr/pybr.cpp`)。
+
+- `PyConfig_InitIsolatedConfig` で始める (環境変数と利用者の site を見ない。signal handler を
+  入れない)。`home` は `python/`、module の検索パスは次の 4 つだけ:
+  `python/lib/pythonX.Y`、その `lib-dynload`、`site-packages`、`scripts/`。`X.Y` は
+  `PY_MAJOR_VERSION` / `PY_MINOR_VERSION` から作る
+- CueMol の binding は、interpreter の内蔵 module `_cuemol_internal` として登録する
+  (`PyImport_AppendInittab`)
+- stdout / stderr は CueMol のログに流す
+- **初期化に失敗しても process を終わらせない**。ログに理由を出して init が失敗を返し、本体は
+  plugin 無しで起動を続ける (runtime が無い、壊れている、など)
+- **class (`PythonBridge`) の登録は、interpreter の初期化が成功した後**。「`PythonBridge` の
+  class がある」は「Python が使える」を意味する。host はこれで Python の有無を判断する
+  (cuetty、UXP GUI の `hasClass("PythonBridge")`)
+- fini は class の登録を外してから `Py_Finalize` を呼ぶ。plugin の library は外さない
+  (native-plugin.md §3)
+
+`cuemol2::init(confpath, reg_view, use_pybr)` の `use_pybr` が false なら、この plugin は読まれ
+ない (native-plugin.md §3)。
+
+## 3. `PythonBridge`
+
+scriptable な singleton (`PythonBridge.qif`)。`runFile` / `runFile2` / `runFile3` / `runString` /
+`runInteractiveShell`。
+
+- `runString` は、Python の code が捕まえられない例外を出したら例外を投げる (traceback はログに
+  出る)。呼び出し側は失敗を知ることができる
+- `sys.argv` は `PySys_SetObject` で設定する
+
+TS の wrapper (`PythonBridge.ts`) は、plugin の有無にかかわらず本体の wrapper table に入る
+(同じビルドの table を全部の版で使う)。table は `cuemol2` の POST_BUILD が作るので、
+`cuemol2` から `pybr_generate_nodejs_wrappers` への依存を張ってある (`src/pybr/CMakeLists.txt`)。
+
+## 4. `cuemol` package
+
+同梱するのは **pymod と同じ package** (`pymod/python/cuemol/`)。複製は持たない。
+
+- `internal_loader.py` が、拡張 module (`cuemol_internal._cuemol_internal`、pymod) を試し、
+  無ければ内蔵 module (`_cuemol_internal`、pybr) を使う。埋め込みと拡張 module の違いは
+  ここだけ
+- `__init__.py` の `initCueMol` の呼び出しは、埋め込みでは起きない (内蔵 module の
+  `isInitialized()` は常に True)
+- `wrappers/` には、libcuemol2 のビルドが生成した全 module の wrapper
+  (`<build>/python/wrappers/`) を入れる。`pymod/python/cuemol/wrappers/` (pymod のビルドが
+  残す、git に入らない複写) は使わない
+
+## 5. ビルド
+
+- CMake の option `ENABLE_PYTHON_EMBED` は「pybr plugin を作る」という意味。C++ の define は無い。
+  `BUILD_PYTHON_BINDINGS` (Python の wrapper の生成) と NumPy が必須
+- `build_scripts/build_libcuemol2_posix/run.sh` は、`EMBED_PYTHON_ROOT` が runtime のディレクトリを
+  指していれば plugin を作る。`Taskfile.yml` は `<deplibs>/python` があれば自動で渡す
+- **runtime の取得**: `task download_embed_python` (`build_scripts/download_embed_python/run.sh`)。
+  python-build-standalone の `install_only` の archive を upstream の GitHub release から取得して
+  sha256 を照合し、`pip` で NumPy を入れて `<deplibs>/python` に置く。版と checksum は
+  `build_scripts/deplibs.env` の `EMBED_PYTHON_*`
+- CMake には runtime の artifact (実行ファイル、include、library、NumPy の include) を明示して渡す。
+  FindPython は、その CMake の版が知っている Python の版しか探さないため
+- install 先: `lib/plugins/pybr/` に plugin と `scripts/`。`run.sh` が runtime を
+  `lib/plugins/pybr/python/` に複写する
+- **ビルドツリー**も同じ形にする (install 前に走る ctest のため): `pybr` の POST_BUILD が、
+  `scripts/cuemol/` に package と wrapper を複写し、`python` を runtime への symlink にする
+- **tritium の addon のビルドツリー**: `tritium/core/scripts/sync_native_plugins.sh` が、install 先の
+  `lib/plugins/` を addon の `build/lib/plugins/` に写す。`python/` だけは symlink にする (大きい
+  ため。開発用)。plugin の library は必ず複写にする (symlink だと `@loader_path` が install 先を
+  指し、2 つ目の libcuemol2 が読まれ得る)
+- **Windows では作らない** (Windows のビルドは Python の binding を OFF にしている)
+- **CI**: macOS (arm64 / x64) と Linux の `build_posix` が runtime を取得して plugin を作り、
+  テストを走らせる
+
+## 6. host ごとの扱い
+
+| host | pybr plugin |
+|---|---|
+| cuetty | あれば `--interactive` で対話 shell を起動する。`ClassRegistry` から `PythonBridge` を名前で引く。無ければ warning を出して続ける |
+| tritium (addon) | 手元のビルドツリーにあれば起動時に読む。TS から `PythonBridge` を使う所は無い。配布パッケージにはまだ入れていない |
+| Python module (`pymod`) | 読まない (`use_pybr=false`)。既に動いている Python の中で、埋め込みの Python を初期化してはいけない |
+| UXP GUI | 読まない (bundle が plugin を複写しない)。CI と配布の UXP は Python 無し |
+
+pymod と pybr は、C++ の binding のソース (`src/pybr/` の `wrapper.cpp`、`convert.cpp`、
+`methodobj.cpp`、`wrapper_ndarray.cpp`) と `cuemol` package を共有する。pybr だけにあるのは、
+interpreter を起動する `pybr.cpp` と `PythonBridge.cpp`。
+
+## 7. テスト
+
+`src/tests/plugin/test_plugin.cpp` の `PluginTest.PybrRunsPythonWithNumpyAndCuemol`
+(plugin を作るビルドだけ)。`cuemol2::init` が読んだ pybr plugin で、`PythonBridge.runString` から:
+
+- `import numpy` が動く (Linux では、plugin を `RTLD_GLOBAL` で開いていないと失敗する)
+- `import cuemol` と `cuemol.getService("SceneManager")` が wrapper の object を返す (生成された
+  wrapper が同梱されている)
+- `cuemol.to_ndarray` がある (pymod の側の package が同梱されている)
+- Python の例外が、呼び出しの失敗として伝わる

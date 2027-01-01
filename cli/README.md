@@ -275,8 +275,10 @@ Starts the embedded Python interpreter with the CueMol API available. When
 `--input` is given, the scene is loaded first, so the shell starts with it
 already in the scene manager.
 
-Requires libcuemol2 built with `ENABLE_PYTHON_EMBED=ON`; otherwise cuetty
-prints `interactive shell is not available in this build` and exits normally.
+Requires the pybr native plugin (built when libcuemol2 is configured with
+`ENABLE_PYTHON_EMBED=ON`, installed as `lib/plugins/pybr/`); without it cuetty
+prints `interactive shell is not available (the pybr plugin is not installed)`
+and exits normally.
 
 ---
 

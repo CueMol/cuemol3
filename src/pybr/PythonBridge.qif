@@ -21,6 +21,9 @@ runtime_class PythonBridge
   /// Run python script string
   void runString(string);
 
+  /// Run the interactive interpreter on stdin (returns when it exits)
+  void runInteractiveShell();
+
 };
 
 #endif

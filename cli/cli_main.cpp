@@ -25,9 +25,9 @@
 #include <qsys/command/LoadSceneCommand.hpp>
 #include <qsys/SysConfig.hpp>
 
-#ifdef ENABLE_PYTHON_EMBED
-#include <pybr/PythonBridge.hpp>
-#endif
+#include <qlib/ClassRegistry.hpp>
+#include <qlib/LScrObjects.hpp>
+#include <qlib/LVarArgs.hpp>
 
 using qlib::LString;
 void process_input(const LString &loadscr, bool bInvokeIntrShell);
@@ -424,17 +424,24 @@ void process_input(const LString &loadscr, bool bInvokeIntrShell)
     }
 
     if (bInvokeIntrShell) {
-#ifdef ENABLE_PYTHON_EMBED
-        MB_DPRINTLN("main> invoking interactive shell ...");
-        // invoke interactive shell
-        auto *pybr = pybr::PythonBridge::getInstance();
-        pybr->runInteractiveShell();
-        MB_DPRINTLN("main> interactive shell terminated.");
-#else
-        LOG_DPRINTLN(
-            "main> WARNING: interactive shell is not available "
-            "in this build.");
-#endif
+        // The embedded Python is the pybr native plugin: its PythonBridge
+        // class exists only when the plugin is installed and Python started.
+        qlib::ClassRegistry *pReg = qlib::ClassRegistry::getInstance();
+        qlib::LScriptable *pBridge = nullptr;
+        if (pReg->isRegistered("PythonBridge")) {
+            pBridge = dynamic_cast<qlib::LScriptable *>(
+                pReg->getSingletonObj("PythonBridge"));
+        }
+        if (pBridge != nullptr) {
+            MB_DPRINTLN("main> invoking interactive shell ...");
+            qlib::LVarArgs args(0);
+            pBridge->invokeMethod("runInteractiveShell", args);
+            MB_DPRINTLN("main> interactive shell terminated.");
+        } else {
+            LOG_DPRINTLN(
+                "main> WARNING: interactive shell is not available "
+                "(the pybr plugin is not installed).");
+        }
     }
 
     MB_DPRINTLN("main> cleanup ...");

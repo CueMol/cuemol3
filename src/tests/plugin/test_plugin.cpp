@@ -33,6 +33,56 @@ int main(int argc, char **argv)
     return result;
 }
 
+#ifdef CUEMOL2_TEST_PYBR
+#include <qlib/LScrObjects.hpp>
+#include <qlib/LVarArgs.hpp>
+
+namespace {
+// Run Python source through PythonBridge.runString, the way a script host
+// does. Returns false if the call reported an error.
+bool runPython(const char *src)
+{
+    qlib::ClassRegistry *pReg = qlib::ClassRegistry::getInstance();
+    auto *pBridge =
+        dynamic_cast<qlib::LScriptable *>(pReg->getSingletonObj("PythonBridge"));
+    if (pBridge == nullptr) return false;
+    qlib::LVarArgs args(1);
+    args.at(0).setStringValue(src);
+    try {
+        return pBridge->invokeMethod("runString", args);
+    } catch (const qlib::LException &) {
+        return false;
+    }
+}
+}  // namespace
+
+// The pybr plugin next to libcuemol2 was loaded by cuemol2::init() (in main),
+// with everything it needs found inside its own directory:
+// - the Python runtime and its extension modules (NumPy: on Linux this fails
+//   unless the plugin is opened with RTLD_GLOBAL),
+// - the cuemol package and the generated wrapper classes (getService returns
+//   a wrapper object),
+// - the ndarray bridge of the package (absent from the old pybr scripts).
+// This test comes first: the next one finalizes every plugin.
+TEST(PluginTest, PybrRunsPythonWithNumpyAndCuemol)
+{
+    qlib::ClassRegistry *pReg = qlib::ClassRegistry::getInstance();
+    ASSERT_TRUE(pReg->isRegistered("PythonBridge"));
+
+    EXPECT_TRUE(
+        runPython("import numpy\n"
+                  "assert numpy.arange(3).sum() == 3\n"));
+    EXPECT_TRUE(
+        runPython("import cuemol\n"
+                  "sm = cuemol.getService('SceneManager')\n"
+                  "assert type(sm).__name__ == 'SceneManager'\n"
+                  "assert callable(cuemol.to_ndarray)\n"));
+
+    // A Python exception is reported, not swallowed.
+    EXPECT_FALSE(runPython("raise RuntimeError('expected by the test')\n"));
+}
+#endif
+
 // The plugin of the build is loaded and its class reaches the registry of
 // libcuemol2; the plugin of another build is left out; a missing directory
 // is not an error; finalizing takes the class away again.
