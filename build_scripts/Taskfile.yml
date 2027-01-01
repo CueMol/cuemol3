@@ -380,7 +380,7 @@ tasks:
       - node e2e/gfxShots.mjs {{.CLI_ARGS}}
 
   package_tritium:
-    desc: "Package the tritium app into a distributable (macOS arm64 DMG / Windows x64 NSIS installer)"
+    desc: "Package the tritium app into a distributable (macOS arm64 DMG / Windows x64 NSIS installer). PLUGINS=pybr makes the variant with the embedded Python (macOS)"
     deps:
       - task: package_tritium:{{OS}}
 
@@ -397,6 +397,9 @@ tasks:
       # go-task does NOT expand in a plain env value -- run it through `sh: echo`.
       BUNDLE_APPS:
         sh: echo "{{.WORKDIR}}"
+      # Native plugins of libcuemol2 to put into the package (space separated;
+      # none by default): `task package_tritium PLUGINS=pybr`.
+      CUEMOL_PLUGINS: "{{.PLUGINS}}"
     cmds:
       - pnpm run package:mac
 

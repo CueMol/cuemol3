@@ -18,8 +18,32 @@
 #   Linux : *.so*   -> @cuemol/core/build/lib/      (found via $ORIGIN/../lib rpath)
 #   Win   : *.dll   -> @cuemol/core/build/Release/  (next to the .node; no rpath)
 #
+# Native plugins of libcuemol2 (docs/architecture/native-plugin.md) are staged
+# only on request:
+#   collect-cuemol2-runtime.sh [--with-plugin <name>]...
+# Each named plugin directory <prefix>/lib/plugins/<name>/ (bin/plugins on
+# Windows) is copied whole, next to the staged libcuemol2. A plugin directory
+# holds everything the plugin needs, so this script knows nothing about what
+# is inside (the embedded Python, pybr, is such a plugin). Plugins that are not
+# named are left out, whatever the build tree holds.
+#
 # Runs under bash on all three platforms (Git Bash / MSYS on Windows).
 set -euo pipefail
+
+WITH_PLUGINS=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --with-plugin)
+      [ "$#" -ge 2 ] || { echo "Error: --with-plugin needs a name" >&2; exit 1; }
+      WITH_PLUGINS+=("$2")
+      shift 2
+      ;;
+    *)
+      echo "Error: unknown argument: $1" >&2
+      exit 1
+      ;;
+  esac
+done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -63,16 +87,13 @@ if [ ! -f "$LIBCUEMOL2_ROOT/share/sysconfig_cuemol3.xml" ]; then
   exit 1
 fi
 
-# Guard: an embedded-Python libcuemol2 (built with ENABLE_PYTHON_EMBED=ON) links
-# libpython into its shared library and needs a Python runtime at load time. This
-# script does not stage that runtime, so packaging such a build yields an app that
-# starts then immediately crashes (the worker fails to load libcuemol2).
+# Guard: libcuemol2 itself must not link libpython. The embedded Python is the
+# pybr native plugin (docs/architecture/pybr-plugin.md); a libcuemol2 that links
+# libpython is a build from before that change, and packaging it yields an app
+# that starts then immediately crashes (the worker fails to load libcuemol2,
+# whose Python runtime is not where this script stages it).
 #
-# Detect via the *actual link dependency*, not the install layout: cmake bakes the
-# @loader_path/../lib/python rpath and (a prior embed build) leaves <prefix>/lib/python
-# behind even after rebuilding with ENABLE_PYTHON_EMBED=OFF, so neither the rpath nor
-# that directory is a reliable signal. The addon links libpython (it does not dlopen),
-# so a hard load dependency on libpython in libcuemol2's shared library is definitive.
+# Detect via the *actual link dependency*, not the install layout.
 #
 # libcuemol2_links_python(): 0 = links libpython (embed), 1 = does not, 2 = could not
 # determine (shared lib or an inspection tool -- otool/readelf/objdump -- not found).
@@ -110,18 +131,16 @@ libcuemol2_links_python() {
 }
 
 if libcuemol2_links_python; then
-  echo "Error: libcuemol2 is an embedded-Python build (its shared library links" >&2
-  echo "  libpython), but this script does not stage the Python runtime, so the" >&2
-  echo "  packaged app would start then immediately crash (worker fails to load" >&2
-  echo "  libcuemol2). Rebuild libcuemol2 without ENABLE_PYTHON_EMBED, or implement" >&2
-  echo "  Python staging (ADR-0030 task 1-3)." >&2
+  echo "Error: the libcuemol2 shared library links libpython. The embedded Python" >&2
+  echo "  is the pybr native plugin now; this libcuemol2 predates that. Rebuild" >&2
+  echo "  libcuemol2 from the current sources (task rebuild_libcuemol2)." >&2
   exit 1
 elif [ $? -eq 2 ] && [ -d "$LIBCUEMOL2_ROOT/lib/python" ]; then
   echo "Error: could not inspect libcuemol2's link dependencies (shared library or" >&2
   echo "  an inspection tool -- otool/readelf/objdump -- not found), and" >&2
-  echo "  $LIBCUEMOL2_ROOT/lib/python exists. Treating as an embedded-Python build" >&2
-  echo "  to be safe. If this is a non-embed build with a stale lib/python dir," >&2
-  echo "  remove that dir or install a binary-inspection tool. (ADR-0030 task 1-3.)" >&2
+  echo "  $LIBCUEMOL2_ROOT/lib/python exists, which only a build from before the" >&2
+  echo "  pybr plugin leaves behind. Rebuild libcuemol2, or install a" >&2
+  echo "  binary-inspection tool." >&2
   exit 1
 fi
 
@@ -251,21 +270,9 @@ strip_staged() {
 }
 
 # stage_native_lib SRC DESTDIR -- copy one shared library, then strip the copy.
-#
-# libpython is skipped. tritium/core/CMakeLists.txt copies it into build/lib/
-# whenever the libcuemol2 prefix has a lib/python dir, and that dir survives a
-# rebuild with ENABLE_PYTHON_EMBED=OFF (the guard above says the same about the
-# rpath). An embed build never reaches this point -- the guard exits -- so here
-# libcuemol2 provably does not link libpython and the copy is dead weight.
 stage_native_lib() {
   local base
   base="$(basename "$1")"
-  case "$base" in
-    libpython*)
-      echo "  skipped (not linked by libcuemol2): $base"
-      return 0
-      ;;
-  esac
   cp -P "$1" "$2/$base"
   # A *.so -> *.so.N symlink carries no symbol table of its own.
   if [ ! -L "$2/$base" ]; then
@@ -327,6 +334,42 @@ case "$PLATFORM" in
     echo "  DLLs staged: $(ls "$STAGING_DEST/@cuemol/core/build/Release/"*.dll 2>/dev/null | wc -l | tr -d ' ') files"
     ;;
 esac
+
+# Native plugins, only the ones asked for (--with-plugin). They come from the
+# libcuemol2 install prefix, not from the addon build tree: the build tree is a
+# development mirror that links the large parts instead of copying them
+# (tritium/core/scripts/sync_native_plugins.sh).
+case "$PLATFORM" in
+  win) PLUGIN_SRC_ROOT="$LIBCUEMOL2_ROOT/bin/plugins"
+       PLUGIN_DEST_ROOT="$STAGING_DEST/@cuemol/core/build/Release/plugins"
+       PLUGIN_LIB_SUFFIX=".dll" ;;
+  *)   PLUGIN_SRC_ROOT="$LIBCUEMOL2_ROOT/lib/plugins"
+       PLUGIN_DEST_ROOT="$STAGING_DEST/@cuemol/core/build/lib/plugins"
+       PLUGIN_LIB_SUFFIX=".so" ;;
+esac
+for plugin in ${WITH_PLUGINS[@]+"${WITH_PLUGINS[@]}"}; do
+  plugin_src="$PLUGIN_SRC_ROOT/$plugin"
+  plugin_lib="$plugin_src/$plugin$PLUGIN_LIB_SUFFIX"
+  if [ ! -f "$plugin_lib" ]; then
+    echo "Error: native plugin '$plugin' not found: $plugin_lib" >&2
+    echo "  Build libcuemol2 with the plugin first (pybr: task download_embed_python," >&2
+    echo "  then task rebuild_libcuemol2)." >&2
+    exit 1
+  fi
+  # A symlink at the top of the plugin directory means a development mirror:
+  # the package would carry a link to this machine instead of the files.
+  for entry in "$plugin_src"/*; do
+    if [ -L "$entry" ]; then
+      echo "Error: $entry is a symlink; the plugin directory to package must hold" >&2
+      echo "  the real files." >&2
+      exit 1
+    fi
+  done
+  mkdir -p "$PLUGIN_DEST_ROOT"
+  cp -R "$plugin_src" "$PLUGIN_DEST_ROOT/"
+  strip_staged "$PLUGIN_DEST_ROOT/$plugin/$plugin$PLUGIN_LIB_SUFFIX"
+  echo "  native plugin staged: $plugin ($(du -sh "$PLUGIN_DEST_ROOT/$plugin" | cut -f1 | tr -d ' '))"
+done
 
 # bindings + its sole dep file-uri-to-path. pnpm's layout varies (these may be
 # hoisted into core/node_modules/ or kept nested under .pnpm/), so resolve the

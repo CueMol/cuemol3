@@ -35,12 +35,12 @@ C++ のコードを本体から外し、別の shared library (以下 native plu
 native plugin を読む仕組みと、最初の plugin である pybr (埋め込みの Python) は入っている
 ([`native-plugin.md`](../architecture/native-plugin.md)、
 [`pybr-plugin.md`](../architecture/pybr-plugin.md))。pybr plugin は手元と CI でビルドされ、
-cuetty の対話 shell が plugin 経由で動く。残っているのは次のとおり。
+cuetty の対話 shell が plugin 経由で動く。Python 入りの版のパッケージは手元で作れ、自動更新は
+入っている plugin に合う installer を選ぶ。残っているのは次のとおり。
 
 | 順 | 内容 | 節 |
 |---|---|---|
-| PR 3 | パッケージ: `--with-plugin pybr` (pybr plugin のディレクトリの staging)、updater の asset の選択 | §4.2 |
-| PR 4 | CI: Python 入りの版のパッケージを足す | §4.3 |
+| PR 4 | CI: Python 入りの版のパッケージを足す | §4 |
 | 後続 | legacy component の plugin 化 | §6 |
 | 後続 | plugin を app の外に置き、更新で入れ直す | §7 |
 | 後続 | JS/TS plugin の実行時ロード | §8 |
@@ -59,12 +59,12 @@ build id の照合、「入っている plugin」で更新の asset を選ぶ up
 |---|---|---|
 | plugin 作者 | 内製 / 共同研究者のみ。サードパーティ配布は考えない | 2026-09-01 |
 | 配布元 | CueMol3 開発元のみ | 2026-09-01 |
-| 版の名前 | 標準の版はいまの成果物名のまま。Python 入りの版は名前に `py` を入れる (CI の artifact は末尾に `_py`、installer は §4.2)。release には両方載せる | 2027-01-01 |
+| 版の名前 | 標準の版はいまの成果物名のまま。Python 入りの版は名前に `py` を入れる (CI の artifact は末尾に `_py`、installer は `pybr-plugin.md` §8)。release には両方載せる | 2027-01-01 |
 | Python runtime | python-build-standalone の Python 3.15 と、版を固定した NumPy (`pybr-plugin.md` §5。版は `build_scripts/deplibs.env`)。archive は upstream の GitHub release から取得して sha256 を照合する (mirror には置いていない) | 2027-01-01 |
 | Python runtime と pybr の script の置き場所 | pybr plugin のディレクトリの中 (`plugins/pybr/python/`、`plugins/pybr/scripts/`。`pybr-plugin.md` §1)。plugin が要るものは全部そのディレクトリに入れる | 2027-01-01 |
 | 将来の形 | plugin を app の外 (`userData`) に置き、updater が本体の更新と一緒に入れ直す (§7)。今回はやらないが、今回の設計はそこへ移れる形にする | 2027-01-01 |
 | tritium の UI | 何も足さない。tritium のパッケージに cuetty は入らないので、Python 入りの版で増えるのは起動時の Python の初期化と、`import cuemol` ができる状態 (pybr の script の同梱) まで。将来 TS から `PythonBridge` を使う機能の土台にする。その機能は別の plan にする | 2027-01-01 |
-| 自動更新 | インストール済みの app に pybr plugin のファイルがあれば Python 入りの installer で、無ければ標準の installer で更新する (§4.2)。版の種類を設定や metadata に持たせない | 2027-01-01 |
+| 自動更新 | インストール済みの app に pybr plugin のファイルがあれば Python 入りの installer で、無ければ標準の installer で更新する (`auto-update.md` §2)。版の種類を設定や metadata に持たせない | 2027-01-01 |
 
 plugin の作者と配布元が内部に限られるので、サンドボックス、署名検証、marketplace、公開 API の
 凍結、本体の外での plugin のビルドは要らない。plugin は本体と同じ repo、同じビルド、同じ tag で
@@ -99,81 +99,26 @@ pybr plugin (ディレクトリの中身、初期化、`cuemol` package、ビル
 
 ---
 
-## 4. PR 3, 4: 版とパッケージ
+## 4. CI で Python 入りの版を作る (PR 4)
 
-### 4.1 版
+版の作り方 (`task package_tritium PLUGINS=pybr`、staging、installer の名前) と自動更新の
+選び方は入っている ([`pybr-plugin.md`](../architecture/pybr-plugin.md) §8、
+[`auto-update.md`](../architecture/auto-update.md) §2)。残りは CI。
 
-| 版 | 成果物名 | 中身 |
-|---|---|---|
-| 標準 | いまのまま | 本体 (legacy の plugin 化後は legacy の有無も。§6) |
-| Python 入り | `py` 入り (§4.2) | 本体 + pybr plugin のディレクトリ (plugin、Python runtime、script) |
-
-### 4.2 PR 3: パッケージ
-
-- `tritium/packaging/collect-cuemol2-runtime.sh` に `--with-plugin <name>` (繰り返し可) を足す。
-  指定した plugin のディレクトリ (prefix の `lib/plugins/<name>/`) を丸ごと
-  `build/lib/plugins/<name>/` に staging する。指定の無い plugin は入れない (addon の
-  ビルドツリーや prefix にあっても捨てる)。Python 入りの版は `--with-plugin pybr`。plugin が
-  自己完結 (`native-plugin.md` §1) なので、staging は plugin の種類を知らない複写だけで済む
-- いまの検査 (`:110-125`: libcuemol2 が libpython にリンクしていたら停止) は、「libcuemol2 は
-  libpython にリンクしない」の確認として残す。加えて、指定した plugin のディレクトリが無ければ
-  停止する。`stage_native_lib` の libpython の除外は要らなくなるので消す
-- Python runtime は必要な部分だけ入れる (`include/`、`share/`、tcl/tk、`test/` などを除く)。
-  除く範囲は実装時に大きさを見て決める。削るのは `run.sh` が prefix の
-  `lib/plugins/pybr/python` に複写する時点で、staging は丸ごとの複写のままにする (staging に
-  pybr 専用の除外を持たせない。ビルドが参照するのは `EMBED_PYTHON_ROOT` の側なので、prefix の
-  複写を削ってもビルドには影響しない)
-- macOS: plugin と Python runtime の `.dylib` / `.so` が `build/afterPack.js` の deep ad-hoc 署名に
-  入ることを確かめる
-- 成果物名: installer の名前は `tritium/react-gui/electron-builder.yml` の `artifactName`
-  (`CueMol3-<ver>-macOS-arm64-Installer.dmg` の形。`artifactNaming.test.ts` が固定) で決まり、
-  updater は release の asset をこの名前の正規表現の最初の一致で選ぶ
-  (`tritium/updater/src/release.ts:23-27,86` の `ASSET_PATTERNS`)。Python 入りの版の名前は、
-  標準の版の正規表現に一致しない形にする。正規表現は配布済みの版の updater に入っていて
-  変えられず、`.*` は前置きの語を吸うので、固定部分の側を変える:
-  `CueMol3-<ver>-macOS-arm64-py-Installer.dmg`、`CueMol3-<ver>-Linux-x64-py.AppImage`
-  (deb も同じ位置に `-py`)。この形なら、installer が 1 件である前提の既存の step
-  (`build2.yml:310` の `*-macOS-arm64-Installer.dmg` の glob、`build_scripts/install.sh:118`) も
-  そのまま動く。標準の正規表現に一致しないことを `artifactNaming.test.ts` で固定する。
-  CI の artifact 名には `_py` を付ける
-- 自動更新 (§1 の決定): updater は installer で app 全体を置き換える
-  (`docs/architecture/auto-update.md` §4, §5) ので、plugin だけを更新することはしない。
-  代わりに、main が起動時に**入っている plugin の名前の一覧**
-  (`@cuemol/core/build/lib/plugins/` の下のディレクトリ名) を調べ、updater に渡す。updater は
-  一覧から installer の asset を選ぶ (今回は `pybr` があれば Python 入り、無ければ標準)。
-  app 全体を同じビルドで置き換えるので、本体と plugin の build id は常に一致する。
-  - updater が動くのは macOS arm64 と Windows x64 だけ
-    (`tritium/react-gui/src/main/updater/index.ts:216-220`)。pybr plugin は Windows に無いので、
-    asset の選択が実際に効くのは macOS だけ。Linux は名前の区別だけで足りる
-  - updater の入力を「Python の有無」の真偽値ではなく plugin の名前の一覧にしておく。将来
-    (§7) は同じ一覧から plugin ごとの archive を選ぶので、一覧を作る側と渡す経路はそのまま使える
-  - `findUpdate` (`release.ts`) は「platform と plugin の一覧」から asset を選ぶ
-  - release に Python 入りの asset がまだ無い (または digest が無い) ときは、標準の asset に
-    落とさず「更新なし」にする (いまの「installer がまだ無い」と同じ扱い。`release.ts:86-87`)。
-    落とすと更新で Python が消える
-  - テスト (Vitest、`release.test.ts` に 1 件): Python 入りと標準の asset が両方ある release
-    から、plugin の一覧に応じた asset を選ぶこと。Python 入りの asset が無ければ null になること
-- `build_scripts/Taskfile.yml` の `package_tritium` から版を選べるようにする
-- 確認: Python 入りの版のパッケージを起動し、ログに Python の初期化の成功が出ること。
-  Linux のパッケージでは `import numpy` も 1 回通す (gtest は test 実行ファイルの中でしか
-  確かめないので、Electron の中での `RTLD_GLOBAL` の効き方をここで見る)。
-  runtime を削った結果 (上の項目) はここで確かめる
-
-### 4.3 PR 4: CI
-
-- ビルドの step (libcuemol2、addon、テスト、UXP) は 1 回のまま (Python runtime の取得と
-  pybr plugin のビルドは既に入っている)。パッケージの step を版の数だけ並べ、2 つの版を
-  artifact / release に載せる。対象は tritium のパッケージを作っているジョブ (macOS arm64 と
-  Linux。macOS x64 はパッケージを作っていない)
-- 標準の版の staging 結果に libpython と pybr plugin が無いことは、§4.2 の検査がパッケージの
-  たびに確かめる
-
----
-
-## 5. pybr の後の作業
-
-PR 3 と 4 は、それぞれの PR で、入れた分の仕様 (版とパッケージ) を `docs/architecture/` に
-書き起こし、本書からその節を消す。全部済んだ後の残りは §6-§8。
+- ビルドの step (libcuemol2、addon、テスト、UXP) は 1 回のまま。パッケージの step を版の数だけ
+  並べ、標準と Python 入りの 2 つを artifact / release に載せる。対象は tritium のパッケージを
+  作っているジョブ (macOS arm64 と Linux。macOS x64 はパッケージを作っていない)。Python 入りの
+  版は `CUEMOL_PLUGINS=pybr` を付けて `packaging/package.sh` を呼ぶ
+- 2 回目のパッケージは electron-vite の build をやり直す。時間が問題になるなら、build を
+  済ませた後の electron-builder だけを繰り返す形に `package.sh` を分ける
+- release に載せる step と、installer が 1 件である前提の既存の step
+  (`build2.yml` の `*-macOS-arm64-Installer.dmg` の glob、`build_scripts/install.sh`) は、
+  `-py-Installer.dmg` に一致しないのでそのまま動く。Python 入りの asset を載せる glob を足す
+- CI の artifact 名には `_py` を付ける
+- Linux のパッケージ (AppImage) で、起動して Python の初期化が通ることを 1 回確かめる
+  (`import numpy` は起動時の binding の初期化で走る。gtest は test 実行ファイルの中でしか
+  確かめないので、Electron の中での `RTLD_GLOBAL` の効き方をここで見る)
+- 済んだら、CI の分を `pybr-plugin.md` §8 に書き足して本節を消す
 
 ---
 
@@ -300,7 +245,7 @@ plugin を入れ直す) を updater が埋める。plugin 向けの ABI を安�
   合わない plugin は場所の時点で読まれない (入口の build id の照合も残す)
 - **探す場所**: `native-plugin.md` §3 の一覧に `<userData>/plugins/<build id>/` を足す。libcuemol2 は
   `userData` を知らないので、main から worker への経路で渡す (環境変数か `cuemol2::init` の引数)
-- **更新**: updater は、いまの build id のディレクトリにある plugin の名前の一覧 (§4.2 と同じ
+- **更新**: updater は、いまの build id のディレクトリにある plugin の名前の一覧 (`auto-update.md` §2 と同じ
   入力) から、新しい版の同じ plugin の archive を本体の installer と一緒に取得する。digest を
   確かめて新しい build id のディレクトリに展開してから、本体を置き換える。plugin の archive が
   release にまだ無ければ、本体も更新しない
@@ -336,8 +281,8 @@ plugin を入れ直す) を updater が埋める。plugin 向けの ABI を安�
 | 走査は探す場所の一覧を取る (`native-plugin.md` §3) | 一覧に `userData` の下を足す |
 | build id の照合 (`native-plugin.md` §2) | ディレクトリ名と入口の両方で使う |
 | Python home、script、libpython は plugin の場所からの相対 (`pybr-plugin.md` §1) | 置き場所が変わっても変更なし |
-| updater の入力は plugin の名前の一覧 (§4.2) | installer の代わりに plugin の archive を選ぶ |
-| `--with-plugin <name>` の staging (§4.2) | 同じ複写で archive を作る |
+| updater の入力は plugin の名前の一覧 (`auto-update.md` §2) | installer の代わりに plugin の archive を選ぶ |
+| `--with-plugin <name>` の staging (`pybr-plugin.md` §8) | 同じ複写で archive を作る |
 
 ---
 

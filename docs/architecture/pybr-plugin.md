@@ -84,7 +84,10 @@ TS の wrapper (`PythonBridge.ts`) は、plugin の有無にかかわらず本�
 - CMake には runtime の artifact (実行ファイル、include、library、NumPy の include) を明示して渡す。
   FindPython は、その CMake の版が知っている Python の版しか探さないため
 - install 先: `lib/plugins/pybr/` に plugin と `scripts/`。`run.sh` が runtime を
-  `lib/plugins/pybr/python/` に複写する
+  `lib/plugins/pybr/python/` に複写し、埋め込みでは使わない部分を削る: `bin/` (launcher)、
+  `include/`、`share/`、pip、Tcl/Tk と tkinter / idle、テスト、static の config。121 MB が
+  80 MB になる。ビルドが使うのは `EMBED_PYTHON_ROOT` の側で、そちらには触らない。配布
+  パッケージに入るのは、この削った複写
 - **ビルドツリー**も同じ形にする (install 前に走る ctest のため): `pybr` の POST_BUILD が、
   `scripts/cuemol/` に package と wrapper を複写し、`python` を runtime への symlink にする
 - **tritium の addon のビルドツリー**: `tritium/core/scripts/sync_native_plugins.sh` が、install 先の
@@ -100,7 +103,7 @@ TS の wrapper (`PythonBridge.ts`) は、plugin の有無にかかわらず本�
 | host | pybr plugin |
 |---|---|
 | cuetty | あれば `--interactive` で対話 shell を起動する。`ClassRegistry` から `PythonBridge` を名前で引く。無ければ warning を出して続ける |
-| tritium (addon) | 手元のビルドツリーにあれば起動時に読む。TS から `PythonBridge` を使う所は無い。配布パッケージにはまだ入れていない |
+| tritium (addon) | あれば起動時に読む (手元のビルドツリー、Python 入りの版のパッケージ。§8)。TS から `PythonBridge` を使う所は無い |
 | Python module (`pymod`) | 読まない (`use_pybr=false`)。既に動いている Python の中で、埋め込みの Python を初期化してはいけない |
 | UXP GUI | 読まない (bundle が plugin を複写しない)。CI と配布の UXP は Python 無し |
 
@@ -118,3 +121,25 @@ interpreter を起動する `pybr.cpp` と `PythonBridge.cpp`。
   wrapper が同梱されている)
 - `cuemol.to_ndarray` がある (pymod の側の package が同梱されている)
 - Python の例外が、呼び出しの失敗として伝わる
+
+## 8. 配布 (Python 入りの版)
+
+tritium のパッケージは 2 つの版を作れる。違いは pybr plugin のディレクトリを入れるかどうか
+だけで、libcuemol2 と app の code は同じビルドのもの。
+
+| 版 | 作り方 | installer の名前 |
+|---|---|---|
+| 標準 | `task package_tritium` | `CueMol3-<ver>-macOS-arm64-Installer.dmg` など |
+| Python 入り | `task package_tritium PLUGINS=pybr` | `CueMol3-<ver>-macOS-arm64-py-Installer.dmg`、`CueMol3-<ver>-Linux-x64-py.AppImage` / `.deb` |
+
+- `packaging/package.sh` が環境変数 `CUEMOL_PLUGINS` (空白区切りの plugin 名) を読み、
+  `collect-cuemol2-runtime.sh --with-plugin <name>` に渡す
+- **staging は plugin の中身を知らない**: 指定された `<prefix>/lib/plugins/<name>/` を、staging
+  した libcuemol2 の隣 (`@cuemol/core/build/lib/plugins/<name>/`) に丸ごと複写するだけ。
+  指定の無い plugin は、ビルドツリーにあっても入れない。plugin が無い、または最上位に
+  symlink がある (開発用の mirror) ときは停止する
+- plugin は install 先から取る (addon のビルドツリーは runtime を symlink にしている)
+- `collect-cuemol2-runtime.sh` は、libcuemol2 が libpython にリンクしていたら停止する
+  (plugin 化の前のビルドを package しないための確認)
+- Windows には Python 入りの版は無い (pybr plugin を作らない)
+- 自動更新は、入っている plugin に合う installer を選ぶ ([`auto-update.md`](auto-update.md) §2)

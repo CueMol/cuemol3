@@ -221,6 +221,25 @@ function updatePlatform(): UpdatePlatform | null {
 }
 
 /**
+ * Names of the native plugins installed in this app: the directories next to
+ * its libcuemol2 (`build/lib/plugins/<name>/`; next to the .node on Windows).
+ * libcuemol2 loads them at start-up, and the updater picks the installer that
+ * carries the same ones, so an update does not drop the embedded Python.
+ */
+function installedNativePlugins(): string[] {
+  const libDir = process.platform === 'win32' ? 'Release' : 'lib'
+  const dir = path.join(app.getAppPath(), 'node_modules', '@cuemol', 'core', 'build', libDir, 'plugins')
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+  } catch {
+    return []
+  }
+}
+
+/**
  * Set the updater up. Call once, after the main window exists; does nothing
  * outside a packaged macOS arm64 or Windows x64 build.
  */
@@ -267,9 +286,13 @@ export function initUpdater(): void {
   // from this start.
   if (!handoverInProgress(workDir, HANDOVER_MAX_AGE_MS)) installer.cleanup()
 
+  const plugins = installedNativePlugins()
+  log(`native plugins: ${plugins.length > 0 ? plugins.join(', ') : '(none)'}`)
+
   controller = new UpdateController({
     current: parseVersion(version)!,
     platform,
+    plugins,
     feedUrl: process.env.CUEMOL_UPDATE_FEED || DEFAULT_FEED_URL,
     fetchFn: fetch,
     workDir,
