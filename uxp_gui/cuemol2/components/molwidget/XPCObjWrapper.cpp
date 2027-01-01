@@ -1238,7 +1238,7 @@ NS_IMETHODIMP XPCObjWrapper::GetEnumDefsJSON(const char *propname, char **_retva
   rval += "{";
   if (spec.pEnumDef) {
     int i=0;
-    BOOST_FOREACH(qlib::EnumDef::value_type ii, *(spec.pEnumDef)) {
+    for (qlib::EnumDef::value_type ii : *(spec.pEnumDef)) {
       if (i!=0) rval += ",";
       rval += LString::format("\"%s\": %d", ii.first.c_str(), ii.second);
       ++i;

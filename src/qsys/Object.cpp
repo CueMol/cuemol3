@@ -325,7 +325,7 @@ LString Object::getRendUIDList() const
   getRendUIDs(uids);
 
   bool bFirst = true;
-  BOOST_FOREACH (qlib::uid_t i, uids) {
+  for (qlib::uid_t i : uids) {
     if (!bFirst)
       rval += ",";
     rval += LString::format("%d", i);
@@ -350,14 +350,14 @@ int Object::getRendUIDs(qlib::UIDList &uids) const
   // sort by ui_order
   std::vector<RendererPtr> tmpvec;
   {
-    BOOST_FOREACH (const rendtab_t::value_type &i, m_rendtab) {
+    for (const rendtab_t::value_type &i : m_rendtab) {
       tmpvec.push_back(i.second);
     }
     std::sort(tmpvec.begin(), tmpvec.end(), rendsort_less);
   }
 
   int nret = 0;
-  BOOST_FOREACH (const RendererPtr &i, tmpvec) {
+  for (const RendererPtr &i : tmpvec) {
     uids.push_back(i->getUID());
     ++nret;
   }
@@ -409,7 +409,7 @@ LString Object::getFlatRendListJSON() const
   qlib::UIDList rend_uids;
   getRendUIDs(rend_uids);
   bool bfirst=true;
-  BOOST_FOREACH (qlib::uid_t rendid, rend_uids) {
+  for (qlib::uid_t rendid : rend_uids) {
     
     RendererPtr pRend = getRenderer(rendid);
     
@@ -444,14 +444,14 @@ LString Object::getGroupedRendListJSON() const
   // a group of that name exists; otherwise it stays at the top level, so it
   // never drops out of the list while it keeps drawing.
   std::set<LString> grpnames;
-  BOOST_FOREACH (qlib::uid_t rendid, rend_uids) {
+  for (qlib::uid_t rendid : rend_uids) {
     RendGroupPtr pGrp(getRenderer(rendid), qlib::no_throw_tag());
     if (!pGrp.isnull())
       grpnames.insert(pGrp->getName());
   }
 
   bool bfirst=true;
-  BOOST_FOREACH (qlib::uid_t rendid, rend_uids) {
+  for (qlib::uid_t rendid : rend_uids) {
     
     RendererPtr pRend = getRenderer(rendid);
     RendGroupPtr pGrp(pRend, qlib::no_throw_tag());
@@ -489,7 +489,7 @@ LString Object::getFilteredRendListJSON(const LString &grpfilt) const
   qlib::UIDList rend_uids;
   getRendUIDs(rend_uids);
   bool bfirst=true;
-  BOOST_FOREACH (qlib::uid_t rendid, rend_uids) {
+  for (qlib::uid_t rendid : rend_uids) {
     
     RendererPtr pRend = getRenderer(rendid);
     LString grpname = pRend->getGroupName();
@@ -683,7 +683,7 @@ void Object::writeTo2(qlib::LDom2Node *pNode) const
   // Write renderer nodes
   qlib::UIDList rend_uids;
   getRendUIDs(rend_uids);
-  BOOST_FOREACH (qlib::uid_t rendid, rend_uids) {
+  for (qlib::uid_t rendid : rend_uids) {
     RendererPtr pRend = getRenderer(rendid);
     MB_DPRINTLN("*** writeTo2 renderer %s", pRend->getTypeName());
 
@@ -849,7 +849,7 @@ LString Object::getExtDataNames() const
 {
   LString rval;
   bool bstart = true;
-  BOOST_FOREACH (const ExtDataTab::value_type &elem,m_extdat) {
+  for (const ExtDataTab::value_type &elem : m_extdat) {
     if (!bstart)
       rval += ",";
     rval += elem.first;

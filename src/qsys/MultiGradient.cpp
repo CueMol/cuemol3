@@ -159,7 +159,7 @@ void MultiGradient::writeTo2(qlib::LDom2Node *pNode) const
   // write properties
   super_t::writeTo2(pNode);
 
-  BOOST_FOREACH(const Node &pt, m_data) {
+  for (const Node &pt : m_data) {
     qlib::LDom2Node *pChNode = pNode->appendChild("gradnode");
     // always in child element
     pChNode->setAttrFlag(false);

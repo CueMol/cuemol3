@@ -158,7 +158,7 @@ namespace render {
       
       Vector4D v12 = v2-v1;
       int nret = 0;
-      BOOST_FOREACH (double fsec, *m_pIsecList) {
+      for (double fsec : *m_pIsecList) {
         pts.push_back( v1 + v12.scale(fsec) );
         ++nret;
       }
@@ -175,7 +175,7 @@ namespace render {
       bool bprev = bStart;
       double fprev = 0.0;
 
-      BOOST_FOREACH (double fsec, *m_pIsecList) {
+      for (double fsec : *m_pIsecList) {
         if (bprev) {
           pts.push_back( std::pair<double,double>( fprev, fsec ) );
           ++nret;

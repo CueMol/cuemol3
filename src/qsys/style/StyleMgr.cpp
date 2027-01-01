@@ -147,7 +147,7 @@ StyleMgr::StyleMgr()
 StyleMgr::~StyleMgr()
 {
   // destroy StyleLists
-  BOOST_FOREACH (data2_t::value_type &v, m_data2) {
+  for (data2_t::value_type &v : m_data2) {
     if (v.second!=NULL)
       delete v.second;
   }
@@ -210,7 +210,7 @@ LString StyleMgr::getStyleNamesJSON(qlib::uid_t nSceneID)
   MB_ASSERT(pSL!=NULL);
 
   bool bfirst = true;
-  BOOST_FOREACH (StyleSetPtr pSet, *pSL) {
+  for (StyleSetPtr pSet : *pSL) {
     LString elem = pSet->getStyleNamesJSON(false);
     if (elem.isEmpty()) continue;
 
@@ -234,7 +234,7 @@ LString StyleMgr::getStyleSetsJSON(qlib::uid_t nSceneID)
   MB_ASSERT(pSL!=NULL);
 
   bool bfirst = true;
-  BOOST_FOREACH (StyleSetPtr pSet, *pSL) {
+  for (StyleSetPtr pSet : *pSL) {
 
     if (!bfirst)
       rval += ",";
@@ -269,7 +269,7 @@ StyleSetPtr StyleMgr::getStyleSetById(qlib::uid_t nScopeID, qlib::uid_t nStyleSe
 {
   StyleList *pSL = getCreateStyleList(nScopeID);
 
-  BOOST_FOREACH(StyleSetPtr pSet, *pSL) {
+  for (StyleSetPtr pSet : *pSL) {
     if (nStyleSetID==pSet->getUID())
       return pSet;
   }  

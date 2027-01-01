@@ -606,7 +606,7 @@ void Ribbon2Renderer::endSegment(DisplayContext *pdl, MolResiduePtr pEndRes)
   m_indvec.resize( m_resvec.size() );
   m_sstab.setSize( m_resvec.size() );
   int i=0;
-  BOOST_FOREACH (const MolResiduePtr &elem, m_resvec) {
+  for (const MolResiduePtr &elem : m_resvec) {
     m_sstab.setSecStr(i, elem);
     ++i;
   }
@@ -623,7 +623,7 @@ void Ribbon2Renderer::endSegment(DisplayContext *pdl, MolResiduePtr pEndRes)
   buildCoilData();
 
   if (m_bRibbonHelix) {
-    BOOST_FOREACH (SecSplDat *pElem, m_coils) {
+    for (SecSplDat *pElem : m_coils) {
       pElem->m_hctab = makeHCTab(pElem);
     }
   }
@@ -635,7 +635,7 @@ void Ribbon2Renderer::endSegment(DisplayContext *pdl, MolResiduePtr pEndRes)
 
   // helices, sheets, then coils
   for (std::deque<SecSplDat *> *pList : {&m_cylinders, &m_sheets, &m_coils}) {
-    BOOST_FOREACH (SecSplDat *pElem, *pList) {
+    for (SecSplDat *pElem : *pList) {
       if (bRecord) {
         mb.beginChunk();
         m_gpuElems.m_chunks.push_back(pElem);
@@ -659,7 +659,7 @@ void Ribbon2Renderer::endSegment(DisplayContext *pdl, MolResiduePtr pEndRes)
     m_gpuElems.m_coils.insert(m_gpuElems.m_coils.end(), m_coils.begin(), m_coils.end());
     for (std::deque<SecSplDat *> *pList : {&m_cylinders, &m_sheets, &m_coils}) {
       // (the update recomputes the geometry concurrently: no lazy lookup there)
-      BOOST_FOREACH (SecSplDat *pElem, *pList) {
+      for (SecSplDat *pElem : *pList) {
         if (!pElem->m_bCOCached)
           pElem->cacheCOAtoms();
       }
@@ -1694,7 +1694,7 @@ void Ribbon2Renderer::renderHelixCoilTo(TubeMeshBuilder *pmb, detail::SecSplDat 
 
   const TubeSection *pTS = NULL;
   TubeSection::TessState ts;
-  BOOST_FOREACH (const HCTab &elem, pC->m_hctab) {
+  for (const HCTab &elem : pC->m_hctab) {
     int jstart = elem.jst;
     int jend = elem.jen;
 
@@ -2031,7 +2031,7 @@ void Ribbon2Renderer::updateDiffVecs()
 {
   // (the first entry of a residue is kept: coils, helices, then sheets)
   for (std::deque<SecSplDat *> *pList : {&m_coils, &m_cylinders, &m_sheets}) {
-    BOOST_FOREACH (SecSplDat *pElem, *pList) {
+    for (SecSplDat *pElem : *pList) {
       setupDiffRes(pElem);
       updateDiffVecsImpl(pElem);
     }
@@ -2046,7 +2046,7 @@ bool Ribbon2Renderer::getDiffVec(MolResiduePtr pRes, Vector4D &rpos, Vector4D &r
     m_diffvecs.clear();
     for (std::vector<SecSplDat *> *pList :
            {&m_gpuElems.m_coils, &m_gpuElems.m_cyls, &m_gpuElems.m_sheets}) {
-      BOOST_FOREACH (SecSplDat *pElem, *pList) {
+      for (SecSplDat *pElem : *pList) {
         updateDiffVecsImpl(pElem);
       }
     }

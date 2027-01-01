@@ -103,7 +103,7 @@ void TubeSection::setupEllipticalSection(double width)
   //const double th = convTheta(m_tuber, phi); 
 
   i=0;
-  BOOST_FOREACH (double th, thset) {
+  for (double th : thset) {
     MB_DPRINTLN("TS.ses> i= %d , th= %f", i, qlib::toDegree(th));
     const double si = ::sin(th);
     const double co = ::cos(th);
@@ -525,7 +525,7 @@ void TubeSection::makeFlatCap(TubeMeshBuilder *pdl,
 
     /*
   pdl->startLines();
-  BOOST_FOREACH (const Vector4D &elem, tmpv) {
+  for (const Vector4D &elem : tmpv) {
     pdl->vertex(elem);
   }
   pdl->end();

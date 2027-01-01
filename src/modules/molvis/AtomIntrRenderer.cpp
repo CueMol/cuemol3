@@ -529,7 +529,7 @@ LString AtomIntrRenderer::formatValue(double val) const
 void AtomIntrRenderer::invalidateAllLabels()
 {
   m_pixCache.invalidateAll();
-  BOOST_FOREACH(AtomIntrData &value, m_data) {
+  for (AtomIntrData &value : m_data) {
     value.nLabelCacheID = -1;
   }
 }
@@ -682,7 +682,7 @@ void AtomIntrRenderer::render(DisplayContext *pdl)
 
   try {
 
-    BOOST_FOREACH(AtomIntrData &value, m_data) {
+    for (AtomIntrData &value : m_data) {
       switch (value.nmode) {
       case 1:
         // distance label
@@ -1112,7 +1112,7 @@ void AtomIntrRenderer::writeTo2(qlib::LDom2Node *pNode) const
   // write properties
   super_t::writeTo2(pNode);
 
-  BOOST_FOREACH(const AtomIntrSet::value_type &value, m_data) {
+  for (const AtomIntrSet::value_type &value : m_data) {
 
     switch (value.nmode) {
     case 1: {
@@ -1380,7 +1380,7 @@ LString AtomIntrRenderer::getDefsJSON() const
 
   int i=0;
   bool bstart = true;
-  BOOST_FOREACH(const AtomIntrData &value, m_data) {
+  for (const AtomIntrData &value : m_data) {
     if (value.nmode>0) {
       if (bstart) {
         rval += "{";

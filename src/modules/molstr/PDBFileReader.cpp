@@ -893,7 +893,7 @@ void PDBFileReader::postProcess()
   m_pMol->applyTopology(m_bAutoTopoGen);
   
   // Apply manually defined linkage info (SSBOND, LINK)
-  BOOST_FOREACH (const Linkage &elem, m_linkdat) {
+  for (const Linkage &elem : m_linkdat) {
     if (elem.bSSBond) {
       MB_DPRINTLN("PDBRead> SSBOND [%s%s] - [%s%s]",
                   elem.ch1.c_str(), elem.resi1.toString().c_str(),

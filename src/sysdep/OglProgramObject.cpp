@@ -173,7 +173,7 @@ OglProgramObject::~OglProgramObject()
 
 void OglProgramObject::clear()
 {
-  BOOST_FOREACH (ShaderTab::value_type &elem, m_shaders) {
+  for (ShaderTab::value_type &elem : m_shaders) {
     delete elem.second;
   }
   m_shaders.clear();

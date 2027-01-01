@@ -52,7 +52,7 @@ LDom2Node *StyleMgr::getStyleNodeImpl(const LString &aSetID,
   MB_ASSERT(pSList!=NULL);
 
   // Search style set list from top to bottom
-  BOOST_FOREACH (StyleSetPtr pStySet, *pSList) {
+  for (StyleSetPtr pStySet : *pSList) {
     const LString &setid = pStySet->getName();
     
     // Empty aSetID matches all style sets
@@ -344,7 +344,7 @@ bool StyleMgr::saveStyleSetToFile(qlib::uid_t nScopeID, qlib::uid_t nStyleSetID,
   MB_ASSERT(pSL!=NULL);
 
   StyleSetPtr pStyleSet = StyleSetPtr();
-  BOOST_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (StyleList::value_type pSet : *pSL) {
     if (pSet->getUID()==nStyleSetID) {
       pStyleSet = pSet;
       break;
@@ -479,7 +479,7 @@ LString StyleMgr::getStyleSetSource(qlib::uid_t nStyleSetID) const
 
 void StyleMgr::firePendingEvents()
 {
-  BOOST_FOREACH (const PendEventSet::value_type &elem, m_pendEvts) {
+  for (const PendEventSet::value_type &elem : m_pendEvts) {
     fireEventImpl(elem.first, elem.second);
   }
 
@@ -546,7 +546,7 @@ bool StyleMgr::isModified(qlib::uid_t nSceneID) const
   StyleMgr *pthis = const_cast<StyleMgr *>(this);
   StyleList *pSList = pthis->getCreateStyleList(nSceneID);
 
-  BOOST_FOREACH (StyleSetPtr pSet, *pSList) {
+  for (StyleSetPtr pSet : *pSList) {
     if (pSet->isModified())
       return true;
   }
@@ -598,7 +598,7 @@ LDom2Node *StyleMgr::extractStyleNodeFromObj(qlib::uid_t ctxt,
   std::set<LString> names;
   pSObj->getPropNames(names);
 
-  BOOST_FOREACH (const LString &nm, names) {
+  for (const LString &nm : names) {
 
     qlib::PropSpec spec;
     if (!pSObj->getPropSpecImpl(nm, &spec))

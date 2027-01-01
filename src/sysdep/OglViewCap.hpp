@@ -85,7 +85,7 @@ namespace sysdep {
     MB_DPRINTLN("--- Extensions ---",);
     std::list<LString> ls;
     exts.split(' ', ls);
-    BOOST_FOREACH(const LString & i, ls) {
+    for (const LString & i : ls) {
       MB_DPRINTLN(" %s", i.c_str());
     }
        */

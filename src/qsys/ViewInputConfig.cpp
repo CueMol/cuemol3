@@ -63,7 +63,7 @@ int ViewInputConfig::parseModifStr(const LString &str)
 
   int nModif = 0;
   int nAxis = 0;
-  BOOST_FOREACH (const LString &elem, ls) {
+  for (const LString &elem : ls) {
     LString telem = elem.trim(" \t\r\n");
     if (telem.equalsIgnoreCase("SHIFT"))
       nModif |= INDEV_SHIFT;
@@ -116,7 +116,7 @@ bool ViewInputConfig::setBinding(int nID, const LString &modifStr)
   modifStr.split(',', ls);
   
   bool bOK = true;
-  BOOST_FOREACH (const LString &elem, ls) {
+  for (const LString &elem : ls) {
     LString telem = elem.trim(" \t\r\n");
     int nmodif = parseModifStr(telem);
     if (nmodif==0)
@@ -148,7 +148,7 @@ LString ViewInputConfig::getBinding(int nID) const
 {
   LString rval;
   std::list<LString> ls2;
-  BOOST_FOREACH (const ModifMap::value_type &elem, m_modifTab) {
+  for (const ModifMap::value_type &elem : m_modifTab) {
     if (nID==elem.second) {
       int nModifAxis = elem.first;
 

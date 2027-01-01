@@ -277,7 +277,7 @@ void SelCacheMgr::objectChanged(qsys::ObjectEvent &ev)
   if (toremv.empty())
     return;
 
-  BOOST_FOREACH (int i, toremv) {
+  for (int i : toremv) {
     LOG_DPRINTLN("SelCacheMgr> remove entry %d for mol %d", i, target_id);
     invalidateCache(i);
   }

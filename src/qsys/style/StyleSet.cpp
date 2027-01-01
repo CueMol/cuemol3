@@ -39,7 +39,7 @@ StyleSet::~StyleSet()
 {
   m_matdata.clearAndDelete();
 
-  BOOST_FOREACH (data_t::value_type &v, m_data) {
+  for (data_t::value_type &v : m_data) {
     delete v.second;
   }
 
@@ -631,7 +631,7 @@ StyleList::~StyleList()
   /*
   // TO DO: style set possibly belongs to multiple lists of scenes,
   // therefore should be managed by reference counting.
-  BOOST_FOREACH (value_type v, *this) {
+  for (value_type v : *this) {
     delete v;
   }
    */

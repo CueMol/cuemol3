@@ -114,7 +114,7 @@ TopBond *ResiToppar::getBond(TopAtom *a1, TopAtom *a2) const
 TopBond *ResiToppar::getBond(const LString &id1,
                              const LString &id2) const
 {
-  BOOST_FOREACH(const BondList::value_type &elem, m_bondList) {
+  for (const BondList::value_type &elem : m_bondList) {
     if (elem->a1->name.equals(id1) &&
 	elem->a2->name.equals(id2))
       return elem;
@@ -239,7 +239,7 @@ bool ResiToppar::isMainCh(const LString &aname) const
 void ResiToppar::dump() const
 {
   MB_DPRINTLN("ResiToppar id=%s {", getName().c_str());
-  BOOST_FOREACH(const AtomTab::value_type &elem, m_atomTab) {
+  for (const AtomTab::value_type &elem : m_atomTab) {
     TopAtom *pAtom = elem.second;
     MB_DPRINTLN("  atom id=%s, type=%s, elem=%s, chg=%f",
 		elem.first.c_str(),
@@ -248,13 +248,13 @@ void ResiToppar::dump() const
 		pAtom->charge);
   }
 
-  BOOST_FOREACH(const AtomAliasTab::value_type &elem, m_atomAliasTab) {
+  for (const AtomAliasTab::value_type &elem : m_atomAliasTab) {
     MB_DPRINTLN("  atomalias %s --> %s",
 		elem.first.c_str(),
 		elem.second.c_str());
   }
 
-  BOOST_FOREACH(const BondList::value_type &elem, m_bondList) {
+  for (const BondList::value_type &elem : m_bondList) {
     const TopBond *pBond = elem;
     MB_DPRINTLN("  bond id1=%s, id2=%s, type=%d, length=%f, esd=%f",
 		pBond->a1->name.c_str(),

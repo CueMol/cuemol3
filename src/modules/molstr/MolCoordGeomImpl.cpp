@@ -362,7 +362,7 @@ namespace {
     std::set<LString> names;
     pRes2->getResPropNames(names);
     
-    BOOST_FOREACH (const LString &nm, names) {
+    for (const LString &nm : names) {
       LString value;
       if (!pRes2->getPropStr(nm, value))
         continue;
@@ -877,7 +877,7 @@ qlib::LByteArrayPtr MolCoord::getSelArray(SelectionPtr psel) const
   pRet->init(qlib::type_consts::QTC_INT32, aids.size());
   qint32 *pid = reinterpret_cast<qint32 *>(pRet->data());
   int i=0;
-  BOOST_FOREACH (int id, aids) {
+  for (int id : aids) {
     pid[i] = id;
     ++i;
   }

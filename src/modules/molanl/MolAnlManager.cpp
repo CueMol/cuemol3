@@ -747,7 +747,7 @@ namespace {
         return false;
 
       // change new --> old
-      BOOST_FOREACH (const ResDat &dat, m_data) {
+      for (const ResDat &dat : m_data) {
         try {
           pmol->changeChainName(dat.newnm, dat.resid, dat.oldnm);
         }
@@ -773,7 +773,7 @@ namespace {
         return false;
 
       // change old --> new
-      BOOST_FOREACH (const ResDat &dat, m_data) {
+      for (const ResDat &dat : m_data) {
         try {
           pmol->changeChainName(dat.oldnm, dat.resid, dat.newnm);
         }
@@ -835,7 +835,7 @@ bool MolAnlManager::changeChainName(const MolCoordPtr &pmol1, const SelectionPtr
   }
 
   // Perform change
-  BOOST_FOREACH (MolResiduePtr pRes, resset) {
+  for (MolResiduePtr pRes : resset) {
     LString oldname = pRes->getChainName();
     ResidIndex resid = pRes->getIndex();
     if (pUM!=NULL&&pEI!=NULL)
@@ -912,7 +912,8 @@ namespace {
         return false;
 
       // change new --> old
-      BOOST_REVERSE_FOREACH (const ResDat &dat, m_data) {
+      for (auto rit = m_data.rbegin(); rit != m_data.rend(); ++rit) {
+        const ResDat &dat = *rit;
         try {
           pmol->changeResIndex(dat.chname, dat.newind, dat.oldind);
         }
@@ -939,7 +940,7 @@ namespace {
         return false;
 
       // change old --> new
-      BOOST_FOREACH (const ResDat &dat, m_data) {
+      for (const ResDat &dat : m_data) {
         try {
           pmol->changeResIndex(dat.chname, dat.oldind, dat.newind);
         }
@@ -1037,7 +1038,7 @@ bool MolAnlManager::shiftResIndex(const MolCoordPtr &pmol1, const SelectionPtr &
   }
 
   // Perform change
-  BOOST_FOREACH (MolResiduePtr pRes, resset) {
+  for (MolResiduePtr pRes : resset) {
     LString chname = pRes->getChainName();
     ResidIndex oldind = pRes->getIndex();
     ResidIndex newind = oldind;
@@ -1131,7 +1132,7 @@ bool MolAnlManager::renumResIndex(const MolCoordPtr &pmol1, const SelectionPtr &
   }
 
   // Perform change (negative shift)
-  BOOST_FOREACH (const elem_t &elem, resset_neg) {
+  for (const elem_t &elem : resset_neg) {
     MolResiduePtr pRes = elem.first;
     LString chname = pRes->getChainName();
     ResidIndex oldind = pRes->getIndex();
@@ -1142,7 +1143,8 @@ bool MolAnlManager::renumResIndex(const MolCoordPtr &pmol1, const SelectionPtr &
   }
 
   // Perform change (positive shift)
-  BOOST_REVERSE_FOREACH (const elem_t &elem, resset_pos) {
+  for (auto rit = resset_pos.rbegin(); rit != resset_pos.rend(); ++rit) {
+    const elem_t &elem = *rit;
     MolResiduePtr pRes = elem.first;
     LString chname = pRes->getChainName();
     ResidIndex oldind = pRes->getIndex();
@@ -1228,7 +1230,7 @@ void MolAnlManager::setProt2ndry(MolCoordPtr pMol, SelectionPtr pSel, int nSecTy
   Prot2ndrySet secset;
   secset.create(pMol);
 
-  BOOST_FOREACH (const ResidSet::value_type &elem, selset) {
+  for (const ResidSet::value_type &elem : selset) {
     const LString &chain = elem.first;
     const ResidSet::mapped_type &rng = elem.second;
     

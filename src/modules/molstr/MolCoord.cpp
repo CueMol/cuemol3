@@ -585,7 +585,7 @@ void MolCoord::removeNonpersBonds()
 {
   std::deque<MolBond*> pers;
 
-  BOOST_FOREACH (BondPool::value_type &elem, m_bondPool) {
+  for (BondPool::value_type &elem : m_bondPool) {
     MolBond *pBond = elem.second;
 
     int aid1 = pBond->getAtom1();
@@ -611,7 +611,7 @@ void MolCoord::removeNonpersBonds()
   m_bondPool.clear();
 
   // re-append the valid persistent bonds
-  BOOST_FOREACH (MolBond *pelem, pers) {
+  for (MolBond *pelem : pers) {
     m_bondPool.put(pelem);
   }
   

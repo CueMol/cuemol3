@@ -159,7 +159,7 @@ ResiPatch *TopoDB::findLinkImpl2(MolResiduePtr pPrev, MolResiduePtr pNext,
   int nMaxScore = 0;
   LString maxName;
 
-  BOOST_FOREACH(const Link2 &elem, m_link2Data) {
+  for (const Link2 &elem : m_link2Data) {
     //MB_DPRINTLN("Link2 (%s:%s,%s:%s) --> %s",
     //elem.resid1.c_str(), elem.group1.c_str(),
     //elem.resid2.c_str(), elem.group2.c_str(),
@@ -321,15 +321,15 @@ ResiToppar *TopoDB::get(const LString &key, qlib::uid_t uid /*= qlib::invalid_ui
 void TopoDB::dump() const
 {
 
-  BOOST_FOREACH(const ResidTab::value_type &elem, m_residTab) {
+  for (const ResidTab::value_type &elem : m_residTab) {
     elem.second->dump();
   }
 
-  BOOST_FOREACH(const AliasTab::value_type &elem, m_aliasTab) {
+  for (const AliasTab::value_type &elem : m_aliasTab) {
     MB_DPRINTLN("ResAlias %s --> %s", elem.first.c_str(), elem.second.c_str());
   }
 
-  BOOST_FOREACH(const Link2 &elem, m_link2Data) {
+  for (const Link2 &elem : m_link2Data) {
     MB_DPRINTLN("Link2 (%s:%s,%s:%s) --> %s",
 		elem.resid1.c_str(), elem.group1.c_str(),
 		elem.resid2.c_str(), elem.group2.c_str(),

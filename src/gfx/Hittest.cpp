@@ -21,7 +21,7 @@ HitData::~HitData()
 
 void HitData::clear()
 {
-  BOOST_FOREACH(const data_t::value_type &ee, m_data) {
+  for (const data_t::value_type &ee : m_data) {
     delete ee.second;
   }
   m_data.clear();
@@ -53,7 +53,7 @@ void HitData::createNearest(HittestContext *phc)
   float minz = 1.0e10;
   int i=0, mini=-1;
   qlib::uid_t rend_id = qlib::invalid_uid;
-  BOOST_FOREACH (const HittestContext::DataElem &de, phc->m_data) {
+  for (const HittestContext::DataElem &de : phc->m_data) {
     if (de.z < minz) {
       minz = de.z;
       mini = i;
@@ -73,7 +73,7 @@ void HitData::createNearest(HittestContext *phc)
   pEnt->index.push_back(ind);
 
   // copy to data array
-  BOOST_FOREACH (int j, de.names) {
+  for (int j : de.names) {
     pEnt->data.push_back(j);
     MB_DPRINTLN("id = %d", j);
   }
@@ -93,7 +93,7 @@ void HitData::createAll(HittestContext *phc)
 
   float minz = 1.0e10;
   qlib::uid_t rend_id;
-  BOOST_FOREACH (const HittestContext::DataElem &de, phc->m_data) {
+  for (const HittestContext::DataElem &de : phc->m_data) {
     if (de.z < minz) {
       minz = de.z;
       rend_id = de.rendid;
@@ -106,7 +106,7 @@ void HitData::createAll(HittestContext *phc)
     pEnt->index.push_back(ind);
 
     // copy to data array
-    BOOST_FOREACH (int j, de.names) {
+    for (int j : de.names) {
       pEnt->data.push_back(j);
       MB_DPRINTLN("id = %d", j);
     }

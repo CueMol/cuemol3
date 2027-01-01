@@ -133,7 +133,7 @@ void QdfMolReader::readMolData()
     clsnames.insert(clsname);
   }
 
-  BOOST_FOREACH (const LString &elem, clsnames) {
+  for (const LString &elem : clsnames) {
     qsys::ObjExtDataPtr pExt = m_pMol->getCreateExtData(elem);
     if (!pExt.isnull())
       pExt->readQdfData(values);

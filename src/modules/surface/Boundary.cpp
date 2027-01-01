@@ -74,7 +74,7 @@ void BoundarySet::build2(std::map<int, int> &sidmap, CutByPlane2 *pCBP)
   molstr::BSPTree<int> bsp;
   bsp.alloc(sidmap.size()*2);
   int i=0;
-  BOOST_FOREACH (const SIDMap::value_type &elem, sidmap) {
+  for (const SIDMap::value_type &elem : sidmap) {
     //MB_DPRINTLN("%d --> %d", elem.first, elem.second);
     bsp.setAt(i, pCBP->getVert(elem.first), elem.first);
     ++i;
@@ -86,7 +86,7 @@ void BoundarySet::build2(std::map<int, int> &sidmap, CutByPlane2 *pCBP)
   std::vector<int> res;
   SIDMap sidmap2;
   int nres;
-  BOOST_FOREACH (const SIDMap::value_type &elem, sidmap) {
+  for (const SIDMap::value_type &elem : sidmap) {
     std::pair<int,int> elem2 = elem;
     nres = bsp.findAround(pCBP->getVert(elem.first), 1.0e-6, res);
     if (nres>1) {
@@ -119,7 +119,7 @@ void BoundarySet::build2(std::map<int, int> &sidmap, CutByPlane2 *pCBP)
   }
 
 #if 0 //def MB_DEBUG
-  BOOST_FOREACH (const SIDMap::value_type &elem, sidmap2) {
+  for (const SIDMap::value_type &elem : sidmap2) {
     MB_DPRINTLN("%d --> %d", elem.first, elem.second);
   }
 #endif

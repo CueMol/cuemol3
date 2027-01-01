@@ -33,7 +33,7 @@ ColorPtr StyleMgr::getColor(const LString &rkey, qlib::uid_t nScopeID)
 {
   StyleList *pSL = getCreateStyleList(nScopeID);
 
-  BOOST_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (StyleList::value_type pSet : *pSL) {
     ColorPtr rval;
     if (pSet->getColor(rkey, rval)) {
       return rval;
@@ -132,7 +132,7 @@ LString StyleMgr::getColorDefsJSON(qlib::uid_t nScopeID,
   LString rval = "[";
 
   bool bfirst = true;
-  BOOST_FOREACH(StyleSetPtr pSet, *pSL) {
+  for (StyleSetPtr pSet : *pSL) {
     if (nStyleSetID!=qlib::invalid_uid) {
       if (nStyleSetID!=pSet->getUID())
         continue; // skip non-target stylesets
@@ -176,7 +176,7 @@ Material *StyleMgr::getMaterial(const LString &mat_id, qlib::uid_t nScopeID)
   StyleList *pSL = getCreateStyleList(nScopeID);
 
   Material *pMat;
-  BOOST_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (StyleList::value_type pSet : *pSL) {
     pMat = pSet->getMaterial(mat_id);
     if (pMat!=NULL)
       return pMat;
@@ -200,7 +200,7 @@ Material *StyleMgr::getMaterialImpl(const LString &mat_id, const LString &rend_t
     bSys = false;
 
   Material *pMat;
-  BOOST_FOREACH(StyleList::value_type pSet, *pSL) {
+  for (StyleList::value_type pSet : *pSL) {
     pMat = pSet->getMaterial(mat_id);
     if (pMat!=NULL) {
       if (bSys) {
@@ -248,7 +248,7 @@ LString StyleMgr::getMaterialNamesJSON(qlib::uid_t nScopeID,
   LString rval = "[";
 
   bool bfirst = true;
-  BOOST_FOREACH(StyleSetPtr pSet, *pSL) {
+  for (StyleSetPtr pSet : *pSL) {
     if (nStyleSetID!=qlib::invalid_uid) {
       if (nStyleSetID!=pSet->getUID())
         continue; // skip non-target stylesets

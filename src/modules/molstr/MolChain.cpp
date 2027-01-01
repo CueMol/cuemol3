@@ -137,7 +137,7 @@ LString MolChain::getResidsJSON() const
   //ResidCursor iter = begin();
   //ResidCursor eiter = end();
   bool bcomma = false;
-  BOOST_FOREACH (ResMap::value_type &elem, resmap) {
+  for (ResMap::value_type &elem : resmap) {
     MolResiduePtr pRes = elem.second;
     //for (; iter!=eiter; ++iter) {
     if (bcomma) rval += ",";

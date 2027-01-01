@@ -38,7 +38,6 @@
 #include <gfx/MolColorRef.hpp>
 #include <gfx/SolidColor.hpp>
 
-#include <boost/foreach.hpp>
 
 #include <algorithm>
 #include <cmath>
