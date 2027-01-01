@@ -1,0 +1,21 @@
+// -*-Mode: C++;-*-
+//
+// A scriptable class that only the test plugin provides
+//
+
+#ifndef TEST_PLUG_OBJ_QIF_INCLUDED
+#define TEST_PLUG_OBJ_QIF_INCLUDED
+
+runtime_class TestPlugObj
+{
+  client_hdr "TestPlugObj.hpp";
+  client_name testplug::TestPlugObj;
+
+  scriptable;
+  cloneable;
+  smartptr;
+
+  integer getAnswer();
+};
+
+#endif

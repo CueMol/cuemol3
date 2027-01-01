@@ -214,6 +214,7 @@ add_definitions(-DHAVE_CONFIG_H=1)
 
 include("mcwgen.cmake")
 include("glsl.cmake")
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/plugin.cmake)
 
 # support libraries
 add_subdirectory(pcre)
@@ -345,9 +346,11 @@ target_compile_definitions(cuemol2 PUBLIC ${CUEMOL2_DEFS})
 
 target_sources(cuemol2
   PRIVATE libcuemol2_api/loader.cpp libcuemol2_api/binding.cpp libcuemol2_api/gui.cpp
+          libcuemol2_api/plugin.cpp
   PUBLIC FILE_SET HEADERS 
   BASE_DIRS ${PROJECT_SOURCE_DIR}/src
   FILES common.h qmtypes.h _version.h libcuemol2_api/api.hpp libcuemol2_api/loader.hpp libcuemol2_api/gui.hpp libcuemol2_api/binding.hpp
+        libcuemol2_api/plugin.hpp libcuemol2_api/plugin_api.hpp
 )
 
 # message(STATUS "PROJECT_BINARY_DIR=${PROJECT_BINARY_DIR}")

@@ -4,6 +4,8 @@ SET(QLIB_LINK_LIBRARIES
   qmexpat
   qmzlib
   Boost::filesystem
+  # dlopen() / dladdr() for DynLib (libdl before glibc 2.34; empty elsewhere)
+  ${CMAKE_DL_LIBS}
   )
 
 # Normal C++ source files
@@ -55,6 +57,7 @@ LDataSrcContainer.cpp
 LObjStream3.cpp
 LProcMgr.cpp
 LPerfMeas.cpp
+DynLib.cpp
 qlib.cpp
 )
 
@@ -104,6 +107,7 @@ LObjStream3.hpp
 LObjStreamXMLParser2.hpp
 LObject.hpp
 LPerfMeas.hpp
+DynLib.hpp
 LProcMgr.hpp
 LPropContainer.hpp
 LPropEvent.hpp
