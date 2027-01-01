@@ -151,6 +151,14 @@ About ダイアログの表示バージョンは C++ 側 (`getAppInfo` -> `Scene
 
 ### embedded python 条件分岐 (Decision 3 / 1-3 詳細)
 
+> **その後の変更**: 埋め込みの Python は libcuemol2 本体から外れ、native plugin (pybr) に
+> なった ([`pybr-plugin.md`](pybr-plugin.md))。libcuemol2 は libpython にリンクせず、
+> `lib/python` も `@loader_path/../lib/python/lib` の rpath も無い。runtime は
+> `lib/plugins/pybr/python/` にある。下の記述は plugin 化の前の経緯で、
+> `collect-cuemol2-runtime.sh` の guard (libcuemol2 が libpython にリンクしていたら停止) は
+> 「libcuemol2 は libpython にリンクしない」の確認として残っている。パッケージは plugin を
+> まだ入れない (staging は `build/lib/` 直下の shared library だけを拾う)。
+
 - 現状確認: `.build_out`/dev build は非 embed (`lib/python` 無し、libcuemol2.dylib に
   libpython の hard load 依存無し)。embed build は以前 CI の `_py312` variant (UXP GUI 用) で作っていたが、
   使われていないため CI から外した (現在 CI に embed build は無い)。libcuemol2.dylib

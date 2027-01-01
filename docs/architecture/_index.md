@@ -161,6 +161,11 @@ architecture, it belongs here.
   3 関数と build id の照合 (本体と同じビルドのものだけを読む)、読み込みの規則 (起動時の 1 回、外さない、
   `use_pybr`)、`cuemol_add_plugin` と「`cuemol2` だけにリンクする」規則、Windows の UXP GUI のための
   ヘッダの置き方。
+- [pybr plugin (埋め込みの Python)](pybr-plugin.md) (日本語) -- 埋め込みの CPython を native plugin に
+  した形: `plugins/pybr/` に plugin、Python runtime (NumPy 入り)、`cuemol` package を全部入れる、
+  初期化に失敗しても本体を落とさない、`PythonBridge` の class は Python が使えるときだけ登録する、
+  `cuemol` package は pymod と同じもの、runtime の取得 (`task download_embed_python`) とビルド、
+  cuetty / tritium / pymod / UXP ごとの扱い。
 - [tritium plugin (JS/TS レーン)](tritium_plugin/_index.md) (日本語、ディレクトリ) --
   react-gui の機能を plugin 単位で足し外しできるようにした仕組みと、その書き方
   (プラン Phase 0、JS/TS レーンのみ・ビルド時同梱)。C++ レーンが入るときは別
