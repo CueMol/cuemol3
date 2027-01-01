@@ -7,8 +7,6 @@
 
 #include "DynLib.hpp"
 
-#include "LUnicode.hpp"
-
 #ifdef WIN32
 #include <windows.h>
 #else
@@ -70,14 +68,6 @@ std::filesystem::path DynLib::getModulePath(const void *addr)
     }
 }
 
-LString DynLib::toUTF8(const std::filesystem::path &path)
-{
-    const std::wstring &ws = path.native();
-    LString result;
-    UCS16toUTF8(ws.c_str(), int(ws.size()), result);
-    return result;
-}
-
 #else
 
 bool DynLib::open(const std::filesystem::path &path)
@@ -109,11 +99,6 @@ std::filesystem::path DynLib::getModulePath(const void *addr)
         return std::filesystem::path();
     }
     return std::filesystem::path(info.dli_fname);
-}
-
-LString DynLib::toUTF8(const std::filesystem::path &path)
-{
-    return LString(path.c_str());
 }
 
 #endif

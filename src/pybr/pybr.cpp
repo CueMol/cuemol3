@@ -8,6 +8,7 @@
 
 #include <libcuemol2_api/plugin_api.hpp>
 #include <qlib/DynLib.hpp>
+#include <qlib/FsPath.hpp>
 #include <qlib/LString.hpp>
 namespace fs = std::filesystem;
 
@@ -100,7 +101,7 @@ bool initEmbedWithPluginDir(const fs::path &pluginDir)
     const fs::path pythonHome = pluginDir / "python";
     if (!fs::is_directory(pythonHome, ec)) {
         LOG_DPRINTLN("Python> runtime not found: %s",
-                     qlib::DynLib::toUTF8(pythonHome).c_str());
+                     qlib::pathToUTF8(pythonHome).c_str());
         return false;
     }
 
@@ -113,7 +114,7 @@ bool initEmbedWithPluginDir(const fs::path &pluginDir)
     status = PyConfig_SetBytesString(&config, &config.home, pythonHome.c_str());
     if (PyStatus_Exception(status)) return failWith(status, &config, "home");
 
-    LOG_DPRINTLN("Python> PythonHome=%s", qlib::DynLib::toUTF8(pythonHome).c_str());
+    LOG_DPRINTLN("Python> PythonHome=%s", qlib::pathToUTF8(pythonHome).c_str());
 
     // The search path is set in full: the standard library of the bundled
     // runtime, and the cuemol package next to it. Nothing outside the plugin
