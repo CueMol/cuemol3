@@ -6,6 +6,7 @@
 #include <common.h>
 #include <qlib/LDebug.hpp>
 #include <qlib/LChar.hpp>
+#include <qlib/FsPath.hpp>
 
 #include <Python.h>
 
@@ -39,7 +40,12 @@ PythonBridge::~PythonBridge()
 
 void PythonBridge::runFile(const LString &path)
 {
+#ifdef WIN32
+  // The path is UTF-8; the narrow fopen would read it in the ANSI code page.
+  FILE *fp = _wfopen(qlib::utf8ToPath(path).c_str(), L"r");
+#else
   FILE *fp = fopen(path.c_str(), "r");
+#endif
   if (fp==NULL) {
     LString msg = LString::format("cannot open file: %s", path.c_str());
     // return false;

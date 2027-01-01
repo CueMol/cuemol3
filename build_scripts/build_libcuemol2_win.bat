@@ -41,6 +41,25 @@ REM with build_libcuemol2_posix/run.sh.
 if "%ENABLE_MESHMS%"=="" SET ENABLE_MESHMS=OFF
 SET MESHMS_OPT=-DENABLE_MESHMS=%ENABLE_MESHMS% -DMeshMS_DIR=%BASEDIR%\meshms\lib\cmake\MeshMS
 
+REM Python embed = build the pybr native plugin. It is built when
+REM EMBED_PYTHON_ROOT names the runtime to embed (download_embed_python
+REM provisions one); without it there are no Python bindings. The artifacts of
+REM the runtime are named outright, as in build_libcuemol2_posix/run.sh (keep in
+REM sync): FindPython only knows the Python versions of its CMake release.
+REM Forward slashes: the paths end up in CMake scripts.
+SET PYTHON_OPT=-DBUILD_PYTHON_BINDINGS=OFF -DBUILD_PYTHON_MODULE=OFF
+if "%EMBED_PYTHON_ROOT%"=="" goto :python_done
+if not exist "%EMBED_PYTHON_ROOT%\python.exe" goto :python_done
+SET EMBED_PY_LIBNAME=
+for /f %%f in ('dir /b "%EMBED_PYTHON_ROOT%\libs\python3*.lib" ^| findstr /r "^python3[0-9][0-9]*\.lib$"') do set EMBED_PY_LIBNAME=%%f
+if "%EMBED_PY_LIBNAME%"=="" (
+  echo "no pythonXY.lib in %EMBED_PYTHON_ROOT%\libs"
+  exit /b 1
+)
+SET EMBED_PY_FWD=%EMBED_PYTHON_ROOT:\=/%
+SET PYTHON_OPT=-DBUILD_PYTHON_BINDINGS=ON -DENABLE_PYTHON_EMBED=ON -DPython3_ROOT_DIR=%EMBED_PY_FWD% -DPython3_EXECUTABLE=%EMBED_PY_FWD%/python.exe -DPython3_INCLUDE_DIR=%EMBED_PY_FWD%/include -DPython3_LIBRARY=%EMBED_PY_FWD%/libs/%EMBED_PY_LIBNAME% -DPython3_NumPy_INCLUDE_DIR=%EMBED_PY_FWD%/Lib/site-packages/numpy/_core/include
+:python_done
+
 SET SCRIPT_DIR=%~dp0
 echo SCRIPT_DIR: %SCRIPT_DIR%
 if "%GITHUB_WORKSPACE%"=="" (
@@ -89,8 +108,7 @@ cmake -G Ninja -S %TOP_DIR% -B %BUILDDIR% ^
  -DLCMS2_ROOT=%BASEDIR%\lcms2-%LCMS2_VER% ^
  -DGLEW_ROOT=%BASEDIR%\glew-%GLEW_VER% ^
  -DLibLZMA_ROOT=%BASEDIR%\xz-%LZMA_VER% ^
- -DBUILD_PYTHON_BINDINGS=OFF ^
- -DBUILD_PYTHON_MODULE=OFF ^
+ %PYTHON_OPT% ^
  -DBUILD_XPCJS_BINDINGS=ON ^
  -DBUILD_NODEJS_BINDINGS=ON ^
  -DENABLE_TYPESCRIPT=ON ^

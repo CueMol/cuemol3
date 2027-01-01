@@ -35,6 +35,7 @@ export const ASSET_PATTERNS: Record<UpdatePlatform, RegExp> = {
  */
 export const PYTHON_ASSET_PATTERNS: Partial<Record<UpdatePlatform, RegExp>> = {
   'darwin-arm64': /^CueMol3-.*-macOS-arm64-py-Installer\.dmg$/,
+  'win32-x64': /^CueMol3-.*-Windows-x64-py-Setup\.exe$/,
   'linux-x64': /^CueMol3-.*-Linux-x64-py\.AppImage$/,
 }
 

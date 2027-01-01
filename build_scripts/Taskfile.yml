@@ -47,7 +47,7 @@ tasks:
       - bash -c 'bash download_deplibs/run.sh "$(cygpath -u "{{.WORKDIR}}")" Windows X64'
 
   download_embed_python:
-    desc: "Download the Python runtime (+ NumPy) the pybr native plugin embeds into WORKDIR/python (macOS / Linux)"
+    desc: "Download the Python runtime (+ NumPy) the pybr native plugin embeds into WORKDIR/python"
     deps:
       - task: download_embed_python:{{OS}}
 
@@ -60,6 +60,11 @@ tasks:
     platforms: [linux]
     cmds:
       - bash download_embed_python/run.sh "{{.WORKDIR}}" Linux X64
+
+  download_embed_python:windows:
+    platforms: [windows]
+    cmds:
+      - bash download_embed_python/run.sh "{{.WORKDIR}}" Windows X64
 
   #####
 
@@ -139,6 +144,7 @@ tasks:
   rebuild_libcuemol2:windows:
     platforms: [windows]
     env:
+      EMBED_PYTHON_ROOT: '{{.EMBED_PYTHON_ROOT | default (env "EMBED_PYTHON_ROOT")}}'
       OUT_DIR: '{{.OUTDIR}}'
     cmds:
       - bash build_libcuemol2_posix/run.sh "{{.WORKDIR}}" "{{.CONFIG}}"

@@ -20,7 +20,7 @@ namespace qlib {
 /// A shared library opened at run time (dlopen / LoadLibraryW).
 /// The library is never unloaded: the handle has no close operation, and
 /// destroying this object leaves the library mapped.
-class DynLib
+class QLIB_API DynLib
 {
 public:
     /// Open the shared library at the path.
