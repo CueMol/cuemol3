@@ -68,7 +68,9 @@ else
     BUILD_TYPE=Release
 fi
 
-# Python embed (posix only; Windows build disables Python bindings)
+# Python embed = build the pybr native plugin (posix only; the Windows build
+# disables the Python bindings). It is built when EMBED_PYTHON_ROOT names the
+# runtime to embed (build_scripts/download_embed_python provisions one).
 if $IS_WINDOWS || [ "${CUEMOL2_CLI_ONLY:-OFF}" = "ON" ]; then
     BUILD_PYTHON_BINDINGS=OFF
     ENABLE_PYTHON_EMBED=OFF
@@ -88,6 +90,23 @@ else
     PYTHON_OPT="-DBUILD_PYTHON_BINDINGS=$BUILD_PYTHON_BINDINGS \
                 -DENABLE_PYTHON_EMBED=$ENABLE_PYTHON_EMBED \
                 -DPython3_ROOT_DIR=$PYTHON_ROOT"
+    if [ "$ENABLE_PYTHON_EMBED" = "ON" ]; then
+        # Name the artifacts of the runtime to embed outright: FindPython only
+        # searches for the Python versions its CMake release knows about, and
+        # the runtime may be newer than that.
+        EMBED_PY_XY=$("$PYTHON_ROOT/bin/python3" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+        if [ "$(uname -s)" = "Darwin" ]; then
+            EMBED_PY_LIB="$PYTHON_ROOT/lib/libpython${EMBED_PY_XY}.dylib"
+        else
+            EMBED_PY_LIB="$PYTHON_ROOT/lib/libpython${EMBED_PY_XY}.so"
+        fi
+        EMBED_NP_INC=$("$PYTHON_ROOT/bin/python3" -c 'import numpy; print(numpy.get_include())')
+        PYTHON_OPT="$PYTHON_OPT \
+                -DPython3_EXECUTABLE=$PYTHON_ROOT/bin/python3 \
+                -DPython3_INCLUDE_DIR=$PYTHON_ROOT/include/python${EMBED_PY_XY} \
+                -DPython3_LIBRARY=$EMBED_PY_LIB \
+                -DPython3_NumPy_INCLUDE_DIR=$EMBED_NP_INC"
+    fi
 fi
 
 BUILD_NODEJS_BINDINGS=ON
@@ -177,9 +196,13 @@ if ! $IS_WINDOWS; then
     cp $BASEDIR/boost_$BOOST_VER/lib/lib* $OUTDIR/cuemol2/lib/
 fi
 
-# Python embed
-if [ -n "${EMBED_PYTHON_ROOT:-}" ]; then
-    cp -r $EMBED_PYTHON_ROOT $OUTDIR/cuemol2/lib/
+# Python embed: the runtime goes into the pybr plugin directory, which holds
+# everything the plugin needs (docs/architecture/native-plugin.md). lib/python
+# is where older builds put it; remove a leftover copy.
+rm -rf "$OUTDIR/cuemol2/lib/python"
+if [ "$ENABLE_PYTHON_EMBED" = "ON" ]; then
+    rm -rf "$OUTDIR/cuemol2/lib/plugins/pybr/python"
+    cp -R "$EMBED_PYTHON_ROOT" "$OUTDIR/cuemol2/lib/plugins/pybr/python"
 fi
 
 ls -la $OUTDIR/cuemol2/lib/

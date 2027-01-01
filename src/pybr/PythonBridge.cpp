@@ -47,18 +47,17 @@ void PythonBridge::runFile(const LString &path)
     return;
   }
   
-  int i;
-  int argc = m_cmdargs.size();
-  wchar_t **argv = new wchar_t *[argc];
-  for (i=0; i<argc; ++i) {
-    //argv[i] = LChar::dup(m_cmdargs[i]);
-    argv[i] = Py_DecodeLocale(m_cmdargs[i].c_str(), NULL);
+  // sys.argv (set as an object: PySys_SetArgvEx is deprecated)
+  PyObject *pArgv = PyList_New(0);
+  for (const LString &arg : m_cmdargs) {
+    PyObject *pItem = PyUnicode_DecodeFSDefault(arg.c_str());
+    if (pItem != NULL) {
+      PyList_Append(pArgv, pItem);
+      Py_DECREF(pItem);
+    }
   }
-  PySys_SetArgvEx(argc, argv, 0);
-  for (i=0; i<argc; ++i) {
-    PyMem_RawFree(argv[i]);
-  }
-  delete [] argv;
+  PySys_SetObject("argv", pArgv);
+  Py_DECREF(pArgv);
 
   int res = PyRun_SimpleFile(fp, path.c_str());
   
@@ -98,7 +97,11 @@ void PythonBridge::runFile2(const LString &filename, qlib::uid_t scene_id, qlib:
 
 void PythonBridge::runString(const LString &src)
 {
-  PyRun_SimpleString(src.c_str());
+  // PyRun_SimpleString prints the traceback of an uncaught exception (to the
+  // redirected stderr, i.e. the log) and returns -1.
+  if (PyRun_SimpleString(src.c_str()) != 0) {
+    MB_THROW(qlib::RuntimeException, "Python code raised an exception (see the log)");
+  }
 }
 
 void PythonBridge::runInteractiveShell()

@@ -16,9 +16,9 @@ def import_internal():
         except ModuleNotFoundError:
             pass
 
-    # # try embedded version
-    # if _internal_module is None:
-    #     mod_name = "_cuemol_internal"
-    #     _internal_module = importlib.import_module(mod_name)
+    # try embedded version (the pybr plugin registers it as a built-in module)
+    if _internal_module is None:
+        mod_name = "_cuemol_internal"
+        _internal_module = importlib.import_module(mod_name)
 
     return _internal_module

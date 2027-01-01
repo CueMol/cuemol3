@@ -4,10 +4,12 @@
 
 #include <common.h>
 
+#include <filesystem>
+
+#include <libcuemol2_api/plugin_api.hpp>
+#include <qlib/DynLib.hpp>
 #include <qlib/LString.hpp>
-#include <boost/filesystem/path.hpp>
-#include <boost/filesystem.hpp>
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 #include <Python.h>
 #include "pybr.hpp"
@@ -52,98 +54,91 @@ PyObject *initModuleFunc(void)
     return m;
 }
 
-bool g_bEmbedInit;
+namespace {
 
-void handleError(PyStatus status, PyConfig *config)
+/// This plugin started the interpreter (and so has to finalize it).
+bool g_bEmbedInit = false;
+
+/// The classes of this module are registered.
+bool g_bClassesRegistered = false;
+
+/// The directory this plugin lives in (<plugin dir>/pybr). Everything the
+/// plugin needs besides libcuemol2 is found relative to it: the Python
+/// runtime in python/, the cuemol package in scripts/.
+fs::path getPluginDir()
 {
-    if (status.err_msg) {
-        fprintf(stderr, "Python config error: %s\n", status.err_msg);
-    }
+    const fs::path self =
+        qlib::DynLib::getModulePath(reinterpret_cast<const void *>(&initModuleFunc));
+    return self.parent_path();
+}
+
+/// Report a failed PyStatus and release the config.
+bool failWith(const PyStatus &status, PyConfig *config, const char *what)
+{
+    LOG_DPRINTLN("Python> %s failed: %s", what,
+                 status.err_msg != nullptr ? status.err_msg : "(no message)");
     PyConfig_Clear(config);
+    return false;
 }
 
-std::optional<fs::path> findPythonHome(const fs::path &appDir)
+bool appendSearchPath(PyConfig *config, const fs::path &path)
 {
-    // Try to find python home directory relative to the appDir
-    auto pythonHome = appDir / ".." / "lib" / "python";
-    if (fs::exists(pythonHome) && fs::is_directory(pythonHome)) {
-        return pythonHome;
-    }
-    // pythonHome = appDir / ".." / "Resources" / "python";
-    pythonHome = appDir / "python";
-    if (fs::exists(pythonHome) && fs::is_directory(pythonHome)) {
-        return pythonHome;
-    }
-
-    LOG_DPRINTLN("Python> cannot find pythonHome");
-    return std::nullopt;
+    wchar_t *wpath = Py_DecodeLocale(path.c_str(), nullptr);
+    if (wpath == nullptr) return false;
+    const PyStatus status =
+        PyWideStringList_Append(&config->module_search_paths, wpath);
+    PyMem_RawFree(wpath);
+    return !PyStatus_Exception(status);
 }
 
-bool initEmbedWithPath(const char *szConfPath)
+/// Start the interpreter on the runtime that ships in the plugin directory.
+/// Returns false (after logging why) instead of terminating the process: a
+/// broken runtime must not take the application down.
+bool initEmbedWithPluginDir(const fs::path &pluginDir)
 {
-    fs::path confpath(szConfPath);
-    auto appDir = confpath.parent_path();
-    auto pythonHome = findPythonHome(appDir);
-    if (!pythonHome.has_value()) {
+    std::error_code ec;
+    const fs::path pythonHome = pluginDir / "python";
+    if (!fs::is_directory(pythonHome, ec)) {
+        LOG_DPRINTLN("Python> runtime not found: %s",
+                     qlib::DynLib::toUTF8(pythonHome).c_str());
         return false;
     }
-    auto pythonHomePath = pythonHome.value();
 
     PyConfig config;
     PyConfig_InitIsolatedConfig(&config);
 
-    PyStatus status;
-    status = PyConfig_SetString(&config, &config.program_name,
-                                Py_DecodeLocale("cuemol2", NULL));
-    status = PyConfig_SetString(&config, &config.home,
-                                Py_DecodeLocale(pythonHomePath.c_str(), NULL));
-    if (PyStatus_Exception(status)) {
-        handleError(status, &config);
+    PyStatus status = PyConfig_SetBytesString(&config, &config.program_name, "cuemol2");
+    if (PyStatus_Exception(status)) return failWith(status, &config, "program_name");
+
+    status = PyConfig_SetBytesString(&config, &config.home, pythonHome.c_str());
+    if (PyStatus_Exception(status)) return failWith(status, &config, "home");
+
+    LOG_DPRINTLN("Python> PythonHome=%s", qlib::DynLib::toUTF8(pythonHome).c_str());
+
+    // The search path is set in full: the standard library of the bundled
+    // runtime, and the cuemol package next to it. Nothing outside the plugin
+    // directory is searched.
+    const LString verdir =
+        LString::format("python%d.%d", PY_MAJOR_VERSION, PY_MINOR_VERSION);
+    const fs::path libPath = pythonHome / "lib" / verdir.c_str();
+    config.module_search_paths_set = 1;
+    if (!appendSearchPath(&config, libPath) ||
+        !appendSearchPath(&config, libPath / "lib-dynload") ||
+        !appendSearchPath(&config, libPath / "site-packages") ||
+        !appendSearchPath(&config, pluginDir / "scripts")) {
+        LOG_DPRINTLN("Python> cannot set the module search path");
+        PyConfig_Clear(&config);
         return false;
     }
-
-    LOG_DPRINTLN("Python> PythonHome=%s", pythonHomePath.c_str());
-
-    auto libPath = pythonHomePath / "lib" / "python3.12";
-    auto sitePath = libPath / "site-packages";
-    auto dynloadPath = libPath / "lib-dynload";
-
-    config.module_search_paths_set = 1;
-    PyWideStringList_Append(&config.module_search_paths,
-                            Py_DecodeLocale(libPath.c_str(), NULL));
-    PyWideStringList_Append(&config.module_search_paths,
-                            Py_DecodeLocale(dynloadPath.c_str(), NULL));
-    PyWideStringList_Append(&config.module_search_paths,
-                            Py_DecodeLocale(sitePath.c_str(), NULL));
 
     status = Py_InitializeFromConfig(&config);
+    if (PyStatus_Exception(status)) return failWith(status, &config, "initialization");
     PyConfig_Clear(&config);
 
-    if (PyStatus_Exception(status)) {
-        fprintf(stderr, "Python initialization failed\n");
-        Py_ExitStatusException(status);
-        return false;
-    }
-
     return true;
-    // return !PyStatus_Exception(status);
 }
 
-void addPythonPath(const fs::path &pyDir)
-{
-    LString strpath = pyDir.string();
-    strpath = strpath.escapeQuots();
-
-    LString src = LString::format(
-        "import sys\n"
-        "sys.path.append('%s')\n",
-        strpath.c_str());
-
-    PyRun_SimpleString(src.c_str());
-    LOG_DPRINTLN("Python> local script path=%s added", strpath.c_str());
-}
-
-bool initEmbedPython(const char *szConfPath)
+bool initEmbedPython()
 {
     if (Py_IsInitialized()) {
         LOG_DPRINTLN("Python> already initialized.");
@@ -151,27 +146,12 @@ bool initEmbedPython(const char *szConfPath)
         return true;
     }
 
-    g_bEmbedInit = true;
     PyImport_AppendInittab("_cuemol_internal", &initModuleFunc);
 
-    if (szConfPath != NULL) {
-        if (!initEmbedWithPath(szConfPath)) {
-            LOG_DPRINTLN("Python> failed to initialize with custom path.");
-            return false;
-        }
-    } else {
-        Py_SetProgramName(Py_DecodeLocale("cuemol2", NULL));
-        Py_Initialize();
+    if (!initEmbedWithPluginDir(getPluginDir())) {
+        return false;
     }
-
-    // LOG_DPRINTLN("Python> PythonHome=%s", Py_EncodeLocale(Py_GetPythonHome(), NULL));
-
-    // Append local python script path to sys.path
-    if (szConfPath != NULL) {
-        auto appDir = fs::path(szConfPath).parent_path();
-        addPythonPath(appDir / "python");
-        addPythonPath(appDir / "data" / "python");
-    }
+    g_bEmbedInit = true;
 
     // Redirect stdout/err to the logwindow
     PyRun_SimpleString(
@@ -194,18 +174,47 @@ bool initEmbedPython(const char *szConfPath)
     return true;
 }
 
-bool init(const char *szConfPath)
-{
-    pybr_regClasses();
+}  // namespace
 
-    return initEmbedPython(szConfPath);
+bool init(const char *)
+{
+    // The classes are registered only once the interpreter runs, so that
+    // "the class PythonBridge exists" means "Python is usable".
+    if (!initEmbedPython()) return false;
+
+    pybr_regClasses();
+    g_bClassesRegistered = true;
+    return true;
 }
 
 void fini()
 {
-    if (g_bEmbedInit) {
+    if (g_bClassesRegistered) {
         pybr_unregClasses();
+        g_bClassesRegistered = false;
+    }
+    if (g_bEmbedInit) {
         Py_Finalize();
+        g_bEmbedInit = false;
     }
 }
+
 }  // namespace pybr
+
+//////////
+// Native plugin entry points (libcuemol2_api/plugin_api.hpp)
+
+const char *cuemol_plugin_build_id()
+{
+    return CUEMOL_PLUGIN_BUILD_ID;
+}
+
+int cuemol_plugin_init(const char *confpath)
+{
+    return pybr::init(confpath) ? 0 : 1;
+}
+
+void cuemol_plugin_fini()
+{
+    pybr::fini();
+}

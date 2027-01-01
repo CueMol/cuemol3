@@ -21,10 +21,6 @@
 #include <sysdep/sysdep.hpp>
 #endif
 
-#ifdef ENABLE_PYTHON_EMBED
-#include <pybr/pybr.hpp>
-#endif
-
 #if !defined(QM_BUILD_LW)
 namespace importers {
 extern bool init();
@@ -84,13 +80,6 @@ extern bool init();
 extern void fini();
 }  // namespace anim
 
-#ifdef ENABLE_PYTHON_EMBED
-namespace pybr {
-extern bool init(const char *confpath /* = nullptr */);
-extern void fini();
-}  // namespace pybr
-#endif
-
 namespace cuemol2 {
 
 using qlib::LString;
@@ -139,12 +128,6 @@ int init(const LString &confpath, bool reg_view, bool use_pybr) noexcept
         molclient::init();
 #endif
 
-#ifdef ENABLE_PYTHON_EMBED
-        if (use_pybr) {
-            pybr::init(confpath.c_str());
-        }
-#endif
-
         // Native plugins that ship next to this library: loaded after the
         // built-in modules, whose classes they may use. use_pybr=false leaves
         // out the embedded Python (a host that is itself a running Python
@@ -176,10 +159,6 @@ int fini() noexcept
     try {
         // Plugins go first: they use the classes of the modules below.
         finiPlugins();
-
-#ifdef ENABLE_PYTHON_EMBED
-        pybr::fini();
-#endif
 
 #ifdef BUILD_MOLCLIENT
         molclient::fini();
