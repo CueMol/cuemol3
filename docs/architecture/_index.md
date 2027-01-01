@@ -170,6 +170,10 @@ architecture, it belongs here.
   `std::filesystem::path` の変換を `qlib/FsPath.hpp` の関数に集める約束: Windows では path が
   `char` の文字列を process の code page で変換するので、直接作ると非 ASCII の path が壊れる。
   UXP が読むヘッダから include しない制約、Windows の CI でだけ意味を持つテスト。
+- [Boost の使い方と配布](boost-usage.md) (日本語) -- libcuemol2 とそれを load するものは Boost の
+  header だけを使い、コンパイル済みの library にリンクしない。配布物に入る Boost は cuetty の
+  `program_options` だけ。`std` に無くて Boost のまま使っているものの一覧、install prefix から
+  libcuemol2 を名前で写す約束。
 - [tritium plugin (JS/TS レーン)](tritium_plugin/_index.md) (日本語、ディレクトリ) --
   react-gui の機能を plugin 単位で足し外しできるようにした仕組みと、その書き方
   (JS/TS レーンのみ・ビルド時同梱)。C++ の側の plugin は別の仕組みで、上の

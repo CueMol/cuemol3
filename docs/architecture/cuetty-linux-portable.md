@@ -9,7 +9,7 @@ GUI で作った `.qsc` を umbreon で描くための cuetty。リリースに 
 ```
 cuetty-<version>-linux-x64/
   bin/cuetty
-  lib/libcuemol2.so*, libboost_*.so*
+  lib/libcuemol2.so*, libboost_program_options.so*
   share/sysconfig_cuemol3.xml, sysconfig.xml, data/, icc_profiles/
   README.md   (cli/README.md)
 ```

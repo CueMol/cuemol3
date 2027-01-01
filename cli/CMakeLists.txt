@@ -16,7 +16,7 @@ add_definitions(-DHAVE_CONFIG_H=1)
 # Boost
 set(Boost_USE_STATIC_LIBS OFF)
 find_package(Boost 1.50.0 REQUIRED
-  COMPONENTS system thread filesystem chrono timer program_options)
+  COMPONENTS program_options)
 
 #####################
 
@@ -92,7 +92,7 @@ install(TARGETS cuetty
 set_target_properties(cuetty PROPERTIES
   VS_DEBUGGER_ENVIRONMENT "PATH=${BOOST_LIBRARYDIR};${CMAKE_PREFIX_PATH}/bin;%PATH%")
 
-# libcuemol2 and the Boost libraries sit in <prefix>/lib, so an installed (or
+# libcuemol2 and Boost.Program_options sit in <prefix>/lib, so an installed (or
 # unpacked) tree runs from any location without LD_LIBRARY_PATH.
 if (APPLE)
   set_target_properties(cuetty PROPERTIES

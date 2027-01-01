@@ -41,10 +41,6 @@ BOOST_DIR=$BASEDIR/boost_$BOOST_VER
 # Install location
 INST_PATH=$OUTDIR/cuemol2
 
-# Copy dependent libs (boost)
-# ls -la $BOOST_DIR/lib/lib*
-cp $BOOST_DIR/lib/lib* $OUTDIR/cuemol2/lib/
-
 export CMAKE_GENERATOR="Unix Makefiles"
 export CMAKE_MAKE_PROGRAM="make"
 cd $WORKSPACE/pymod

@@ -4,7 +4,7 @@
 #
 #   cuetty-<version>-linux-x64/
 #     bin/cuetty
-#     lib/libcuemol2.so*, libboost_*.so*
+#     lib/libcuemol2.so*, libboost_program_options.so*
 #     share/sysconfig_cuemol3.xml, sysconfig.xml, data/, icc_profiles/
 #     README.md
 #
@@ -36,7 +36,7 @@ mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/share"
 
 cp "$PREFIX/bin/cuetty" "$STAGE/bin/"
 cp -P "$PREFIX"/lib/libcuemol2.so* "$STAGE/lib/"
-cp -P "$PREFIX"/lib/libboost_*.so* "$STAGE/lib/"
+cp -P "$PREFIX"/lib/libboost_program_options.so* "$STAGE/lib/"
 
 cp "$PREFIX/share/sysconfig_cuemol3.xml" "$PREFIX/share/sysconfig.xml" "$STAGE/share/"
 cp -R "$PREFIX/share/data" "$STAGE/share/"

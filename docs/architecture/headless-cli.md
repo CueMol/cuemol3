@@ -196,7 +196,7 @@ tritium_cli-<version>-linux-x64/
   lib/node_modules/@cuemol/core/          package.json、src/index.cjs、build/Release/cuemol_internal.node
   lib/node_modules/@cuemol/core/build/lib -> ../../../..   (lib/ への symlink)
   lib/node_modules/{bindings,file-uri-to-path}/
-  lib/libcuemol2.so*, libboost_*.so*
+  lib/libcuemol2.so*
   share/sysconfig_cuemol3.xml, sysconfig.xml, data/, icc_profiles/
   README.md   (tritium/cli/HEADLESS.md)
 ```

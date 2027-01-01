@@ -6,7 +6,7 @@
 # ----------
 # This app is a pnpm monorepo. react-gui/ depends on the @cuemol/core workspace
 # package, which wraps a C++ native addon (cuemol_internal.node) that links
-# against libcuemol2.dylib and Boost dylibs installed at a machine-specific
+# against libcuemol2.dylib installed at a machine-specific
 # path (LIBCUEMOL2_ROOT). Three packaging challenges arise:
 #
 #   1. Native addon outside node_modules
@@ -113,7 +113,7 @@ files:
 #       app/
 #         node_modules/@cuemol/core/build/
 #           Release/cuemol_internal.node
-#           lib/libcuemol2.dylib, libboost_*.dylib
+#           lib/libcuemol2.dylib
 #       cuemol2/
 #         share/
 #           sysconfig_cuemol3.xml
@@ -239,7 +239,7 @@ mac:
 
 win:
   # x64 NSIS installer (assisted wizard; see the nsis: block below). The native
-  # addon's dependent DLLs (cuemol2.dll + Boost) are staged next to
+  # addon's dependent DLL (cuemol2.dll) is staged next to
   # cuemol_internal.node in build/Release/ (no rpath on Windows; the loader
   # resolves DLLs from the module's own directory).
   # Unsigned for now (Authenticode signing is future work, ADR-0030 Phase 4:

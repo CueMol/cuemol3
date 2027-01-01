@@ -27,8 +27,7 @@ set(CMAKE_CXX_OUTPUT_EXTENSION_REPLACE 1)  # ref. https://texus.me/2015/09/06/cm
 SET(CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake ${CMAKE_MODULE_PATH})
 
 set(Boost_USE_STATIC_LIBS OFF)
-find_package(Boost 1.50.0 REQUIRED
-  COMPONENTS system filesystem timer)
+find_package(Boost 1.50.0 REQUIRED)
 
 find_package(CGAL REQUIRED)
 message(STATUS "CGAL_CONFIG: ${CGAL_CONFIG}")
@@ -177,18 +176,6 @@ if (${Boost_FOUND})
   SET(HAVE_BOOST "1")
 endif (${Boost_FOUND})
 
-if (${Boost_CHRONO_FOUND})
-  SET(HAVE_BOOST_CHRONO "1")
-endif (${Boost_CHRONO_FOUND})
-
-if (${Boost_FILESYSTEM_FOUND})
-  SET(HAVE_BOOST_FILESYSTEM "1")
-endif (${Boost_FILESYSTEM_FOUND})
-
-if (${Boost_SYSTEM_FOUND})
-  SET(HAVE_BOOST_SYSTEM "1")
-endif (${Boost_SYSTEM_FOUND})
-
 if (WIN32)
   add_definitions(-D_CRT_SECURE_NO_WARNINGS -D_SCL_SECURE_NO_WARNINGS -DUNICODE -D_UNICODE)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/${CMAKE_BUILD_TYPE})
@@ -311,8 +298,8 @@ target_include_directories(
 )
 target_link_libraries(cuemol2 PRIVATE ${CUEMOL2_LINK_LIBRARIES})
 
-# Relocatable rpath so the loader finds the shared libs bundled next to
-# libcuemol2 (Boost). macOS uses @loader_path (dyld), Linux uses $ORIGIN
+# Relocatable rpath so the loader finds shared libs bundled next to
+# libcuemol2. macOS uses @loader_path (dyld), Linux uses $ORIGIN
 # (ld.so; it does not understand @loader_path); Windows has no rpath.
 # libcuemol2 does not link libpython: the embedded Python is the pybr plugin.
 if (APPLE)

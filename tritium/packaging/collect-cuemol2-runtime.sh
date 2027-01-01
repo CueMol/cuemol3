@@ -4,7 +4,7 @@
 # (1) Collect the cuemol2 runtime data tree (share/) into
 #     react-gui/packaging/cuemol2-runtime/  -- consumed by extraResources.
 # (2) Stage the monorepo-linked runtime deps (@cuemol/core + its native addon,
-#     the cuemol2/Boost shared libraries, bindings, file-uri-to-path) into
+#     the cuemol2 shared library, bindings, file-uri-to-path) into
 #     react-gui/packaging/staging/  -- consumed by the files FileSet. This is
 #     needed because electron-builder will not pack files whose real path is
 #     outside react-gui/.

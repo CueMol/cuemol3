@@ -55,10 +55,6 @@ call pnpm exec cmake-js build %CMAKEJS_WIN_OPT% --CDLIBCUEMOL2_ROOT=%INSTPATH% -
 if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
 
 echo on
-REM Windows build_libcuemol2 does not stage boost dlls, so copy them here.
-copy %BASEDIR%\boost_%BOOST_VER%\lib\*mt-x64*.dll %INSTPATH%\bin\
-if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
-
 REM Tests are run separately via test_tritium_core_posix\run_win.bat
 
 popd

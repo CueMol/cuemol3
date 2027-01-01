@@ -29,8 +29,7 @@ add_definitions(-DHAVE_CONFIG_H=1)
 ##########
 # Boost
 set(Boost_USE_STATIC_LIBS OFF)
-find_package(Boost 1.50.0 REQUIRED
-  COMPONENTS system thread filesystem chrono timer)
+find_package(Boost 1.50.0 REQUIRED)
 
 ##########
 # Include node-addon-api wrappers
@@ -153,23 +152,18 @@ endif()
 #   search resolves them.
 if(WIN32)
   set(LIBCUEMOL2_BINDIR "${LIBCUEMOL2_ROOT}/bin")
-  file(GLOB LIBCUEMOL2_DLLS "${LIBCUEMOL2_BINDIR}/*.dll")
-  # cuemol2.dll has a transitive dependency on Boost.Filesystem etc.;
-  # the release Boost DLLs ship in ${Boost_ROOT}/lib and need to sit next to
-  # the .node so the Windows loader can resolve them. The glob excludes the
-  # `-gd-` debug variants by anchoring on the `-mt-x64-` release suffix.
-  file(GLOB BOOST_DLLS "${Boost_ROOT}/lib/boost_*-mt-x64-*.dll")
+  # Only cuemol2.dll: it needs no other DLL from the install prefix, and
+  # cuetty puts its own Boost DLL in the same directory.
   add_custom_target(copy_dylibs ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LIBCUEMOL2_DLLS} "$<TARGET_FILE_DIR:cuemol_internal>"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${BOOST_DLLS} "$<TARGET_FILE_DIR:cuemol_internal>"
-    COMMENT "Copying libcuemol2 + Boost DLLs to .node directory"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBCUEMOL2_BINDIR}/cuemol2.dll" "$<TARGET_FILE_DIR:cuemol_internal>"
+    COMMENT "Copying cuemol2.dll to .node directory"
   )
   add_dependencies(copy_dylibs cuemol_internal)
 elseif(APPLE)
   add_custom_target(copy_dylibs ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/lib"
-    COMMAND bash -c "cp '${LIBCUEMOL2_LIBDIR}'/*.dylib '${CMAKE_BINARY_DIR}/lib/'"
-    COMMENT "Copying dylibs from ${LIBCUEMOL2_LIBDIR} to build/lib/"
+    COMMAND bash -c "cp '${LIBCUEMOL2_LIBDIR}'/libcuemol2*.dylib '${CMAKE_BINARY_DIR}/lib/'"
+    COMMENT "Copying libcuemol2 from ${LIBCUEMOL2_LIBDIR} to build/lib/"
   )
   # Native plugins (lib/plugins/<name>/) go next to the copied libcuemol2.
   add_custom_command(TARGET copy_dylibs POST_BUILD
@@ -180,8 +174,8 @@ elseif(APPLE)
 else()
   add_custom_target(copy_dylibs ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/lib"
-    COMMAND bash -c "cp -P '${LIBCUEMOL2_LIBDIR}'/*.so* '${CMAKE_BINARY_DIR}/lib/'"
-    COMMENT "Copying shared libs from ${LIBCUEMOL2_LIBDIR} to build/lib/"
+    COMMAND bash -c "cp -P '${LIBCUEMOL2_LIBDIR}'/libcuemol2*.so* '${CMAKE_BINARY_DIR}/lib/'"
+    COMMENT "Copying libcuemol2 from ${LIBCUEMOL2_LIBDIR} to build/lib/"
   )
   # Native plugins (lib/plugins/<name>/) go next to the copied libcuemol2.
   add_custom_command(TARGET copy_dylibs POST_BUILD

@@ -30,8 +30,7 @@ pnpm --version
 cd $WORKSPACE/tritium
 pnpm install --ignore-scripts
 
-# Build the core native addon. Boost runtime libs are already copied into the
-# install lib dir by build_libcuemol2_posix/run.sh, so no copy is needed here.
+# Build the core native addon.
 #
 # Windows (Git Bash): cmake-js defaults to the Visual Studio generator with cl.
 # For clang-cl (win_cc.sh) use Ninja instead, which needs no VS ClangCL

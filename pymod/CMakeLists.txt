@@ -17,8 +17,7 @@ add_definitions(-DHAVE_CONFIG_H=1)
 ##########
 # Boost
 set(Boost_USE_STATIC_LIBS OFF)
-find_package(Boost 1.50.0 REQUIRED
-  COMPONENTS system thread filesystem chrono timer)
+find_package(Boost 1.50.0 REQUIRED)
 
 ##########
 # Python3
@@ -49,7 +48,6 @@ endif()
 SET(PYMOD_LINK_LIBRARIES
   cuemol2
   Python3::NumPy
-  # Boost::filesystem
 )
 
 # Normal C++ source files
@@ -98,14 +96,6 @@ if (APPLE)
 
   install(FILES
     ${LIBCUEMOL2_LIBDIR}/libcuemol2.dylib
-    ${LIBCUEMOL2_LIBDIR}/libboost_atomic.dylib
-    ${LIBCUEMOL2_LIBDIR}/libboost_date_time.dylib
-    ${LIBCUEMOL2_LIBDIR}/libboost_iostreams.dylib
-    ${LIBCUEMOL2_LIBDIR}/libboost_thread.dylib
-    ${LIBCUEMOL2_LIBDIR}/libboost_chrono.dylib
-    ${LIBCUEMOL2_LIBDIR}/libboost_filesystem.dylib
-    ${LIBCUEMOL2_LIBDIR}/libboost_system.dylib
-    ${LIBCUEMOL2_LIBDIR}/libboost_timer.dylib
     DESTINATION ./lib)
 endif ()
 

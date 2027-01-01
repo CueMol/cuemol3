@@ -11,7 +11,7 @@
 #     lib/headless/headless.cjs               the engine bundle (tritium/react-gui)
 #     lib/node_modules/@cuemol/core/          the native addon, and what loads it
 #     lib/node_modules/{bindings,file-uri-to-path}/
-#     lib/libcuemol2.so*, libboost_*.so*
+#     lib/libcuemol2.so*
 #     share/sysconfig_cuemol3.xml, sysconfig.xml, data/, icc_profiles/
 #
 # The places are a contract with the code: tritium_cli.mjs looks for the
@@ -48,7 +48,6 @@ mkdir -p "$MODULES/@cuemol/core/src" "$MODULES/@cuemol/core/build/Release"
 
 # --- the engine: libcuemol2, its data, the addon -----------------------------
 cp -P "$PREFIX"/lib/libcuemol2.so* "$STAGE/lib/"
-cp -P "$PREFIX"/lib/libboost_*.so* "$STAGE/lib/"
 cp "$PREFIX/share/sysconfig_cuemol3.xml" "$PREFIX/share/sysconfig.xml" "$STAGE/share/"
 cp -R "$PREFIX/share/data" "$STAGE/share/"
 if [ -d "$PREFIX/share/icc_profiles" ]; then

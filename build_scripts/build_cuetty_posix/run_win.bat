@@ -63,6 +63,6 @@ if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
 cmake --install %BUILD_DIR% --config %BUILD_TYPE%
 if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
 
-copy %BASEDIR%\boost_%BOOST_VER%\lib\*mt-x64*.dll %INSTPATH%\bin\
+copy %BASEDIR%\boost_%BOOST_VER%\lib\boost_program_options*mt-x64*.dll %INSTPATH%\bin\
 if %ERRORLEVEL% neq 0 exit /b %ERRORLEVEL%
 
