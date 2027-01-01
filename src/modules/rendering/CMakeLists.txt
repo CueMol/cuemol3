@@ -70,7 +70,7 @@ if (USE_PCH)
   target_precompile_headers(render PRIVATE ${CMAKE_SOURCE_DIR}/src/common.h)
 endif ()
 
-target_link_libraries(render PRIVATE qlib gfx qsys CGAL::CGAL qmpng qmzlib Boost::filesystem)
+target_link_libraries(render PRIVATE qlib gfx qsys CGAL::CGAL qmpng qmzlib Boost::boost)
 
 # umbreon (Embree ray-tracer) backend. Only linked when ENABLE_UMBREON is on;
 # the Umbreon{DisplayContext,SceneExporter} sources are always compiled but

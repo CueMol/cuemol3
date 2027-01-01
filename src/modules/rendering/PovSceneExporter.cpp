@@ -15,9 +15,9 @@
 
 #include <qsys/qsys.hpp>
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
-namespace fs = boost::filesystem;
+#include <filesystem>
+#include <qlib/FsPath.hpp>
+namespace fs = std::filesystem;
 
 using namespace render;
 using qsys::ScenePtr;
@@ -55,37 +55,23 @@ void PovSceneExporter::write()
   if (m_bMakeRelIncPath) {
     if (!str_povpath.isEmpty() && !str_incpath.isEmpty()) {
       // Check and modify the main pov file path
-      fs::path povpath(str_povpath.c_str());
+      fs::path povpath = qlib::utf8ToPath(str_povpath);
       if (!povpath.is_absolute()) {
-#if (BOOST_FILESYSTEM_VERSION==2)
-        povpath = fs::complete(povpath);
-        setPath(povpath.file_string());
-#else
         povpath = fs::absolute(povpath);
-        setPath(povpath.string());
-#endif
+        setPath(qlib::pathToUTF8(povpath));
       }
       fs::path base_path = povpath.parent_path();
-      ppovdc->setImageBaseDir(LString(base_path.string().c_str()));
+      ppovdc->setImageBaseDir(qlib::pathToUTF8(base_path));
       // Check and modify the inc file path
-      fs::path incpath(str_incpath.c_str());
+      fs::path incpath = qlib::utf8ToPath(str_incpath);
       if (!incpath.is_absolute()) {
         ppovdc->setIncFileName(str_incpath);
-#if (BOOST_FILESYSTEM_VERSION==2)
-        incpath = fs::complete(incpath, base_path);
-        setPath("inc", incpath.file_string());
-#else
-        incpath = fs::absolute(incpath, base_path);
-        setPath("inc", incpath.string());
-#endif
+        incpath = qlib::absolutePath(incpath, base_path);
+        setPath("inc", qlib::pathToUTF8(incpath));
       }
       else {
         // make the inc-file path relative
-#if (BOOST_FILESYSTEM_VERSION==2)
-        LString relpath = qlib::makeRelativePath(str_incpath, base_path.directory_string());
-#else
-        LString relpath = qlib::makeRelativePath(str_incpath, base_path.string());
-#endif
+        LString relpath = qlib::makeRelativePath(str_incpath, qlib::pathToUTF8(base_path));
         ppovdc->setIncFileName(relpath);
       }
     }
@@ -93,9 +79,9 @@ void PovSceneExporter::write()
   else {
     ppovdc->setIncFileName(str_incpath);
     // label images go next to the include file
-    fs::path incpath(str_incpath.c_str());
+    fs::path incpath = qlib::utf8ToPath(str_incpath);
     if (incpath.is_absolute())
-      ppovdc->setImageBaseDir(LString(incpath.parent_path().string().c_str()));
+      ppovdc->setImageBaseDir(qlib::pathToUTF8(incpath.parent_path()));
   }
 
   // Main stream

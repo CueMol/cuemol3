@@ -11,8 +11,8 @@
 #  include <jsapi.h>
 #endif
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
+#include <filesystem>
+#include <qlib/FsPath.hpp>
 
 #include "jsbr.hpp"
 #include "Interp.hpp"
@@ -21,7 +21,7 @@
 
 #include <qlib/LVarArgs.hpp>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 using namespace jsbr;
 using qlib::LString;
@@ -261,30 +261,19 @@ bool Interp::execFile(const qlib::LString &fname)
 
 LString Interp::resolvePath(const LString &fname) const
 {
-  fs::path inpath(fname.c_str());
+  const fs::path inpath = qlib::utf8ToPath(fname);
 
-#if (BOOST_FILESYSTEM_VERSION==2)
   if (inpath.is_absolute())
-    return inpath.file_string();
-#else
-  if (inpath.is_absolute())
-    return inpath.string();
-#endif
+    return fname;
 
   qlib::MapTable<LString>::const_iterator iter = m_pathTab.begin();
   qlib::MapTable<LString>::const_iterator eiter = m_pathTab.end();
   for (; iter!=eiter; ++iter) {
     const LString &path = iter->second;
-    fs::path base_path(path.c_str());
-    fs::path test_path = fs::complete(inpath, base_path);
+    const fs::path test_path = qlib::absolutePath(inpath, qlib::utf8ToPath(path));
 
-#if (BOOST_FILESYSTEM_VERSION==2)
-    if (is_regular_file(test_path))
-      return test_path.file_string();
-#else
-    if (is_regular_file(test_path))
-      return test_path.string();
-#endif
+    if (fs::is_regular_file(test_path))
+      return qlib::pathToUTF8(test_path);
   }
 
   return fname;

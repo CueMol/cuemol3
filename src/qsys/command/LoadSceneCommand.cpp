@@ -2,20 +2,21 @@
 
 #include "LoadSceneCommand.hpp"
 
-#include <boost/filesystem.hpp>
+#include <filesystem>
+#include <qlib/FsPath.hpp>
 #include <qlib/ObjectManager.hpp>
 #include <qsys/SceneManager.hpp>
 #include <qsys/SceneXMLReader.hpp>
 #include <qsys/StreamManager.hpp>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 namespace qsys {
 
 LString LoadSceneCommand::guessFileFormat(int nCatID) const
 {
-    fs::path file_path = m_filePath.c_str();
-    auto extension = LString(file_path.extension().string());
+    fs::path file_path = qlib::utf8ToPath(m_filePath);
+    auto extension = qlib::pathToUTF8(file_path.extension());
 
     auto strMgr = qsys::StreamManager::getInstance();
     const auto &infos = strMgr->getStreamHandlerInfo();

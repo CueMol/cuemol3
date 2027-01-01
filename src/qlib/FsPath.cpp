@@ -71,4 +71,12 @@ LString pathToGenericUTF8(const std::filesystem::path &path)
 
 #endif
 
+std::filesystem::path absolutePath(const std::filesystem::path &path,
+                                   const std::filesystem::path &base)
+{
+    if (path.is_absolute()) return path;
+    if (base.is_absolute()) return base / path;
+    return std::filesystem::absolute(base) / path;
+}
+
 }  // namespace qlib

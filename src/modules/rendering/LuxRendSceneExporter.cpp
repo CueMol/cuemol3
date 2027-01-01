@@ -14,10 +14,10 @@
 
 #include <qsys/qsys.hpp>
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
+#include <filesystem>
+#include <qlib/FsPath.hpp>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 using namespace render;
 using qsys::ScenePtr;
 using qsys::CameraPtr;
@@ -41,8 +41,7 @@ void LuxRendSceneExporter::write()
 
   LString strpath = getPath();
   if (!strpath.isEmpty() && m_sOutputBase.isEmpty()) {
-    fs::path path(strpath.c_str());
-    m_sOutputBase = path.stem().string();
+    m_sOutputBase = qlib::pathToUTF8(qlib::utf8ToPath(strpath).stem());
   }
 
   // Main stream

@@ -14,12 +14,6 @@
 #include "LPerfMeas.hpp"
 #include "parallel.hpp"
 
-#include <boost/filesystem/path.hpp>
-#if (BOOST_FILESYSTEM_VERSION>2)
-#  include <boost/filesystem/detail/utf8_codecvt_facet.hpp>
-#  include <locale>
-#endif
-
 void qlib_regClasses();
 void qlib_unregClasses();
 
@@ -43,12 +37,6 @@ bool qlib::init()
     // started before that would still use every core.
     parallel_max_concurrency();
     res = true;
-
-#if (BOOST_FILESYSTEM_VERSION>2)
-    std::locale global_loc = std::locale();
-    std::locale loc(global_loc, new boost::filesystem::detail::utf8_codecvt_facet);
-    boost::filesystem::path::imbue(loc);
-#endif
 
   }
   else

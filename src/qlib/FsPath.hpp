@@ -31,6 +31,12 @@ QLIB_API LString pathToUTF8(const std::filesystem::path &path);
 /// The path as UTF-8 text, with '/' as the separator on every platform.
 QLIB_API LString pathToGenericUTF8(const std::filesystem::path &path);
 
+/// The path made absolute against the base directory (against the current
+/// directory, if the base itself is relative). An absolute path is returned
+/// as it is. Nothing is normalized: ".." and the separators stay.
+QLIB_API std::filesystem::path absolutePath(const std::filesystem::path &path,
+                                            const std::filesystem::path &base);
+
 }  // namespace qlib
 
 #endif

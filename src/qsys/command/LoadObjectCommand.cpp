@@ -2,13 +2,14 @@
 
 #include "LoadObjectCommand.hpp"
 
-#include <boost/filesystem.hpp>
+#include <filesystem>
+#include <qlib/FsPath.hpp>
 #include <qlib/ObjectManager.hpp>
 #include <qsys/SceneManager.hpp>
 #include <qsys/ObjReader.hpp>
 #include <qsys/StreamManager.hpp>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 namespace qsys {
 
@@ -29,8 +30,8 @@ LString LoadObjectCommand::guessFileFormat(int nCatID, bool bContentFirst,
 
     // Ext-first mode: collect every reader whose registered fext matches
     // the file's extension.
-    fs::path file_path = m_filePath.c_str();
-    auto extension = LString(file_path.extension().string());
+    fs::path file_path = qlib::utf8ToPath(m_filePath);
+    auto extension = qlib::pathToUTF8(file_path.extension());
 
     qlib::LStringList extCandidates;
     const auto &infos = strMgr->getStreamHandlerInfo();
@@ -92,8 +93,8 @@ void LoadObjectCommand::run()
     reader->setPath(m_filePath);
 
     // check compression
-    fs::path file_path = m_filePath.c_str();
-    auto extension = LString(file_path.extension().string());
+    fs::path file_path = qlib::utf8ToPath(m_filePath);
+    auto extension = qlib::pathToUTF8(file_path.extension());
     if (extension.equalsIgnoreCase(".gz"))
         reader->setPropStr("compress", "gzip");
 
@@ -130,9 +131,7 @@ qlib::LStringList LoadObjectCommand::searchCompatibleRendNames() const
 
 LString LoadObjectCommand::createDefaultObjName() const
 {
-    fs::path file_path = m_filePath.c_str();
-    auto stem = file_path.stem().string();
-    return LString(stem);
+    return qlib::pathToUTF8(qlib::utf8ToPath(m_filePath).stem());
 }
 
 void LoadObjectCommand::runGUI(void *pwnd_info) {}

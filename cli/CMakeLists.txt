@@ -23,7 +23,6 @@ find_package(Boost 1.50.0 REQUIRED
 # Dependent libs
 SET(CLI_LINK_LIBRARIES
   cuemol2
-  Boost::filesystem
   Boost::program_options
 )
 

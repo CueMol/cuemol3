@@ -3,7 +3,7 @@ SET(QLIB_LINK_LIBRARIES
   qmpcre
   qmexpat
   qmzlib
-  Boost::filesystem
+  Boost::boost
   # dlopen() / dladdr() for DynLib (libdl before glibc 2.34; empty elsewhere)
   ${CMAKE_DL_LIBS}
   )

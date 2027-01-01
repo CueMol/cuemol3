@@ -50,8 +50,6 @@
 #endif
 
 #include <filesystem>
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
 
 using namespace qsys;
 
@@ -90,7 +88,7 @@ namespace {
   }
 
 }  // namespace
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 namespace {
   // is this used ???
@@ -331,20 +329,7 @@ void Scene::setSource(const LString &name)
 
 LString Scene::getBasePath() const
 {
-  //fs::detail::utf8_codecvt_facet utf8; 
-  //fs::path srcpath(m_source.c_str(), utf8);
-  
-  fs::path srcpath(m_source.c_str());
-
-  fs::path ppath = srcpath.parent_path();
-
-#if (BOOST_FILESYSTEM_VERSION==2)
-  return ppath.directory_string();
-#else
-  //std::string rval = ppath.string(utf8);
-  std::string rval = ppath.string();
-  return rval;
-#endif
+  return qlib::pathToUTF8(qlib::utf8ToPath(m_source).parent_path());
 }
 
 LString Scene::resolveBasePath(const LString &aLocalFile) const
@@ -2453,10 +2438,10 @@ void Scene::setIccFileName(const LString &fn)
   std::list<LString> ls;
   pSMgr->getMultiPath("icc_profile_dir", getUID(), ls);
 
-  fs::path fname(fn.c_str()), iccpath;
+  fs::path fname = qlib::utf8ToPath(fn), iccpath;
 
   BOOST_FOREACH (const LString &pathstr, ls) {
-    fs::path spath(pathstr.c_str());
+    fs::path spath = qlib::utf8ToPath(pathstr);
     spath /= fname;
     if (fs::is_regular_file(spath)) {
       iccpath = spath;
@@ -2469,10 +2454,11 @@ void Scene::setIccFileName(const LString &fn)
     return;
   }
 
-  pXfm->loadIccFile(iccpath.string());
+  const LString str_iccpath = qlib::pathToUTF8(iccpath);
+  pXfm->loadIccFile(str_iccpath);
   pXfm->setEnabled(m_bUseColProof);
 
-  LOG_DPRINTLN("Scene> Load ICC profile [%s]: OK", iccpath.string().c_str());
+  LOG_DPRINTLN("Scene> Load ICC profile [%s]: OK", str_iccpath.c_str());
   LOG_DPRINTLN("Scene> ICC profile info:");
   LOG_DPRINTLN("=====");
   LOG_DPRINTLN("%s", pXfm->getInfo().chomp().c_str());

@@ -9,8 +9,8 @@
 #include <cstdio>
 #include <string>
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
+#include <filesystem>
+#include <qlib/FsPath.hpp>
 
 #include <libcuemol2_api/binding.hpp>
 #include <qlib/LScrTime.hpp>
@@ -28,7 +28,7 @@
 namespace cuetty {
 
 using qlib::LString;
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -299,15 +299,15 @@ int renderMovieFrames(const std::string &qscPath, const RenderOpts &opts,
     // clear on Linux 6.15 and later). Made once before the job is submitted,
     // it is visible on every node. The GUI requires an existing folder too.
     {
-        fs::path outDir = fs::path(movie.outBase).parent_path();
+        fs::path outDir = qlib::utf8ToPath(movie.outBase).parent_path();
         if (outDir.empty()) outDir = ".";
-        boost::system::error_code ec;
+        std::error_code ec;
         if (!fs::is_directory(outDir, ec)) {
             pAnimMgr->stop();
             LOG_DPRINTLN(
                 "render> output directory %s does not exist; create it before "
                 "rendering (for an array job, before submitting it)",
-                outDir.string().c_str());
+                qlib::pathToUTF8(outDir).c_str());
             return 1;
         }
     }
@@ -333,7 +333,7 @@ int renderMovieFrames(const std::string &qscPath, const RenderOpts &opts,
             try {
                 if (frame >= first) {
                     const std::string path = frameFileName(movie.outBase, frame);
-                    if (movie.skipExisting && fs::exists(path)) {
+                    if (movie.skipExisting && fs::exists(qlib::utf8ToPath(path))) {
                         ++nSkipped;
                     } else {
                         writeAtomically(pExporter, path);

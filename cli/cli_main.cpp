@@ -13,8 +13,8 @@
 #include <mach-o/dyld.h>
 #endif
 
-#include <boost/filesystem/path.hpp>
-#include <boost/filesystem/operations.hpp>
+#include <filesystem>
+#include <qlib/FsPath.hpp>
 #include <boost/program_options.hpp>
 
 #include <qlib/qlib.hpp>
@@ -63,7 +63,7 @@ namespace {
 /// True for a path that names a directory rather than <dir>/<base>
 bool isDirectoryLike(const std::string &p)
 {
-    return p.back() == '/' || boost::filesystem::is_directory(p);
+    return p.back() == '/' || std::filesystem::is_directory(qlib::utf8ToPath(p));
 }
 
 /// Parse "A-B" (both >= 0, A <= B)
@@ -226,18 +226,18 @@ std::optional<Config> parse_arguments(int argc, const char *argv[])
 namespace {
 
 /// Directory of the running executable, or empty when it cannot be found
-boost::filesystem::path exeDir()
+std::filesystem::path exeDir()
 {
-    namespace fs = boost::filesystem;
+    namespace fs = std::filesystem;
 #if defined(__linux__)
-    boost::system::error_code ec;
+    std::error_code ec;
     fs::path exe = fs::read_symlink("/proc/self/exe", ec);
     if (ec) return fs::path();
 #elif defined(__APPLE__)
     char buf[4096];
     uint32_t size = sizeof buf;
     if (_NSGetExecutablePath(buf, &size) != 0) return fs::path();
-    boost::system::error_code ec;
+    std::error_code ec;
     fs::path exe = fs::canonical(buf, ec);
     if (ec) return fs::path();
 #else
@@ -255,12 +255,12 @@ boost::filesystem::path exeDir()
 LString findConfig(const std::string &given)
 {
     if (!given.empty()) return given.c_str();
-    const boost::filesystem::path dir = exeDir();
+    const std::filesystem::path dir = exeDir();
     if (!dir.empty()) {
-        const boost::filesystem::path conf =
+        const std::filesystem::path conf =
             dir.parent_path() / "share" / "sysconfig_cuemol3.xml";
-        boost::system::error_code ec;
-        if (boost::filesystem::is_regular_file(conf, ec)) return conf.string().c_str();
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(conf, ec)) return qlib::pathToUTF8(conf);
     }
     return DEFAULT_CONFIG;
 }
@@ -403,7 +403,7 @@ int main(int argc, const char *argv[])
     return 1;
 }
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 void process_input(const LString &loadscr, bool bInvokeIntrShell)
 {
@@ -412,10 +412,10 @@ void process_input(const LString &loadscr, bool bInvokeIntrShell)
                  pSM->getBuildID().c_str());
 
     if (!loadscr.isEmpty()) {
-        fs::path full_path = fs::system_complete(fs::path(loadscr.c_str()));
+        fs::path full_path = fs::absolute(qlib::utf8ToPath(loadscr));
         if (full_path.extension() == ".qsc") {
             qsys::LoadSceneCommand cmd;
-            cmd.m_filePath = full_path.string().c_str();
+            cmd.m_filePath = qlib::pathToUTF8(full_path);
             // m_fileFmt is left empty on purpose: the command then guesses the
             // format from the file name. Naming it "qsc" would not resolve --
             // the registered scene-reader nickname is "qsc_xml".

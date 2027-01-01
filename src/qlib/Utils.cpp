@@ -16,30 +16,23 @@
 #  include <sys/stat.h>
 #endif
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
+#include <filesystem>
+#include "FsPath.hpp"
 
 using namespace qlib;
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 namespace qlib {
 
   LString getLeafName(const LString &aPath)
   {
-    fs::path path(aPath.c_str());
-#if (BOOST_FILESYSTEM_VERSION==2)
-    return LString(path.filename());
-#else
-    return LString(path.filename().string());
-#endif
+    return pathToUTF8(utf8ToPath(aPath).filename());
   }
 
 LString makeRelativePath(const LString &aAbs, const LString &aBase)
 {
-  fs::path abspath(aAbs.c_str());
-  fs::path basepath(aBase.c_str());
-  // XXX: is_complete() is deprecated --> use is_absolute
-  // if (!abspath.is_complete() || !basepath.is_complete())
+  fs::path abspath = utf8ToPath(aAbs);
+  fs::path basepath = utf8ToPath(aBase);
   if (!abspath.is_absolute() || !basepath.is_absolute())
     return aAbs; // aAbs or aBase is not absolute path
 
@@ -63,19 +56,16 @@ LString makeRelativePath(const LString &aAbs, const LString &aBase)
       relpath /= *iter1;
   //}
 
-  // string() will canonicalize the path separator to "/"
-  //return relpath.file_string();
-  return relpath.string();
+  return pathToUTF8(relpath);
 }
 
 LString makeAbsolutePath(const LString &aRel, const LString &aBase)
 {
   MB_DPRINTLN("makeAbsPath rel=%s, base=%s", aRel.c_str(), aBase.c_str());
 
-  fs::path relpath(aRel.c_str());
-  fs::path basepath(aBase.c_str());
+  fs::path relpath = utf8ToPath(aRel);
+  fs::path basepath = utf8ToPath(aBase);
   if (relpath.is_absolute())
-    // if (relpath.is_complete())
     return aRel; // aRel is already in abs form
 
   // convert to the absolute representation
@@ -93,13 +83,7 @@ LString makeAbsolutePath(const LString &aRel, const LString &aBase)
 
   if (nup==0) {
     // There's no up-dir ('..') string --> just concat to make abs path.
-#if (BOOST_FILESYSTEM_VERSION==2)
-    relpath = fs::complete(relpath, basepath);
-    return relpath.file_string();
-#else
-    relpath = fs::absolute(relpath, basepath);
-    return relpath.string();
-#endif
+    return pathToUTF8(absolutePath(relpath, basepath));
   }
 
   for (; nup>0; --nup) {
@@ -111,18 +95,12 @@ LString makeAbsolutePath(const LString &aRel, const LString &aBase)
     basepath /= *iter1;
   }
 
-#if (BOOST_FILESYSTEM_VERSION==2)
-  return basepath.file_string();
-#else
-  return basepath.string();
-#endif
+  return pathToUTF8(basepath);
 }
 
 bool isAbsolutePath(const LString &aPath)
 {
-  fs::path path(aPath.c_str());
-  //  return path.is_complete();
-  return path.is_absolute();
+  return utf8ToPath(aPath).is_absolute();
 }
 
 bool isFileReadable(const LString &strpath)
@@ -151,7 +129,7 @@ bool isFileReadable(const LString &strpath)
   if (result==0 && (buf.st_mode&_S_IFREG))
     return true;
 #else
-  fs::path path(strpath);
+  fs::path path = utf8ToPath(strpath);
 
   if (fs::exists(path) &&
       fs::is_regular_file(path))

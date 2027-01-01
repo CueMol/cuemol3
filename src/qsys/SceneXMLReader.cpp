@@ -30,9 +30,9 @@
 #include <qlib/LDOM2Stream.hpp>
 #endif
 
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
-namespace fs = boost::filesystem;
+#include <filesystem>
+#include <qlib/FsPath.hpp>
+namespace fs = std::filesystem;
 
 using namespace qsys;
 using qlib::LDom2Node;
@@ -58,14 +58,11 @@ void SceneXMLReader::attach(ScenePtr pScene)
 {
   // TO DO: lock scene
   m_pClient = pScene;
-  super_t::startTimerMes();
 }
     
 /// detach from the target object
 ScenePtr SceneXMLReader::detach()
 {
-  super_t::endTimerMes();
-
   // TO DO: unlock scene
   ScenePtr p = m_pClient;
   m_pClient = ScenePtr();
@@ -101,11 +98,7 @@ void SceneXMLReader::read()
   // If getPath() points to a relative path,
   // convert it to the absolute path name using the fs::current_path() (i.e. pwd)
   fs::path curpath = fs::current_path();
-#if (BOOST_FILESYSTEM_VERSION==2)
-  LString localfile = qlib::makeAbsolutePath(getPath(), curpath.file_string());
-#else
-  LString localfile = qlib::makeAbsolutePath(getPath(), curpath.string());
-#endif
+  LString localfile = qlib::makeAbsolutePath(getPath(), qlib::pathToUTF8(curpath));
 
 
   // Enter the loading scene's context

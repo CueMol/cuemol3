@@ -12,6 +12,7 @@ libcuemol2 で `std::filesystem::path` を作るとき、文字列に戻すと�
   | `qlib::utf8ToPath(const LString&)` | UTF-8 の文字列から path を作る |
   | `qlib::pathToUTF8(const path&)` | path を UTF-8 の文字列にする (区切りは path が持つまま) |
   | `qlib::pathToGenericUTF8(const path&)` | 同じく。区切りはどの platform でも `/` |
+  | `qlib::absolutePath(const path&, const path& base)` | 相対の path を `base` の下の絶対 path にする (下記) |
 
 - **`std::filesystem::path(str.c_str())` と `path.string()` / `generic_string()` を直接書かない。**
   macOS / Linux では同じ結果になるので、手元のビルドとテストでは違いに気付けない
@@ -27,8 +28,9 @@ Windows の `std::filesystem::path` は、`char` の文字列を process の ANS
 (`uxp_gui/cuemol2/app/cuemol2.exe.manifest`) が、cuetty には manifest が無く、Python (pymod) の
 process は libcuemol2 の側から決められない。
 
-`boost::filesystem::path` は起動時の `imbue` (`src/qlib/qlib.cpp`) で UTF-8 として扱わせて
-いるので、この問題が無い。`std::filesystem::path` に `imbue` は無いので、変換を関数に集めた。
+`std::filesystem::path` には、変換を差し替える口 (`boost::filesystem::path` の `imbue` に当たる
+もの) が無いので、変換を関数に集めた。libcuemol2 は以前 `boost::filesystem` を使い、起動時の
+`imbue` で path を UTF-8 として扱わせていた。
 
 ## 実装
 
@@ -38,6 +40,14 @@ process は libcuemol2 の側から決められない。
 - `std::filesystem::u8path` (C++20 で deprecated) と `char8_t` の overload (C++20 から) には
   頼らない
 - macOS / Linux では変換をしない (path の native の文字列が UTF-8)
+
+## `absolutePath`
+
+`std::filesystem::absolute(p)` は current directory に対してしか絶対化できず、Windows では結果を
+正規化する (`..` を畳み、`/` を `\` に変える)。scene や書き出しの path は「ある file の
+directory に対して」絶対化し、`..` を含む相対 path を文字列として保つ必要があるので、
+`absolutePath(p, base)` を使う: `p` が絶対ならそのまま、そうでなければ `base / p`
+(`base` が相対のときだけ `std::filesystem::absolute(base)` を通す)。正規化はしない。
 
 ## テスト
 
