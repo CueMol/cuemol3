@@ -8,6 +8,10 @@
 # Steps: stage runtime + monorepo deps -> electron-vite build -> electron-builder,
 # injecting the bundle version from the master QM_VERSION (src/_version.h).
 #
+# CUEMOL_PLUGINS names the native plugins of libcuemol2 to put into the package
+# (space separated; none by default). CUEMOL_PLUGINS=pybr makes the variant
+# with the embedded Python, whose installer carries "-py" in its name.
+#
 # @cuemol/core is a devDependency of react-gui, so electron-builder does not walk
 # the workspace symlink -- no symlink manipulation is needed.
 set -euo pipefail
@@ -22,7 +26,15 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REACT_GUI="$REPO_ROOT/react-gui"
 
 # --- 1. stage runtime + monorepo deps ---------------------------------------
-bash "$SCRIPT_DIR/collect-cuemol2-runtime.sh"
+COLLECT_ARGS=()
+WITH_PYTHON=0
+for plugin in ${CUEMOL_PLUGINS:-}; do
+  COLLECT_ARGS+=(--with-plugin "$plugin")
+  if [ "$plugin" = "pybr" ]; then
+    WITH_PYTHON=1
+  fi
+done
+bash "$SCRIPT_DIR/collect-cuemol2-runtime.sh" ${COLLECT_ARGS[@]+"${COLLECT_ARGS[@]}"}
 
 # --- 2. electron-vite build -------------------------------------------------
 # CUEMOL_RELEASE=1 flips the __DEV_UI__ compile-time flag off (see
@@ -62,6 +74,17 @@ export CM_FULL_VERSION="$QM_VERSION"
 EB_ARGS=("$@" --config.extraMetadata.version="$SEMVER" --config.extraMetadata.cuemolVersion="$QM_VERSION")
 if [ -n "$BUILD_NO" ]; then
   EB_ARGS+=(--config.buildVersion="$BUILD_NO")
+fi
+# The Python variant: the same names as in electron-builder.yml with "-py"
+# inside the fixed part, so the installer patterns of the self-updater for the
+# standard app (updater/src/release.ts ASSET_PATTERNS) never match them, and an
+# app with the pybr plugin finds its own installer (PYTHON_ASSET_PATTERNS).
+# No Windows name: the pybr plugin is not built there.
+if [ "$WITH_PYTHON" = "1" ]; then
+  EB_ARGS+=(
+    '--config.mac.artifactName=${productName}-${env.CM_FULL_VERSION}-macOS-arm64-py-Installer.${ext}'
+    '--config.linux.artifactName=${productName}-${env.CM_FULL_VERSION}-Linux-x64-py.${ext}'
+  )
 fi
 pnpm exec electron-builder "${EB_ARGS[@]}"
 

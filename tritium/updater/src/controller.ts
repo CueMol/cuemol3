@@ -69,6 +69,8 @@ export interface Installer {
 export interface ControllerDeps {
   current: Version
   platform: UpdatePlatform
+  /** Native plugins of the running app; they select the installer (release.ts). */
+  plugins?: readonly string[]
   feedUrl: string
   /** For the release check (the installer itself is fetched by download.ts). */
   fetchFn: typeof fetch
@@ -133,7 +135,7 @@ export class UpdateController {
       try {
         const raw = await fetchLatestRelease(this.deps.feedUrl, this.deps.fetchFn)
         this.deps.onChecked?.()
-        const release = findUpdate(raw, this.deps.current, this.deps.platform)
+        const release = findUpdate(raw, this.deps.current, this.deps.platform, this.deps.plugins)
         this.set(release ? { phase: 'available', release } : { phase: 'upToDate', manual })
       } catch (e) {
         this.set({ phase: 'error', message: messageOf(e) })
@@ -157,7 +159,7 @@ export class UpdateController {
       this.deps.onChecked?.()
       // The user acted meanwhile: what was asked about is no longer the state.
       if (this.state !== before) return
-      const found = findUpdate(raw, this.deps.current, this.deps.platform)
+      const found = findUpdate(raw, this.deps.current, this.deps.platform, this.deps.plugins)
       if (!found) {
         // Only from idle: says "this is the latest version" in Settings.
         if (p === 'idle') this.set({ phase: 'upToDate', manual: false })
