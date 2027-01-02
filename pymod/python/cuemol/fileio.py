@@ -190,7 +190,8 @@ def load_scene(path) -> Scene:
             scenes.setActiveSceneID(previous)
         raise
     reader.detach()
-    if reader.loadErrors:
-        warnings.warn(f"{path}: {reader.loadErrors}", stacklevel=2)
+    problems = reader.getWarnings()
+    if problems:
+        warnings.warn(f"{path}: {problems}", stacklevel=2)
     scene.wrapped.setName(os.path.basename(path))
     return scene
