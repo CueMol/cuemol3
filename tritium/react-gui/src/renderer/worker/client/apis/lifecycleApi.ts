@@ -50,6 +50,22 @@ export async function loadDotStyles(transport: WorkerTransport, paths: string[])
 }
 
 /**
+ * Run the dot directory's Python scripts (`~/.cuemol/scripts/*.py`), which
+ * makes their commands. Nothing happens in a build without Python.
+ *
+ * @param dir - the folder of the scripts
+ * @returns how many ran; 0 on transport failure
+ */
+export async function loadDotScripts(transport: WorkerTransport, dir: string): Promise<number> {
+    try {
+        return await transport.invokeMethod('loadDotScripts', dir);
+    } catch (e) {
+        log.error('loadDotScripts failed:', e);
+        return 0;
+    }
+}
+
+/**
  * Load the dot directory's topology files (`~/.cuemol/toppar/*.xml`) into
  * the topology dictionary, right after the library is initialized.
  *

@@ -59,6 +59,12 @@ mol.scene.save("a.qsc")
 | `color_by_file` | CSV の残基ごとの値で色付け | 値を原子の属性にして配色する |
 | `displacement` | 重ねた 2 構造の残基ごとの変位 | 2 分子の対応付けと配列の計算 |
 | `rmsf` | trajectory の揺らぎ (選択した原子でフレームを重ねてから測る) | フレームを回す処理 |
+| `interface_residues` | ある選択の残基のうち、別の選択 (別の分子でもよい) に近いもの | 原子間距離の計算 (メモリに収まるよう分割する) と、表で返す戻り値 |
+| `ramachandran` | 残基ごとの phi / psi | 残基をまたぐ原子の対応付けと二面角 |
+| `color_by_conservation` | 配列 alignment (FASTA) の保存度で色付け | 外部のデータを構造の残基に対応付ける (配列を alignment する) |
+
+スクリプトは 1 ファイルで完結させる (利用者のフォルダへの複写がそのまま動くように)。AlphaFold の pLDDT の配色は
+スクリプトにしていない: B-factor の配色に gradient を設定する op (`set_multigrad_nodes`) が既にある。
 
 `scripts/` を含む package のファイルは、pymod は wheel に丸ごと、pybr は `src/pybr/CMakeLists.txt` の glob で入る。
 
@@ -136,7 +142,8 @@ console では `rmsf traj1, name CA`。同梱のスクリプトは 3 つとも�
 - **undo**: 呼び出し全体が 1 回の undo。失敗すれば元に戻る (1 行に複数のコマンドを書いた場合は、先に成功した分と一緒に
   残る)。op の `mutates` は常に true: false にすると、変更が最後に rollback される。何も記録しなかった txn は C++ が
   捨てるので、redo は消えない。実行の中での `Scene.undo` / `redo` は例外にする
-- **戻り値**は JSON にして `result` に、`print` したものは `output` に入る。NaN は null、JSON に無いものは `repr`
+- **戻り値**は JSON にして `result` に、`print` したものは `output` に入る。NaN は null、JSON に無いものは `repr`。
+  同じ key を持つ dict の list は、console で表になる (`Op.table` が null を返せば `format` に回る)
 
 **Python を直接実行する op**: `run_python` (短縮形 `py`) は 1 行を実行して値を表示する。`cm` と `np` があり、変数は次の行に
 残る。カンマや引用符もそのまま渡すため、op に `literal` を付けてある。`;` は行の区切りのまま。`run_python_file` は
@@ -144,6 +151,26 @@ console では `rmsf traj1, name CA`。同梱のスクリプトは 3 つとも�
 traceback を表示する (コマンドの失敗では message だけを返し、traceback はログに出す)。
 
 AI agent では toolset `python` に入る。op があるときだけ、切り替えの一覧に出す (`Toolset.optional`)。
+
+**利用者のスクリプト** (`~/.cuemol/scripts/*.py`、`services/python/userScripts.ts`、`host.load_user_scripts`):
+書き方の手引きは [`docs/guide/python-scripting.md`](../guide/python-scripting.md)。
+
+- 起動時に、rc ([`user-dotfiles.md`](user-dotfiles.md)) の前に実行する (rc からコマンドを使えるように)。アプリは
+  `loadDotScripts(dir)` で、headless の `tritium_cli` も同じ場所を読む。場所を worker が自分で決めないのは、
+  統合テストが開発者の `~/.cuemol` を読まないようにするため
+- ファイル 1 つが module 1 つ (`cuemol_user_scripts.<名前>`)。`_` で始まるファイルは実行せず、ほかのスクリプトが
+  `import` する (フォルダを `sys.path` の**末尾**に足す。先頭だと、利用者のファイルが標準の module を隠す)
+- 失敗したスクリプトは、そのファイルが途中までに定義したコマンドごと捨て、理由をログに出して残りを続ける
+- **同名のコマンドは利用者の側が勝つ**。登録先を分けてあり (`commands._user_functions`)、利用者のファイルを消して
+  読み直せば同梱のものに戻る
+- `reload_python_scripts` は、前回の module を捨てて全部を実行し直し、op を入れ替える。console からしか呼べないので、
+  AI agent の turn の間には起きない (turn の間は console のコマンドを断る)
+- `copy_python_script <名前>` は、同梱のスクリプトを利用者のフォルダに複写して読み直す。同名のファイルがあれば断る。
+  同梱のスクリプトは 1 ファイルで完結させてある (複写がそのまま動く)
+- **追加の package**: 利用者のフォルダの隣の `site-packages` (`~/.cuemol/site-packages/`) を `sys.path` の末尾に足す。
+  導入の仕組みは持たない (同じ版の Python の `pip install --target` で入れる)。同梱の NumPy が先に見つかる
+- scene file は Python を実行しない (実行する仕組みを持たない)。実行されるのは、利用者のフォルダのファイルと、
+  利用者が console で指示したものだけ
 
 **制限**
 

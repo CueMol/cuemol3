@@ -195,6 +195,7 @@ export class AsyncCueMol {
     loadUserStyle(userStylePath?: string): Promise<boolean> { return lifecycleApi.loadUserStyle(this._transport, userStylePath); }
     loadDotStyles(paths: string[]): Promise<number> { return lifecycleApi.loadDotStyles(this._transport, paths); }
     loadDotToppar(paths: string[]): Promise<number> { return lifecycleApi.loadDotToppar(this._transport, paths); }
+    loadDotScripts(dir: string): Promise<number> { return lifecycleApi.loadDotScripts(this._transport, dir); }
 
     /** Persist the "user" style set to disk (called on window close). */
     saveUserStyle(userStylePath: string): Promise<boolean> { return lifecycleApi.saveUserStyle(this._transport, userStylePath); }

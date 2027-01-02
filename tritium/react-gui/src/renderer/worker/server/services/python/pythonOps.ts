@@ -9,7 +9,7 @@
  */
 
 import { defineOp } from '@renderer/worker/server/catalog/op'
-import type { AnyOp, OpOutcome } from '@renderer/worker/server/catalog/op'
+import type { AnyOp, OpOutcome, OpTable } from '@renderer/worker/server/catalog/op'
 import { callerPath } from '@renderer/worker/server/catalog/outputFile'
 import * as p from '@renderer/worker/server/catalog/params'
 import type { Param } from '@renderer/worker/server/catalog/params'
@@ -33,6 +33,25 @@ function valueText(v: unknown): string {
   if (!Array.isArray(v)) return JSON.stringify(v)
   const shown = v.slice(0, MAX_LIST).map(valueText).join(', ')
   return v.length > MAX_LIST ? `[${shown}, ...] (${v.length} values)` : `[${shown}]`
+}
+
+/** Most rows of a table a console shows. */
+const MAX_ROWS = 200
+
+/** A returned list of dicts of the same keys as a table (one row each); null for anything else. */
+function table(data: unknown): OpTable | null {
+  const { output, result } = data as { output?: string; result?: unknown }
+  if (output || !Array.isArray(result) || result.length === 0) return null
+  const isRow = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+  if (!result.every(isRow)) return null
+  const head = Object.keys(result[0])
+  if (head.length === 0 || !result.every((r) => Object.keys(r).join('\0') === head.join('\0'))) return null
+  const cell = (v: unknown): string => (v === null ? '' : valueText(v))
+  return {
+    ...(result.length > MAX_ROWS && { title: `The first ${MAX_ROWS} of ${result.length} rows` }),
+    head,
+    rows: result.slice(0, MAX_ROWS).map((r) => head.map((k) => cell(r[k]))),
+  }
 }
 
 /** What a run printed and returned, as console lines. */
@@ -82,6 +101,7 @@ export function commandOp(cmd: PyCommand): AnyOp {
     mutates: true,
     expose: { tool: 'python', console: true },
     group: 'python',
+    table,
     format,
     run(ctx, args: Record<string, unknown>, oc) {
       const given = { ...args }

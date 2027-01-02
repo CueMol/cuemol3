@@ -11,6 +11,8 @@
   startup.cxc    ChimeraX dialect                            4
   styles/*.xml   追加 style (ファイル名順、read-only、global scope)
   toppar/*.xml   追加の topology (ファイル名順。unknown residue の結合の基準など)
+  scripts/*.py   Python のコマンド (Python 入りの版だけ。python-api.md §6)
+  site-packages/ そのスクリプトが使う追加の Python package
   local-api.json tritium_cli の接続情報 (local-api-server.md)
 ```
 

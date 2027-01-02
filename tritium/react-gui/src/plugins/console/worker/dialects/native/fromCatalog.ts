@@ -404,8 +404,9 @@ function mergeTables(runs: readonly { label: string; table: OpTable }[]): OpTabl
  */
 function printOutcome(op: AnyOp, outcome: Extract<OpOutcome, { ok: true }>, cc: CmdContext, heading?: string): void {
   if (outcome.data === undefined) return
-  if (op.table) {
-    cc.printMarkdown(tableMarkdown(op.table(outcome.data)))
+  const asTable = op.table?.(outcome.data) ?? null
+  if (asTable) {
+    cc.printMarkdown(tableMarkdown(asTable))
     return
   }
   const lines = op.format ? op.format(outcome.data) : formatData(outcome.data)
@@ -548,7 +549,8 @@ function opCommand(op: AnyOp, alias?: OpAlias): ConsoleCommand {
         const outcome = await invokeOp(op, ctx, args, opContextOf(cc, 'call'))
         if (!outcome.ok) return outcome.error
         // A table from a run over several targets waits, to be shown as one.
-        if (op.table && label !== undefined && outcome.data !== undefined) tables.push({ label, table: op.table(outcome.data) })
+        const asTable = label !== undefined && outcome.data !== undefined ? (op.table?.(outcome.data) ?? null) : null
+        if (asTable && label !== undefined) tables.push({ label, table: asTable })
         else printOutcome(op, outcome, cc, label === undefined ? undefined : `${label}:`)
         return null
       }
