@@ -12,13 +12,17 @@
  * CueMol selection has spaces in it: `zoom 1crn, chain A and resid 10:20`.
  */
 
-import { findOp } from '@renderer/worker/server/plugin-api/catalog'
+import { findOp, invokeOp } from '@renderer/worker/server/plugin-api/catalog'
 import { NATIVE_META } from '../../../shared/dialectMeta'
 import { commaSyntax } from '../../parser/commaSyntax'
+import { opContextOf } from '../../runtime/opContext'
 import type { ConsoleDialect } from '../../runtime/types'
 import { NATIVE_SCRIPT_EXT } from './builtins'
 import { nativeCommands } from './commands'
 import { candidates, expand } from './sources'
+
+const PYTHON_FILE_RE = /\.(py|pym)$/i
+const PYTHON_FILE_OP = 'run_python_file'
 
 export const NATIVE_DIALECT: ConsoleDialect = {
   meta: NATIVE_META,
@@ -35,10 +39,18 @@ export const NATIVE_DIALECT: ConsoleDialect = {
   commands: nativeCommands,
   expand,
   refuseScript: (filePath) => {
-    if (!/\.(py|pym)$/i.test(filePath)) return null
     // The op is there when the application has Python (services/python).
-    if (findOp('run_python_file')) return `Error: ${filePath} is a Python script; run it with run_python_file`
+    if (!PYTHON_FILE_RE.test(filePath) || findOp(PYTHON_FILE_OP)) return null
     return `Error: ${filePath} is a Python script, which this console does not run`
+  },
+  // A Python file runs as run_python_file does, and is recorded as that op.
+  runOwnScript: async (filePath, ctx, cc) => {
+    const op = PYTHON_FILE_RE.test(filePath) ? findOp(PYTHON_FILE_OP) : undefined
+    if (!op) return null
+    const outcome = await invokeOp(op, ctx, { path: filePath }, opContextOf(cc, 'py'))
+    if (!outcome.ok) return { ok: false, error: `Error: ${outcome.error}` }
+    if (outcome.data !== undefined) for (const line of op.format?.(outcome.data) ?? []) cc.print(line)
+    return { ok: true }
   },
   candidates,
 }

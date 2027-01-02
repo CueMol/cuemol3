@@ -23,7 +23,7 @@ py ca.pos.shape
 
 ## 2. Run a file
 
-Longer code goes in a file. It works on the scene you are looking at, and all of it is one undo step; when
+Longer code goes in a file, which `run` (or `@file.py`) runs. It works on the scene you are looking at, and all of it is one undo step; when
 it fails, what it did is taken back and the traceback is shown.
 
 ```python
@@ -37,7 +37,7 @@ print("moved", len(atoms), "atoms")
 ```
 
 ```
-run_python_file ~/work/center.py
+run ~/work/center.py
 ```
 
 ## 3. Make it a command

@@ -28,6 +28,8 @@ async function runScriptFile(sub: Submission, filePath: string, depth: number): 
     return { ok: false, error: `Error: scripts nested more than ${MAX_SCRIPT_DEPTH} deep (does ${filePath} run itself?)` }
   }
   if (isQaxPath(resolved)) return runQaxInline(sub, resolved, depth)
+  const own = await sub.dialect.runOwnScript?.(resolved, sub.ctx, qaxRunner(sub, depth).cmdContext())
+  if (own) return own
   let text: string
   try {
     text = fs.readFileSync(resolved, 'utf8')

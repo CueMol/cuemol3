@@ -135,7 +135,8 @@ const runPythonOp = defineOp({
 const runPythonFileOp = defineOp({
   name: 'run_python_file',
   description:
-    'Run a Python script. It works on this scene (`cm.current_scene()`), and all it does is one undo step.',
+    'Run a Python script. It works on this scene (`cm.current_scene()`), and all it does is one undo step. ' +
+    'The same as `run file.py` and `@file.py`, which also work inside a script.',
   params: { path: p.path('The script.') },
   mutates: true,
   expose: EXPOSE,
