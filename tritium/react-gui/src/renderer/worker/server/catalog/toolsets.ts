@@ -30,11 +30,14 @@ export type ToolsetId =
   | 'anim'
   | 'anim_edit'
   | 'md'
+  | 'python'
 
 export interface Toolset {
   id: ToolsetId
   /** When to switch it on; the model reads this to decide. */
   description: string
+  /** Its ops are there in some builds only; without them it is not offered. */
+  optional?: true
 }
 
 /** Every toolset, in the order they are listed to a model. */
@@ -149,5 +152,12 @@ export const TOOLSETS: readonly Toolset[] = [
     description:
       'MD trajectories: opening a topology with its trajectory files, adding trajectory files ' +
       'to a molecule or trajectory, and removing or reordering its blocks of frames.',
+  },
+  {
+    id: 'python',
+    description:
+      'Analyses written in Python: fluctuation over a trajectory (RMSF), displacement between two ' +
+      'structures, colouring by the values of a CSV file, and what the user has added.',
+    optional: true,
   },
 ]

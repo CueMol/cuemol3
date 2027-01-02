@@ -247,7 +247,7 @@ function readConsoleArgs(
       // the selection); anything else has nothing to read.
       if (p.kind !== 'string') return `missing ${name}`
     }
-    const read = readArg(ctx, cc, name, p, raw)
+    const read = op.literal ? { value: raw } : readArg(ctx, cc, name, p, raw)
     if (typeof read === 'string') return read
     out[name] = read.value
   }
@@ -533,7 +533,7 @@ function opCommand(op: AnyOp, alias?: OpAlias): ConsoleCommand {
     name: alias?.name ?? op.name,
     group: alias?.group ?? op.group,
     params: specs,
-    mode: 'strict',
+    mode: op.literal ? 'literal' : 'strict',
     mutates: op.mutates,
     summary: alias?.summary ?? firstSentence(op.description),
     // The file a load op opens lists what it can open first.

@@ -21,6 +21,10 @@ runtime_class PythonBridge
   /// Run python script string
   void runString(string);
 
+  /// Call a function of a module with one string (module, function, argument),
+  /// and return the string it returns
+  string callFunction(string, string, string);
+
   /// Run the interactive interpreter on stdin (returns when it exits)
   void runInteractiveShell();
 

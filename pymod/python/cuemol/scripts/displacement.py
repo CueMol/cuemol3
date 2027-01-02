@@ -7,10 +7,11 @@ import numpy as np
 import cuemol as cm
 
 
+@cm.command
 def displacement(
     obj: cm.MolCoord,
     ref: cm.MolCoord,
-    selection: str = "name CA",
+    selection: cm.Selection = "name CA",
     color: bool = True,
 ) -> np.ndarray:
     """Distance of each residue from its place in the structure `ref`.

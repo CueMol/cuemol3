@@ -25,7 +25,7 @@ import {
   toolsetOps,
   windowHost,
 } from '@renderer/worker/server/plugin-api/catalog'
-import type { AnyOp, OpContext } from '@renderer/worker/server/plugin-api/catalog'
+import type { AnyOp, OpContext, Toolset } from '@renderer/worker/server/plugin-api/catalog'
 import type { ModelMessage } from 'ai'
 import { serializeToolOutput, toolModelOutput } from '../toolOutput'
 import type { ToolRunOutput } from '../toolOutput'
@@ -120,11 +120,12 @@ let tables: ToolTables | null = null
 function toolTables(): ToolTables {
   const ops = allOps()
   if (tables?.ops === ops) return tables
-  const toolsetTools = new Map(TOOLSETS.map((ts) => [ts.id as string, toolsetOps(ts.id).map(opTool)]))
+  const toolsets = TOOLSETS.filter((ts) => !ts.optional || toolsetOps(ts.id).length > 0)
+  const toolsetTools = new Map(toolsets.map((ts) => [ts.id as string, toolsetOps(ts.id).map(opTool)]))
   const toolsetOf = new Map(
     [...toolsetTools].flatMap(([id, tools]) => tools.map((t) => [t.name, id] as const)),
   )
-  const core = [...toolOps().map(opTool), enableToolsets].sort(byName)
+  const core = [...toolOps().map(opTool), enableToolsetsTool(toolsets)].sort(byName)
   const all = [...core, ...[...toolsetTools.values()].flat()].sort(byName)
   tables = { ops, toolsetTools, toolsetOf, core, all }
   return tables
@@ -135,42 +136,46 @@ function toolTables(): ToolTables {
  *
  * Kept on once on, so the tool list -- part of the cached prompt prefix --
  * changes once per toolset rather than back and forth.
+ *
+ * @param toolsets - the ones that have a tool in this build
  */
-const enableToolsets: AgentTool = {
-  name: ENABLE_TOOLSETS,
-  description:
-    'Switch on more tools for this conversation. The tools below are always available; ' +
-    'these groups add more once switched on, from your next step: ' +
-    TOOLSETS.map((ts) => `"${ts.id}" -- ${ts.description}`).join(' ') +
-    ' Switch a group on only when the request needs it.',
-  parameters: {
-    type: 'object',
-    properties: {
-      toolsets: {
-        type: 'array',
-        description: 'The groups to switch on.',
-        items: { type: 'string', enum: TOOLSETS.map((ts) => ts.id) },
+function enableToolsetsTool(toolsets: readonly Toolset[]): AgentTool {
+  return {
+    name: ENABLE_TOOLSETS,
+    description:
+      'Switch on more tools for this conversation. The tools below are always available; ' +
+      'these groups add more once switched on, from your next step: ' +
+      toolsets.map((ts) => `"${ts.id}" -- ${ts.description}`).join(' ') +
+      ' Switch a group on only when the request needs it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        toolsets: {
+          type: 'array',
+          description: 'The groups to switch on.',
+          items: { type: 'string', enum: toolsets.map((ts) => ts.id) },
+        },
       },
+      required: ['toolsets'],
+      additionalProperties: false,
     },
-    required: ['toolsets'],
-    additionalProperties: false,
-  },
-  mutates: false,
-  run(_ctx, input, turn) {
-    const asked = Array.isArray(input.toolsets) ? input.toolsets.map(String) : []
-    const unknown = asked.filter((id) => !toolTables().toolsetTools.has(id))
-    if (unknown.length > 0) {
-      return { ok: false, error: `No toolset named ${unknown.join(', ')}. Known: ${TOOLSETS.map((t) => t.id).join(', ')}.` }
-    }
-    for (const id of asked) turn.toolsets.add(id)
-    return {
-      ok: true,
-      data: {
-        enabled: [...turn.toolsets],
-        tools: asked.flatMap((id) => (toolTables().toolsetTools.get(id) ?? []).map((t) => t.name)),
-      },
-    }
-  },
+    mutates: false,
+    run(_ctx, input, turn) {
+      const asked = Array.isArray(input.toolsets) ? input.toolsets.map(String) : []
+      const unknown = asked.filter((id) => !toolTables().toolsetTools.has(id))
+      if (unknown.length > 0) {
+        return { ok: false, error: `No toolset named ${unknown.join(', ')}. Known: ${toolsets.map((t) => t.id).join(', ')}.` }
+      }
+      for (const id of asked) turn.toolsets.add(id)
+      return {
+        ok: true,
+        data: {
+          enabled: [...turn.toolsets],
+          tools: asked.flatMap((id) => (toolTables().toolsetTools.get(id) ?? []).map((t) => t.name)),
+        },
+      }
+    },
+  }
 }
 
 /** The tools always offered: the core ops, and the switch for the rest. */

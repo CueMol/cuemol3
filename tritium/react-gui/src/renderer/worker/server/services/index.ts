@@ -6,6 +6,7 @@
  * Worker), so nothing here depends on how they were collected.
  */
 
+import type { CueMol } from '@cuemol/core/src/cuemol';
 import type { WorkerService } from '@renderer/worker/server/WorkerService';
 import type { ServiceFn, ServiceKey } from '@renderer/worker/shared/calls';
 import { pluginServiceName } from '@renderer/worker/shared/pluginCalls';
@@ -22,6 +23,11 @@ export interface ServiceModule {
      * called again.
      */
     register?: () => void;
+    /**
+     * Called when the engine has started, for what has to ask the C++ library
+     * first. Once per engine, like `register`.
+     */
+    engineReady?: (cm: CueMol) => void;
 }
 
 /** The service modules of a build, in registration order. */
@@ -37,11 +43,12 @@ function registerModule(
     m: ServiceModule,
     nameOf: (serviceName: string) => string,
 ): void {
-    if (!m.services && !m.register) {
-        console.warn(`services: skipping ${path} (no 'services' or 'register' export)`);
+    if (!m.services && !m.register && !m.engineReady) {
+        console.warn(`services: skipping ${path} (no 'services', 'register' or 'engineReady' export)`);
         return;
     }
     m.register?.();
+    if (m.engineReady) svc.onEngineReady(m.engineReady);
     for (const [serviceName, fn] of Object.entries(m.services ?? {})) {
         if (typeof fn !== 'function') continue;
         // The table has string keys at runtime; cast to the typed

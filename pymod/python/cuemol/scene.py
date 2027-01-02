@@ -9,6 +9,14 @@ from cuemol import internal
 
 __all__ = ["Scene", "create_scene", "current_scene"]
 
+# The application runs its Python inside an undo step of its own (cuemol.host)
+in_host_txn = False
+
+
+def _check_no_txn(what: str) -> None:
+    if in_host_txn:
+        raise RuntimeError(f"cannot {what} here: all of this run is one undo step")
+
 
 class Scene:
     """A scene: molecules, their renderers and the undo history."""
@@ -66,10 +74,12 @@ class Scene:
         self.wrapped.commitUndoTxn()
 
     def undo(self) -> None:
+        _check_no_txn("undo")
         if not self.wrapped.isUndoable() or not self.wrapped.undo(0):
             raise RuntimeError("nothing to undo")
 
     def redo(self) -> None:
+        _check_no_txn("redo")
         if not self.wrapped.isRedoable() or not self.wrapped.redo(0):
             raise RuntimeError("nothing to redo")
 
@@ -93,6 +103,11 @@ class Scene:
         self.wrapped.clearUndoData()
 
 
+def scene_exists(uid: int) -> bool:
+    uids = internal.getService("SceneManager").getSceneUIDList()
+    return str(uid) in uids.split(",")
+
+
 def create_scene(name: str = "") -> Scene:
     """Create a scene and make it the current one."""
     manager = internal.getService("SceneManager")
@@ -108,6 +123,6 @@ def current_scene() -> Scene:
     if not manager.getSceneUIDList():
         return create_scene()
     uid = manager.activeSceneID
-    if not uid:
+    if not scene_exists(uid):
         raise RuntimeError("there are scenes, but none of them is the current one")
     return Scene(manager.getScene(uid))

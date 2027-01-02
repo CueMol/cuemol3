@@ -131,6 +131,35 @@ export function registerPluginOps(pluginId: string, ops: readonly AnyOp[]): void
   views = buildViews([...views.all, ...ops])
 }
 
+/**
+ * Put `ops` in place of the ones `pluginId` has in the catalogue, for ops
+ * that are only known once the engine runs (the Python commands).
+ *
+ * An op whose name is taken, by the core, by another plugin or earlier in the
+ * list, is left out rather than an error: the names are the user's. Not to be
+ * called during an agent turn, whose tool list must not change.
+ *
+ * @returns the names left out
+ */
+export function replacePluginOps(pluginId: string, ops: readonly AnyOp[]): string[] {
+  pluginOps.delete(pluginId)
+  const others = [...CORE_OPS, ...[...pluginOps.values()].flat()]
+  const taken = new Set(others.map((op) => op.name))
+  const added: AnyOp[] = []
+  const clashes: string[] = []
+  for (const op of ops) {
+    if (taken.has(op.name)) {
+      clashes.push(op.name)
+      continue
+    }
+    taken.add(op.name)
+    added.push(op)
+  }
+  pluginOps.set(pluginId, added)
+  views = buildViews([...others, ...added])
+  return clashes
+}
+
 /** Every op, sorted by name. The same array until a plugin adds ops. */
 export function allOps(): readonly AnyOp[] {
   return views.all

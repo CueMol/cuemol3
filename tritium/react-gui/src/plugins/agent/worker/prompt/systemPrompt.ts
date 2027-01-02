@@ -28,7 +28,7 @@ Working rules:
   guessing. If it is ambiguous in a way that does not, pick the obvious
   reading and say which you picked.
 - Some tools come in groups that are off until you switch them on with
-  enable_toolsets: ${TOOLSETS.map((ts) => ts.id).join(', ')}. Switch one on when
+  enable_toolsets: ${TOOLSETS.filter((ts) => !ts.optional).map((ts) => ts.id).join(', ')}. Switch one on when
   the request needs it; its tools are there from your next step and stay on.
 - The <scene_state> block names a few of the scene's own properties already.
 ${TOOL_RULES.join('\n')}

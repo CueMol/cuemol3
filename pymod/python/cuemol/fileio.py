@@ -9,7 +9,7 @@ from typing import Sequence
 
 from cuemol import internal
 from cuemol.mol import MolCoord, Trajectory, compile_selection, wrap_mol
-from cuemol.scene import Scene, create_scene, current_scene
+from cuemol.scene import Scene, create_scene, current_scene, scene_exists
 
 __all__ = ["load_file", "load_scene", "load_trajectory"]
 
@@ -185,7 +185,9 @@ def load_scene(path) -> Scene:
     except BaseException:
         reader.detach()
         scenes.destroyScene(scene.uid)
-        scenes.setActiveSceneID(previous)
+        # 0, or the ID of a scene closed since, when none was the current one
+        if scene_exists(previous):
+            scenes.setActiveSceneID(previous)
         raise
     reader.detach()
     if reader.loadErrors:
