@@ -244,17 +244,17 @@ void SceneXMLReader::procDataChunks(qlib::LDom2InStream &ois, LDom2Node *pNode)
     }
     catch (qlib::LException &e) {
       pNode->appendErrMsg("SceneXML> Load object error (ignored).");
-      pNode->appendErrMsg("SceneXML> Reason: %s", e.getMsg().c_str());
-      m_loadErrors.push_back(chunkOwnerName(ois.findChunkObj(chunkid), chunkid) + ": " +
-                             e.getMsg());
+      const LString msg = chunkOwnerName(ois.findChunkObj(chunkid), chunkid) + ": " + e.getMsg();
+      pNode->appendErrMsg("SceneXML> Reason: %s", msg.c_str());
+      m_loadErrors.push_back(msg);
       m_pendingChunks.erase(chunkid);
       skipFailedChunk(ois, pin);
     }
     catch (...) {
       pNode->appendErrMsg("SceneXML> Load object error (ignored).");
-      pNode->appendErrMsg("SceneXML> Reason: unknown");
-      m_loadErrors.push_back(chunkOwnerName(ois.findChunkObj(chunkid), chunkid) +
-                             ": unknown error");
+      const LString msg = chunkOwnerName(ois.findChunkObj(chunkid), chunkid) + ": unknown error";
+      pNode->appendErrMsg("SceneXML> Reason: %s", msg.c_str());
+      m_loadErrors.push_back(msg);
       m_pendingChunks.erase(chunkid);
       skipFailedChunk(ois, pin);
     }
