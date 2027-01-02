@@ -1954,6 +1954,82 @@ TEST(TrajectoryTest, LoadSelGivenBeforeTopologyAppliesOnDetach)
     }
 }
 
+// A modified trajectory embeds its topology: only the atoms the load selection
+// kept are in the file, while the frames stay in the data file at its full
+// width. Reading it back must still pair each atom with its own coordinates and
+// keep the values set on the atoms, in a QDF0 scene as well (whose molecules are
+// otherwise embedded as PDB, which has no atom properties).
+TEST(TrajectoryTest, EmbeddedLoadSelTopologyKeepsItsFramesAcrossQsc)
+{
+    const int natom = 12;
+    const int nframes = 3;
+    const int nkept = natom / 3;
+    const LString dcdPath = writeTempTraj(buildDCD(natom, nframes), ".dcd");
+
+    for (const char *ver : {"QDF0", "QDF1"}) {
+        SCOPED_TRACE(ver);
+        qsys::SceneManager *pSM = qsys::SceneManager::getInstance();
+        qsys::ScenePtr pScene = pSM->createScene();
+        TrajectoryPtr pTraj(MB_NEW Trajectory());
+        readGROInto(pTraj, mixedGRO(natom));
+        pTraj->applyLoadSel(
+            molstr::SelectionPtr(MB_NEW molstr::SelCommand("!resn SOL")));
+        pScene->addObject(pTraj);
+        {
+            qlib::LScrSp<DCDTrajReader> pRdr(MB_NEW DCDTrajReader());
+            pRdr->setTargTrajUID(pTraj->getUID());
+            mdtools::TrajBlockPtr pBlk(pRdr->createDefaultObj());
+            pRdr->attach(pBlk);
+            pRdr->setPath(dcdPath);
+            pRdr->qsys::ObjReader::read();
+            pRdr->detach();
+            pTraj->append(pBlk);
+        }
+        pTraj->getAtom(pTraj->getAtomIDByArrayInd(1))->setAtomPropReal("disp", 1.5);
+
+        // Twice: a scene read from an embedded topology is saved again.
+        for (int pass = 0; pass < 2; ++pass) {
+            SCOPED_TRACE(pass);
+            const LString qscPath = writeTempTraj("", ".qsc");
+            {
+                qsys::SceneXMLWriter w;
+                w.setStrVersion(ver);
+                w.setPath(qscPath);
+                w.attach(pScene);
+                ASSERT_NO_THROW(w.write());
+                w.detach();
+            }
+            pSM->destroyScene(pScene->getUID());
+            pScene = pSM->createScene();
+            {
+                qsys::SceneXMLReader r;
+                r.setPath(qscPath);
+                r.attach(pScene);
+                ASSERT_NO_THROW(r.read());
+                r.detach();
+                EXPECT_TRUE(r.getErrMsg().isEmpty()) << r.getErrMsg().c_str();
+            }
+            ASSERT_EQ(pScene->getObjectCount(), 1);
+            pTraj = TrajectoryPtr(pScene->beginObj()->second, qlib::no_throw_tag());
+            ASSERT_FALSE(pTraj.isnull());
+            ASSERT_EQ(pTraj->getAtomSize(), nkept);
+            EXPECT_EQ(static_cast<int>(pTraj->getAllAtomSize()), natom);
+            ASSERT_EQ(pTraj->getFrameSize(), nframes);
+
+            for (int f = nframes - 1; f >= 0; --f) {
+                pTraj->setFrame(f);
+                for (int j = 0; j < nkept; ++j) {
+                    MolAtomPtr pAtom = pTraj->getAtom(pTraj->getAtomIDByArrayInd(quint32(j)));
+                    EXPECT_FLOAT_EQ(pAtom->getPos().x(), dcdCoord(f, j * 3, 0))
+                        << "frame " << f << " atom " << j;
+                    EXPECT_EQ(pAtom->hasAtomProp("disp"), j == 1);
+                }
+            }
+        }
+        pSM->destroyScene(pScene->getUID());
+    }
+}
+
 // A lazily read XTC block decodes the frames after the one shown, in the
 // direction playback moves, and a frame taken from such a prefetch is exactly
 // the frame the eager reader produces.

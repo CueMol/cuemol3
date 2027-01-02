@@ -12,6 +12,8 @@
 #include <qsys/EditInfo.hpp>
 #include <qlib/Vector4D.hpp>
 
+#include <vector>
+
 namespace molstr {
 
 using qlib::Vector4D;
@@ -43,10 +45,12 @@ public:
   /// save atom positions before transformation
   void saveBeforePos(MolCoordPtr pmol);
   void saveBeforePos(MolCoordPtr pmol, SelectionPtr hsel);
+  void saveBeforePos(MolCoordPtr pmol, const std::vector<MolAtomPtr> &atoms);
 
   /// save atom positions after transformation
   void saveAfterPos(MolCoordPtr pmol);
   void saveAfterPos(MolCoordPtr pmol, SelectionPtr hsel);
+  void saveAfterPos(MolCoordPtr pmol, const std::vector<MolAtomPtr> &atoms);
 
   void clear();
 

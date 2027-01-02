@@ -417,11 +417,39 @@ namespace molstr {
 
     bool isEmpty() const { return m_atomPool.empty(); }
 
+    // Per-atom values as arrays (impl: MolCoordArray.cpp)
+
+    /// Of every atom, in the order of the atom IDs (float32)
     qlib::LByteArrayPtr getCrdArray() const;
-    
     qlib::LByteArrayPtr getPropArray(const LString &propname) const;
 
+    /// IDs of the selected atoms (int32)
     qlib::LByteArrayPtr getSelArray(SelectionPtr psel) const;
+
+    // The following take the atoms as an array of IDs (int32) and keep its
+    // order. An ID that is not in the molecule is an error, and a setter that
+    // fails changes nothing.
+
+    /// Positions (float32, 3 per atom)
+    qlib::LByteArrayPtr getCrdArrayByID(const qlib::LByteArrayPtr &pAids) const;
+
+    /// Move the atoms (undoable). Not for an animated molecule.
+    void setCrdArrayByID(const qlib::LByteArrayPtr &pAids, const qlib::LByteArrayPtr &pCrds);
+
+    /// bfac, occ or a numeric atom property (float64). NaN for an atom without
+    /// the property; a name no atom of the molecule has is an error.
+    qlib::LByteArrayPtr getPropArrayByID(const LString &propname,
+                                         const qlib::LByteArrayPtr &pAids) const;
+
+    /// Set bfac, occ or a real atom property (undoable). NaN removes the
+    /// property from the atom.
+    void setPropArrayByID(const LString &propname, const qlib::LByteArrayPtr &pAids,
+                          const qlib::LByteArrayPtr &pVals);
+
+    /// name, element, confid, chainName, residName or residIndex: UTF-8
+    /// strings, each followed by a NUL (uint8)
+    qlib::LByteArrayPtr getPropStrArrayByID(const LString &propname,
+                                            const qlib::LByteArrayPtr &pAids) const;
 
     /// The atoms psel matches now, as a selection expression without atom
     /// IDs (chain, residue number with insertion code, atom name, alt conf),

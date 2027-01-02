@@ -44,6 +44,10 @@ runtime_class Trajectory extends AnimMol
 
   // Keep only the selected atoms (call after the topology, before append).
   void applyLoadSel(object<MolSelection$> sel);
+
+  /// Positions of the atoms (int32 array of IDs) in a frame (float32, 3 per
+  /// atom), without showing that frame
+  object<ByteArray$> getFrameCrdArrayByID(integer frame, object<ByteArray$> aids);
 };
 
 #endif

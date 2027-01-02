@@ -104,6 +104,13 @@ runtime_class MolCoord extends Object
 
   object<ByteArray$> getSelArray(object<MolSelection$> psel);
 
+  // the same for the atoms of an int32 array of atom IDs (see MolCoord.hpp)
+  object<ByteArray$> getCrdArrayByID(object<ByteArray$> aids);
+  void setCrdArrayByID(object<ByteArray$> aids, object<ByteArray$> crds);
+  object<ByteArray$> getPropArrayByID(string propname, object<ByteArray$> aids);
+  void setPropArrayByID(string propname, object<ByteArray$> aids, object<ByteArray$> vals);
+  object<ByteArray$> getPropStrArrayByID(string propname, object<ByteArray$> aids);
+
 };
 
 #endif

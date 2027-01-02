@@ -11,6 +11,7 @@
 #include <modules/molstr/MolCoord.hpp>
 #include <modules/molstr/MolAtom.hpp>
 #include <modules/molstr/SelCommand.hpp>
+#include <modules/molstr/QdfMolWriter.hpp>
 
 #include <qsys/SceneManager.hpp>
 #include <qsys/Scene.hpp>
@@ -18,6 +19,12 @@
 #include <qsys/ObjectEvent.hpp>
 #include <qlib/Utils.hpp>
 #include <qlib/LDOM2Tree.hpp>
+#include <qlib/LDOM2Stream.hpp>
+#include <qlib/LByteArray.hpp>
+
+#include <algorithm>
+#include <cstdlib>
+#include <string>
 
 using namespace mdtools;
 using molstr::MolAtom;
@@ -25,6 +32,53 @@ using molstr::MolAtomPtr;
 using molstr::MolCoord;
 using molstr::MolCoordPtr;
 using qlib::Vector4D;
+
+namespace {
+
+/// "0-9,15,20-22": ascending atom positions as inclusive ranges. A load
+/// selection keeps long runs of atoms (a whole protein out of its solvent).
+LString formatIndexRanges(const std::vector<quint32> &ary)
+{
+    std::string s;
+    for (size_t i = 0; i < ary.size();) {
+        size_t j = i + 1;
+        while (j < ary.size() && ary[j] == ary[j - 1] + 1) ++j;
+        if (!s.empty()) s += ',';
+        s += std::to_string(ary[i]);
+        if (j - i > 1) s += '-' + std::to_string(ary[j - 1]);
+        i = j;
+    }
+    return LString(s.c_str());
+}
+
+/// Inverse of formatIndexRanges(). False if `src` is malformed, not ascending,
+/// or reaches nAll.
+bool parseIndexRanges(const LString &src, int nAll, std::vector<quint32> &ary)
+{
+    ary.clear();
+    const char *p = src.c_str();
+    long next = 0;
+    for (;;) {
+        char *pEnd;
+        const long s = std::strtol(p, &pEnd, 10);
+        if (pEnd == p) return false;
+        long e = s;
+        p = pEnd;
+        if (*p == '-') {
+            e = std::strtol(p + 1, &pEnd, 10);
+            if (pEnd == p + 1) return false;
+            p = pEnd;
+        }
+        if (s < next || e < s || e >= nAll) return false;
+        for (long i = s; i <= e; ++i) ary.push_back(static_cast<quint32>(i));
+        next = e + 1;
+        if (*p == '\0') return true;
+        if (*p != ',') return false;
+        ++p;
+    }
+}
+
+}  // namespace
 
 //////////
 // TrajBlockReader::getTargTraj (defined here where the Trajectory type is
@@ -211,15 +265,35 @@ void Trajectory::applyLoadSelImpl()
 
     setupSel(nAll, m_pLoadSel, keep);
 
-    // Blocks restored from a .qsc were indexed before the topology, sized for
-    // every atom in the file.
-    for (const TrajBlockPtr &pBlk : m_blocks) {
-        if (pBlk->getCrdSize() == nAll * 3 && !drop.empty())
-            pBlk->selectAtoms(&m_loadSelAry[0], static_cast<int>(m_loadSelAry.size()));
-    }
+    selectBlockAtoms();
 
     LOG_DPRINTLN("Trajectory> load selection %s keeps %d of %d atoms",
                  m_pLoadSel->toString().c_str(), static_cast<int>(keep.size()), nAll);
+}
+
+void Trajectory::selectBlockAtoms()
+{
+    const int nkept = static_cast<int>(m_loadSelAry.size());
+    if (nkept == 0 || nkept == m_nAllAtomSize) return;
+    for (const TrajBlockPtr &pBlk : m_blocks) {
+        if (pBlk->getCrdSize() == m_nAllAtomSize * 3)
+            pBlk->selectAtoms(&m_loadSelAry[0], nkept);
+    }
+}
+
+void Trajectory::restoreEmbeddedLoadSel()
+{
+    m_bLoadSelPending = false;
+    std::vector<quint32> ary;
+    ary.swap(m_embSelAry);
+    if (static_cast<int>(ary.size()) != getAtomSize()) {
+        LOG_DPRINTLN("Trajectory> the saved load selection has %d atoms, the topology %d (ignored)",
+                     static_cast<int>(ary.size()), getAtomSize());
+        setup();
+        return;
+    }
+    setupSel(m_nEmbAllAtomSize, m_pLoadSel, std::deque<int>(ary.begin(), ary.end()));
+    selectBlockAtoms();
 }
 
 void Trajectory::ensureSetup()
@@ -274,6 +348,32 @@ qfloat32 *Trajectory::getCrdArrayImplImpl(int ifrm)
     int nBlkInd, nFrmInd;
     TrajBlockPtr pBlk = getTrajBlkImpl(ifrm, nBlkInd, nFrmInd);
     return pBlk->getCrdArray(nFrmInd);
+}
+
+qlib::LByteArrayPtr Trajectory::getFrameCrdArrayByID(int ifrm,
+                                                     const qlib::LByteArrayPtr &pAids)
+{
+    ensureInit();
+    if (ifrm < 0 || ifrm >= m_nTotalFrms) {
+        MB_THROW(qlib::IllegalArgumentException,
+                 LString::format("frame %d is not in the trajectory (%d frames)", ifrm,
+                                 m_nTotalFrms));
+    }
+    if (pAids.isnull() || pAids->getElemType() != qlib::type_consts::QTC_INT32) {
+        MB_THROW(qlib::IllegalArgumentException, "atom IDs must be an array of int32");
+    }
+
+    const qint32 *pid = reinterpret_cast<const qint32 *>(pAids->data());
+    const int n = pAids->getElemCount();
+    qlib::LByteArrayPtr pRet(MB_NEW qlib::LByteArray());
+    pRet->init(qlib::type_consts::QTC_FLOAT32, n * 3);
+    qfloat32 *pdst = reinterpret_cast<qfloat32 *>(pRet->data());
+    const qfloat32 *pcrd = getCrdArrayImplImpl(ifrm);
+    for (int i = 0; i < n; ++i) {
+        const qfloat32 *psrc = pcrd + size_t(getCrdArrayInd(pid[i])) * 3;
+        std::copy(psrc, psrc + 3, pdst + size_t(i) * 3);
+    }
+    return pRet;
 }
 
 void Trajectory::fillCrdArray()
@@ -661,7 +761,12 @@ void Trajectory::readerDetached()
 {
     super_t::readerDetached();
     // A load selection read from the .qsc waits for the atoms it selects.
-    if (m_bLoadSelPending && getAtomSize() > 0) applyLoadSelImpl();
+    if (m_bLoadSelPending && getAtomSize() > 0) {
+        if (m_embSelAry.empty())
+            applyLoadSelImpl();
+        else
+            restoreEmbeddedLoadSel();
+    }
     // End of a topology/data load. In a .qsc the <trajfiles> blocks are read
     // before the topology src, so by the time the topology reader detaches both
     // the blocks and the atoms exist: prime frame 0 now, before the first
@@ -678,7 +783,15 @@ void Trajectory::writeTo2(qlib::LDom2Node *pNode) const
 {
     super_t::writeTo2(pNode);
 
-    if (!m_pLoadSel.isnull()) pNode->appendStrAttr("loadsel", m_pLoadSel->toString());
+    if (!m_pLoadSel.isnull()) {
+        pNode->appendStrAttr("loadsel", m_pLoadSel->toString());
+        // An embedded topology holds the kept atoms only, so the selection
+        // cannot be evaluated again: record what it selected.
+        if (getSource().startsWith("datachunk:") && !m_loadSelAry.empty()) {
+            pNode->appendStrAttr("loadsel_atoms", formatIndexRanges(m_loadSelAry));
+            pNode->appendStrAttr("loadsel_natom", LString::format("%d", m_nAllAtomSize));
+        }
+    }
 
     qlib::LDom2Node *pFSNode = pNode->appendChild("trajfiles");
     for (const TrajBlockPtr &pBlk : m_blocks) {
@@ -695,6 +808,15 @@ void Trajectory::readFrom2(qlib::LDom2Node *pNode)
     if (!loadsel.isEmpty()) {
         m_pLoadSel = SelectionPtr(MB_NEW molstr::SelCommand(loadsel));
         m_bLoadSelPending = true;
+
+        const LString atoms = pNode->getStrAttr("loadsel_atoms");
+        if (!atoms.isEmpty()) {
+            if (!pNode->getStrAttr("loadsel_natom").toInt(&m_nEmbAllAtomSize) ||
+                !parseIndexRanges(atoms, m_nEmbAllAtomSize, m_embSelAry)) {
+                MB_THROW(qlib::FileFormatException, "Trajectory: invalid loadsel_atoms");
+                return;
+            }
+        }
     }
 
     qlib::LDom2Node *pFSNode = pNode->findChild("trajfiles");
@@ -711,4 +833,19 @@ void Trajectory::readFrom2(qlib::LDom2Node *pNode)
         pBlk->setTrajUID(getUID());
         m_blocks.push_back(pBlk);
     }
+}
+
+LString Trajectory::getDataChunkReaderName(int nQdfVer) const
+{
+    return LString("qdfmol");
+}
+
+void Trajectory::writeDataChunkTo(qlib::LDom2OutStream &oos) const
+{
+    molstr::QdfMolWriter writer;
+    writer.setVersion(oos.getQdfVer());
+    writer.setEncType(oos.getQdfEncType());
+    writer.attach(qsys::ObjectPtr(const_cast<Trajectory *>(this)));
+    writer.write2(oos);
+    writer.detach();
 }

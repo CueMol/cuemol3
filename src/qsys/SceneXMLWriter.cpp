@@ -36,7 +36,9 @@ SceneXMLWriter::SceneXMLWriter()
   m_bForceEmbedAll = false;
   m_bBase64 = false;
   m_nCompMode = COMP_NONE;
-  m_nVersion = 0;
+  // QDF1: a QDF0 scene embeds a molecule as PDB, which silently loses what PDB
+  // cannot hold (e.g. atom properties).
+  m_nVersion = 1;
 }
 
 SceneXMLWriter::~SceneXMLWriter()

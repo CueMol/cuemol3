@@ -12,6 +12,8 @@
 #include <qsys/ObjExtData.hpp>
 #include "MolCoord.hpp"
 
+#include <cmath>
+
 #define PROP_PFX "$"
 
 using namespace molstr;
@@ -328,9 +330,13 @@ void QdfMolReader::readAtomData()
       case QDF_TYPE_INT32:
         pAtom->setAtomPropInt(nm, in.readInt32(re.first));
         break;
-      case QDF_TYPE_FLOAT32:
-        pAtom->setAtomPropReal(nm, in.readFloat32(re.first));
+      case QDF_TYPE_FLOAT32: {
+        // NaN: this atom has no value (see QdfMolWriter)
+        const qfloat32 value = in.readFloat32(re.first);
+        if (!std::isnan(value))
+          pAtom->setAtomPropReal(nm, value);
         break;
+      }
       case QDF_TYPE_FIXSTR8:
       case QDF_TYPE_FIXSTR16:
       case QDF_TYPE_FIXSTR32:

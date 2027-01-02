@@ -1,12 +1,13 @@
 // -*-Mode: C++;-*-
 //
-//  coloring class based on the atom properties
+//  Coloring by a numeric atom property
 //
 
 #ifndef ATOM_PROP_COLORING_QIF_INCLUDED
 #define ATOM_PROP_COLORING_QIF_INCLUDED
 
 #include <modules/molstr/ColoringScheme.qif>
+#include <qsys/MultiGradient.qif>
 
 runtime_class AtomPropColoring extends ColoringScheme
 {
@@ -17,7 +18,36 @@ runtime_class AtomPropColoring extends ColoringScheme
   cloneable;
   smartptr;
 
+  /// Name of the property (as of AtomPropScalar). Empty, as in the scenes
+  /// saved before this property existed: the integer property "col" of an
+  /// atom is its color code.
+  property string propname => m_propname;
+  default propname = "";
+
+  // The range and the colors are those of BfacColoring.
+
+  enumdef auto {
+    none = importers::AtomPropColoring::APC_AUTO_NONE;
+    mol = importers::AtomPropColoring::APC_AUTO_MOL;
+    rend = importers::AtomPropColoring::APC_AUTO_REND;
+  }
+  property enum auto => m_nAuto;
+  default auto = "mol";
+
+  property object<AbstractColor$> lowcol => m_colLow;
+  default lowcol = gfx::SolidColor::createRGB(0.0, 0.0, 1.0);
+
+  property object<AbstractColor$> highcol => m_colHigh;
+  default highcol = gfx::SolidColor::createRGB(1.0, 0.0, 0.0);
+
+  property real lowpar => m_parLow;
+  default lowpar = 0.0;
+
+  property real highpar => m_parHigh;
+  default highpar = 1.0;
+
+  /// Two nodes or more color the atoms by it (absolute values)
+  property object<MultiGradient$> multi_grad => redirect(getMultiGrad, xxx) (readonly);
 };
 
 #endif
-

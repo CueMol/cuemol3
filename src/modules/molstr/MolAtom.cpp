@@ -43,6 +43,7 @@ MolAtom::MolAtom()
 
 /// copy ctor
 MolAtom::MolAtom(const MolAtom &src)
+  : qlib::LSimpleCopyScrObject(src), qlib::LDynPropContainer(src)
 {
   // Do not copy parent Mol ID
   // (copied obj does not belong to the original one's mol)

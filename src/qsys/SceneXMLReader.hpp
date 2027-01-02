@@ -102,6 +102,9 @@ namespace qsys {
       return m_loadErrors;
     }
 
+    /// getLoadErrors() as one string, for the script wrappers
+    LString getLoadErrorsStr() const;
+
   private:
     int m_nBufSz;
 

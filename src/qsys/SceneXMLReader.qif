@@ -20,6 +20,9 @@ runtime_class SceneXMLReader
   // Property definition
   property string error => redirect(getErrMsg, XXX) (readonly);
 
+  /// Data the last read() could not load, one message a line ("" for none).
+  property string loadErrors => redirect(getLoadErrorsStr, XXX) (readonly);
+
   property integer bufsize => redirect(getBufSize, setBufSize);
 
   ////////////////////
