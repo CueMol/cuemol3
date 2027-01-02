@@ -68,6 +68,13 @@ namespace molstr {
     typedef std::unordered_map<quint32, MolAtomPtr> AtomTab;
     AtomTab m_atomTab;
 
+    /// Atoms and bonds the file says it has; -1 until that part is reached
+    int m_nFileAtoms = -1;
+    int m_nFileBonds = -1;
+
+    /// What was read of the molecule when reading stopped, for the error
+    LString readSoFar() const;
+
     void readMolData();
 
     void readChainData();

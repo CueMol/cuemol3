@@ -20,6 +20,7 @@ struct ReadResult
 {
     size_t nErrors;
     int nObjects;
+    std::string first;
 };
 
 ReadResult readScene(const std::string &path)
@@ -30,7 +31,8 @@ ReadResult readScene(const std::string &path)
     r.attach(pScene);
     r.read();
     r.detach();
-    ReadResult res{r.getLoadErrors().size(), pScene->getObjectCount()};
+    ReadResult res{r.getLoadErrors().size(), pScene->getObjectCount(), ""};
+    if (res.nErrors > 0) res.first = r.getLoadErrors().front().c_str();
     qsys::SceneManager::getInstance()->destroyScene(pScene->getUID());
     return res;
 }
@@ -73,6 +75,8 @@ TEST(SceneLoadErrorsTest, TruncatedEmbeddedDataIsReported)
 
     const ReadResult part = readScene(truncated);
     EXPECT_EQ(part.nErrors, 1u);
+    // The message names the object, not the chunk.
+    EXPECT_EQ(part.first.rfind("object \"", 0), 0u) << part.first;
 
     // Cut right after the payload: the molecule is whole and its own reader
     // sees nothing wrong, so only the missing end marker tells.

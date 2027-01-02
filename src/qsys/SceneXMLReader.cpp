@@ -103,6 +103,17 @@ LString SceneXMLReader::getWarnings() const
   return rval;
 }
 
+namespace {
+  /// The object an embedded data chunk belongs to, as a message names it:
+  /// object "name" (or the chunk ID, when it is no object).
+  LString chunkOwnerName(qlib::LDataSrcContainer *pCnt, const LString &chunkid)
+  {
+    Object *pObj = dynamic_cast<Object *>(pCnt);
+    if (pObj == NULL) return LString::format("data chunk %s", chunkid.c_str());
+    return LString::format("object \"%s\"", pObj->getName().c_str());
+  }
+}
+
 void SceneXMLReader::read()
 {
   // If getPath() points to a relative path,
@@ -159,7 +170,8 @@ void SceneXMLReader::read()
   // reaches EOF while looking for the next chunk, which ends the chunk loop
   // the normal way, so this is the only place such a file shows up.
   for (const LString &id : m_pendingChunks) {
-    LString msg = LString::format("data chunk %s is missing from the file", id.c_str());
+    LString msg = LString::format("%s: its data is missing from the file (the file may be cut short)",
+                                  chunkOwnerName(ois.findChunkObj(id), id).c_str());
     LOG_DPRINTLN("SceneXML> %s", msg.c_str());
     m_loadErrors.push_back(msg);
   }
@@ -233,16 +245,16 @@ void SceneXMLReader::procDataChunks(qlib::LDom2InStream &ois, LDom2Node *pNode)
     catch (qlib::LException &e) {
       pNode->appendErrMsg("SceneXML> Load object error (ignored).");
       pNode->appendErrMsg("SceneXML> Reason: %s", e.getMsg().c_str());
-      m_loadErrors.push_back(LString::format("data chunk %s: %s", chunkid.c_str(),
-                                             e.getMsg().c_str()));
+      m_loadErrors.push_back(chunkOwnerName(ois.findChunkObj(chunkid), chunkid) + ": " +
+                             e.getMsg());
       m_pendingChunks.erase(chunkid);
       skipFailedChunk(ois, pin);
     }
     catch (...) {
       pNode->appendErrMsg("SceneXML> Load object error (ignored).");
       pNode->appendErrMsg("SceneXML> Reason: unknown");
-      m_loadErrors.push_back(
-          LString::format("data chunk %s: unknown error", chunkid.c_str()));
+      m_loadErrors.push_back(chunkOwnerName(ois.findChunkObj(chunkid), chunkid) +
+                             ": unknown error");
       m_pendingChunks.erase(chunkid);
       skipFailedChunk(ois, pin);
     }

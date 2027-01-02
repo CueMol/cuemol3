@@ -334,7 +334,7 @@ describe('files', () => {
 })
 
 // The scene reader says what it could not load (`getWarnings`), which opening
-// a scene passes on: a scene file cut short opens without the lost data.
+// a scene passes on: a scene file cut short opens with what was read of it.
 describe('a damaged scene file', () => {
   it('opens with a warning about the data that is missing', async () => {
     const s = await sceneOf(CRAMBIN)
@@ -347,7 +347,8 @@ describe('a damaged scene file', () => {
     writeFileSync(filePath, data.subarray(0, Math.floor(data.length * 2 / 3)))
     const opened = await e.call('openSceneFile', { filePath, dpr: 1 })
     if (!opened.ok) throw new Error(opened.error)
-    expect(opened.warnings?.length).toBeGreaterThan(0)
+    // Which object, and how much of it there is.
+    expect(opened.warnings?.join('\n')).toMatch(/object "1CRN": incomplete molecule data, \d+ of 327 atoms were read/)
   })
 })
 

@@ -75,17 +75,27 @@ bool QdfMolReader::read(qlib::InStream &ins)
     return false;
   }
 
-  readMolData();
-  
-  readChainData();
+  m_nFileAtoms = m_nFileBonds = -1;
+  try {
+    readMolData();
 
-  readResidData();
+    readChainData();
 
-  readAtomData();
+    readResidData();
 
-  readBondData();
-  
-  end();
+    readAtomData();
+
+    readBondData();
+
+    end();
+  }
+  catch (const qlib::LException &e) {
+    // The data ended early or is damaged. What was read stays in the
+    // molecule; the error says how much that is.
+    MB_THROW(qlib::FileFormatException,
+             LString::format("incomplete molecule data, %s (%s)", readSoFar().c_str(),
+                             e.getMsg().c_str()));
+  }
 
   m_chainTab.clear();
   m_residTab.clear();
@@ -230,10 +240,20 @@ void QdfMolReader::readResidData()
   LOG_DPRINTLN("QdfMol> read %d residues.", m_residTab.size());
 }
 
+LString QdfMolReader::readSoFar() const
+{
+  if (m_nFileAtoms < 0) return "no atom was read";
+  LString res =
+      LString::format("%d of %d atoms were read", m_pMol->getAtomSize(), m_nFileAtoms);
+  if (m_nFileBonds < 0) return res + " and no bond";
+  return res + LString::format(" and %d of %d bonds", m_pMol->getBondSize(), m_nFileBonds);
+}
+
 void QdfMolReader::readAtomData()
 {
   qsys::QdfInStream &in = getStream();
   int nelems = in.readDataDef("atom");
+  m_nFileAtoms = nelems;
   in.readRecordDef();
   
   bool bHasAnisou = false;
@@ -366,6 +386,7 @@ void QdfMolReader::readBondData()
 {
   qsys::QdfInStream &in = getStream();
   int nelems = in.readDataDef("bond");
+  m_nFileBonds = nelems;
   if (nelems==0)
     return;
   
