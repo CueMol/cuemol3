@@ -49,7 +49,7 @@ mol.scene.save("a.qsc")
   例外がいちばん外側のブロックを抜ければ元に戻す (内側だけを抜けて途中で捕まえた例外では戻らない)
 - `Trajectory.iter_pos` は表示中のフレームを変えずに、各フレームの座標を返す。フレームのある `Trajectory` の座標は
   書けない (`pos` への代入は例外)
-- `load_scene` は、埋め込みデータの一部が壊れていれば警告を出し、それ抜きで開く (`SceneXMLReader.loadErrors`)。
+- `load_scene` は、埋め込みデータの一部が壊れていれば警告を出し、それ抜きで開く (`SceneXMLReader.getWarnings()`。tritium の scene を開く処理も同じ口を読む)。
   参照先のファイルが無ければ例外
 
 ## 3. 同梱のスクリプト
@@ -84,11 +84,12 @@ mol.scene.save("a.qsc")
   保存されて値が残らない。失敗した書き込みは何も変えない
 - 属性として書けるのは実数だけ。整数や文字列には「値なし」を表す値が無い
 
-**配色**: `AtomPropColoring` が任意の数値の属性を 2 色 (または `multi_grad`) に写す。property の名前は
-`AtomPropScalar` ([`atom-scalar-scheme.md`](atom-scalar-scheme.md)) と `BfacColoring` に揃えてある。値の無い原子には
-false を返し、renderer の `defaultcolor` が出る。`propname` が空なら、整数の属性 `col` を色コードとして読む
-(以前の版で PyMOL session を読んで保存した scene のため)。`BfacColoring` の mode にしなかったのは、常に色を返す class で、
-値の無い原子を表せないため。
+**配色**: `BfacColoring` の mode `prop` が、`propname` の数値の属性を色に写す (名前は `AtomPropScalar`、
+[`atom-scalar-scheme.md`](atom-scalar-scheme.md) と同じ)。色、範囲、auto、gradient は B-factor の配色と共通で、
+Color pane の B-factor の画面 (Mode の「Atom property」) と `set_coloring_prop` / `set_multigrad_nodes` がそのまま使える
+([`bfac-multigradient.md`](bfac-multigradient.md))。値の無い原子には色を返さず (renderer の `defaultcolor` が出る)、
+auto の範囲にも数えない。別の class にしないのは、同じ仕組みと編集画面を 2 つ持たないため。`AtomPropColoring` は
+PyMOL session 由来の色コード (整数の属性 `col`) 専用のまま。
 
 ## 5. 属性の保存
 
@@ -147,7 +148,8 @@ console では `rmsf traj1, name CA`。同梱のスクリプトは 3 つとも�
 
 **Python を直接実行する op**: `run_python` (短縮形 `py`) は 1 行を実行して値を表示する。`cm` と `np` があり、変数は次の行に
 残る。カンマや引用符もそのまま渡すため、op に `literal` を付けてある。`;` は行の区切りのまま。`run_python_file` は
-ファイルを実行する。どちらも console だけに出す: 任意のコードの実行を AI と MCP client に渡さない。失敗したときは
+ファイルを実行する。console のスクリプトの入口 (`run x.py`、`@x.py`) も、native dialect では同じ op を呼ぶ
+(`ConsoleDialect.runOwnScript`。ほかの dialect は `.py` を断ったまま)。どちらも console だけに出す: 任意のコードの実行を AI と MCP client に渡さない。失敗したときは
 traceback を表示する (コマンドの失敗では message だけを返し、traceback はログに出す)。
 
 AI agent では toolset `python` に入る。op があるときだけ、切り替えの一覧に出す (`Toolset.optional`)。
@@ -179,7 +181,7 @@ AI agent では toolset `python` に入る。op があるときだけ、切り�
 
 ## 7. テスト
 
-配列の口、配色、保存と復元は C++ (`test_mol_array.cpp`、`test_atom_prop_coloring.cpp`、`test_scene_roundtrip.cpp`、
+配列の口、配色、保存と復元は C++ (`test_mol_array.cpp`、`test_bfac_coloring_prop.cpp`、`test_scene_roundtrip.cpp`、
 `test_trajio.cpp`)。Python の `tests/api_tests/` は、公開 API の約束と、答えの分かる入力に対するスクリプトの値を見る。
 型ヒントから引数を作る規則もここ (`test_commands.py`)。tritium につながることは `worker/integration/python.itest.ts`。
 実行は `task build_pytest`。

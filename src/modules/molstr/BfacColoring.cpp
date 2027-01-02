@@ -1,6 +1,6 @@
 // -*-Mode: C++;-*-
 //
-//  Coloring by bfactor or occupancy
+//  Coloring by bfactor, occupancy or a numeric atom property
 //
 //  $Id: BfacColoring.cpp,v 1.4 2011/03/30 14:17:36 rishitani Exp $
 
@@ -17,6 +17,8 @@
 #include <gfx/GradientColor.hpp>
 
 #include <qsys/Renderer.hpp>
+
+#include <cmath>
 
 using namespace molstr;
 using gfx::SolidColor;
@@ -39,6 +41,7 @@ BfacColoring::BfacColoring()
 BfacColoring::BfacColoring(const BfacColoring &r)
 {
   m_nMode = r.m_nMode;
+  m_propname = r.m_propname;
   m_nAuto = r.m_nAuto;
   m_colLow = r.m_colLow;
   m_colHigh = r.m_colHigh;
@@ -82,12 +85,16 @@ bool BfacColoring::start(MolCoordPtr pMol, Renderer *pRend)
 
   {
     double dmin = 1.0e100, dmax = -1.0e100, val;
+    bool bFound = false;
     AtomIterator iter(pMol, pSel);
     for (iter.first(); iter.hasMore(); iter.next()) {
-      val = getParam(iter.get());
+      if (!getParam(iter.get(), val)) continue;
       dmin = qlib::min(dmin, val);
       dmax = qlib::max(dmax, val);
+      bFound = true;
     }
+    // No atom has a value: every atom is left without a colour anyway
+    if (!bFound) dmin = dmax = 0.0;
 
     MB_DPRINTLN("BfaxColoring> init high=%f, low=%f, OK.", dmax, dmin);
     m_parAutoHi = dmax;
@@ -102,19 +109,24 @@ void BfacColoring::parentDataChanged()
   setupParentData("multi_grad");
 }
 
-double BfacColoring::getParam(MolAtomPtr pAtom) const
+bool BfacColoring::getParam(MolAtomPtr pAtom, double &value) const
 {
+  if (m_nMode==BFC_PROP)
+    return pAtom->getAtomPropNumber(m_propname, value) && std::isfinite(value);
+
   if (m_nMode==BFC_OCC)
-    return pAtom->getOcc();
+    value = pAtom->getOcc();
   else if (m_nMode==BFC_CENTER)
-    return (pAtom->getPos()-m_vCenter).length();
+    value = (pAtom->getPos()-m_vCenter).length();
   else
-    return pAtom->getBfac();
+    value = pAtom->getBfac();
+  return true;
 }
 
 bool BfacColoring::getAtomColor(MolAtomPtr pAtom, gfx::ColorPtr &col)
 {
-  const double par = getParam(pAtom);
+  double par;
+  if (!getParam(pAtom, par)) return false;
 
   // The gradient's nodes are absolute parameter values: auto and
   // lowpar / highpar belong to the two-colour ramp below.
@@ -139,7 +151,8 @@ bool BfacColoring::getAtomColor(MolAtomPtr pAtom, gfx::ColorPtr &col)
     col = m_colHigh;
   else {
     double ratio;
-    if (qlib::isNear4(parHi, parLo))
+    // (not isNear4: the values of a property may lie within a narrow range)
+    if (parHi<=parLo)
       ratio = 1.0;
     else
       ratio = (par-parLo)/(parHi-parLo);

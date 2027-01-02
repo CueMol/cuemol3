@@ -70,11 +70,11 @@ class Renderer:
         if (low is None) != (high is None):
             raise ValueError("give both low and high, or neither")
         mol = self.mol
+        coloring = internal.createObj("BfacColoring")
         if prop in ("bfac", "occ"):
-            coloring = internal.createObj("BfacColoring")
             coloring.mode = prop
         elif mol.wrapped.hasNumericAtomProp(prop):
-            coloring = internal.createObj("AtomPropColoring")
+            coloring.mode = "prop"
             coloring.propname = prop
         else:
             raise ValueError(f"no atom has a numeric property {prop!r}")

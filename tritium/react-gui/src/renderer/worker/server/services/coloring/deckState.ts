@@ -138,6 +138,7 @@ function readRainbowParams(coloring: unknown): RainbowParams {
 function readBfacParams(coloring: unknown): BfacParams {
     return {
         mode: safeReadString(coloring, 'mode'),
+        propName: safeReadString(coloring, 'propname'),
         lowColor: safeReadColorString(coloring, 'lowcol'),
         highColor: safeReadColorString(coloring, 'highcol'),
         autoMode: safeReadString(coloring, 'auto'),

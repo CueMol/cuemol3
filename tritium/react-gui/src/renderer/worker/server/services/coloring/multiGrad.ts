@@ -186,19 +186,20 @@ export function histogramPercentileRange(
 // --- Atom values: a B-factor coloring's gradient is over these, not a map ---
 
 /**
- * The values a `BfacColoring` colours `host`'s atoms by (B-factor or
- * occupancy, one per atom), read in one call (`MolCoord.getPropArray`).
- * Null for the distance-from-centre mode (no per-atom array) or when the
- * molecule cannot be reached.
+ * The values a `BfacColoring` colours `host`'s atoms by (B-factor,
+ * occupancy or an atom property), read in one call: one per atom, or for a
+ * property one per atom that has it. Null for the distance-from-centre mode
+ * (no per-atom array) or when the molecule cannot be reached.
  */
 function readAtomValues(ctx: WorkerContext, host: Renderer, targetKind: 'object' | 'renderer' | undefined): Float32Array | null {
     try {
         const coloring = (host as unknown as { coloring?: unknown }).coloring;
         const mode = safeReadString(coloring, 'mode');
-        if (mode !== 'bfac' && mode !== 'occ') return null;
         const mol = targetKind === 'object'
             ? (host as unknown)
             : host.getClientObj();
+        if (mode === 'prop') return readPropValues(ctx, mol, safeReadString(coloring, 'propname'));
+        if (mode !== 'bfac' && mode !== 'occ') return null;
         const ba = (mol as { getPropArray?: (p: string) => unknown } | null)?.getPropArray?.(mode);
         if (!ba) return null;
         const bytes = ctx.svc.copyToTypedArray(ba) as Uint8Array;
@@ -207,6 +208,21 @@ function readAtomValues(ctx: WorkerContext, host: Renderer, targetKind: 'object'
     } catch {
         return null;
     }
+}
+
+/** The values of a numeric atom property, of the atoms that have it (NaN marks the others). */
+function readPropValues(ctx: WorkerContext, mol: unknown, name: string): Float32Array | null {
+    const m = mol as {
+        hasNumericAtomProp(name: string): boolean
+        getSelArray(sel: unknown): unknown
+        getPropArrayByID(name: string, ids: unknown): unknown
+    };
+    if (name === '' || !m.hasNumericAtomProp(name)) return null;
+    const sel = ctx.svc.createObj('SelCommand') as unknown as { compile(text: string, sceneId: number): boolean };
+    if (!sel.compile('*', 0)) return null;
+    const bytes = ctx.svc.copyToTypedArray(m.getPropArrayByID(name, m.getSelArray(sel))) as Uint8Array;
+    const values = new Float64Array(bytes.slice().buffer);
+    return Float32Array.from(values.filter((v) => !Number.isNaN(v)));
 }
 
 /** min / max / mean / sigma of the atom values, as a map's stats read (continuous: no quant step). */

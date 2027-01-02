@@ -164,6 +164,7 @@ add_executable(test_molstr
   modules/molstr/test_molcoord_altconf_remove.cpp
   modules/molstr/test_mol_delete_undo.cpp
   modules/molstr/test_mol_array.cpp
+  modules/molstr/test_bfac_coloring_prop.cpp
   modules/molstr/test_occlusion_spheres.cpp
   modules/molstr/test_atom_name_sel.cpp
   modules/molstr/test_sel_simplify.cpp
@@ -366,7 +367,6 @@ add_executable(test_importers
   modules/importers/test_mmcif_struct_conn.cpp
   modules/importers/test_scene_load_errors.cpp
   modules/importers/test_scene_roundtrip.cpp
-  modules/importers/test_atom_prop_coloring.cpp
   modules/importers/test_style_json.cpp
   modules/importers/test_real_files.cpp
   modules/importers/test_color_proof.cpp

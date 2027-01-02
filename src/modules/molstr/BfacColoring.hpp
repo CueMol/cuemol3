@@ -1,6 +1,6 @@
 // -*-Mode: C++;-*-
 //
-//  Coloring by bfactor or occupancy
+//  Coloring by bfactor, occupancy or a numeric atom property
 //
 
 #ifndef MOLSTR_BFAC_COLORING_HPP
@@ -32,9 +32,12 @@ namespace molstr {
 
     friend class ::BfacColoring_wrap;
 
-    /// Coloring mode (b-factor/occupancy)
+    /// Coloring mode (b-factor/occupancy/...)
     //MCINFO: int m_nMode => colormode
     int m_nMode;
+
+    /// Name of the atom property of BFC_PROP
+    LString m_propname;
 
     /// Color for low param value
     //MCINFO: LColor m_colLow => lowcol
@@ -63,8 +66,10 @@ namespace molstr {
     /// (lowcol / highcol) does, as before.
     qsys::MultiGradientPtr m_pGrad;
 
-    /// The parameter an atom is coloured by (B-factor, occupancy, or distance from the centre)
-    double getParam(MolAtomPtr pAtom) const;
+    /// The parameter an atom is coloured by (B-factor, occupancy, distance
+    /// from the centre, or an atom property). False for an atom without one
+    /// (BFC_PROP only): it takes no colour and no part in the automatic range.
+    bool getParam(MolAtomPtr pAtom, double &value) const;
 
   protected:
     /// Pass the root and the dotted name on to multi_grad, now that this has them
@@ -75,6 +80,7 @@ namespace molstr {
       BFC_BFAC=1,
       BFC_OCC=2,
       BFC_CENTER=3,
+      BFC_PROP=4,
     };
 
     enum {

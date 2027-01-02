@@ -1123,7 +1123,8 @@ describe('getRendererColoringState -- per-class params', () => {
                     id: 100, name: 'r1', typeName: 'cartoon',
                     coloringClass: 'BfacColoring',
                     coloringProps: {
-                        mode: 'bfac',
+                        mode: 'prop',
+                        propname: 'disp',
                         lowcol: { toString: () => '#0000FF' },
                         highcol: { toString: () => '#FF0000' },
                         auto: 'mol',
@@ -1135,7 +1136,8 @@ describe('getRendererColoringState -- per-class params', () => {
         const res = okOf(services.getRendererColoringState(ctx, { sceneId: 1, rendId: 100 }))
         expect(res.className).toBe('BfacColoring')
         expect(res.bfacParams).toEqual({
-            mode: 'bfac',
+            mode: 'prop',
+            propName: 'disp',
             lowColor: '#0000FF', highColor: '#FF0000',
             autoMode: 'mol',
             lowParam: 10, highParam: 50,

@@ -12,7 +12,7 @@
  * decision, and this file is a straight extraction.
  */
 
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
     Field,
     FieldGrid,
@@ -21,6 +21,7 @@ import {
     SelectField,
     SliderField,
     RejectNumberInput,
+    TextField,
 } from '@renderer/h3-kit/form'
 import type {
     BfacParams,
@@ -209,6 +210,27 @@ export const RainbowDeck: React.FC<RainbowDeckProps> = ({ params, onCommit }) =>
     </div>
 )
 
+/** The name of the atom property to colour by: typed as a draft, written on Enter or when focus leaves. */
+const PropNameField: React.FC<{ value: string; onCommit: (value: string) => void }> = ({ value, onCommit }) => {
+    const [draft, setDraft] = useState(value)
+    useEffect(() => setDraft(value), [value])
+    const commit = () => {
+        const name = draft.trim()
+        if (name !== value) onCommit(name)
+    }
+    return (
+        <Field label="Property" inline>
+            <TextField
+                value={draft}
+                placeholder="name"
+                onChange={setDraft}
+                onBlur={commit}
+                onKeyDown={(e) => { if (e.key === 'Enter') commit() }}
+            />
+        </Field>
+    )
+}
+
 interface BfacDeckProps {
     params: BfacParams
     onCommit: (propName: string, value: string | number) => void
@@ -232,9 +254,13 @@ export const BfacDeck: React.FC<BfacDeckProps> = ({ params, onCommit, gradient, 
                     { value: 'bfac',   label: 'B-factor'              },
                     { value: 'occ',    label: 'Occupancy'             },
                     { value: 'center', label: 'Distance from center'  },
+                    { value: 'prop',   label: 'Atom property'         },
                 ]}
                 onCommit={(v) => onCommit('mode', v)}
             />
+            {params.mode === 'prop' && (
+                <PropNameField value={params.propName} onCommit={(v) => onCommit('propname', v)} />
+            )}
             {gradient}
             {!gradientActive && <>
             <Field label="Low" inline>
