@@ -10,7 +10,8 @@ multi-gradient と共通に使う。
 
 - `property object<MultiGradient$> multi_grad => redirect(getMultiGrad, xxx) (readonly);`。名前と宣言は、地図の
   renderer・分子表面の renderer が持つ `multi_grad` と同じ。
-- **node の値は絶対値** (B-factor そのもの。`mode` が `occ` なら occupancy、`center` なら距離)。地図・表面の
+- **node の値は絶対値** (B-factor そのもの。`mode` が `occ` なら occupancy、`center` なら距離、`prop` なら
+  `propname` の原子の属性で、統計とヒストグラムは属性を持つ原子だけから作る)。地図・表面の
   multi-gradient と同じ意味。グラデーションで塗るときは `auto` と `lowpar` / `highpar` は使わない
   (これらは 2 色の ramp のもの)。範囲の外は端の node の色 (`MultiGradient::getColor` のまま)。
 - **node が 2 つ未満なら 2 色の ramp** (`isMultiGrad()`)。既定は node 無しなので、既存の scene・style・PyMOL の

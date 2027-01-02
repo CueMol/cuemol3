@@ -93,7 +93,7 @@ const char *SceneXMLReader::getFileExt() const
 
 //////////////////////////////////////////////////
 
-LString SceneXMLReader::getLoadErrorsStr() const
+LString SceneXMLReader::getWarnings() const
 {
   LString rval;
   for (const LString &msg : m_loadErrors) {

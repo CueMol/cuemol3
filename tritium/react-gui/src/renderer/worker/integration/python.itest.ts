@@ -52,7 +52,7 @@ describe.runIf(findOp('run_python'))('Python in the application', () => {
     await expect(e.console('native', s, 'color_by_file mol, /no/such.csv')).rejects.toThrow('FileNotFoundError')
     const script = join(e.tmp, 'fails.py')
     writeFileSync(script, 'import cuemol as cm\nmol = cm.current_scene().get_molecule("mol")\nmol.atoms.bfac = 5\nprint("set")\n1 / 0\n')
-    await expect(e.console('native', s, `run_python_file ${script}`)).rejects.toThrow(/set\n[^]*fails\.py", line 5[^]*ZeroDivisionError/)
+    await expect(e.console('native', s, `run ${script}`)).rejects.toThrow(/set\n[^]*fails\.py", line 5[^]*ZeroDivisionError/)
     expect(await undoCount()).toBe(before)
     expect(await e.console('native', s, 'py float(m.atoms.bfac.max()) == 5.0')).toContain('False')
   })

@@ -292,6 +292,12 @@ export interface ConsoleDialect {
    * A file that is another dialect's script is refused by the runtime.
    */
   refuseScript(filePath: string): string | null
+  /**
+   * Run a script file that is not lines of this dialect's commands, in its
+   * own way (native: a Python file); null when the file is not such a one,
+   * and it is then read as command lines. Asked after `refuseScript`.
+   */
+  runOwnScript?(filePath: string, ctx: WorkerContext, cc: CmdContext): Promise<CmdOutcome | null>
   /** The candidates for one completion source, or null when it has none to offer. */
   candidates(id: string, ctx: WorkerContext, sc: SourceContext): (string | CompletionItem)[] | null
   /**

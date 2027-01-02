@@ -193,8 +193,10 @@ export interface ElepotParams {
 
 /** Editor params for `BfacColoring`. */
 export interface BfacParams {
-    /** "bfac" | "occ" | "center"; UXP `coloring.mode`. */
+    /** "bfac" | "occ" | "center" | "prop"; UXP `coloring.mode`. */
     mode: string;
+    /** The atom property the "prop" mode colours by; `coloring.propname`. */
+    propName: string;
     /** Low-side colour as a CueMol colour string. */
     lowColor: string;
     /** High-side colour. */

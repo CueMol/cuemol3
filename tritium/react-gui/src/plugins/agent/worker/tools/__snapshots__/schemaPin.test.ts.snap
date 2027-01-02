@@ -717,7 +717,7 @@ capture_view tells you which way it went.",
     "parameters": "{"type":"object","properties":{"name":{"type":"string","description":"Name of the camera, from list_cameras."},"entries":{"type":"string","description":"The nodes and their visibility, e.g. \\"on 1crn; off 1crn/cartoon1\\". Empty clears them."}},"required":["name","entries"],"additionalProperties":false}",
   },
   {
-    "description": "Set one property of the colouring a renderer or an object uses (what the CPK, Rainbow and B-factor sections of the Coloring panel change), e.g. col_C, start / end hue, mode, lowcol. A colouring still shared from a style is given its own copy first, so only this one changes.",
+    "description": "Set one property of the colouring a renderer or an object uses (what the CPK, Rainbow and B-factor sections of the Coloring panel change), e.g. col_C, start / end hue, mode, lowcol. A B-factor colouring colours by any numeric atom property with mode "prop" and propname (atoms without it keep the default colour). A colouring still shared from a style is given its own copy first, so only this one changes.",
     "mutates": true,
     "name": "set_coloring_prop",
     "parameters": "{"type":"object","properties":{"nodeId":{"type":"integer","description":"Uid of the renderer or object whose colouring to change."},"nodeType":{"type":"string","enum":["renderer","object"],"description":"What nodeId refers to: a renderer, or an object (the colouring its renderers take by default)."},"prop":{"type":"string","description":"Property name of the colouring scheme."},"value":{"type":"string","description":"The value, as text: a colour, a number, or a mode name."}},"required":["nodeId","nodeType","prop","value"],"additionalProperties":false}",

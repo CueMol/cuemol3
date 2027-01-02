@@ -335,6 +335,8 @@ export const setColoringPropOp = defineOp({
   description:
     'Set one property of the colouring a renderer or an object uses (what the CPK, Rainbow and ' +
     'B-factor sections of the Coloring panel change), e.g. col_C, start / end hue, mode, lowcol. ' +
+    'A B-factor colouring colours by any numeric atom property with mode "prop" and propname (atoms without ' +
+    'it keep the default colour). ' +
     'A colouring still shared from a style is given its own copy first, so only this one changes.',
   params: {
     ...coloringTarget('whose colouring to change'),

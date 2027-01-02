@@ -20,9 +20,15 @@ runtime_class BfacColoring extends ColoringScheme
     bfac = molstr::BfacColoring::BFC_BFAC;
     occ = molstr::BfacColoring::BFC_OCC;
     center = molstr::BfacColoring::BFC_CENTER;
+    prop = molstr::BfacColoring::BFC_PROP;
   }
   property enum mode => m_nMode;
   default mode = "bfac";
+
+  /// Name of the numeric atom property of the mode "prop" (as of AtomPropScalar).
+  /// An atom without it gets no color: the renderer's default color shows.
+  property string propname => m_propname;
+  default propname = "";
 
   /// Auto param mode
   enumdef auto {

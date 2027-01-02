@@ -8,7 +8,7 @@
  * expects values known from the file: one case per JSON, not per value.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SCENE_AA_QUALITY_AXIS, SCENE_AO_PRESET_AXIS, sceneStepOf } from '@renderer/data/sceneQualityPresets'
 import type { SceneTreeNode } from '@renderer/worker/shared/sceneTreeTypes'
@@ -330,6 +330,24 @@ describe('files', () => {
       nframe: 3, frame: 0,
       blocks: [{ src: dcd, nframe: 2, startIndex: 0, format: 'DCD' }, { src: rst, nframe: 1, startIndex: 2 }],
     })
+  })
+})
+
+// The scene reader says what it could not load (`getWarnings`), which opening
+// a scene passes on: a scene file cut short opens without the lost data.
+describe('a damaged scene file', () => {
+  it('opens with a warning about the data that is missing', async () => {
+    const s = await sceneOf(CRAMBIN)
+    // An edited molecule is saved inside the scene file, after the XML.
+    await run(s, 'add_bond', { objId: s.molId, atoms: [CA('1'), CA('10')] })
+    const whole = join(e.tmp, 'whole.qsc')
+    await run(s, 'save_scene', { path: whole })
+    const data = readFileSync(whole)
+    const filePath = join(e.tmp, 'cut.qsc')
+    writeFileSync(filePath, data.subarray(0, Math.floor(data.length * 2 / 3)))
+    const opened = await e.call('openSceneFile', { filePath, dpr: 1 })
+    if (!opened.ok) throw new Error(opened.error)
+    expect(opened.warnings?.length).toBeGreaterThan(0)
   })
 })
 
