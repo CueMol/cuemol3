@@ -45,6 +45,7 @@ export interface MethodMap {
   loadUserStyle:           { args: [userStylePath?: string];                                               result: boolean }
   loadDotStyles:           { args: [paths: string[]];                                                      result: number }
   loadDotToppar:           { args: [paths: string[]];                                                      result: number }
+  loadDotScripts:          { args: [dir: string];                                                          result: number }
   saveUserStyle:           { args: [userStylePath: string];                                                result: boolean }
   setViewInputConfigStyle: { args: [styleName: string];                                                    result: boolean }
   terminateWorker:         { args: [];                                                                      result: void }

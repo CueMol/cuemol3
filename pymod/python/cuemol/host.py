@@ -7,11 +7,13 @@ code it runs is part of the answer and not an exception. Not public API.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import json
 import math
 import os
 import runpy
+import shutil
 import sys
 import traceback
 
@@ -29,7 +31,70 @@ def list_commands(_: str) -> str:
     import cuemol.scripts  # NOQA: F401  (defines its commands)
 
     specs, problems = commands.specs()
-    return json.dumps({"commands": specs, "problems": problems})
+    bundled = sorted(
+        name[:-3]
+        for name in os.listdir(os.path.dirname(cuemol.scripts.__file__))
+        if name.endswith(".py") and not name.startswith("_")
+    )
+    return json.dumps({"commands": specs, "problems": problems, "bundled": bundled})
+
+
+def load_user_scripts(request: str) -> str:
+    """Run the scripts of a folder (dir), in place of those it ran before.
+
+    Each *.py file is a module of its own; a file whose name starts with "_"
+    is left for the others to import. One that fails is told of, and the rest
+    still run. The folder site-packages next to it is for packages they use.
+    """
+    folder = json.loads(request)["dir"]
+    prefix = commands.USER_MODULE_PREFIX
+    commands._user_functions.clear()
+    for name in [n for n in sys.modules if n.startswith(prefix)]:
+        del sys.modules[name]
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        names = []
+    # Last, so that no file of the user hides a module of Python
+    packages = os.path.join(os.path.dirname(folder), "site-packages")
+    for extra in (folder, packages):
+        if os.path.isdir(extra) and extra not in sys.path:
+            sys.path.append(extra)
+    importlib.invalidate_caches()
+    files, problems = [], []
+    for name in names:
+        if not name.endswith(".py") or name.startswith(("_", ".")):
+            continue
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path):
+            continue
+        module_name = prefix + name[:-3]
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        try:
+            spec.loader.exec_module(module)
+            files.append(name)
+        except Exception as e:
+            del sys.modules[module_name]
+            commands.forget_user_module(module_name)
+            problems.append(f"{name}: {_traceback(e)}")
+            # To the log of the application, for a failure at startup
+            print(f"Python> {problems[-1]}")
+    return json.dumps({"files": files, "problems": problems})
+
+
+def copy_script(request: str) -> str:
+    """Copy a bundled script (name) into the folder of the user (dir)."""
+    req = json.loads(request)
+    scripts = os.path.dirname(cuemol.scripts.__file__)
+    source = os.path.join(scripts, req["name"] + ".py")
+    target = os.path.join(req["dir"], req["name"] + ".py")
+    if os.path.exists(target):
+        return json.dumps({"ok": False, "error": f"{target} is there already"})
+    os.makedirs(req["dir"], exist_ok=True)
+    shutil.copyfile(source, target)
+    return json.dumps({"ok": True, "path": target})
 
 
 def call_command(request: str) -> str:

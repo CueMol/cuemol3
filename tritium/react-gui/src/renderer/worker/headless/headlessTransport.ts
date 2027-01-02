@@ -26,7 +26,8 @@ import type {
 } from '@cuemol/console-kit'
 import { CONSOLE_PROTOCOL } from '@cuemol/console-kit'
 import { getModule } from '@cuemol/core'
-import { listDotStyleFiles, listDotTopparFiles, listStartupScripts } from '@shared/dotDir'
+import { getDotDir, listDotStyleFiles, listDotTopparFiles, listStartupScripts } from '@shared/dotDir'
+import { dotScriptsDir } from '@shared/dotScripts'
 import { runSubmission } from '@plugins/console/shared/runSubmission'
 import { planStartupScripts } from '@plugins/console/shared/startupScripts'
 import type { CompleteResult } from '@plugins/console/shared/consoleTypes'
@@ -72,6 +73,7 @@ export function createHeadlessTransport(opts: HeadlessOptions): ConsoleTransport
   const styles = listDotStyleFiles()
   if (styles.length > 0) host.svc.loadDotStyles(styles)
   host.svc.loadUserStyle(undefined)
+  host.svc.loadDotScripts(dotScriptsDir(getDotDir()))
 
   // The app's frame loop runs the engine's timers and idle tasks; here a
   // timer does. Not kept alive by it: the command line exits when it is done.

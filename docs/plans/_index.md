@@ -25,7 +25,7 @@
 |---|---|---|
 | [261227-webgpu-backend-plan.md](261227-webgpu-backend-plan.md) | 3D 表示の WebGPU backend: 座標の規約を WGSL への変換と peer で吸収する項目、backend の実装、compute の利用 (isosurface、map の filter など) | **未着手**。そのための interface の refactoring は済み (`../architecture/gfx-*.md`) |
 | [270101-legacy-exporter-plugin-plan.md](270101-legacy-exporter-plugin-plan.md) | legacy の scene exporter (POV-Ray / LuxRender / LuxCore / MQO / WBP) を libcuemol2 の本体から外して native plugin にする。UXP GUI の bundle への plugin の複写、tritium の capability による非表示、版の数と installer の決定を含む | **未着手**。native plugin の仕組みと最初の plugin (pybr)、Python 入りの版は実装済み (`../architecture/native-plugin.md`、`pybr-plugin.md`) |
-| [270102-python-api-plan.md](270102-python-api-plan.md) | `~/.cuemol/scripts/` の利用者の Python スクリプトを tritium のコマンドにする | **未着手**。同梱のスクリプトのコマンド化は実装済み (`../architecture/python-api.md`) |
+| [270102-python-api-plan.md](270102-python-api-plan.md) | Python scripting の残り: グラフの表示 (Ramachandran plot、PAE)、長い計算の中断と進捗、package の導入 | **未着手** (時期未定)。package、コマンド化、利用者のスクリプト、解析スクリプト 6 本は実装済み (`../architecture/python-api.md`) |
 | [260925-molcoord-atom-vector-plan.md](260925-molcoord-atom-vector-plan.md) | `MolCoord` の原子プール (`std::map<int, MolAtomPtr>` + 検索用の索引 vector) を、所有も持つ vector に置き換える案。互換 `AtomIter`、見込み (メモリ 5-6% 減) と着手時の確認事項 | **未実装 / 今後の課題**。GRO 読み込み高速化 (`perf/gro-load`) では索引の併設までで止めた |
 | [261011-macro-batch-plan.md](261011-macro-batch-plan.md) | フォルダのファイルへのマクロのバッチ実行、引数が 2 つ以上のマクロ、録画ボタン | **未着手**。op の記録と qax の再生は実装済み (`../architecture/action-log.md`) |
 | [261017-tube-color-texture-plan.md](261017-tube-color-texture-plan.md) | tube 系の色を頂点色から「残基ごとの色 texture + 静的な色キー」に変え、色変更で VBO に触らないようにする案 | **未実装 / 今後実装する案**。色の更新がボトルネックになったら着手 |

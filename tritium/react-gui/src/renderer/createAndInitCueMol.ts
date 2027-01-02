@@ -1,4 +1,5 @@
 import { AsyncCueMol } from '@renderer/worker/client/AsyncCueMol'
+import { dotScriptsDir } from '@shared/dotScripts'
 import { IPC } from '@shared/ipcChannels'
 import {
     DEFAULT_INPUT_DEVICE_MODE,
@@ -16,7 +17,7 @@ import {
 // The path is forwarded to the Web Worker, which passes it to
 // cuemol_internal.initCueMol(path) before any scene operations are performed.
 export async function createAndInitCueMol(): Promise<AsyncCueMol> {
-    const { sysConfigPath, userStylePath, userStyleExists, dotStyleFiles, dotTopparFiles } =
+    const { sysConfigPath, userStylePath, userStyleExists, dotStyleFiles, dotTopparFiles, dotDir } =
         await window.electronAPI.invoke(IPC.APP_PATH)
     const cm = new AsyncCueMol()
     await cm.initCueMol(sysConfigPath || undefined)
@@ -35,6 +36,10 @@ export async function createAndInitCueMol(): Promise<AsyncCueMol> {
     // Pass undefined when the file is missing so Worker falls back to
     // createStyleSet("user", 0).
     await cm.loadUserStyle(userStyleExists ? userStylePath : undefined)
+
+    // The dot directory's Python scripts (~/.cuemol/scripts/*.py), before the
+    // startup scripts, which may use their commands.
+    if (dotDir) await cm.loadDotScripts(dotScriptsDir(dotDir))
 
     // Set ViewInputConfig.style (uxp_gui cuemol2.js L57-61 equivalent),
     // choosing the startup preset from the persisted preference. For 'auto',

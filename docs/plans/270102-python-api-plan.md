@@ -1,20 +1,27 @@
-# 利用者の Python スクリプトを tritium のコマンドにする
+# Python scripting の残り
 
-同梱のスクリプトは tritium のコマンドになっている ([`python-api.md`](../architecture/python-api.md) §6)。残りは、利用者が
-自分のスクリプトを足せるようにすること。対象は Python 入りの版
-([`pybr-plugin.md`](../architecture/pybr-plugin.md) §8) だけ。
+`cuemol` package、tritium のコマンド化、利用者のスクリプトは実装済み
+([`python-api.md`](../architecture/python-api.md))。残っているのは次の項目で、どれも着手の時期を決めていない。
 
-## 利用者のスクリプト
+## グラフの表示
 
-- `~/.cuemol/scripts/` の `.py` を読み、コマンドにする
-- 同梱のスクリプトを複製して編集する (利用者の側を優先)、再起動なしの読み直し
-  (`replacePluginOps` で入れ替える。AI agent の turn の間は行わない)
-- チュートリアル
-- scene file に入った Python を自動では実行しない
+[解析 plot の調査](261202-plot-panel-survey-plan.md) に合流する。表示先ができたら、Python の側は戻り値で plot を
+返せるようにする (今は表まで)。これを待っているスクリプト: Ramachandran plot (角度の計算は `ramachandran` に
+ある)、AlphaFold の PAE ([PAE の plan](261112-chx-alphafold-pae-plan.md))。
 
-## 後回し
+## 長い計算の中断と進捗
 
-- グラフと表の表示: [解析 plot の調査](261202-plot-panel-survey-plan.md) に合流する
-- 長い計算の中断と進捗の表示。Python は描画と同じ worker で動くので、計算の間は画面が止まる
-- 追加の package (`site-packages`) の導入
-- ほかのスクリプト: 界面の残基、配列の保存度、pLDDT / PAE、Ramachandran
+Python は描画と同じ worker で、native の呼び出しの中で動く。その間 worker は message を受け取れないので、console の
+Stop が届かない。案:
+
+- renderer と worker が `SharedArrayBuffer` の flag を共有し、Stop はそこに書く (message を待たない)
+- Python の側は協調的に見る: `Trajectory.iter_pos` の 1 フレームごとと、公開の `cm.check_stop()` /
+  `cm.progress(done, total)` で flag を読み、立っていれば例外を出す。任意の時点での割り込みはしない
+  (libcuemol2 の呼び出しの途中で止めると、scene が中途半端になる)
+- 確かめること: Electron の renderer で `SharedArrayBuffer` が使える条件、flag を addon から libcuemol2
+  (plugin の中の Python) に渡す口、進捗を描画と同じ thread からどう画面に出すか
+
+## package の導入
+
+`~/.cuemol/site-packages/` に置いた package は読む。導入は利用者が別の Python の pip で行う。アプリから導入する
+コマンドは、同梱の runtime から pip を外してあること、任意のコードの実行になることから、作っていない。

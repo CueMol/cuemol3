@@ -43,6 +43,8 @@ import type {
 } from '@renderer/worker/shared/calls';
 import { forgetAnimProgress, pauseInactivePlayback, pumpAnimProgress } from '@renderer/worker/server/services/anim/anim.service';
 import { isSceneBeingRendered } from '@renderer/worker/server/services/renderjob/renderJob.service';
+import { hasPython } from '@renderer/worker/server/services/python/pythonBridge';
+import { loadUserScripts } from '@renderer/worker/server/services/python/userScripts';
 import { onActionsChanged } from '@renderer/worker/server/actions/actionLog';
 import { asGuiCall, setEditRefusedListener } from '@renderer/worker/server/actions/guiEdit';
 import { EDIT_REFUSED_CHANNEL, type PushKey, type PushMap } from '@renderer/worker/shared/pushChannels';
@@ -110,6 +112,7 @@ export class WorkerService {
             'loadUserStyle': this.loadUserStyle,
             'loadDotStyles': this.loadDotStyles,
             'loadDotToppar': this.loadDotToppar,
+            'loadDotScripts': this.loadDotScripts,
             'saveUserStyle': this.saveUserStyle,
             'setViewInputConfigStyle': this.setViewInputConfigStyle,
             'terminateWorker': this.terminateWorker,
@@ -377,6 +380,11 @@ export class WorkerService {
     /** Load the dot directory's style files (see `workerLifecycle.loadDotStyles`). */
     loadDotStyles(paths: string[]): number {
         return loadDotStylesImpl(this._cm, paths);
+    }
+
+    /** Run the dot directory's Python scripts (see `services/python/userScripts.ts`). */
+    loadDotScripts(dir: string): number {
+        return hasPython(this._cm) ? loadUserScripts(this._cm, dir).files.length : 0;
     }
 
     /** Load the dot directory's topology files (see `workerLifecycle.loadDotToppar`). */

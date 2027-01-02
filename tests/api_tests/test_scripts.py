@@ -6,7 +6,14 @@ import numpy as np
 import pytest
 
 import cuemol as cm
-from cuemol.scripts import color_by_file, displacement, rmsf
+from cuemol.scripts import (
+    color_by_conservation,
+    color_by_file,
+    displacement,
+    interface_residues,
+    ramachandran,
+    rmsf,
+)
 
 
 def test_color_by_file(create_scene, mol_1crn_path, tmp_path):
@@ -96,3 +103,43 @@ def test_rmsf_ignores_the_motion_of_the_whole_and_survives_a_save(
     assert traj2.nframe == 20
     np.testing.assert_allclose(traj2.atoms.get_prop("rmsf"), result, atol=1e-6)
     np.testing.assert_allclose(rmsf(traj2), result, atol=1e-6)
+
+
+def test_interface_residues(create_scene, mol_1crn_path):
+    mol = cm.load_file(mol_1crn_path)
+    # Cys 3 and Cys 40 of crambin make a disulfide bond (S-S 2.0 A)
+    found = interface_residues(mol, "resi 1:10", "resi 40", cutoff=2.5)
+    assert [(row["chain"], row["residue"]) for row in found] == [("A", "3")]
+    assert found[0]["distance"] == pytest.approx(2.03, abs=0.05)
+    value = mol.select("resi 3 and name CA").get_prop("interface")[0]
+    assert value == pytest.approx(2.03, abs=0.05)
+    assert np.isnan(mol.select("resi 4").get_prop("interface")).all()
+
+
+def test_ramachandran(create_scene, mol_1crn_path):
+    mol = cm.load_file(mol_1crn_path)
+    rows = {row["residue"]: row for row in ramachandran(mol)}
+    assert len(rows) == 46
+    # The ends have one angle each; residue 10 is in a helix
+    assert rows["1"]["phi"] is None and rows["46"]["psi"] is None
+    assert rows["10"]["phi"] == pytest.approx(-60, abs=15)
+    assert rows["10"]["psi"] == pytest.approx(-45, abs=15)
+    assert mol.select("resi 10 and name O").get_prop("phi")[0] == pytest.approx(
+        rows["10"]["phi"], abs=0.1
+    )
+
+
+def test_color_by_conservation(create_scene, mol_1crn_path, tmp_path):
+    mol = cm.load_file(mol_1crn_path)
+    seq = "TTCCPSIVARSNFNVCRLPGTPEALCATYTGCIIIPGATCPGDYAN"
+    # The first sequence is longer than the structure; column of residue 5
+    # has three different residues, and a gap does not count
+    rows = ["MK" + seq, "--" + seq[:4] + "A" + seq[5:], "MK" + seq[:4] + "G" + seq[5:]]
+    rows.append("MK" + seq[:9] + "-" + seq[10:])
+    path = tmp_path / "a.fasta"
+    path.write_text("".join(f">s{i}\n{row}\n" for i, row in enumerate(rows)))
+
+    values = color_by_conservation(mol, str(path))
+    expected = 1 - 1.5 * np.log(2) / np.log(20)  # frequencies 1/2, 1/4, 1/4
+    assert values[4] == pytest.approx(expected)
+    np.testing.assert_allclose(np.delete(values, 4), 1.0)

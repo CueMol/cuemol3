@@ -30,6 +30,9 @@ Selection = Annotated[str, "selection"]
 FilePath = Annotated[str, "path"]
 
 _functions: dict[str, Any] = {}
+# The commands of the scripts of the user (cuemol.host), which come first
+_user_functions: dict[str, Any] = {}
+USER_MODULE_PREFIX = "cuemol_user_scripts."
 
 # What a tool name may be for every AI provider
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
@@ -56,15 +59,27 @@ def command(func):
     or Renderer; `| None` may be added. A parameter with a default may be left
     out. The docstring is the help of the command.
     """
-    _functions[func.__name__] = func
+    is_user = func.__module__.startswith(USER_MODULE_PREFIX)
+    (_user_functions if is_user else _functions)[func.__name__] = func
     return func
+
+
+def forget_user_module(module: str) -> None:
+    """Drop the commands a script of the user defined before it failed."""
+    for name, func in list(_user_functions.items()):
+        if func.__module__ == module:
+            del _user_functions[name]
+
+
+def _all_functions() -> dict[str, Any]:
+    return {**_functions, **_user_functions}
 
 
 def specs() -> tuple[list[dict], list[str]]:
     """What the application needs to know of each command, and the reason for
     each function that cannot be one."""
     commands, problems = [], []
-    for name, func in _functions.items():
+    for name, func in _all_functions().items():
         try:
             commands.append(_spec(name, func))
         except Exception as e:
@@ -138,7 +153,7 @@ def _arg_name(name: str, kind: str) -> str:
 
 def call(name: str, args: dict, scene: Scene):
     """Call a command with the arguments the application read for it."""
-    func = _functions[name]
+    func = _all_functions()[name]
     kwargs = {}
     for p in _params(func):
         value = args.get(p["name"])

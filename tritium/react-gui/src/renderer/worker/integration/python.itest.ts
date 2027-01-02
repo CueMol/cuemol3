@@ -4,7 +4,7 @@
  * (docs/architecture/python-api.md). Skipped in a build without Python.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { consoleCommandOps, findOp, mcpOps } from '@renderer/worker/server/catalog'
 import { startEngine, TEST_DATA, type Engine, type TestScene } from './startEngine'
@@ -55,5 +55,37 @@ describe.runIf(findOp('run_python'))('Python in the application', () => {
     await expect(e.console('native', s, `run_python_file ${script}`)).rejects.toThrow(/set\n[^]*fails\.py", line 5[^]*ZeroDivisionError/)
     expect(await undoCount()).toBe(before)
     expect(await e.console('native', s, 'py float(m.atoms.bfac.max()) == 5.0')).toContain('False')
+  })
+
+  it('makes commands of the scripts of the user, which come before the bundled ones', async () => {
+    const dir = join(e.tmp, 'scripts')
+    mkdirSync(dir)
+    mkdirSync(join(e.tmp, 'site-packages'))
+    writeFileSync(join(e.tmp, 'site-packages', 'added_pkg.py'), 'NAME = "CA"\n')
+    writeFileSync(join(dir, '_helper.py'), 'import added_pkg\n\ndef ca(mol):\n    return len(mol.select("name " + added_pkg.NAME))\n')
+    writeFileSync(join(dir, 'mine.py'), 'import cuemol as cm\nfrom _helper import ca\n\n@cm.command\ndef count_ca(obj: cm.MolCoord):\n    """Count."""\n    return ca(obj)\n')
+    writeFileSync(join(dir, 'nohint.py'), 'import cuemol as cm\n\n@cm.command\ndef no_hint(x):\n    pass\n')
+    writeFileSync(join(dir, 'broken.py'), 'import cuemol as cm\n\n@cm.command\ndef half_made():\n    pass\n\nthis is no Python\n')
+    expect(e.svc.loadDotScripts(dir)).toBe(2)
+    expect(await e.console('native', s, 'count_ca mol')).toContain('46')
+    expect(findOp('half_made')).toBeUndefined()
+
+    // A copy of a bundled script is the user's to change.
+    expect(await e.console('native', s, 'copy_python_script displacement')).toContain(join(dir, 'displacement.py'))
+    const copy = readFileSync(join(dir, 'displacement.py'), 'utf8')
+    writeFileSync(join(dir, 'displacement.py'), copy.replace('"""Distance of each residue', '"""Changed by me.\n\n    Distance of each residue'))
+    const said = await e.console('native', s, 'reload_python_scripts')
+    expect(said).toMatch(/Warning: broken\.py: [^]*SyntaxError/)
+    expect(said).toContain('Warning: not a command: no_hint: the parameter x has no type hint')
+    expect(said).toContain('3 script(s)')
+    expect(findOp('displacement')!.description).toMatch(/^Changed by me\./)
+    await e.console('native', s, 'displacement mol, ref')
+    // A list of dicts is shown as a table.
+    expect(await e.console('native', s, 'interface_residues mol, resi 1:10, resi 40, 2.5')).toMatch(/\| chain \| residue \| distance \|[^]*\| A \| 3 \| 2(\.0\d)? \|/)
+
+    // Without the copy, the bundled one is back.
+    rmSync(join(dir, 'displacement.py'))
+    await e.console('native', s, 'reload_python_scripts')
+    expect(findOp('displacement')!.description).toMatch(/^Distance of each residue/)
   })
 })

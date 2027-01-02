@@ -256,9 +256,10 @@ export interface Op<P extends ParamMap = ParamMap> {
   format?(data: unknown): string[]
   /**
    * A successful result as a table, which a console shows as Markdown
-   * (`console-help-markdown.md`); used before `format`.
+   * (`console-help-markdown.md`); used before `format`, which is used when
+   * this gives null (the data is no table this time).
    */
-  table?(data: unknown): OpTable
+  table?(data: unknown): OpTable | null
   run(ctx: WorkerContext, args: ArgsOf<P>, oc: OpContext): OpOutcome | Promise<OpOutcome>
 }
 
