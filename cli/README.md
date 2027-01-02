@@ -285,15 +285,15 @@ and exits normally.
 ## Rendering from Python instead
 
 The same render is available from the `cuemol` Python module, driving the
-identical C++ path (`load_scene` command, then the umbreon exporter
-configured by `applyRenderSettings`) and producing byte-identical images:
+identical C++ path (the scene reader, then the umbreon exporter configured by
+`applyRenderSettings`) and producing byte-identical images:
 
 ```sh
 python -m cuemol.umbreon_render scene.qsc out.png [-W 1920 -H 1080] [-c CAMERA]
 ```
 
 ```python
-from cuemol import umbreon_render
+from cuemol import internal, umbreon_render
 
 # render_file returns the loaded scene, so further images (e.g. other
 # cameras) can be rendered without reloading it. The size comes from the
@@ -302,7 +302,7 @@ scene = umbreon_render.render_file("scene.qsc", "front.png")
 umbreon_render.render(scene, "side.png", 1920, 1080, camera="side_view")
 
 # To tweak a setting for one render, configure an exporter yourself
-exporter = cuemol.strMgr().createHandler("umbreon", 2)
+exporter = internal.getService("StreamManager").createHandler("umbreon", 2)
 umbreon_render.apply_scene_settings(scene, exporter)
 exporter.supersample = 1
 ```

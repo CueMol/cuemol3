@@ -48,6 +48,7 @@ MolCoord.cpp
 AnimMol.cpp
 CoordTexSupport.cpp
 MolCoordGeomImpl.cpp
+MolCoordArray.cpp
 MolCoordNameSel.cpp
 AtomIterator.cpp
 PDBFileReader.cpp

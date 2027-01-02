@@ -260,6 +260,14 @@ append 直後にロード済みなのは frame 0 だけになる。
   これらは適用時に `TrajBlock::selectAtoms()` で、残した原子の幅に詰め直す。
   上の「適用条件」の節のとおり、.qsc から復元した trajectory は eager なので、
   ロード済みのフレームの中身も詰め直す。
+- topology を変更した trajectory (原子の属性を書いたときなど) は、topology が `.qsc` に**埋め込まれ**、残した原子
+  だけが保存される。選択をかけ直すと、原子とファイルの並びが対応しなくなるので、残した原子のファイル内の
+  番号 (`loadsel_atoms`。`0-9,15` の形) とファイルの全原子数 (`loadsel_natom`) も保存し、開くときはそれで
+  対応表を復元する (`restoreEmbeddedLoadSel()`)。
+- 埋め込みの形式は、QDF0 の scene でも `qdfmol` (`getDataChunkReaderName()`)。QDF0 の既定の PDB 形式では
+  原子の並びが変わり得て、外部ファイルのフレームと対応しなくなるため。
+- フレームは埋め込まない (書く writer は無い)。DCD などの外部ファイルへの参照のままなので、元のファイルを
+  失えばフレームは読めない。
 
 **原子の一括削除** (`MolCoord::removeAtoms()`、molstr):
 

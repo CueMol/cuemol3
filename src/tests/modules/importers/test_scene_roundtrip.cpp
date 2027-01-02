@@ -140,3 +140,55 @@ TEST(SceneRoundTrip, MoleculeRendererAndCameraSurviveAQscFile)
     pSM->destroyScene(pScene2->getUID());
     pSM->destroyScene(pScene->getUID());
 }
+
+// An atom property that only some atoms have (a per-residue value read from a
+// table never covers the waters) comes back on those atoms and no others.
+TEST(SceneRoundTrip, AtomPropOnSomeAtomsSurvivesAQscFile)
+{
+    qsys::SceneManager *pSM = qsys::SceneManager::getInstance();
+    qsys::ScenePtr pScene = pSM->createScene();
+    MolCoordPtr pMol(MB_NEW MolCoord());
+    addAtom(pMol, "ALA", 5, "N", "N", 1.0, 10.0);
+    addAtom(pMol, "ALA", 5, "CA", "C", 2.5, 12.5);
+    pMol->getAtom("A", ResidIndex(5), "CA")->setAtomPropReal("disp", 1.5);
+    // integer on one atom, real on another: still a file that can be written
+    pMol->getAtom("A", ResidIndex(5), "N")->setAtomPropReal("mixed", 0.5);
+    pMol->getAtom("A", ResidIndex(5), "CA")->setAtomPropInt("mixed", 2);
+    pScene->addObject(pMol);
+
+    // No version is given: the default format must keep the property.
+    const std::string path = ::testing::TempDir() + "/scene_atomprop_test.qsc";
+    {
+        qsys::SceneXMLWriter w;
+        w.setPath(path.c_str());
+        w.attach(pScene);
+        ASSERT_NO_THROW(w.write());
+        w.detach();
+    }
+    qsys::ScenePtr pScene2 = pSM->createScene();
+    {
+        qsys::SceneXMLReader r;
+        r.setPath(path.c_str());
+        r.attach(pScene2);
+        ASSERT_NO_THROW(r.read());
+        r.detach();
+        EXPECT_TRUE(r.getErrMsg().isEmpty()) << r.getErrMsg().c_str();
+    }
+
+    ASSERT_EQ(pScene2->getObjectCount(), 1);
+    MolCoordPtr pMol2(pScene2->beginObj()->second, qlib::no_throw_tag());
+    ASSERT_FALSE(pMol2.isnull());
+    MolAtomPtr pN = pMol2->getAtom("A", ResidIndex(5), "N");
+    MolAtomPtr pCa = pMol2->getAtom("A", ResidIndex(5), "CA");
+    ASSERT_FALSE(pN.isnull());
+    ASSERT_FALSE(pCa.isnull());
+    ASSERT_TRUE(pCa->hasAtomProp("disp"));
+    EXPECT_NEAR(pCa->getAtomPropReal("disp"), 1.5, 1e-6);
+    EXPECT_FALSE(pN->hasAtomProp("disp"));
+    EXPECT_EQ(pN->getAtomPropReal("mixed"), 0.5);
+    EXPECT_EQ(pCa->getAtomPropReal("mixed"), 2.0);
+
+    std::remove(path.c_str());
+    pSM->destroyScene(pScene->getUID());
+    pSM->destroyScene(pScene2->getUID());
+}

@@ -80,6 +80,13 @@ public:
     virtual void writeTo2(qlib::LDom2Node *pNode) const override;
     virtual void readFrom2(qlib::LDom2Node *pNode) override;
 
+    /// An embedded topology is always written as QDF, also in a QDF0 scene,
+    /// where a molecule is otherwise embedded as PDB: PDB may reorder the
+    /// atoms, and the frames in the data files are matched to them by order.
+    /// (Only the topology is embedded; the frames stay in the data files.)
+    LString getDataChunkReaderName(int nQdfVer) const override;
+    void writeDataChunkTo(qlib::LDom2OutStream &oos) const override;
+
     /////////////////////
     // specific operations
 
@@ -172,6 +179,20 @@ private:
     /// kept, its position in the data files (see applyLoadSel()).
     void applyLoadSelImpl();
 
+    /// Load selection of an embedded topology, which holds the kept atoms only:
+    /// their positions in the data files and the atom count of those files, as
+    /// read from the .qsc. Applied once the atoms exist.
+    std::vector<quint32> m_embSelAry;
+    int m_nEmbAllAtomSize = 0;
+
+    /// Take the selection index array from m_embSelAry instead of evaluating
+    /// m_pLoadSel, which would be applied to the already reduced atoms.
+    void restoreEmbeddedLoadSel();
+
+    /// Cut blocks a .qsc restored before the topology, at the full width of
+    /// their files, down to the kept atoms.
+    void selectBlockAtoms();
+
 public:
     /// Keep only the atoms `pSel` selects, so that frames are stored, copied
     /// and drawn for those atoms alone. The data files are still read whole
@@ -212,6 +233,11 @@ public:
     void setDynFrame(int ifrm);
 
     int getFrameSize() const;
+
+    /// Positions of the atoms (int32 IDs) in the given frame, as stored in the
+    /// data files (float32, 3 per atom). The current frame stays as it is, and
+    /// frame_aver_size has no part in it.
+    qlib::LByteArrayPtr getFrameCrdArrayByID(int ifrm, const qlib::LByteArrayPtr &pAids);
 
     /// Number of coordinate blocks (chunks) the frames are split across.
     int getBlockCount() const { return static_cast<int>(m_blocks.size()); }

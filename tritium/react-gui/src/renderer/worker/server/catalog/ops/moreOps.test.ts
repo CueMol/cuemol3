@@ -1,8 +1,8 @@
 /**
  * @file worker/server/catalog/ops/moreOps.test.ts
  * @description save_scene's writer options: compression or base64 needs the
- * QDF1 format, so asking for one without a version picks QDF1 (the writer's
- * own default, QDF0, would drop it silently), and asking for one with QDF0
+ * QDF1 format, so asking for one without a version picks QDF1 (a scene
+ * last written as QDF0 would drop it silently), and asking for one with QDF0
  * is refused.
  */
 

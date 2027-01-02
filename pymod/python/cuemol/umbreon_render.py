@@ -28,7 +28,8 @@ from __future__ import annotations
 import argparse
 import sys
 
-import cuemol as cm
+from cuemol import internal
+from cuemol.fileio import load_scene
 
 __all__ = ["apply_scene_settings", "render", "render_file"]
 
@@ -57,14 +58,12 @@ def apply_scene_settings(scene, exporter, camera=DEFAULT_CAMERA):
     Returns the backend block applied ("umbreon" or "umbreon_npr"). A render
     is not an edit: no settings holder is created in the scene.
     """
-    sc = cm.scene(scene)
-    if sc is None:
-        raise RuntimeError("scene ({}) does not exist".format(scene))
+    sc = scene.wrapped
 
     settings = sc.getAppData(RENDER_APP_DATA_ID)
     stored = settings is not None
     if not stored:
-        settings = cm.createObj(RENDER_APP_DATA_CLASS)
+        settings = internal.createObj(RENDER_APP_DATA_CLASS)
     backend = exporter.applyRenderSettings(settings, "")
 
     if not stored:
@@ -79,14 +78,11 @@ def apply_scene_settings(scene, exporter, camera=DEFAULT_CAMERA):
 def render(scene, out_png, width=None, height=None, camera=DEFAULT_CAMERA):
     """Render a scene into a PNG file with umbreon.
 
-    scene may be a Scene wrapper or anything cuemol.scene() accepts. The
-    image size comes from the scene's render settings unless width / height
-    are given. The render is synchronous: write() blocks until the ray trace
-    finishes.
+    The image size comes from the scene's render settings unless width /
+    height are given. The render is synchronous: write() blocks until the ray
+    trace finishes.
     """
-    sc = cm.scene(scene)
-    if sc is None:
-        raise RuntimeError("scene ({}) does not exist".format(scene))
+    sc = scene.wrapped
 
     if not sc.hasCamera(camera):
         raise RuntimeError(
@@ -94,14 +90,16 @@ def render(scene, out_png, width=None, height=None, camera=DEFAULT_CAMERA):
             "pass an existing camera name".format(camera)
         )
 
-    exporter = cm.strMgr().createHandler("umbreon", EXPORTER_CATEGORY)
+    exporter = internal.getService("StreamManager").createHandler(
+        "umbreon", EXPORTER_CATEGORY
+    )
     if exporter is None:
         raise RuntimeError(
             "umbreon exporter is not available; "
             "libcuemol2 must be built with ENABLE_UMBREON=ON"
         )
 
-    apply_scene_settings(sc, exporter, camera)
+    apply_scene_settings(scene, exporter, camera)
 
     if width is not None:
         exporter.width = width
@@ -124,14 +122,7 @@ def render_file(qsc_path, out_png, width=None, height=None,
     Returns the loaded scene so the caller can render further images (e.g.
     other cameras) without reloading.
     """
-    # Load through the load_scene command rather than a hand-picked reader:
-    # leaving file_format empty makes LoadSceneCommand guess it from the file
-    # name (the registered scene-reader nickname is "qsc_xml", not "qsc").
-    result = cm.svc("CmdMgr").runCmdArgs("load_scene", {"file_path": str(qsc_path)})
-    scene = result["result_scene"]
-    if scene is None:
-        raise RuntimeError("cannot load scene file: {}".format(qsc_path))
-
+    scene = load_scene(qsc_path)
     render(scene, out_png, width, height, camera)
     return scene
 

@@ -93,6 +93,16 @@ const char *SceneXMLReader::getFileExt() const
 
 //////////////////////////////////////////////////
 
+LString SceneXMLReader::getLoadErrorsStr() const
+{
+  LString rval;
+  for (const LString &msg : m_loadErrors) {
+    if (!rval.isEmpty()) rval += "\n";
+    rval += msg;
+  }
+  return rval;
+}
+
 void SceneXMLReader::read()
 {
   // If getPath() points to a relative path,

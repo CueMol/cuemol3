@@ -1,0 +1,103 @@
+# Python API (`cuemol` package)
+
+Python で解析をする人のための package。分子を NumPy の配列で読み、計算し、結果を分子に書き戻して色で見せる。
+同梱の解析スクリプト (`cuemol.scripts`) は、そのまま使うものと、自分で書くときの手本を兼ねる。
+
+置き場所は `pymod/python/cuemol/`。pymod (Python module) と [pybr plugin](pybr-plugin.md) (cuetty と、Python 入りの版の
+tritium) が同じものを使う。標準の版に Python は無いので、全員に要る機能はここではなく C++ と op に置く。
+
+```python
+import cuemol as cm
+
+mol = cm.load_file("1abc.pdb")
+ca = mol.select("name CA and chain A")
+ca.pos                                   # (N, 3) float64
+ca.bfac = ca.bfac - ca.bfac.mean()       # one undo step
+ca.residues.set_prop("disp", values)     # every atom of each residue gets the value
+mol.create_renderer("cartoon").color_by("disp")
+mol.scene.save("a.qsc")
+```
+
+## 1. 層と命名
+
+| 層 | 名前の規則 | 互換性の約束 |
+|---|---|---|
+| `_cuemol_internal` | native module (pymod では `cuemol_internal._cuemol_internal`) | しない |
+| `cuemol.internal` | TS の `CueMol` class (`tritium/core/src/cuemol.ts`) と同じ camelCase: `createObj`、`getService`、`createWrapper`、`isInstanceOf` | しない |
+| `cuemol.wrappers` | mcwrapgen の生成物 (`src/perl/Pyclass.pm`)。基底は `BaseWrapper`。`cuemol.internal` だけを参照する | しない |
+| `cuemol` | class とプロパティは qif の名前、関数は op と同じ名前 | する |
+
+- 引数は snake_case。同じ意味の引数が op にあれば、その名前を snake_case にしたもの (`rendererType` -> `renderer_type`)。
+  object と renderer を指す引数は `Id` を除いた名前 (`objId` -> `obj`、`refId` -> `ref`) で、uid ではなく object を渡す
+- 公開の class は生成 wrapper を継承せず、`wrapped` に持つ。camelCase の method が補完に混ざらないようにするため。
+  公開 API に無い操作は `mol.wrapped` で行う
+- **同梱のスクリプトは公開 API だけで書く**。内部の API を使うと手本にならない。足りなければ公開 API に足す
+- 失敗は例外。`None` や `False` で返さない
+- Python 3.9 でも動くように書く (pymod を使う環境のため。埋め込みの Python はもっと新しい)
+
+## 2. class
+
+- `Atoms` は分子と **原子 ID** の配列を持つ。配列の添字は持たない: 原子を削除すると後ろが詰まり、黙って別の原子を
+  読み書きするため。ID は使い回されず、削除の undo でも元に戻る ([`mol-atom-edit-undo.md`](mol-atom-edit-undo.md) §2)。
+  無くなった ID があれば、読み書きのときに例外になる
+- 実数の属性では、値の無い原子を NaN で表す。NaN を書くと、その原子の属性を消す。`bfac` と `occ` は必ず値が
+  あるので、NaN を書くと例外
+- `Residues` は (鎖名, 残基番号) ごとのまとまり。残基番号は挿入コード付きの文字列 (`"10A"`)
+- `Residues.set_prop` は、元の `Atoms` に無い原子も含めて、残基の**全原子**に値を書く。cartoon は 1 原子から、
+  表面は全原子から色を取るので、CA だけに書くと表示によって色が付かない
+- 編集は 1 回ごとに undo 1 回。`undo_txn` でまとめると、その間が 1 回になる (入れ子は C++ が外側にまとめる)。
+  例外がいちばん外側のブロックを抜ければ元に戻す (内側だけを抜けて途中で捕まえた例外では戻らない)
+- `Trajectory.iter_pos` は表示中のフレームを変えずに、各フレームの座標を返す。フレームのある `Trajectory` の座標は
+  書けない (`pos` への代入は例外)
+- `load_scene` は、埋め込みデータの一部が壊れていれば警告を出し、それ抜きで開く (`SceneXMLReader.loadErrors`)。
+  参照先のファイルが無ければ例外
+
+## 3. 同梱のスクリプト
+
+| スクリプト | 内容 | 手本として見せること |
+|---|---|---|
+| `color_by_file` | CSV の残基ごとの値で色付け | 値を原子の属性にして配色する |
+| `displacement` | 重ねた 2 構造の残基ごとの変位 | 2 分子の対応付けと配列の計算 |
+| `rmsf` | trajectory の揺らぎ (選択した原子でフレームを重ねてから測る) | フレームを回す処理 |
+
+`scripts/` を含む package のファイルは、pymod は wheel に丸ごと、pybr は `src/pybr/CMakeLists.txt` の glob で入る。
+
+## 4. C++ の口
+
+`MolCoord` の配列の method (`src/modules/molstr/MolCoordArray.cpp`)。原子 ID の配列を取り、その順に読み書きする。
+
+| method | 型 |
+|---|---|
+| `getSelArray(sel)` | int32 の原子 ID |
+| `getCrdArrayByID` / `setCrdArrayByID` | 読みは float32、書きは float32 か float64。`xyzxyz...` の 1 次元 |
+| `getPropArrayByID` / `setPropArrayByID` | 読みは float64。`bfac`、`occ`、任意の名前の数値の属性 |
+| `getPropStrArrayByID` | `name`、`element`、`confid`、`chainName`、`residName`、`residIndex`。NUL 終端の UTF-8 を並べた uint8 |
+| `Trajectory.getFrameCrdArrayByID(frame, ids)` | float32。表示中のフレームは変わらない |
+
+- 書き込みは txn の中なら undo に記録し、分子の modified flag を立てる。立てないと、元のファイルへの参照で
+  保存されて値が残らない。失敗した書き込みは何も変えない
+- 属性として書けるのは実数だけ。整数や文字列には「値なし」を表す値が無い
+
+**配色**: `AtomPropColoring` が任意の数値の属性を 2 色 (または `multi_grad`) に写す。property の名前は
+`AtomPropScalar` ([`atom-scalar-scheme.md`](atom-scalar-scheme.md)) と `BfacColoring` に揃えてある。値の無い原子には
+false を返し、renderer の `defaultcolor` が出る。`propname` が空なら、整数の属性 `col` を色コードとして読む
+(以前の版で PyMOL session を読んで保存した scene のため)。`BfacColoring` の mode にしなかったのは、常に色を返す class で、
+値の無い原子を表せないため。
+
+## 5. 属性の保存
+
+原子の属性は、分子を `qdfmol` で埋め込んだときだけ残る。
+
+- `SceneXMLWriter` の既定は **QDF1**。QDF0 は分子を PDB 形式で埋め込むので、任意の属性が警告なしに消える。scene が
+  覚えている形式と明示した QDF0 は優先し、その場合に属性が残らないのは形式の制限。QDF1 のファイルは CueMol 2.2 では
+  開けない
+- 一部の原子だけが持つ実数の属性は、持たない原子に NaN を書き、`QdfMolReader` が NaN を飛ばして復元する。真偽値、
+  整数、文字列の属性には値なしを表す値が無く、持たない原子は 0 や空文字列として復元される
+- trajectory の topology は、QDF0 の scene でも `qdfmol` で埋め込む。フレームは埋め込まない
+  ([`md-trajectory-lazy-loading.md`](md-trajectory-lazy-loading.md))
+
+## 6. テスト
+
+配列の口、配色、保存と復元は C++ (`test_mol_array.cpp`、`test_atom_prop_coloring.cpp`、`test_scene_roundtrip.cpp`、
+`test_trajio.cpp`)。Python の `tests/api_tests/` は、公開 API の約束と、答えの分かる入力に対するスクリプトの値を見る。
+実行は `task build_pytest`。

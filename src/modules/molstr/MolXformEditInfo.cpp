@@ -41,6 +41,14 @@ void MolXformEditInfo::saveBeforePos(MolCoordPtr pmol, SelectionPtr hsel)
   }
 }
 
+void MolXformEditInfo::saveBeforePos(MolCoordPtr pmol, const std::vector<MolAtomPtr> &atoms)
+{
+  m_nTgtUID = pmol->getUID();
+  clear();
+  for (const MolAtomPtr &pAtom : atoms)
+    m_before.push_back(data_t::value_type(pAtom->getID(), pAtom->getPos()));
+}
+
 /** save atom positions after transformation */
 void MolXformEditInfo::saveAfterPos(MolCoordPtr pmol)
 {
@@ -57,6 +65,13 @@ void MolXformEditInfo::saveAfterPos(MolCoordPtr pmol, SelectionPtr hsel)
     MolAtomPtr pAtom = iter.get();
     m_after.push_back(data_t::value_type(id, pAtom->getPos()));
   }
+}
+
+void MolXformEditInfo::saveAfterPos(MolCoordPtr pmol, const std::vector<MolAtomPtr> &atoms)
+{
+  MB_ASSERT(m_nTgtUID==pmol->getUID());
+  for (const MolAtomPtr &pAtom : atoms)
+    m_after.push_back(data_t::value_type(pAtom->getID(), pAtom->getPos()));
 }
 
 void MolXformEditInfo::clear()

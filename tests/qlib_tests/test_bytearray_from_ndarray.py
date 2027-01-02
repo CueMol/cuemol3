@@ -1,17 +1,18 @@
-"""numpy array -> ByteArray: from_ndarray shares the memory, copy_from_ndarray copies."""
+"""numpy array -> ByteArray: fromNDArray shares the memory, copyFromNDArray copies."""
 
 import gc
 import sys
 import weakref
 
-import cuemol
 import numpy as np
 import pytest
+
+from cuemol import internal
 
 
 def test_from_ndarray_shares_memory():
     arr = np.arange(10, dtype="float32")
-    ba = cuemol.from_ndarray(arr)
+    ba = internal.fromNDArray(arr)
     assert [ba.getAtF(i) for i in range(10)] == list(arr)
 
     ba.setAtF(0, 10.0)
@@ -22,7 +23,7 @@ def test_from_ndarray_shares_memory():
 
 def test_copy_from_ndarray_does_not_share_memory():
     arr = np.arange(10, dtype="float32")
-    ba = cuemol.copy_from_ndarray(arr)
+    ba = internal.copyFromNDArray(arr)
     assert [ba.getAtF(i) for i in range(10)] == list(arr)
 
     ba.setAtF(0, 10.0)
@@ -36,18 +37,18 @@ def test_from_ndarray_holds_one_reference_until_the_last_wrapper_goes(size):
     arr = np.arange(size, dtype="float32")
     initial = sys.getrefcount(arr)
 
-    ba = cuemol.from_ndarray(arr)
-    assert cuemol.get_ref_count(ba) == 1
+    ba = internal.fromNDArray(arr)
+    assert internal.getRefCount(ba) == 1
     assert sys.getrefcount(arr) == initial + 1
 
     # a second wrapper shares the ByteArray, not the array
-    copied = cuemol.copyObj(ba)
-    assert cuemol.get_ref_count(ba) == 2
+    copied = internal.copyObj(ba)
+    assert internal.getRefCount(ba) == 2
     assert sys.getrefcount(arr) == initial + 1
 
     del copied
     gc.collect()
-    assert cuemol.get_ref_count(ba) == 1
+    assert internal.getRefCount(ba) == 1
     assert sys.getrefcount(arr) == initial + 1
 
     del ba
@@ -58,7 +59,7 @@ def test_from_ndarray_holds_one_reference_until_the_last_wrapper_goes(size):
 def test_from_ndarray_of_a_view_keeps_the_base_alive():
     base = np.arange(10, dtype="float32")
     weak = weakref.ref(base)
-    ba = cuemol.from_ndarray(base[1:4])
+    ba = internal.fromNDArray(base[1:4])
 
     del base
     gc.collect()
@@ -73,6 +74,6 @@ def test_from_ndarray_of_a_view_keeps_the_base_alive():
 def test_from_ndarray_rejects_a_layout_it_cannot_share():
     arr = np.arange(6, dtype=np.float64)
     with pytest.raises(ValueError, match="C-contiguous"):
-        cuemol.from_ndarray(arr[::2])
+        internal.fromNDArray(arr[::2])
     with pytest.raises(ValueError, match="native byte order"):
-        cuemol.from_ndarray(arr.astype(arr.dtype.newbyteorder()))
+        internal.fromNDArray(arr.astype(arr.dtype.newbyteorder()))

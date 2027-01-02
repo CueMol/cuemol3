@@ -446,15 +446,6 @@ void PSEFileReader::read()
 {
   //  LOG_DPRINTLN("PSEFileReader> File loaded: %s.", getPath().c_str());
 
-/*
-  qsys::SysConfig *pconf = qsys::SysConfig::getInstance();
-  LString filename = pconf->convPathName("%%CONFDIR%%/data/python/pse_reader.py");
-
-  pybr::PythonBridge *pb = pybr::PythonBridge::getInstance();
-  LString arguments = LString::format("{\"filename\": \"%s\"}", getPath().c_str()); 
-  pb->runFile3(filename, m_pClient->getUID(), 0, arguments);
-*/
-  
   LString localfile = getPath();
   
   qlib::FileInStream fis;

@@ -1,83 +1,92 @@
-"""
-Renderer related utility
-"""
+"""Renderers."""
 
-import cuemol as cm
-from cuemol.internal_loader import import_internal
+from __future__ import annotations
 
-ci = import_internal()
+from cuemol import internal
+
+__all__ = ["Renderer"]
+
+# Styles of a new renderer (getDefaultStyleName.ts of tritium)
+DEFAULT_STYLES = {
+    "tracestick": "DefaultTraceStick,DefaultHSCPaint",
+    "tube": "DefaultHSCPaint",
+    "spline": "DefaultHSCPaint",
+    "ribbon": "DefaultRibbon,DefaultHSCPaint",
+    "cartoon": "DefaultCartoon,DefaultHSCPaint",
+    "nucl": "DefaultNucl",
+    "anisou": "DefaultAnIsoU,DefaultCPKColoring",
+    "ballstick": "DefaultBallStick,DefaultCPKColoring",
+    "cpk": "DefaultCPK,DefaultCPKColoring",
+}
 
 
-def setupDefaultRenderer(obj):
-    """
-    Setup default renderer for object loaded by CUI's load() function
-    """
+class Renderer:
+    """One way a molecule is drawn."""
 
-    rend = None
-    scene = obj.getScene()
+    def __init__(self, wrapped):
+        self.wrapped = wrapped
 
-    with cm.UndoTxn("Create default renderer", scene):
-        rend = obj.createRenderer("simple")
-        rend.applyStyles("DefaultCPKColoring")
-        rend.name = "simple1"
-        rend.sel = cm.sel("*")
-        print("active view ID=" + str(scene.activeViewID))
-        view = cm.view(scene)
-        if view is None:
-            print("setupDefault renderer: view is null, cannot recenter")
+    def __repr__(self):
+        return f"<Renderer {self.name!r} ({self.type_name})>"
+
+    def __eq__(self, other):
+        return isinstance(other, Renderer) and self.uid == other.uid
+
+    def __hash__(self):
+        return hash(self.uid)
+
+    @property
+    def uid(self) -> int:
+        return self.wrapped.uid
+
+    @property
+    def type_name(self) -> str:
+        return self.wrapped.type_name
+
+    @property
+    def name(self) -> str:
+        return self.wrapped.name
+
+    @property
+    def mol(self):
+        """The molecule it draws."""
+        from cuemol.mol import wrap_mol
+
+        return wrap_mol(self.wrapped.getClientObj())
+
+    def color_by(
+        self,
+        prop: str,
+        low: float | None = None,
+        high: float | None = None,
+        colors: tuple[str, str] = ("blue", "red"),
+    ) -> None:
+        """Color by bfac, occ or an atom property set with set_prop().
+
+        The colors run from colors[0] at `low` to colors[1] at `high`; without
+        the two, the range of the molecule's values is used. Atoms without a
+        value keep the default color of the renderer.
+        """
+        if (low is None) != (high is None):
+            raise ValueError("give both low and high, or neither")
+        mol = self.mol
+        if prop in ("bfac", "occ"):
+            coloring = internal.createObj("BfacColoring")
+            coloring.mode = prop
+        elif mol.wrapped.hasNumericAtomProp(prop):
+            coloring = internal.createObj("AtomPropColoring")
+            coloring.propname = prop
         else:
-            pos = rend.getCenter()
-            view.setViewCenter(pos)
-
-    return rend
-
-
-def create_default_paint_coloring():
-    rval = cm.createObj("PaintColoring")
-    rval.append(cm.sel("sheet"), cm.col("SteelBlue"))
-    rval.append(cm.sel("helix"), cm.col("khaki"))
-    rval.append(cm.sel("nucleic"), cm.col("yellow"))
-    rval.append(cm.sel("*"), cm.col("FloralWhite"))
-    return rval
-
-
-def set_default_styles(rend):
-
-    rend_type = rend.type_name
-
-    if rend_type == "tube" or rend_type == "spline":
-        rend.applyStyles("DefaultHSCPaint")
-    elif rend_type == "ribbon":
-        rend.applyStyles("DefaultRibbon,DefaultHSCPaint")
-    elif rend_type == "cartoon":
-        rend.applyStyles("DefaultCartoon,DefaultHSCPaint")
-    elif rend_type == "nucl":
-        rend.applyStyles("DefaultNucl")
-    elif rend_type == "anisou":
-        rend.applyStyles("DefaultAnIsoU,DefaultCPKColoring")
-    elif rend_type == "ballstick":
-        rend.applyStyles("DefaultBallStick,DefaultCPKColoring")
-    elif rend_type == "cpk":
-        rend.applyStyles("DefaultCPK,DefaultCPKColoring")
-    elif rend_type == "contour":
-        rend.applyStyles("DefaultContour")
-    elif rend_type == "isosurf":
-        rend.applyStyles("DefaultIsoSurf")
-    elif "coloring" in rend:
-        rend.applyStyles("DefaultCPKColoring")
-
-
-def create_renderer(obj, rend_type, rend_name=None):
-    """
-    Create & Apply default setting to the created renderer
-    """
-    rend = obj.createRenderer(rend_type)
-    if rend_name is not None:
-        rend.name = rend_name
-
-    # mol_postproc(sc, obj, rend)
-    obj.coloring = create_default_paint_coloring()
-
-    set_default_styles(rend)
-
-    return rend
+            raise ValueError(f"no atom has a numeric property {prop!r}")
+        scene_id = self.wrapped.scene_uid
+        style = internal.getService("StyleManager")
+        coloring.lowcol = style.compileColor(colors[0], scene_id)
+        coloring.highcol = style.compileColor(colors[1], scene_id)
+        if low is None:
+            coloring.auto = "mol"
+        else:
+            coloring.auto = "none"
+            coloring.lowpar = float(low)
+            coloring.highpar = float(high)
+        with mol.undo_txn(f"Color by {prop}"):
+            self.wrapped.coloring = coloring

@@ -58,7 +58,7 @@ macro(MCWRAPGEN_CLASS _target_sources)
       add_custom_command(
 	    OUTPUT ${_out_py_file}
 	    COMMAND ${_mcwg_py_command} -pydir ${_out_py_dir} ${_abs_file}
-        DEPENDS ${_abs_file}
+        DEPENDS ${_abs_file} ${CMAKE_SOURCE_DIR}/src/perl/Pyclass.pm
 	    )
       list(APPEND MCWG_PY_WRAPPERS ${_out_py_file})
     endif ()

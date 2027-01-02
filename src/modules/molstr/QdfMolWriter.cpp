@@ -18,6 +18,8 @@
 #include "MolCoord.hpp"
 #include "MolChain.hpp"
 #include "MolAtom.hpp"
+
+#include <limits>
 // #include "ChainIterator.hpp"
 
 #define PROP_PFX "$"
@@ -342,6 +344,10 @@ void QdfMolWriter::writeAtomData()
         if (re.second==QDF_TYPE_FIXSTR8) {
           re.nmaxlen = qlib::max(ii->second.nmaxlen, re.nmaxlen);
         }
+        else if (re.second==QDF_TYPE_INT32 && ii->second.second==QDF_TYPE_FLOAT32) {
+          // integer on some atoms and real on others: a real column holds both
+          re.second = QDF_TYPE_FLOAT32;
+        }
         ii->second = re;
       }
     }
@@ -451,23 +457,29 @@ void QdfMolWriter::writeAtomData()
       }
     }
 
-    // Write Atom Props
+    // Write Atom Props. A property only some atoms have is still a column of
+    // every record: an atom without a real one gets NaN, which the reader
+    // takes as "no value". The other types have no such value to spare.
     for (const TypeMap::value_type &elem : prop_typemap) {
       const LString &nm = elem.first;
       const RecElem &re = elem.second;
       LString recname = PROP_PFX+nm;
       switch (re.second) {
       case QDF_TYPE_BOOL:
-        os.writeBool(recname, pAtom->getAtomPropBool(nm));
+        os.writeBool(recname, pAtom->hasAtomProp(nm) && pAtom->getAtomPropBool(nm));
         break;
       case QDF_TYPE_INT32:
-        os.writeInt32(recname, pAtom->getAtomPropInt(nm));
+        os.writeInt32(recname, pAtom->hasAtomProp(nm) ? pAtom->getAtomPropInt(nm) : 0);
         break;
-      case QDF_TYPE_FLOAT32:
-        os.writeFloat32(recname, (qfloat32) pAtom->getAtomPropReal(nm));
+      case QDF_TYPE_FLOAT32: {
+        double value;
+        if (!pAtom->getAtomPropNumber(nm, value))
+          value = std::numeric_limits<double>::quiet_NaN();
+        os.writeFloat32(recname, (qfloat32) value);
         break;
+      }
       case QDF_TYPE_FIXSTR8:
-        os.writeFixedStr(recname, pAtom->getAtomPropStr(nm));
+        os.writeFixedStr(recname, pAtom->hasAtomProp(nm) ? pAtom->getAtomPropStr(nm) : LString());
         break;
       }
       //MB_DPRINTLN("QdfMolWriter> atom prop <%s> defined", nm.c_str());

@@ -166,6 +166,9 @@ architecture, it belongs here.
   初期化に失敗しても本体を落とさない、`PythonBridge` の class は Python が使えるときだけ登録する、
   `cuemol` package は pymod と同じもの、runtime の取得 (`task download_embed_python`) とビルド、
   cuetty / tritium / pymod / UXP ごとの扱い。
+- [Python API (`cuemol` package)](python-api.md) (日本語) -- Python で解析する人のための package と同梱のスクリプト:
+  層と命名 (`cuemol.internal` は TS の `CueMol` と、公開の関数は op と同じ名前)、`Atoms` が添字でなく原子 ID を持つ
+  理由、値なしを NaN で表す規則、`MolCoord` の配列の method、属性による配色、属性が残る保存形式 (既定は QDF1)。
 - [UTF-8 の文字列と `std::filesystem::path`](fs-path-utf8.md) (日本語) -- `LString` (UTF-8) と
   `std::filesystem::path` の変換を `qlib/FsPath.hpp` の関数に集める約束: Windows では path が
   `char` の文字列を process の code page で変換するので、直接作ると非 ASCII の path が壊れる。

@@ -73,7 +73,7 @@ string superposeUSalignJSON(MolCoord$ ref, MolSelection$ refSel, MolCoord$ mov, 
 - ログには TM-score (両方の正規化)、RMSD、Nalgn、SeqID、pivot と分子種、60 桁ごとの整列を出す。
   整列の各行には、その行の先頭残基の番号を付ける
 
-Python では `cuemol.mol_util.usalign_fit(ref, refSel, mov, movSel, pivot="auto")` を使う。
+Python の公開 API にはまだ無い。`cuemol.internal.getService("MolAnlManager")` の `superposeUSalign1` を呼ぶ。
 
 ## tritium
 
