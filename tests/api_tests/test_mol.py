@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 import cuemol as cm
+from cuemol import internal
 
 
 @pytest.fixture
@@ -91,3 +92,8 @@ def test_residue_values_color_the_molecule_and_are_saved(mol, tmp_path):
     with pytest.raises(RuntimeError):
         cm.load_scene(tmp_path / "bad.qsc")
     assert cm.current_scene() == current
+    # ... and says why also when there was none
+    internal.getService("SceneManager").destroyAllScenes()
+    with pytest.raises(RuntimeError) as e:
+        cm.load_scene(tmp_path / "bad.qsc")
+    assert "scene ID" not in str(e.value)

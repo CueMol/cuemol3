@@ -9,7 +9,10 @@ import numpy as np
 import cuemol as cm
 
 
-def color_by_file(obj: cm.MolCoord, path: str, prop: str = "value") -> np.ndarray:
+@cm.command
+def color_by_file(
+    obj: cm.MolCoord, path: cm.FilePath, prop: str = "value"
+) -> np.ndarray:
     """Color a molecule by the values of a CSV file.
 
     The file has the columns chain, residue number and value:

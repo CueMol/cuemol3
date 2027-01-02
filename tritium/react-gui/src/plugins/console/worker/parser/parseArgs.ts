@@ -14,7 +14,7 @@
  */
 
 /** Argument parsing mode, from `parsing.py`'s keyword table. */
-export type ArgMode = 'strict' | 'legacy' | 'literal1'
+export type ArgMode = 'strict' | 'legacy' | 'literal1' | 'literal'
 
 /** One argument as read: a name when it was given, and the raw text. */
 export interface ParsedArg {
@@ -165,7 +165,7 @@ export function scanArgs(line: string, mode: ArgMode = 'strict', partial = false
   const at = (): number => line.length - st.length
 
   for (;;) {
-    if (mode === 'literal1' && args.length === 1) {
+    if ((mode === 'literal1' && args.length === 1) || (mode === 'literal' && st.trim() !== '')) {
       const start = at()
       if (partial) return { args, current: open(start) }
       args.push({ name: null, value: st.trim(), start, valueStart: start })
@@ -278,7 +278,8 @@ export function scanArgs(line: string, mode: ArgMode = 'strict', partial = false
  * @param line - the whole command, keyword included; the keyword is dropped
  *   the way PyMOL drops it (`split(None, 1)`).
  * @param mode - `literal1` takes everything after the first argument as one
- *   string, for the commands whose tail is an expression.
+ *   string, for the commands whose tail is an expression; `literal` takes
+ *   the whole tail as the first.
  */
 export function parseArgs(line: string, mode: ArgMode = 'strict', escapes = false): ParsedArg[] {
   return scanArgs(line.trim(), mode, false, escapes).args.map(({ name, value }) => ({ name, value }))

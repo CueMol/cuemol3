@@ -110,6 +110,49 @@ void PythonBridge::runString(const LString &src)
   }
 }
 
+namespace {
+/// Take the current Python exception, as "Type: message".
+LString fetchPyError()
+{
+  PyObject *pType = NULL, *pValue = NULL, *pTrace = NULL;
+  PyErr_Fetch(&pType, &pValue, &pTrace);
+  PyErr_NormalizeException(&pType, &pValue, &pTrace);
+  LString msg = "unknown Python error";
+  if (pType != NULL && PyExceptionClass_Check(pType)) msg = PyExceptionClass_Name(pType);
+  PyObject *pStr = pValue != NULL ? PyObject_Str(pValue) : NULL;
+  const char *psz = pStr != NULL ? PyUnicode_AsUTF8(pStr) : NULL;
+  if (psz != NULL) msg += LString(": ") + psz;
+  PyErr_Clear();
+  Py_XDECREF(pStr);
+  Py_XDECREF(pType);
+  Py_XDECREF(pValue);
+  Py_XDECREF(pTrace);
+  return msg;
+}
+}  // namespace
+
+LString PythonBridge::callFunction(const LString &module, const LString &func,
+                                   const LString &arg)
+{
+  PyObject *pModule = PyImport_ImportModule(module.c_str());
+  PyObject *pResult = NULL;
+  if (pModule != NULL) {
+    pResult = PyObject_CallMethod(pModule, func.c_str(), "s", arg.c_str());
+    Py_DECREF(pModule);
+  }
+  // NULL with an exception set when there is no result or it is no string
+  const char *psz = pResult != NULL ? PyUnicode_AsUTF8(pResult) : NULL;
+  if (psz == NULL) {
+    const LString msg = fetchPyError();
+    Py_XDECREF(pResult);
+    MB_THROW(qlib::RuntimeException, msg);
+    return LString();
+  }
+  const LString result(psz);
+  Py_DECREF(pResult);
+  return result;
+}
+
 void PythonBridge::runInteractiveShell()
 {
   //runString("import code\n"

@@ -36,7 +36,7 @@ export {
   txnLabel,
   windowHost,
 } from '../catalog'
-export type { AnyOp, OpAlias, OpContext, OpImage, OpOutcome, OpTable, StrictObjectSchema } from '../catalog'
+export type { AnyOp, OpAlias, OpContext, OpImage, OpOutcome, OpTable, StrictObjectSchema, Toolset } from '../catalog'
 export { checkArg, parseBoolText, parseNumberText } from '../catalog/argValues'
 export { inQuotes, unquoteArg } from '../catalog/cmlFormat'
 export { wrapList } from '../catalog/consoleFormat'

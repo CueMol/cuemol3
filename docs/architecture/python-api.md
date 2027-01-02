@@ -96,8 +96,63 @@ false を返し、renderer の `defaultcolor` が出る。`propname` が空な�
 - trajectory の topology は、QDF0 の scene でも `qdfmol` で埋め込む。フレームは埋め込まない
   ([`md-trajectory-lazy-loading.md`](md-trajectory-lazy-loading.md))
 
-## 6. テスト
+## 6. tritium のコマンド
+
+`@cm.command` を付けた関数は、Python 入りの版の tritium で op になる (console の補完と help、マクロ、MCP、AI agent)。
+関数そのものは変わらず、Python からは普通に呼べる。
+
+```python
+@cm.command
+def rmsf(obj: cm.Trajectory, selection: cm.Selection = "name CA", color: bool = True):
+    """Root mean square fluctuation of each residue over a trajectory."""
+```
+
+console では `rmsf traj1, name CA`。同梱のスクリプトは 3 つともコマンド。
+
+**引数** (`cuemol/commands.py`): 型ヒントから決まる。
+
+| 型ヒント | op の引数 |
+|---|---|
+| `bool` / `int` / `float` / `str` | boolean / integer / real / string |
+| `Literal["a", "b"]` | enum |
+| `cm.Selection` / `cm.FilePath` | selection / path。Python ではただの `str` (`Annotated`) |
+| `cm.MolCoord` / `cm.Trajectory` / `cm.Renderer` | object (その class に限る) / renderer |
+
+- 名前は camelCase にし (`renderer_type` -> `rendererType`)、object と renderer には `Id` を付ける (`obj` -> `objId`)
+- 既定値があるか `| None` なら省略できる。省略した引数は渡さず、Python の既定値を使う (既定値が無ければ `None`)
+- docstring が help と tool の説明になる
+- 型ヒントは付けたときではなく一覧を作るときに読む。`str | None` は Python 3.9 では評価できず、pymod での import が
+  失敗するため。コマンドにできない関数は、それだけを飛ばしてログに理由を出す
+- 名前は ASCII の英数字と `_` だけ。1 つでも外れた tool 名があると、AI の provider が一覧ごと拒否する
+
+**呼び出し**: C++ は `PythonBridge.callFunction` (文字列 1 つを渡して文字列を受け取る) だけを持つ。中身の JSON を
+読み書きするのは、Python の `cuemol/host.py` と、tritium の `worker/server/services/python/`。
+
+- **登録は engine の起動の後** (`ServiceModule.engineReady`)。service の `register` の時点では Python が動いていない。
+  `replacePluginOps('python', ops)` は plugin 単位で op を入れ替え、名前がほかの op と重なるものは飛ばす。
+  `PythonBridge` の class が無い標準の版では何も登録しない
+- **対象の scene**: 呼び出しのたびに、渡された view を active にする (scene も active になる)。tritium は C++ の active
+  scene を管理していないので、`current_scene()` はこれで決まる
+- **undo**: 呼び出し全体が 1 回の undo。失敗すれば元に戻る (1 行に複数のコマンドを書いた場合は、先に成功した分と一緒に
+  残る)。op の `mutates` は常に true: false にすると、変更が最後に rollback される。何も記録しなかった txn は C++ が
+  捨てるので、redo は消えない。実行の中での `Scene.undo` / `redo` は例外にする
+- **戻り値**は JSON にして `result` に、`print` したものは `output` に入る。NaN は null、JSON に無いものは `repr`
+
+**Python を直接実行する op**: `run_python` (短縮形 `py`) は 1 行を実行して値を表示する。`cm` と `np` があり、変数は次の行に
+残る。カンマや引用符もそのまま渡すため、op に `literal` を付けてある。`;` は行の区切りのまま。`run_python_file` は
+ファイルを実行する。どちらも console だけに出す: 任意のコードの実行を AI と MCP client に渡さない。失敗したときは
+traceback を表示する (コマンドの失敗では message だけを返し、traceback はログに出す)。
+
+AI agent では toolset `python` に入る。op があるときだけ、切り替えの一覧に出す (`Toolset.optional`)。
+
+**制限**
+
+- Python は描画と同じ worker で動くので、計算の間は画面が止まり、途中で止められない
+- Python から作った scene (`create_scene`、`load_scene`) には tab が無い
+
+## 7. テスト
 
 配列の口、配色、保存と復元は C++ (`test_mol_array.cpp`、`test_atom_prop_coloring.cpp`、`test_scene_roundtrip.cpp`、
 `test_trajio.cpp`)。Python の `tests/api_tests/` は、公開 API の約束と、答えの分かる入力に対するスクリプトの値を見る。
+型ヒントから引数を作る規則もここ (`test_commands.py`)。tritium につながることは `worker/integration/python.itest.ts`。
 実行は `task build_pytest`。

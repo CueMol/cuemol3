@@ -91,6 +91,7 @@ export class WorkerService {
     private _evtMgr: ScrEventManager | null = null;
     /** Listener id from `registerWorkerEventListener`, for teardown. */
     private _evtListenerId: number | null = null;
+    private _engineReady: Array<(cm: CueMol) => void> = [];
 
     constructor(
         postMessage: (data: any[]) => void,
@@ -314,6 +315,11 @@ export class WorkerService {
 
     //////////
 
+    /** Have `fn` called at the end of `initCueMol`. */
+    onEngineReady(fn: (cm: CueMol) => void): void {
+        this._engineReady.push(fn);
+    }
+
     /**
      * Initialize the C++ library, then resolve the core service singletons
      * (`SceneManager` / `CmdMgr` / `StreamManager` / `StyleManager` /
@@ -355,6 +361,15 @@ export class WorkerService {
 
         // Many callers only log a failed edit, so the window is told apart from the reply.
         setEditRefusedListener((sceneId) => this.pushMessage(EDIT_REFUSED_CHANNEL, sceneId));
+
+        for (const fn of this._engineReady) {
+            try {
+                fn(this._cm);
+            } catch (e) {
+                // What it would have added is missing; the application still starts.
+                log.error('Worker> a module failed to set up on the engine:', e);
+            }
+        }
 
         return true;
     }

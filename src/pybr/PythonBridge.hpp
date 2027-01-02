@@ -39,6 +39,10 @@ namespace pybr {
 
     void runString(const LString &src);
 
+    /// Import a module and call its function with one string; returns the
+    /// string it returns. Throws with the Python error when it raises.
+    LString callFunction(const LString &module, const LString &func, const LString &arg);
+
     const std::deque<LString> &getCmdArgs() const
     {
       return m_cmdargs;

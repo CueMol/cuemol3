@@ -69,8 +69,10 @@ Windows は rpath が無いので、runtime の最上位の DLL (`python3XY.dll`
 ## 3. `PythonBridge`
 
 scriptable な singleton (`PythonBridge.qif`)。`runFile` / `runFile2` / `runFile3` / `runString` /
-`runInteractiveShell`。
+`callFunction` / `runInteractiveShell`。
 
+- `callFunction(module, 関数, 引数)` は、文字列 1 つを渡して文字列を受け取る。Python の例外は `型: message` の例外に
+  なる。tritium はこれだけを使う ([`python-api.md`](python-api.md) §6)
 - `runString` は、Python の code が捕まえられない例外を出したら例外を投げる (traceback はログに
   出る)。呼び出し側は失敗を知ることができる
 - `sys.argv` は `PySys_SetObject` で設定する
@@ -85,7 +87,7 @@ TS の wrapper (`PythonBridge.ts`) は、plugin の有無にかかわらず本�
 
 同梱するのは **pymod と同じ package** (`pymod/python/cuemol/`)。複製は持たない。
 
-- `internal_loader.py` が、拡張 module (`cuemol_internal._cuemol_internal`、pymod) を試し、
+- `internal.py` が、拡張 module (`cuemol_internal._cuemol_internal`、pymod) を試し、
   無ければ内蔵 module (`_cuemol_internal`、pybr) を使う。埋め込みと拡張 module の違いは
   ここだけ
 - `__init__.py` の `initCueMol` の呼び出しは、埋め込みでは起きない (内蔵 module の
@@ -137,7 +139,7 @@ TS の wrapper (`PythonBridge.ts`) は、plugin の有無にかかわらず本�
 | host | pybr plugin |
 |---|---|
 | cuetty | あれば `--interactive` で対話 shell を起動する。`ClassRegistry` から `PythonBridge` を名前で引く。無ければ warning を出して続ける |
-| tritium (addon) | あれば起動時に読む (手元のビルドツリー、Python 入りの版のパッケージ。§8)。TS から `PythonBridge` を使う所は無い |
+| tritium (addon) | あれば起動時に読む (手元のビルドツリー、Python 入りの版のパッケージ。§8)。`PythonBridge` から Python のコマンドを op にする ([`python-api.md`](python-api.md) §6) |
 | Python module (`pymod`) | 読まない (`use_pybr=false`)。既に動いている Python の中で、埋め込みの Python を初期化してはいけない |
 | UXP GUI | 読まない (bundle が plugin を複写しない)。CI と配布の UXP は Python 無し |
 

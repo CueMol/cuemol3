@@ -7,8 +7,9 @@ import numpy as np
 import cuemol as cm
 
 
+@cm.command
 def rmsf(
-    obj: cm.Trajectory, selection: str = "name CA", color: bool = True
+    obj: cm.Trajectory, selection: cm.Selection = "name CA", color: bool = True
 ) -> np.ndarray:
     """Root mean square fluctuation of each residue over a trajectory.
 

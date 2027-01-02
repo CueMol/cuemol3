@@ -43,6 +43,8 @@ dialect の plugin は console の内部を `@plugins/console/worker/dialect-api
 plugin は `registerPluginOps(pluginId, ops)` で op を足せる (mdtools の MD trajectory の op)。一覧は
 `allOps()` / `findOp()` / `toolOps()` / `toolsetOps()` / `mcpOps()` / `consoleCommandOps()` の関数で読み、
 module の評価時に固定しない (後から登録された op が入らなくなるため)。
+engine が動いてから決まる op (Python のコマンド) は `replacePluginOps` で plugin ごと入れ替える
+([python-api.md](python-api.md) §6)。その名前は利用者が付けるので、命名の規約 (§5.1) の対象にしない。
 [md-trajectory-console-ops.md](md-trajectory-console-ops.md) §1。
 
 ## 2. param DSL

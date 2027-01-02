@@ -79,6 +79,19 @@ TEST(PluginTest, PybrRunsPythonWithNumpyAndCuemol)
                   "assert type(sm).__name__ == 'SceneManager'\n"
                   "assert callable(internal.toNDArray)\n"));
 
+    // A host calls a function with a string, and gets a string or the error.
+    auto *pBridge =
+        dynamic_cast<qlib::LScriptable *>(pReg->getSingletonObj("PythonBridge"));
+    ASSERT_NE(pBridge, nullptr);
+    qlib::LVarArgs args(3);
+    args.at(0).setStringValue("json");
+    args.at(1).setStringValue("loads");
+    args.at(2).setStringValue("\"\\u00e9\"");
+    ASSERT_TRUE(pBridge->invokeMethod("callFunction", args));
+    EXPECT_EQ(args.retval().getStringValue(), "\xc3\xa9");
+    args.at(2).setStringValue("{");
+    EXPECT_THROW(pBridge->invokeMethod("callFunction", args), qlib::LException);
+
     // A Python exception is reported, not swallowed.
     EXPECT_FALSE(runPython("raise RuntimeError('expected by the test')\n"));
 }

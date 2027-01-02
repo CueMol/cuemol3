@@ -161,6 +161,7 @@ export const OP_GROUPS = {
   maps: 'Density maps',
   animation: 'Animation',
   files: 'Files and images',
+  python: 'Python',
   console: 'Console',
 } as const
 
@@ -191,6 +192,11 @@ export interface Op<P extends ParamMap = ParamMap> {
    */
   mutates: boolean
   expose: OpExposure
+  /**
+   * A console takes everything after the command name, as typed, as the one
+   * parameter: commas, quotes and `=` included (a line of Python).
+   */
+  literal?: boolean
   aliases?: readonly OpAlias[]
   /**
    * Whether a call with these arguments has to run outside an undo

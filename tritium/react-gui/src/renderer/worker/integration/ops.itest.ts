@@ -49,7 +49,8 @@ async function nodeIds(s: TestScene): Promise<Map<string, number>> {
 describe('the op catalogue', () => {
   it('has a row or a reason for every op', () => {
     const covered = new Set([...ROWS.map((r) => r.op), ...Object.keys(NOT_RUN)])
-    expect(allOps().map((o) => o.name).filter((n) => !covered.has(n))).toEqual([])
+    // The Python ops depend on the build, and have python.itest.ts.
+    expect(allOps().filter((o) => o.group !== 'python').map((o) => o.name).filter((n) => !covered.has(n))).toEqual([])
     // A row or a reason for an op that is gone is a leftover, not coverage.
     const names = new Set(allOps().map((o) => o.name))
     expect([...covered].filter((n) => !names.has(n))).toEqual([])

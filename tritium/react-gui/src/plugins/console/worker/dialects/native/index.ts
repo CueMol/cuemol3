@@ -12,6 +12,7 @@
  * CueMol selection has spaces in it: `zoom 1crn, chain A and resid 10:20`.
  */
 
+import { findOp } from '@renderer/worker/server/plugin-api/catalog'
 import { NATIVE_META } from '../../../shared/dialectMeta'
 import { commaSyntax } from '../../parser/commaSyntax'
 import type { ConsoleDialect } from '../../runtime/types'
@@ -29,13 +30,15 @@ export const NATIVE_DIALECT: ConsoleDialect = {
     fileFallback: false,
     exactNames: true,
     quoteEscapes: true,
-    pythonRefusal: 'Error: a line starting with "/" is Python, which this console does not run',
+    pythonRefusal: 'Error: a line starting with "/" is not a command of this console',
   }),
   commands: nativeCommands,
   expand,
   refuseScript: (filePath) => {
-    if (/\.(py|pym)$/i.test(filePath)) return `Error: ${filePath} is a Python script, which this console does not run`
-    return null
+    if (!/\.(py|pym)$/i.test(filePath)) return null
+    // The op is there when the application has Python (services/python).
+    if (findOp('run_python_file')) return `Error: ${filePath} is a Python script; run it with run_python_file`
+    return `Error: ${filePath} is a Python script, which this console does not run`
   },
   candidates,
 }
