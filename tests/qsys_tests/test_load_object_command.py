@@ -1,9 +1,9 @@
-import cuemol
+from cuemol import internal
 
 
 def test_load_object_command(mol_1crn_path, create_scene):
-    mgr = cuemol.svc("CmdMgr")
-    scene = create_scene
+    mgr = internal.getService("CmdMgr")
+    scene = create_scene.wrapped
     args = {
         "target_scene": scene,
         "file_path": str(mol_1crn_path),
@@ -15,6 +15,6 @@ def test_load_object_command(mol_1crn_path, create_scene):
     assert "result_object" in result
     assert result["result_object"] is not None
     mol = result["result_object"]
-    assert cuemol.isobj(mol)
+    assert internal.isInstanceOf(mol, "Object")
     assert mol.name == "1CRN"
 

@@ -73,10 +73,11 @@ TEST(PluginTest, PybrRunsPythonWithNumpyAndCuemol)
         runPython("import numpy\n"
                   "assert numpy.arange(3).sum() == 3\n"));
     EXPECT_TRUE(
-        runPython("import cuemol\n"
-                  "sm = cuemol.getService('SceneManager')\n"
+        runPython("import cuemol.scripts\n"
+                  "from cuemol import internal\n"
+                  "sm = internal.getService('SceneManager')\n"
                   "assert type(sm).__name__ == 'SceneManager'\n"
-                  "assert callable(cuemol.to_ndarray)\n"));
+                  "assert callable(internal.toNDArray)\n"));
 
     // A Python exception is reported, not swallowed.
     EXPECT_FALSE(runPython("raise RuntimeError('expected by the test')\n"));

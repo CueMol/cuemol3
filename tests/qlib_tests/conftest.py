@@ -1,11 +1,11 @@
 import pytest
-import cuemol
+from cuemol import internal
 
 
 @pytest.fixture
 def ba_obj():
     def _fn():
-        return cuemol.createObj("ByteArray")
+        return internal.createObj("ByteArray")
 
     return _fn
 

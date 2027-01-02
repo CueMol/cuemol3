@@ -15,8 +15,7 @@ import struct
 
 import pytest
 
-import cuemol
-from cuemol import umbreon_render
+from cuemol import internal, load_scene, umbreon_render
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -27,7 +26,7 @@ _SCENE_FILE = "number_chain_atomintr1.qsc"
 
 
 def _umbreon_available():
-    return cuemol.strMgr().createHandler("umbreon", 2) is not None
+    return internal.getService("StreamManager").createHandler("umbreon", 2) is not None
 
 
 umbreon_required = pytest.mark.skipif(
@@ -60,11 +59,6 @@ def test_render_file_writes_png_of_requested_size(scene_path, tmp_path):
     assert _png_size(out) == (120, 80)
 
 
-def _load_scene(qsc_path):
-    result = cuemol.svc("CmdMgr").runCmdArgs("load_scene", {"file_path": str(qsc_path)})
-    return result["result_scene"]
-
-
 @umbreon_required
 def test_scene_without_settings_uses_class_defaults_and_camera_projection(scene_path):
     # The fixture stores no render settings, so the exporter starts from the
@@ -73,31 +67,31 @@ def test_scene_without_settings_uses_class_defaults_and_camera_projection(scene_
     # scene's camera: it is orthographic while the class default is
     # perspective, so "follows the camera" is observable. Configuring only:
     # nothing is rendered, and the scene is not given a settings holder.
-    scene = _load_scene(scene_path)
-    assert scene.getAppData("render") is None
-    assert not scene.getCamera("__current").perspec, "scene camera must be ortho"
+    scene = load_scene(scene_path)
+    assert scene.wrapped.getAppData("render") is None
+    assert not scene.wrapped.getCamera("__current").perspec, "scene camera must be ortho"
 
-    exporter = cuemol.strMgr().createHandler("umbreon", 2)
+    exporter = internal.getService("StreamManager").createHandler("umbreon", 2)
     assert umbreon_render.apply_scene_settings(scene, exporter) == "umbreon"
 
     assert not exporter.perspective
     assert exporter.useGI  # the umbreon block's default lighting
     assert (exporter.width, exporter.height) == (1200, 1200)
-    assert scene.getAppData("render") is None
+    assert scene.wrapped.getAppData("render") is None
 
 
 @umbreon_required
 def test_stored_scene_settings_drive_the_render(scene_path, tmp_path):
     # Settings stored in the scene win over the camera and the defaults, and
     # an explicit size wins over the stored one.
-    scene = _load_scene(scene_path)
-    settings = scene.getCreateAppData("render", "RenderSettings")
+    scene = load_scene(scene_path)
+    settings = scene.wrapped.getCreateAppData("render", "RenderSettings")
     settings.width = 96
     settings.height = 64
     settings.projection = "perspective"
     settings.umbreon.useGI = False
 
-    exporter = cuemol.strMgr().createHandler("umbreon", 2)
+    exporter = internal.getService("StreamManager").createHandler("umbreon", 2)
     umbreon_render.apply_scene_settings(scene, exporter)
     assert exporter.perspective
     assert not exporter.useGI

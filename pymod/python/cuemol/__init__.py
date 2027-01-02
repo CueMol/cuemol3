@@ -1,17 +1,37 @@
-import os
-from pathlib import Path
+"""
+CueMol for Python: read molecules into NumPy arrays, compute, and show the result.
 
-from cuemol.internal_loader import import_internal
+    import cuemol as cm
 
-# print("cuemol/__init__.py called", here)
+    mol = cm.load_file("1abc.pdb")
+    ca = mol.select("name CA and chain A")
+    print(ca.pos.mean(axis=0), ca.bfac.max())
 
-ci = import_internal()
-if not ci.isInitialized():
-    conf_path = os.getenv("CUEMOL_SYSCONFIG_PATH")
-    if conf_path is None:
-        ci.initCueMol()
-    else:
-        conf_path = Path(conf_path)
-        ci.initCueMol(str(conf_path / "sysconfig.xml"))
+The names here are the public API. What it does not cover is reached through
+the `wrapped` object of each class, which has every property and method of the
+C++ class under its own name (`mol.wrapped.getChainsJSON()`); that layer
+(`cuemol.internal`, `cuemol.wrappers`) may change between versions.
 
-from cuemol.cuemol import *  # NOQA
+`cuemol.scripts` holds analyses written with the public API alone. They are
+meant to be used, and to be copied and changed.
+"""
+
+from cuemol import internal  # NOQA: F401  (starts CueMol in a plain Python)
+from cuemol.fileio import load_file, load_scene, load_trajectory
+from cuemol.mol import Atoms, MolCoord, Residues, Trajectory
+from cuemol.renderer import Renderer
+from cuemol.scene import Scene, create_scene, current_scene
+
+__all__ = [
+    "Atoms",
+    "MolCoord",
+    "Renderer",
+    "Residues",
+    "Scene",
+    "Trajectory",
+    "create_scene",
+    "current_scene",
+    "load_file",
+    "load_scene",
+    "load_trajectory",
+]

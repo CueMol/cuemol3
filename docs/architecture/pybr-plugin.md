@@ -14,7 +14,8 @@ plugin が要るものは、全部 plugin のディレクトリに入ってい�
 <libcuemol2 の隣>/plugins/pybr/
   pybr.so                  plugin (libpython と NumPy にリンク)
   python/                  Python runtime (python-build-standalone + NumPy)
-  scripts/cuemol/          cuemol の Python package
+  scripts/cuemol/          cuemol の Python package (python-api.md)
+  scripts/cuemol/scripts/  同梱の解析スクリプト
   scripts/cuemol/wrappers/ mcwrapgen が生成した class ごとの wrapper
 ```
 
@@ -150,9 +151,8 @@ interpreter を起動する `pybr.cpp` と `PythonBridge.cpp`。
 (plugin を作るビルドだけ)。`cuemol2::init` が読んだ pybr plugin で、`PythonBridge.runString` から:
 
 - `import numpy` が動く (Linux では、plugin を `RTLD_GLOBAL` で開いていないと失敗する)
-- `import cuemol` と `cuemol.getService("SceneManager")` が wrapper の object を返す (生成された
-  wrapper が同梱されている)
-- `cuemol.to_ndarray` がある (pymod の側の package が同梱されている)
+- `import cuemol.scripts` と `internal.getService("SceneManager")` が動く (package、スクリプト、生成された wrapper が
+  同梱されている)
 - Python の例外が、呼び出しの失敗として伝わる
 
 ## 8. 配布 (Python 入りの版)

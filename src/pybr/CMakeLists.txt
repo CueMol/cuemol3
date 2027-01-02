@@ -84,6 +84,7 @@ endif ()
 
 set(PYBR_PKG_SRC_DIR "${CMAKE_SOURCE_DIR}/pymod/python/cuemol")
 file(GLOB PYBR_PKG_FILES CONFIGURE_DEPENDS "${PYBR_PKG_SRC_DIR}/*.py")
+file(GLOB PYBR_PKG_SCRIPT_FILES CONFIGURE_DEPENDS "${PYBR_PKG_SRC_DIR}/scripts/*.py")
 set(PYBR_PY_WRAPPER_DIR "${CMAKE_BINARY_DIR}/python/wrappers")
 
 if (WIN32)
@@ -93,6 +94,7 @@ else ()
 endif ()
 
 install(FILES ${PYBR_PKG_FILES} DESTINATION "${PYBR_INSTALL_DIR}/scripts/cuemol")
+install(FILES ${PYBR_PKG_SCRIPT_FILES} DESTINATION "${PYBR_INSTALL_DIR}/scripts/cuemol/scripts")
 install(DIRECTORY "${PYBR_PY_WRAPPER_DIR}/"
   DESTINATION "${PYBR_INSTALL_DIR}/scripts/cuemol/wrappers"
   FILES_MATCHING PATTERN "*.py")
@@ -139,10 +141,15 @@ endif ()
 # pybr links cuemol2, so every module's wrappers exist when this step runs.
 # python/ is a link to the runtime: a symlink, or on Windows a junction
 # (symlinks need a privilege there).
+# A change of the Python files alone has to run it too, hence LINK_DEPENDS.
+set_property(TARGET pybr APPEND PROPERTY LINK_DEPENDS
+  ${PYBR_PKG_FILES} ${PYBR_PKG_SCRIPT_FILES} "${CMAKE_SOURCE_DIR}/src/perl/Pyclass.pm")
 add_custom_command(TARGET pybr POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:pybr>/scripts"
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:pybr>/scripts/cuemol"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:pybr>/scripts/cuemol/scripts"
   COMMAND ${CMAKE_COMMAND} -E copy ${PYBR_PKG_FILES} "$<TARGET_FILE_DIR:pybr>/scripts/cuemol/"
+  COMMAND ${CMAKE_COMMAND} -E copy ${PYBR_PKG_SCRIPT_FILES}
+          "$<TARGET_FILE_DIR:pybr>/scripts/cuemol/scripts/"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${PYBR_PY_WRAPPER_DIR}"
           "$<TARGET_FILE_DIR:pybr>/scripts/cuemol/wrappers"
   COMMAND ${CMAKE_COMMAND}
